@@ -220,7 +220,7 @@ namespace PurrNet.Cheetah.CSharp
             string condition = f.Condition != null ? Condition(f.Condition) : "true";
             if (f.Incrementors.Count <= 1 && !f.Incrementors.Any(step => ChainedIn(step) != null))
             {
-                Embedded("for (; " + (f.Condition != null ? condition : "") + "; " + string.Join("", f.Incrementors.Select(Expression)) + ")", f.Statement, depth + 1);
+                Embedded("for (; " + (f.Condition != null ? condition : "") + "; " + string.Join("", f.Incrementors.Where(step => !IsLeftOut(step)).Select(Expression)) + ")", f.Statement, depth + 1);
                 Line(depth, "}");
                 return;
             }

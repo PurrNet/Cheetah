@@ -274,7 +274,7 @@ namespace PurrNet.Cheetah.CSharp
         // A local that no line names after its declaration
         bool NeverNamed(ILocalSymbol local) =>
             !ScopeOf(local).Under<IdentifierNameSyntax>()
-                .Any(name => name.Identifier.ValueText == local.Name && Same(model.GetSymbolInfo(name).Symbol, local));
+                .Any(name => name.Identifier.ValueText == local.Name && Same(model.GetSymbolInfo(name).Symbol, local) && !InCallLeftOut(name));
 
         static SyntaxNode ScopeOf(ILocalSymbol local) =>
             local.DeclaringSyntaxReferences[0].GetSyntax().Ancestors().First(a => a is MemberDeclarationSyntax || a is LocalFunctionStatementSyntax || a is AnonymousFunctionExpressionSyntax);

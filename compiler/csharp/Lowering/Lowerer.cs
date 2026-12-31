@@ -373,7 +373,13 @@ namespace PurrNet.Cheetah.CSharp
                             break;
                         // What a value of the game's says of itself, a method of its type (Lowerer.Text.Own.cs)
                         case IMethodSymbol says when syntax is MethodDeclarationSyntax s && IsOwnToString(s) && Same(OwnToString(says.ContainingType), says):
-                            Says(s, says);
+                            Late(s, says);
+                            break;
+                        // ...and what a struct in parts does (Lowerer.Parts.cs)
+                        case ISymbol member when syntax is MemberDeclarationSyntax m && IsOnDemand(member):
+                            Late(m, member);
+                            if (member is IMethodSymbol does && PairOf(does) is IMethodSymbol pair)
+                                Reach(pair);
                             break;
                         case IMethodSymbol method when syntax is MethodDeclarationSyntax m:
                             Function(m, method);
@@ -569,16 +575,10 @@ namespace PurrNet.Cheetah.CSharp
             symbol = Import(symbol);
             if (!queued.Add(symbol))
                 return;
-            pending.Enqueue(symbol);
-            if (symbol is IMethodSymbol method)
-                Parted(method);
-        }
-
-        // A partial method's body is another symbol than the one that's called, which would do nothing here
-        void Parted(IMethodSymbol method)
-        {
-            if (method.PartialImplementationPart != null)
-                Report(method.Locations[0], "PCS0200", $"Simulated code can't use `{method.Name}`, whose body is in another part of `{method.ContainingType.Name}`. Write the method in one place, without `partial`.");
+            if (symbol is IMethodSymbol method && IsHalf(method))
+                HalfRefused(method);
+            else
+                pending.Enqueue(symbol);
         }
 
         // A C function two classes each import is one declaration in Purr, which has one a C function: the first
@@ -672,8 +672,8 @@ namespace PurrNet.Cheetah.CSharp
             if (added != 0 && lineSources.TryGetValue(space, out var list))
                 for (int i = list.Count - 1; i >= 0 && list[i].Key >= after; i--)
                     list[i] = new KeyValuePair<int, Location>(list[i].Key + added, list[i].Value);
-            foreach (var says in textRooms.Where(room => room.Value.In == output && room.Value.At >= at + length).Select(room => room.Key).ToList())
-                textRooms[says] = (output, textRooms[says].At + with.Length - length);
+            foreach (var member in rooms.Where(room => room.Value.In == output && room.Value.At >= at + length).Select(room => room.Key).ToList())
+                rooms[member] = (output, rooms[member].At + with.Length - length);
         }
 
         // What was written last, from `from` on, put further up instead, with the C# each of its lines came from

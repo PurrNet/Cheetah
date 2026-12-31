@@ -34,5 +34,5 @@ PCS0132 Check first with `if (hit != null)`, then read `hit.isTrigger`
 PCS0588 For match time, call `Burn` from a [Simulate] method
 
 # Halves.cs
-PCS0200 Simulated code can't use `Add`, whose body is in another part of `Halves`. Write the method in one place, without `partial`.
-PCS0200 Simulated code can't use `Fold`, whose body is in another part of `Half`.
+PCS0200 Simulated code can't use `Add`, which is a `partial` method. Write it in one place, without `partial`.
+PCS0200 Simulated code can't use `Fold`, which is a `partial` method.

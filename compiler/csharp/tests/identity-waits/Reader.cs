@@ -5,7 +5,7 @@ using UnityEngine;
 // A test that declares names of its own is asked as any other is (Asker)
 public class Reader : SimulatedIdentity
 {
-    public int age, readyAt, asked, wentOn, wentOnAgain;
+    public int age, readyAt, asked, wentOn, wentOnAgain, wentOnPast, wentOnLast;
 
     [Simulate] public void OnTick()
     {
@@ -26,5 +26,9 @@ public class Reader : SimulatedIdentity
         wentOn = age;
         yield return new WaitWhile(() => !Ready(out var left) || left > -3);
         wentOnAgain = age;
+        yield return new WaitUntil(() => age - wentOnAgain is int past && past >= 2);
+        wentOnPast = age;
+        yield return new WaitWhile(() => age is var now && now < wentOnPast + 2);
+        wentOnLast = age;
     }
 }

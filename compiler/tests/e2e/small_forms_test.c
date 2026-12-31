@@ -63,12 +63,13 @@ PURR_TEST(small_forms_answer_as_csharp_does)
         PURR_CHECK(p.twice == 2);
         PURR_CHECK(p.near == 111111);
         PURR_CHECK(p.far == 110);
-        PURR_CHECK(p.halved == 25261); // 252 for the purse, 6 and 1 for the sack
+        PURR_CHECK(p.halved == 25362); // 253 for the purse, 6 and 2 for the sack
         PURR_CHECK(p.named == 11100000 + 2 + 500 + 50 + 1); // k is 4 as it's asked, and 5 after k++
         PURR_CHECK(p.parted == 38453);
         PURR_CHECK(p.unnamed == 20101);
         PURR_CHECK(p.asked == 101);
     }
     PURR_CHECK(found);
+    PURR_CHECK(world.Toll.paid == 6); // 2 a tick
     purr_world_free(&world);
 }

@@ -44,7 +44,7 @@ namespace PurrNet.Cheetah.CSharp
             var syntax = constructor.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ConstructorDeclarationSyntax>().FirstOrDefault();
             // The struct's constructors that take something, in the order they are written, are New, New2, ...
             var others = type.InstanceConstructors.Where(c => c.Parameters.Length > 0 && c.DeclaringSyntaxReferences.Length > 0)
-                .OrderBy(c => c.DeclaringSyntaxReferences[0].SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(c => c.DeclaringSyntaxReferences[0].Span.Start).ToList();
+                .OrderBy(c => PlaceOf(c.DeclaringSyntaxReferences[0].SyntaxTree)).ThenBy(c => c.DeclaringSyntaxReferences[0].Span.Start).ToList();
             int index = others.FindIndex(c => Same(c, constructor));
             made.Name = PurrName(type) + "_New" + (index <= 0 ? "" : (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
             made.Why = syntax == null ? "isn't in your game's code" : NotAMaker(syntax, constructor, type, made, ModelOf(syntax.SyntaxTree));
@@ -247,11 +247,11 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The fields of a struct of the game's with an initializer, in the order they are written, and that initializer
-        static IEnumerable<KeyValuePair<ISymbol, ExpressionSyntax>> Initialized(INamedTypeSymbol type)
+        IEnumerable<KeyValuePair<ISymbol, ExpressionSyntax>> Initialized(INamedTypeSymbol type)
         {
             if (type.TypeKind != TypeKind.Struct || IsGenerated(type))
                 yield break;
-            foreach (var member in type.OriginalDefinition.GetMembers().Where(m => !m.IsStatic && (m is IFieldSymbol || m is IPropertySymbol)))
+            foreach (var member in MembersInOrder(type.OriginalDefinition).Where(m => !m.IsStatic && (m is IFieldSymbol || m is IPropertySymbol)))
             {
                 if (InitializerOf(member) is ExpressionSyntax value)
                     yield return new KeyValuePair<ISymbol, ExpressionSyntax>(member, value);
@@ -327,6 +327,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             bool outer = inDefault;
             inDefault = true;
+            ReachParts(value);
             try
             {
                 return Expression(value);
@@ -365,6 +366,7 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var set in made.Sets)
                 {
                     model = ModelOf(set.Value.SyntaxTree);
+                    ReachParts(set.Value);
                     sets.Add(Word(set.Key) + " = " + Expression(set.Value));
                 }
                 return name + " { " + string.Join(", ", sets) + (sets.Count > 0 ? " " : "") + "}";

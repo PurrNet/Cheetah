@@ -210,8 +210,9 @@ namespace PurrNet.Cheetah.CSharp
                         if (type.Name == "WaitWhile")
                             condition = Strip(test) is IdentifierNameSyntax || Strip(test) is MemberAccessExpressionSyntax || Strip(test) is InvocationExpressionSyntax ? "!" + condition : "!(" + condition + ")";
                         string stopped = StoppedCheck();
-                        // (a name the test declares, `Ready(out int left)`, can be declared once: so the test is written once)
-                        if (test.Under<DeclarationExpressionSyntax>().Any())
+                        // (a name the test declares, `Ready(out int left)` or `Next() is int k`, can be declared once: so the test is
+                        // written once)
+                        if (test.Under<SingleVariableDesignationSyntax>().Any())
                         {
                             string waited = FreshLocal(y, "waited");
                             var once = new List<string> { "{", "    mut bool " + waited + " = false;", "    while (true)", "    {", "        if (" + condition + ") break;", "        " + waited + " = true;", "        " + OneTick };

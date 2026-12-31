@@ -15,6 +15,8 @@ public partial class Rocket : SimulatedRigidBody3D
         Spawn(new Rocket());
         Spawn(new Tug());
         Spawn(new Buoy());
+        Spawn(new Raft());
+        Spawn(new Barge());
     }
 
     public override void _IntegrateForces(PhysicsDirectBodyState3D state) => state.ApplyCentralForce(Vector3.Up * 20f); // expect: PCS0947

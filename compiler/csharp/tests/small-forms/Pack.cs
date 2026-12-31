@@ -3,7 +3,7 @@ using System.Linq;
 using PurrNet.Cheetah;
 using UnityEngine;
 
-public class Pack : SimulatedIdentity
+public partial class Pack : SimulatedIdentity
 {
     public int ordered, passed, copied, grouped, zipped, lined, piled, nested, found, counted;
     public int needed, had, missing, twice, near, far, halved;
@@ -144,14 +144,19 @@ public class Pack : SimulatedIdentity
         if (aim != goal) near += 100000;
     }
 
+    partial void Seen(Board by);
+
     // Types written in two files
     void Halves()
     {
+        Seen(GetComponent<Board>()); // Left out: a Pack needs no Board
         var purse = new Purse(40);
         purse.Pay(5);
         purse.Pay(10);
+        purse.Skip();
         var sack = new Sack();
         sack.Fill(4);
+        sack.Jolt();
         halved = purse.Worth * 100 + sack.weight * 10 + sack.shaken;
     }
 }

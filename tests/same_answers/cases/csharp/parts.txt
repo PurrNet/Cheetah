@@ -1,0 +1,195 @@
+### InParts
+public partial struct ItPurse
+{
+    public int gold;
+    public void Pay(int by) { gold -= by; Count(); }
+    public void Skip() { Count(); }
+    public int Sum() => Worth + this.Worth;
+}
+public partial struct ItPurse
+{
+    public int paid;
+    public const int Most = 50;
+    public static ItPurse Of(int gold) => new ItPurse { gold = gold < Most ? gold : Most };
+    public int Worth => gold * 10 + paid;
+    public int Half { get => gold / 2; set { gold = value * 2; Count(); } }
+    public bool Rich => gold > 20;
+    void Count() => paid += 1;
+    public static int ByWorth(ItPurse a, ItPurse b) => a.Worth.CompareTo(b.Worth);
+    public bool MoreThan(ItPurse other) => Worth > other.Worth;
+}
+public class It
+{
+    public ItPurse purse;
+    ItPurse[] two = new ItPurse[2];
+    List<ItPurse> all = new List<ItPurse>();
+    static void Give(ref ItPurse to) { to.Half += 3; to.Skip(); }
+    void Run()
+    {
+        purse = ItPurse.Of(70);
+        purse.Pay(5);
+        Give(ref purse);
+        Say($"{purse.gold} {purse.paid} {purse.Worth} {purse.Sum()}");
+        two[1].Pay(4);
+        two[1].Skip();
+        Say($"{two[0].Worth} {two[1].Worth}");
+        all.Add(purse);
+        all.Add(ItPurse.Of(7));
+        all.Add(new ItPurse { gold = 30 });
+        all.Sort(ItPurse.ByWorth);
+        Say($"{all[0].Worth} {all[1].Worth} {all.Sum(one => one.Half)} {all.Count(one => one.Rich)} {all.Max(one => one.gold)}");
+        all.Sort((a, b) => b.MoreThan(a) ? 1 : a.MoreThan(b) ? -1 : 0);
+        ItPurse? held = all[0];
+        if (held != null) Say($"{held.Value.Half} {held.Value.Worth}");
+        foreach (var one in all) if (one.Rich) Say($"{one.paid}");
+    }
+}
+
+### InPartsOperators
+public partial struct ItMoney { public int gold; public int copper; }
+public partial struct ItMoney
+{
+    int All => gold * 100 + copper;
+    public static ItMoney operator +(ItMoney a, ItMoney b) => new ItMoney { gold = a.gold + b.gold, copper = a.copper + b.copper };
+    public static ItMoney operator -(ItMoney a) => new ItMoney { gold = -a.gold, copper = -a.copper };
+    public static ItMoney operator *(ItMoney a, int by) => new ItMoney { gold = a.gold * by, copper = a.copper * by };
+    public static ItMoney operator *(int by, ItMoney a) => a * by;
+    public static bool operator ==(ItMoney a, ItMoney b) => a.All == b.All;
+    public static bool operator !=(ItMoney a, ItMoney b) => !(a == b);
+    public static bool operator <(ItMoney a, ItMoney b) => a.All < b.All;
+    public static bool operator >(ItMoney a, ItMoney b) => b < a;
+    public static bool operator >=(ItMoney a, ItMoney b) => a.All >= b.All;
+    public static bool operator <=(ItMoney a, ItMoney b) => a.All <= b.All;
+    public override bool Equals(object other) => false;
+    public override int GetHashCode() => gold;
+}
+public class It
+{
+    void Run()
+    {
+        var a = new ItMoney { gold = 1, copper = 20 };
+        var b = new ItMoney { copper = 120 };
+        var sum = a + b;
+        sum += a;
+        sum = 2 * -sum;
+        Say($"{sum.gold} {sum.copper}");
+        Say($"{(a == b ? 1 : 0)} {(a >= b ? 1 : 0)} {(sum < a ? 1 : 0)}");
+    }
+}
+
+### InPartsPairs
+public partial struct ItRank { public int level; }
+public partial struct ItRank
+{
+    public static bool operator !=(ItRank a, ItRank b) => a.level != b.level;
+    public static bool operator ==(ItRank a, ItRank b) => a.level == b.level;
+    public static bool operator >(ItRank a, ItRank b) => a.level > b.level;
+    public static bool operator <(ItRank a, ItRank b) => a.level < b.level;
+    public override bool Equals(object other) => false;
+    public override int GetHashCode() => level;
+}
+public class It
+{
+    public ItRank rank = new ItRank { level = 3 };
+    void Run() { var other = new ItRank { level = 2 }; Say($"{(rank > other ? 1 : 0)} {(rank != other ? 1 : 0)}"); }
+}
+
+### InPartsMade
+public partial struct ItUnit
+{
+    public int hp = 5;
+    public ItUnit() { }
+    public ItUnit(int hp, int armor) { this.hp = hp; this.armor = armor; }
+}
+public partial struct ItUnit
+{
+    public int armor = 2;
+    public ItUnit(int hp) { this.hp = hp * 2; }
+    public static ItUnit Twice(ItUnit of) => new ItUnit(of.hp * 2, of.armor * 2);
+}
+public class It
+{
+    public ItUnit first = new ItUnit(4);
+    void Run()
+    {
+        var a = new ItUnit();
+        var b = ItUnit.Twice(first);
+        ItUnit c = default;
+        Say($"{a.hp} {a.armor} {first.hp} {first.armor} {b.hp} {b.armor} {c.hp} {c.armor}");
+    }
+}
+
+### InPartsSays
+public partial struct ItCoins { public int count; }
+public partial struct ItCoins
+{
+    public override string ToString() => $"{count} {Name()}";
+    string Name() => count == 1 ? "coin" : "coins";
+}
+public class It
+{
+    public ItCoins coins = new ItCoins { count = 1 };
+    void Run() { string said = coins.ToString(); coins.count = 3; Say($"{said}, {coins}"); }
+}
+
+### InPartsGeneric
+public partial struct ItPair<T> { public T a, b; }
+public partial struct ItPair<T>
+{
+    public T Other => b;
+    public ItPair<T> Turned() => new ItPair<T> { a = b, b = a };
+    public void Turn() { var turned = Turned(); a = turned.a; b = turned.b; }
+}
+public class It
+{
+    void Run()
+    {
+        var pair = new ItPair<int> { a = 1, b = 2 };
+        pair.Turn();
+        var words = new ItPair<string> { a = "x", b = "y" };
+        Say($"{pair.a} {pair.b} {pair.Other} {words.Turned().a}{words.Other}");
+    }
+}
+
+### NoBodyAnywhere
+public partial struct ItCount
+{
+    public int made;
+    partial void Changed(int to);
+    int Next() { made++; return made; }
+    public void Go()
+    {
+        Changed(Next());
+        if (made == 0) Changed(Next());
+        else made = 5;
+        for (int i = 0; i < 2; i++) Changed(Next());
+        for (int i = 0; i < 2; Changed(Next())) i++;
+        foreach (int n in new List<int> { 1, 2 }) Changed(Next());
+    }
+}
+public class It
+{
+    public ItCount count;
+    int asked;
+    partial void Seen(int by);
+    int Next() { asked++; return asked; }
+    It Me() { asked += 10; return this; }
+    void Tell() => Seen(Next());
+    void Run()
+    {
+        count.Go();
+        Say($"{count.made}");
+        Seen(Next());
+        Me().Seen(Next());
+        Me()?.Seen(Next());
+        Tell();
+        Action both = () => Seen(Next());
+        both();
+        switch (asked)
+        {
+            case 0: Seen(Next()); break;
+            default: asked = 100; break;
+        }
+        Say($"{asked}");
+    }
+}

@@ -126,31 +126,9 @@ namespace PurrNet.Cheetah.CSharp
         IEnumerable<IMethodSymbol> SaidIn(SyntaxNode code, CachedModel m) =>
             AnySaysItself ? code.DescendantNodes().OfType<ExpressionSyntax>().Select(e => SaidBy(e, m)).Where(says => says != null) : Enumerable.Empty<IMethodSymbol>();
 
-        // Where a type written before anything asked for its text has room for its `ToString`
-        readonly Dictionary<ISymbol, (StringBuilder In, int At)> textRooms = new Dictionary<ISymbol, (StringBuilder, int)>(SymbolEqualityComparer.Default);
-
         // Whether a type's method is a `ToString` that nothing has asked for so far
         bool IsUnasked(MethodDeclarationSyntax method) =>
             IsOwnToString(method) && ModelOf(method.SyntaxTree).GetDeclaredSymbol(method) is IMethodSymbol says && !(Same(OwnToString(says.ContainingType), says) && queued.Contains(says));
-
-        // One that text asks for, put at the end of its type. A type that isn't written yet is written with it
-        void Says(MethodDeclarationSyntax syntax, IMethodSymbol says)
-        {
-            var type = says.ContainingType;
-            if (!textRooms.TryGetValue(says, out var room))
-            {
-                Reach(type);
-                return;
-            }
-            textRooms.Remove(says);
-            Into(SpaceOf(type), type);
-            From(syntax);
-            int from = output.Length;
-            if (output[room.At - 2] != '{')
-                output.Append('\n');
-            Method(syntax, type, Kind(type));
-            MoveUp(from, room.At);
-        }
 
         // ---- One the simulation can't run ----
 

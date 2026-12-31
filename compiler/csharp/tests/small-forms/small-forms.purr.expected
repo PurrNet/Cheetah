@@ -47,6 +47,12 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Pack, Transform { localPosition = float3(3, 0, 0) });
 }
 
+[Tick]
+system Rules_Charge(mut Toll toll)
+{
+    toll.paid += 2;
+}
+
 component Pack
 {
     int ordered;
@@ -214,6 +220,11 @@ void Board_Threats() given (mut Board board)
     Board_Threats_Wake(board.foe, 50);
     Board_Threats_Again(board.foe);
     board.woken = board.foe.anger;
+}
+
+singleton Toll
+{
+    int paid;
 }
 
 enum Side
@@ -424,8 +435,10 @@ void Pack_Halves() given (mut Pack pack)
     mut var purse = Purse_New(40);
     purse.Pay(5);
     purse.Pay(10);
+    purse.Skip();
     mut var sack = Sack { };
     sack.Fill(4);
+    sack.Jolt();
     pack.halved = purse.Worth * 100 + sack.weight * 10 + sack.shaken;
 }
 
@@ -516,8 +529,20 @@ void Board_Threats_Again(mut Threat threat)
 
 struct Purse
 {
-    int paid;
     int gold;
+    int paid;
+
+    mut void Pay(int by)
+    {
+        _ = gold;
+        gold -= by;
+        Count();
+    }
+
+    mut void Skip()
+    {
+        Count();
+    }
 
     int Worth
     {
@@ -531,12 +556,6 @@ struct Purse
     {
         paid += 1;
     }
-
-    mut void Pay(int by)
-    {
-        gold -= by;
-        Count();
-    }
 }
 
 Purse Purse_New(int gold)
@@ -546,18 +565,23 @@ Purse Purse_New(int gold)
 
 struct Sack
 {
-    int shaken;
     int weight = 2;
-
-    mut void Shake()
-    {
-        shaken += 1;
-    }
+    int shaken;
 
     mut void Fill(int by)
     {
         weight += by;
         Shake();
+    }
+
+    mut void Jolt()
+    {
+        Shake();
+    }
+
+    mut void Shake()
+    {
+        shaken += 1;
     }
 }
 

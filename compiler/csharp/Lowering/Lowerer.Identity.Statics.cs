@@ -1013,7 +1013,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var record in statics.Values.Where(r => r.Kept.Count > 0).OrderBy(r => Qualified(r.Owner), StringComparer.Ordinal))
             {
                 var owner = record.Owner;
-                var fields = owner.GetMembers().Where(record.Kept.Contains).ToList();
+                var fields = MembersInOrder(owner).Where(record.Kept.Contains).ToList();
                 var first = fields[0].DeclaringSyntaxReferences[0].GetSyntax();
                 From(first);
                 Into(SpaceOf(owner), owner);
@@ -1151,7 +1151,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!statics.TryGetValue(owner, out var record) || record.Kept.Count == 0)
                 return null;
             // A `static event`'s list is the simulation's alone: plain C#'s delegate stays as plain C# set it (Identity.Events)
-            var fields = owner.GetMembers().Where(record.Kept.Contains).Where(member => !(member is IEventSymbol)).ToList();
+            var fields = MembersInOrder(owner).Where(record.Kept.Contains).Where(member => !(member is IEventSymbol)).ToList();
             if (fields.Count == 0)
                 return null;
             return "{ \"singleton\": " + Json(Qualified(owner) + "Statics") + ", \"fields\": [" + string.Join(", ", fields.Select(field =>

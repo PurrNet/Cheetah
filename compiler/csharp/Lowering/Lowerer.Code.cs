@@ -72,6 +72,7 @@ namespace PurrNet.Cheetah.CSharp
             // ...and so is a constructor that makes a value (Lowerer.Small.cs)
             else if (node is ConstructorDeclarationSyntax making && model.GetDeclaredSymbol(making) is IMethodSymbol maker)
                 code = Known(maker);
+            ReachParts(node);
         }
 
         void Code(ClassDeclarationSyntax syntax, INamedTypeSymbol symbol)
@@ -1056,7 +1057,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         bool Reads(SyntaxNode body, IParameterSymbol parameter) =>
-            body.Under<IdentifierNameSyntax>().Any(id => Same(model.GetSymbolInfo(id).Symbol, parameter));
+            body.Under<IdentifierNameSyntax>().Any(id => Same(model.GetSymbolInfo(id).Symbol, parameter) && !InCallLeftOut(id));
 
         static string Capitalize(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
     }

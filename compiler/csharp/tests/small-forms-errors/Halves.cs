@@ -14,6 +14,7 @@ public partial class Halves : SimulatedIdentity
         Add(1);
         scores.ForEach(Take);
         half.Fold(2);
+        half.Tell();
         Never(3);
     }
 
@@ -35,4 +36,11 @@ public partial struct Half
 
     public partial void Fold(int times); // expect: PCS0200
     public partial void Fold(int times) => size /= times;
+}
+
+// Of a struct's other part, what the match calls is held to what a match can do, and the rest is plain C#'s
+public partial struct Half
+{
+    public void Tell() => System.Console.WriteLine(size); // expect: PCS0200
+    public void Say() => System.Console.WriteLine(size);
 }

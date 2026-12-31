@@ -67,6 +67,7 @@ PURR_TEST(identity_waits_a_test_that_declares_a_name_is_asked_as_often)
     ticks(TICKS);
     const Reader at_once = purr_get_Reader(&world, in_slot(READER)); // Once in tick 2; then in 3, 4 and 5
     PURR_CHECK(at_once.wentOn == 3 && at_once.wentOnAgain == 5 && at_once.asked == 1 + 3);
+    PURR_CHECK(at_once.wentOnPast == 7 && at_once.wentOnLast == 9); // `is int past`, `is var now`: each two ticks on
     const Reader later = purr_get_Reader(&world, in_slot(READER + 1)); // In 2, 3, 4 and 5; then in 5, 6, 7 and 8
     PURR_CHECK(later.wentOn == 5 && later.wentOnAgain == 8 && later.asked == 4 + 4);
     purr_world_free(&world);

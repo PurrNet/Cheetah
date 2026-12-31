@@ -46,7 +46,9 @@
         { "name": "readyAt", "key": "readyAt", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "asked", "key": "asked", "kind": "state", "serialized": true, "shape": 0 },
         { "name": "wentOn", "key": "wentOn", "kind": "state", "serialized": true, "shape": 0 },
-        { "name": "wentOnAgain", "key": "wentOnAgain", "kind": "state", "serialized": true, "shape": 0 }
+        { "name": "wentOnAgain", "key": "wentOnAgain", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOnPast", "key": "wentOnPast", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOnLast", "key": "wentOnLast", "kind": "state", "serialized": true, "shape": 0 }
       ],
       "requires": [],
       "methods": [{ "purr": "Reader_OnTick", "method": "OnTick", "kind": "simulate", "line": 10 }],

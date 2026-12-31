@@ -45,7 +45,7 @@ namespace PurrNet.Cheetah.CSharp
             for (var t = type; t != null && IsAssetClass(t); t = t.BaseType)
                 chain.Insert(0, t);
             foreach (var owner in chain)
-                foreach (var field in owner.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared))
+                foreach (var field in MembersInOrder(owner).OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared))
                 {
                     var entry = new AssetField { Member = field };
                     layout.Add(entry);

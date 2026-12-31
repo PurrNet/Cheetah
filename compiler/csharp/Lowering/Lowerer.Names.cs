@@ -230,7 +230,7 @@ namespace PurrNet.Cheetah.CSharp
             if (body == null)
                 return false;
             string name = v.Identifier.ValueText;
-            return !body.Under<IdentifierNameSyntax>().Any(id => id.Identifier.ValueText == name && Same(model.GetSymbolInfo(id).Symbol, local));
+            return !body.Under<IdentifierNameSyntax>().Any(id => id.Identifier.ValueText == name && Same(model.GetSymbolInfo(id).Symbol, local) && !InCallLeftOut(id));
         }
     }
 }

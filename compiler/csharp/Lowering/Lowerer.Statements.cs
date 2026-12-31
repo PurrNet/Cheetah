@@ -18,6 +18,8 @@ namespace PurrNet.Cheetah.CSharp
         void Statement(StatementSyntax s, int depth)
         {
             From(s);
+            if (s is ExpressionStatementSyntax left && IsLeftOut(left.Expression)) // (Lowerer.Parts.cs)
+                return;
             // A line of a scene that is being made, in a branch of one line (Godot.Nodes)
             if (GodotSpawnLine(s, depth))
                 return;
@@ -142,7 +144,7 @@ namespace PurrNet.Cheetah.CSharp
                     bool changed = f.Declaration != null && model.GetDeclaredSymbol(f.Declaration.Variables[0]) is ILocalSymbol stepped
                         && (AssignedIn(f.Statement, stepped, model) || f.Condition != null && AssignedIn(f.Condition, stepped, model));
                     string init = f.Declaration != null ? Declaration(f.Declaration, allowMut: changed) : string.Join(", ", f.Initializers.Select(Expression));
-                    Embedded("for (" + init + "; " + (f.Condition != null ? Condition(f.Condition) : "") + "; " + string.Join(", ", f.Incrementors.Select(Expression)) + ")", f.Statement, depth);
+                    Embedded("for (" + init + "; " + (f.Condition != null ? Condition(f.Condition) : "") + "; " + string.Join(", ", f.Incrementors.Where(step => !IsLeftOut(step)).Select(Expression)) + ")", f.Statement, depth);
                     break;
                 // `foreach (Touch touch in Input.touches)`: a loop that counts the fingers (Identity.Touch)
                 case ForEachStatementSyntax fe when FingerLoop(fe, depth):
@@ -289,6 +291,8 @@ namespace PurrNet.Cheetah.CSharp
         // that go before it (Lowerer.Ahead.cs).
         string Simple(StatementSyntax s, List<string> before)
         {
+            if (s is ExpressionStatementSyntax left && IsLeftOut(left.Expression)) // Nothing (Lowerer.Parts.cs)
+                return null;
             if (IsGodotSpawnLine(s)) // A Spawn, or nothing (Godot.Nodes)
                 return null;
             if (IsRaise(s)) // A raise the simulation's code subscribes to is more than one line (Identity.Events)
@@ -439,6 +443,8 @@ namespace PurrNet.Cheetah.CSharp
 
         void ExpressionStatement(ExpressionSyntax e, int depth)
         {
+            if (IsLeftOut(e))
+                return;
             if (ChainedStatement(e, depth)) // `a = b = 0;` (Lowerer.Forms.Chained.cs)
                 return;
             if (CoalesceStatement(e, depth)) // `lanes[Next()] ??= first;` (Lowerer.Maybe.cs)

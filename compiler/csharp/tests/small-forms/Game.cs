@@ -20,4 +20,7 @@ public static class Rules
         Spawn(new Board());
         Spawn(new Pack(), new Transform { localPosition = new float3(3, 0, 0) });
     }
+
+    [Simulate]
+    static void Charge(ref Toll toll) => toll.paid += 2;
 }

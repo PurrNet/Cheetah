@@ -95,6 +95,8 @@ component Reader
     int asked;
     int wentOn;
     int wentOnAgain;
+    int wentOnPast;
+    int wentOnLast;
 }
 
 [Tick]
@@ -297,6 +299,28 @@ async void Reader_Waits() given (mut Reader reader)
         if (!waited) await Wait.Ticks(1);
     }
     reader.wentOnAgain = reader.age;
+    {
+        mut bool waited = false;
+        while (true)
+        {
+            if (ValueNamed(reader.age - reader.wentOnAgain, out int past) && past >= 2) break;
+            waited = true;
+            await Wait.Ticks(1);
+        }
+        if (!waited) await Wait.Ticks(1);
+    }
+    reader.wentOnPast = reader.age;
+    {
+        mut bool waited = false;
+        while (true)
+        {
+            if (!(ValueNamed(reader.age, out int now) && now < reader.wentOnPast + 2)) break;
+            waited = true;
+            await Wait.Ticks(1);
+        }
+        if (!waited) await Wait.Ticks(1);
+    }
+    reader.wentOnLast = reader.age;
 }
 
 async void Rounds_Nothing() given (Rounds rounds)
@@ -591,4 +615,11 @@ void Alls_StopAllCoroutines(mut Alls of)
 async void Names_EitherByName()
 {
     await Names_Either();
+}
+
+// `x is int k` of a plain value, which always is one: `k` is what it was there.
+bool ValueNamed<T>(T value, out T named)
+{
+    named = value;
+    return true;
 }

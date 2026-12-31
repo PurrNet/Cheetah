@@ -103,13 +103,8 @@ namespace PurrNet.Cheetah.CSharp
         // hierarchy's classes are one value, its root.
         static INamedTypeSymbol DataKey(INamedTypeSymbol type) => KeptFamily(type) is Family family ? family.Root.OriginalDefinition : type.OriginalDefinition;
 
-        static int SourceOrder(INamedTypeSymbol a, INamedTypeSymbol b)
-        {
-            var x = a.DeclaringSyntaxReferences[0];
-            var y = b.DeclaringSyntaxReferences[0];
-            int path = string.CompareOrdinal(x.SyntaxTree.FilePath, y.SyntaxTree.FilePath);
-            return path != 0 ? path : x.Span.Start.CompareTo(y.Span.Start);
-        }
+        // (Lowerer.Parts.cs)
+        static int SourceOrder(INamedTypeSymbol a, INamedTypeSymbol b) => ByPlace.Compare(PartsByPlace(a).First(), PartsByPlace(b).First());
 
         // The classes joined by what they derive from and the interfaces of the game's they implement. A group is a
         // family where it is more than one class, or has an interface or an abstract class; it is none where an interface
@@ -224,7 +219,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var type in family.Members.Where(t => t.TypeKind == TypeKind.Class))
-                foreach (var member in type.GetMembers())
+                foreach (var member in MembersByPlace(type))
                     if (!member.IsStatic && !member.IsImplicitlyDeclared && (member is IFieldSymbol field && !field.IsConst || member is IPropertySymbol property && IsAutoProperty(property))
                         && names.Add(member.Name))
                         family.Fields.Add(member);
@@ -246,7 +241,7 @@ namespace PurrNet.Cheetah.CSharp
                             fills[top] = declared.OriginalDefinition;
                     }
             foreach (var type in family.Members)
-                foreach (var method in type.GetMembers().OfType<IMethodSymbol>())
+                foreach (var method in MembersByPlace(type).OfType<IMethodSymbol>())
                 {
                     if (method.IsStatic || method.MethodKind != MethodKind.Ordinary && method.MethodKind != MethodKind.ExplicitInterfaceImplementation)
                         continue;
@@ -543,7 +538,7 @@ namespace PurrNet.Cheetah.CSharp
                 FamilyField(field);
             }
             foreach (var type in family.Members.Where(t => t.TypeKind == TypeKind.Class))
-                foreach (var part in type.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<TypeDeclarationSyntax>())
+                foreach (var part in PartsByPlace(type).Select(r => r.GetSyntax()).OfType<TypeDeclarationSyntax>())
                     foreach (var member in part.Members)
                     {
                         model = ModelOf(member.SyntaxTree);
@@ -726,7 +721,7 @@ namespace PurrNet.Cheetah.CSharp
             var saved = model;
             try
             {
-                foreach (var member in type.GetMembers().Where(m => !m.IsStatic && (m is IFieldSymbol f && !f.IsConst && !f.IsImplicitlyDeclared || m is IPropertySymbol p && IsAutoProperty(p))))
+                foreach (var member in MembersInOrder(type).Where(m => !m.IsStatic && (m is IFieldSymbol f && !f.IsConst && !f.IsImplicitlyDeclared || m is IPropertySymbol p && IsAutoProperty(p))))
                 {
                     var syntax = member.DeclaringSyntaxReferences[0].GetSyntax();
                     var value = (syntax as VariableDeclaratorSyntax)?.Initializer?.Value ?? (syntax as PropertyDeclarationSyntax)?.Initializer?.Value;
@@ -757,7 +752,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             var type = constructor.ContainingType;
             var others = type.InstanceConstructors.Where(c => c.DeclaringSyntaxReferences.Length > 0)
-                .OrderBy(c => c.DeclaringSyntaxReferences[0].SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(c => c.DeclaringSyntaxReferences[0].Span.Start).ToList();
+                .OrderBy(c => c.DeclaringSyntaxReferences[0], ByPlace).ToList();
             int index = others.FindIndex(c => Same(c, constructor.OriginalDefinition));
             return type.Name + "_New" + (index <= 0 ? "" : (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
         }

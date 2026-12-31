@@ -70,7 +70,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- Structs ----
 
-        // The classes of the game's own data written already: a partial one is written once, from every part
+        // Those written already: a partial one is written once, from every part
         readonly HashSet<ISymbol> dataWritten = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
 
         // A struct, or a class of the game's own data, which is written as one (Lowerer.Data.cs)
@@ -85,6 +85,11 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (!dataWritten.Add(symbol))
                 return;
+            var parts = PartsOf(symbol);
+            var outer = model;
+            model = ModelOf((syntax = parts[0]).SyntaxTree);
+            // (what a struct in parts does is written once code names it: Lowerer.Parts.cs)
+            bool onDemand = !data && InParts(symbol);
             string kind = Kind(symbol);
             bool local = Has(symbol, "Local");
             if (local && kind != "component" && kind != "singleton" && kind != "event" && kind != "scene")
@@ -96,10 +101,8 @@ namespace PurrNet.Cheetah.CSharp
                 local = false;
             }
 
-            var fields = symbol.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared).ToList();
-            var autoProperties = symbol.GetMembers().OfType<IPropertySymbol>().Where(IsAutoProperty).ToList();
-            // A partial type's members are in every file it is written in
-            var parts = symbol.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<TypeDeclarationSyntax>().ToList();
+            var fields = MembersInOrder(symbol).OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared).ToList();
+            var autoProperties = MembersInOrder(symbol).OfType<IPropertySymbol>().Where(IsAutoProperty).ToList();
             foreach (var constructor in parts.SelectMany(part => part.Members).OfType<ConstructorDeclarationSyntax>())
             {
                 // C# 10's parameterless constructor is what lets fields have initializers: those are what `new` starts with.
@@ -112,7 +115,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     if (constructor.ParameterList.Parameters.Count == 0)
                         Report(constructor.Identifier, "PCS0003", $"The constructor of `{symbol.Name}` takes no parameters, so it has to be empty in simulated code. Set starting values where the fields are declared: `{StartingValue(constructor)}`.");
-                    else if (maker.Why != null)
+                    else if (maker.Why != null && !onDemand) // (said where it's used)
                         Report(constructor.Identifier, "PCS0003", $"The constructor of `{symbol.Name}` {maker.Why}. {MakerAdvice} Use `new {symbol.Name} {{ ... }}` instead.");
                     continue;
                 }
@@ -129,20 +132,34 @@ namespace PurrNet.Cheetah.CSharp
             if (local)
                 header.Append("local ");
             header.Append(kind).Append(' ').Append(symbol.Name).Append(TypeParameters(symbol.TypeParameters, syntax));
-            // C# asks for Equals and GetHashCode beside an `==` operator; Purr's `==` is the operator alone.
-            var members = parts.SelectMany(part => part.Members).Where(m => m is MethodDeclarationSyntax method && (!IsObjectOverride(ModelOf(m).GetDeclaredSymbol(method)) || IsOwnToString(method) && !IsUnasked(method)) && !IsNumbered(ModelOf(m).GetDeclaredSymbol(method))
+            // C# asks for Equals and GetHashCode beside an `==` operator; Purr's `==` is the operator alone. And a partial method
+            // is refused where it's called, or does nothing.
+            var members = parts.SelectMany(part => part.Members).Where(m => m is MethodDeclarationSyntax method && !IsPartial(method, kind) && (!IsObjectOverride(ModelOf(m).GetDeclaredSymbol(method)) || IsOwnToString(method) && !IsUnasked(method)) && !IsNumbered(ModelOf(m).GetDeclaredSymbol(method))
                 || m is OperatorDeclarationSyntax op && !IsOwnForm(op) || (m is PropertyDeclarationSyntax p && ModelOf(m).GetDeclaredSymbol(p) is IPropertySymbol own && !own.IsStatic && !IsAutoProperty(own) && !IsNumbered(own))).ToList();
-            // (its own `ToString` is written once text asks for it, here if that comes later: Lowerer.Text.Own.cs)
-            var unasked = parts.SelectMany(part => part.Members).OfType<MethodDeclarationSyntax>().Any(IsUnasked) ? OwnToString(symbol) : null;
-            if (fields.Count == 0 && autoProperties.Count == 0 && members.Count == 0 && unasked == null && !ScreenFieldsIn(symbol, kind))
+            // What is written here once it's asked for: its own `ToString`, by text (Lowerer.Text.Own.cs), and what a struct in
+            // parts does
+            var later = new List<ISymbol>();
+            if (parts.SelectMany(part => part.Members).OfType<MethodDeclarationSyntax>().Any(IsUnasked) && OwnToString(symbol) is IMethodSymbol says)
+                later.Add(says);
+            if (onDemand)
+                foreach (var member in members.ToList())
+                {
+                    var its = ModelOf(member.SyntaxTree).GetDeclaredSymbol(member);
+                    if (its is IMethodSymbol method && (IsAskedOfInput(method, kind) || IsObjectOverride(method)) || IsOnDemand(its) && queued.Contains(its))
+                        continue;
+                    members.Remove(member);
+                    if (IsOnDemand(its))
+                        later.Add(its);
+                }
+            if (fields.Count == 0 && autoProperties.Count == 0 && members.Count == 0 && later.Count == 0 && !ScreenFieldsIn(symbol, kind))
             {
                 Line(0, header + " { }");
+                model = outer;
                 return;
             }
             Line(0, header.ToString());
             Line(0, "{");
             // A class's fields are its state whatever their access, as a MonoBehaviour's are
-            var written = model;
             foreach (var field in fields)
             {
                 model = ModelOf(field.DeclaringSyntaxReferences[0].SyntaxTree);
@@ -159,23 +176,50 @@ namespace PurrNet.Cheetah.CSharp
             {
                 model = ModelOf(member.SyntaxTree);
                 output.Append('\n');
-                switch (member)
-                {
-                    case MethodDeclarationSyntax method:
-                        Method(method, symbol, kind);
-                        break;
-                    case OperatorDeclarationSyntax does:
-                        Operator(does);
-                        break;
-                    case PropertyDeclarationSyntax property:
-                        Property(property);
-                        break;
-                }
+                Member(member, symbol, kind);
             }
-            model = written;
-            if (unasked != null)
-                textRooms[unasked] = (output, output.Length);
+            model = outer;
+            foreach (var member in later)
+                rooms[member] = (output, output.Length);
             Line(0, "}");
+        }
+
+        void Member(MemberDeclarationSyntax syntax, INamedTypeSymbol owner, string kind)
+        {
+            switch (syntax)
+            {
+                case MethodDeclarationSyntax method:
+                    Method(method, owner, kind);
+                    break;
+                case OperatorDeclarationSyntax does:
+                    Operator(does);
+                    break;
+                case PropertyDeclarationSyntax property:
+                    Property(property);
+                    break;
+            }
+        }
+
+        // Where a type written before anything asked for one of its members has room for it
+        readonly Dictionary<ISymbol, (StringBuilder In, int At)> rooms = new Dictionary<ISymbol, (StringBuilder, int)>(SymbolEqualityComparer.Default);
+
+        // One that's asked for, put at the end of its type. A type that isn't written yet is written with it
+        void Late(MemberDeclarationSyntax syntax, ISymbol member)
+        {
+            var type = member.ContainingType;
+            if (!rooms.TryGetValue(member, out var room))
+            {
+                Reach(type);
+                return;
+            }
+            rooms.Remove(member);
+            Into(SpaceOf(type), type);
+            From(syntax);
+            int from = output.Length;
+            if (output[room.At - 2] != '{')
+                output.Append('\n');
+            Member(syntax, type, Kind(type));
+            MoveUp(from, room.At);
         }
 
         static bool IsObjectOverride(IMethodSymbol method)
@@ -352,11 +396,11 @@ namespace PurrNet.Cheetah.CSharp
                 Reach(symbol);
                 return;
             }
-            Parted(symbol);
             Begin(syntax, "method");
-            if (kind == "input" && (symbol.Name == "Sample" || symbol.Name == "Sanitize" || symbol.Name == "Extrapolate"
-                    || symbol.Name == "Predict" && symbol.ReturnsVoid && symbol.Parameters.Length == 0)) // Its old name, which purrc refuses with the new one
+            if (IsAskedOfInput(symbol, kind))
             {
+                if (IsHalf(symbol))
+                    HalfRefused(symbol);
                 Line(1, symbol.Name + "(" + ScreenSampled(owner, symbol, SampledDevices(symbol, Parameters(symbol.Parameters, syntax))) + ")");
                 int body = output.Length;
                 Body(syntax, 1);
@@ -446,6 +490,8 @@ namespace PurrNet.Cheetah.CSharp
             // A method that calls itself, or one that calls it back, writes what the rest of it does
             if (!writesAsked.Add(syntax))
                 return false;
+            var outer = model;
+            model = ModelOf(syntax.SyntaxTree); // (one it calls can be in another file)
             try
             {
                 bool Own(ExpressionSyntax place) =>
@@ -461,6 +507,7 @@ namespace PurrNet.Cheetah.CSharp
             finally
             {
                 writesAsked.Remove(syntax);
+                model = outer;
             }
         }
 
