@@ -9,25 +9,24 @@ static bool in_own_code(const gen *g)
 }
 
 // Whether two references to objects of `d` are to one is asked of the store, where this machine keeps some of the match's, or
-// a frame has some of the confirmed world's: `purr_store_alike(..., ` and the like, before the two and a `)`. NULL where the
+// a frame has some of the confirmed world's or some that glide: `purr_store_alike(..., ` and the like, before the two and a `)`. NULL where the
 // same number says it
 static const char *same_objects(const gen *g, const decl *d)
 {
     sb b = {0};
     if (d->made_field) sb_printf(&b, "purr_store_alike(purr_store_active(%du), &purr_store_desc_%s, ", d->shared_index, type_cname(d));
-    else if (confirms_objects(g)) sb_put(&b, "purr_store_same(");
+    else if (confirms_objects(g) || d->leads_to_gliding) sb_put(&b, "purr_store_same(");
     return b.data;
 }
 
 // Emits a pointer to shared store `sidx`: works in systems/handlers (`purr_w`) AND functions/methods (`purr_stores`), which
 // local handlers have too, as the objects of what they hear are in stores of its own (gen_heard_stores). This machine's own
-// code has the stores in use: the frame's (gen_frame_between), and its own beside them (purr_stores_beside).
+// code has the stores in use: the match's, with its own beside them (purr_stores_beside).
 static void gen_store_ptr(const gen *g, sb *o, const int sidx)
 {
     stores_named = true;
     if (g->stores_active) sb_printf(o, "purr_store_active(%du)", sidx);
     else if (g->in_input || (g->prog->local_objects && has_world(g) && in_own_code(g))) sb_printf(o, "&purr_active_stores[%du]", sidx);
-    else if (g->prog->objects_glide && g->code && g->code->is_view) sb_printf(o, "&purr_active_stores[%du]", sidx);
     else if ((own_routine(g) && !g->task) || !has_world(g)) sb_printf(o, "&purr_stores[%du]", sidx); // (A function's code copied into a system's is the system's)
     else sb_printf(o, "&purr_w->purr_stores[%du]", sidx);
 }
@@ -145,7 +144,7 @@ static void gen_shared_store_helpers(gen *g)
         for (int k = 0; k < cols; k++) sb_printf(o, "%s%du", k ? ", " : "", type_layout(d->fields.items[k].type).size);
         if (!cols) sb_put(o, "0u"); // (C has no array of none)
         sb_printf(o, "};\nstatic const purr_store_desc purr_store_desc_%s = {%du, purr_store_sizes_%s, %du, %s, %du, ",
-                  name, cols, name, cols + (d->leads_to_gliding ? 4 : 2), d->leads_to_gliding ? "true" : "false", d->made_field);
+                  name, cols, name, cols + (d->glides ? 3 : 2), d->glides ? "true" : "false", d->made_field);
         if (prog->local_objects && !g->opts->strip_names) gen_c_raw_literal(o, str_from(type_name((type){TY_STRUCT, (decl *)(uintptr_t)d})));
         else sb_put(o, "NULL");
         sb_printf(o, ", %du", d->key_field);
@@ -170,17 +169,15 @@ static void gen_shared_store_helpers(gen *g)
     sb_put(o, "};\n\n");
 }
 
-// In place of an SCC's number: the types whose objects a frame shows between two ticks, and those that can come to one. And
-// those of which this machine's state may keep one of the match's
-#define SCC_GLIDING (-2)
-#define SCC_KEPT (-3)
+// In place of an SCC's number: the types of which this machine's state may keep one of the match's
+#define SCC_KEPT (-2)
 
 static bool type_has_scc_of(const type t, const int scc, type_walk *been)
 {
     if (!t.decl) return false;
     if (t.kind == TY_STRUCT && t.decl->is_shared) {
         if (scc == SCC_KEPT) return t.decl->made_field;
-        return scc == SCC_GLIDING ? t.decl->leads_to_gliding : t.decl->can_cycle && t.decl->cycle_scc == scc;
+        return t.decl->can_cycle && t.decl->cycle_scc == scc;
     }
     switch (t.kind) {
     case TY_LIST: case TY_ARRAY: case TY_SET: case TY_OPTIONAL: case TY_MAP:
@@ -222,8 +219,7 @@ static bool holds_itself(const decl *d)
 static const char *visit_name(const decl *d, const int scc, const bool local)
 {
     sb name = {0};
-    if (scc == SCC_GLIDING) sb_printf(&name, "purr_visit_%s", type_cname(d));
-    else sb_printf(&name, "purr_visit%s_%s_%d", local ? "_local" : "", type_cname(d), scc);
+    sb_printf(&name, "purr_visit%s_%s_%d", local ? "_local" : "", type_cname(d), scc);
     return name.data;
 }
 
@@ -250,8 +246,7 @@ static void gen_visit_scc_type(sb *o, const type t, const char *val, const int s
             sb_printf(o, "%sif ((%s).id & PURR_STORE_LOCAL) edge(cc, %du, (%s).id & ~PURR_STORE_LOCAL);\n", pad, val, t.decl->shared_index, val);
             return;
         }
-        sb_printf(o, "%sif ((%s).id) %s, %du, (%s).id);\n", pad, val, scc == SCC_GLIDING ? "purr_object_refs_number(refs" : "edge(cc",
-                  t.decl->shared_index, val);
+        sb_printf(o, "%sif ((%s).id) edge(cc, %du, (%s).id);\n", pad, val, t.decl->shared_index, val);
         return;
     }
     sb deeper = {0}, inner = {0};
@@ -300,7 +295,7 @@ static void gen_visit_scc_type(sb *o, const type t, const char *val, const int s
         return;
     }
     if (t.kind == TY_STRUCT && holds_itself(t.decl)) {
-        sb_printf(o, "%s%s(&%s, %s);\n", pad, visit_name(t.decl, scc, local), val, scc == SCC_GLIDING ? "refs" : "edge, cc");
+        sb_printf(o, "%s%s(&%s, edge, cc);\n", pad, visit_name(t.decl, scc, local), val);
         return;
     }
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON) gen_visit_fields(o, t.decl, val, scc, local, pad, depth + 1);
@@ -315,14 +310,14 @@ static void gen_visit_functions(gen *g)
         for (int i = 0; i < prog->structs.count; i++) {
             const decl *d = prog->structs.items[i];
             if (d->is_shared || !holds_itself(d)) continue;
-            for (int k = prog->objects_glide ? -1 : 0; k < prog->shared_structs.count; k++) {
-                const int scc = k < 0 ? SCC_GLIDING : prog->shared_structs.items[k]->can_cycle ? prog->shared_structs.items[k]->cycle_scc : -1;
+            for (int k = 0; k < prog->shared_structs.count; k++) {
+                const int scc = prog->shared_structs.items[k]->can_cycle ? prog->shared_structs.items[k]->cycle_scc : -1;
                 bool before = !type_has_scc((type){TY_STRUCT, (decl *)d}, scc);
                 for (int n = 0; n < k; n++) before |= prog->shared_structs.items[n]->can_cycle && prog->shared_structs.items[n]->cycle_scc == scc;
                 if (before) continue;
-                for (int local = 0; local < (prog->local_objects && scc != SCC_GLIDING ? 2 : 1); local++) {
-                    sb_printf(o, "static __attribute__((unused)) void %s(const %s *v, %s)%s\n", visit_name(d, scc, local), type_cname(d),
-                              scc == SCC_GLIDING ? "purr_object_refs *refs" : "purr_store_edge_fn edge, void *cc", pass ? "\n{" : ";");
+                for (int local = 0; local < (prog->local_objects ? 2 : 1); local++) {
+                    sb_printf(o, "static __attribute__((unused)) void %s(const %s *v, purr_store_edge_fn edge, void *cc)%s\n", visit_name(d, scc, local),
+                              type_cname(d), pass ? "\n{" : ";");
                     if (!pass) continue;
                     gen_visit_fields(o, d, "*v", scc, local, "    ", 0);
                     sb_put(o, "}\n\n");
@@ -332,155 +327,19 @@ static void gen_visit_functions(gen *g)
     }
 }
 
-// purr_objects_jumped(w, refs): the objects `refs` has jumped, and those they hold, at any depth. A frame shows each as it
-// is, and not on its way from where it was (purr_store_mark)
-static void gen_objects_jumped(gen *g)
-{
-    const program *prog = g->prog;
-    if (!prog->objects_glide) return;
-    sb *o = &g->c;
-    sb_put(o, "PURR_HELPER void purr_objects_jumped(purr_world *purr_w, purr_object_refs *refs)\n{\n"
-              "    for (; refs->done < refs->count; refs->done++) {\n        const purr_object_ref purr_o = refs->items[refs->done];\n"
-              "        switch (purr_o.store) {\n");
-    for (int i = 0; i < prog->shared_structs.count; i++) {
-        const decl *d = prog->shared_structs.items[i];
-        if (!d->leads_to_gliding) continue;
-        const char *name = type_cname(d);
-        sb_printf(o, "        case %du: { // " STR_FMT "\n            purr_store *const st = &purr_w->purr_stores[%du];\n", i, STR_ARG(d->name), i);
-        sb_printf(o, "            purr_store_mark(st, &purr_store_desc_%s, purr_o.id, PURR_STORE_JUMPED);\n", name);
-        for (int k = 0; k < d->fields.count; k++) {
-            const field *f = &d->fields.items[k];
-            if (!type_has_scc(f->type, SCC_GLIDING)) continue;
-            sb_printf(o, "            { const %s v = *purr_sref_%s_%s(st, (%s){purr_o.id});\n", c_type(f->type), name, field_cname(f), name);
-            gen_visit_scc_type(o, f->type, "v", SCC_GLIDING, false, "              ", 0);
-            sb_put(o, "            }\n");
-        }
-        sb_put(o, "            (void)st;\n            break;\n        }\n");
-    }
-    sb_put(o, "        default: break;\n        }\n    }\n}\n\n");
-}
-
-// Whether something new in a place of type `t` is shown on its way from what the place had (purr_store_follow): an object
-// is, and one in a struct's field. What a list, a map or an array has at a number is no such place, as with values
-static bool place_follows_in(const type t, type_walk *been)
-{
-    if (!t.decl || t.decl->optional_of) return false;
-    if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_SINGLETON) return false;
-    if (t.decl->is_shared) return t.decl->leads_to_gliding;
-    if (!type_walk_new(been, t.decl)) return false;
-    for (int i = 0; i < t.decl->fields.count; i++) if (place_follows_in(t.decl->fields.items[i].type, been)) return true;
-    return false;
-}
-
-static bool place_follows(const type t)
-{
-    type_walk been = {0};
-    return place_follows_in(t, &been);
-}
-
-// The objects in `now` and `was`, one place's values of type `t`: said to follow one another, `then` run for each two
-static void gen_follow_type(sb *o, const type t, const char *now, const char *was, const char *pad, const int depth)
-{
-    if (!place_follows(t)) return;
-    if (t.decl->is_shared) {
-        const int s = t.decl->shared_index;
-        sb_printf(o, "%sif (%s.id && %s.id && purr_store_follow(purr_store_active(%du), &purr_store_desc_%s, %s.id, %s.id)) {\n"
-                     "%s    purr_object_refs_add(refs, %du, %s.id);\n%s    purr_object_refs_add(refs, %du, %s.id);\n%s}\n",
-                  pad, now, was, s, type_cname(t.decl), now, was, pad, s, now, pad, s, was, pad);
-        return;
-    }
-    for (int i = 0; i < t.decl->fields.count; i++) {
-        const field *f = &t.decl->fields.items[i];
-        sb a = {0}, b = {0};
-        sb_printf(&a, "%s.%s", now, field_cname(f));
-        sb_printf(&b, "%s.%s", was, field_cname(f));
-        gen_follow_type(o, f->type, a.data, b.data, pad, depth + 1);
-    }
-}
-
-// purr_follow_<Type>(now, was, where): a place in the match gets the value `now` where it had `was`
-static void gen_follows(gen *g)
-{
-    const program *prog = g->prog;
-    if (!prog->objects_glide) return;
-    sb *o = &g->c;
-    sb_put(o, "// ...and what they hold in the same fields: `refs` has them in twos\n"
-              "PURR_HELPER void purr_objects_follow(purr_object_refs *refs)\n{\n"
-              "    for (; refs->done < refs->count; refs->done += 2u) {\n"
-              "        const uint32_t now = refs->items[refs->done].id, was = refs->items[refs->done + 1u].id;\n"
-              "        switch (refs->items[refs->done].store) {\n");
-    for (int i = 0; i < prog->shared_structs.count; i++) {
-        const decl *d = prog->shared_structs.items[i];
-        bool any = false;
-        for (int k = 0; k < d->fields.count; k++) {
-            const field *f = &d->fields.items[k];
-            if (!d->leads_to_gliding || !place_follows(f->type)) continue;
-            const char *name = type_cname(d), *fn = field_cname(f), *ct = c_type(f->type);
-            if (!any) sb_printf(o, "        case %du: { // " STR_FMT "\n            const purr_store *const st = purr_store_active(%du);\n", i, STR_ARG(d->name), i);
-            any = true;
-            sb_printf(o, "            { const %s a = *purr_sref_%s_%s(st, (%s){now}), b = *purr_sref_%s_%s(st, (%s){was});\n",
-                      ct, name, fn, name, name, fn, name);
-            gen_follow_type(o, f->type, "a", "b", "              ", 0);
-            sb_put(o, "            }\n");
-        }
-        if (any) sb_put(o, "            break;\n        }\n");
-    }
-    sb_put(o, "        default: (void)now; (void)was; break;\n        }\n    }\n}\n\n");
-    for (int k = 0; k < 3; k++) {
-        const int count = k == 0 ? prog->structs.count : k == 1 ? prog->components.count : prog->singletons.count;
-        for (int i = 0; i < count; i++) {
-            const type t = k == 0 ? (type){TY_STRUCT, prog->structs.items[i]} : k == 1 ? (type){TY_COMPONENT, prog->components.items[i]}
-                : (type){TY_SINGLETON, prog->singletons.items[i]};
-            if (t.decl->is_local || !place_follows(t)) continue;
-            const char *name = type_cname(t.decl);
-            sb_printf(o, "PURR_HELPER void purr_follow_%s(const %s now, const %s was, const uint32_t where)\n{\n"
-                         "    if ((where & PURR_WHERE_WORLD) != PURR_IN_MATCH) return;\n    purr_object_refs held = {0}, *const refs = &held;\n", name, name, name);
-            gen_follow_type(o, t, "now", "was", "    ", 0);
-            sb_put(o, "    if (held.count) purr_objects_follow(refs);\n}\n\n");
-        }
-    }
-}
-
-// ...what the place `val` of type `t` holds, in code that has the match: its Snap
-static void gen_jumped(gen *g, sb *o, const type t, const char *val, const char *pad)
-{
-    if (!g->prog->objects_glide || !type_has_scc(t, SCC_GLIDING)) return;
-    sb_printf(o, "%s{ purr_object_refs purr_jumped = {0}, *const refs = &purr_jumped;\n", pad);
-    gen_visit_scc_type(o, t, val, SCC_GLIDING, false, pad, 0);
-    sb_printf(o, "%spurr_objects_jumped(purr_w, refs); }\n", pad);
-}
-
-// purr_entity_objects_jumped(w, e): what an entity's components hold, as it jumps (entity.Snap())
-static bool gen_entity_jumped(gen *g)
-{
-    const program *prog = g->prog;
-    if (!prog->objects_glide) return false;
-    bool any = false;
-    sb *o = &g->c;
-    for (int i = 0; i < prog->components.count; i++) {
-        const decl *d = prog->components.items[i];
-        const type t = {TY_COMPONENT, (decl *)d};
-        if (d->is_local || !type_has_scc(t, SCC_GLIDING)) continue;
-        if (!any) {
-            sb_put(o, "static void purr_entity_objects_jumped(purr_world *purr_w, const purr_entity e)\n{\n"
-                      "    const uint64_t mark = purr_scratch_mark();\n    purr_object_refs jumped = {0}, *const refs = &jumped;\n");
-        }
-        any = true;
-        const char *name = type_cname(d);
-        sb_printf(o, "    { %s v;\n      if (purr_load_%s(purr_w, e, &v)) {\n", name, name);
-        gen_visit_scc_type(o, t, "v", SCC_GLIDING, false, "        ", 0);
-        sb_put(o, "      }\n    }\n");
-    }
-    if (any) sb_put(o, "    purr_objects_jumped(purr_w, refs);\n    purr_scratch_reset(mark);\n}\n\n");
-    return any;
-}
-
 // Whether a frame's code reads objects of the confirmed world, beside those of the one it shows (gen_confirm_value)
 static bool confirms_objects(const gen *g)
 {
     if (!g->prog->uses_shared) return false;
     for (int i = 0; i < g->prog->views.count; i++) if (g->prog->views.items[i]->takes_verified) return true;
     return predicts_near(g);
+}
+
+// Whether a reference can say that its object is to read elsewhere than in the match's stores (purr_store_far): this machine's
+// state keeps those that say so, too
+static bool far_objects(const gen *g)
+{
+    return confirms_objects(g) || g->prog->objects_glide || g->prog->local_objects;
 }
 
 // The stores a frame's code reads objects in: the shown world's, for the functions it calls (purr_stores), and the confirmed
@@ -586,9 +445,9 @@ static bool between_reads_heap(const decl *d)
 }
 
 // purr_between_<Type>(to, before, now, t): the values objects have `t` of the way from one tick to the next, in `to`, the
-// frame's own store: each blends as a component's do (gen_blend_fields_of), where it is one object in both ticks that
-// didn't jump, or took the place of one (gen_follows), and only in the chunks some value of changed in. And
-// purr_between_stores(w, previous, t), every store that way: the match's own where there's no tick before to come from.
+// frame's own store: each blends as a component's do (gen_blend_fields_of), where it is one object in both ticks, and only
+// in the chunks some value of changed in. And purr_between_stores(w, previous, t), every store that way: the match's own
+// where there's no tick before to come from.
 static void gen_between_helpers(gen *g)
 {
     const program *prog = g->prog;
@@ -614,9 +473,9 @@ static void gen_between_helpers(gen *g)
         const field *kind = d->kind_field && !own ? &d->fields.items[d->kind_field - 1] : NULL;
         if (kind) { // Of another kind than it was: what it has is of something else
             const char *ct = shared_column_type(kind->type);
-            sb_printf(o, "        const %s *const was_kind = (const %s *)(const void *)purr_store_before_col(&rows, before, now, &purr_store_desc_%s, %du, c);\n"
+            sb_printf(o, "        const %s *const was_kind = (const %s *)(const void *)before->rcols[%d][c];\n"
                          "        const %s *const is_kind = (const %s *)(const void *)now->rcols[%d][c];\n",
-                      ct, ct, name, d->kind_field - 1, ct, ct, d->kind_field - 1);
+                      ct, ct, d->kind_field - 1, ct, ct, d->kind_field - 1);
         }
         g->indent = 4;
         if (own) { // Its own way, given all it was and all it is
@@ -624,9 +483,9 @@ static void gen_between_helpers(gen *g)
             for (int i = 0; i < d->fields.count; i++) {
                 if (store_field(d, i)) continue; // (Its value hasn't those)
                 const char *ct = shared_column_type(d->fields.items[i].type);
-                sb_printf(o, "        const %s *const was%d = (const %s *)(const void *)purr_store_before_col(&rows, before, now, &purr_store_desc_%s, %du, c);\n"
+                sb_printf(o, "        const %s *const was%d = (const %s *)(const void *)before->rcols[%d][c];\n"
                              "        %s *const is%d = (%s *)(void *)purr_store_between_col(to, now, &purr_store_desc_%s, %du, c);\n",
-                          ct, i, ct, name, i, ct, i, ct, name, i);
+                          ct, i, ct, i, ct, i, ct, name, i);
             }
             sb_printf(o, "        PURR_STORE_EACH_ROW(rows, i) {\n            %s old = {0}, v = {0};\n", value);
             for (int i = 0; i < d->fields.count; i++) {
@@ -649,10 +508,10 @@ static void gen_between_helpers(gen *g)
                 const field *f = &d->fields.items[i];
                 if (!f->glides) continue;
                 const char *ct = shared_column_type(f->type);
-                sb_printf(o, "        if (go%d) { // " STR_FMT "\n            const %s *const was = (const %s *)(const void *)purr_store_before_col(&rows, before, now, &purr_store_desc_%s, %du, c);\n"
+                sb_printf(o, "        if (go%d) { // " STR_FMT "\n            const %s *const was = (const %s *)(const void *)before->rcols[%d][c];\n"
                              "            %s *const is = (%s *)(void *)purr_store_between_col(to, now, &purr_store_desc_%s, %du, c);\n"
                              "            PURR_STORE_EACH_ROW(rows, i) {\n",
-                          i, STR_ARG(f->name), ct, ct, name, i, ct, ct, name, i);
+                          i, STR_ARG(f->name), ct, ct, i, ct, ct, name, i);
                 if (kind) sb_put(o, "                if (was_kind[i] != is_kind[i]) continue;\n");
                 if (f->view_correction == 2 && f->type.kind == TY_FLOAT) {
                     line(g, o, "is[i] = purr_correction_wrap(was[i]) + purr_correction_wrap(purr_correction_wrap(is[i]) - purr_correction_wrap(was[i])) * t;");
@@ -670,8 +529,8 @@ static void gen_between_helpers(gen *g)
         g->indent = 0;
         sb_put(o, "    }\n}\n\n");
     }
-    sb_put(o, "PURR_HELPER purr_store *purr_between_stores(const purr_world *w, const purr_world *previous, const float t)\n{\n"
-              "    if (!previous || !(t < 1.0f)) return (purr_store *)(uintptr_t)w->purr_stores;\n"
+    sb_put(o, "PURR_HELPER const purr_store *purr_between_stores(const purr_world *w, const purr_world *previous, const float t)\n{\n"
+              "    if (!previous || !(t < 1.0f)) return w->purr_stores;\n"
               "    purr_store *const to = purr_scratch_memory(sizeof w->purr_stores);\n    memcpy(to, w->purr_stores, sizeof w->purr_stores);\n");
     bool texts = false;
     for (int s = 0; s < prog->shared_structs.count; s++) {
@@ -690,24 +549,35 @@ static void gen_between_helpers(gen *g)
     sb_put(o, "    return to;\n}\n\n");
 }
 
-// Around what a frame shows: the objects it reads are between the ticks its worlds are, in stores of its own for as long as
+// Where a frame reads the objects that glide (purr_store_gliding), for the shown world `w`, `previous` and `alpha` and the
+// confirmed one `verified`, `before` and `at` (NULL: the shown one's too)
+static void gen_gliding_stores(gen *g, const char *pad, const char *w, const char *previous, const char *alpha,
+                               const char *verified, const char *before, const char *at)
+{
+    if (!g->prog->objects_glide) return;
+    sb *o = &g->c;
+    sb_printf(o, "%s{\n%s    const purr_store *const purr_shown = purr_between_stores(%s, %s, %s);\n", pad, pad, w, previous, alpha);
+    if (!confirms_objects(g)) sb_printf(o, "%s    purr_stores_use_gliding(purr_shown, NULL);\n%s}\n", pad, pad);
+    else if (!verified) sb_printf(o, "%s    purr_stores_use_gliding(purr_shown, purr_shown);\n%s}\n", pad, pad);
+    else sb_printf(o, "%s    purr_stores_use_gliding(purr_shown, %s ? purr_between_stores(%s, %s, %s) : purr_shown);\n%s}\n", pad, verified, verified, before, at, pad);
+}
+
+// Around what a frame shows: the objects that glide are between the ticks its worlds are, in stores of its own for as long as
 // it runs (gen_between_helpers). `w`, `previous` and `alpha` are in scope there, and the confirmed world's
 static void gen_frame_between(gen *g, const char *pad, const bool begin)
 {
     if (!g->prog->objects_glide) return;
     sb *o = &g->c;
     if (!begin) {
-        gen_frame_stores(g, pad);
-        sb_printf(o, "%spurr_scratch_reset(purr_shown_mark);\n", pad);
+        sb_printf(o, "%spurr_stores_use_gliding(NULL, NULL);\n%spurr_scratch_reset(purr_shown_mark);\n", pad, pad);
         return;
     }
-    const bool beside = g->prog->local_objects;
-    sb_printf(o, "%sconst uint64_t purr_shown_mark = purr_scratch_mark();\n"
-                 "%spurr_store *const purr_shown = w ? purr_between_stores(w, previous, alpha) : %s;\n%s%s;\n",
-              pad, pad, beside ? "NULL" : "purr_no_stores", pad, beside ? "purr_stores_with(purr_beside, purr_shown, local)" : "purr_stores_use(purr_shown)");
-    if (!confirms_objects(g)) return;
-    sb_printf(o, "%sconst purr_store *const purr_shown_confirmed = verified ? purr_between_stores(verified, verified_previous, verified_alpha) : w ? purr_shown : NULL;\n"
-                 "%spurr_stores_use_confirmed(purr_shown_confirmed);\n", pad, pad);
+    sb inner = {0};
+    sb_printf(&inner, "%s    ", pad);
+    sb_printf(o, "%sconst uint64_t purr_shown_mark = purr_scratch_mark();\n%sif (w) {\n", pad, pad);
+    gen_gliding_stores(g, inner.data, "w", "previous", "alpha", "verified", "verified_previous", "verified_alpha");
+    sb_printf(o, "%s}\n", pad);
+    if (sharded(g)) sb_printf(o, "%sconst purr_store *const purr_shown_gliding[2] = {purr_gliding_stores[0], purr_gliding_stores[1]};\n", pad);
 }
 
 // ...and around a view that runs for another shard's world, `purr_o`
@@ -715,47 +585,69 @@ static void gen_shard_between(gen *g, const decl *view, const char *pad, const b
 {
     if (!g->prog->uses_shared || !mask_any(view->shared_reads)) return;
     sb *o = &g->c;
-    const bool glide = g->prog->objects_glide, confirms = confirms_objects(g), beside = g->prog->local_objects;
+    const bool glide = g->prog->objects_glide;
     if (!begin) {
-        if (!glide) gen_frame_stores(g, pad);
-        else {
-            sb_printf(o, "%s%s;\n", pad, beside ? "purr_stores_with(purr_beside, purr_shown, local)" : "purr_stores_use(purr_shown)");
-            if (confirms) sb_printf(o, "%spurr_stores_use_confirmed(purr_shown_confirmed);\n", pad);
-        }
+        gen_frame_stores(g, pad);
+        if (glide) sb_printf(o, "%spurr_stores_use_gliding(purr_shown_gliding[0], purr_shown_gliding[1]);\n", pad);
         return;
     }
-    if (!glide) {
-        if (beside) sb_printf(o, "%spurr_stores_with(purr_beside, purr_o->current->purr_stores, local);\n", pad);
-        else sb_printf(o, "%spurr_stores_use((purr_store *)(uintptr_t)purr_o->current->purr_stores);\n", pad);
-        if (confirms) sb_printf(o, "%spurr_stores_use_confirmed(purr_o->verified ? purr_o->verified->purr_stores : purr_o->current->purr_stores);\n", pad);
-        return;
-    }
-    sb_printf(o, "%s%spurr_between_stores(purr_o->current, purr_o->previous, purr_o->alpha)%s);\n", pad,
-              beside ? "purr_stores_with(purr_beside, " : "purr_stores_use(", beside ? ", local" : "");
-    if (confirms) {
-        sb_printf(o, "%spurr_stores_use_confirmed(purr_o->verified ? purr_between_stores(purr_o->verified, purr_o->verified_previous, purr_o->verified_alpha) : purr_active_stores);\n", pad);
+    sb_printf(o, "%sconst purr_world *const purr_ow = purr_o->current%s;\n", pad, confirms_objects(g) ? ", *const purr_ov = purr_o->verified" : "");
+    if (g->prog->local_objects) sb_printf(o, "%spurr_stores_with(purr_beside, purr_ow->purr_stores, local);\n", pad);
+    else sb_printf(o, "%spurr_stores_use((purr_store *)(uintptr_t)purr_ow->purr_stores);\n", pad);
+    if (confirms_objects(g)) sb_printf(o, "%spurr_stores_use_confirmed(purr_ov ? purr_ov->purr_stores : purr_ow->purr_stores);\n", pad);
+    gen_gliding_stores(g, pad, "purr_o->current", "purr_o->previous", "purr_o->alpha", "purr_o->verified", "purr_o->verified_previous", "purr_o->verified_alpha");
+}
+
+// The objects that fields of `d`, at `place`, hold glide from here on (`glide`), or are what the match says they are, for
+// another program: a class's are values there (plain.h), but a shared struct's is its number
+static void gen_glide_fields(sb *o, const decl *d, const char *place, const bool glide, const char *pad)
+{
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        if (f->hidden || field_snaps(f) || !type_leads_to_gliding(f->type)) continue;
+        sb inner = {0};
+        sb_printf(&inner, "%s.%s", place, field_cname(f));
+        gen_glide_value(o, f->type, inner.data, glide, pad);
     }
 }
 
+static void gen_glide_value(sb *o, const type t, const char *place, const bool glide, const char *pad)
+{
+    if (!type_leads_to_gliding(t)) return;
+    if (!t.decl->is_shared) gen_glide_fields(o, t.decl, place, glide, pad);
+    else if (glide) sb_printf(o, "%s%s.id = purr_store_gliding(%s.id);\n", pad, place, place);
+    else sb_printf(o, "%s%s.id &= ~PURR_STORE_GLIDES;\n", pad, place);
+}
+
 // purr_sfar_<Type>_<field>: where the field of an object no place of the shown world has is to read, one of the confirmed
-// world's (PURR_STORE_CONFIRMED) or none. What the field has in that world's heap or stores says it's that world's too
-static void gen_confirmed_field(sb *o, const decl *d, const int fi)
+// world's (PURR_STORE_CONFIRMED), one that glides (PURR_STORE_GLIDES), or none. What the field has in that world's heap or
+// stores says it's that world's too, and what glides along says so
+static void gen_far_field(const gen *g, sb *o, const decl *d, const int fi)
 {
     const field *f = &d->fields.items[fi];
     const char *name = type_cname(d), *fn = field_cname(f), *ct = shared_column_type(f->type);
-    sb_printf(o, "PURR_STORE_COLD static const %s *purr_sfar_%s_%s(const %s h)\n{\n"
-                 "    const uint32_t idx = (h.id & ~PURR_STORE_CONFIRMED) - 1u;\n"
-                 "    const purr_store *const st = h.id & PURR_STORE_CONFIRMED && purr_confirmed_stores ? &purr_confirmed_stores[%du] : NULL;\n"
+    const bool confirms = confirms_objects(g) && type_needs_own(f->type), glides = !f->hidden && !field_snaps(f) && type_leads_to_gliding(f->type);
+    sb_printf(o, "PURR_STORE_COLD static const %s *purr_sfar_%s_%s(%s h)\n{\n", ct, name, fn, name);
+    if (confirms || glides) sb_put(o, "    const uint32_t said = h.id;\n");
+    sb_printf(o, "    const purr_store *const st = purr_store_far(&h.id, %du);\n    const uint32_t idx = h.id - 1u;\n"
                  "    if (!st || idx >= st->count) return &purr_snone_%s_%s;\n"
                  "    const %s *const at = &((const %s *)(const void *)st->rcols[%du][idx >> PURR_STORE_SHIFT])[idx & PURR_STORE_MASK];\n",
-              ct, name, fn, name, d->shared_index, name, fn, ct, ct, fi);
-    if (!type_needs_own(f->type)) {
-        sb_put(o, "    return at;\n}\n\n");
-        return;
+              d->shared_index, name, fn, ct, ct, fi);
+    if (confirms || glides) {
+        sb_printf(o, "    if (!(said & %s)) return at;\n    %s *const v = purr_scratch_memory(sizeof *v);\n    *v = *at;\n",
+                  !glides ? "PURR_STORE_CONFIRMED" : !confirms ? "PURR_STORE_GLIDES" : "(PURR_STORE_CONFIRMED | PURR_STORE_GLIDES)", ct);
+        if (confirms) {
+            sb_put(o, "    if (said & PURR_STORE_CONFIRMED) {\n");
+            gen_confirm_value(o, f->type, "(*v)", "        ", 0);
+            sb_put(o, "    }\n");
+        }
+        if (glides) {
+            sb_put(o, "    if (said & PURR_STORE_GLIDES) {\n");
+            gen_glide_value(o, f->type, "(*v)", true, "        ");
+            sb_put(o, "    }\n");
+        }
     }
-    sb_printf(o, "    %s *const v = purr_scratch_memory(sizeof *v);\n    *v = *at;\n", ct);
-    gen_confirm_value(o, f->type, "(*v)", "    ", 0);
-    sb_put(o, "    return v;\n}\n\n");
+    sb_printf(o, "    return %s;\n}\n\n", confirms || glides ? "v" : "at");
 }
 
 // purr_sdrop_<Type>: what an object of `d` keeps is let go of as it goes (only if it keeps any). `local`: one of this machine's
@@ -955,8 +847,8 @@ static void gen_shared_store_accessors(gen *g)
             sb none = {0};
             sb_printf(&none, "&purr_snone_%s_%s", name, fn);
             sb_printf(o, "static const %s purr_snone_%s_%s = {0};\n", ct, name, fn);
-            if (confirms_objects(g)) {
-                gen_confirmed_field(o, d, fi);
+            if (far_objects(g)) {
+                gen_far_field(g, o, d, fi);
                 none = (sb){0};
                 sb_printf(&none, "purr_sfar_%s_%s(h)", name, fn);
             }
@@ -1022,9 +914,6 @@ static void gen_shared_store_accessors(gen *g)
             if (d->can_cycle) gen_store_visit(o, d, local);
         }
     }
-
-    gen_objects_jumped(g);
-    gen_follows(g);
 
     for (int local = 0; local < (prog->local_objects ? 2 : 1); local++) gen_store_reclaim(g, local);
     gen_stores_with(g);
@@ -2140,9 +2029,6 @@ static void gen_shared_alloc_replay_fn(gen *g, const decl *sys)
             for (int now = 0; now < 2; now++) {
                 sb_printf(o, "            case %du: {\n"
                              "                purr_sa_%s_asg purr_e; memcpy(&purr_e, purr_gv, sizeof purr_e);\n", 1 + s * 4 + now, name);
-                if (g->prog->objects_glide && sd->leads_to_gliding) {
-                    sb_printf(o, "                purr_follow_%s((%s){purr_e.new_id}, (%s){purr_e.old_id}, PURR_IN_MATCH);\n", sn, sn, sn);
-                }
                 sb_printf(o, "                if (purr_e.new_id) purr_store_retain(&purr_w->purr_stores[%du], &purr_store_desc_%s, purr_e.new_id);\n"
                              "                if (purr_e.old_id) purr_store_release%s(&purr_w->purr_stores[%du], &purr_store_desc_%s, purr_e.old_id);\n"
                              "                break;\n            }\n",

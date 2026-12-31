@@ -10,6 +10,7 @@
 
 PURR_THREAD_LOCAL purr_store *purr_active_stores;
 PURR_THREAD_LOCAL const purr_store *purr_confirmed_stores;
+PURR_THREAD_LOCAL const purr_store *purr_gliding_stores[2];
 PURR_THREAD_LOCAL const purr_store_code *purr_store_runs;
 
 void purr_object_refs_add(purr_object_refs *refs, const uint32_t store, const uint32_t id)
@@ -26,7 +27,7 @@ void purr_object_refs_add(purr_object_refs *refs, const uint32_t store, const ui
 
 static uint32_t ref_place(const uint32_t store, const uint32_t id)
 {
-    const uint64_t n = ((uint64_t)store << 32 | id) * UINT64_C(0x9E3779B97F4A7C15);
+    const uint64_t n = ((uint64_t)store << 32 | (id & ~PURR_STORE_GLIDES)) * UINT64_C(0x9E3779B97F4A7C15);
     return (uint32_t)(n >> 32);
 }
 
@@ -47,7 +48,7 @@ uint32_t purr_object_refs_number(purr_object_refs *refs, const uint32_t store, c
     uint32_t at = ref_place(store, id) & refs->mask;
     for (; refs->places[at]; at = (at + 1u) & refs->mask) {
         const purr_object_ref had = refs->items[refs->places[at] - 1u];
-        if (had.store == store && had.id == id) return refs->places[at];
+        if (had.store == store && ((had.id ^ id) & ~PURR_STORE_GLIDES) == 0u) return refs->places[at];
     }
     purr_object_refs_add(refs, store, id);
     refs->places[at] = refs->count;
@@ -782,8 +783,6 @@ bool purr_store_rows_between(purr_store_rows *rows, const purr_store *before, co
     const uint64_t *has = (const uint64_t *)(const void *)now->rcols[alive][c];
     const uint32_t *was = were ? (const uint32_t *)(const void *)before->rcols[marks][c] : NULL;
     const uint32_t *is = (const uint32_t *)(const void *)now->rcols[marks][c];
-    const uint32_t *from = (const uint32_t *)(const void *)now->rcols[marks + 1u][c];
-    const uint32_t next = before->stamp + 1u; // The mark of what's made in the tick after it
     uint64_t any = 0u;
     for (uint32_t w = 0; w < (are + 63u) >> 6; w++) {
         const uint64_t both = w < (were + 63u) >> 6 ? had[w] & has[w] : 0u;
@@ -792,9 +791,6 @@ bool purr_store_rows_between(purr_store_rows *rows, const purr_store *before, co
             const uint32_t bit = (uint32_t)__builtin_ctzll(left), row = w << 6 | bit;
             if (both >> bit & 1u && was[row] == is[row]) continue;
             same &= ~(UINT64_C(1) << bit);
-            if (is[row] != next || !from[row] || from[row] == PURR_STORE_JUMPED || !purr_store_is_alive(before, desc, from[row])) continue;
-            rows->others[w] |= UINT64_C(1) << bit;
-            rows->from = from;
         }
         // (Two worlds of a player's machine can have two objects at one place, where the server put one right between them)
         const uint8_t *const keys = desc->key ? now->rcols[desc->key - 1u][c] : NULL, *const keyed = desc->key && were ? before->rcols[desc->key - 1u][c] : NULL;
@@ -802,28 +798,10 @@ bool purr_store_rows_between(purr_store_rows *rows, const purr_store *before, co
             const size_t at = (size_t)(w << 6 | (uint32_t)__builtin_ctzll(left)) * 8u;
             if (memcmp(keys + at, keyed + at, 8u)) same &= ~(left & (0u - left));
         }
-        rows->at[w] = same | rows->others[w];
+        rows->at[w] = same;
         any |= rows->at[w];
     }
     return any != 0u;
-}
-
-const uint8_t *purr_store_before_col(const purr_store_rows *rows, const purr_store *before, const purr_store *now,
-                                     const purr_store_desc *desc, const uint32_t col, const uint32_t c)
-{
-    if (!rows->from) return before->rcols[col][c];
-    const uint32_t size = desc->col_sizes[col], bytes = col_used_bytes(desc, col, purr_store_chunk_rows(now, c));
-    const uint32_t had = c < before->chunks ? col_used_bytes(desc, col, purr_store_chunk_rows(before, c)) : 0u;
-    uint8_t *was = purr_scratch_memory(bytes);
-    memset(was, 0, bytes);
-    if (had) memcpy(was, before->rcols[col][c], had < bytes ? had : bytes);
-    for (uint32_t w = 0; w < PURR_STORE_BITMAP_WORDS; w++) {
-        for (uint64_t left = rows->others[w]; left; left &= left - 1u) {
-            const uint32_t row = w << 6 | (uint32_t)__builtin_ctzll(left);
-            memcpy(was + (size_t)row * size, purr_store_read_at(before, col, size, rows->from[row]), size);
-        }
-    }
-    return was;
 }
 
 uint8_t *purr_store_between_col(purr_store *to, const purr_store *now, const purr_store_desc *desc, const uint32_t col,
@@ -908,7 +886,7 @@ purr_store *purr_store_elsewhere(const purr_store *st, uint32_t *idx, const purr
         said_wrong(WRONG_CHANGE, desc);
         return NULL;
     }
-    if (id & PURR_STORE_CONFIRMED) return NULL; // (Read in the confirmed world's: what asks goes there next)
+    if (id & (PURR_STORE_CONFIRMED | PURR_STORE_GLIDES)) return NULL; // (What asks goes to purr_store_far next)
     if (!(id & PURR_STORE_HEARD)) {
         said_wrong(WRONG_NOWHERE, desc);
         return NULL;
@@ -1128,7 +1106,7 @@ uint32_t purr_store_shown_elsewhere(const purr_store *st, const uint32_t id)
     if (id & PURR_STORE_LOCAL) return st->local ? id : 0u;
     if (id & PURR_STORE_HEARD) return st->heard ? id : 0u;
     const purr_store_desc *const desc = st->between;
-    if (!desc) return purr_confirmed_stores ? id : 0u;
+    if (!desc) return !(id & PURR_STORE_CONFIRMED) || purr_confirmed_stores ? id : 0u;
     const purr_store *const from = id & PURR_STORE_CONFIRMED ? confirmed_beside(st) : st;
     const uint32_t at = id & ~PURR_STORE_ELSEWHERE;
     if (!from || !purr_store_is_alive(from, desc, at)) return 0u;

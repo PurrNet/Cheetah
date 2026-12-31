@@ -798,7 +798,7 @@ static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, con
     if (tf->kind == ff->kind) {
         uint32_t id;
         memcpy(&id, from, sizeof id);
-        if (c->own && id && !(id & c->own) && !stays_lent(c, tf->decl, id)) id = own_of_match(c, tf->decl, ff->decl, id);
+        if (c->own && id && !(id & c->own) && !stays_lent(c, tf->decl, id)) id = own_of_match(c, tf->decl, ff->decl, id & ~PURR_STORE_GLIDES);
         memcpy(to, &id, sizeof id);
         return true;
     }
@@ -827,6 +827,7 @@ static bool carry_object(carry *c, const purr_layout_field *tf, uint8_t *to, con
     }
     uint32_t id;
     memcpy(&id, from, sizeof id);
+    id &= ~PURR_STORE_GLIDES; // (How a frame shows it. The next one says that again)
     const bool match = c->own && !(id & c->own);
     if (match && id & PURR_STORE_ELSEWHERE) return true; // One that's gone, or of another world than the one given: empty
     const old_store *s = store_with(match ? c->match_stores : c->old_stores, match ? c->match_store_count : c->old_store_count,

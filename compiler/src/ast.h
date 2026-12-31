@@ -864,7 +864,7 @@ typedef struct decl {
     bool glides;      // A frame shows its objects between the match's last two ticks: some field of theirs that blends
     int made_field;   // 1 + the field that says when each was made, where this machine's state may keep one of the match's; or 0
     int key_field;    // 1 + the field that says which of the match's each is, on every machine (objects_keyed); or 0
-    bool leads_to_gliding; // ...or those of a type its own can come to
+    bool leads_to_gliding; // ...or its fields hold one of such a type: a view's fields that hold one say so (type_blends)
     comp_mask shared_reads;  // Systems/functions: shared stores whose fields are read
     comp_mask shared_writes; // Systems/functions: shared stores whose fields are written
     comp_mask shared_allocs; // Systems/functions: shared stores allocated into (Slot { ... })

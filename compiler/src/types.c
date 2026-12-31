@@ -319,6 +319,22 @@ bool type_holds_long_array(const type t)
     return t.decl->long_arrays == 2;
 }
 
+bool field_snaps(const field *f)
+{
+    for (int k = 0; k < f->attributes.count; k++) if (str_eq_c(f->attributes.items[k].name, "Snap")) return true;
+    return false;
+}
+
+bool type_leads_to_gliding(const type t)
+{
+    if (t.kind != TY_STRUCT || !t.decl || t.decl->optional_of || t.decl->interpolate) return false;
+    if (t.decl->is_shared) return t.decl->leads_to_gliding;
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        if (!field_snaps(&t.decl->fields.items[i]) && type_leads_to_gliding(t.decl->fields.items[i].type)) return true;
+    }
+    return false;
+}
+
 bool type_blends(const type t)
 {
     if (type_is_double_based(t)) return true;
@@ -326,14 +342,12 @@ bool type_blends(const type t)
     if (type_dim(t) >= 2) return type_is_float_based(t);
     if (matrix_dim(t) > 0) return true;
     if (t.kind != TY_STRUCT) return false;
-    if (t.decl && t.decl->is_shared) return false;
+    if (t.decl && t.decl->is_shared) return t.decl->leads_to_gliding; // The object there is, as it says (purr_store_gliding)
     if (t.decl->optional_of) return false; // A T? field: a value or nothing, which nothing is between
     if (t.decl->interpolate) return true; // Its own way
     for (int i = 0; i < t.decl->fields.count; i++) {
         const field *f = &t.decl->fields.items[i];
-        bool snaps = false;
-        for (int k = 0; k < f->attributes.count; k++) snaps |= str_eq_c(f->attributes.items[k].name, "Snap");
-        if (!snaps && type_blends(f->type)) return true;
+        if (!field_snaps(f) && type_blends(f->type)) return true;
     }
     return false;
 }

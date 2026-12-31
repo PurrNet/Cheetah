@@ -11496,13 +11496,24 @@ static bool field_smoothed(const field *f)
     return false;
 }
 
-// Whether a frame shows a place of type `t` between two ticks: its own value, or the object it has (purr_between_<Type>)
+// Whether a frame shows a place of type `t` between two ticks where a view reads it: its own value, or what the object it
+// has holds (purr_between_<Type>)
+static bool shown_between_in(const type t, type_walk *been)
+{
+    if (t.kind != TY_STRUCT || !t.decl) return type_blends(t);
+    const decl *const d = t.decl->is_shared && t.decl->value_of ? t.decl->value_of : t.decl;
+    if (d->optional_of || d->interpolate || !type_walk_new(been, d)) return d->interpolate != NULL;
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        if (!f->hidden && !field_snaps(f) && shown_between_in(f->type, been)) return true;
+    }
+    return false;
+}
+
 static bool shown_between(const type t)
 {
-    if (t.kind != TY_STRUCT || !t.decl || !t.decl->is_shared) return type_blends(t);
-    if (t.decl->value_of) return type_blends((type){TY_STRUCT, t.decl->value_of});
-    for (int i = 0; i < t.decl->fields.count; i++) if (type_blends(t.decl->fields.items[i].type)) return true;
-    return false;
+    type_walk been = {0};
+    return shown_between_in(t, &been);
 }
 
 // field.Snap(): this field jumped this tick (a timer started over, a stance
@@ -11562,7 +11573,7 @@ static type check_field_snap(checker *c, expr *e)
         return T_ERR;
     }
     if (!check_writable(c, place, NULL, NULL)) return T_ERR;
-    if (builds(c->prog) && type_blends(f->type)) f->snap_counted = true; // (An object says so itself: purr_store_mark)
+    if (builds(c->prog)) f->snap_counted = true;
     e->call = CALL_SNAP;
     e->type_decl = (decl *)owner;
     e->snapped_field = f;
@@ -19948,7 +19959,7 @@ static void check_snap_attribute(const decl *d, const field *f, const attribute 
         diag_note("use [Snap] on fields of components, singletons and structs");
     } else if (d->is_local) {
         diag_error(a->at, "[Snap] does nothing on local state, which views never blend");
-    } else if (f->type.kind != TY_ERROR && !type_blends(f->type)) {
+    } else if (f->type.kind != TY_ERROR && !shown_between(f->type)) {
         diag_error(a->at, "views never blend %s, so '" STR_FMT "' doesn't need [Snap]", type_name(f->type),
                    STR_ARG(f->name));
         diag_note("[Snap] is for floats, vectors, quaternions, colors and rects");

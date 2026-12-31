@@ -1651,27 +1651,50 @@ static void settle_object_loops(program *prog, const decl *code, stmt *s)
     if (s->value) settle_object_loops(prog, code, s->value->block);
 }
 
+// The types of the objects that fields of `d` hold and the fields of those, as views see them: what a list, a T? or a [Snap]
+// field has is as the last tick left it, and what its own Interpolate gives is as that says
+static void shared_held(const decl *d, comp_mask *held)
+{
+    if (d->interpolate || (d->value_of && d->value_of->interpolate)) return;
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        const type t = f->type;
+        if (t.kind != TY_STRUCT || !t.decl || t.decl->optional_of || f->hidden || f->is_local || field_snaps(f)) continue;
+        if (t.decl->is_shared) {
+            if (mask_has(*held, t.decl->shared_index)) continue;
+            *held = mask_or(*held, mask_bit(t.decl->shared_index));
+        }
+        shared_held(t.decl, held);
+    }
+}
+
+// Said where `d`'s own Interpolate, `own`, would be given an object the match has in another place too, as it was and as it is
+static void refuse_own_way(const decl *own, const decl *d, const str name)
+{
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *in = &d->fields.items[i];
+        if (!mask_any(shared_type_mask(in->type))) continue;
+        diag_error(own->at, "'" STR_FMT "' has its own Interpolate, and its '" STR_FMT "' is an object the match has in another place "
+                   "too, which that can't be given yet", STR_ARG(name), STR_ARG(in->name));
+        diag_note("blend what's in '" STR_FMT "' with an Interpolate of its own type, or give each its own with '.Copy()'", STR_ARG(in->name));
+        return;
+    }
+}
+
+// What frames show, as shared_glides goes through it: the types a match's components and singletons hold (shared_held)
+static comp_mask shown_held;
+
 // A frame shows objects of `d` by their field `f` (or by all of them, NULL): between the match's last two ticks where that
 // blends, as a component's does. One with its own Interpolate blends by all it has.
 static void shared_glides(decl *d, const field *f)
 {
+    if (!mask_has(shown_held, d->shared_index)) return;
     const decl *own = d->value_of && d->value_of->interpolate ? d->value_of->interpolate : NULL;
-    if (own && !d->glides) {
-        for (int i = 0; i < d->fields.count; i++) {
-            const field *in = &d->fields.items[i];
-            if (!mask_any(shared_type_mask(in->type))) continue;
-            diag_error(own->at, "'" STR_FMT "' has its own Interpolate, and its '" STR_FMT "' is an object the match has in another place "
-                       "too, which that can't be given yet", STR_ARG(d->value_of->name), STR_ARG(in->name));
-            diag_note("blend what's in '" STR_FMT "' with an Interpolate of its own type, or give each its own with '.Copy()'", STR_ARG(in->name));
-            break;
-        }
-    }
+    if (own && !d->glides) refuse_own_way(own, d, d->value_of->name);
     for (int i = 0; i < d->fields.count; i++) {
         field *in = &d->fields.items[i];
         if (in->hidden || in->glides || (f && !own && !str_eq(f->name, in->name))) continue;
-        bool snaps = false;
-        for (int k = 0; k < in->attributes.count; k++) snaps |= str_eq_c(in->attributes.items[k].name, "Snap");
-        if (own || (!snaps && type_blends(in->type))) in->glides = d->glides = true;
+        if (own || (!field_snaps(in) && type_blends(in->type))) in->glides = d->glides = true;
     }
 }
 
@@ -1722,6 +1745,13 @@ static void analyze_shared_structs(program *prog)
     }
 
     // What frames show between two ticks: what the views read, and all another program is given (purrc --embed)
+    shown_held = mask_none();
+    for (int i = 0; i < prog->components.count; i++) if (!prog->components.items[i]->is_local) shared_held(prog->components.items[i], &shown_held);
+    for (int i = 0; i < prog->singletons.count; i++) if (!prog->singletons.items[i]->is_local) shared_held(prog->singletons.items[i], &shown_held);
+    for (int i = 0; i < prog->decls.count; i++) { // (One that only hands them on is given them as they are now)
+        const decl *d = prog->decls.items[i];
+        if (d->interpolate && !d->is_shared && !d->is_local && mask_any(d->interpolate->shared_reads)) refuse_own_way(d->interpolate, d, d->name);
+    }
     shared_walked walked = {0};
     for (int i = 0; i < prog->views.count; i++) shared_shows(prog->views.items[i], &walked);
     for (int i = 0; prog->embedding && i < prog->shared_structs.count; i++) shared_glides(prog->shared_structs.items[i], NULL);
@@ -1753,10 +1783,19 @@ static void analyze_shared_structs(program *prog)
         decl *da = prog->shared_structs.items[a];
         prog->objects_glide |= da->glides;
         da->leads_to_gliding = da->glides;
-        for (int b = 0; b < n; b++) da->leads_to_gliding |= mask_has(reach[a], b) && prog->shared_structs.items[b]->glides;
         if (mask_has(reach[a], a)) {
             da->can_cycle = true;
             prog->uses_cycles = true;
+        }
+    }
+    for (bool more = prog->objects_glide; more;) {
+        more = false;
+        for (int a = 0; a < n; a++) {
+            decl *da = prog->shared_structs.items[a];
+            for (int i = 0; i < da->fields.count && !da->leads_to_gliding && mask_has(shown_held, a); i++) {
+                if (da->fields.items[i].hidden || field_snaps(&da->fields.items[i]) || !type_leads_to_gliding(da->fields.items[i].type)) continue;
+                da->leads_to_gliding = more = true;
+            }
         }
     }
     // Which types make a ring together, numbered with those that hold others first: the store looks for rings in that order

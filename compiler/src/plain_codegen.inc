@@ -35,6 +35,7 @@ static void gen_plain_value(sb *o, const type t, const char *from, const char *t
     if (!plain_differs(t)) {
         sb_printf(o, "%s%s = %s;\n", indent, to, from);
         embed_fix_value(o, t, to, indent);
+        gen_glide_value(o, t, to, false, indent);
         return;
     }
     sb deeper = {0};

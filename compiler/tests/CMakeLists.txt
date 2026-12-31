@@ -2907,6 +2907,12 @@ purr_e2e_test(objects_helpers) # The match's functions, called by this machine's
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_same)    # ...and which of all of them are one
+purr_e2e_test(objects_glide)   # What a frame shows of one a field holds, and of the same one in a list
+purr_e2e_test(objects_shards)  # ...in a split world, of the other shards' worlds it draws
+purr_add_game(purrc_e2e_objects_glide_embed EMBED SOURCES e2e/objects_glide.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_glide_embed_test.c") # ...and is given of them
+target_include_directories(purrc_e2e_objects_glide_embed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_objects_glide_embed COMMAND purrc_e2e_objects_glide_embed)
 purr_e2e_test(objects_made)    # ...and an entity whose objects change before it is made
 if(PURR_PLATFORM)
     purr_e2e_test(objects_carried LAYOUT) # ...and that a new build takes over, as a hot reload does (purr_migrate_world)

@@ -113,6 +113,10 @@ bool type_holds_long_array(type t);
 // Whether views see values of type `t` blended between the last two ticks:
 // floats, doubles and what's made of them. A struct blends if any of its fields do.
 bool type_blends(type t);
+// ...or what an object that a value of it holds has (decl.leads_to_gliding)
+bool type_leads_to_gliding(type t);
+// Whether `f` is [Snap]: views see it as it is at the latest tick
+bool field_snaps(const field *f);
 
 // The int/float scalar or vector with `dim` components.
 type vector_type(bool is_float, int dim);
