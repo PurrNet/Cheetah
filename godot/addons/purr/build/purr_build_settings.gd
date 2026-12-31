@@ -25,8 +25,6 @@ const IGNORED := {
 	"AnimationNodeStateMachine": {"state_machine_type": "", "reset_ends": ""},
 	"AnimationNodeStateMachineTransition": {"xfade_curve": "", "reset": ""},
 	"AnimationNodeAnimation": {"advance_on_start": ""},
-	"AnimationNodeBlendSpace1D": {"sync": "", "sync_mode": "Set it to Cyclic Mutable."},
-	"AnimationNodeBlendSpace2D": {"sync": "", "sync_mode": "Set it to Cyclic Mutable."},
 	"Node": {"process_physics_priority": "Order its tick with %s instead."},   # (of a simulated one)
 }
 ## ...and with GodotPhysics3D. With Jolt they do nothing in Godot either
@@ -52,8 +50,6 @@ const PROJECT := {
 		"physics/jolt_physics_3d/collisions/*", "physics/jolt_physics_3d/limits/max_linear_velocity"],
 	"navigation": ["navigation/3d/default_up"],
 }
-## Those the match has as one of Godot's other values has them
-const PLAYED_AS := {"sync_mode": 2}   # (Cyclic Mutable)
 
 static var _of := {}   # [a class, whether with Jolt]: [[a setting's property, Godot's value, what to do about it], ...]
 
@@ -65,11 +61,10 @@ static func changed(it: Object, jolt: bool) -> Array:
 		_of[key] = _listed(key[0], jolt)
 	var out: Array = _of[key].filter(func(one: Array) -> bool:
 		var value: Variant = it.get(one[0].name)
-		return not _same(value, one[1]) and value != PLAYED_AS.get(one[0].name))
+		return not _same(value, one[1]))
 	if out.is_empty():
 		return out
-	# (one the Inspector hides or greys out, as others of its settings make it, does nothing in Godot either. A blend space's
-	# Sync Mode is never there: its own editor has it)
+	# (one the Inspector hides or greys out, as others of its settings make it, does nothing in Godot either)
 	var usage := {}
 	for p in it.get_property_list():
 		usage[p.name] = p.usage

@@ -136,6 +136,11 @@ func _blends() -> void:
 	two.add_blend_point(on.plays("Walk"), 0.0)
 	two.add_blend_point(on.plays("Run"), 1.0)
 	on.dancer({"Walk": on.slide(1.0, ROUND, 0, 1), "Run": on.slide(0.5, ROUND, 0, 2)}, on.machine({"Move": two}, [["Start", "Move"]]), "dancer_speeds", {"rate": 0.5}, {"blend_parameters": {"Move": "speed"}})
+	if "sync_mode" in two:   # (from Godot 4.7 on)
+		_scenario("blend_1d_lengths_in_step", 2.0, "The same with its Sync Mode at Cyclic Mutable.")
+		two = two.duplicate()
+		two.set("sync_mode", 2)
+		on.dancer({"Walk": on.slide(1.0, ROUND, 0, 1), "Run": on.slide(0.5, ROUND, 0, 2)}, on.machine({"Move": two}, [["Start", "Move"]]), "dancer_speeds", {"rate": 0.5}, {"blend_parameters": {"Move": "speed"}})
 	_scenario("blend_2d", 2.0, "A BlendSpace2D of four clips by two parameters.")
 	var plane := AnimationNodeBlendSpace2D.new()
 	for point: Array in [["A", Vector2(0, 0)], ["B", Vector2(1, 0)], ["C", Vector2(0, 1)], ["D", Vector2(1, 1)]]:

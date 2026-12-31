@@ -294,8 +294,7 @@ static func _loop_of(state: AnimationNode, player: AnimationPlayer, called: Stri
 ## What the match plays of the AnimationTree of a node's PurrAnimator that has settings of its own (PurrBuildSettings): {its name, for a
 ## warning: [it]}
 static func parts_of(node: Node, who: String) -> Dictionary:
-	var purr_anim := _find_purr_animator(node)
-	var tree := _find_animation_tree(node, purr_anim) if purr_anim != null else null
+	var tree := _tree_of(node)
 	var sm := _find_state_machine(tree.tree_root) if tree != null else null
 	if sm == null:
 		return {}
@@ -308,11 +307,55 @@ static func parts_of(node: Node, who: String) -> Dictionary:
 	return out
 
 
+## The states of a node's PurrAnimator whose animations Godot doesn't play in step, as the match does: {its name, for a warning: what it has}
+static func out_of_step(node: Node, who: String) -> Dictionary:
+	var tree := _tree_of(node)
+	var sm := _find_state_machine(tree.tree_root) if tree != null else null
+	var out := {}
+	for name in (_collect_state_names(sm) if sm != null else []):
+		var what := _out_of_step(sm.get_node(name), name, _find_animation_player(node, tree))
+		if what != "":
+			out["%s's state %s" % [who, name]] = what
+	return out
+
+
+const CYCLIC_MUTABLE := 2   # a blend space's Sync Mode, which Godot has from 4.7 on: as the match has them all
+const CYCLIC_CONSTANT := 3
+
+static func _out_of_step(space: AnimationNode, called: String, player: AnimationPlayer) -> String:
+	if not (space is AnimationNodeBlendSpace1D or space is AnimationNodeBlendSpace2D):
+		return ""
+	for i: int in space.call("get_blend_point_count"):
+		var under := _out_of_step(space.call("get_blend_point_node", i), "%s_%d" % [called, i], player)
+		if under != "":
+			return under
+	var mode: Variant = space.get("sync_mode")
+	var lengths := _lengths(space, called, player)
+	if mode == CYCLIC_MUTABLE or lengths.is_empty():
+		return ""
+	if not is_equal_approx(lengths.min(), lengths.max()):
+		return "animations of different lengths, which only the match keeps in step. %s." % ("Make them the same length" if mode == null else "Set Sync Mode to Cyclic Mutable")
+	if mode == CYCLIC_CONSTANT and not is_equal_approx(space.get("cyclic_length"), lengths[0]):
+		return "Cyclic Length set, which does nothing in the match. Set Sync Mode to Cyclic Mutable."
+	return ""
+
+
+static func _lengths(state: AnimationNode, called: String, player: AnimationPlayer) -> Array:
+	var out := []
+	if state is AnimationNodeBlendSpace1D or state is AnimationNodeBlendSpace2D:
+		for i: int in state.call("get_blend_point_count"):
+			out.append_array(_lengths(state.call("get_blend_point_node", i), "%s_%d" % [called, i], player))
+	elif state is AnimationNodeAnimation:
+		var anim := _lookup_animation(player, _animation_of(state, called))
+		if anim != null:
+			out.append(_pieces(state, anim)[-1][1])
+	return out
+
+
 ## What to say of a node's transitions Godot never takes by itself, and that a condition says were meant to be taken
 static func never_taken(node: Node) -> Array[String]:
 	var said: Array[String] = []
-	var purr_anim := _find_purr_animator(node)
-	var tree := _find_animation_tree(node, purr_anim) if purr_anim != null else null
+	var tree := _tree_of(node)
 	var sm := _find_state_machine(tree.tree_root) if tree != null else null
 	for i in (sm.get_transition_count() if sm != null else 0):
 		var tr := sm.get_transition(i)
@@ -1169,6 +1212,12 @@ static func _find_purr_animator(node: Node) -> Node:
 		if sc != null and (sc.resource_path.ends_with("/purr_animator.gd") or sc.resource_path.ends_with("/PurrAnimator.cs")):
 			return child
 	return null
+
+
+# The AnimationTree a node's PurrAnimator plays, null for a node with none
+static func _tree_of(node: Node) -> AnimationTree:
+	var purr_anim := _find_purr_animator(node)
+	return _find_animation_tree(node, purr_anim) if purr_anim != null else null
 
 
 static func _find_animation_tree(node: Node, purr_anim: Node) -> AnimationTree:

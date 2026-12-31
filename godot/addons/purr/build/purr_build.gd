@@ -1394,6 +1394,9 @@ func _unplayed_settings(root: Node, node: Node, d: Dictionary, simulated: Dictio
 			found.append_array(PurrBuildSettings.changed(one, is_jolt()).filter(func(its: Array) -> bool:
 				return ticks and one == node or its[0].name != "process_physics_priority"))
 		_say_settings(root, name, found)
+	var apart := PurrBuildAnimator.out_of_step(node, who)
+	for state: String in apart:
+		_say_alike(root, state, apart[state])
 	if node is TileMapLayer and node.tile_set != null and not d.get("body", {}).is_empty():
 		if not _alike.has(node.tile_set):
 			_alike[node.tile_set] = PurrBuildTiles.settings_changed(node.tile_set)
@@ -1413,13 +1416,17 @@ func _say_settings(root: Node, who: String, changed: Array, many := false) -> vo
 		var what := PurrBuildSettings.said(some)
 		if "%s" in what:   # (how a tick is ordered, which each language writes its own way)
 			what = what % ("`[Before]` or `[After]`" if fields_held.is_valid() else "`#@before` or `#@after`")
-		var key := [root.scene_file_path if root.scene_file_path != "" else str(root.get_instance_id()), what]
-		if not _alike.has(key):
-			_warn(root, "%s %s %s" % [who, "have" if many else "has", what])
-			_alike[key] = {"of": [who], "warning": diagnostics.back()}
-		elif not who in _alike[key].of:
-			_alike[key].of.append(who)
-			_alike[key].warning.message = "%s and %d more have %s" % [_alike[key].of[0], _alike[key].of.size() - 1, what]
+		_say_alike(root, who, what, many)
+
+
+func _say_alike(root: Node, who: String, what: String, many := false) -> void:
+	var key := [root.scene_file_path if root.scene_file_path != "" else str(root.get_instance_id()), what]
+	if not _alike.has(key):
+		_warn(root, "%s %s %s" % [who, "have" if many else "has", what])
+		_alike[key] = {"of": [who], "warning": diagnostics.back()}
+	elif not who in _alike[key].of:
+		_alike[key].of.append(who)
+		_alike[key].warning.message = "%s and %d more have %s" % [_alike[key].of[0], _alike[key].of.size() - 1, what]
 
 
 # A body that a script moves which isn't simulated, its own or that of a node it goes along with: the match has the body, and
