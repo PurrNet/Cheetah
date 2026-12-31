@@ -885,7 +885,8 @@ namespace PurrNet.Cheetah.CSharp
         // C#'s comparison is negative when a goes first; Purr's says whether it does.
         string Comparison(ExpressionSyntax e)
         {
-            if (e is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access && access.Name.Identifier.ValueText == "CompareTo" && call.ArgumentList.Arguments.Count == 1)
+            if (e is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax access && access.Name.Identifier.ValueText == "CompareTo" && call.ArgumentList.Arguments.Count == 1
+                && !IsGames(model.GetSymbolInfo(call).Symbol as IMethodSymbol))
                 // (Text's is Purr's CompareTo too, which `<` is not: Lowerer.Linq.Order.cs)
                 return IsText(model.GetTypeInfo(access.Expression).Type) ? Expression(e) + " < 0"
                     : Expression(access.Expression) + " < " + Expression(call.ArgumentList.Arguments[0].Expression);

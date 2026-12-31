@@ -399,6 +399,9 @@ namespace PurrNet.Cheetah.CSharp
                     return "`ref` can only be used for a local (`ref var e = ref items[i];`) or an argument in simulated code.";
                 case AnonymousMethodExpressionSyntax _:
                     return "`delegate { ... }` isn't supported in simulated code. Use a lambda: `(a, b) => ...`.";
+                // `new Trader { Worth = { ["sword"] = 30 } }`, which adds to what the field was made with
+                case InitializerExpressionSyntax adds when adds.Parent is AssignmentExpressionSyntax into && into.Right == adds:
+                    return $"`{into.Left} = {{ ... }}` with no `new` isn't supported in simulated code. Make a new one: `{into.Left} = new() {{ ... }}`.";
                 case AnonymousObjectCreationExpressionSyntax _:
                     return "Anonymous types (`new { ... }`) aren't supported in simulated code. Declare a struct, or use a tuple: `(a: 1, b: 2)`.";
                 // (A query a chain reads is the chain's: Lowerer.Linq.Query.cs)

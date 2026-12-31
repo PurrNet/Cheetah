@@ -21668,6 +21668,11 @@ static capture_list sort_captures(gen *g, const expr *sort)
             capture(&out, "purr_views *", "purr_vs");
         }
         if (fn->uses_this) capture(&out, "purr_entity", "purr_this");
+        if (fn->owner && !fn->is_operator && !fn->is_interpolate) { // The value whose method it is (gen_routine_signature)
+            const char *owner = type_cname(fn->owner);
+            capture(&out, fn->is_mut_method ? ptr_type("", owner) : fn->c_self_indirect ? ptr_type("const ", owner) : owner, "purr_self");
+            if (fn->is_mut_method) capture(&out, "uint32_t", "purr_self_where");
+        }
         for (int i = 0; i < fn->params.count; i++) {
             const param *p = &fn->params.items[i];
             if (p->type.kind == TY_WORLD || p->type.kind == TY_QUERY) continue;
