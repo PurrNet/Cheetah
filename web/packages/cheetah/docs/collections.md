@@ -113,7 +113,7 @@ emoji is one character here, two units there).
 | `this.last = this.hand; this.hand.push(3);` (`PTS0002`) | in TypeScript both fields hold one list; in the match each keeps its own | a copy, `this.last = [...this.hand];`, or a new one on the next line: `this.hand = [];` |
 | `this.equipped = this.bag[0]!;` of an object the match changes, while it stays there (`PTS0002`) | the object would be in two places | its place or its id: `this.equippedAt = 0;`, then `this.bag[this.equippedAt]!` |
 | `this.low = this.slots.filter(s => s.count < 2); this.slots[0]!.count++;`, or `[...this.slots]`, `{ ...bag }` with a list in it (`PTS0002`) | in TypeScript both hold the same objects; in the match each has its own | `this.slots = this.slots.filter(...)`, a variable you only read, a copy of each, `.map(s => ({ ...s }))`, their indexes, or a `Simulated` class, whose objects are the same ones everywhere |
-| `items.push(...more)`, `const n = items.push(x)` | `push` takes values one at a time, and gives nothing back | `this.items = [...this.items, ...more];`, or push each in a loop, on a line of its own |
+| `const n = items.push(x)` | `push` gives nothing back | `items.push(x);`, then `const n = items.length;` |
 | `items.splice(i, 2)`, `items.splice(i, 1, x)` | `splice` takes one out or puts one in | one `splice` for each |
 | `items.sort()` of a list that isn't of text | it would sort numbers as text | `items.sort((a, b) => a - b)` |
 | `a === b` of lists, maps or sets | it would ask whether they are one object | compare their sizes and elements in a loop |
