@@ -338,6 +338,39 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
+        // Refuses the value `member` starts with where something in it has to run: a method of the game's, or text that is
+        // made (`"a,b".Split(',')`, `$"{n}x"`). Null where nothing does.
+        string WorkedOut(ISymbol member, ExpressionSyntax value)
+        {
+            foreach (var e in value.DescendantNodesAndSelf(n => !(n is AnonymousFunctionExpressionSyntax)).OfType<ExpressionSyntax>())
+            {
+                if (!HasToRun(e) || model.GetConstantValue(e).HasValue)
+                    continue;
+                string code = OneLine(e.ToString(), 48), type = member.ContainingType.Name;
+                return RefuseAt(e, "PCS0007", $"`{code}` has to run, and what `{member.Name}` starts with is a constant. Write its value out, or set it "
+                    + (member.IsStatic ? "in a field that isn't static."
+                        : IsIdentity(member.ContainingType) ? $"in `[On<Events.EarlySpawned>] void OnEarlySpawned() {{ {member.Name} = {OneLine(value.ToString(), 32)}; }}`."
+                        : $"on what `new {type}` gives, after the line that makes it."));
+            }
+            return null;
+        }
+
+        bool HasToRun(ExpressionSyntax e)
+        {
+            bool isText(ExpressionSyntax of) => model.GetTypeInfo(of).Type?.SpecialType == SpecialType.System_String;
+            switch (e)
+            {
+                case InvocationExpressionSyntax call:
+                    return model.GetSymbolInfo(call).Symbol is IMethodSymbol method && method.Name != "ToString" && (IsGames(method) || method.ContainingType?.SpecialType == SpecialType.System_String);
+                case BaseObjectCreationExpressionSyntax made:
+                    return isText(made);
+                case ElementAccessExpressionSyntax at:
+                    return isText(at.Expression);
+                default:
+                    return e is InterpolatedStringExpressionSyntax;
+            }
+        }
+
         // `public Stat health = new Stat(20);`: the value with the fields its constructor sets, each parameter what
         // it is handed here: `Stat health = Stat { max = 20, current = 20 };`
         string MadeInPlace(string name, IMethodSymbol constructor, MadeBy made, SeparatedSyntaxList<ArgumentSyntax> args)
