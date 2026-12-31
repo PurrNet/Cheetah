@@ -1,0 +1,110 @@
+using Box2D;
+
+// Balls thrown at the ground, and what the hit made them spin (spin_test.c). Beside them one that spins from the start, two put down
+// spinning, one that only just reaches the ground, wheels with motors, and ropes whose ends are thrown.
+scene Main { }
+
+component Ball
+{
+    int ordinal;
+    float radius;
+    float2 before; // How fast it went before the last step
+    float facing; // How it was turned before the last step
+}
+
+component Top { }
+
+// A ball put down as it spins, the second ten times as fast as a body can
+component Rolled
+{
+    int ordinal;
+}
+
+// A small ball thrown along the ground, which it reaches in the last substep of the first step
+component Grazed { }
+
+// A heavy body with a motor that turns a wheel past the cap, and so turns the body the other way
+component Driven
+{
+    Entity wheel;
+    float speed; // The motor's
+    float inertia; // The wheel's, over the body's own
+}
+
+component Link
+{
+    Entity before; // The one it hangs from
+    float2 from; // Where on it
+    float size;
+    float thrown; // How fast the rope's end was thrown
+    float gap; // How far apart the two were before the last step
+}
+
+const float[3] RADII = [0.11, 0.2, 0.5];
+const float2[4] THROWS = [float2(28, -12), float2(-28, -12), float2(-60, -30), float2(10, -2)];
+
+// Each ball has a floor of its own, so none meet
+event(EarlySpawned) Setup(with Main, mut Physics physics, Time time)
+{
+    physics.sleeping = false;
+    for (int i = 0; i < RADII.count * THROWS.count; i++)
+    {
+        var radius = RADII[i % RADII.count];
+        var place = float2(i % 4 * 200 - 300, i / 4 * 60);
+        Spawn(Body { type = BodyType.Static, position = place - float2(0, 0.5) }, Box { size = float2(180, 1), friction = 0.4, bounce = 0.6 });
+        Spawn(Body { position = place + float2(0, 0.5 + radius), velocity = THROWS[i / RADII.count] }, Circle { radius = radius, friction = 0.4, bounce = 0.6 },
+              Ball { ordinal = i, radius = radius });
+    }
+    Spawn(Body { position = float2(0, 500), spin = 400, gravityScale = 0 }, Circle, Top);
+    for (int i = 0; i < 2; i++)
+    {
+        var place = float2(i * 200, 300);
+        float spin = 0.25 * 3.14159265 / time.dt * (i == 0 ? 1 : 10);
+        Spawn(Body { type = BodyType.Static, position = place - float2(0, 0.5) }, Box { size = float2(180, 1), friction = 0.4, bounce = 0.6 });
+        Spawn(Body { position = place + float2(0, 0.11), velocity = float2(0, -12), spin = -spin }, Circle { radius = 0.11, friction = 0.4, bounce = 0.6 }, Rolled { ordinal = i });
+    }
+    Spawn(Body { type = BodyType.Static, position = float2(400, 299.5) }, Box { size = float2(180, 1), friction = 1 });
+    Spawn(Body { position = float2(400, 300.02 + 0.93 * time.dt), velocity = float2(28, -1) }, Circle { radius = 0.02, friction = 1 }, Grazed);
+    for (int i = 0; i < 2; i++)
+    {
+        float speed = 0.25 * 3.14159265 / time.dt * (1.25 + 0.75 * i);
+        var wheel = Spawn(Body { position = float2(i * 10, 520), gravityScale = 0 }, Circle { radius = 0.1, density = 60 });
+        var car = Spawn(Body { position = float2(i * 10, 520), gravityScale = 0 }, Circle { radius = 0.5, density = 6000 },
+                        Driven { wheel = wheel, speed = speed, inertia = 60 * 0.1 * 0.1 * 0.1 * 0.1 / (6000 * 0.5 * 0.5 * 0.5 * 0.5) });
+        Spawn(Joint { a = car, b = wheel }, RevoluteJoint { enableMotor = true, motorSpeed = speed, maxMotorTorque = 100000 });
+    }
+    Rope(float2(0, 400), 5, 0.08, 20);
+    Rope(float2(10, 400), 8, 0.1, 20);
+}
+
+// Links out to the side from a still ball, each thinner than the last, and the last one thrown up
+void Rope(float2 place, int count, float size, float speed)
+{
+    mut var before = Spawn(Body { type = BodyType.Static, position = place }, Circle { radius = 0.005, sensor = true });
+    mut var from = float2(0);
+    for (int i = 0; i < count; i++)
+    {
+        float radius = 0.03 * (1 - 0.8 * i / count);
+        var link = Spawn(Body { position = place + float2(size * (i + 0.5), 0), velocity = float2(0, i == count - 1 ? speed : 0) },
+                         Capsule { a = float2(radius - 0.5 * size, 0), b = float2(0.5 * size - radius, 0), radius = radius }, Link { before = before, from = from, size = size, thrown = speed });
+        Spawn(Joint { a = before, b = link, anchorA = from, anchorB = float2(-0.5 * size, 0) }, RevoluteJoint);
+        before = link;
+        from = float2(0.5 * size, 0);
+    }
+}
+
+[Before(PhysicsStages.Step)]
+system Look(Body body, mut Ball ball)
+{
+    ball.before = body.velocity;
+    ball.facing = body.angle;
+}
+
+[Before(PhysicsStages.Step)]
+system Measure(Body body, mut Link link, World world)
+{
+    var before = world.Get<Body>(link.before);
+    var end = before.position + link.from.x * float2(Math.Cos(before.angle), Math.Sin(before.angle));
+    var start = body.position - 0.5 * link.size * float2(Math.Cos(body.angle), Math.Sin(body.angle));
+    link.gap = Math.Length(end - start);
+}
