@@ -147,10 +147,12 @@ bool purr_predict_same_list(const purr_heaps *ha, purr_list a, const purr_heaps 
 uint32_t purr_near_collect(const purr_entity *ent, const uint8_t *tags, uint32_t n, bool whole, uint16_t *out,
                            uint32_t cap);
 bool purr_near_same_lane(const uint8_t *x, const uint8_t *y, uint32_t width, const purr_entity *ent,
-                         const uint16_t *idx, uint32_t count, bool whole);
+                         const uint8_t *tags, const uint16_t *idx, uint32_t count, bool whole);
 bool purr_near_same_range(const purr_table *s, const purr_table *t, const purr_columns *cols, uint32_t chunk,
-                          uint32_t first, uint32_t cols_n, const purr_entity *ent, const uint16_t *idx, uint32_t count,
-                          bool whole);
+                          uint32_t first, uint32_t cols_n, const purr_entity *ent, const uint8_t *tags,
+                          const uint16_t *idx, uint32_t count, bool whole);
+bool purr_near_same_presence(const uint8_t *here, const uint8_t *there, const purr_entity *ent, const uint8_t *tags,
+                             const uint16_t *idx, uint32_t count, bool whole);
 
 // Pieced-lane begin variant for near-filtered systems: when `!apart` and the
 // page is shared, keeps `was` so `purr_table_lanes_end_pieces` restores the

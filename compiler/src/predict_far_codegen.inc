@@ -321,11 +321,12 @@ static void gen_near_same(gen *g)
             continue;
         }
         sb_printf(o, "static __attribute__((noinline)) bool purr_near_same_rows_%s(const purr_world *p, const purr_world *q, const uint8_t *const *const x, const uint8_t *const *const y, const purr_entity *const ent,\n"
-                     "                                    const uint8_t *const here, const uint8_t *const there, const uint16_t *const idx, const uint32_t count, const bool whole)\n{\n"
+                     "                                    const uint8_t *const tags, const uint8_t *const here, const uint8_t *const there, const uint16_t *const idx, const uint32_t count, const bool whole)\n{\n"
                      "    (void)p; (void)q;\n"
                      "    for (uint32_t k = 0u; k < count; k++) {\n"
                      "        const uint32_t i = idx ? (uint32_t)idx[k] : k;\n"
                      "        if (!whole && purr_row_gone(&ent[i])) continue;\n"
+                     "        if (!idx && tags && tags[i]) continue;\n"
                      "        if (here) {\n            if (here[i] != there[i]) return false;\n            if (!here[i]) continue;\n        }\n"
                      "        %s u, v;\n        purr_gather_%s(&u, x, i);\n        purr_gather_%s(&v, y, i);\n",
                   type_cname(d), type_cname(d), type_cname(d), type_cname(d));
@@ -417,7 +418,9 @@ static void gen_near_same(gen *g)
             }
         }
         if (tagged) {
-            sb_put(o, "            const uint16_t *near_idx = NULL;\n            uint32_t near_n = 0u;\n");
+            sb_printf(o, "            const uint8_t *const tags = purr_table_column(s, %s, c, %du);\n"
+                         "            const uint16_t *near_idx = NULL;\n            uint32_t near_n = n;\n",
+                      cols, far_col);
             if (plan_id >= 0) {
                 sb_printf(o, "            const purr_rows_chunk *const rc = purr_rows_cache_find(p->purr_rows_cache, %du, %du, s, %s, c, (const purr_rows_filter[]){{%du, 0u}}, 1u);\n"
                              "            if (rc) {\n"
@@ -434,18 +437,18 @@ static void gen_near_same(gen *g)
                              "                }\n"
                              "                if (!any_diff) continue;\n", cols, cols, far_col);
             }
-            sb_printf(o, "                const uint8_t *const tags = purr_table_column(s, %s, c, %du);\n"
-                         "                if (n <= 2048u) {\n"
-                         "                    near_n = purr_near_collect(ent, tags, n, whole, purr_near_buf, 2048u);\n"
-                         "                    if (!near_n) continue;\n"
-                         "                    near_idx = purr_near_buf;\n"
-                         "                }\n"
-                         "            }\n", cols, far_col);
+            sb_put(o, "                if (n <= 2048u) {\n"
+                      "                    near_n = purr_near_collect(ent, tags, n, whole, purr_near_buf, 2048u);\n"
+                      "                    if (!near_n) continue;\n"
+                      "                    near_idx = purr_near_buf;\n"
+                      "                }\n"
+                      "            }\n");
         } else {
-            sb_put(o, "            const uint16_t *const near_idx = NULL;\n            const uint32_t near_n = n;\n");
+            sb_put(o, "            const uint8_t *const tags = NULL;\n            const uint16_t *const near_idx = NULL;\n            const uint32_t near_n = n;\n");
         }
+        sb_put(o, "            (void)tags; (void)near_idx; (void)near_n;\n");
         if (arch_scene_column(g, a)) {
-            sb_printf(o, "            if (!purr_near_same_range(s, t, %s, c, 1u, 1u, ent, near_idx, near_idx ? near_n : n, whole)) return false;\n", cols);
+            sb_printf(o, "            if (!purr_near_same_range(s, t, %s, c, 1u, 1u, ent, tags, near_idx, near_n, whole)) return false;\n", cols);
         }
         // Coalesce contiguous plain non-sparse non-Owner component column runs into minimal purr_near_same_range calls.
         int run_first = -1, run_count = 0;
@@ -465,20 +468,8 @@ static void gen_near_same(gen *g)
                 continue;
             }
             if (run_first >= 0) {
-                if (tagged) {
-                    sb_printf(o, "            if (near_idx) { if (!purr_near_same_range(s, t, %s, c, %du, %du, ent, near_idx, near_n, whole)) return false; }\n"
-                                 "            else {\n"
-                                 "                const uint8_t *const tags = purr_table_column(s, %s, c, %du);\n"
-                                 "                for (uint32_t col = %du; col < %du; col++) {\n"
-                                 "                    if (s->pages[(size_t)c * (%s)->count + col] == t->pages[(size_t)c * (%s)->count + col]) continue;\n"
-                                 "                    const uint8_t *const x = purr_table_column(s, %s, c, col), *const y = purr_table_column(t, %s, c, col);\n"
-                                 "                    const uint32_t w = (%s)->sizes[col];\n"
-                                 "                    for (uint32_t i = 0u; i < n; i++) if (!purr_row_gone(&ent[i]) && !tags[i] && memcmp(x + (size_t)i * w, y + (size_t)i * w, w) != 0) return false;\n"
-                                 "                }\n            }\n",
-                              cols, run_first, run_count, cols, far_col, run_first, run_first + run_count, cols, cols, cols, cols, cols);
-                } else {
-                    sb_printf(o, "            if (!purr_near_same_range(s, t, %s, c, %du, %du, ent, NULL, n, whole)) return false;\n", cols, run_first, run_count);
-                }
+                sb_printf(o, "            if (!purr_near_same_range(s, t, %s, c, %du, %du, ent, tags, near_idx, near_n, whole)) return false;\n",
+                          cols, run_first, run_count);
                 run_first = -1;
                 run_count = 0;
             }
@@ -516,45 +507,15 @@ static void gen_near_same(gen *g)
                 if (!decl_has_text(d)) {
                     sb_printf(o, "                bool shared = %s;\n"
                                  "                for (int l = 0; l < %d; l++) shared &= x[l] == y[l];\n"
-                                 "                if (!shared) {\n",
+                                 "                if (!shared)\n",
                               sparse ? "here == there" : "true", lanes);
-                } else {
-                    sb_put(o, "                {\n");
                 }
-                if (tagged) {
-                    sb_printf(o, "                    if (near_idx) {\n"
-                                 "                        if (!purr_near_same_rows_%s(p, q, x, y, ent, %s, %s, near_idx, near_n, whole)) return false;\n"
-                                 "                    } else {\n"
-                                 "                        const uint8_t *const tags = purr_table_column(s, %s, c, %du);\n"
-                                 "                        for (uint32_t i = 0u; i < n; i++) {\n"
-                                 "                            if (purr_row_gone(&ent[i]) || tags[i]) continue;\n"
-                                 "                            const uint16_t one = (uint16_t)i;\n"
-                                 "                            if (!purr_near_same_rows_%s(p, q, x, y, ent, %s, %s, &one, 1u, true)) return false;\n"
-                                 "                        }\n                    }\n"
-                                 "                }\n            }\n",
-                              type_cname(d), sparse ? "here" : "NULL", sparse ? "there" : "NULL", cols, far_col,
-                              type_cname(d), sparse ? "here" : "NULL", sparse ? "there" : "NULL");
-                } else {
-                    sb_printf(o, "                    if (!purr_near_same_rows_%s(p, q, x, y, ent, %s, %s, NULL, n, whole)) return false;\n"
-                                 "                }\n            }\n",
-                              type_cname(d), sparse ? "here" : "NULL", sparse ? "there" : "NULL");
-                }
+                sb_printf(o, "                %sif (!purr_near_same_rows_%s(p, q, x, y, ent, tags, %s, %s, near_idx, near_n, whole)) return false;\n            }\n",
+                          decl_has_text(d) ? "" : "    ", type_cname(d), sparse ? "here" : "NULL", sparse ? "there" : "NULL");
                 continue;
             }
-            if (!sparse) sb_put(o, "                (void)n;\n");
             if (sparse) {
-                sb_put(o, "                if (here != there) {\n");
-                if (tagged) {
-                    sb_printf(o, "                    if (near_idx) {\n"
-                                 "                        for (uint32_t m = 0u; m < near_n; m++) { const uint32_t i = near_idx[m]; if ((whole || !purr_row_gone(&ent[i])) && here[i] != there[i]) return false; }\n"
-                                 "                    } else {\n"
-                                 "                        const uint8_t *const tags = purr_table_column(s, %s, c, %du);\n"
-                                 "                        for (uint32_t i = 0u; i < n; i++) if (!purr_row_gone(&ent[i]) && !tags[i] && here[i] != there[i]) return false;\n"
-                                 "                    }\n", cols, far_col);
-                } else {
-                    sb_put(o, "                    for (uint32_t i = 0u; i < n; i++) if (!purr_row_gone(&ent[i]) && here[i] != there[i]) return false;\n");
-                }
-                sb_put(o, "                }\n");
+                sb_put(o, "                if (!purr_near_same_presence(here, there, ent, tags, near_idx, near_n, whole)) return false;\n");
             }
             sb_put(o, "            }\n");
         }

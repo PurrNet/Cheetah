@@ -527,8 +527,8 @@ uint32_t purr_near_collect(const purr_entity *const ent, const uint8_t *const ta
 }
 
 bool purr_near_same_lane(const uint8_t *const x, const uint8_t *const y, const uint32_t width,
-                         const purr_entity *const ent, const uint16_t *const idx, const uint32_t count,
-                         const bool whole)
+                         const purr_entity *const ent, const uint8_t *const tags, const uint16_t *const idx,
+                         const uint32_t count, const bool whole)
 {
     if (idx) {
         if (!whole) {
@@ -570,9 +570,16 @@ bool purr_near_same_lane(const uint8_t *const x, const uint8_t *const y, const u
         }
         return true;
     }
-    if (whole) return memcmp(x, y, (size_t)count * width) == 0;
+    if (!tags) {
+        if (whole) return memcmp(x, y, (size_t)count * width) == 0;
+        for (uint32_t i = 0u; i < count; i++) {
+            if (purr_row_gone(&ent[i])) continue;
+            if (memcmp(x + (size_t)i * width, y + (size_t)i * width, width) != 0) return false;
+        }
+        return true;
+    }
     for (uint32_t i = 0u; i < count; i++) {
-        if (purr_row_gone(&ent[i])) continue;
+        if ((!whole && purr_row_gone(&ent[i])) || tags[i]) continue;
         if (memcmp(x + (size_t)i * width, y + (size_t)i * width, width) != 0) return false;
     }
     return true;
@@ -580,15 +587,36 @@ bool purr_near_same_lane(const uint8_t *const x, const uint8_t *const y, const u
 
 bool purr_near_same_range(const purr_table *const s, const purr_table *const t, const purr_columns *const cols,
                           const uint32_t chunk, const uint32_t first, const uint32_t cols_n,
-                          const purr_entity *const ent, const uint16_t *const idx, const uint32_t count,
-                          const bool whole)
+                          const purr_entity *const ent, const uint8_t *const tags, const uint16_t *const idx,
+                          const uint32_t count, const bool whole)
 {
     const size_t base = (size_t)chunk * cols->count;
     for (uint32_t col = first; col < first + cols_n; col++) {
         const purr_page *const px = s->pages[base + col], *const py = t->pages[base + col];
         if (px == py) continue;
-        if (!purr_near_same_lane(purr_page_data(px), purr_page_data(py), cols->sizes[col], ent, idx, count, whole))
+        if (!purr_near_same_lane(purr_page_data(px), purr_page_data(py), cols->sizes[col], ent, tags, idx, count,
+                                 whole))
             return false;
+    }
+    return true;
+}
+
+bool purr_near_same_presence(const uint8_t *const here, const uint8_t *const there, const purr_entity *const ent,
+                             const uint8_t *const tags, const uint16_t *const idx, const uint32_t count,
+                             const bool whole)
+{
+    if (here == there) return true;
+    if (idx) {
+        for (uint32_t k = 0u; k < count; k++) {
+            const uint32_t i = idx[k];
+            if (!whole && purr_row_gone(&ent[i])) continue;
+            if (here[i] != there[i]) return false;
+        }
+        return true;
+    }
+    for (uint32_t i = 0u; i < count; i++) {
+        if ((!whole && purr_row_gone(&ent[i])) || (tags && tags[i])) continue;
+        if (here[i] != there[i]) return false;
     }
     return true;
 }
