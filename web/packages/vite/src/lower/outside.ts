@@ -28,11 +28,11 @@ export class Outside {
     private readonly follows: Changes;
 
     /**
-     * `sources`: every file of the project's own. `numberOf`: the number an enum's member is. `simulates`: whether a class is the match's,
+     * `sources`: every file of the project's own. `memberOf`: what an enum's member is. `simulates`: whether a class is the match's,
      * whose own code the lowering follows an object through.
      */
     constructor(private readonly checker: ts.TypeChecker, private readonly sources: readonly ts.SourceFile[],
-                private readonly numberOf: (e: ts.Expression) => number | undefined, private readonly simulates: (cls: ts.ClassDeclaration) => boolean) {
+                private readonly memberOf: (e: ts.Expression) => number | string | undefined, private readonly simulates: (cls: ts.ClassDeclaration) => boolean) {
         this.follows = new Changes(checker, sources, simulates);
     }
 
@@ -117,7 +117,7 @@ export class Outside {
             return test === undefined ? undefined : this.value(test ? e.whenTrue : e.whenFalse);
         }
         if (ts.isBinaryExpression(e)) return this.sum(e);
-        const member = this.numberOf(e);
+        const member = this.memberOf(e);
         if (member !== undefined) return member;
         if (ts.isPropertyAccessExpression(e) && this.isMath(e.expression)) {
             const value = (Math as unknown as Record<string, unknown>)[e.name.text];

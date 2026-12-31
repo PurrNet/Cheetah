@@ -16,6 +16,7 @@ import { isConstant } from "./helpers.js";
 import { Families, isNull, type Declared, type Runs } from "./families.js";
 import { Nones } from "./nones.js";
 import { Outside } from "./outside.js";
+import { isAll, literalType } from "./literals.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, LINK_DATA, LINK_SETTINGS, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
     articled, CARRIED, docOf, isEnum, OWN_ENUMS, ownEnumNamed, PACKAGE, FunctionNames, problemAt, purrType, purrWord, sameKept, sameType, schemaName, spoken,
@@ -208,7 +209,7 @@ export class Classes {
                 if (!marks.includes("command") || !marks.includes("local")) continue;
                 const flags = ts.getCombinedModifierFlags(node);
                 const signature = this.checker.getSignatureFromDeclaration(node);
-                if (signature && !(this.checker.getReturnTypeOfSignature(signature).flags & (ts.TypeFlags.Void | ts.TypeFlags.StringLike))) {
+                if (signature && !isAll(this.checker.getReturnTypeOfSignature(signature), ts.TypeFlags.Void | ts.TypeFlags.StringLike)) {
                     this.problems.push(problemAt("PTS0004", node, "Return void or a string for the console to display."));
                 }
                 if (marks.length !== 3 || !marks.includes("dev") || !node.body || node.asteriskToken ||
@@ -262,7 +263,7 @@ export class Classes {
                 private readonly sources: readonly ts.SourceFile[] = files, readonly defines = true, readonly options: ts.CompilerOptions = { strict: true }) {
         this.functions = new FunctionNames(this.all);
         this.nones = new Nones(checker, sources, options);
-        this.outside = new Outside(checker, sources, e => this.enumNumber(e), cls => this.byNode.has(cls));
+        this.outside = new Outside(checker, sources, e => this.enumValue(e), cls => this.byNode.has(cls));
         this.families = new Families(checker, symbol => this.gamesNode(symbol), () => this.byNode.keys(), sources);
         this.pageTypes = new PageTypes(checker, isGames, ({ symbol }) => !!symbol && (!!this.classOf(symbol) || !!this.entityOf(symbol) || !!shared.name(checker, symbol)
             || !!symbol.declarations?.some(d => FRAMEWORK_FILE.test(d.getSourceFile().fileName))));
@@ -320,13 +321,15 @@ export class Classes {
         }
     }
 
-    private enumOf(symbol: ts.Symbol | undefined): PType | undefined {
+    enumOf(symbol: ts.Symbol | undefined): PType | undefined {
         if (!symbol) return undefined;
         if (symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
         const decl = symbol.valueDeclaration;
         if (!decl) return undefined;
         const node = ts.isEnumMember(decl) ? decl.parent : ts.isEnumDeclaration(decl) ? decl : undefined;
         if (!node || node.getSourceFile().isDeclarationFile || OWN_FILE.test(node.getSourceFile().fileName)) return undefined;
+        // enum Side { Left = "left" }: a text, in the match as on the page
+        if (node.members.length && node.members.every(m => typeof this.checker.getConstantValue(m) === "string")) return TEXT;
         this.enums.add(node);
         return { k: "enum", of: node };
     }
@@ -369,21 +372,41 @@ export class Classes {
         return known;
     }
 
-    /** Says of a union of texts or numbers (type Mode = "idle" | "run") what the match has in its place: true where it is one. */
-    private pickedOf(type: ts.UnionTypeNode, at: ts.Node, name = "Mode"): boolean {
-        const values = type.types.filter(t => !isNull(t)).map(t => ts.isLiteralTypeNode(t) ? t.literal : undefined);
-        if (values.every(v => v && ts.isStringLiteralLike(v))) {
-            const names = values.map(v => (v as ts.StringLiteralLike).text).map(v => v.charAt(0).toUpperCase() + v.slice(1).replace(/[^\w$]+(\w?)/g, (_, c: string) => c.toUpperCase()));
-            const members = names.every(n => /^[A-Za-z_$][\w$]*$/.test(n)) ? names : ["Idle", "Run"];
-            this.problems.push(problemAt("PTS0001", at, `A union of texts isn't supported in simulated code. Use an enum: ` +
-                `enum ${name} { ${members.join(", ")} }, and ${name}.${members[0]} for a value.`));
-            return true;
-        }
-        if (values.every(v => v && (ts.isNumericLiteral(v) || ts.isPrefixUnaryExpression(v)))) {
-            this.problems.push(problemAt("PTS0001", at, "A union of numbers isn't supported in simulated code. Use i32, or an enum."));
-            return true;
-        }
-        return false;
+    /** What the match keeps one of `type`'s values as, of a type that says which there are: `"idle" | "run"`, `-1 | 0 | 1 | null`. Undefined for any other. */
+    private pickedOf(type: ts.Type, at: ts.Node): PType | null | undefined {
+        const of = literalType(this.checker.getNonNullableType(type), symbol => this.enumOf(symbol)), none = of && noneIn(type);
+        return none ? this.orNone(of!, none, at) : of;
+    }
+
+    /** The enum that an input could have for the texts it can't: `enum Action { Jump, Duck }`. */
+    private enumFor(type: ts.Type, name: string): string | null {
+        const texts = (type.isUnion() ? type.types : [type]).map(t => t.isStringLiteral() ? t.value : "");
+        const names = texts.map(v => v.charAt(0).toUpperCase() + v.slice(1).replace(/[^\w$]+(\w?)/g, (_, c: string) => c.toUpperCase()));
+        return names.every(n => /^[A-Za-z_$][\w$]*$/.test(n)) ? `enum ${type.aliasSymbol?.name ?? name.charAt(0).toUpperCase() + name.slice(1)} { ${names.join(", ")} }` : null;
+    }
+
+    /** The aliases that are being followed, and what each that was is. */
+    private readonly followed = new Map<ts.TypeAliasDeclaration, PType | null | undefined>();
+
+    /**
+     * What another name for a type is: `type Kind = "idle" | "run"`, `type Seed = i32`, `type Team = Runner[]`. Undefined for one of an
+     * object's fields or of several objects, which structOf has.
+     */
+    private aliased(symbol: ts.Symbol | undefined, node: ts.TypeNode, at: ts.Node): PType | null | undefined {
+        if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
+        const alias = symbol?.declarations?.find(ts.isTypeAliasDeclaration);
+        if (!alias || !isGames(alias)) return undefined;
+        const picked = this.pickedOf(this.checker.getTypeAtLocation(node), at);
+        if (picked !== undefined || alias.typeParameters) return picked;
+        let type: ts.TypeNode = alias.type;
+        while (ts.isParenthesizedTypeNode(type)) type = type.type;
+        if (ts.isTypeLiteralNode(type) || ts.isIntersectionTypeNode(type)) return undefined;
+        if (ts.isUnionTypeNode(type) && type.types.filter(t => !isNull(t) && t.kind !== ts.SyntaxKind.UndefinedKeyword).length > 1) return undefined;
+        if (this.followed.has(alias)) return this.followed.get(alias);
+        this.followed.set(alias, null); // (One that names itself is none)
+        const of = this.typeOfNode(type, type);
+        this.followed.set(alias, of);
+        return of;
     }
 
     /**
@@ -404,19 +427,11 @@ export class Classes {
             if (ts.isUnionTypeNode(type)) {
                 const one = this.oneFamily(type.types.filter(t => !isNull(t)), at, name); // type WolfState = Idle | Hunt
                 if (one !== undefined) return one;
-                if (this.pickedOf(type, at, name)) return null;
                 this.problems.push(problemAt("PTS0001", at, `${name} is a union, and a struct is one set of fields. Declare one type with every ` +
                     `field, and an enum field that says which it is: type ${name} = { kind: ${name}Kind; ... }`));
                 return null;
             }
-            if (!ts.isIntersectionTypeNode(type)) {
-                // Another name for a type (type Seed = i32): the game's code has no name for it
-                const named = type.getText();
-                if (named.length > 40 || named.includes("\n")) return undefined;
-                this.problems.push(problemAt("PTS0001", at, `${name} is another name for ${named}, and simulated code names a type itself. Write ${named} here. ` +
-                    `(A type of fields, type ${name} = { ... }, is a struct, which simulated code does name.)`));
-                return null;
-            }
+            if (!ts.isIntersectionTypeNode(type)) return undefined; // (aliased)
         }
         if (node.typeParameters?.length) {
             this.problems.push(problemAt("PTS0001", at, `${name} has a type parameter, and a struct's fields have one type each. Declare a type ` +
@@ -798,11 +813,12 @@ export class Classes {
 
     /** What `ask` gives, with what it declared for the match and said forgotten, but where it `keeps`. */
     tried<T>(ask: () => T, keeps: (got: T) => boolean = () => false): T {
-        const structs = new Set(this.structs.keys()), enums = new Set(this.enums), said = this.problems.length;
+        const structs = new Set(this.structs.keys()), enums = new Set(this.enums), followed = new Set(this.followed.keys()), said = this.problems.length;
         const { physics, physicsOrigin, usesAnimator } = this, got = ask();
         if (keeps(got) && this.problems.length === said) return got;
         for (const made of [...this.structs.keys()]) if (!structs.has(made)) this.structs.delete(made);
         for (const made of [...this.enums]) if (!enums.has(made)) this.enums.delete(made);
+        for (const made of [...this.followed.keys()]) if (!followed.has(made)) this.followed.delete(made);
         this.problems.length = said;
         Object.assign(this, { physics, physicsOrigin, usesAnimator });
         return got;
@@ -1079,17 +1095,20 @@ export class Classes {
         const symbol = this.checker.getSymbolAtLocation(node.name);
         if (!symbol || !(symbol.flags & ts.SymbolFlags.EnumMember)) return undefined;
         const type = this.enumOf(symbol);
-        if (type) return { code: `${purrType(type)}.${purrWord(symbol.name)}`, type };
+        if (type?.k === "enum") return { code: `${purrType(type)}.${purrWord(symbol.name)}`, type };
         return undefined;
+    }
+
+    /** The number or the text that an enum's member (`Walk.Run`) is. */
+    enumValue(node: ts.Expression): number | string | undefined {
+        if (!ts.isPropertyAccessExpression(node)) return undefined;
+        const symbol = this.checker.getSymbolAtLocation(node.name), member = symbol?.declarations?.find(ts.isEnumMember);
+        return member && this.enumOf(symbol) && this.checker.getConstantValue(member);
     }
 
     /** The number an enum's member (`Walk.Run`) is. */
     enumNumber(node: ts.Expression): number | undefined {
-        if (!this.enumMember(node)) return undefined;
-        let symbol = this.checker.getSymbolAtLocation((node as ts.PropertyAccessExpression).name);
-        if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
-        const member = symbol?.declarations?.find(ts.isEnumMember);
-        const value = member && this.checker.getConstantValue(member);
+        const value = this.enumValue(node);
         return typeof value === "number" ? value : undefined;
     }
 
@@ -2225,6 +2244,11 @@ export class Classes {
         }
         const written = this.fieldType(node), type = node.questionToken ? this.mayBeLeftOut(written, node.name) : written;
         if (!type || this.cantKeep(node.name, name, type)) return;
+        const instead = cls.kind === "input" && valueOf(type).k === "text" && this.enumFor(this.checker.getNonNullableType(this.checker.getTypeAtLocation(node.name)), name);
+        if (instead) {
+            this.problems.push(problemAt("PTS0001", node.name, `An input can't hold a string. Use ${instead}.`));
+            return;
+        }
         if (cls.kind === "input" && ["text", "list", "map", "set", "linkSettings"].includes(valueOf(type).k)) {
             this.problems.push(problemAt("PTS0001", node.name, `An input can't hold ${spoken(type)}. Use numbers, booleans or Vec2, or send it with a @command.`));
             return;
@@ -2418,7 +2442,8 @@ export class Classes {
             const none = noneWritten(node.types);
             const rest = node.types.filter(t => !isNull(t) && t.kind !== ts.SyntaxKind.UndefinedKeyword);
             const family = rest.length > 1 ? this.oneFamily(rest, node) : undefined;
-            if (family === undefined && rest.length > 1 && this.pickedOf(node, node)) return null;
+            const picked = family === undefined && rest.length > 1 ? this.pickedOf(this.checker.getTypeAtLocation(node), node) : undefined;
+            if (picked !== undefined) return picked;
             if (rest.length === 1 || family !== undefined) {
                 const one = family !== undefined ? family : this.typeOfNode(rest[0]!, at);
                 return none ? this.orNone(one, none, node) : one;
@@ -2501,6 +2526,8 @@ export class Classes {
             if (cls) return typeOfClass(cls);
             const enumeration = this.enumOf(symbol);
             if (enumeration) return enumeration;
+            const alias = this.aliased(symbol, node, at);
+            if (alias !== undefined) return alias;
             const struct = this.structOf(symbol, node);
             if (struct !== undefined) return struct;
             if (ts.isIdentifier(written)) {
@@ -2536,7 +2563,9 @@ export class Classes {
                 "on its own, and Cell here."));
             return null;
         }
-        this.refuseType(node.getText(), at, this.checker.getTypeAtLocation(node));
+        const type = this.checker.getTypeAtLocation(node), picked = this.pickedOf(type, at); // "idle", keyof typeof SPEEDS, (typeof KINDS)[number]
+        if (picked !== undefined) return picked;
+        this.refuseType(node.getText(), at, type);
         return null;
     }
 
@@ -2603,6 +2632,8 @@ export class Classes {
             this.problems.push(problemAt("PTS0001", at, `${at.getText()} needs a type, like ${at.getText()}: Runner | ${said} = ${said}.`));
             return null;
         }
+        const picked = type.isUnion() && this.pickedOf(type, at);
+        if (picked) return picked;
         if (type.isUnion()) { // What a method with no type gives: an Idle or a Hunt
             const of = new Set(type.types.map(t => this.families.of(this.gamesNode(t.getSymbol()))));
             const group = of.size === 1 ? [...of][0] : undefined;
@@ -2679,6 +2710,10 @@ export class Classes {
 
     private refuseType(written: string, at: ts.Node, type: ts.Type): void {
         const body = bodyOf(this.checker.getNonNullableType(type));
+        if (!body && this.checker.getNonNullableType(type).isUnion()) {
+            this.problems.push(problemAt("PTS0001", at, `The match can't hold ${written.replace(/\s+/g, " ")}. Pick one type.`));
+            return;
+        }
         const fix = /^Record</.test(written) ? "Use Map<K, V>." : body ? `Use ${body}.`
             : "Use f32, i32, boolean, string, Vec2, Vec3, Quat, PlayerID, an entity reference (Runner | null), a list, Map or Set.";
         this.problems.push(problemAt("PTS0001", at, `${written} isn't supported in simulated code. ${fix}`));

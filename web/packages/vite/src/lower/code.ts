@@ -6,6 +6,7 @@ import { NAV_PARTS, navHeld, navNamed, navReferenced, navText, type NavMember } 
 import type { AnimatorUse } from "./animator.js";
 import { copyOf, ownName, type Classes } from "./classes.js";
 import { LINK_DATA_FIELDS, LINK_DATA_REFUSED, LINK_ENDS, LINK_PART, LINK_SUPPORT, linkFrom, linkInfo } from "./links.js";
+import { isAll } from "./literals.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, LINK_SETTINGS, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
     articled, CARRIED, heardByEach, isEnum, isNav, isNavSlot, NAV, navSlot, OWN_ENUMS, ownEnum, ownEnumNamed, ownEnumNames, problemAt, purrLocal, purrType, purrWord, sameType, spoken, viewCallEvent, viewCallRoot,
@@ -1361,7 +1362,7 @@ export class Code {
             && e.expression.expression.text === "Math" && ["floor", "trunc", "round", "ceil"].includes(e.expression.name.text)) return true;
         if (ts.isPropertyAccessExpression(e)) {
             // A list's or text's, and not a field of the game's own by the name
-            if (e.name.text === "length" && (this.isList(e.expression) || this.checker.getTypeAtLocation(e.expression).flags & ts.TypeFlags.StringLike)) return true;
+            if (e.name.text === "length" && (this.isList(e.expression) || isAll(this.checker.getTypeAtLocation(e.expression), ts.TypeFlags.StringLike))) return true;
             // This scan runs before the loop variable is in scope. Resolve the actual field declaration:
             // TypeScript's number alone no longer distinguishes a simulated i32 from a float.
             const field = this.checker.getSymbolAtLocation(e.name)?.valueDeclaration;
@@ -2086,7 +2087,7 @@ export class Code {
         if (ts.isIdentifier(object) && object.text === "Math" && !this.find("Math")) return true;
         const type = this.checker.getTypeAtLocation(object);
         return this.isList(object) || this.isMap(object) || this.isSet(object)
-            || (type.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike)) !== 0
+            || isAll(type, ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike)
             || ["Vec2", "Vec3", "Quat"].includes(ownName(this.checker, type.getSymbol()) ?? "");
     }
 
@@ -2844,9 +2845,9 @@ export class Code {
             if (ts.isElementAccessExpression(at)) {
                 const index = at.argumentExpression;
                 if (!this.done.has(index) && !this.stays(index)) {
-                    const kept = `purrAt${++this.temps}`;
-                    this.ahead(`int ${kept} = ${this.index(index)};`);
-                    this.done.set(index, { code: kept, type: INT });
+                    const kept = `purrAt${++this.temps}`, type = this.ctx.helpers.wholes.tables.keyAt(at) ?? INT;
+                    this.ahead(`${purrType(type)} ${kept} = ${this.typed(index, type)};`);
+                    this.done.set(index, { code: kept, type });
                 }
                 at = skipOuter(at.expression);
             } else if (ts.isPropertyAccessExpression(at)) {
@@ -4164,7 +4165,7 @@ export class Code {
             return { code: `(${allOf(missing!.tests).code} ? ${is.type.k === "text" ? is.code : `$"{${is.code}}"`} : "${none}")`, type: TEXT };
         }
         if (value.optional) throw this.mayBeMissing(value, node);
-        if (value.missing || this.maybeUndefined(node)) throw this.mayBeUndefined(node);
+        if (value.missing || this.maybeUndefined(node) && this.classes.outside.value(node) === undefined) throw this.mayBeUndefined(node);
         return this.textOfValue(value, node);
     }
 
@@ -4271,10 +4272,8 @@ export class Code {
     private element(node: ts.ElementAccessExpression, want?: PType): Value {
         const known = this.outside(node, want);
         if (known) return known;
-        const written = this.classes.outside.root(node.expression) && this.classes.outside.literal(node.expression);
-        if (written && ts.isObjectLiteralExpression(written)) {
-            throw this.refuse("PTS0002", node, `${this.classes.outside.root(node.expression)!.name} can't be read by a key that changes. Use a switch.`);
-        }
+        const row = this.row(node, want);
+        if (row) return row;
         const list = this.receiver(node.expression);
         if (list.type.k === "text") {
             throw this.refuse("PTS0002", node, `Use ${node.expression.getText()}.charAt(i) to read a character`);
@@ -4294,6 +4293,16 @@ export class Code {
             return { ...value, code: `${find}<${purrType(type)}>(${alone ? `${at}, ${list.code}` : `${list.code}, ${at}`})`, optional: true };
         }
         return { ...value, optional: true, there: inList(list, at) };
+    }
+
+    /** `STATS[this.kind]`, `DAMAGE[this.kind].rat`: what a constant object has by a key that is worked out. Null for anything else. */
+    private row(node: ts.ElementAccessExpression | ts.PropertyAccessExpression, want?: PType): Value | null {
+        const orNone = this.unsure.has(node) || this.absentToo(node), table = this.ctx.helpers.wholes.tables.of(node, orNone, want);
+        if (typeof table === "string") throw this.refuse(table.includes("no type of its own") ? "PTS0003" : "PTS0002", node, table);
+        if (!table) return null;
+        this.customSupport.set(table.name, table.lines);
+        const keys = table.keys.map(k => this.coerce(this.expression(k.node, k.type), k.type, k.node));
+        return { code: `${table.name}(${keys.join(", ")})`, type: table.type, ...(orNone ? { optional: true } : {}) };
     }
 
     /** A place in a list or text: an i32 (a number may be a fraction, which names no place). */
@@ -5336,7 +5345,10 @@ export class Code {
      */
     private outside(node: ts.Expression, want?: PType): Value | null {
         const { outside } = this.classes, { wholes } = this.ctx.helpers, constant = outside.root(node);
-        if (!constant) return null;
+        if (!constant) {
+            const member = this.classes.enumValue(node); // Side.Left, of texts
+            return typeof member === "string" ? this.textLiteral(member, node) : null;
+        }
         const value = outside.value(node), at = outside.follow(node);
         const member = value === undefined ? undefined : this.classes.enumMember(at);
         if (member) return member;
@@ -5362,7 +5374,7 @@ export class Code {
     }
 
     private property(node: ts.PropertyAccessExpression, want?: PType): Value {
-        const member = this.classes.enumMember(node) ?? this.outside(node, want);
+        const member = this.classes.enumMember(node) ?? this.outside(node, want) ?? this.row(node, want);
         if (member) return member;
         const name = node.name.text;
         const object = skipOuter(node.expression);
@@ -5874,7 +5886,7 @@ export class Code {
      * is equal to nothing but another, and has no place in a field. So it goes with what asks whether there is one.
      */
     private chained(node: ts.PropertyAccessExpression | ts.CallExpression | ts.ElementAccessExpression, value: Value): Value {
-        if (!ts.isOptionalChain(node) || this.goesOn(node) || value.type.k === "void" || this.statementCall === node) return value;
+        if (!ts.isOptionalChain(node) || this.goesOn(node) || value.type.k === "void" || this.statementCall === node || this.isConstants(node)) return value;
         const { tests, once } = this.guards(node), hands = this.handsOn(node);
         if (once && hands === "runs") throw this.inConstFirst(once);
         // (`other?.alive` asks it already)
@@ -5951,8 +5963,14 @@ export class Code {
      * is to run only where there is one.
      */
     private askOnce(node: ts.PropertyAccessExpression | ts.CallExpression): void {
-        if (!ts.isOptionalChain(node) || this.goesOn(node) || this.statementCall === node || !this.besideChain(node) && !this.handsOn(node) || !this.first(node)) return;
+        if (!ts.isOptionalChain(node) || this.goesOn(node) || this.statementCall === node || !this.besideChain(node) && !this.handsOn(node) || this.isConstants(node) || !this.first(node)) return;
         this.onceEach(node);
+    }
+
+    /** Whether the chain `node` is read of a constant as one, with what its `?.`s ask: `PAIRS[this.kind]?.orc`. */
+    private isConstants(node: ts.Expression): boolean {
+        const { outside } = this.classes, { tables } = this.ctx.helpers.wholes;
+        return !!outside.source(node) && (outside.value(node) !== undefined || typeof (tables.of(node, true) ?? "") !== "string");
     }
 
     /** Works out on a line before each part of the chain `node` ends that a `?.` asks of, and that has a call in it. */
@@ -9257,7 +9275,7 @@ export class Code {
 
     /** Whether `node` always has a value, here and in TypeScript: `??` never gives its other side, and it is never undefined. */
     private always(node: ts.Expression, type: PType): boolean {
-        return alwaysThere(this.checker, this.classes.options, node, type);
+        return this.classes.outside.value(node) !== undefined || alwaysThere(this.checker, this.classes.options, node, type);
     }
 
     /** `is`, the answer to what is asked of `node`, once what `node` calls has run: `this.bump() !== undefined` is true, and bumps. */

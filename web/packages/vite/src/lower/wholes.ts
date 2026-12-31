@@ -8,8 +8,10 @@ import { bare } from "./changes.js";
 import { ownName, type Classes } from "./classes.js";
 import { zeroOf, type SupportLines } from "./code.js";
 import { Constants } from "./constants.js";
+import { isAll } from "./literals.js";
 import { FLOAT, INT, purrType, sameType, type Problem, type PType, type SimStruct } from "./model.js";
 import { type Constant } from "./outside.js";
+import { Tables } from "./tables.js";
 
 export interface Whole {
     readonly type: PType;
@@ -39,9 +41,12 @@ export class Wholes {
     private readonly constants: Constants;
     private made = new Map<ts.Node, Map<string, Whole | null>>();
     private names = new Map<string, ts.Node>();
+    /** What reads an object by a key that changes. */
+    readonly tables: Tables;
 
     constructor(private readonly checker: ts.TypeChecker, private readonly classes: Classes) {
         this.constants = new Constants(classes, this.said);
+        this.tables = new Tables(checker, classes, this);
     }
 
     /** Whether the name `n`, or what is read of it there, is a constant that the match has too. */
@@ -58,12 +63,14 @@ export class Wholes {
 
     /** Whether the match can have `e` whole. Asked of the page's code too, for which nothing is declared. */
     private reads(e: ts.Expression): boolean {
-        const { made, names } = this;
+        const { made, names } = this, tables = this.tables.made;
         this.made = new Map();
         this.names = new Map();
-        const whole = this.of(e, this.wanted(e));
+        this.tables.made = new Map();
+        const table = this.tables.of(e), whole = table === null ? this.of(e, this.wanted(e)) : typeof table !== "string";
         this.made = made;
         this.names = names;
+        this.tables.made = tables;
         return !!whole;
     }
 
@@ -118,17 +125,22 @@ export class Wholes {
         return type?.k === "maybe" ? type.of : type ?? null;
     }
 
-    private annotated({ node, start }: Constant): PType | null {
-        const type = (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) && node.type;
-        if (type) return this.written(type);
+    private annotated(constant: Constant): PType | null {
+        const type = this.typeNode(constant);
+        return type ? this.written(type) : this.classes.outside.root(constant.start) ? this.declared(constant.start) : null;
+    }
+
+    /** The type written for a constant: `const STEPS: i32[] = ...`, `... satisfies i32[]`. */
+    typeNode({ node, start }: Constant): ts.TypeNode | undefined {
+        if ((ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) && node.type) return node.type;
         for (let at = start; ts.isParenthesizedExpression(at) || ts.isAsExpression(at) || ts.isSatisfiesExpression(at); at = at.expression) {
-            if (!ts.isParenthesizedExpression(at) && !ts.isConstTypeReference(at.type)) return this.written(at.type);
+            if (!ts.isParenthesizedExpression(at) && !ts.isConstTypeReference(at.type)) return at.type;
         }
-        return this.classes.outside.root(start) ? this.declared(start) : null;
+        return undefined;
     }
 
     /** A constant's type as written, which may say that nothing changes it: `readonly i32[]`. */
-    private written(node: ts.TypeNode): PType | null {
+    written(node: ts.TypeNode): PType | null {
         const list = (of: ts.TypeNode): PType | null => {
             const type = this.written(of);
             return type && { k: "list", of: type };
@@ -141,7 +153,7 @@ export class Wholes {
         return this.classes.typeQuietly(node);
     }
 
-    private constant(at: ts.Expression, type: PType): string | null {
+    constant(at: ts.Expression, type: PType): string | null {
         this.said.length = 0;
         const code = this.constants.constant(at, type, true);
         return this.said.length ? null : code ?? (type.k === "list" || type.k === "set" || type.k === "map" ? "[]" : zeroOf(type));
@@ -201,8 +213,8 @@ export class Wholes {
     }
 
     /** `purrConst_CONFIG_sizes` for CONFIG.sizes: each constant's own. */
-    private nameOf(e: ts.Expression, at: ts.Node): string {
-        const base = `purrConst_${bare(e).getText().replace(/[^A-Za-z0-9]+/g, "_").replace(/_+$/, "")}`;
+    nameOf(e: ts.Expression, at: ts.Node, end = ""): string {
+        const base = `purrConst_${bare(e).getText().replace(/[^A-Za-z0-9]+/g, "_").replace(/_+$/, "")}${end}`;
         for (let n = 1; ; n++) {
             const name = n === 1 ? base : `${base}_v${n}`;
             if (this.names.has(name)) continue;
@@ -237,7 +249,7 @@ export class Wholes {
             return list && !start.elements.every(i => outside.literal(i)) ? `${name} holds values of different types. Write it as an object, with a name for each.`
                 : `${name} has no type of its own. Write one: const ${name}: ${list ? `${named.replace(/s$/, "")}[] = [ ... ]` : `${named} = { ... }`}.`;
         }
-        return this.checker.getTypeAtLocation(e).flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike)
+        return isAll(this.checker.getTypeAtLocation(e), ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike)
             ? `${name} is worked out on the page. Write its value out.` : null;
     }
 
@@ -253,7 +265,7 @@ export class Wholes {
 }
 
 /** What a type of `LIMITS` could be called: Limits. */
-function typeNamed(name: string): string {
+export function typeNamed(name: string): string {
     return (name === name.toUpperCase() ? name.toLowerCase() : name).replace(/(?:^|_+)([a-z])/gi, (_, first: string) => first.toUpperCase());
 }
 

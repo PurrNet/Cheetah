@@ -693,6 +693,7 @@ export class Waves extends Simulated {
 It can be a number, a text or a boolean worked out of other constants, a vector, an enum's member, or an
 object or a list of those. Give a list of objects a type, as `WAVES` has, so that the match can read it by a changing place.
 
+- An object can be read by a key that changes too: `STATS[this.kind]`, of `const STATS: Record<Kind, Stat> = { rat: { ... } }`.
 - What the page works out, like `const WIDTH = window.innerWidth;`, gives `PTS0003`. So does a constant that any
   line changes: a value that changes belongs in a field or a static field.
 - A field can start at one, `current = WAVES[0]!`, and a method can return one, as long as nothing changes it. To
@@ -1086,7 +1087,8 @@ A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
 :::
 
 :::web
-- `number` (a 32-bit float), `i32` for whole numbers, `boolean`, `string` (see [Text](text.md)) and `const enum`s.
+- `number` (a 32-bit float), `i32` for whole numbers, `boolean`, `string` (see [Text](text.md)) and enums.
+- A type that says which values there are: `"idle" | "run"` and `keyof typeof SPEEDS` are a `string`, `-1 | 0 | 1` is an `i32`.
 - `Vec2`, `Vec3` and `Quat`, which never change in place: each method gives a new one.
 - `PlayerID`, and another simulated object (`Enemy | null`, or `Simulated | null` for one of any script).
 - `T[]`, `Map<K, V>` and `Set<T>` of those (see [Collections](collections.md)).

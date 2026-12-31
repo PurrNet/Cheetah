@@ -6,6 +6,10 @@ const STATS: Stat[] = [{ hp: 3, name: "rat" }];
 const LIMITS = { low: 1, high: 4 };
 const ROWS = [{ low: 1 }, { low: 2 }];
 const PAIR = ["a", 3] as const;
+type Key = "low" | "high";
+const MIXED = { low: 1, high: "two" };
+const LOOSE = { low: { hp: 1 }, high: { hp: 2 } };
+const DEEP: Partial<Record<Key, Partial<Record<Key, number>>>> = { low: { high: 2 } };
 const RATIO = window.devicePixelRatio;
 const ENDLESS = Infinity;
 const canvas = document.createElement("canvas");
@@ -14,13 +18,16 @@ let score = 0;
 export function onSlide(to: number) { TUNED.speed = to; score += 1; }
 
 export class Game extends Simulated {
-    level: i32 = 0; sum = 0; name = ""; stat: Stat = { hp: 1, name: "" };
+    level: i32 = 0; sum = 0; name = ""; stat: Stat = { hp: 1, name: "" }; key: Key = "low";
+    next(): Key { this.level += 1; return "high"; }
 
     @simulate types() {
         const limits = LIMITS; // expect: PTS0003 includes: LIMITS has no type of its own. Write one: const LIMITS: Limits = { ... }.
         this.sum = ROWS[this.level]!.low; // expect: PTS0003 includes: ROWS has no type of its own. Write one: const ROWS: Row[] = [ ... ].
         this.name = `${PAIR[this.level as 0 | 1]}`; // expect: PTS0003 includes: PAIR holds values of different types. Write it as an object, with a name for each.
-        this.sum = (LIMITS as Record<string, number>)[this.name]!; // expect: PTS0002 includes: LIMITS can't be read by a key that changes. Use a switch.
+        this.name = `${MIXED[this.key]}`; // expect: PTS0002 includes: MIXED can't be read by a key that changes. Use a switch.
+        const stat = LOOSE[this.key]; // expect: PTS0003 includes: LOOSE has no type of its own. Write one: const LOOSE: Record<Key, Loose> = { ... }.
+        this.sum = DEEP[this.key]?.[this.next()] ?? 0; // expect: PTS0002 includes: this.next() may not run here. Put what it gives in a variable first.
     }
     @simulate page() {
         this.sum = RATIO; // expect: PTS0003 includes: RATIO is worked out on the page. Write its value out.

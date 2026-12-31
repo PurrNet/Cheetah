@@ -12,6 +12,7 @@ import { nothing } from "./maybe.js";
 import type { Holds } from "./page-types.js";
 import { Havings } from "./having.js";
 import { Names } from "./names.js";
+import { isAll } from "./literals.js";
 import { problemAt, type Problem, type SimMethod, type SimStruct } from "./model.js";
 import type { Tree } from "./tree.js";
 import { Wholes } from "./wholes.js";
@@ -1286,7 +1287,7 @@ export class Helpers {
                 if (declared.initializer) {
                     const made = bare(declared.initializer);
                     if (ts.isArrowFunction(made) || ts.isFunctionExpression(made)) return this.functionUse(n, made);
-                    if (this.checker.getTypeAtLocation(n).flags & ts.TypeFlags.NumberLike) return { node: n, said: `uses ${n.text}`, plain: true, ...why };
+                    if (isAll(this.checker.getTypeAtLocation(n), ts.TypeFlags.NumberLike)) return { node: n, said: `uses ${n.text}`, plain: true, ...why };
                 }
             }
             return { node: n, said: `uses ${n.text}`, ...why };
