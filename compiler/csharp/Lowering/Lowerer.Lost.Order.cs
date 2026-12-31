@@ -138,7 +138,7 @@ namespace PurrNet.Cheetah.CSharp
             int read = -1, done = -1;
             foreach (var value in all)
             {
-                if (chainKept.ContainsKey(value))
+                if (chainKept.ContainsKey(Whose(value)))
                     continue;
                 var places = PlacesOf(value, text, marks);
                 if (places.Count == 0)
@@ -315,9 +315,17 @@ namespace PurrNet.Cheetah.CSharp
             if (statement is StatementSyntax line ? IsGodotSpawnLine(line) : IsGodotHost && GodotAddsNew(e, out _, out _) != null) // (which has an order of its own, with the lines before it)
                 return null;
             var from = Whose(FoundFrom(place));
-            if (!(from is InvocationExpressionSyntax whose) || chainKept.ContainsKey(from) || !(from.Parent is MemberAccessExpressionSyntax member)
+            // (`Pick().other.transform.Translate(way);`, `all[Next()].transform...`: up to what the engine's member is asked of)
+            while (from.Parent is MemberAccessExpressionSyntax { Name: { } named } && model.GetSymbolInfo(named).Symbol is IFieldSymbol { DeclaringSyntaxReferences: { Length: > 0 } }
+                || from.Parent is ElementAccessExpressionSyntax element && element.Expression == from)
+            {
+                if (from.Parent == place)
+                    return null;
+                from = (ExpressionSyntax)from.Parent;
+            }
+            if (chainKept.ContainsKey(from) || !(from.Parent is MemberAccessExpressionSyntax member)
                 || !(model.GetSymbolInfo(member).Symbol is ISymbol asked) || asked.DeclaringSyntaxReferences.Length > 0
-                || !(model.GetSymbolInfo(whose).Symbol is IMethodSymbol method) || method.DeclaringSyntaxReferences.Length == 0 && !OnlyAsks(whose)
+                || !(from is InvocationExpressionSyntax whose ? model.GetSymbolInfo(whose).Symbol is IMethodSymbol method && (method.DeclaringSyntaxReferences.Length > 0 || OnlyAsks(whose)) : IsPlace(from))
                 || model.GetTypeInfo(from).Type?.IsReferenceType != true || DoesNothing(from))
                 return null;
             string name = FormLocal(from, "whose");
