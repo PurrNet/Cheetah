@@ -32277,7 +32277,8 @@ static void gen_system_pieces(gen *g, const decl *sys, const sys_arch_table *sat
                     const int r = done ? n - 1 - k : k;
                     char ce[64];
                     sat_col_expr(ce, sizeof ce, g, sat, a, c, runs[r].first);
-                    sb_printf(o, "%spurr_table_lanes_%s_pieces(purr_t, purr_cols, purr_c, %s, %d%s);\n", pad, done ? "end" : "begin",
+                    sb_printf(o, "%spurr_table_lanes_%s(purr_t, purr_cols, purr_c, %s, %d%s);\n", pad,
+                              done ? "end_pieces" : (predicts_near(g) && rows_filtered(g, sys, a) ? "begin_pieces_copied" : "begin_pieces"),
                               ce, runs[r].count, done ? "" : ", purr_apart");
                 }
             }
@@ -32311,7 +32312,8 @@ static void gen_system_pieces(gen *g, const decl *sys, const sys_arch_table *sat
                 const int n = written_runs(g, sys, c, runs);
                 for (int k = 0; k < n; k++) {
                     const int r = done ? n - 1 - k : k;
-                    sb_printf(o, "%spurr_table_lanes_%s_pieces(purr_t, %s, purr_c, %d, %d%s);\n", pad, done ? "end" : "begin",
+                    sb_printf(o, "%spurr_table_lanes_%s(purr_t, %s, purr_c, %d, %d%s);\n", pad,
+                              done ? "end_pieces" : (predicts_near(g) && rows_filtered(g, sys, a) ? "begin_pieces_copied" : "begin_pieces"),
                               arch_columns(g, a), arch_column(g, a, c) + runs[r].first, runs[r].count, done ? "" : ", purr_apart");
                 }
             }

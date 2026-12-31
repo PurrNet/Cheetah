@@ -262,6 +262,22 @@ void purr_table_lanes_begin_pieces(purr_table *t, const purr_columns *c, const u
     const uint32_t rows = purr_table_rows(t, c->shift, chunk);
     for (uint32_t k = 0; k < lanes; k++) {
         purr_page **p = &t->pages[chunk * c->count + first + k];
+        if (!apart) { // The table's alone, or else a copy that is
+            *p = purr_page_own(*p, 1, rows * c->sizes[first + k]);
+            continue;
+        }
+        purr_page *own = purr_page_take((*p)->size);
+        purr_page_start(own, 1, (*p)->size, (*p)->first, (uint64_t)(uintptr_t)*p);
+        *p = own; // Its reference to the page it was goes with `was`
+    }
+}
+
+void purr_table_lanes_begin_pieces_copied(purr_table *t, const purr_columns *c, const uint32_t chunk, const uint32_t first,
+                                          const uint32_t lanes, const bool apart)
+{
+    const uint32_t rows = purr_table_rows(t, c->shift, chunk);
+    for (uint32_t k = 0; k < lanes; k++) {
+        purr_page **p = &t->pages[chunk * c->count + first + k];
         if (!apart && purr_page_refs(*p) == 1u) {
             purr_page_dirty(*p);
             continue;

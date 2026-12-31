@@ -147,3 +147,10 @@ bool purr_near_same_lane(const uint8_t *x, const uint8_t *y, uint32_t width, con
 bool purr_near_same_range(const purr_table *s, const purr_table *t, const purr_columns *cols, uint32_t chunk,
                           uint32_t first, uint32_t cols_n, const purr_entity *ent, const uint16_t *idx, uint32_t count,
                           bool whole);
+
+// Pieced-lane begin variant for near-filtered systems: when `!apart` and the
+// page is shared, keeps `was` so `purr_table_lanes_end_pieces` restores the
+// shared page if no near row changed it. Plain systems keep using
+// `purr_table_lanes_begin_pieces`.
+void purr_table_lanes_begin_pieces_copied(purr_table *t, const purr_columns *c, uint32_t chunk, uint32_t first,
+                                          uint32_t lanes, bool apart);
