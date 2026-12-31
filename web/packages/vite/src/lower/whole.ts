@@ -25,7 +25,8 @@ type Known = (name: ts.Identifier) => { readonly whole: boolean; readonly list: 
 
 export class Whole {
     private readonly laters = new Map<ts.Symbol | ts.Node, boolean>();
-    /** The functions that `hasI32` is asking about. */
+    private readonly i32s = new Map<ts.Node, boolean>();
+    /** The functions and variables that `hasI32` has asked about for one of them. */
     private readonly asking = new Set<ts.Node>();
 
     /** `given`: what every call gives a parameter, and `gives`: what a function gives back, where all of it is known. */
@@ -147,20 +148,31 @@ export class Whole {
         if (ts.isCallExpression(e)) {
             const on = ts.isPropertyAccessExpression(e.expression) ? e.expression : null;
             const items = this.mapped(e);
-            if (items) return items.some(x => this.hasI32(x));
+            if (items) return this.anyI32(e.arguments[0]!, items);
             if (on && this.checker.isArrayType(this.checker.getTypeAtLocation(on.expression))) return this.hasI32(on.expression); // this.slots.slice(1)
             if (on && ts.isIdentifier(on.expression) && on.expression.text === "Math") return false;
             const runs = this.checker.getResolvedSignature(e)?.declaration, all = runs && this.gives(runs);
             if (!runs || !all) return !runs || ts.isJSDocSignature(runs) || !isSaidWhole(runs.type);
-            if (this.asking.has(runs)) return false;
-            this.asking.add(runs);
-            const has = all.some(x => this.hasI32(x));
-            this.asking.delete(runs);
-            return has;
+            return this.anyI32(runs, all);
         }
         if (ts.isArrayLiteralExpression(e)) return e.elements.some(x => this.hasI32(ts.isSpreadElement(x) ? x.expression : x));
         if (ts.isElementAccessExpression(e)) return this.hasI32(e.expression);
         return ts.isPropertyAccessExpression(e) || ts.isIdentifier(e) && this.isI32Variable(this.checker.getSymbolAtLocation(e));
+    }
+
+    /** Whether any of `all`, which the function or the variable `runs` gives, is one. Asked once: one that isn't is asked no more for another that asks it. */
+    private anyI32(runs: ts.Node, all: readonly ts.Expression[]): boolean {
+        const known = this.i32s.get(runs);
+        if (known !== undefined || this.asking.has(runs)) return known ?? false;
+        const first = !this.asking.size;
+        this.asking.add(runs);
+        const has = all.some(x => this.hasI32(x));
+        if (has) this.i32s.set(runs, true);
+        if (!first) return has;
+        // (Where the first isn't, none that it asked is: what gives an i32 makes one of all that give what it gives)
+        if (!has) for (const asked of this.asking) this.i32s.set(asked, false);
+        this.asking.clear();
+        return has;
     }
 
     /** What each item of `list.map(...)` is, where `e` is that: all that its function gives. */
@@ -178,7 +190,8 @@ export class Whole {
         if (made.type) return this.isI32(made.type) || this.isListOfI32(made.type);
         if (ts.isParameter(made)) return this.isItem(made, l => this.hasI32(l));
         const of = made.parent.parent;
-        return ts.isForOfStatement(of) ? this.hasI32(of.expression) : !!made.initializer && this.hasI32(made.initializer);
+        const from = ts.isForOfStatement(of) ? of.expression : made.initializer;
+        return !!from && this.anyI32(made, [from]);
     }
 
     /** Whether `p` is what a list's method gives its function: the place of an item, or an item of a list that `holds`. */
