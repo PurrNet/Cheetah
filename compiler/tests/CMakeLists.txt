@@ -282,6 +282,7 @@ add_test(NAME purrc_world_points_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_world_points/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/world_points_codegen.cmake")
 purr_e2e_test(children) # What is under an entity, in the order its children were given their parent
+purr_e2e_test(parent_refused) # A SetParent the match can't do: said once as an error, and nothing changes
 purr_e2e_test(destroy_alone) # What is under an entity as it is destroyed: who has the component stays, where it is
 # Whether an entity is there (world.Exists), of one spawned in the same tick by a row on a thread too
 purr_e2e_test(exists)
