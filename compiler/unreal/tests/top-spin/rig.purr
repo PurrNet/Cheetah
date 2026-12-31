@@ -1,0 +1,8 @@
+// Five that nothing pulls or stops. The last begins with 3 radians a second of its own, and the fourth sets it
+event(EarlySpawned) Rig(with Main)
+{
+    mut Entity<ATop> next = default;
+    for (var i = 4; i >= 0; i--)
+        next = Entity<ATop>(Spawn(ASimulatedActor, ATop { Which = i, Next = i == 3 ? next : default }, Transform { localPosition = float3(0, i * 1000, 0) },
+                                  Box3D.Body { mass = 20, gravityScale = 0, maxAngularVelocity = i == 4 ? 3 : -1 }, Box3D.Target, Box3D.Box { size = float3(100, 100, 100), density = 0.001 }));
+}

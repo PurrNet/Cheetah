@@ -1,0 +1,42 @@
+// The prefabs as Unity's bake writes them: a Top, a ball nothing pulls, and the court with the Manager, a ball it knows, one with a Spinner, the
+// Manager2D and its wheel
+prefab TopPrefab
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    Top;
+    Box3D.Body { mass = 1, gravityScale = 0 };
+    Box3D.Sphere;
+}
+prefab Court
+{
+    offered Transform { localPosition = float3(100, 0, 0) };
+    Manager { topPrefab = TopPrefab, placed = Placed };
+    entity Placed
+    {
+        offered Transform { localPosition = float3(0, 40, 0) };
+        Box3D.Body { mass = 1, gravityScale = 0 };
+        Box3D.Sphere;
+    }
+    entity Own
+    {
+        offered Transform { localPosition = float3(0, 50, 0) };
+        Spinner;
+        Box3D.Body { mass = 1, gravityScale = 0 };
+        Box3D.Sphere;
+    }
+    entity Flat
+    {
+        offered Transform { localPosition = float3(0, 0, 0) };
+        Manager2D { wheel = Wheel };
+    }
+    entity Wheel
+    {
+        offered Transform { localPosition = float3(0, 40, 0) };
+        Box2D.Body { gravityScale = 0 };
+        Box2D.Circle;
+    }
+}
+prefab Start
+{
+    Level { court = Court };
+}

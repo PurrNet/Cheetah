@@ -40,5 +40,14 @@ export class Squad extends Simulated {
         const found: i32 = this.scores.find(s => s > 1); // expect: PTS0010
         const halves: i32[] = this.scores.map(s => s * 0.5); // expect: PTS0005
         this.scores.forEach(this.big); // expect: PTS0002 includes: Use indexing or a for...of loop
+
+        // What a `set`, an `add` or a method gives, used where it's written
+        this.names.set("a", 1).set("b", 2); // expect: PTS0002 includes: Put each on a line of its own: this.names.set("a", 1); this.names.set("b", 2);
+        this.seen.add(1).add(2).add(3); // expect: PTS0002 includes: this.seen.add(1); this.seen.add(2); this.seen.add(3);
+        const made = new Map<string, i32>().set("c", 3); // expect: PTS0002 includes: Put const made = new Map<string, i32>(); made.set("c", 3); on its own line
+        Squad.all().push({ id: 2, weight: 1 }); // expect: PTS0002 includes: Keep what Squad.all() gives in a variable first
     }
+
+    names = new Map<string, i32>();
+    static all(): Slot[] { return [{ id: 1, weight: 2 }]; }
 }

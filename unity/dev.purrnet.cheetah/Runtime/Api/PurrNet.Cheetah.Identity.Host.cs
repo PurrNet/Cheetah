@@ -379,7 +379,7 @@ namespace PurrNet.Cheetah
         internal global::UnityEngine.Vector3 Velocity, AngularVelocity, Position, CenterOfMass;
         internal global::UnityEngine.Quaternion Rotation;
         internal bool Kinematic, Gravity, Asleep, AutomaticCenterOfMass, Rewind;
-        internal float LinearDamping, AngularDamping, Mass;
+        internal float LinearDamping, AngularDamping, Mass, MaxAngularVelocity; // (negative: the project's)
     }
 
     // ...and of one of its joints (IdentityHost.Joint3D): the package's Joint, `B` the object's own body and `A` the

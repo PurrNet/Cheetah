@@ -86,7 +86,8 @@ export default function godot(options) {
         }
     }
 
-    const physics = (folder, engine) => `\n[physics]\n\n${folder}/physics_engine="${engine}"\n`;
+    // In 3D a body spins at 40 radians a second at most with Jolt. A new project's is 47, as much as a body turns with no limit
+    const physics = (folder, engine) => `\n[physics]\n\n${folder}/physics_engine="${engine}"\n${folder === "3d" ? "jolt_physics_3d/limits/max_angular_velocity=40.0\n" : ""}`;
 
     // A project of its own: its settings, scripts/ and harness/
     function project(folder, name, script, more) {
@@ -176,7 +177,7 @@ ${more}`);
                 runs.push([by, read("engine" + (i + 2)).traces]);
             }),
         ]);
-        return { scenarios, engine: scenarios.map(s => [s.name, { runs: runs.map(([by, its]) => ({ by, trace: its[s.name] })) }]), match: Object.assign({}, ...games.map(({ name }) => read(name))) };
+        return { scenarios, engine: scenarios.map(s => [s.name, { runs: runs.filter(([by]) => !s.by || by === s.by).map(([by, its]) => ({ by, trace: its[s.name] })) }]), match: Object.assign({}, ...games.map(({ name }) => read(name))) };
     }
 
     return {

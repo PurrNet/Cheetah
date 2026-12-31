@@ -32,6 +32,11 @@ func after(seconds: float) -> void:
 	made.back()["from"] = roundi(seconds * RATE) + 1
 
 
+## The scenario being made is as Godot's Jolt plays it, whose settings the match's project has: GodotPhysics doesn't do it
+func jolts_own() -> void:
+	made.back()["by"] = "Godot's Jolt"
+
+
 ## Adds a node to the scene, under `under` where it isn't the scene's root, and gives it back
 func add(node: Node, name: String, under: Node = null) -> Node:
 	node.name = name
