@@ -116,6 +116,7 @@ namespace Godot
         public uint AsUInt32() => value is uint u ? u : 0;
         public GodotObject AsGodotObject() => value as GodotObject;
         public Collections.Dictionary AsGodotDictionary() => value as Collections.Dictionary;
+        public T[] AsGodotObjectArray<T>() where T : GodotObject => value as T[] ?? System.Array.Empty<T>();
         public byte[] AsByteArray() => value as byte[] ?? System.Array.Empty<byte>();
         public long[] AsInt64Array() => value as long[] ?? System.Array.Empty<long>();
         public static implicit operator Variant(byte[] v) => new Variant(v);

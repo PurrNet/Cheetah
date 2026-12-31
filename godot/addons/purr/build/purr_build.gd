@@ -1579,16 +1579,8 @@ var _found := {}   # {path: what _scene_root says} of the scenes _found_scenes l
 ## path worked out as the game runs. Only scenes that name such a script, or another scene that does, are loaded for it. What is
 ## wrong with one is a warning, as nothing may make it yet, and it's left out
 func _found_scenes(roots: Dictionary, simulated: Dictionary) -> Dictionary:
-	var paths := []
-	_scene_files("res://", paths, SCENE_KINDS)
-	var naming := {}
 	var out := {}
-	for path: String in paths:
-		if not _names_script(path, roots, naming):
-			continue
-		var packed := load(path) as PackedScene
-		if packed == null or not roots.has(_root_script(packed)):
-			continue
+	for path: String in scenes_rooted(roots):
 		if not _found.has(path):
 			var said := diagnostics.size()
 			_found[path] = _scene_root(path, simulated)
@@ -1600,6 +1592,19 @@ func _found_scenes(roots: Dictionary, simulated: Dictionary) -> Dictionary:
 		if not _found[path].is_empty():
 			out[path] = _found[path].duplicate(true)
 	return out
+
+
+## The paths of the project's scenes whose root has one of the scripts `roots`, `{path: true}`, in one order on every machine
+static func scenes_rooted(roots: Dictionary) -> Array:
+	var paths := []
+	_scene_files("res://", paths, SCENE_KINDS)
+	paths.sort()
+	var naming := {}
+	return paths.filter(func(path: String) -> bool:
+		if not _names_script(path, roots, naming):
+			return false
+		var packed := load(path) as PackedScene
+		return packed != null and roots.has(_root_script(packed)))
 
 
 # Whether the scene at `path` names one of `scripts`, or a scene that does. `known`: the answers so far

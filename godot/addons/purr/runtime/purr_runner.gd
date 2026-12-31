@@ -511,6 +511,7 @@ var _parents: Array[int] = []
 var _index := {}
 ## The scenes simulated code instantiates, by GodotScene.scene: {path, class, packed, parts (the nodes under its root
 ## the match has, by Godot.ScenePart.node: {path, class, parent}), components ([{path, class, part_node}])}
+var _finds_scenes := false   # The build looked for the scenes code may make (godot.json's `finds`)
 var _scenes: Array = []
 ## Main scene SimulatedComponent children, keyed by parent _nodes index: [{node: Node, class: String}]
 var _node_components := {}
@@ -731,11 +732,13 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_index_level(scene, data)
 	if changing_level:
 		_index_survivors(old_classes, old_parents, old_components)
+	_finds_scenes = data.get("finds", false)
 	for s in data.get("scenes", []):
 		_scenes.append({
 			"path": s.path,
 			"class": s["class"],
 			"packed": null if s.get("found", false) else _load_scene(s.path),
+			"of": s.get("of", []),
 			"late": s.get("scripts", []) if s.get("found", false) else null,
 			"parts": s.get("parts", []),
 			"components": s.get("components", []),
@@ -1278,6 +1281,21 @@ func _load_scene(path: String) -> PackedScene:
 	if packed == null:
 		push_error("Purr: can't load %s. Build the game again after moving or renaming a scene." % path)
 	return packed
+
+
+# What Simulated.scenes, and C#'s Match.Scenes, give this machine's code. `cls` is the class's name in the match
+func _scenes_of(cls: String) -> Array[PackedScene]:
+	var out: Array[PackedScene] = []
+	if not _finds_scenes:
+		push_error("Simulated.scenes (Match.Scenes in C#): the build looks for the project's scenes only where simulated code calls it or loads a scene by a path worked out as the game runs. Call it in simulated code too.")
+		return out
+	var its := range(_scenes.size()).filter(func(i: int) -> bool: return cls in _scenes[i].get("of", []))
+	its.sort_custom(func(a: int, b: int) -> bool: return _scenes[a].path < _scenes[b].path)
+	for i: int in its:
+		var packed := _packed(i)
+		if packed != null:
+			out.append(packed)
+	return out
 
 
 # A scene code makes. One that it names only by a path worked out as the game runs is loaded the first time it's asked for

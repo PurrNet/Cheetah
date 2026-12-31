@@ -298,7 +298,17 @@ func give(id: String) -> void:
 ```
 
 The build finds the project's scenes for this: every one whose root is an `Item`, or a class that extends it. Each is loaded
-the first time a match makes it. The path is the scene's `res://` path; for any other, `load` gives null and the log names it.
+the first time a match makes it. `Simulated.scenes(Item)` lists them all, in their paths' order, on every machine the same:
+
+```gdscript
+func give_any() -> void:
+	var scene: PackedScene = Simulated.scenes(Item).pick_random()
+	add_child(scene.instantiate() as Item)
+```
+
+A view can call it too, for a shop's list of items, where simulated code asks for scenes in one of these two ways.
+
+The path is the scene's `res://` path; for any other, `load` gives null and the log names it.
 An export must have these scenes: with a preset that exports only some, the export fails with an error that names those it leaves out.
 
 For the rest of its run, the code that made a node can use it as any other: its fields, its functions, its place, its body
@@ -313,8 +323,35 @@ entity (for example, a clue with separate visibility), make it a `SimulatedIdent
 and reassign the exported field in the Inspector.
 
 The scene is an `[Export] public PackedScene` field set in the Inspector, or named in the code by its path:
-`GD.Load<PackedScene>("res://player.tscn")`, with the path written out (PGC0003). It's a value like any other: keep scenes in a
+`GD.Load<PackedScene>("res://player.tscn")`. It's a value like any other: keep scenes in a
 `PackedScene[]`, pass one to a method, pick one (`rare ? Rare : Usual`), or read another node's (`arena.PlayerScene`).
+
+The path can also be worked out as the game runs, so items can be made by their ids with no list of scenes to keep:
+
+```csharp
+void Give(string id)
+{
+    var scene = GD.Load<PackedScene>($"res://items/{id}.tscn");
+    if (scene == null) return; // no such item
+    AddChild(scene.Instantiate<Item>());
+}
+```
+
+The build finds the project's scenes for this: every one whose root is an `Item`, or a class that extends it. Each is loaded
+the first time a match makes it. `Match.Scenes<Item>()` lists them all, in their paths' order, on every machine the same:
+
+```csharp
+void GiveAny()
+{
+    var scenes = Match.Scenes<Item>();
+    AddChild(scenes[GD.RandRange(0, scenes.Count - 1)].Instantiate<Item>());
+}
+```
+
+Plain C# can call it too, for a shop's list of items, where simulated code asks for scenes in one of these two ways.
+
+The path is the scene's `res://` path; for any other, `GD.Load` gives null and the log names it. An export must have these
+scenes: with a preset that exports only some, the export fails with an error that names those it leaves out.
 
 Every way through the code after `Instantiate<T>()` adds the node, or frees it with `QueueFree()`, before anything waits
 (PGC0003).

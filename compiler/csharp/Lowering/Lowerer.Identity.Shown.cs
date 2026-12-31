@@ -466,6 +466,9 @@ namespace PurrNet.Cheetah.CSharp
             // `CollisionShape3D.PropertyName.Disabled`, which SetDeferred is given (Godot.Shapes), and `Node.PropertyName.ProcessMode`
             if (symbol?.ContainingType is { Name: "PropertyName" } names && (IsGodotShape(names.ContainingType) || symbol.Name == "ProcessMode" && IsGodot(names.ContainingType)))
                 return Wants.Nothing;
+            // ...and every scene of a class (`Match.Scenes<Item>()`)
+            if (IsGodotHost && GodotLists(e.Parent is InvocationExpressionSyntax lists && lists.Expression == e ? lists : e, m, out _))
+                return Wants.Nothing;
             // A scene by its path is the prefab the build makes of it (Godot.Prefabs)
             if (IsGodotHost && (e.Parent is InvocationExpressionSyntax calls && calls.Expression == e ? calls : e) is var load && IsGodotLoad(load, m, out _) && IsGodotPackedScene(m.GetTypeInfo(WithCasts(load)).Type))
                 return Wants.Nothing;

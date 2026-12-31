@@ -6143,6 +6143,11 @@ func _called(e: Dictionary) -> Array:
 			var cls: String = e.args[0].id
 			needs.queries[cls] = needs.queries.get(cls, false)
 			return [PurrLower._every(cls), "Query:" + cls]
+		if callee.name == "scenes":
+			if e.args.size() != 1 or e.args[0].k != "name" or not lower._classes.has(e.args[0].id):
+				err(e, "PGD0068", "`Simulated.scenes` needs a simulated class: `Simulated.scenes(Enemy)`.")
+				return ["", ""]
+			return [lower.scenes_of(e.args[0].id, _whose()), "Array[PackedScene]"]
 	if callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "Session" and not locals.has("Session"):
 		err(e, "PGD0100", "Call `Session.%s` in a view or `_process`. Connections are local." % callee.name, "Session." + callee.name)
 		return ["", ""]
