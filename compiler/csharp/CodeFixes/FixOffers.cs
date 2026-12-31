@@ -118,8 +118,7 @@ namespace PurrNet.Cheetah.CSharp.CodeFixes
                                                               && node.AncestorsAndSelf().OfType<TypeDeclarationSyntax>().LastOrDefault() is TypeDeclarationSyntax walks:
                     offers.Add(new FixOffer(AgentSwap.MendsLink(message) ? "Use the match's OffMeshLinkData" : "Use the match's PurrNavMeshAgent", "agent", () => AgentSwap.Swapped(root, AgentSwap.Of(walks, model()))));
                     break;
-                // None where a copy isn't enough (Lowerer.Collections.Itself)
-                case "PCS0402" when node.FirstAncestorOrSelf<AssignmentExpressionSyntax>() is AssignmentExpressionSyntax assignment && !message.Contains("simulated code doesn't. Give it "):
+                case "PCS0402" when node.FirstAncestorOrSelf<AssignmentExpressionSyntax>() is AssignmentExpressionSyntax assignment:
                 {
                     var semantic = model();
                     var type = semantic.GetTypeInfo(assignment.Right).Type;
