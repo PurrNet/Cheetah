@@ -28,7 +28,7 @@ export class Page extends Simulated {
 }
 export class Whole extends Simulated {
     hp: i32;
-    constructor({ hp, speed }: Options) { super(); this.hp = hp + Math.trunc(speed); } // expect: PTS0002 includes: A constructor can't take { hp, speed }. Write options: Options.
+    constructor({ hp, ...rest }: Options) { super(); this.hp = hp + Math.trunc(rest.speed); } // expect: PTS0002 includes: A constructor can't take { hp, ...rest }. Write options: Options.
 }
 export class Many extends Simulated {
     count: i32;

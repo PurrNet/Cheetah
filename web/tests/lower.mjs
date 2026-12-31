@@ -88,6 +88,16 @@ for (const name of only ? [only] : readdirSync(cases).sort().filter((_, i) => i 
                 !['at = Vec3.zero', 'jump = false', 'move = 0', 'kick = Vec2.zero', 'dash = false'].every(field => page.includes(field)))
                 fail('input fields keep their defaults without prediction decorators or sample', page);
         }
+        if (name === 'taken-apart') {
+            // The bundle cuts the file as it's written, not as the lowering reads it
+            const [file, [, squad]] = [...lowered.files].find(([path]) => path.endsWith('squad.ts')), text = lowered.texts.get(file);
+            const cut = squad.blank.map(({ start, end }) => text.slice(start, end)), kept = squad.shown.flatMap(s => [s.arrow, s.in]).map(({ start, end }) => text.slice(start, end));
+            const starts = ['guns: Gun[]', 'aimed: Aimed', 'heavy: Item', 'total: f32', '@on(Events.Spawned) begin()', '@command drop({ id, weight }: Item, by: i32, sender?: Sender)'];
+            if (text !== readFileSync(file, 'utf8') || !starts.every(s => cut.some(c => c.startsWith(s) && /[;}]$/.test(c))) || kept[0] !== '() => { [this.total].forEach(total => console.log(total)); }' || !kept[1].startsWith('@simulate aim({ move, fire }: Keys) {') || text[squad.end - 1] !== '}')
+                fail('the bundle cuts taken-apart where it is written', [...cut, ...kept].join('\n---\n'));
+            const at = lowered.map.split('\n').map(l => l.split('\t')).find(l => l[0] > 0 && text.split('\n')[l[2] - 1]?.includes('gun.weight += move * i'));
+            if (at?.[3] !== '17') fail("a line's place is where it is written", String(at));
+        }
         console.log(`ok: ${name} lowers to expected.purr`);
         // Every line knows the TypeScript it came from, past the settings and what is the lowering's own
         const lines = lowered.purr.split('\n');

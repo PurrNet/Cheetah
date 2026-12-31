@@ -33,12 +33,12 @@ export class Squad extends Simulated {
         const joined = [{ id: 1, weight: 1 }, ...this.slots];
         joined[1]!.weight = 1; // expect: PTS0002 includes: so changing it wouldn't change this.slots
         const ids: i32[] = [...this.seen, 1]; // expect: PTS0002 includes: Loop over it, and push what it has
-        this.scores.push(...ids); // expect: PTS0002 includes: items = [...items, ...more]
+        this.scores.push(...ids); // (which has no type)
         this.slots.some(s => { s.weight = 1; return false; }); // expect: PTS0002 includes: s can't be changed
 
         // One that may not be there, and a fraction where a whole number goes
         const found: i32 = this.scores.find(s => s > 1); // expect: PTS0010
         const halves: i32[] = this.scores.map(s => s * 0.5); // expect: PTS0005
-        this.scores.forEach(s => { this.best.id += s; }); // expect: PTS0002 includes: Use indexing or a for...of loop
+        this.scores.forEach(this.big); // expect: PTS0002 includes: Use indexing or a for...of loop
     }
 }

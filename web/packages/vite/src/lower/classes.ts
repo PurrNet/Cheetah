@@ -23,6 +23,7 @@ import {
 import {
     PHYSICS2D_EVENTS, PHYSICS3D_EVENTS, physicsComponentFromOwn, physicsComponentSpec, type PhysicsDim,
 } from "./physics.js";
+import { fieldsOf, onlyHas } from "./joined.js";
 import { isWheel, trackedStruct, WHEEL_STRUCTS, wheelsOf, wheelStruct, type PhysicsSlot } from "./wheels.js";
 import { leftOut, noneIn, noneWritten, nothing, orNone, valueOf, type None } from "./maybe.js";
 import { BUILTIN, ENGINE, WORDS } from "./words.g.js";
@@ -379,17 +380,14 @@ export class Classes {
                     `field, and an enum field that says which it is: type ${name} = { kind: ${name}Kind; ... }`));
                 return null;
             }
-            if (ts.isIntersectionTypeNode(type)) {
-                this.problems.push(problemAt("PTS0001", at, `${name} joins types with &, and a struct is written as one. Write every field in it: ` +
-                    `type ${name} = { ... }`));
+            if (!ts.isIntersectionTypeNode(type)) {
+                // Another name for a type (type Seed = i32): the game's code has no name for it
+                const named = type.getText();
+                if (named.length > 40 || named.includes("\n")) return undefined;
+                this.problems.push(problemAt("PTS0001", at, `${name} is another name for ${named}, and simulated code names a type itself. Write ${named} here. ` +
+                    `(A type of fields, type ${name} = { ... }, is a struct, which simulated code does name.)`));
                 return null;
             }
-            // Another name for a type (type Seed = i32): the game's code has no name for it
-            const named = type.getText();
-            if (named.length > 40 || named.includes("\n")) return undefined;
-            this.problems.push(problemAt("PTS0001", at, `${name} is another name for ${named}, and simulated code names a type itself. Write ${named} here. ` +
-                `(A type of fields, type ${name} = { ... }, is a struct, which simulated code does name.)`));
-            return null;
         }
         if (node.typeParameters?.length) {
             this.problems.push(problemAt("PTS0001", at, `${name} has a type parameter, and a struct's fields have one type each. Declare a type ` +
@@ -409,15 +407,16 @@ export class Classes {
             refuse("PTS0006", node.name, `Rename ${name}: the game keeps that name for its own. Use another, like ${name}Data.`);
         }
         if (ts.isInterfaceDeclaration(node)) {
-            if (node.heritageClauses?.length) {
-                refuse("PTS0001", node.heritageClauses[0]!, `A struct has its own fields only, so ${name} can't extend another type. Write every field in ${name}.`);
-            }
             const symbolOf = this.checker.getSymbolAtLocation(node.name);
             if ((symbolOf?.declarations?.length ?? 1) > 1) {
                 refuse("PTS0001", node.name, `${name} is declared more than once, and a struct is declared in one place. Write every field in one ${name}.`);
             }
         }
-        const members = ts.isInterfaceDeclaration(node) ? node.members : (node.type as ts.TypeLiteralNode).members;
+        const written = fieldsOf(this.checker, node), members = "what" in written ? [] : written;
+        if ("what" in written) {
+            refuse("PTS0001", written.at, written.twice ? `${name} has two types for ${written.what}. Give it one.`
+                : `${name} can't be made from ${written.what}. Write its fields in ${name}.`);
+        }
         for (const member of members) {
             if (ts.isMethodSignature(member) || (ts.isPropertySignature(member) && member.type
                 && (ts.isFunctionTypeNode(member.type) || ts.isConstructorTypeNode(member.type)))) {
@@ -462,7 +461,7 @@ export class Classes {
             }
             struct.fields.push({ name: field, type, node: member, doc: docOf(member) });
         }
-        if (!members.length) refuse("PTS0001", node.name, `${name} has no fields. A struct needs one, like type ${name} = { x: i32 }.`);
+        if (!members.length && !struct.broken) refuse("PTS0001", node.name, `${name} has no fields. A struct needs one, like type ${name} = { x: i32 }.`);
         if (--this.structsOpen === 0) this.structLoops();
         return { k: "struct", of: struct };
     }
@@ -988,8 +987,17 @@ export class Classes {
         while (ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node)) node = node.expression;
         const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(node)), struct = this.structOfType(type);
         if (struct || !ts.isIdentifier(node)) return struct;
-        const made = type.getSymbol()?.declarations?.[0], only = made && ts.isObjectLiteralExpression(made) && made.properties.length === 1 ? made.properties[0]! : undefined;
-        return only && ts.isSpreadAssignment(only) ? this.structAt(only.expression) : undefined;
+        const made = type.getSymbol()?.declarations?.[0];
+        return made && ts.isObjectLiteralExpression(made) ? this.structSpread(made) : undefined;
+    }
+
+    /** The struct that `{ ...slot, count: 1 }` is another of, where no place says its type: slot's, that has every field it names. */
+    structSpread(node: ts.ObjectLiteralExpression): SimStruct | undefined {
+        for (const p of node.properties) {
+            const struct = ts.isSpreadAssignment(p) ? this.structAt(p.expression) : undefined;
+            if (struct && (!struct.family || node.properties.length === 1) && onlyHas(node, struct.fields)) return struct;
+        }
+        return undefined;
     }
 
     /**
@@ -2321,8 +2329,9 @@ export class Classes {
                 return none ? this.orNone(one, none, node) : one;
             }
         }
-        if (ts.isTypeReferenceNode(node)) {
-            const symbol = this.checker.getSymbolAtLocation(node.typeName);
+        const written = ts.isTypeReferenceNode(node) ? node.typeName : ts.isImportTypeNode(node) && !node.isTypeOf ? node.qualifier : undefined;
+        if (written) { // (A name, or import("@purrnet/cheetah").i32)
+            const { typeArguments } = node as ts.TypeReferenceNode | ts.ImportTypeNode, symbol = this.checker.getSymbolAtLocation(written);
             const shared = this.shared.types.get(this.shared.name(this.checker, symbol));
             if (shared) return shared;
             const own = ownName(this.checker, symbol), named = ownEnumNamed(own), nav = navNamed(own);
@@ -2397,10 +2406,10 @@ export class Classes {
             if (enumeration) return enumeration;
             const struct = this.structOf(symbol, node);
             if (struct !== undefined) return struct;
-            if (ts.isIdentifier(node.typeName)) {
-                const tn = node.typeName.text;
-                if (tn === "Array" && node.typeArguments?.length === 1) {
-                    const elem = node.typeArguments[0]!;
+            if (ts.isIdentifier(written)) {
+                const tn = written.text;
+                if (tn === "Array" && typeArguments?.length === 1) {
+                    const elem = typeArguments[0]!;
                     if (elem.kind === ts.SyntaxKind.AnyKeyword || elem.kind === ts.SyntaxKind.UnknownKeyword) {
                         this.problems.push(problemAt("PTS0001", node, `${node.getText()} needs an element type, like i32[] or Vec3[]`));
                         return null;
@@ -2408,7 +2417,7 @@ export class Classes {
                     return this.listOf(this.typeOfNode(elem, at), node, at);
                 }
                 if (tn === "Map") {
-                    const ta = node.typeArguments;
+                    const ta = typeArguments;
                     if (!ta || ta.length !== 2) {
                         this.problems.push(problemAt("PTS0001", node, "Map needs key and value types, like Map<PlayerID, i32>"));
                         return null;
@@ -2416,7 +2425,7 @@ export class Classes {
                     return this.mapOf(this.typeOfNode(ta[0]!, ta[0]!), this.typeOfNode(ta[1]!, ta[1]!), node);
                 }
                 if (tn === "Set") {
-                    const ta = node.typeArguments;
+                    const ta = typeArguments;
                     if (!ta || ta.length !== 1) {
                         this.problems.push(problemAt("PTS0001", node, "Set needs an element type, like Set<i32>"));
                         return null;

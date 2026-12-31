@@ -16,6 +16,7 @@ import type { Plan } from "./names.js";
 import { Out } from "./out.js";
 import { eitherShown } from "./shown.js";
 import { handedOn } from "./handed.js";
+import { goesNoFurther } from "./rewritten.js";
 import { setsField, setsOwnField, VALUES, writes, writesIn, WRITES_SUPPORT } from "./effects.js";
 import { isAsked, isKept, TRUTH_SUPPORT } from "./truth.js";
 import { handedType, handsOf, leastGiven, neededBelow, type Hand } from "./params.js";
@@ -346,13 +347,13 @@ interface ComponentParam {
 }
 
 /** The `divide` of one is what it is of two whole numbers divided, where Purr's own / isn't it. */
-const MATH: Record<string, { readonly purr: string; readonly args: number; readonly whole?: boolean; readonly divide?: string }> = {
+const MATH: Record<string, { readonly purr: string; readonly args: number; readonly any?: true; readonly whole?: boolean; readonly divide?: string }> = {
     abs: { purr: "Math.Abs", args: 1 }, sign: { purr: "Math.Sign", args: 1 },
     sqrt: { purr: "Math.Sqrt", args: 1 }, sin: { purr: "Math.Sin", args: 1 }, cos: { purr: "Math.Cos", args: 1 },
     tan: { purr: "Math.Tan", args: 1 }, asin: { purr: "Math.Asin", args: 1 }, acos: { purr: "Math.Acos", args: 1 },
     atan: { purr: "Math.Atan", args: 1 }, atan2: { purr: "Math.Atan2", args: 2 }, exp: { purr: "Math.Exp", args: 1 },
     log: { purr: "Math.Log", args: 1 }, log2: { purr: "Math.Log2", args: 1 }, log10: { purr: "Math.Log10", args: 1 },
-    pow: { purr: "Math.Pow", args: 2 }, min: { purr: "Math.Min", args: 2 }, max: { purr: "Math.Max", args: 2 },
+    pow: { purr: "Math.Pow", args: 2 }, min: { purr: "Math.Min", args: 2, any: true }, max: { purr: "Math.Max", args: 2, any: true },
     floor: { purr: "Math.Floor", args: 1, whole: true, divide: "purrFloorDivide" }, ceil: { purr: "Math.Ceil", args: 1, whole: true, divide: "purrCeilDivide" },
     trunc: { purr: "Math.Trunc", args: 1, whole: true },
 };
@@ -1412,9 +1413,11 @@ export class Code {
             const of = list.type.of;
             if (of.k === "struct") this.unchangedFrom(name, this.listsOf(iterated), node.statement);
             this.scoped(() => {
-                const purr = this.declare(name.text, of, name, list.rounded, true);
+                const purr = this.declare(name.text, of, name, list.rounded, true), upTo = this.noFurther(node, list.code, indent), turn = upTo?.replace("UpTo", "Turn");
+                if (turn) this.out.line(indent, `mut int ${turn} = 0;`, node);
                 this.out.line(indent, `foreach (var ${purr} in ${list.code})`, node);
                 this.out.line(indent, "{", null);
+                if (turn) this.out.line(indent + 1, `if (${turn}++ >= ${upTo}) break;`, node);
                 if (ts.isBlock(node.statement)) {
                     for (const s of node.statement.statements) this.statement(s, indent + 1);
                 } else this.statement(node.statement, indent + 1);
@@ -1449,6 +1452,15 @@ export class Code {
             this.inQueryLoop--;
         }
         this.out.line(indent, "}", null);
+    }
+
+    /** How many `list` has as the loop `node` begins, where its body may make a list longer and a `forEach` goes no further: null where nothing does. */
+    private noFurther(node: ts.ForOfStatement, list: string, indent: number): string | null {
+        const kept = this.placeName(node.expression);
+        if (!goesNoFurther(node) || !this.ctx.helpers.doing(node.statement, addsTo, kept ? [kept] : []).length) return null;
+        const upTo = `purrUpTo${++this.temps}`;
+        this.out.line(indent, `int ${upTo} = ${list}.count;`, node);
+        return upTo;
     }
 
     /**
@@ -1519,7 +1531,8 @@ export class Code {
             const code = `${list.code}[${at}]`, type: PType = { k: "struct", of: struct };
             this.indexes.set(made, { at, there: "true" });
             if (copied) for (const line of naming.linesOut(made)) this.stepsBack.set(line, at);
-            this.out.line(indent, `for (mut int ${at} = 0; ${at} < ${list.code}.count; ${at}++)`, node);
+            const upTo = this.noFurther(node, list.code, indent);
+            this.out.line(indent, `for (mut int ${at} = 0; ${at} < ${upTo ? `Math.Min(${list.code}.count, ${upTo})` : `${list.code}.count`}; ${at}++)`, node);
             if (plan.how !== "copy") {
                 this.takenBy(name, plan);
                 this.scopes[this.scopes.length - 1]!.set(name.text, { purr: code, type, element: over, target: { ...list, code, type, element: "is" } });
@@ -3959,7 +3972,7 @@ export class Code {
         for (const e of node.elements) {
             if (ts.isOmittedExpression(e)) throw this.refuse("PTS0002", e, "A list can't have empty places. Give each one a value.");
         }
-        if (node.elements.some(ts.isSpreadElement)) return this.listJoined(node, want);
+        if (node.elements.some(ts.isSpreadElement)) return this.listJoined(node.elements, want);
         const by = this.readBy(node);
         if (by) return this.listRead(node, by, want?.k === "list" ? want.of : undefined);
         const type = want?.k === "list" ? want : null;
@@ -3970,28 +3983,23 @@ export class Code {
     }
 
     /** `[...items, 3]`: a new list of all of them, in the order they're written, which `[...items]` alone gives the type of. */
-    private listJoined(node: ts.ArrayLiteralExpression, want?: PType): Value {
-        const spread = (e: ts.SpreadElement): Value & { type: { k: "list" } } => {
-            const value = this.expression(e.expression, want);
-            if (value.type.k === "list") return value as Value & { type: { k: "list" } };
-            throw this.refuse("PTS0002", e, `[...] can only copy a list, and this is ${spoken(value.type)}. Loop over it, and push what it has.`);
-        };
-        const type = want?.k === "list" ? want : spread(node.elements.find(ts.isSpreadElement)!).type;
+    private listJoined(elements: readonly ts.Expression[], want?: PType): Value {
+        const type = want?.k === "list" ? want : this.spreadList(elements.find(ts.isSpreadElement)!).type;
         const parts: string[] = [];
         let run: string[] = [];
         const ended = (): void => {
             if (run.length) parts.push(`[${run.join(", ")}]`);
             run = [];
         };
-        for (const e of node.elements) {
+        for (const e of elements) {
             if (ts.isSpreadElement(e)) {
-                const value = spread(e);
+                const value = this.spreadList(e, want);
                 ended();
-                parts.push(this.coerce(value, type, e.expression));
+                parts.push(this.listAs(value, type, e.expression));
             } else run.push(this.stored(e, type.of));
         }
         ended();
-        this.support.add("purrJoined");
+        if (parts.length > 1) this.support.add("purrJoined");
         return { code: parts.reduce((all, more) => `purrJoined<${purrType(type.of)}>(${all}, ${more})`), type };
     }
 
@@ -4450,10 +4458,16 @@ export class Code {
         switch (name) {
         case "push": {
             if (!args.length) throw this.refuse("PTS0002", node!, "push needs a value");
+            if (args.some(ts.isSpreadElement)) { // push(...more): every item there is by then, whichever list it's from
+                const more = this.listJoined(args, target.type);
+                this.notHalved(target.type, () => args.reduce<Halved | null>((found, a) => found ?? this.ctx.sharing.halvedBy(node!, ts.isSpreadElement(a) ? a.expression : a), null));
+                lines.push(`List<${purrType(of)}> purrMore${n} = ${more.code};`, `foreach (${purrType(of)} purrItem in purrMore${n}) ${list}.Add(purrItem);`);
+                break;
+            }
             // push(1, this.items.length): every one of them is worked out before the first goes in
             const kept = this.placeName(place), first = args.slice(1).some(a => callsIn(a) || !!kept && this.ctx.helpers.readIn(a, kept));
             const adds = args.map((a, i) => {
-                if (ts.isSpreadElement(a)) throw this.refuse("PTS0002", a, "push(...items) isn't supported. Push each item in a loop, or make a new list: items = [...items, ...more].");
+
                 let value = this.stored(a, of);
                 this.notHalved(of, () => this.ctx.sharing.halvedBy(node!, a));
                 if (first && !/^[\d.]+$/.test(value)) {
@@ -4865,6 +4879,9 @@ export class Code {
         if (!type && alone && ts.isSpreadAssignment(alone)) { // const mine = { ...slot }
             const copied = this.expression(alone.expression);
             if (copied.type.k === "struct" && !copied.type.of.plain && !copied.optional) type = copied.type;
+        } else if (!type) {
+            const of = this.classes.structSpread(node); // const mine = { ...slot, count: 1 }
+            if (of && !of.plain) type = { k: "struct", of };
         }
         if (!type) {
             throw this.refuse("PTS0001", node, "An object literal is a struct's value in simulated code, and this one has no type. Declare one, like " +
@@ -4881,9 +4898,8 @@ export class Code {
         const given = new Map<string, string>();
         for (const property of node.properties) {
             if (ts.isSpreadAssignment(property)) {
-                const from = property.expression.getText();
-                throw this.refuse("PTS0002", property, `{ ...${from} } can only copy a whole ${struct.said}. Copy it, then set what differs: ` +
-                    `const copy: ${struct.said} = { ...${from} }; copy.${struct.fields[0]?.name ?? "field"} = ...;`);
+                this.spreadInto(property, struct, given);
+                continue;
             }
             const name = (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property))
                 && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.name.text : null;
@@ -4913,7 +4929,41 @@ export class Code {
             throw this.refuse("PTS0002", node, `${struct.said} is made with every field. Add ${missing.join(", ")}: ` +
                 `{ ${struct.fields.map(f => f.name + ": ...").join(", ")} }`);
         }
-        return { code: `${struct.name} { ${struct.fields.filter(f => given.has(f.name)).map(f => `${purrWord(f.name)} = ${given.get(f.name)!}`).join(", ")} }`, type };
+        // As they're written where one of them runs code: Purr works them out in the order it finds them
+        const names = node.properties.some(callsIn) ? [...given.keys()] : struct.fields.filter(f => given.has(f.name)).map(f => f.name);
+        return { code: `${struct.name} { ${names.map(name => `${purrWord(name)} = ${given.get(name)!}`).join(", ")} }`, type };
+    }
+
+    /** Puts every field that `...slot` has of `struct`'s in `given`, over what is there. */
+    private spreadInto(node: ts.SpreadAssignment, struct: SimStruct, given: Map<string, string>): void {
+        const from = this.spreadOnce(node);
+        if (from.type.k !== "struct" || from.type.of.family || !!from.type.of.plain && from.type.of !== struct) throw this.cantSpread(node, from);
+        for (const f of from.type.of.fields) {
+            const field = struct.fields.find(s => s.name === f.name), code = `${from.code}.${purrWord(f.name)}`;
+            if (!field) continue; // (No type of the game's can read it from there)
+            if (maySkip(f.node) && given.has(f.name)) {
+                // An object without it leaves what was there, and one that has it as undefined doesn't: the match has both as one
+                const said = `${node.expression.getText()}.${f.name}`;
+                throw this.refuse("PTS0002", node, `${said} may be missing. Write ${f.name}: ${said} ?? ... after it.`);
+            }
+            given.set(f.name, sameType(f.type, field.type) || field.type.k === "maybe" && sameType(f.type, field.type.of) ? code
+                : this.coerce({ code, type: f.type }, field.type, node.expression));
+        }
+    }
+
+    /** What `...slot` spreads, which each of its fields is read from: in a variable where it's a call's, or what comes after it may change it. */
+    private spreadOnce(node: ts.SpreadAssignment): Value {
+        const { properties } = node.parent, after = properties.slice(properties.indexOf(node) + 1), from = this.expression(node.expression);
+        if (from.optional) throw this.mayBeMissing(from, node.expression);
+        if (this.steadily(node.expression) && !after.some(callsIn)) return { code: held(from, STRENGTH["."]), type: from.type };
+        if (!this.first(node.expression)) throw this.inConstFirst(node.expression);
+        const kept = `purrFrom${++this.temps}`;
+        this.ahead(`${purrType(from.type)} ${kept} = ${from.code};`);
+        return { code: kept, type: from.type };
+    }
+
+    private cantSpread(node: ts.SpreadAssignment, from: Value): Refused {
+        return this.refuse("PTS0002", node, `Can't spread ${spoken(from.type)} here. Write each field as field: value.`);
     }
 
     /** `{ r: 1, g: 0, b: 0, a: 1 }` where a shared library has a value the page has no class for, or `{ ...stats.tint }`. */
@@ -4924,6 +4974,12 @@ export class Code {
         if (only && ts.isSpreadAssignment(only)) return { code: this.typed(only.expression, type), type };
         const given = new Map<string, string>();
         for (const property of node.properties) {
+            if (ts.isSpreadAssignment(property)) { // { ...stats.tint, a: 0.5 }
+                const from = this.spreadOnce(property);
+                if (!sameType(from.type, type)) throw this.cantSpread(property, from);
+                for (const f of fields) given.set(f, `${from.code}.${f}`);
+                continue;
+            }
             const field = property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.name.text : "";
             if (!field || !fields.includes(field) || !(ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property))) {
                 throw this.refuse("PTS0002", property, `Write each field as field: value: { ${[...fields].map(f => f + ": ...").join(", ")} }`);
@@ -6237,6 +6293,7 @@ export class Code {
             if (this.block || !up) return false;
             if (this.ownLines.has(at)) return true;
             if (ts.isConditionalExpression(up) && up.condition === at) continue;
+            if (ts.isSpreadAssignment(up) || ts.isPropertyAssignment(up) || ts.isObjectLiteralExpression(up) && up.properties[0] === at) continue;
             if (ts.isParenthesizedExpression(up) || ts.isNonNullExpression(up) || ts.isAsExpression(up) || ts.isPrefixUnaryExpression(up)
                 || (ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up) || ts.isCallExpression(up)) && up.expression === at) continue;
             if (ts.isBinaryExpression(up)) {
@@ -6389,6 +6446,7 @@ export class Code {
         }
         const fn = MATH[name];
         if (!fn) throw this.refuse("PTS0002", node, `Math.${name} isn't supported in simulated code`);
+        if (fn.args === 2 && fn.any && node.arguments.length !== 2 || node.arguments.some(ts.isSpreadElement) && fn.any) return this.most(name, fn.purr, node, want);
         const args = this.args(node, fn.args).map(a => this.numeric(a, want));
         const [first] = args;
         if (fn.whole && first!.type.k === "int" && first!.whole === undefined) return { ...first!, number: true }; // Whole as it is
@@ -6407,6 +6465,44 @@ export class Code {
         const whole = intable && args.every(isWhole);
         if (fn.whole || whole) return { code, type, rounded: type.k === "float" };
         return { code, type };
+    }
+
+    /** `Math.max(a, b, c)` and `Math.max(0, ...this.scores)`. */
+    private most(name: string, purr: string, node: ts.CallExpression, want?: PType): Value {
+        const args = node.arguments, alone = args.length ? args.find(a => !ts.isSpreadElement(a)) : node;
+        if (!alone || alone === node) { // (Of nothing at all it's -Infinity, which the match hasn't)
+            throw this.refuse("PTS0002", node, alone ? `Math.${name} needs a value. Write Math.${name}(a, b).` : `${(args[0] as ts.SpreadElement).expression.getText()} may be empty. Write Math.${name}(0, ${args.map(a => a.getText()).join(", ")}).`);
+        }
+        const values = args.map(a => ts.isSpreadElement(a) ? this.spreadList(a) : this.numeric(a, want));
+        const type = values.every(v => v.type.k === "int" || v.type.k === "list" && v.type.of.k === "int" || isWhole(v)) && values.some(v => v.type.k !== "float") ? INT : FLOAT;
+        const codes = values.map((v, i) => {
+            const a = args[i]!;
+            if (v.type.k !== "list") return this.operand(v, type, a);
+            if (!isNumber(v.type.of)) throw this.refuse("PTS0002", a, `Expected numbers, got ${spoken(v.type)}`);
+            return this.listAs(v, { k: "list", of: type }, a);
+        });
+        // In the order they're written: a call among them may change a list after it
+        const parts = codes.map((code, i) => values[i]!.type.k === "list" ? code : `[${code}]`), rounded = type.k === "float" && values.every(isWhole);
+        if (!args.some(ts.isSpreadElement)) return { code: codes.reduce((a, b) => `${purr}(${a}, ${b})`), type, ...(rounded ? { rounded } : {}) };
+        this.support.add("purrJoined");
+        const of = name === "max" ? "purrMostOf" : "purrLeastOf";
+        this.support.add(of);
+        return { code: `${of}<${purrType(type)}>(${parts.reduce((all, more) => `purrJoined<${purrType(type)}>(${all}, ${more})`)})`, type };
+    }
+
+    /** The list that `...items` spreads. */
+    private spreadList(e: ts.SpreadElement, want?: PType): Value & { type: { k: "list" } } {
+        const value = this.expression(e.expression, want);
+        if (value.optional) throw this.mayBeMissing(value, e.expression);
+        if (value.type.k === "list") return value as Value & { type: { k: "list" } };
+        throw this.refuse("PTS0002", e, `[...] can only copy a list, and this is ${spoken(value.type)}. Loop over it, and push what it has.`);
+    }
+
+    /** The items of `value` in a list of `type`: i32s are f32s where those are looked for. */
+    private listAs(value: Value, type: PType & { k: "list" }, node: ts.Node): string {
+        if (type.of.k !== "float" || value.type.k !== "list" || value.type.of.k !== "int") return this.coerce(value, type, node);
+        this.support.add("purrFloats");
+        return `purrFloats(${value.code})`;
     }
 
     private numeric(node: ts.Expression, want?: PType): Value {
@@ -9265,6 +9361,10 @@ export class Code {
             if (!value.type.of) return `Entity<${type.of.name}>(${value.code})`;
             throw this.refuse("PTS0001", node, `Expected ${spoken(type)}, got ${spoken(value.type)}`);
         }
+        if (type.k === "struct" && value.type.k === "struct" && type.of !== value.type.of) {
+            const part = this.cutTo(value, value.type.of, type.of, node);
+            if (part) return part;
+        }
         if ((type.k === "list" || type.k === "map" || type.k === "set" || type.k === "enum" || type.k === "struct" || type.k === "rayHit" || type.k === "shared") && value.type.k === type.k && !sameType(type, value.type)) {
             throw this.refuse("PTS0001", node, `Expected ${spoken(type)}, got ${spoken(value.type)}`);
         }
@@ -9274,6 +9374,15 @@ export class Code {
             throw this.refuse("PTS0001", node, `Expected { ${fields.join(", ")} }, got ${spoken(value.type)}. Write { ${fields.map(f => f + ": ...").join(", ")} } here.`);
         }
         throw this.refuse("PTS0001", node, `Expected ${spoken(type)}, got ${spoken(value.type)}`);
+    }
+
+    /** The `to` in `value`, a `from` with every field that one has (`interface Gun extends Item`): null where it hasn't. */
+    private cutTo(value: Value, from: SimStruct, to: SimStruct, node: ts.Node): string | null {
+        const has = to.fields.every(f => from.fields.some(g => g.name === f.name && sameType(g.type, f.type) && maySkip(g.node) === maySkip(f.node)));
+        if (!has || from.family || to.family || from.plain || to.plain) return null;
+        if (!this.steadily(node)) throw this.inConstFirst(node as ts.Expression);
+        const of = held(value, STRENGTH["."]);
+        return `${to.name} { ${to.fields.map(f => `${purrWord(f.name)} = ${of}.${purrWord(f.name)}`).join(", ")} }`;
     }
 
     // ---------------------------------------------------------------------------------------------------- names
@@ -9696,6 +9805,32 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
         "    return joined;",
         "}",
     ],
+    purrFloats: [
+        "List<float> purrFloats(List<int> all)",
+        "{",
+        "    mut List<float> floats = [];",
+        "    foreach (var item in all) floats.Add(float(item));",
+        "    return floats;",
+        "}",
+    ],
+    purrMostOf: [
+        "/// TypeScript's Math.max(...all), which has a value.",
+        "purrItem purrMostOf<purrItem>(List<purrItem> all)",
+        "{",
+        "    mut purrItem most = all[0];",
+        "    foreach (var item in all) most = Math.Max(most, item);",
+        "    return most;",
+        "}",
+    ],
+    purrLeastOf: [
+        "/// TypeScript's Math.min(...all), which has a value.",
+        "purrItem purrLeastOf<purrItem>(List<purrItem> all)",
+        "{",
+        "    mut purrItem least = all[0];",
+        "    foreach (var item in all) least = Math.Min(least, item);",
+        "    return least;",
+        "}",
+    ],
     purrInside: [
         "List<Entity> purrInside(Physics physics, Entity sensor)",
         "{",
@@ -10040,6 +10175,11 @@ function awaitIn(node: ts.Node): ts.Node | undefined {
 /** Whether working `node` out runs code that may change something. */
 function callsIn(node: ts.Node): boolean {
     return ts.isCallExpression(node) || ts.isAwaitExpression(node) || !!writes(node) || !!ts.forEachChild(node, callsIn);
+}
+
+/** `list.push(x)` and what else may make a list longer. */
+function addsTo(n: ts.Node): boolean {
+    return ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ["push", "splice"].includes(n.expression.name.text);
 }
 
 /** `list.push(x)`, which moves nothing that is in the list. */
