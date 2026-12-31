@@ -29,16 +29,21 @@
         { "name": "booth", "key": "booth", "kind": "state", "serialized": true, "shape": 22 },
         { "name": "labelled", "key": "labelled", "saved": "<labelled>k__BackingField", "formerly": ["labelled"], "kind": "state", "serialized": true, "shape": 23 },
         { "name": "room", "key": "room", "kind": "state", "serialized": true, "shape": 24 },
-        { "name": "costs", "key": "costs", "kind": "state", "serialized": true, "shape": 25, "default": "\"Costs \" + Cost { coins = 10 }" },
+        { "name": "attic", "key": "attic", "kind": "state", "serialized": true, "shape": 25 },
+        { "name": "slip", "key": "slip", "kind": "state", "serialized": true, "shape": 26 },
+        { "name": "bow", "key": "bow", "kind": "state", "serialized": true, "shape": 27 },
+        { "name": "hook", "key": "hook", "kind": "state", "serialized": true, "shape": 28 },
+        { "name": "spare", "key": "spare", "kind": "state", "serialized": true, "shape": 29, "default": "Peg { text = \"spare\", across = float2(0, 0).x }", "starts": "Peg { text = \"spare\", across = float2(0, 0).x }" },
+        { "name": "costs", "key": "costs", "kind": "state", "serialized": true, "shape": 30, "default": "\"Costs \" + Cost { coins = 10 }" },
         { "name": "dealt", "key": "dealt", "kind": "state", "serialized": true, "shape": 4 },
         { "name": "glow", "key": "glow", "kind": "local", "serialized": true, "lowered": "read", "shape": 1 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Dealer_Run", "method": "Run", "kind": "simulate", "line": 35 }, { "purr": "Dealer_Heard", "method": "Heard", "kind": "on", "line": 52 }],
+      "methods": [{ "purr": "Dealer_Run", "method": "Run", "kind": "simulate", "line": 40 }, { "purr": "Dealer_Heard", "method": "Heard", "kind": "on", "line": 59 }],
       "commands": [] },
     { "name": "Kiosk", "class": "Kiosk", "base": "Booth", "file": "Kiosk.cs", "line": 8, "transform": false,
       "fields": [
-        { "name": "ticket", "key": "ticket", "kind": "state", "serialized": true, "shape": 26 }
+        { "name": "ticket", "key": "ticket", "kind": "state", "serialized": true, "shape": 31 }
       ],
       "requires": ["Booth"],
       "interfaces": ["ILabelled"],
@@ -46,9 +51,9 @@
       "commands": [] },
     { "name": "Runner", "class": "Runner", "file": "Runner.cs", "line": 5, "transform": false,
       "fields": [
-        { "name": "clock", "key": "clock", "kind": "state", "serialized": true, "shape": 27 },
-        { "name": "lap", "key": "lap", "kind": "state", "serialized": true, "shape": 28 },
-        { "name": "record", "key": "record", "kind": "state", "serialized": true, "shape": 29 },
+        { "name": "clock", "key": "clock", "kind": "state", "serialized": true, "shape": 32 },
+        { "name": "lap", "key": "lap", "kind": "state", "serialized": true, "shape": 33 },
+        { "name": "record", "key": "record", "kind": "state", "serialized": true, "shape": 34 },
         { "name": "board", "key": "board", "kind": "unity", "serialized": true }
       ],
       "requires": [],
@@ -57,7 +62,7 @@
       "views": [{ "method": "Show", "kind": "view", "takes": [], "line": 25 }] },
     { "name": "Shelf", "class": "Shelf", "file": "Shelf.cs", "line": 3, "transform": false,
       "fields": [
-        { "name": "stub", "key": "stub", "kind": "state", "serialized": true, "shape": 31 }
+        { "name": "stub", "key": "stub", "kind": "state", "serialized": true, "shape": 36 }
       ],
       "requires": [],
       "methods": [],
@@ -70,13 +75,13 @@
       "commands": [] },
     { "name": "Teller", "class": "Teller", "file": "Teller.cs", "line": 5, "transform": false,
       "fields": [
-        { "name": "split", "key": "split", "kind": "state", "serialized": true, "shape": 32 },
-        { "name": "best", "key": "best", "kind": "state", "serialized": true, "shape": 33 },
-        { "name": "price", "key": "price", "kind": "state", "serialized": true, "shape": 34 },
-        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 35 },
-        { "name": "round", "key": "round", "kind": "state", "serialized": true, "shape": 36 },
-        { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 37 },
-        { "name": "orders", "key": "orders", "kind": "state", "serialized": true, "shape": 40, "default": "[]" }
+        { "name": "split", "key": "split", "kind": "state", "serialized": true, "shape": 37 },
+        { "name": "best", "key": "best", "kind": "state", "serialized": true, "shape": 38 },
+        { "name": "price", "key": "price", "kind": "state", "serialized": true, "shape": 39 },
+        { "name": "score", "key": "score", "kind": "state", "serialized": true, "shape": 40 },
+        { "name": "round", "key": "round", "kind": "state", "serialized": true, "shape": 41 },
+        { "name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 42 },
+        { "name": "orders", "key": "orders", "kind": "state", "serialized": true, "shape": 45, "default": "[]" }
       ],
       "requires": [],
       "methods": [{ "purr": "Teller_Run", "method": "Run", "kind": "simulate", "line": 18 }],
@@ -108,11 +113,16 @@
     { "form": "entity", "type": "Entity", "of": "Booth" },
     { "form": "entity", "type": "Entity", "of": "ILabelled" },
     { "form": "struct", "type": "Room", "fields": [{ "name": "at", "key": "at", "shape": 4 }] },
+    { "form": "struct", "type": "Attic", "fields": [{ "name": "at", "key": "at", "shape": 4 }] },
+    { "form": "struct", "type": "Slip", "fields": [{ "name": "worn", "key": "worn", "shape": 4 }] },
+    { "form": "struct", "type": "Bow", "fields": [{ "name": "at", "key": "at", "shape": 4 }] },
+    { "form": "struct", "type": "Hook", "fields": [{ "name": "at", "key": "at", "shape": 4 }] },
+    { "form": "struct", "type": "Peg", "fields": [{ "name": "text", "key": "text", "shape": 30 }, { "name": "across", "key": "across", "shape": 1 }] },
     { "form": "string", "type": "string" },
     { "form": "struct", "type": "Ticket", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] },
     { "form": "struct", "type": "Clock", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] },
-    { "form": "struct", "type": "Lap", "fields": [{ "name": "number", "key": "number", "shape": 4 }, { "name": "time", "key": "time", "shape": 27 }] },
-    { "form": "struct", "type": "Record", "fields": [{ "name": "best", "key": "best", "shape": 30 }] },
+    { "form": "struct", "type": "Lap", "fields": [{ "name": "number", "key": "number", "shape": 4 }, { "name": "time", "key": "time", "shape": 32 }] },
+    { "form": "struct", "type": "Record", "fields": [{ "name": "best", "key": "best", "shape": 35 }] },
     { "form": "struct", "type": "Late", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] },
     { "form": "struct", "type": "Stub", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] },
     { "form": "struct", "type": "Split", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] },
@@ -120,10 +130,10 @@
     { "form": "struct", "type": "Price", "fields": [{ "name": "coins", "key": "coins", "shape": 4 }] },
     { "form": "struct", "type": "Score", "fields": [{ "name": "points", "key": "points", "shape": 4 }] },
     { "form": "struct", "type": "Round", "fields": [{ "name": "seconds", "key": "seconds", "shape": 1 }] },
-    { "form": "struct", "type": "Aim", "fields": [{ "name": "target", "key": "target", "shape": 38 }] },
+    { "form": "struct", "type": "Aim", "fields": [{ "name": "target", "key": "target", "shape": 43 }] },
     { "form": "entity", "type": "Entity", "of": "Runner" },
-    { "form": "struct", "type": "Order", "fields": [{ "name": "target", "key": "target", "shape": 38 }] },
-    { "form": "list", "type": "List<Order>", "element": 39 }
+    { "form": "struct", "type": "Order", "fields": [{ "name": "target", "key": "target", "shape": 43 }] },
+    { "form": "list", "type": "List<Order>", "element": 44 }
   ],
   "enums": [],
   "clipEvents": [
@@ -132,6 +142,6 @@
   ],
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Game.cs", "line": 120, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 123 }, { "purr": "Rules_Sell", "method": "Sell", "kind": "simulate", "line": 134 }, { "purr": "Rules_Heard", "method": "Heard", "kind": "on", "line": 142 }], "commands": [] },
-    { "name": "Table", "class": "Table", "file": "Cards.cs", "line": 248, "methods": [{ "purr": "Table_Heard", "method": "Heard", "kind": "on", "line": 253 }], "commands": [] },
+    { "name": "Table", "class": "Table", "file": "Cards.cs", "line": 317, "methods": [{ "purr": "Table_Heard", "method": "Heard", "kind": "on", "line": 322 }], "commands": [] },
     { "name": "Times", "class": "Times", "file": "Game.cs", "line": 40, "methods": [], "commands": [] }
   ] }

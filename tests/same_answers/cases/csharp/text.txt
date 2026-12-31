@@ -182,6 +182,22 @@ public struct ItBag
 }
 public class It { ItBag bag; void Run() { Say($"{bag}"); bag.at = 1; Say($"{bag} {new ItBag()}"); } }
 
+### SaysOfHanded
+public enum ItMetal { Tin, Gold }
+public struct ItCost { public int coins; public string unit; public ItCost(int coins, string unit) { this.coins = coins; this.unit = unit; } }
+public struct ItWare
+{
+    public string sign; public int twice;
+    public ItWare(string name, ItCost cost, ItMetal metal = default, string end = default) { twice = cost.coins * 2; sign = name + ": " + cost.coins + cost.unit + " " + metal + end; }
+}
+public static class ItShop { public static readonly ItCost Low = new ItCost(3, "g"); public static readonly ItWare[] Wares = { new ItWare("Sword", new ItCost(5, "t")), new ItWare("Bow", default, ItMetal.Gold, "!"), new ItWare("Hat", Low) }; }
+public struct ItBag
+{
+    static readonly ItWare Best = new ItWare("Axe", default(ItCost), default, default); public int at;
+    public override string ToString() => $"{ItShop.Wares[at].sign} {ItShop.Wares[at].twice} under {Best.sign} {Best.twice}";
+}
+public class It { ItBag bag; ItWare mine = new ItWare("Cap", default, end: "?"); void Run() { Say($"{bag} {mine.sign} {mine.twice}"); bag.at = 1; Say($"{bag}"); bag.at = 2; Say($"{bag}"); } }
+
 ### SaysAtFirst
 public struct ItPrice { public int coins; public ItPrice(int coins) { this.coins = coins; } public override string ToString() => coins + " gold"; }
 public struct ItWare { public string name, label; public ItPrice price; public ItWare(string name, ItPrice price) { this.name = name; this.price = price; label = name + ": " + price; } }

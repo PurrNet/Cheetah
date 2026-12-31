@@ -54,6 +54,11 @@ component Dealer
     Entity<Booth> booth;
     Entity labelled;
     Room room;
+    Attic attic;
+    Slip slip;
+    Bow bow;
+    Hook hook;
+    Peg spare = Peg { text = "spare", across = float2(0, 0).x };
     string costs = "Costs " + Cost { coins = 10 };
     int dealt;
     local float glow;
@@ -83,7 +88,8 @@ system Dealer_Run(mut Dealer dealer, Time time, World world, OffersStatics offer
     if (time.tick == 2) Debug.Log($"{dealer.card} {dealer.suit} {dealer.pile} {dealer.trick} {dealer.season} {dealer.prize} {dealer.badge} {dealer.chip} {dealer.hand.Now} {dealer.deal.ToString()} {dealer.Since} {dealer.seat} {dealer.Sighted} {dealer.place.ToString(ranksStatics)}");
     if (time.tick == 2 && world.Has<Booth>(dealer.booth)) Debug.Log(Dealer_Charged() + (Booth_Sign_any() at dealer.booth));
     if (time.tick == 2 && ILabelled_has(dealer.labelled, world)) Debug.Log((ILabelled_Label_any() at dealer.labelled));
-    if (time.tick == 2) Debug.Log($"{dealer.room} {dealer.costs}, {Dealer_Best.label} at {Dealer_Best.cost.ToString()}, {offersStatics.All[0].label} at {offersStatics.All[0].cost.ToString()}, {offersStatics.Signs[0]}, {Offers_Sign}, {Offer_New("Cap", Offers_Low).label}");
+    if (time.tick == 2) Debug.Log($"{dealer.room} {dealer.costs}, {Dealer_Best.label} at {Dealer_Best.cost.ToString()}, {offersStatics.All[0].label} at {offersStatics.All[0].cost.ToString()}, {offersStatics.Signs[0]}, {Offers_Sign}, {Offer_New("Cap", Offers_Low).label}, {Dealer_Best.sign}");
+    if (time.tick == 2) Debug.Log($"{dealer.attic} {dealer.slip} {dealer.bow} {dealer.hook.ToString()} {Hook { at = 1 }.ToString()} {dealer.spare.text} {dealer.spare.across}");
     if (time.tick == 3) Send(Dealt { note = dealer.note });
 }
 
@@ -337,6 +343,37 @@ struct Room
     int at;
 }
 
+struct Attic
+{
+    int at;
+}
+
+struct Slip
+{
+    int worn;
+}
+
+struct Bow
+{
+    int at;
+}
+
+struct Hook
+{
+    int at;
+
+    string ToString()
+    {
+        return at == 0 ? $"{Hook_Left.text} at {Hook_Left.across}" : $"{Hook_Right.text} at {Hook_Right.across}";
+    }
+}
+
+struct Peg
+{
+    string text;
+    float across;
+}
+
 struct Cost
 {
     int coins;
@@ -362,7 +399,7 @@ string Kiosk_Sign() given (Booth booth)
     return $"{booth.toll}";
 }
 
-const Offer Dealer_Best = Offer { name = "Crown", cost = Cost { coins = 9 }, label = "Crown" + " for " + Cost { coins = 9 } };
+const Offer Dealer_Best = Offer { name = "Crown", cost = Cost { coins = 9 }, label = "Crown" + " for " + Cost { coins = 9 }, sign = ("" + Cost { coins = 9 }) };
 
 const string Offers_Sign = "From " + Offers_Low;
 
@@ -370,12 +407,13 @@ struct Offer
 {
     string name;
     string label;
+    string sign;
     Cost cost;
 }
 
 Offer Offer_New(string name, Cost cost)
 {
-    return Offer { name = name, cost = cost, label = name + " for " + cost.ToString() };
+    return Offer { name = name, cost = cost, label = name + " for " + cost.ToString(), sign = cost.ToString() };
 }
 
 const Cost Offers_Low = Cost { coins = 3 };
@@ -478,6 +516,10 @@ struct Rank
 
 const int Hand_Most = 5;
 
+const Peg Hook_Left = Peg { text = "left", across = float2(2, 3).x };
+
+const Peg Hook_Right = Peg { text = "right", across = float2(0, 0).x };
+
 string Kiosk_Words() given (Booth booth)
 {
     return $"{booth.fee}";
@@ -525,7 +567,7 @@ bool ILabelled_has(Entity self, World world)
 singleton OffersStatics
 {
     List<string> Signs = ["Only " + Offers_Low, "Sold"];
-    List<Offer> All = [Offer { name = "Hat", cost = Cost { coins = 4 }, label = "Hat" + " for " + Cost { coins = 4 } }];
+    List<Offer> All = [Offer { name = "Hat", cost = Cost { coins = 4 }, label = "Hat" + " for " + Cost { coins = 4 }, sign = ("" + Cost { coins = 4 }) }];
 }
 
 // The statics of `Ranks` that the simulation's code reads or writes: one value each for the match

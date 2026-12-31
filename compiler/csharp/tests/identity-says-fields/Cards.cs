@@ -89,6 +89,35 @@ public struct Ribbon
     public Ribbon(string text, Vector3 hangs) { this.text = text; this.hangs = hangs.normalized; }
 }
 
+// ...nor text with a `null` in it
+public struct Slip
+{
+    static readonly Label None = new Label("none");
+    public int worn;
+    public override string ToString() => None.text + worn;   // expect: PCS0946
+}
+
+public struct Label
+{
+    public string text;
+    public Label(string text) { this.text = text + null; }
+}
+
+// ...nor what only the engine makes
+public struct Bow
+{
+    static readonly Line Up = new Line("up");
+    public int at;
+    public override string ToString() => Up.text + at;   // expect: PCS0946
+}
+
+public struct Line
+{
+    public string text;
+    public Ray ray;
+    public Line(string text) { this.text = text; ray = new Ray(Vector3.zero, Vector3.up); }
+}
+
 // ...nor a table with numbers that may be missing
 public struct Room
 {
@@ -101,6 +130,39 @@ public static class Rooms
     public static readonly (string name, int? beds)[] All = { ("hall", null), ("loft", null) };
 }
 
+// ...also in a row's own list
+public struct Attic
+{
+    public int at;
+    public override string ToString() => Attics.All[at].name;   // expect: PCS0946
+}
+
+public struct Loft
+{
+    public string name;
+    public List<int?> beds;
+}
+
+public static class Attics
+{
+    public static readonly Loft[] All = { new Loft { name = "north" } };
+}
+
+// Its own words: a part of what a constructor is handed is as plain, also of a `default`
+public struct Hook
+{
+    static readonly Peg Left = new Peg("left", new Vector2(2, 3)), Right = new Peg("right", default);
+    public int at;
+    public override string ToString() => at == 0 ? $"{Left.text} at {Left.across}" : $"{Right.text} at {Right.across}";
+}
+
+public struct Peg
+{
+    public string text;
+    public float across;
+    public Peg(string text, Vector2 at) { this.text = text; across = at.x; }
+}
+
 // Its own words where code asks for them. What a field starts with is a constant, which can't run them
 public struct Cost
 {
@@ -111,9 +173,16 @@ public struct Cost
 
 public struct Offer
 {
-    public string name, label;
+    public string name, label, sign;
     public Cost cost;
-    public Offer(string name, Cost cost) { this.name = name; this.cost = cost; label = name + " for " + cost; }   // expect: PCS0946
+
+    public Offer(string name, Cost cost)
+    {
+        this.name = name;
+        this.cost = cost;
+        label = name + " for " + cost;   // expect: PCS0946
+        sign = cost.ToString();   // expect: PCS0946
+    }
 }
 
 public static class Offers

@@ -564,8 +564,8 @@ namespace PurrNet.Cheetah.CSharp
                 return place;
             if (symbol != null && godotTransformVars.ContainsKey(symbol)) // (its place and its turn are read by GodotTransform)
                 return Refused(id, GodotWholeTransform(model.GetTypeInfo(id).Type));
-            if (handed.Count > 0 && symbol is IParameterSymbol && handed.TryGetValue(symbol, out var argument))
-                return argument;
+            if (handed.Count > 0 && symbol is IParameterSymbol its && handed.TryGetValue(symbol, out var argument))
+                return argument == "default" && StandsInMore(id) ? TypedDefault(its.Type, id) : argument;
             if (AssetName(id, symbol) is string row)
                 return row;
             // A row of FindAll<T>() of a component struct (a loop's, a chain's element) is the row's component

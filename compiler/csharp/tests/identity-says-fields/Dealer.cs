@@ -22,6 +22,11 @@ public class Dealer : SimulatedIdentity
     public Booth booth;
     public ILabelled labelled;
     public Room room;
+    public Attic attic;
+    public Slip slip;
+    public Bow bow;
+    public Hook hook;
+    public Peg spare = new Peg("spare", default);
     public string costs = "Costs " + new Cost(10);   // expect: PCS0946
     static readonly Offer Best = new Offer("Crown", new Cost(9));
     public int dealt;
@@ -43,7 +48,9 @@ public class Dealer : SimulatedIdentity
         if (Match.tick == 2 && labelled != null)
             Debug.Log(labelled.Label);
         if (Match.tick == 2)
-            Debug.Log($"{room} {costs}, {Best.label} at {Best.cost}, {Offers.All[0].label} at {Offers.All[0].cost}, {Offers.Signs[0]}, {Offers.Sign}, {new Offer("Cap", Offers.Low).label}");
+            Debug.Log($"{room} {costs}, {Best.label} at {Best.cost}, {Offers.All[0].label} at {Offers.All[0].cost}, {Offers.Signs[0]}, {Offers.Sign}, {new Offer("Cap", Offers.Low).label}, {Best.sign}");
+        if (Match.tick == 2)
+            Debug.Log($"{attic} {slip} {bow} {hook} {new Hook { at = 1 }} {spare.text} {spare.across}");
         if (Match.tick == 3)
             Match.Send(new Dealt { note = note });
     }

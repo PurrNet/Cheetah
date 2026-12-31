@@ -85,9 +85,12 @@ namespace PurrNet.Cheetah.CSharp
                 return text;
             if (!inDefault)
                 return (Loosest(text) == Binds.Primary ? text : "(" + text + ")") + ItsText(says, e);
-            Report(e, "PCS0946", $"Simulated code can't run the `ToString` of `{says.ContainingType.Name}` for a value that a field starts with, so this text has the fields of `{says.ContainingType.Name}` instead. Make the text in a method.");
+            SaysItsFields(says, e);
             return text;
         }
+
+        void SaysItsFields(IMethodSymbol says, SyntaxNode at) =>
+            Report(at, "PCS0946", $"Simulated code can't run the `ToString` of `{says.ContainingType.Name}` for a value that a field starts with, so this text has the fields of `{says.ContainingType.Name}` instead. Make the text in a method.");
 
         string ItsText(IMethodSymbol says, SyntaxNode at)
         {
@@ -246,9 +249,18 @@ namespace PurrNet.Cheetah.CSharp
         // of that by running it as the game is built, but one it refuses would stop a game that builds without the text
         bool StartsWrittenOut(IFieldSymbol field) => !(InitializerOf(field) is ExpressionSyntax value) || IsWrittenOut(value, ModelOf(value.SyntaxTree));
 
-        // Whether a list, a dictionary or a tuple has an `int?` in it, which none of Purr's can
-        static bool HoldsNullable(ITypeSymbol type) => type is IArrayTypeSymbol array ? IsNullable(array.ElementType) || HoldsNullable(array.ElementType)
-            : type is INamedTypeSymbol named && !IsNullable(named) && named.TypeArguments.Any(part => IsNullable(part) || HoldsNullable(part));
+        // Whether a list, a dictionary or a tuple has an `int?` in it, which none of Purr's can: this one, or one in a field of the
+        // game's struct or data class that it is or has
+        static bool HoldsNullable(ITypeSymbol type, HashSet<ISymbol> seen = null)
+        {
+            seen = seen ?? new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+            if (type is IArrayTypeSymbol array)
+                return IsNullable(array.ElementType) || HoldsNullable(array.ElementType, seen);
+            if (!(type is INamedTypeSymbol named) || !seen.Add(named))
+                return false;
+            return !IsNullable(named) && named.TypeArguments.Any(IsNullable) || named.TypeArguments.Any(part => HoldsNullable(part, seen))
+                || named.DeclaringSyntaxReferences.Length > 0 && !IsPurrApi(named) && named.GetMembers().OfType<IFieldSymbol>().Any(field => !field.IsStatic && HoldsNullable(field.Type, seen));
+        }
 
         // The types a constant can have
         static bool IsPlainConstant(ITypeSymbol type, bool listed = false, bool within = false)
@@ -265,17 +277,20 @@ namespace PurrNet.Cheetah.CSharp
             if (!(type is INamedTypeSymbol { TypeKind: TypeKind.Struct, IsGenericType: false } named))
                 return false;
             if (IsUnity(named) || IsGodot(named) || IsMathematics(named))
-                return UnityTypes.ContainsKey(named.Name) || GodotValueTypes.ContainsKey(named.Name) || PurrMathematics.Contains(named.Name);
+                return IsPlainOfEngine(named);
             return named.DeclaringSyntaxReferences.Length > 0 && !IsPurrApi(named) && Kind(named) == "struct"
                 && named.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic).All(f => IsPlainConstant(f.Type, listed, true));
         }
 
-        // Whether each field of a value that is written out is too, as `constructor` sets it (null for `new Card()`). One of
-        // classes under one another is made by a call
+        static bool IsPlainOfEngine(INamedTypeSymbol type) =>
+            IsUnity(type) ? UnityTypes.ContainsKey(type.Name) : IsGodot(type) ? GodotValueTypes.ContainsKey(type.Name) : IsMathematics(type) && PurrMathematics.Contains(type.Name);
+
+        // Whether each field of a value that is written out is too, as `constructor` sets it. One of classes under one another is
+        // made by a call. Of the engine's only a plain value made of numbers is written: no `new Mesh()`, no `new Color(red, 0.5f)`
         bool OnlySets(ITypeSymbol type, IMethodSymbol constructor)
         {
             if (type.DeclaringSyntaxReferences.Length == 0)
-                return true;
+                return IsCollection(type) || type is INamedTypeSymbol { IsValueType: true } plain && IsPlainOfEngine(plain) && (constructor == null || constructor.Parameters.All(p => IsNumber(p.Type)));
             if (IsDataClass(type) && FamilyOf(type) != null)
                 return false;
             var values = type.OriginalDefinition.GetMembers().Where(member => !member.IsStatic).Select(InitializerOf).Where(value => value != null).ToList();
@@ -292,7 +307,7 @@ namespace PurrNet.Cheetah.CSharp
                 return parts.Arguments.All(part => IsWrittenOut(part.Expression, m));
             // (a conversion of the game's or the engine's is a method that runs. A tuple is the same one with other names)
             var given = m.GetTypeInfo(e);
-            if (joined && !(given.Type?.SpecialType is SpecialType.System_String or SpecialType.System_Boolean or SpecialType.System_Char || given.Type?.TypeKind == TypeKind.Enum || IsNumber(given.Type)))
+            if (joined && (given.Type == null || !(given.Type.SpecialType is SpecialType.System_String or SpecialType.System_Boolean or SpecialType.System_Char || given.Type.TypeKind == TypeKind.Enum || IsNumber(given.Type))))
                 return false;
             if (!joined && given.Type != null && given.ConvertedType is ITypeSymbol to && !Same(given.Type, to) && !m.GetConversion(e).IsIdentity && !IsNumber(to) && to.TypeKind != TypeKind.Enum)
                 return false;
@@ -306,8 +321,10 @@ namespace PurrNet.Cheetah.CSharp
                 case IdentifierNameSyntax _:
                 case MemberAccessExpressionSyntax _:
                     var named = m.GetSymbolInfo(e).Symbol;
+                    if (e is MemberAccessExpressionSyntax part && IsPart(named))
+                        return IsWrittenOut(part.Expression, m);
                     return named is IParameterSymbol || named is IFieldSymbol { IsStatic: true } && !IsPlainTable(named)
-                        || named is IPropertySymbol { IsStatic: true } its && its.DeclaringSyntaxReferences.Length == 0 && Same(its.Type, its.ContainingType);
+                        || named is IPropertySymbol { IsStatic: true } its && its.DeclaringSyntaxReferences.Length == 0 && (Same(its.Type, its.ContainingType) || IsGodot(its.ContainingType) && its.ContainingType.Name == "Colors");
                 // `"Icons/" + id`, `count * 2`
                 case BinaryExpressionSyntax sum when (sum.IsKind(SyntaxKind.AddExpression) || sum.IsKind(SyntaxKind.SubtractExpression) || sum.IsKind(SyntaxKind.MultiplyExpression))
                     && m.GetSymbolInfo(sum).Symbol is IMethodSymbol { MethodKind: MethodKind.BuiltinOperator }:
@@ -326,6 +343,10 @@ namespace PurrNet.Cheetah.CSharp
             }
             return false;
         }
+
+        // A field of a value, `price.coins` or `at.x`, that a constant has too. (There is none of a generic struct or a tuple)
+        static bool IsPart(ISymbol named) => named is { IsStatic: false, ContainingType: { IsGenericType: false } } && (named is IFieldSymbol field ? named.DeclaringSyntaxReferences.Length > 0 || IsNumber(field.Type)
+            : named is IPropertySymbol property && (IsAutoProperty(property) || IsUnity(named.ContainingType) && named.ContainingType.Name is "Vector2Int" or "Vector3Int" && named.Name is "x" or "y" or "z"));
 
         // Where the match's text is no longer what C# makes of the value
         void UnsaidText()

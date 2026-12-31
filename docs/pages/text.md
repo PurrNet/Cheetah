@@ -143,7 +143,8 @@ fields. It's one that:
 
 - uses what the match doesn't have, such as a `TimeSpan`
 - reads a `static readonly` that isn't written out as plain values: `{ 10, 50 }` and `new Item("Sword", 3)` are,
-  `MakeSteps()` isn't, nor is an `Item` whose constructor does more than set its fields, join text and add numbers
+  `MakeSteps()` isn't, nor is an `Item` whose constructor does more than set its fields, join text with `+` and add
+  numbers, nor one of classes that derive from one another
 - reads a `static readonly` list of texts or dictionary of its own struct: keep those in a static class
 - reads another object, input, a static that changes or a static class's table, where a property, an operator or a
   `string.Join` makes the text
@@ -151,7 +152,7 @@ fields. It's one that:
 - reads input, where code that an event calls makes the text
 
 What a field starts with runs no `ToString()` either. `public string label = "Costs " + new Price(5);` has the fields of
-the price, and the same warning says so.
+the price, as `new Price(5).ToString()` does there, and the same warning says so.
 
 ## What text can do
 
