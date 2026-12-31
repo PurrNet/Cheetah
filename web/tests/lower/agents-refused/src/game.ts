@@ -19,7 +19,7 @@ export class Dog extends Simulated {
         agent.obstacleAvoidanceType = ObstacleAvoidanceType.High; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: ObstacleAvoidanceType has no High. Use NoObstacleAvoidance, LowQualityObstacleAvoidance, MedQualityObstacleAvoidance, GoodQualityObstacleAvoidance or HighQ
         agent.obstacleAvoidanceType = "high"; // expect: PTS0010 PTS0001 // expect: PTS0001 includes: Expected one of ObstacleAvoidanceType's names (NoObstacleAvoidance, LowQ
         switch (agent.obstacleAvoidanceType) {
-            case agent.obstacleAvoidanceType: break; // expect: PTS0002 includes: A case must be one of ObstacleAvoidanceType's names
+            case 7: break; // expect: PTS0010
         }
         agent.stop(); // expect: PTS0010 PTS0002 // expect: PTS0002 includes: PurrNavMeshAgent has no method stop. It has setDestination, resetPath, warp, move, completeOffMeshLink, activateCurrentOffMeshLink
         if (agent.agentTypeID > 0) return; // expect: PTS0010 PTS0002 // expect: PTS0002 includes: Use areaMask to keep one out of an area

@@ -101,7 +101,10 @@ export namespace Events {
      * Use it with `@local`: `@on(Events.Shown) @local shown()`.
      */
     export class Shown { private declare readonly shown: never; }
-    /** This machine stopped showing the entity, because it was destroyed or rolled back. Use it with `@local`. */
+    /**
+     * This machine stopped showing the entity, which wasn't destroyed: a rollback took it back, say. One that is destroyed has
+     * `Events.Destroyed` instead, so free in both what `Events.Shown` made. Use it with `@local`.
+     */
     export class Hidden { private declare readonly hidden: never; }
 }
 
@@ -759,6 +762,8 @@ export interface SimulatedInfo {
     readonly staticViews?: readonly { readonly method: string; readonly components: readonly AskedComponent[]; readonly waits?: boolean }[];
     /** Its own `@view async` methods: each isn't called again for an object while its last call there waits. */
     readonly waits?: readonly string[];
+    /** Its getters and setters that do what only the match can, which the build left out. */
+    readonly hidden?: readonly { readonly name: string; readonly isStatic: boolean; readonly get: boolean; readonly set: boolean }[];
     /**
      * Its `@worker`s: the static method, the worker's name in the game, its values in the order they're passed, and
      * the priority of its calls where the mark says one that isn't normal.
@@ -1327,6 +1332,14 @@ function bindField(proto: Record<string, unknown>, field: string, component: Com
     });
 }
 
+/** A getter or a setter the page hasn't says so, where JavaScript would give undefined for it, or keep a value of the page's own. */
+function hideAccessor(on: object, name: string, of: string, get: boolean, set: boolean): void {
+    const has = Object.getOwnPropertyDescriptor(on, name);
+    const reads = get ? () => { throw new PurrError("PWB0015", `The page can't read ${of}'s ${name}. Read a field instead.`); } : has?.get;
+    const sets = set ? () => { throw new PurrError("PWB0015", `The page can't set ${of}'s ${name}. Change it in a @command method the page calls.`); } : has?.set;
+    Object.defineProperty(on, name, { configurable: true, ...reads && { get: reads }, ...sets && { set: sets } });
+}
+
 /** What a call of a command as a method sends. `asking` names the method in messages, and `named` its values in the order they're passed. */
 function sends(asking: string, command: Command, named: Readonly<Record<string, string>>, more = ""): (host: SimulatedHost, given: readonly unknown[], entity?: object) => void {
     const values = Object.keys(named), sentAs = Object.values(named);
@@ -1380,6 +1393,7 @@ export function bindSimulated(type: abstract new (...args: never[]) => Simulated
             },
         });
     }
+    for (const { name, isStatic, get, set } of info.hidden ?? []) hideAccessor(isStatic ? type : proto, name, info.name, get, set);
     const more = simulated ? " Pass entity references explicitly. Omit physics components, PurrAnimator and the final sender?: Sender. The match supplies them." : "";
     for (const [name, { command, values: named }] of Object.entries(info.commands)) {
         if (!command.perEntity) { // A static one, called on the class: Score.add(5)

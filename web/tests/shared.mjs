@@ -186,6 +186,11 @@ export class Fighter extends Simulated {
         assert.ok(wide.includes(line), line + " in\n" + wide);
     marked("this.mark = Combat.place(this.mark, { x: 1 } as { x: i32; y: i32 });");
     await assert.rejects(server, /Add y: \{ x: \.\.\., y: \.\.\. \}/);
+    // Purr works its values out in the type's order, so two that run code can't be in another
+    marked("this.mark.tint = Combat.mixed({ b: Math.random(), r: Math.random(), g: 1, a: 1 });");
+    await assert.rejects(server, /const it = Math\.random\(\);/);
+    marked("this.mark.tint = Combat.mixed({ r: Math.random(), g: 1, b: Math.random(), a: 1 });");
+    await server();
     writeFileSync(fighter, plainFighter);
     writeFileSync(file, original);
     writeFileSync(plain, "declare global { const Combat: number; } export {}");

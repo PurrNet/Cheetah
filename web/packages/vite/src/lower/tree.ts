@@ -5,6 +5,7 @@
 
 import ts from "@typescript/typescript6";
 import { makerOf, partsOf } from "./making.js";
+import type { Holds } from "./page-types.js";
 import type { FunctionNames, SimBehaviorTree, SimClass, SimField, SimMethod, SimStruct } from "./model.js";
 
 /**
@@ -123,6 +124,12 @@ export class Tree {
     isLocal(name: string, at: SimClass): boolean {
         for (let c: SimClass | null = at; c; c = c.base) if (c.locals.includes(name)) return true;
         return false;
+    }
+
+    /** What the field `name` of an object of `at` holds, where it's this machine's by its type. */
+    pageTyped(name: string, at: SimClass): Holds | undefined {
+        for (let c: SimClass | null = at; c; c = c.base) if (c.pageTyped.has(name)) return c.pageTyped.get(name);
+        return undefined;
     }
 
     /** The methods a body calls on `this` (by name: which body runs is the class's) and through `super`, a constructor's `super(...)` too. */

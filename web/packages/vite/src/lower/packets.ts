@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type MagicString from "magic-string";
 import ts from "@typescript/typescript6";
+import { wasWritten } from "./accessors.js";
 import { ownName } from "./classes.js";
 import { problemAt, type Problem } from "./model.js";
 
@@ -206,7 +207,7 @@ class Reader {
         let hidden = false, asks: ts.ConstructorDeclaration | undefined;
         for (let node = needs; node && ts.isClassLike(node);) {
             const declared = node.getSourceFile().isDeclarationFile;
-            hidden ||= node.members.some(m => !!m.name && ts.isPrivateIdentifier(m.name));
+            hidden ||= node.members.some(isHidden);
             asks ??= node.members.find((m): m is ts.ConstructorDeclaration => ts.isConstructorDeclaration(m) && (!!m.body || declared));
             const base = node.heritageClauses?.find(h => h.token === ts.SyntaxKind.ExtendsKeyword)?.types[0];
             const symbol = base && this.symbolOf(base.expression);
@@ -440,6 +441,12 @@ function numbered(types: readonly ts.Type[]): PacketShape {
     return whole ? "i32" : "f64";
 }
 
+/** Whether a class has `node` as `#name`, which another machine's page can't give it. */
+function isHidden(node: ts.Node): boolean {
+    const name = ts.isClassElement(node) ? node.name : undefined;
+    return !!name && ts.isPrivateIdentifier(name) || wasWritten(node)?.as === "#";
+}
+
 /** What an object has of its own: no method, nothing the class works out, and nothing only the class sees. */
 function isField(member: ts.Symbol, checker: ts.TypeChecker): boolean {
     const { flags, valueDeclaration: node } = member;
@@ -448,8 +455,7 @@ function isField(member: ts.Symbol, checker: ts.TypeChecker): boolean {
         // A package's declarations may say no more of its state than these
         return !!node?.getSourceFile().isDeclarationFile && !!(flags & ts.SymbolFlags.GetAccessor) && !!(flags & ts.SymbolFlags.SetAccessor);
     }
-    const named = node && ts.getNameOfDeclaration(node);
-    if (named && ts.isPrivateIdentifier(named)) return false;
+    if (node && isHidden(node)) return false;
     const parent = (member as { parent?: ts.Symbol }).parent;
     return !(parent && ownName(checker, parent) === BASE);
 }

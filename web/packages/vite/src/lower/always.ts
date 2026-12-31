@@ -29,7 +29,7 @@ export function unsetAt(checker: ts.TypeChecker, options: ts.CompilerOptions, no
 }
 
 /** Whether the constructor of the class that `field` is in sets it on a line of its own. */
-function setByConstructor(checker: ts.TypeChecker, field: ts.PropertyDeclaration): boolean {
+export function setByConstructor(checker: ts.TypeChecker, field: ts.PropertyDeclaration): boolean {
     const symbol = checker.getSymbolAtLocation(field.name);
     return field.parent.members.some(m => ts.isConstructorDeclaration(m) && !!m.body?.statements.some(s => ts.isExpressionStatement(s) && ts.isBinaryExpression(s.expression)
         && s.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(s.expression.left)
