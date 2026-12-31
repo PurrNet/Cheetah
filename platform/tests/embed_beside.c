@@ -137,6 +137,25 @@ PURR_TEST(embed_beside_leaves_what_the_program_reads)
     purr_embed_destroy(e);
 }
 
+// An editor asks for the match's edits between any two of its frames: that never waits for the one that runs
+PURR_TEST(embed_beside_runs_on_as_its_edits_are_asked_for)
+{
+    purr_embed *e = start();
+    PURR_REQUIRE(e != NULL);
+    for (int i = 0; i < 10; i++) purr_embed_frame(e, 1.0f / 30.0f, NULL, 800.0f, 600.0f);
+    int went_on = 0;
+    for (int i = 0; i < 100; i++) {
+        const uint32_t before = status_of(e).predicted_tick;
+        PURR_REQUIRE(purr_embed_frame_begin(e, 1.0f / 15.0f, NULL, 800.0f, 600.0f));
+        PURR_CHECK(purr_embed_edits_next(e) == NULL);
+        went_on += status_of(e).predicted_tick == before; // Still what it was as the frame began, unless that was done by then
+        PURR_CHECK(purr_embed_frame_ready(e, true));
+        PURR_CHECK(status_of(e).predicted_tick > before && purr_embed_edits_next(e) == NULL);
+    }
+    PURR_CHECK(went_on > 50);
+    purr_embed_destroy(e);
+}
+
 PURR_TEST(embed_beside_keeps_commands_and_waits_for_the_rest)
 {
     purr_embed *e = start();

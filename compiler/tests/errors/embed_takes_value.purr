@@ -1,4 +1,4 @@
-// expect: Embed only works on views, local workers and local handlers of built-in match events, not 'PurrEmbed_Spawned'
+// expect: Embed only works on views, local workers and local handlers of match events, not 'PurrEmbed_Spawned'
 scene Main { }
 component Ball { int n; }
 [Embed]

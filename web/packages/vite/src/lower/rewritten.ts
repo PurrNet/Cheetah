@@ -37,6 +37,8 @@ interface Each {
 /** A function's parameters that are taken apart are in one of its own, by these names. */
 interface Part {
     readonly name: ts.Identifier;
+    /** The variable it's kept in, where it is no name of the pattern's but a getter's value that more than one of them are of. */
+    readonly made?: string;
     readonly as: Piece[];
 }
 
@@ -449,7 +451,8 @@ class Rewriter {
     private name(of: ts.Node): string {
         let name: string;
         do name = `given${++this.count}`; while (this.file.text.includes(name));
-        this.names.set(name, of.getText(this.file).replace(/\s+/g, " "));
+        const said = of.getText(this.file).replace(/\s+/g, " ");
+        this.names.set(name, ts.isAsExpression(of) || ts.isBinaryExpression(of) || ts.isConditionalExpression(of) ? `(${said})` : said); // What is said of it has more after it
         return name;
     }
 
@@ -494,7 +497,11 @@ class Rewriter {
             const got = list ? null : this.members.of(type.getProperty(nameOf(e)), type);
             if (got) this.gives(got, e);
             const as = [...from, ...this.put(list ? `[${i}]` : `.${got && this.fieldAt(e, got) || `${nameOf(e)}${got ? this.members.read(got) : ""}`}`, e)];
-            if (!ts.isIdentifier(e.name)) return this.parts(e.name, as);
+            if (!ts.isIdentifier(e.name)) {
+                if (!got || this.members.isCalm(got) || namesIn(e.name).length === 1) return this.parts(e.name, as);
+                const name = e.propertyName as ts.Identifier, made = this.name(name); // const { next: { x, y } } = unit, where next runs something: once
+                return [{ name, made, as }, ...this.parts(e.name, this.put(made, name))];
+            }
             return [{ name: e.name, as: e.initializer && (list || this.mayBe(type, nameOf(e), ts.TypeFlags.Undefined)) ? this.or(as, e.initializer) : as }];
         });
     }
@@ -530,13 +537,13 @@ class Rewriter {
     }
 
     private list(parts: readonly Part[]): Piece[] {
-        return parts.flatMap(({ name, as }, i) => [...this.put(i ? ", " : "", name), ...this.own(name.getStart(this.file), name.end), ...this.put(" = ", name), ...as]);
+        return parts.flatMap(({ name, made, as }, i) => [...this.put(i ? ", " : "", name), ...made ? this.put(made, name) : this.own(name.getStart(this.file), name.end), ...this.put(" = ", name), ...as]);
     }
 
     /** `const x = given1.x, y = given1.y; `: what a function's or a loop's lines start with, where it has `pattern` in `name`. */
     private starts(pattern: ts.BindingPattern, name: string, body: ts.Node): Piece[] {
         const parts = this.parts(pattern, this.put(name, pattern));
-        return parts.length ? [...this.put(parts.some(p => this.isSet(p.name, body)) ? "let " : "const ", pattern), ...this.list(parts), ...this.put("; ", pattern)] : [];
+        return parts.length ? [...this.put(parts.some(p => !p.made && this.isSet(p.name, body)) ? "let " : "const ", pattern), ...this.list(parts), ...this.put("; ", pattern)] : [];
     }
 
     /** Whether `body` gives the variable `name` another value. */

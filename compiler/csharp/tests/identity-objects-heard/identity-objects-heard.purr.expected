@@ -128,3 +128,7 @@ local event(Changed<Guard.mood> heard) PurrEmbed_Changed_Guard_mood__Guard(with 
 // What purrc --embed hears for the C# that hears `Changed<Guard.purse>` on this machine ([On<T>, Local])
 [Embed]
 local event(Changed<Guard.purse> heard) PurrEmbed_Changed_Guard_purse__Guard(with Guard) { }
+
+// C# of the game hears `Paid` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Paid heard) PurrEmbed_Paid() { }

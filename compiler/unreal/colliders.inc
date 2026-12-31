@@ -128,7 +128,10 @@ static bool sizing_call(lowering *l, const expr *call, const str n, const value 
     const char *const from = text("%s, %s", world(l, sizings[i].sets), by_name(l, call->at, on));
     if (sizings[i].sets) {
         const char *const first = arg(l, call, 0, sizings[i].vector ? &t_vec3 : &t_float), *const second = values > 1 ? text(", %s", arg(l, call, 1, &t_float)) : "";
-        if (call->args.count > values) arg(l, call, values, &t_bool); // What it overlaps is the match's to say, at the next step
+        if (call->args.count > values) { // What it overlaps is the match's to say, at the next step
+            const char *const asks = arg(l, call, values, &t_bool);
+            if (moves_on(l, call->args.items[values])) put(l, call->at, "_ = %s;", asks);
+        }
         put(l, call->at, "%s(%s, %s%s);", sizings[i].purr, from, first, second);
         *gives = made("", &t_void);
         return true;

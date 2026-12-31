@@ -39,6 +39,7 @@ export {
     type RunServerOptions,
 } from "./server.js";
 
+/** What the `purr(...)` plugin takes in vite.config. */
 export interface PurrOptions {
     /** Folder for the generated module the page imports, relative to the project root. Default: "src/game". */
     readonly out?: string;
@@ -147,6 +148,7 @@ const PUBLISHED_GAME = ".purrnet-web-game-*.json";
 /** Vite's own `server.fs.deny`, which a list of a plugin's replaces. */
 const VITE_DENIES = [".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}", ".npmrc", ".yarnrc.yml", "**/.git/**"];
 
+/** The Vite plugin: builds the project's simulated classes into the game as you save, and for `vite build`. */
 export default function purr(options: PurrOptions = {}): Plugin {
     check(options);
     const telemetry = new Telemetry(options.telemetry !== false);

@@ -3626,6 +3626,11 @@ quaternion Mirrored(quaternion turn, float3 scale)
     var z = scale.x * scale.y < 0 ? -turn.value.z : turn.value.z;
     return quaternion(x, y, z, turn.value.w);
 }
+#if PACKAGE_NAMED_SizedAbove // Only in a game that has one, which only an engine's bake writes
+// Beside a Body whose object something above it sizes, or may once code gives that a scale: how large the object is in the
+// world is ScaleOf's, and not what its own Transform says. For an agent's or an obstacle's shape, whose place is its Body's
+component SizedAbove { }
+#endif
 
 #if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale // Only in a game that has one, which only an engine's bake writes
 // ---------------------------------------------------------------------------
@@ -3642,7 +3647,9 @@ component MadeAt
     float3 scale = float3(1, 1, 1);
     bool unreal;
 }
+#endif
 
+#if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale || PACKAGE_NAMED_SizedAbove
 // An entity's scale in the world: its own where nothing is above it, and else that of its matrix there with its turn
 // taken out (Unity's lossyScale), or by Unreal's rules its own times those above it, axis by axis. No axis is nearer 0
 // than a thousandth, where a shape is as good as gone and still has a size to be made larger again from
@@ -3663,7 +3670,9 @@ float3 ScaleOf(World world, Entity of, Transform transform, bool unreal = false)
 
 float ScalableAxis(float scale) { return Math.Abs(scale) >= 0.001 ? scale : scale < 0 ? -0.001 : 0.001; }
 float3 Scalable(float3 scale) { return float3(ScalableAxis(scale.x), ScalableAxis(scale.y), ScalableAxis(scale.z)); }
+#endif
 
+#if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale
 // How much longer a length is that was made at a scale of `was` (an axis', or the largest of several) and is at `now`:
 // as it was where it had none, which no size can be made again from
 float Rescaled(float now, float was)

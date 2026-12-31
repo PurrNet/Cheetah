@@ -1,0 +1,149 @@
+// A grid's cell that a loop's condition reads: once before the loop where nothing in it can change what's read, and each
+// time round where something can (repeats.h). Each system is one rule. loop_cells_test.c checks what each reads,
+// purrc_loop_cells_same that a build with every read as it's written gives the same worlds, and loop_cells_codegen.cmake
+// which loops still read theirs.
+
+singleton Field
+{
+    Grid2<int> count = Grid2<int>(0, 0);
+    Grid3<int> held = Grid3<int>(0, 0, 8);
+    int calls;
+}
+singleton Told
+{
+    int once;
+    int other;
+    int sides;
+    int grown;
+    int walked;
+    int named;
+    int own;
+    int called;
+    int put;
+    int whole;
+    int local;
+}
+scene Main { }
+
+system Setup(mut Field field)
+{
+    field.count.Clear();
+    field.held.Clear();
+    for (int x = -2; x <= 2; x++)
+    {
+        field.count[x, 1] = x + 3;
+        for (int i = 0; i < x + 3; i++) field.held[x, 1, i] = 10 * (x + 3) + i;
+    }
+}
+
+int Grow(mut Field field, int by) { field.count[0, 1] += by; field.calls++; return by; }
+void Put(mut Grid2<int> cells, int value) { cells[0, 1] = value; }
+
+// Nothing in the loop changes the count: read once
+system Once(Field field, mut Told told)
+{
+    told.once = 0;
+    for (int x = -3; x <= 3; x++)
+        for (int i = 0; i < field.count[x, 1]; i++) told.once += field.held[x, 1, i];
+}
+
+// ...nor where it changes the same singleton's other grid
+system Other(mut Field field, mut Told told)
+{
+    told.other = 0;
+    for (int i = 0; i < field.count[2, 1]; i++)
+    {
+        field.held[2, 1, i] += 1;
+        told.other += field.held[2, 1, i];
+    }
+}
+
+// The right of `&&` may never be asked, so it stays; the left is always
+system Sides(Field field, mut Told told)
+{
+    told.sides = 0;
+    mut int i = 0;
+    while (i < field.count[1, 1] && i < 3)
+    {
+        told.sides += 1 + i;
+        i++;
+    }
+    while (i < 5 && i < field.count[2, 1]) i++;
+    told.sides += 100 * i;
+}
+
+// The loop changes the count it goes by
+system Grown(mut Field field, mut Told told)
+{
+    told.grown = 0;
+    for (int i = 0; i < field.count[0, 1]; i++)
+    {
+        if (i < 2) field.count[0, 1]++;
+        told.grown++;
+    }
+}
+
+// ...where it is
+system Walked(Field field, mut Told told)
+{
+    mut int x = -2;
+    while (field.count[x, 1] > 0) x++;
+    told.walked = x;
+}
+
+// ...by the loop's own variable
+system Named(Field field, mut Told told)
+{
+    told.named = 0;
+    for (int x = -2; field.count[x, 1] > 0; x++) told.named += field.count[x, 1];
+}
+
+// ...which is only there inside the loop, changed or not
+system Own(Field field, mut Told told)
+{
+    mut int n = 0;
+    for (int at = 2; n < field.count[at, 1]; n++) told.own = n + at;
+}
+
+// ...in a function it calls
+system Called(mut Field field, mut Told told)
+{
+    told.called = 0;
+    for (int i = 0; i < field.count[0, 1]; i++) told.called += i < 2 ? Grow(field, 1) : 1;
+}
+
+// ...through a function it hands the grid to
+system PutIn(mut Field field, mut Told told)
+{
+    told.put = 0;
+    for (int i = 0; i < field.count[0, 1]; i++)
+    {
+        if (i == 1) Put(field.count, 4);
+        told.put++;
+    }
+}
+
+// ...with the whole grid
+system Whole(mut Field field, mut Told told)
+{
+    told.whole = 0;
+    for (int i = 0; i < field.count[2, 1]; i++)
+    {
+        if (i == 1) field.count.Clear();
+        told.whole++;
+    }
+}
+
+// ...a grid of its own
+system Local(mut Told told)
+{
+    mut var cells = Grid2<int>(0, 0);
+    cells[1, 1] = 3;
+    told.local = 0;
+    for (int i = 0; i < cells[1, 1]; i++) told.local++;
+    for (int i = 0; i < cells[1, 1]; i++)
+    {
+        if (i == 0) cells[1, 1] = 5;
+        told.local += 10;
+    }
+}

@@ -18,6 +18,8 @@ typedef struct build_value {
     uint8_t *data;   // Text's or bytes' bytes; a plain constant's value as C lays it out; a list's elements; a
     size_t size;     // mesh's vertices as its struct lays them out; an image's purr_colors, rows from the first
     int32_t chars;   // Text: its UTF-8 characters
+    uint8_t *texts;  // The texts in a constant's struct, whose bytes in `data` are zeros: each one's length (32 bits)
+    size_t texts_size; // and its bytes, in the order of the struct's fields
     uint32_t element; // A list's element, or a mesh's vertex: bytes each
     uint32_t count;   // ...and how many
     int32_t width, height; // An image's size

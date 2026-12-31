@@ -417,7 +417,7 @@ namespace PurrNet.Cheetah.CSharp
                 return unread ?? CalledAt(Dispatched(InterfaceDispatcherOf(member.GetMethod)) + "()", EntityText(m.Expression), m);
             var d = InterfacePropertyOf(member);
             var of = SpaceOf(member);
-            return "(" + DispatchedRead(d) + " at " + EntityText(m.Expression) + ")";
+            return "(" + DispatchedRead(d) + At(EntityText(m.Expression)) + ")";
         }
 
         // Where a class's member that a call through the interface runs isn't one the lowering can pick by class: one

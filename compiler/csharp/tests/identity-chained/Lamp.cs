@@ -47,6 +47,22 @@ public class Lamp : SimulatedIdentity
         scale = Match.timeScale = 0.5f;
     }
 
+    int Handed()
+    {
+        next = last;
+        return Turn();
+    }
+
+    // Whose `turns` it is, C# finds before Handed() makes `next` another
+    [Simulate]
+    void Handing()
+    {
+        next.turns = half = Handed(); // expect: PCS0906 PCS0938
+        next.next.turns += half = Handed(); // expect: PCS0902 PCS0906 PCS0938
+        (half > 2 ? next : last).turns = half = Handed(); // expect: PCS0906 PCS0938
+        next.turns = half = 0;
+    }
+
     // `Half` keeps half of what it is given, and `turns` is given all of it, as in C#
     [Simulate]
     void Halves() => turns = Half = Turn() * 2;

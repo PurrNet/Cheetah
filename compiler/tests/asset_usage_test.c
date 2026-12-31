@@ -299,6 +299,30 @@ PURR_TEST(simulation_identity_keeps_local_only_listeners_outside_nonvisibility_w
     }
 }
 
+// A split world's regions tell each other of the events that local handlers hear, in messages every machine predicts: a
+// build whose local code hears one more tells more. In a match of one world nothing of that is there
+PURR_TEST(simulation_identity_tells_which_events_a_split_worlds_regions_tell_each_other_of)
+{
+    static const char *const settings[] = {"settings { shards = true; reach = 1; } ", ""};
+    static const char *const ears[] = {"", "local event(Died died) Show(mut Fx fx) { fx.count += 1; }",
+                                       "[Embed] local event(Died heard) PurrEmbed_Died() { }"};
+    for (int split = 0; split < 2; split++) {
+        uint8_t ids[3][32];
+        for (int i = 0; i < 3; i++) {
+            char text[1024];
+            snprintf(text, sizeof text, "%scomponent Boss { [Position] float2 at; int hp; } event Died { int score; } "
+                     "local singleton Fx { int count; } scene Main {} event(EarlySpawned) Setup(with Main) { Spawn(Boss { hp = 2 }); } "
+                     "system Fight(mut Boss boss) { boss.hp -= 1; if (boss.hp == 0) Send(Died { score = 1 }); } %s", settings[split], ears[i]);
+            program *p = checked(text);
+            PURR_REQUIRE(p);
+            program_simulation_id(p, ids[i], false);
+            done();
+        }
+        PURR_CHECK((memcmp(ids[0], ids[1], 32) != 0) == (split == 0));
+        PURR_CHECK(memcmp(ids[1], ids[2], 32) == 0 && "whoever hears it");
+    }
+}
+
 PURR_TEST(simulation_identity_preserves_ordered_edges_to_shared_expressions)
 {
     static const char *const sources[] = {

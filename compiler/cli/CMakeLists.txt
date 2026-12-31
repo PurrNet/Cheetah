@@ -58,7 +58,7 @@ add_executable(purr_cli_tests tests/libraries_test.c tests/packages_test.c
     tests/unzip_test.c tests/sys_test.c tests/unity_assets_test.c tests/unity_code_test.c tests/unity_own_physics_test.c
     tests/unity_own_physics2d_test.c tests/unity_hints_test.c tests/unity_meshes_test.c tests/unity_part_hears_test.c tests/unity_hides_test.c
     tests/unity_animators_test.c tests/unity_models_test.c tests/unity_scene_scale_test.c tests/unity_kept_test.c tests/folder_look_test.c
-    tests/baked_shapes_test.c tests/unity_moved_test.c tests/unity_navmeshes_test.c tests/unity_tilemaps_test.c tests/unity_animated_test.c
+    tests/baked_shapes_test.c tests/unity_moved_test.c tests/unity_navmeshes_test.c tests/unity_plain_test.c tests/unity_tilemaps_test.c tests/unity_animated_test.c
     libraries.c fetch.c hulls.c line.c sys.c unity_assets.c unity_code.c unity_mapping.c unity_reads.c unity_yaml.c inflate.c unzip.c "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/json.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/packages.c" "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/unity_names.c" "${PROJECT_SOURCE_DIR}/tests/test_main.c"
     "${PROJECT_SOURCE_DIR}/platform/src/rtc/crypto.c") # A zip's CRC (unzip.c)
@@ -398,6 +398,25 @@ if(PURR_NODE AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT CMAKE_CROSSCOMPILING)
         # Also builds and runs each game with an expected log, serially. Each child still has its 180 s limit.
         set_tests_properties(purr_unreal_lower PROPERTIES TIMEOUT 2700)
     endif()
+    # ...and no line of it is lost without a word: purr with its Unreal lowerer broken on purpose, a way at a time
+    # (compiler/unreal/lost_lines), says which lines the match would be without. All but that one file is purr's own
+    set(broken_lower "${CMAKE_CURRENT_BINARY_DIR}/unreal_lost_lines/lower.c")
+    file(GLOB lower_parts CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/compiler/unreal/*.inc" "${PROJECT_SOURCE_DIR}/compiler/unreal/*.h")
+    add_custom_command(OUTPUT "${broken_lower}"
+        COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/compiler/unreal/lost_lines/run.mjs" --write "${broken_lower}"
+        DEPENDS "${PROJECT_SOURCE_DIR}/compiler/unreal/lost_lines/run.mjs" "${PROJECT_SOURCE_DIR}/compiler/unreal/lower.c" "${PROJECT_SOURCE_DIR}/tools/lost_lines.mjs")
+    set_source_files_properties("${broken_lower}" PROPERTIES OBJECT_DEPENDS "${lower_parts}")
+    add_executable(purr_unreal_lost "${broken_lower}" "$<FILTER:$<TARGET_OBJECTS:purr_cli>,EXCLUDE,unreal/lower[.]c[.]>")
+    target_include_directories(purr_unreal_lost PRIVATE "${PROJECT_SOURCE_DIR}/compiler/unreal" "${PROJECT_SOURCE_DIR}/compiler/cli")
+    target_link_libraries(purr_unreal_lost PRIVATE $<TARGET_PROPERTY:purr_cli,LINK_LIBRARIES>)
+    purr_deep_stack(purr_unreal_lost)
+    add_test(NAME purr_unreal_lost_lines COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/compiler/unreal/lost_lines/run.mjs"
+        --purr "$<TARGET_FILE:purr_unreal_lost>" --purrc "$<TARGET_FILE:purrc>" --work "${CMAKE_CURRENT_BINARY_DIR}/unreal_lost_lines")
+    set_tests_properties(purr_unreal_lost_lines PROPERTIES TIMEOUT 300 LABELS "unreal;cli")
+    # ...nor a call in it: one that does something, in every place each of Unreal's members takes a value
+    add_test(NAME purr_unreal_effects COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/compiler/unreal/effects_coverage/run.mjs"
+        --purr "$<TARGET_FILE:purr_cli>" --purrc "$<TARGET_FILE:purrc>" --work "${CMAKE_CURRENT_BINARY_DIR}/unreal_effects")
+    set_tests_properties(purr_unreal_effects PROPERTIES TIMEOUT 900 LABELS "unreal;cli")
     # The developer pages' C++ examples (docs/README.md), each lowered and compiled with this purrc
     add_test(NAME purr_docs_unreal COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/tools/docs.mjs" --check-unreal
         --purr "$<TARGET_FILE:purr_cli>" --purrc "$<TARGET_FILE:purrc>" --out "${CMAKE_CURRENT_BINARY_DIR}/docs unreal")

@@ -541,11 +541,14 @@ func publish_server(server: String, release := false, system := "") -> bool:
 
 ## Lowers every simulated script and the main scene into res://.godot/purr/src: the lowering, or null after saying
 ## what's wrong
-func lower_project() -> PurrLower:
+## `plain`: the classes whose code asks for a place under a plain node, as the first time found them (PurrLowerPlain)
+func lower_project(plain := {}) -> PurrLower:
 	var errors_before := _errors()
+	var said := diagnostics.size()
 	_navigation = PurrBuildNavigation.new()
 	var scripts := []
 	var lower := PurrLower.new()
+	lower.plain = plain
 	var all := []
 	_find_scripts("res://", scripts, lower.plain_scripts, all)
 	var read := {}
@@ -585,6 +588,9 @@ func lower_project() -> PurrLower:
 			_debug_inputs[script.path] = script.text.sha256_text()
 	var refused := ScriptCheck.problems(scripts + lower.events_scripts, all)
 	lower.lower(scripts, scene, actions, title)
+	if plain.is_empty() and not lower.found.is_empty() and lower.errors.is_empty():
+		diagnostics.resize(said)
+		return lower_project(lower.found)
 	if not refused.is_empty():   # What Godot refuses is said in its words, and the project's other problems beside it
 		var others := lower.errors.filter(func(e: Dictionary) -> bool:
 			return e.code != "PGD0138" and not refused.any(func(r: Dictionary) -> bool: return r.file == e.file and r.line == e.line))
@@ -633,7 +639,7 @@ func lower_project() -> PurrLower:
 		return null
 	# Where each of its lines came from, which purr puts in the C's #line: a native debugger (Visual Studio, Rider,
 	# VS Code) attached to Godot stops on the GDScript's lines
-	if not _write(SOURCE.path_join(GAME + ".map"), PurrLineMap.text(lower.lines, lower.host_names())):
+	if not _write(SOURCE.path_join(GAME + ".map"), PurrLineMap.text(lower.lines, lower.host_names(), lower.nothing)):
 		return null
 	# purr adds the built-in packages the match names; an older version of the addon listed them here
 	var packages := SOURCE.path_join("purr.packages")
@@ -644,6 +650,8 @@ func lower_project() -> PurrLower:
 		"data": shared.shown_with(lower.data.shown(lower.nobody)), "screen": lower.screen_sampler(), "actions": lower.actions_read(), "pixels": PurrLower.pixels(lower.flat_places)}
 	if lower.tiles.used:
 		shown.merge({"tiles": lower.tiles.tiles, "tilemaps": lower.tiles.maps})
+	if lower.menu:
+		shown.menu = true
 	shown.removed = removed_in(lower.text, shown)
 	_write(OUT.path_join("godot.json"), JSON.stringify(shown, "  "))
 	return lower
@@ -1594,10 +1602,12 @@ static func from_root(root: Node, nodes: Array) -> void:
 		if at.get("flat", false):
 			if root is Node2D:
 				PurrBuild2D.put_from(PurrBuild2D.from_root(root as Node2D), at)
+				PurrLowerPlain.put_from(PurrBuild2D.from_root(root as Node2D), n)
 		elif root is Node3D:
 			var turned := (root as Node3D).transform.basis.get_rotation_quaternion()
 			at.position = turned.inverse() * ((at.position as Vector3) - (root as Node3D).position)
 			at.rotation = turned.inverse() * (at.rotation as Quaternion)
+			PurrLowerPlain.put_from(Transform3D(Basis(turned), (root as Node3D).position).affine_inverse(), n)
 
 
 # A hand-written scene can store a NodePath but omit the node_paths entry Godot needs to resolve it.
@@ -1744,6 +1754,8 @@ static func _describe(root: Node, node: Node, simulated: Dictionary, pointed: Di
 		d["above"] = above_in_match(root, node, simulated, pointed)
 	if carrier == "":
 		d["apart"] = PurrLowerCarried.broken(root, node, parent)
+	if body.is_empty():
+		d["plain"] = PurrLowerPlain.describe(root, node, func(n: Node3D) -> Transform3D: return _world_of(root, n))
 	if not comps.is_empty():
 		d["components"] = comps
 	if spawner:

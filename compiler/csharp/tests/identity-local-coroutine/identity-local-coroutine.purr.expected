@@ -27,3 +27,7 @@ event(EarlySpawned) Rules_Setup(with Main)
 {
     Spawn(Gun);
 }
+
+// C# of the game hears `Fired` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Fired heard) PurrEmbed_Fired() { }

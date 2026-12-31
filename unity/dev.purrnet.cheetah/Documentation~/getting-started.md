@@ -43,6 +43,10 @@ Keep the project's other dependencies. It installs the newest release. To pin on
 "dev.purrnet.cheetah": "https://github.com/PurrNet/Cheetah-Unity.git"
 ```
 
+To see what each attribute and method does as you hover it in your code editor, open **Preferences > External Tools**,
+tick **Git packages** and press **Regenerate project files**. Unity leaves packages installed from git out of the C#
+projects until you do.
+
 **On first open**, Cheetah writes a language version to `Assets/csc.rsp` and beside each game `.asmdef`
 so Unity can compile generic attributes like `[On<T>]`: `-langversion:11` in Unity 6000.5 and newer, and
 `-langversion:preview` before that, whose compiler has them only as a preview feature. A project that has `preview`

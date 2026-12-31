@@ -421,7 +421,10 @@ static const struct {
     {"Time.maxRewind", "The `maxRewind` setting: how many seconds back physics queries can look."},
     {"Time.seed", "The match's random seed, from 0 to 2147483647. It is different in each match and the same for "
                   "every player."},
-    {"ViewTime", "Which tick a view shows, and how far it is between that tick and the next."},
+    {"ViewTime", "The moment a player's screen shows, between two ticks."},
+    {"ViewTime.tick", "The later of the two ticks."},
+    {"ViewTime.alpha", "How far the screen is from the tick before to `tick`, from 0 to 1."},
+    {"ViewTime.valid", "Whether the moment is known."},
     {"Random", "A random number generator. Keep it in a field or a local. It gives the same numbers on every machine."},
     {"Random.state", "The generator's state. Copy it to save your place and set it to return there. 0 means it has no "
                      "seed yet."},
@@ -429,18 +432,68 @@ static const struct {
               "entities."},
     {"Owner.player", "The player who owns the entity."},
     {"Transform", "An entity's position, rotation and scale relative to its parent, or to the world if it has none."},
+    {"Transform.localPosition", "Where it is, relative to its parent."},
+    {"Transform.localRotation", "Its rotation, relative to its parent."},
+    {"Transform.localScale", "Its size, relative to its parent."},
+    {"Transform.position", "Where it is in the world."},
     {"Audience", "A set of players who can receive state: `All`, `None`, `Only(player)` or `From(players)`."},
     {"VisibilityGroup", "An audience that several entities share. `Visibility.Set(group, audience)` changes it for "
                         "all of them."},
     {"Visibility", "Controls which players can see an entity. A scene root's group limits every entity in that scene."},
+    {"Visibility.group", "The group of players who can see the entity."},
     {"Prediction", "How clients keep up with the match: the `prediction` setting."},
+    {"Prediction.Rollback", "Little or no input delay: clients guess other players' inputs, and run ticks again when "
+                            "a guess was wrong."},
+    {"Prediction.Delay", "Never guesses, but delays input until it can reach the server in time."},
+    {"Prediction.Owned", "Predicts only what this machine's player owns. Everything else shows the host's confirmed "
+                         "ticks."},
     {"LateJoiners", "How a player who joins a Consensus match under way gets its state: the `lateJoiners` setting."},
+    {"LateJoiners.Checked", "Their machine plays every tick since the start itself, so a cheater can't give them a "
+                            "false match. If that would take longer than `lateJoinLimit`, they take a player's copy."},
+    {"LateJoiners.AlwaysChecked", "Their machine plays every tick itself, however long it takes."},
+    {"LateJoiners.NeverChecked", "They take a player's copy right away, for the fastest joins."},
     {"IOError", "Why a file, storage or web call failed."},
+    {"IOError.None", "Nothing failed."},
+    {"IOError.NotFound", "There is nothing there."},
+    {"IOError.AlreadyExists", "Something is already there."},
+    {"IOError.AccessDenied", "The system doesn't allow it."},
+    {"IOError.InvalidPath", "The path, key or URL isn't valid."},
+    {"IOError.NotDirectory", "It isn't a folder."},
+    {"IOError.DirectoryNotEmpty", "The folder isn't empty."},
+    {"IOError.OutOfSpace", "There is no room left."},
+    {"IOError.StorageUnavailable", "This machine gives the game nowhere to store files."},
+    {"IOError.InvalidData", "The data is damaged, or not of the kind asked for."},
+    {"IOError.Failed", "It failed for another reason."},
+    {"IOError.TimedOut", "The response didn't arrive within the request's time limit."},
     {"Vertex", "A corner of a 2D mesh."},
+    {"Vertex.position", "Where it is."},
+    {"Vertex.uv", "Its place in the texture."},
+    {"Vertex.color", "Its color."},
     {"Vertex3", "A corner of a 3D mesh."},
+    {"Vertex3.position", "Where it is."},
+    {"Vertex3.uv", "Its place in the texture."},
+    {"Vertex3.color", "Its color."},
     {"WorkerPriority", "The order in which waiting worker calls get a free thread."},
+    {"WorkerPriority.Normal", "In the order the calls came."},
+    {"WorkerPriority.Urgent", "Before the others."},
+    {"WorkerPriority.Background", "Once nothing more urgent waits."},
     {"SessionState", "Where this machine is in joining a match."},
+    {"SessionState.Offline", "In no match."},
+    {"SessionState.Connecting", "Joining a match."},
+    {"SessionState.Connected", "In a match."},
     {"DisconnectReason", "Why this machine left a match."},
+    {"DisconnectReason.Left", "This machine left."},
+    {"DisconnectReason.TimedOut", "The host stopped answering, or never did."},
+    {"DisconnectReason.WrongBuild", "The host runs another build of the game. The message says what differs."},
+    {"DisconnectReason.ServerLeft", "The host's machine left, which ended the match."},
+    {"DisconnectReason.Failed", "The match couldn't start or be found, like when the port is in use or the room code "
+                                "is wrong."},
+    {"DisconnectReason.Ended", "The match ended."},
+    {"DisconnectReason.Kicked", "The host kicked this player."},
+    {"DisconnectReason.Banned", "The host banned this player until the match ends."},
+    {"DisconnectReason.Full", "The match is full."},
+    {"DisconnectReason.Closed", "The host closed the match to new players."},
+    {"DisconnectReason.Denied", "The game's MatchAuthenticator refused this player."},
     {"Session", "This machine's connection to a match. Read it in views and local handlers, and call `Open`, `Join`, "
                 "`Kick` and the others there."},
     {"Session.state", "Whether this machine is offline, joining or in a match."},
@@ -450,12 +503,15 @@ static const struct {
     {"Session.open", "Whether others can join the match this machine runs."},
     {"Connected", "This machine joined a match. Local event."},
     {"Disconnected", "This machine left a match or was removed from it. Local event."},
+    {"Disconnected.reason", "Why it left."},
     {"EarlySpawned", "Sent to each entity when it is spawned or its scene loads, before `Spawned`."},
     {"Spawned", "Sent to each entity after every `EarlySpawned` handler of the entities spawned with it has run."},
     {"Destroyed", "Sent to each entity when it is destroyed."},
     {"PlayerJoined", "Sent to the match when a player joins."},
+    {"PlayerJoined.player", "Who joined."},
     {"PlayerJoined.rejoined", "Whether they were in this match before. False for somebody new, even one given the number of a player who left."},
     {"PlayerLeft", "Sent to the match when a player leaves."},
+    {"PlayerLeft.player", "Who left."},
     {"Forgotten", "Sent to local handlers when a match entity's local fields are about to be removed. Release what "
                   "they hold here."},
     {"Shown", "Sent when an entity becomes visible to this machine."},
@@ -464,9 +520,59 @@ static const struct {
     {"Button.pressed", "Whether the button was held at any time since the last tick, so quick taps aren't missed."},
     {"Button.down", "Whether the button was pressed this tick."},
     {"Button.up", "Whether the button was released this tick."},
+    {"Keyboard", "A keyboard. Each key is a `Button`, named by its place on a US keyboard."},
     {"Keyboard.text", "The text typed or pasted since the last frame. Only views can read it: it isn't sent as input."},
+    {"Mouse", "A mouse."},
+    {"Mouse.position", "Where the cursor is, in window pixels from the bottom left. Match code can't read it."},
+    {"Mouse.delta", "How far it moved this tick, or this frame in a view, in pixels."},
+    {"Mouse.scroll", "How far the wheel turned this tick, or this frame in a view. `y` is above 0 when it turns away from the "
+                     "player."},
+    {"Mouse.left", "The left button."},
+    {"Mouse.right", "The right button."},
+    {"Mouse.middle", "The middle button, or the wheel pressed."},
+    {"Mouse.back", "The back button, on its side."},
+    {"Mouse.forward", "The forward button, on its side."},
+    {"Gamepad", "A gamepad. The four face buttons are named by where they are."},
+    {"Gamepad.connected", "Whether there is one."},
+    {"Gamepad.leftStick", "The left stick, from -1 to 1 on each axis. Up is above 0."},
+    {"Gamepad.rightStick", "The right stick, from -1 to 1 on each axis. Up is above 0."},
+    {"Gamepad.leftTrigger", "How far the left trigger is pressed, from 0 to 1."},
+    {"Gamepad.rightTrigger", "How far the right trigger is pressed, from 0 to 1."},
+    {"Gamepad.buttonSouth", "The bottom face button: A on Xbox, Cross on PlayStation, B on Switch."},
+    {"Gamepad.buttonEast", "The right face button: B on Xbox, Circle on PlayStation, A on Switch."},
+    {"Gamepad.buttonWest", "The left face button: X on Xbox, Square on PlayStation, Y on Switch."},
+    {"Gamepad.buttonNorth", "The top face button: Y on Xbox, Triangle on PlayStation, X on Switch."},
+    {"Gamepad.leftShoulder", "The button above the left trigger."},
+    {"Gamepad.rightShoulder", "The button above the right trigger."},
+    {"Gamepad.leftStickButton", "The left stick, pressed in."},
+    {"Gamepad.rightStickButton", "The right stick, pressed in."},
+    {"Gamepad.start", "The right menu button: Menu on Xbox, Options on PlayStation, + on Switch."},
+    {"Gamepad.select", "The left menu button: View on Xbox, Share or Create on PlayStation, - on Switch."},
+    {"Gamepad.dpad", "The directional pad."},
+    {"Dpad", "A gamepad's directional pad."},
+    {"Touch", "A finger on a touchscreen."},
+    {"Touch.press", "Whether the finger touches the screen."},
+    {"Touch.id", "The touch's number, the same until the finger lifts. 0 if there is no touch."},
+    {"Touch.position", "Where the finger is, in window pixels from the bottom left. Match code can't read it."},
+    {"Touch.delta", "How far the finger moved this tick, or this frame in a view, in pixels."},
+    {"Touch.startPosition", "Where the finger touched first, in window pixels from the bottom left. Match code can't "
+                            "read it."},
+    {"Touchscreen", "A touchscreen and the fingers on it."},
+    {"Touchscreen.connected", "Whether there is one."},
+    {"Touchscreen.primaryTouch", "The first finger."},
+    {"Touchscreen.touches", "Up to 10 fingers. A finger keeps its place in the list until it lifts."},
+    {"Pointer", "The mouse or the first finger, whichever was used last."},
+    {"Pointer.position", "Where it is, in window pixels from the bottom left. Match code can't read it."},
+    {"Pointer.delta", "How far it moved this tick, or this frame in a view, in pixels."},
+    {"Pointer.press", "The mouse's left button, or the finger."},
+    {"Pointer.touch", "Whether it is a finger."},
     {"Devices", "The input devices: this machine's in an input's `Sample` and in views, and the player's input in "
                 "match code."},
+    {"Devices.keyboard", "The keyboard."},
+    {"Devices.mouse", "The mouse."},
+    {"Devices.gamepad", "The first gamepad."},
+    {"Devices.touchscreen", "The touchscreen."},
+    {"Devices.pointer", "The mouse or the first finger, whichever was used last."},
     {"LocalEntity", "An entity of the local world. Only local code can store it."},
     {"Resident", "State that a C library keeps in the match world. Only C code can read it."},
     {"Asset<T>", "A reference to a named model asset. Read the model through `Value`."},
@@ -481,16 +587,65 @@ static const struct {
     {"Bone", "A bone of a skeleton: `pose[head]`."},
     {"Animation", "An animation clip. Sampling it gives the same pose on every machine."},
     {"AnimationCatalog", "Animation clips, found by name or index. For fixed names, use `SkinnedMesh<V, T>`."},
+    {"BakedClip.first", "Its first row."},
+    {"BakedClip.count", "How many rows it has."},
+    {"BakedClip.duration", "Its length in seconds."},
+    {"BakedClip.loops", "Whether it starts over at its end."},
+    {"BakedBone.x", "The matrix's first row."},
+    {"BakedBone.y", "The matrix's second row."},
+    {"BakedBone.z", "The matrix's third row."},
+    {"BakedBone.Matrix", "The whole matrix."},
+    {"BakedBone.Times", "The matrix with each value multiplied by `w`."},
+    {"BakedBone.Plus", "The sum of both matrices."},
+    {"BakedBone.Direction", "Turns and scales a direction by this matrix, but doesn't move it."},
+    {"BakedBone.Toward", "Blends from this matrix to `b` by `t`."},
+    {"BakedBone.Of", "The top three rows of a matrix."},
+    {"BakedSocket.bone", "The bone's index."},
+    {"BakedPoses.sockets", "The points added with `AddSocket`."},
+    {"BakedPoses.rest", "The model's rest pose."},
+    {"BakedPoses.AddClip", "Adds a clip that holds its last pose, sampled about `rate` times per second."},
+    {"BakedPoses.AddSocket", "Adds a point at a bone. Returns its number for `Socket`, or -1 if the bone isn't in the "
+                             "skeleton."},
+    {"BakedFader.fadeSeconds", "How long a fade takes."},
+    {"BakedVertex.position", "Where it is."},
+    {"BakedVertex.normal", "The way it faces."},
+    {"BakedVertex.uv", "Its place in the texture."},
+    {"BakedVertex.joints", "The four bones that move it, by index."},
+    {"BakedVertex.weights", "How much each of those bones moves it. They add up to 1."},
+    {"BakedInstance.transform", "Where it is, its rotation and its size."},
+    {"BakedInstance.frame", "The pose it shows."},
+    {"BakedInstance.tint", "The color it is multiplied by."},
     {"Pose", "The transform of every bone. Sample clips into it, blend it, or edit bones."},
     {"BoneTransform", "A bone's transform relative to its parent."},
+    {"BoneTransform.position", "Where it is, relative to its parent."},
+    {"BoneTransform.rotation", "Its rotation, relative to its parent."},
+    {"BoneTransform.scale", "Its size, relative to its parent."},
     {"BlendShape", "One of a model's blend shapes."},
     {"BlendShapes", "A model's blend shapes, found by name or index."},
     {"Playback", "What happens past a clip's end: hold the last pose (`Clamp`, the default) or start over (`Loop`)."},
+    {"Playback.Clamp", "Holds the last pose."},
+    {"Playback.Loop", "Starts over."},
     {"HumanoidBone", "A human bone, with the names and order of Unity's HumanBodyBones."},
     {"HumanoidBoneStatus", "How a human bone was assigned."},
+    {"HumanoidBoneStatus.Missing", "The rig has no bone for it."},
+    {"HumanoidBoneStatus.Automatic", "`HumanoidRig.Auto` found it."},
+    {"HumanoidBoneStatus.Uncertain", "`HumanoidRig.Auto` couldn't tell which bone it is. Set it yourself."},
+    {"HumanoidBoneStatus.Manual", "Your code set it."},
     {"RetargetError", "Why a RetargetMap couldn't be made."},
+    {"RetargetError.InvalidRig", "A rig has no bones, or one that is wrong."},
+    {"RetargetError.MissingBone", "A rig lacks a bone that is needed. Set it."},
+    {"RetargetError.AmbiguousBone", "A bone that is needed is `Uncertain`. Set it."},
+    {"RetargetError.InvalidReferencePose", "A rig's reference pose can't be used."},
+    {"RetargetError.IncompatibleSkeleton", "The skeletons can't be matched."},
+    {"RetargetError.UnsupportedScale", "A skeleton has a scale that can't be copied, like one that differs by axis."},
     {"HumanoidRig", "A reference pose, and which of its bones is each human bone."},
+    {"HumanoidRig.referencePose", "The pose the bones are matched in. A neutral one, like a T-pose, works best."},
     {"RetargetMap", "Copies poses from one humanoid skeleton to another."},
+    {"RetargetMap.rootScale", "How far the target moves for the source's movement. 0 keeps it in place."},
+    {"RetargetMap.rootOffset", "Moves the result, in the target model's space."},
+    {"RetargetMap.headingDegrees", "Turns the result around the target's up axis, in degrees."},
+    {"RetargetMap.spineDistribution", "How much of the turn is spread over extra spine and neck bones, from 0 to 1."},
+    {"RetargetMap.twistDistribution", "How much of a limb's twist its helper bones take, from 0 to 1."},
     {"World", "Reads components of any entity. With `ref World world` it can also change them."},
     {"EditBlock<T>", "The code that `world.Edit` runs on the component."},
     {"Math", "Math functions that give the same results on every machine."},
@@ -501,7 +656,23 @@ static const struct {
     {"Directory", "Reads and changes this machine's folders. Local code only."},
     {"Path", "Works with path text. It doesn't access files."},
     {"Storage", "Saves data: the server's storage in match code, this machine's in local code."},
+    {"StorageKeys.keys", "Up to 1,024 keys, sorted."},
+    {"StorageKeys.more", "Whether there are more keys after the last one."},
+    {"Loaded.key", "The key that was loaded."},
+    {"Loaded.bytes", "What was saved under it."},
+    {"Loaded.found", "Whether anything is saved under it."},
+    {"Loaded.failed", "Whether it couldn't be read. Something may still be saved, so don't overwrite it."},
+    {"Listed.prefix", "What the keys start with."},
+    {"Listed.after", "The key they come after, or `\"\"`."},
+    {"Listed.keys", "Up to 1,024 keys, sorted."},
+    {"Listed.more", "Whether there are more keys after the last one."},
+    {"Listed.failed", "Whether the keys couldn't be listed."},
     {"Web", "HTTP requests. Local code only."},
+    {"WebRequest.url", "Where to send it."},
+    {"WebRequest.method", "Its HTTP method."},
+    {"WebRequest.body", "The bytes it sends."},
+    {"WebResponse.status", "The HTTP status, like 200 or 404."},
+    {"WebResponse.body", "The bytes the server sent."},
     {"Application", "The running program."},
     {"Wait", "Waits for ticks, frames or seconds in async code, with `await`."},
     {"Scene", "Loads and unloads scenes at the end of the tick."},
@@ -548,17 +719,21 @@ static const struct {
     {"Scene", "Loads a scene at the end of the tick and returns its root entity. Components you pass are on the root "
               "before its `EarlySpawned` handlers run.",
      "public static Entity Load<TScene>(TScene scene) where TScene : struct, IScene => throw null;"},
-    {"Scene", NULL,
+    {"Scene", "Loads a scene at the end of the tick and returns its root entity, which has this component before its "
+             "`EarlySpawned` handlers run.",
      "public static Entity Load<TScene, T1>(TScene scene, T1 a) where TScene : struct, IScene where T1 : struct, IComponent => throw null;"},
-    {"Scene", NULL,
+    {"Scene", "Loads a scene at the end of the tick and returns its root entity, which has these components before its "
+             "`EarlySpawned` handlers run.",
      "public static Entity Load<TScene, T1, T2>(TScene scene, T1 a, T2 b)\n"
      "    where TScene : struct, IScene where T1 : struct, IComponent where T2 : struct, IComponent => throw null;"},
     {"Scene", "Unloads every loaded scene, then loads this one at the end of the tick and returns its root entity. "
               "Entities outside scenes stay.",
      "public static Entity Switch<TScene>(TScene scene) where TScene : struct, IScene => throw null;"},
-    {"Scene", NULL,
+    {"Scene", "Unloads every loaded scene, then loads this one at the end of the tick and returns its root entity, "
+             "which has this component. Entities outside scenes stay.",
      "public static Entity Switch<TScene, T1>(TScene scene, T1 a) where TScene : struct, IScene where T1 : struct, IComponent => throw null;"},
-    {"Scene", NULL,
+    {"Scene", "Unloads every loaded scene, then loads this one at the end of the tick and returns its root entity, "
+             "which has these components. Entities outside scenes stay.",
      "public static Entity Switch<TScene, T1, T2>(TScene scene, T1 a, T2 b)\n"
      "    where TScene : struct, IScene where T1 : struct, IComponent where T2 : struct, IComponent => throw null;"},
     {"Scene", "Unloads a scene and destroys its entities at the end of the tick.",
@@ -661,7 +836,8 @@ static const struct {
     {"Session", "Makes an area of a sharded world visible to this machine, wherever its player is, until "
                 "`Session.Unwatch`.",
      "public static void Watch(global::Unity.Mathematics.float3 center, global::Unity.Mathematics.float3 size) => throw null;"},
-    {"Session", NULL,
+    {"Session", "Makes an area of a sharded 2D world visible to this machine, wherever its player is, until "
+               "`Session.Unwatch`.",
      "public static void Watch(global::Unity.Mathematics.float2 center, global::Unity.Mathematics.float2 size) => throw null;"},
     {"Session", "Stops watching the area given to `Session.Watch`.", "public static void Unwatch() => throw null;"},
     {"Disconnected", "Why, in words to show the player. \"\" if there is nothing to add.", "public string message;"},
@@ -706,12 +882,13 @@ static const struct {
      "public static PurrTask<StorageKeys> List(string prefix, string after) => throw null;"},
     {"Storage", "Lists the keys that start with the prefix and sends them to the entity as a `Listed` event.",
      "public static void List(string prefix, Entity entity) => throw null;"},
-    {"Storage", NULL, "public static void List(string prefix, string after, Entity entity) => throw null;"},
+    {"Storage", "Lists the keys that start with the prefix and come after `after`, and sends them to the entity as a "
+               "`Listed` event.", "public static void List(string prefix, string after, Entity entity) => throw null;"},
 
     {"Json", "Reads JSON as a `T`, or null if the text isn't valid JSON or doesn't fit `T`. Works the same on every "
              "machine.",
      "public static T? Read<T>(string json) where T : struct => throw null;"},
-    {"Json", NULL, "public static T? Read<T>(global::System.Collections.Generic.List<byte> json) where T : struct => throw null;"},
+    {"Json", "Reads JSON from UTF-8 bytes as a `T`, or null if they aren't valid JSON or don't fit `T`.", "public static T? Read<T>(global::System.Collections.Generic.List<byte> json) where T : struct => throw null;"},
     {"Json", "Writes the value as JSON without spaces. `Json.Read<T>` reads it back.",
      "public static string Write<T>(T value) => throw null;"},
     {"Application", "Quits the program after this frame. Only views and local handlers can call it.",
@@ -1179,6 +1356,9 @@ static void declare_decl(const decl *d)
 
     for (int i = 0; i < d->members.count; i++) {
         const enum_member *m = &d->members.items[i];
+        const char *said = doc_of(name, text_of(m->name));
+        separate(t, said);
+        put_doc(&t->body, "        ", said);
         sb_printf(&t->body, "        " STR_FMT " = %lld,\n", STR_ARG(m->name), (long long)m->number);
     }
     for (int i = 0; i < d->fields.count; i++) {
@@ -1201,7 +1381,9 @@ static void declare_decl(const decl *d)
     for (int i = 0; i < d->properties.count; i++) {
         const property *p = d->properties.items[i];
         if (!p->get) continue;
-        separate(t, NULL);
+        const char *said = doc_of(name, text_of(p->name));
+        separate(t, said);
+        put_doc(&t->body, "        ", said);
         sb_printf(&t->body, "        public %s %s { get => " PLAIN_BODY ";", cs_type_of(text_of(p->get->return_type_name)),
                   cs_name(text_of(p->name)), name, text_of(p->name));
         if (p->set) sb_printf(&t->body, " set => " PLAIN_BODY ";", name, text_of(p->name));
@@ -1219,7 +1401,9 @@ static void declare_decl(const decl *d)
             params[count++] = (cs_param){type, text_of(p->name), mode,
                                          p->default_text.len ? cs_default(text_of(p->default_text), type) : NULL};
         }
-        add_method(t, comment_of(m, m->at, false), false, cs_type_of(text_of(m->return_type_name)), text_of(m->name), "",
+        const char *said = comment_of(m, m->at, false);
+        if (!said) said = doc_of(name, text_of(m->name));
+        add_method(t, said, false, cs_type_of(text_of(m->return_type_name)), text_of(m->name), "",
                    "", params, count);
     }
 }
@@ -1234,7 +1418,9 @@ static void declare_function(const decl *d)
         const param *p = &d->params.items[k];
         params[count++] = (cs_param){cs_type_of(text_of(p->type_name)), text_of(p->name), p->mode == PARAM_MUT ? "ref " : "", NULL};
     }
-    add_method(t, comment_of(d, d->at, false), true, cs_type_of(text_of(d->return_type_name)), text_of(d->name), "", "",
+    const char *said = comment_of(d, d->at, false);
+    if (!said) said = doc_of(t->name, text_of(d->name));
+    add_method(t, said, true, cs_type_of(text_of(d->return_type_name)), text_of(d->name), "", "",
                params, count);
 }
 

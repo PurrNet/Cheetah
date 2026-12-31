@@ -60,7 +60,7 @@ const PAGE_CAMERA = [
 
 export { originAt, type Origin } from "./out.js";
 export type { Problem } from "./model.js";
-export { holdsSimulated, SIMULATED_TEXT } from "./classes.js";
+export { holdsSimulated, mayHoldSimulated } from "./classes.js";
 export { bindPacket, holdsPacket, packagedPackets, PACKET_TEXT, type PacketBinding, type PacketShape } from "./packets.js";
 
 /** The game's settings (Purr's `settings`): the title always, the rest where the project says them. */
@@ -326,6 +326,16 @@ export class Frontend {
             }
         };
         for (const file of withClasses) addTypeScriptErrors(file);
+        // Where TypeScript can't find Cheetah nothing is simulated, so no error above says why the game is empty
+        for (const file of ownSources.filter(f => !withClasses.has(program.getSourceFile(f.fileName)!))) {
+            for (const node of file.statements) {
+                if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) continue;
+                const from = node.moduleSpecifier.text;
+                if (!/^@purrnet\//.test(from) || ownChecker.getSymbolAtLocation(node.moduleSpecifier)) continue;
+                problems.push(problemAt("PTS0010", node.moduleSpecifier, `TypeScript can't find \`${from}\`, so nothing this file takes from it is in the match. ` +
+                    "Install it (`npm install`), and have `\"moduleResolution\": \"bundler\"` in tsconfig.json."));
+            }
+        }
         const before = classes.problems.length;
         const tree = new Tree(classes.all, classes.functions), helpers = new Helpers(checker, classes, tree, sources);
         const writer = new Writer(checker, classes, tree, helpers, problems, settings);
@@ -976,7 +986,7 @@ class Writer {
             if (cls.fields.length) out.blank();
             const body = new Out();
             const code = this.code(sample, body);
-            if (code.body(2)) {
+            if (this.lowered(code, body, 2)) {
                 // devices.camera and devices.screen: the camera the page wrote this frame, a local singleton
                 if (code.usesCamera) this.camera = true;
                 const camera = (code.usesCamera ? ", PurrPageCamera purrPage" : "")
@@ -1079,6 +1089,16 @@ class Writer {
         for (const ent of code.needs.attachParts) this.attachParts.add(ent);
     }
 
+    /**
+     * Lowers a method's body. False where something in it was refused, and then none of it is written: its marks still are,
+     * so a line refused with nothing said is an error all the same.
+     */
+    private lowered(code: Code, body: Out, indent: number): boolean {
+        if (code.body(indent)) return true;
+        this.out.takeLost(body);
+        return false;
+    }
+
     /** A function: a method of no mark compiled for a set of classes, or an entry as one, for `super`. */
     private function(variant: Variant): void {
         if (this.written.has(variant.key)) return;
@@ -1087,7 +1107,7 @@ class Writer {
         if (method.signature || this.helpers.side(method) === "page") return; // Said where it's declared, or where it's called
         const body = new Out();
         const code = this.code(method, body, this.problems, this.compileOf(variant));
-        if (!code.body(1)) return;
+        if (!this.lowered(code, body, 1)) return;
         this.keepShown(code);
         const needs = code.needs;
         const cls = method.owner;
@@ -1188,7 +1208,7 @@ class Writer {
         const body = new Out();
         const called: Variant[] = [];
         const code = this.code(method, body, this.problems, { view: method.owner, form: "function" }, true, called);
-        const ok = code.body(1);
+        const ok = this.lowered(code, body, 1);
         this.workerReach(method, called);
         if (!ok) return;
         const out = this.out;
@@ -1248,7 +1268,7 @@ class Writer {
         }
         const body = new Out();
         const code = this.code(method, body, this.problems, { view: region?.root ?? method.owner, form: "entry" });
-        if (!code.body(1)) return;
+        if (!this.lowered(code, body, 1)) return;
         this.keepShown(code);
         const needs = code.needs;
         const cls = method.owner;

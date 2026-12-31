@@ -17,13 +17,17 @@
 //
 // `run` runs once, and what is in `out` two ticks later is its answer (`await Match.nextTick()` waits one). Every name of a case's own starts with It, which becomes the
 // case's name: a game has one of each name.
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import * as expressions from "../expressions.mjs";
 import { FIELDS, writer } from "../generate.mjs";
+import { limited } from "../limited.mjs";
+import * as loops from "../loops.mjs";
 import * as objects from "../named.mjs";
+import { purrcSaid } from "../purrc_said.mjs";
+import effects from "./typescript/effects.mjs";
 
 const web = join(dirname(fileURLToPath(import.meta.url)), "../../../web");
 const IMPORT = 'import { Events, Match, on, Quat, Simulated, simulate, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";\n';
@@ -60,6 +64,7 @@ function whole(node) {
     return node.k === "binary" && node.op === "/" && node.type === "int" ? { k: "whole", of: made, type: "int" } : made;
 }
 
+const LOOPS = { over: ["all", "few", "by", "tags"], sized: "live", mapSized: "live", given: "another", ordered: true, emptyMaps: true };
 const types = { int: "i32", float: "f32", bool: "boolean", text: "string", ints: "i32[]" };
 const members = `    out: string[] = [];
 ${FIELDS.map(f => `    ${f.name}: ${types[f.type]} = ${JSON.stringify(f.value)};`).join("\n")}
@@ -94,9 +99,10 @@ const PAGE = `const on = () => () => {}, simulate = () => {}, Events = {}, Match
 class Vec3 {
     static get zero() { return new Vec3(); }
     static get one() { return new Vec3(1, 1, 1); }
-    constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+    constructor(x = 0, y = 0, z = 0) { this.x = Math.fround(x); this.y = Math.fround(y); this.z = Math.fround(z); } // (an f32 each)
     add(o) { return new Vec3(this.x + o.x, this.y + o.y, this.z + o.z); }
     sub(o) { return new Vec3(this.x - o.x, this.y - o.y, this.z - o.z); }
+    dot(v) { return this.x * v.x + this.y * v.y + this.z * v.z; }
     scale(s) { return new Vec3(this.x * s, this.y * s, this.z * s); }
     equals(o) { return this.x === o.x && this.y === o.y && this.z === o.z; }
 }
@@ -106,21 +112,6 @@ class Simulated {
     static spawn(values) { return Object.assign(new this(), values); }
 }
 `;
-
-// `purr run`, and all it says. One that doesn't end is stopped with the game it started, which would go on without it
-const play = (purr, game) => new Promise(done => {
-    const windows = process.platform === "win32";
-    const run = spawn(purr, ["run", game, "--frames", "8"], { detached: !windows, windowsHide: true, env: { ...process.env, PURR_HIDDEN: "1" } });
-    let said = "", ended = null;
-    for (const stream of [run.stdout, run.stderr]) stream.setEncoding("utf8").on("data", text => { said += text; });
-    const late = setTimeout(() => {
-        ended = "no end after two minutes";
-        if (windows) spawnSync("taskkill", ["/PID", String(run.pid), "/T", "/F"]);
-        else process.kill(-run.pid, "SIGKILL");
-    }, 120000);
-    run.on("error", e => { clearTimeout(late); done({ said, ended: String(e.message) }); });
-    run.on("close", (code, signal) => { clearTimeout(late); done({ said: said.replace(/\r/g, ""), ended: ended ?? code ?? signal }); });
-});
 
 export default async function typescript(options) {
     if (!existsSync(options.purr)) throw Error(`--purr names ${options.purr}, which is no file`);
@@ -139,22 +130,32 @@ export default async function typescript(options) {
     const frontend = new Frontend(game);
     const named = c => c.source.replace(/\bIt(?=[A-Z_]|\b)/g, c.name);
 
+    // Run together, by Node. One that it stops at is said, and the rest go on without it
     async function host(list) {
-        const answers = new Map();
-        for (const c of list) {
-            try {
-                const code = ts.transpileModule(named(c), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, experimentalDecorators: true } })
-                    .outputText.replace(/^export /gm, "");
-                const it = new Function(`${PAGE}${code}\nconst it = new ${c.name}(); it.run(); return it;`)();
-                if (/\bawait\b/.test(code)) for (let tick = 0; tick < 2; tick++) await new Promise(setImmediate);
-                answers.set(c.name, it.out);
-            } catch (e) {
-                answers.set(c.name, { error: String(e.message) });
+        const answers = new Map(), page = join(options.work, "plain.mjs");
+        const code = c => ts.transpileModule(named(c), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, experimentalDecorators: true } }).outputText.replace(/^export /gm, "");
+        for (let left = list; left.length;) {
+            writeFileSync(page, `const say = said => console.log("@@" + JSON.stringify(said));\nasync function one(name, code) {\n    say([name]);\n    try {\n`
+                + `        const it = new Function(\`${PAGE}\${code}\\nconst it = new \${name}(); it.run(); return it;\`)();\n`
+                + `        if (/\\bawait\\b/.test(code)) for (let tick = 0; tick < 2; tick++) await new Promise(setImmediate);\n`
+                + `        say([name, it.out]);\n    } catch (e) {\n        say([name, { error: String(e.message) }]);\n    }\n}\n`
+                + left.map(c => `await one(${JSON.stringify(c.name)}, ${JSON.stringify(code(c))});\n`).join(""));
+            const run = await limited(process.execPath, [page]);
+            let at = null;
+            for (const [, line] of run.said.matchAll(/^@@(\[.*\])$/gm)) {
+                const [name, said] = JSON.parse(line);
+                at = name;
+                if (said !== undefined) answers.set(name, said);
             }
+            if (run.status === 0 && !run.over) return answers;
+            if (at === null) throw Error(`Node (${page}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
+            answers.set(at, run.over ? { over: run.over } : { error: `it ended with ${run.status}: ${run.said.slice(-300)}` });
+            left = left.filter(c => !answers.has(c.name));
         }
         return answers;
     }
 
+    const lineOf = (name, line) => readFileSync(join(src, name + ".ts"), "utf8").split("\n")[line - 1];
     function lower(list) {
         rmSync(src, { recursive: true, force: true });
         mkdirSync(src);
@@ -195,11 +196,11 @@ export default async function typescript(options) {
                 continue;
             }
             const refused = new Map();
-            for (const { code, file, message } of lowered.problems) {
+            for (const { code, file, line, message } of lowered.problems) {
                 const name = basename(file, ".ts");
                 if (!left.some(c => c.name === name)) throw Error(`${file}: ${code} ${message}`);
                 if (!refused.has(name)) refused.set(name, []);
-                refused.get(name).push({ code, message });
+                refused.get(name).push({ code, message, at: lineOf(name, line) });
             }
             if (refused.size) {
                 without([...refused].map(([name, refused]) => [name, { refused }]));
@@ -209,9 +210,12 @@ export default async function typescript(options) {
             const says = left.map(({ name }) => `[Tick]\nsystem PurrSays_${name}(${name} it, Time time)\n{\n    if (time.tick != 3) return;\n    Debug.Log("@@${name}");\n    foreach (var line in it.out) Debug.Log("@@${name}|" + line);\n}\n`);
             writeFileSync(join(game, "game.purr"), lowered.purr + "\n" + says.join("\n"));
             writeFileSync(join(game, "game.purr.map"), lowered.map);
-            const { said, ended } = await play(options.purr, game);
+            const { said, status, over } = await limited(options.purr, ["run", game, "--frames", "8"], { begins: "purr: starting game", env: { ...process.env, PURR_HIDDEN: "1" } });
             const leaks = new Map();
-            for (const [, name, message] of said.matchAll(/(\w+)\.ts\(\d+,\d+\): error: (.*)/g)) if (!leaks.has(name)) leaks.set(name, { leak: message });
+            for (const [, name, line, message] of purrcSaid(said).matchAll(/(\w+)\.ts\((\d+),\d+\): error: (.*)/g)) {
+                if (!leaks.has(name)) leaks.set(name, { leak: message, leaks: [] });
+                leaks.get(name).leaks.push({ message, at: lineOf(name, line) });
+            }
             if (leaks.size) {
                 without([...leaks]);
                 continue;
@@ -221,9 +225,9 @@ export default async function typescript(options) {
                 if (line === undefined) answers.set(at = name, []);
                 else answers.get(name).push(line);
             }
-            if (ended === 0 && at !== null) return answers;
+            if (status === 0 && !over && at !== null) return answers;
             // It crashed, or a program never ends: each half by itself, down to the one
-            if (left.length === 1) return answers.set(left[0].name, { crash: `the game (${game}) ended with ${ended}:\n${said.slice(-3000)}` });
+            if (left.length === 1) return answers.set(left[0].name, over ? { over } : { crash: `the game (${game}) ended with ${status}:\n${said.slice(-3000)}` });
             const half = left.length >> 1;
             for (const part of [left.slice(0, half), left.slice(half)]) for (const [name, answer] of await match(part)) answers.set(name, answer);
             return answers;
@@ -242,5 +246,6 @@ export default async function typescript(options) {
 
     return { traits: { wraps: false, ordered: true, shifts: true, hides: true }, source, host, match,
         also: [{ made: (seed, count) => objects.named(seed, count), source: objects.typescript, smaller: body => objects.smaller(body), refusable: 0.8 },
-            { made: (_, count) => (count < 100 ? [] : inPlaces()), source: expressions.source, smaller: expressions.smaller, refusable: 0 }] };
+            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.typescript, smaller: body => loops.smaller(body, LOOPS), refusable: 0.8 },
+            { made: (_, count) => (count < 100 ? [] : inPlaces()), source: expressions.source, smaller: expressions.smaller, refusable: 0 }], effects };
 }

@@ -1,0 +1,11 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// slab.gd in C#: a class that isn't a body's, on a body, which RigMake makes beside itself
+public partial class RigSlab : SimulatedIdentity
+{
+    public int Ticks;
+
+    [Simulate]
+    void Step() => Ticks++;
+}

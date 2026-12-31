@@ -276,6 +276,11 @@ purr_e2e_test(deep_code SOURCES "${CMAKE_CURRENT_BINARY_DIR}/deep_code/game.purr
 purr_e2e_test(flags)
 purr_e2e_test(properties)
 purr_e2e_test(transforms) # Shared component placement, checked parenting and hierarchy state
+# Where an entity is, asked for alone: the bits its matrix has, with no matrix made for it
+purr_e2e_test(world_points)
+add_test(NAME purrc_world_points_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_world_points/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/world_points_codegen.cmake")
 purr_e2e_test(children) # What is under an entity, in the order its children were given their parent
 purr_e2e_test(destroy_alone) # What is under an entity as it is destroyed: who has the component stays, where it is
 # Whether an entity is there (world.Exists), of one spawned in the same tick by a row on a thread too
@@ -2222,6 +2227,7 @@ target_include_directories(purrc_e2e_shards_split PRIVATE "${PROJECT_SOURCE_DIR}
 add_test(NAME purrc_e2e_shards_split COMMAND purrc_e2e_shards_split)
 purr_e2e_test(shards_players SOURCES e2e/shards_players.purr e2e/shards_players_walk.purr) # A player's machine following their avatar from shard to shard
 purr_e2e_test(shards_events) # What's told to the match, heard by every region's entities and every machine once
+purr_e2e_test(shards_flood) # ...and far more events than that: those crossing the borders don't wait behind them
 purr_e2e_test(shards_crossing) # A walker crossing into the next region in a crowd, and how long it stands still
 purr_e2e_test(shards_visibility) # A visibility group the root keeps, read on every shard and changed from a region
 purr_e2e_test(prefabs SOURCES e2e/prefabs.purr e2e/prefabs.tprefab)
@@ -2418,6 +2424,20 @@ add_test(NAME purrc_repeated_reads_codegen
     COMMAND "${CMAKE_COMMAND}" "-DMERGED_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_repeated_reads/game.c"
         "-DPLAIN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_repeated_reads_plain/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/repeated_reads_codegen.cmake")
+# A grid's cell that a loop's condition reads: once before it where nothing in the loop changes it (repeats.h). The same
+# game with every read as it's written gives the same worlds, and each loop reads its cell as often as it must
+purr_e2e_test(loop_cells NO_TEST)
+purr_add_game(purrc_e2e_loop_cells_plain NO_CALL_MERGING SOURCES e2e/loop_cells.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/loop_cells_test.c")
+target_include_directories(purrc_e2e_loop_cells_plain PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_loop_cells_same
+    COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_loop_cells>"
+        "-DPLAIN=$<TARGET_FILE:purrc_e2e_loop_cells_plain>" "-DEMULATOR=${PURR_IX_EMULATOR}"
+        -DWORD=loopcells -DLEAST=8 -P "${CMAKE_CURRENT_SOURCE_DIR}/indexed_loops_same.cmake")
+add_test(NAME purrc_loop_cells_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DMERGED_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_loop_cells/game.c"
+        "-DPLAIN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_loop_cells_plain/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/loop_cells_codegen.cmake")
 # What a look keeps, a local, a foreach or two looks made one: the world's own lists where nothing changes them before
 # they're read (looked.h), and a copy where something may. The same game with each copied gives the same worlds
 purr_e2e_test(looked_lists NO_TEST)
@@ -2432,6 +2452,7 @@ add_test(NAME purrc_looked_lists_codegen
     COMMAND "${CMAKE_COMMAND}" "-DMERGED_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_looked_lists/game.c"
         "-DPLAIN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_looked_lists_plain/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/looked_lists_codegen.cmake")
+purr_e2e_test(looked_loops) # A foreach over one whose body changes it, or a wait in it: each round has what's there then
 purr_e2e_test(world_local) # ...in views and local handlers
 purr_e2e_test(debug)
 # Expected(entity, "message"): a use the C# lowering found untested says its message once where it misses
@@ -2632,6 +2653,9 @@ if(PURR_NODE)
     # What a game of many kinds of entity has written once, and what in functions of its own
     add_test(NAME purrc_kinds_cut
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/kinds_cut_test.mjs" "${PURRC_PATH}")
+    # Cold-build codegen invariants for games with many archetypes
+    add_test(NAME purrc_cold_build_codegen
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/cold_build_codegen_test.mjs" "${PURRC_PATH}")
     # The schedule of a game with more components than a set holds in itself: what it takes to work out
     add_test(NAME purrc_schedule_memory
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/schedule_memory_test.mjs" "${PURRC_PATH}")
@@ -2757,6 +2781,7 @@ purr_e2e_test(input_bounds)
 purr_e2e_test(structs)
 purr_e2e_test(methods)
 purr_e2e_test(method_names) # What a name in a type's method means where something outside the type has it too
+purr_e2e_test(device_names) # A game's type called like a device: the game's is meant
 purr_e2e_test(overloads) # Default values, named arguments, and functions, methods and systems that share a name
 purr_e2e_test(overloads_extern SOURCES e2e/overloads_extern.purr e2e/overloads_extern_c.c) # ...and C functions, which have neither
 purr_e2e_test(overload_picks SOURCES e2e/overload_picks.purr e2e/overload_picks_c.c) # Which of them a call means, as C# picks
@@ -3245,6 +3270,14 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_row_grids PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_row_grids PRIVATE PURR_ROW_GRIDS_THREADS=1)
 endif()
+purr_e2e_test(grid_scatter) # Parallel keyed grid-scatter foreach loops vs serial twins across 1, 2 and many threads
+if(PURR_PLATFORM)
+    target_link_libraries(purrc_e2e_grid_scatter PRIVATE purr_platform)
+    target_compile_definitions(purrc_e2e_grid_scatter PRIVATE PURR_GRID_SCATTER_THREADS=1)
+endif()
+add_test(NAME purrc_grid_scatter_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGEN_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_grid_scatter/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/grid_scatter_codegen.cmake")
 purr_e2e_test(guarded_rows) # ...and one whose guard lets few rows through shares those out, not its entities: every run and task has some, one thread's world
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_guarded_rows PRIVATE purr_platform)
@@ -4384,6 +4417,16 @@ if(PURR_DOTNET AND NOT PURR_WEB)
     if(PURR_NODE)
         add_test(NAME purr_csharp_c COMMAND "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/tools/csharp_c.mjs" --purrc "${PURRC_PATH}" --clang "${PURR_CLANG}")
         set_tests_properties(purr_csharp_c PROPERTIES PROCESSORS 8 TIMEOUT 600)
+        # A line the lowering loses is said at its place: with a lowering that is broken on purpose, which is built once, and the
+        # ways it's broken in parts run at once
+        set(PURR_CSHARP_LOST "${PURR_NODE}" "${PROJECT_SOURCE_DIR}/compiler/csharp/lost_lines/run.mjs" --dotnet "${PURR_DOTNET}"
+            --work "${CMAKE_CURRENT_BINARY_DIR}/csharp_lost_lines")
+        add_test(NAME purr_csharp_lost_lines_build COMMAND ${PURR_CSHARP_LOST} --build "${CMAKE_CURRENT_BINARY_DIR}/csharp")
+        set_tests_properties(purr_csharp_lost_lines_build PROPERTIES FIXTURES_REQUIRED purr_csharp FIXTURES_SETUP purr_csharp_lost_lines TIMEOUT 300)
+        foreach(part RANGE 1 3)
+            add_test(NAME purr_csharp_lost_lines_${part} COMMAND ${PURR_CSHARP_LOST} --purrc "${PURRC_PATH}" --shard ${part}/3)
+            set_tests_properties(purr_csharp_lost_lines_${part} PROPERTIES FIXTURES_REQUIRED purr_csharp_lost_lines TIMEOUT 300)
+        endforeach()
     endif()
     # The game's check of who joins, and the program that runs it beside a dedicated server.
     # It builds the API's projects, as purr_csharp_build does

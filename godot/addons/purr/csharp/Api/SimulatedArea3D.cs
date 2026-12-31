@@ -4,6 +4,10 @@ using Godot;
 
 namespace PurrNet.Cheetah
 {
+    /// <summary>
+    /// An <c>Area3D</c> that is part of the match. Derive your script from it: its fields are the same on every
+    /// machine, and its <c>[Simulate]</c>, <c>[On&lt;T&gt;]</c> and <c>[Command]</c> methods run in the match.
+    /// </summary>
     [Icon("res://addons/purr/icons/SimulatedArea3D.svg")]
     public abstract partial class SimulatedArea3D : Area3D, ISimulatedNode
     {

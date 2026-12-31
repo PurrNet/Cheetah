@@ -27,6 +27,7 @@ component ASorter
     List<Entity> Others;
     int Least = 2;
     int Hp = 0;
+    int Shelves = 0;
     bool bLent = false;
 }
 
@@ -156,24 +157,33 @@ void ASorter_Plain() given (mut ASorter self)
     }
     ASorter_Say($"{One} and {((purrAt19 >= 0 ? 1 : 0))}");
     ASorter_Show("no 9", self.Books);
+    mut int Room = 2;
+    int purrWas21 = Room;
+    Room++;
+    _ = purrWas21;
+    _ = ASorter_Shelve();
+    _ = ASorter_Shelve() + Room;
+    _ = ASorter_Shelve();
+    self.Seen.Clear();
+    ASorter_Say($"room {Room}, shelves {self.Shelves}");
     self.Books.Clear();
-    int purrAt22 = self.Books.count;
-    for (mut int purrI21 = 0; purrI21 < 3; purrI21++) self.Books.Add(0);
-    ASorter_Say($"{purrAt22}");
+    int purrAt23 = self.Books.count;
+    for (mut int purrI22 = 0; purrI22 < 3; purrI22++) self.Books.Add(0);
+    ASorter_Say($"{purrAt23}");
     self.Books.Resize(4);
     self.Books.Resize(5);
     ASorter_Show("zeros", self.Books);
     self.Stacks.Clear();
     self.Stacks.Add(FStack { });
-    int purrAt23 = self.Stacks.count - 1;
-    { mut FStack purrItem24 = self.Stacks[purrAt23]; purrItem24.Name = "coal"; self.Stacks[purrAt23] = purrItem24; }
-    self.Stacks[purrAt23].Count = 7;
+    int purrAt24 = self.Stacks.count - 1;
+    { mut FStack purrItem25 = self.Stacks[purrAt24]; purrItem25.Name = "coal"; self.Stacks[purrAt24] = purrItem25; }
+    self.Stacks[purrAt24].Count = 7;
     self.Stacks.Add(ASorter_Stack("iron", 2, 3, ERank.High));
-    int purrAt25 = self.Stacks.count - 1;
-    self.Stacks[purrAt25].Count++;
-    self.Stacks.Add(FStack { });
     int purrAt26 = self.Stacks.count - 1;
-    { mut FStack purrItem27 = self.Stacks[purrAt26]; purrItem27.Name = "dust"; self.Stacks[purrAt26] = purrItem27; }
+    self.Stacks[purrAt26].Count++;
+    self.Stacks.Add(FStack { });
+    int purrAt27 = self.Stacks.count - 1;
+    { mut FStack purrItem28 = self.Stacks[purrAt27]; purrItem28.Name = "dust"; self.Stacks[purrAt27] = purrItem28; }
     self.Stacks.Insert(0, ASorter_Stack("gold", 1, 9, ERank.High));
     ASorter_ShowStacks("stacks");
 }
@@ -1107,6 +1117,12 @@ int ASorter_Key(int One) given (ASorter self)
 bool ASorter_IsWeak() given (ASorter self)
 {
     return self.Hp < 20;
+}
+
+int ASorter_Shelve() given (mut ASorter self)
+{
+    self.Shelves++;
+    return self.Shelves;
 }
 
 void ASorter_Say(string What) given (mut ASorter self)

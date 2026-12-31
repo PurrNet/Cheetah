@@ -69,8 +69,11 @@ namespace PurrNet.Cheetah.CSharp
         public LoweringResult(string purr, IReadOnlyList<LoweringDiagnostic> diagnostics, IReadOnlyDictionary<int, Location> sources,
             IReadOnlyCollection<string> identityNames = null, Func<Func<string, string>, string> identities = null, bool hasCSharpError = false,
             IReadOnlyDictionary<string, string> classNames = null, IReadOnlyDictionary<string, string> saidNames = null,
-            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null, string godotActions = null)
+            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null, string godotActions = null, string godotPlaces = null,
+            IReadOnlyList<KeyValuePair<Location, string>> nothing = null)
         {
+            GodotPlaces = godotPlaces;
+            Nothing = nothing ?? Array.Empty<KeyValuePair<Location, string>>();
             GodotScreen = godotScreen;
             GodotActions = godotActions;
             Purr = purr;
@@ -101,6 +104,10 @@ namespace PurrNet.Cheetah.CSharp
         // ...and its "actions": what the runner asks Godot's Input each frame for the code that reads the Input Map's
         // (Lowerer.Godot.InputMap); null where it reads none
         public string GodotActions { get; }
+
+        // The classes whose nodes' places on what they're under the match's code asks for, as JSON keys of the manifest
+        // (Lowerer.Godot.Plain)
+        public string GodotPlaces { get; }
 
         readonly Func<Func<string, string>, string> identities;
 
@@ -152,6 +159,9 @@ namespace PurrNet.Cheetah.CSharp
         // is said of the C# that wrote it. Null at the first line after the game's own code: what follows (the
         // functions written once for every call, the declarations) no line of C# wrote.
         public IReadOnlyDictionary<int, Location> Sources { get; }
+
+        // Each statement of the simulated code that gave no Purr, and why it is right to (Lowerer.Lost.cs)
+        public IReadOnlyList<KeyValuePair<Location, string>> Nothing { get; }
 
         // The C# a Purr line came from: its own, or the nearest line before it that has one; null where none did.
         public Location SourceOf(int purrLine)
@@ -212,14 +222,16 @@ namespace PurrNet.Cheetah.CSharp
         // `root` is the project's folder, which the files' order is taken from (Lowerer.Order): with none, the files
         // are ordered by the paths they have. `inputManager` is the text of a folder's ProjectSettings/InputManager.asset,
         // whose names the C# reads (Identity.Axes): with none, Unity's defaults. A Godot project's is its project.godot's
-        // (Godot.InputMap). `keptAngles`: whose angles a Godot game's match keeps (Godot.Angles).
+        // (Godot.InputMap). `plainParents`: a Godot game's classes that have nodes under plain ones (Lowerer.Godot.Plain).
+        // `keptAngles`: whose angles its match keeps (Godot.Angles).
         public static LoweringResult Lower(Compilation compilation, string root = null, bool inProject = false, string inputManager = null,
-            HashSet<string> checkedTreePaths = null, Dictionary<SyntaxTree, SemanticModel> models = null, IEnumerable<string> keptAngles = null) =>
-            Lower(compilation, root, inProject, inputManager, checkedTreePaths, models, null, default, keptAngles: keptAngles);
+            HashSet<string> checkedTreePaths = null, Dictionary<SyntaxTree, SemanticModel> models = null, HashSet<string> plainParents = null, IEnumerable<string> keptAngles = null) =>
+            Lower(compilation, root, inProject, inputManager, checkedTreePaths, models, null, default, plainParents: plainParents, keptAngles: keptAngles);
 
         // `studied` is handed the lowerer once the study is done, and before what is written of it
         internal static LoweringResult Lower(Compilation compilation, string root, bool inProject, string inputManager, HashSet<string> checkedTreePaths,
-            Dictionary<SyntaxTree, SemanticModel> models, Action<Lowerer> studied, System.Threading.CancellationToken cancel, bool porting = false, IEnumerable<string> keptAngles = null)
+            Dictionary<SyntaxTree, SemanticModel> models, Action<Lowerer> studied, System.Threading.CancellationToken cancel, bool porting = false,
+            HashSet<string> plainParents = null, IEnumerable<string> keptAngles = null)
         {
             // The game's messages the simulation calls directly, read as the calls they make (Identity.Sent), every
             // place said again where the game's text has it
@@ -227,7 +239,12 @@ namespace PurrNet.Cheetah.CSharp
             var sent = Read(reading);
             var unsaid = new Dictionary<ISymbol, LoweringDiagnostic>(SymbolEqualityComparer.Default);
             Lowerer lowerer = null;
-            Lowerer make() => lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models) { sentMessages = sent, cancel = cancel, porting = porting, keptAngles = new HashSet<string>(keptAngles ?? Array.Empty<string>(), StringComparer.Ordinal), unsaid = unsaid };
+            Lowerer make() => lowerer = new Lowerer(reading.Compilation, root, inProject, inputManager, checkedTreePaths, reading.Models)
+            {
+                sentMessages = sent, cancel = cancel, porting = porting, plainParents = plainParents,
+                keptAngles = new HashSet<string>(keptAngles ?? Array.Empty<string>(), StringComparer.Ordinal),
+                unsaid = unsaid
+            };
             do
             {
                 try
@@ -258,7 +275,9 @@ namespace PurrNet.Cheetah.CSharp
                 godotIs2D: lowerer.godotHas2D,
                 godotPrefabs: failed ? (Func<Func<string, string>, string>)null : lowerer.GodotPrefabsFile,
                 godotScreen: lowerer.IsGodotHost && !failed ? lowerer.GodotScreenSampler() : null,
-                godotActions: lowerer.IsGodotHost && !failed ? lowerer.GodotActionReads() : null);
+                godotActions: lowerer.IsGodotHost && !failed ? lowerer.GodotActionReads() : null,
+                godotPlaces: lowerer.IsGodotHost && !failed ? lowerer.GodotPlacesAsked() : null,
+                nothing: lowerer.nothing.Select(n => sent == null ? n : new KeyValuePair<Location, string>(sent.Back(n.Key), n.Value)).Distinct().ToList());
         }
 
         // Told of each step as it ends: where the time goes (purr-cs --lowering-times)
@@ -422,6 +441,7 @@ namespace PurrNet.Cheetah.CSharp
 
         string Text()
         {
+            EffectsLost();
             var text = new StringBuilder();
             // Physics2D's statics come first, above the game's own systems, as the build's Unity.purr is above the
             // game's lowered C# in a Unity project: their systems are inside Box2D's stage, and one written below the
@@ -472,7 +492,7 @@ namespace PurrNet.Cheetah.CSharp
                 text.Append(AnglesNamed(text.ToString())); // The component a node's angles are kept in, where no other line names it (Godot.Angles)
             if (LinesIn(text) > own)
                 sources[own + 1] = null;
-            return text.ToString().Replace("\r\n", "\n");
+            return Unmarked(text.ToString()).Replace("\r\n", "\n");
         }
 
         // ---- Where things are written ----
@@ -634,8 +654,14 @@ namespace PurrNet.Cheetah.CSharp
 
         void Line(int depth, string text)
         {
+            text = Unmarked(text); // (Lowerer.Lost.Effects.cs)
             if (depth == 0 && devWord.Length > 0)
                 text = DevLine(text);
+            if (!string.IsNullOrWhiteSpace(text) && text != ";")
+            {
+                wrote++; // (Lowerer.Lost.cs)
+                (own ??= new List<string>()).Add(text);
+            }
             // An Edit's block is written after what it reads through the World (Identity.References)
             if (capture != null)
             {

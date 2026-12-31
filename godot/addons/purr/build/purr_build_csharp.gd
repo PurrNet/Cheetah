@@ -126,6 +126,7 @@ static func _find_godot_api(root: String) -> String:
 func compile_scripts(purr_cs: String, purr_path: String, out_dir: String, src_dir: String) -> bool:
 	diagnostics.clear()
 	output = ""
+	_plain = _plain_before(out_dir)
 	if purr_cs == "":
 		diagnostics.append({"file": "", "line": 0, "col": 0, "severity": "error", "code": "",
 			"message": missing_purr_cs(purr_path), "notes": []})
@@ -160,6 +161,8 @@ func compile_scripts(purr_cs: String, purr_path: String, out_dir: String, src_di
 	var assembly := assembly_name(root)
 	if assembly != "":
 		args.append_array(PackedStringArray(["--assembly", assembly]))
+	if not _plain.is_empty():
+		args.append_array(PackedStringArray(["--plain-parents", ",".join(PackedStringArray(["*"] + _plain.keys().filter(func(c: String) -> bool: return c != "")))]))
 	var sharp := _find_godot_sharp(root)
 	if sharp != "":
 		args.append_array(PackedStringArray(["--godot-sharp", sharp]))
@@ -197,6 +200,23 @@ func _compiler_result(res: Dictionary, cmd: String) -> bool:
 	return true
 
 
+# The classes that have nodes under plain ones, and whose code asks for their place there (PurrLowerPlain): the scripts are
+# compiled with them, as the last bake found them, and once more where this one finds others
+static var _plain := {}
+static var _found := {}
+static var _asks_places := {}
+static var _put_beside := {}
+
+
+static func _plain_file(out_dir: String) -> String:
+	return out_dir.path_join("plain_parents.json")
+
+
+static func _plain_before(out_dir: String) -> Dictionary:
+	var said: Variant = JSON.parse_string(FileAccess.get_file_as_string(_plain_file(out_dir))) if FileAccess.file_exists(_plain_file(out_dir)) else null
+	return said if said is Dictionary else {}
+
+
 # What purr-cs said of the game beside its Purr, {} before there is any
 static func _manifest(out_dir: String) -> Dictionary:
 	var path := out_dir.path_join("godot_csharp.json")
@@ -206,6 +226,18 @@ static func _manifest(out_dir: String) -> Dictionary:
 
 # `data`: the objects that GDScript is given of the match's values, by the .purr files' types (PurrData)
 func bake(out_dir: String, src_dir: String, data := {}) -> bool:
+	if not _bake(out_dir, src_dir, data):
+		return false
+	if _found.size() == _plain.size() and _found.has_all(_plain.keys()):
+		return true
+	if _found.is_empty():
+		DirAccess.remove_absolute(_plain_file(out_dir))
+	elif not _write_out(_plain_file(out_dir), JSON.stringify(_found)):
+		return false
+	return compile_scripts.callv(_compiled) and _bake(out_dir, src_dir, data)
+
+
+func _bake(out_dir: String, src_dir: String, data: Dictionary) -> bool:
 	var game_purr := src_dir.path_join("game.purr")
 	var scene_purr := src_dir.path_join("scene.purr")
 	# purr adds the built-in packages the match names; an older version of the addon listed them here
@@ -213,6 +245,9 @@ func bake(out_dir: String, src_dir: String, data := {}) -> bool:
 		DirAccess.remove_absolute(src_dir.path_join("purr.packages"))
 	var manifest := _manifest(out_dir)
 	var game_text := FileAccess.get_file_as_string(game_purr) if FileAccess.file_exists(game_purr) else ""
+	_asks_places = _set_of(manifest.get("places", []))
+	_put_beside = _set_of(manifest.get("beside", []))
+	_found = {}
 	_level_text = ""
 	_turns = false
 	_gives = false
@@ -226,7 +261,7 @@ func bake(out_dir: String, src_dir: String, data := {}) -> bool:
 		return false
 	if _lower_again:   # with the angles kept that its scenes need (_angles_kept)
 		_lower_again = false
-		return compile_scripts.callv(_compiled) and bake(out_dir, src_dir, data)
+		return compile_scripts.callv(_compiled) and _bake(out_dir, src_dir, data)
 	# A project containing only native methods has no simulation scene to bake.
 	if (game_text.contains("[Native]") or game_text.contains("local worker ")) and not FileAccess.file_exists(scene_purr) and not RegEx.create_from_string("(?m)^scene\\s+").search(game_text):
 		if not _write_out(scene_purr, "scene Main { }\n"):
@@ -252,6 +287,13 @@ func bake(out_dir: String, src_dir: String, data := {}) -> bool:
 	if not data.is_empty():
 		godot_json["data"] = data
 	return _write_out(out_dir.path_join("godot.json"), JSON.stringify(godot_json, "  "))
+
+
+static func _set_of(names: Array) -> Dictionary:
+	var out := {}
+	for name: String in names:
+		out[name] = true
+	return out
 
 
 func _errors() -> int:
@@ -537,18 +579,19 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	_navigation.settle(main_path, scene_nodes + fixed_nodes)
 
 	var in_scenes: Array[Array] = [scene_nodes + fixed_nodes]
-	# If main.tscn has no C# simulated nodes (e.g. pure Purr ECS project), leave scene.purr absent and godot.json empty;
-	# unless simulated code changes the scene, which the scenes it changes to are declared for
-	if scene_nodes.is_empty() and not _names_scenes(game_text):
+	# A plain menu can open any gameplay level. A data-only game may declare Main itself.
+	_menu = false
+	if scene_nodes.is_empty() and RegEx.create_from_string("\\bscene\\s+Main\\b").search(game_text) == null:
+		for path in _level_scenes(by_path, by_name):
+			if path != main_path:
+				level_paths[path] = true
+				_menu = true
+		if _menu:
+			godot_json.menu = true
+	if scene_nodes.is_empty() and not _names_scenes(game_text) and not _menu:
 		if not _angles_kept(manifest, by_name, in_scenes, []):
 			return godot_json
 		_remove_if_exists(scene_purr_path)
-		# A menu with nothing of the match in it, and the match's nodes in a scene only plain code opens
-		if RegEx.create_from_string("\\bscene\\s+Main\\b").search(game_text) == null:
-			var outside := PurrBuild.outside_match(_level_scenes(by_path, by_name), main_path, [], CHANGE)
-			if outside != "":
-				diagnostics.append({"file": main_path, "line": 0, "col": 0, "severity": "error", "code": "",
-					"message": "Purr: the main scene has no simulated node, so there is no match to start. " + outside, "notes": []})
 		_write_navigation(idents_root, scene_purr_path, classes_met)
 		return godot_json
 
@@ -923,6 +966,7 @@ var _rays_asked := false   # Whether the game's code asks a RayCast (PurrLowerRa
 # The game's text with each scene change named in the code made a level's number (SceneLoads.To), set by
 # _levels_of; "" where the game changes no scene
 var _level_text := ""
+var _menu := false
 var _level_fields := {}   # "Class.Field" of each field that holds scenes to change to: "only" those, or "too" where code makes them
 var _level_values := []   # the paths of the scenes code changes to as values, each told by the prefab it is
 var _src_dir := ""
@@ -947,7 +991,7 @@ static func _names_scenes(game_text: String) -> bool:
 func _levels_of(game_text: String, main_path: String, values: Array, by_path: Dictionary, by_name: Dictionary,
 		shapes: Array) -> Array:
 	_level_values = values
-	if not _names_scenes(game_text):
+	if not _menu and not _names_scenes(game_text):
 		return []
 	var levels := [{"path": main_path, "nodes": [], "fixed": [], "joints": []}]
 	var index := {main_path: 0}
@@ -1555,6 +1599,9 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		elif phys_mode == "3d":
 			setup_params += ", mut Box3D.Physics physics"
 		_numbered(out, scene_nodes, fixed_nodes, _node_id)
+		if _menu:
+			out.append(PurrLower.menu_code(levels.size()))
+			setup_params += PurrLower.MENU_PARAMS
 		out.append("event(EarlySpawned) GodotCSharp_SetupScene(%s)" % setup_params)
 		out.append("{")
 		var world := PackedStringArray()
@@ -1565,7 +1612,9 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 			world = PurrLowerScene.world(_links, PurrBuild.gravity_3d())
 		for line in world:
 			out.append("    " + line)
-		if not levels.is_empty():
+		if _menu:
+			out.append(PurrLower.MENU_START)
+		elif not levels.is_empty():
 			out.append("    " + PurrLowerScene.stands_for(0))
 		for line in PurrLowerScene.walked(_writer(), PurrLower.main_scene_path()):
 			out.append("    " + line)
@@ -1782,6 +1831,11 @@ static func _writer() -> PurrLower:
 	lower.asks_owner = _asks_owner
 	lower.keeps_beside_owner = _keeps_beside_owner
 	lower.moves.gives = _gives
+	lower.plain = _plain
+	lower.found = _found
+	lower.asks_places = _asks_places
+	lower.put_beside = _put_beside
+	lower.places_classes = _classes_on
 	return lower
 
 

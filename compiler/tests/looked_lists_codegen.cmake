@@ -24,16 +24,26 @@ function(copies text name out)
     set(body "${text}" PARENT_SCOPE)
 endfunction()
 
-set(none Twice Lists Both Argued Asked Said Kept Part Tried TriedTwice Before TriedBefore Each Shown Handed Blocks Numbers Elsewhere
-    ReadFirst Left Aliased Again Mapped MappedOut) # (A map's Get and TryGet copy the one value they give)
+set(none Twice Lists Both Argued Asked Said Kept Part Tried TriedTwice Before TriedBefore Each EachOther Shown Handed Blocks Numbers Elsewhere
+    ReadFirst Left Aliased Again Mapped MappedOut EachChanged) # (A map's Get and TryGet copy the one value they give, and
+# a foreach whose body changes the list reads it where the world has it each round)
 foreach(name IN LISTS none)
     copies("${merged}" ${name} count)
     if(NOT count EQUAL 0)
         message(FATAL_ERROR "${name} copies lists ${count} times, and nothing changes them before they're read:\n${body}")
     endif()
 endforeach()
+# ...nor looks for a list again each round, where what changes is another field of the component
+copies("${merged}" EachOther count)
+if(body MATCHES "purr_now")
+    message(FATAL_ERROR "EachOther looks for its list each round, and nothing changes it:\n${body}")
+endif()
+copies("${merged}" EachChanged count)
+if(NOT body MATCHES "purr_now")
+    message(FATAL_ERROR "EachChanged goes through its list as it was, and its body changes it:\n${body}")
+endif()
 # ...and one where something may, which is needed: more are what the value goes into next
-set(needed Changed Far Called Argument Looped EachChanged RowsChanged RowChanged TriedChanged Gone Own AliasChanged First
+set(needed Changed Far Called Argument Looped RowsChanged RowChanged TriedChanged Gone Own AliasChanged First
     Mutable Switched Best BestOfAll Inside)
 foreach(name IN LISTS needed)
     copies("${merged}" ${name} count)

@@ -1,0 +1,53 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/under/slide.gd" id="slide"]
+[ext_resource type="Script" path="res://tests/under/ball.gd" id="ball"]
+[ext_resource type="Script" path="res://tests/under/pull.gd" id="pull"]
+[ext_resource type="Script" path="res://tests/under/cart.gd" id="cart"]
+[ext_resource type="Script" path="res://tests/under/hop.gd" id="hop"]
+[ext_resource type="Script" path="res://tests/under/make.gd" id="make"]
+[ext_resource type="PackedScene" path="res://tests/under/crate.tscn" id="crate"]
+[ext_resource type="PackedScene" path="res://tests/under/slab.tscn" id="slab"]
+
+[node name="Rig" type="Node3D"]
+
+[node name="Group" type="Node3D" parent="."]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, 0, 4, 0)
+
+[node name="Shelf" type="Node3D" parent="Group"]
+transform = Transform3D(0, 0, 2, 0, 2, 0, -2, 0, 0, 3, 1, -2)
+
+[node name="Slide" type="Node3D" parent="Group/Shelf"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.25, 0)
+script = ExtResource("slide")
+
+[node name="Make" type="Node3D" parent="Group/Shelf"]
+script = ExtResource("make")
+crate = ExtResource("crate")
+slab = ExtResource("slab")
+
+[node name="Bent" type="Node3D" parent="."]
+transform = Transform3D(0, 0, 0.5, 0, 2, 0, 1, 0, 0, -5, 0, 1)
+
+[node name="Ball" type="Node3D" parent="Bent"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0.5)
+script = ExtResource("ball")
+
+[node name="Hop" type="Node3D" parent="Bent" node_paths=PackedStringArray("to")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1)
+script = ExtResource("hop")
+to = NodePath("../../Cart")
+
+[node name="Keep" type="Node3D" parent="Group/Shelf" node_paths=PackedStringArray("to")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+script = ExtResource("hop")
+to = NodePath("../../../Cart")
+keep = true
+
+[node name="Cart" type="Node3D" parent="."]
+transform = Transform3D(1.5, 0, 0, 0, 1.5, 0, 0, 0, 1.5, 0, 0, 8)
+script = ExtResource("cart")
+
+[node name="Pull" type="Node3D" parent="." node_paths=PackedStringArray("ball")]
+script = ExtResource("pull")
+ball = NodePath("../Bent/Ball")

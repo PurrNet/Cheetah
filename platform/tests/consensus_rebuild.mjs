@@ -156,10 +156,15 @@ for (const tools of purrlay ? [] : [true, false]) test('alone in a room a change
     a.child.kill();
     const b = player('second', mode, ['open', 'in', 'players:2', 'players:1', 'reloaded', 'bump', 'bumps:10', until, 'leave']);
     const [, room] = await b.line(/^room (\w{6})/);
-    const c = player('third', mode, ['join:' + room, 'in', 'players:2', 'reloaded', 'leave', 'join:' + room, 'gone']);
+    // It comes back once the room runs the change: until the one who opened it does, the room is of another build
+    const runs = until + '-runs', there = runs.slice('until:'.length);
+    rmSync(there, { force: true });
+    const c = player('third', mode, ['join:' + room, 'in', 'players:2', 'reloaded', runs, 'leave', 'join:' + room, 'gone']);
     await c.line(/^did players:2/);
     b.save(bumps);
     c.save(bumps);
+    await b.line(/^purr: reloaded/);
+    writeFileSync(there, '');
     // Not refused as another build. This relay gives everyone the ticks from
     // the first, which the new code didn't run. PurrLay gives a world of after the change within five seconds
     const [, why] = await c.line(/^gone \d+, server \d: (.*)/);

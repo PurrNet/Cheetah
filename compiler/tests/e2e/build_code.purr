@@ -16,6 +16,24 @@ struct Pair
     float scale;
 }
 
+struct Price
+{
+    string unit;
+    int amount;
+}
+
+struct Sign
+{
+    string name;
+    int size;
+    string[2] lines = ["", ""];
+    string? note;
+    Pair pair;
+    Price price;
+    Price[2] prices;
+    Price? sale;
+}
+
 // Changes an image where it is: ordinary code, which build code calls
 void Outline(mut Grid2<Color> image, Color color)
 {
@@ -161,6 +179,8 @@ const List<float> CURVE = Curve();
 const int[4] SQUARES = Squares(); // An array, as any constant can be
 const float HALF = Twice(0.25);
 const Pair PAIR = MakePair(3);
+const Sign NORTH = MakeSign("north", 3); // A struct with texts in it
+const Sign SOUTH = Noted(NORTH, "är öppen");
 const int RULES_LENGTH = Length(rules); // A constant's code reads an asset's code's value
 
 string Name()
@@ -171,6 +191,26 @@ string Name()
 build int Length(string text)
 {
     return text.length;
+}
+
+build Sign MakeSign(string name, int size)
+{
+    return Sign
+    {
+        name = name + " sign", size = size, lines = ["to the", name], pair = MakePair(size),
+        price = Price { unit = "gold", amount = size },
+        prices = [Price { unit = "silver", amount = 4 }, Price { unit = "tin", amount = 5 }],
+        sale = Price { unit = "half a gold", amount = 2 }
+    };
+}
+
+// Reads the texts of a struct other code made
+build Sign Noted(Sign from, string note)
+{
+    mut Sign sign = from;
+    sign.name = from.name + "!";
+    sign.note = note;
+    return sign;
 }
 
 // C the game has, which match code calls and build code doesn't: the program that runs build code is built without it
@@ -203,6 +243,12 @@ singleton Probe
     int quietSame;  // Bytes of its header that are the file's
     int quietLoud;
     int squares;
+    Sign first = SOUTH;
+    Sign sign;
+    string signs;
+    string signPrices;
+    int signNumbers;
+    int signAmounts;
 }
 
 system Read(mut Probe probe)
@@ -241,6 +287,13 @@ system Read(mut Probe probe)
     }
     probe.squares = SQUARES[2] + SQUARES.count * 10 + SQUARES[4] * 100; // Past the end: zero
     foreach (var square in SQUARES) probe.squares += square * 1000;
+    probe.sign = NORTH;
+    probe.signs = $"{NORTH.lines[0]} {NORTH.lines[1]}, {NORTH.note ?? "nothing"}, {SOUTH.name} {SOUTH.note ?? "nothing"}";
+    probe.signNumbers = NORTH.size + SOUTH.pair.count * 10 + SOUTH.lines[1].length * 100;
+    Price sale = SOUTH.sale ?? Price { };
+    probe.signPrices = $"{NORTH.price.unit}, {NORTH.prices[0].unit}, {SOUTH.prices[1].unit}, {sale.unit}";
+    probe.signAmounts = NORTH.price.amount + sale.amount * 10;
+    for (int i = 0; i < 3; i++) probe.signAmounts += NORTH.prices[i].amount * 100; // Past the end: zero
 }
 
 // What a view shows is C the game's host has (shown_test.h), which must not prevent any of the constants or assets

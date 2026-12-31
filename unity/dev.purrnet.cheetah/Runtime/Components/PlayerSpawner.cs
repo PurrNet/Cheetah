@@ -10,12 +10,15 @@ namespace PurrNet.Cheetah
     [AddComponentMenu("PurrNet Cheetah/Player Spawner")]
     public class PlayerSpawner : SimulatedIdentity
     {
+        /// <summary>Spawned for each player who joins, who then owns it. Needs a simulated script on it.</summary>
         [Tooltip("Spawned for each player who joins, who then owns it. Needs a simulated script on it.")]
         public GameObject playerPrefab;
 
+        /// <summary>Where players appear, in turn. With none, they appear at the spawner.</summary>
         [Tooltip("Where players appear, in turn. With none, they appear at the spawner.")]
         public List<Transform> spawnPoints = new List<Transform>();
 
+        /// <summary>Whether a player's object is destroyed when they leave the match.</summary>
         [Tooltip("Destroy a player's object when they leave the match.")]
         public bool despawnOnLeave = true;
 

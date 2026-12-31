@@ -9,6 +9,7 @@
 // `Match::` and `Input::` as Blueprint nodes, for graphs that begin at a simulated event. The editor writes those graphs
 // as simulated C++ (PurrBlueprints.cpp), so none of these runs: called from another graph, each says so.
 
+/** The match, as nodes for graphs that begin at a simulated event. */
 UCLASS()
 class PURR_API UPurrMatchNodes : public UBlueprintFunctionLibrary
 {
@@ -205,6 +206,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match|Visibility")
 	static FAudience AudienceAll() { return FAudience::All(); }
 
+	/** Nobody. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match|Visibility")
 	static FAudience AudienceNone() { return FAudience::None(); }
 
@@ -212,6 +214,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match|Visibility")
 	static FAudience AudienceOnly(FPlayerID Player) { return FAudience::Only(Player); }
 
+	/** These players. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match|Visibility")
 	static FAudience AudienceFrom(const TArray<FPlayerID>& Players) { return FAudience::From(Players); }
 
@@ -219,9 +222,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Visibility")
 	static void AudienceAdd(UPARAM(ref) FAudience& Audience, FPlayerID Player) { Audience.Add(Player); }
 
+	/** Takes a player out of an audience kept in a variable. What it was given to before keeps the audience it had. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Visibility")
 	static void AudienceRemove(UPARAM(ref) FAudience& Audience, FPlayerID Player) { Audience.Remove(Player); }
 
+	/** Whether a player is in an audience. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match|Visibility")
 	static bool AudienceContains(FAudience Audience, FPlayerID Player) { return Audience.Contains(Player); }
 
@@ -237,6 +242,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Visibility", meta = (DefaultToSelf = "Actor", Keywords = "hide show secret"))
 	static void MatchSetComponentVisibility(ASimulatedActor* Actor, TSubclassOf<USimulatedComponent> ComponentClass, FAudience Audience) { Purr::OnlySimulated(TEXT("Match Set Component Visibility")); }
 
+	/** Which players are shown one simulated component of an Actor, by a group's audience, which Match Set Group Audience changes for all in it. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Visibility", meta = (DefaultToSelf = "Actor", Keywords = "hide show secret"))
 	static void MatchSetComponentVisibilityGroup(ASimulatedActor* Actor, TSubclassOf<USimulatedComponent> ComponentClass, FVisibilityGroup Group) { Purr::OnlySimulated(TEXT("Match Set Component Visibility Group")); }
 
@@ -262,6 +268,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Chunks", meta = (Keywords = "endless world stream"))
 	static void MatchSetChunkSize(float Centimeters = 1600) { Chunks::SetSize(Centimeters); }
 
+	/** How big a chunk is, a side, in centimeters. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match|Chunks")
 	static float MatchChunkSize() { return Chunks::Size(); }
 
@@ -269,6 +276,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Chunks", meta = (Keywords = "endless world stream"))
 	static void MatchSetChunkLinger(int32 Ticks = 60) { Chunks::SetLinger(Ticks); }
 
+	/** How many ticks a chunk nobody is near is kept. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match|Chunks")
 	static int32 MatchChunkLinger() { return Chunks::Linger(); }
 
@@ -280,6 +288,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Chunks", meta = (DefaultToSelf = "Actor", Keywords = "endless world stream show hide"))
 	static void MatchAttachToChunk(ASimulatedActor* Actor, const FMatchChunk& Chunk) { Chunks::Attach(Actor, Chunk); }
 
+	/** The middle of a chunk in the world. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match|Chunks")
 	static FVector MatchChunkCenter(const FMatchChunk& Chunk) { return Chunk.Center(); }
 
@@ -297,6 +306,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Mesh", meta = (Keywords = "geometry procedural terrain plane", AutoCreateRefTerm = "Heights"))
 	static bool MatchMeshAddGrid(UPARAM(ref) FMatchMesh& Mesh, FVector Center, FVector2D Size, FIntPoint Cells, const TArray<float>& Heights) { return Mesh.AddGrid(Center, Size, Cells, Heights); }
 
+	/**
+	 * Adds a ball to a mesh kept in a variable, of Segments around (3 or more) and Rings from top to bottom (2 or
+	 * more). False, and nothing is added, for a number out of range.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Mesh", meta = (Keywords = "geometry procedural ball"))
 	static bool MatchMeshAddSphere(UPARAM(ref) FMatchMesh& Mesh, FVector Center, float Radius = 50, int32 Segments = 16, int32 Rings = 8) { return Mesh.AddSphere(Center, Radius, Segments, Rings); }
 
@@ -320,6 +333,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Mesh", meta = (Keywords = "geometry procedural"))
 	static void MatchMeshFlipWinding(UPARAM(ref) FMatchMesh& Mesh) { Mesh.FlipWinding(); }
 
+	/** Gives each vertex the normal of the triangles it's a corner of. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Mesh", meta = (Keywords = "geometry procedural"))
 	static void MatchMeshRecalculateNormals(UPARAM(ref) FMatchMesh& Mesh) { Mesh.RecalculateNormals(); }
 
@@ -327,9 +341,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Mesh", meta = (Keywords = "geometry procedural"))
 	static bool MatchMeshRecalculateTangents(UPARAM(ref) FMatchMesh& Mesh) { return Mesh.RecalculateTangents(); }
 
+	/** Empties the mesh. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Mesh", meta = (Keywords = "geometry procedural empty"))
 	static void MatchMeshClear(UPARAM(ref) FMatchMesh& Mesh) { Mesh.Clear(); }
 
+	/** How many triangles the mesh has. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match|Mesh")
 	static int32 MatchMeshTriangleCount(const FMatchMesh& Mesh) { return Mesh.TriangleCount(); }
 
@@ -393,6 +409,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match|Navigation", meta = (Keywords = "path AI nav mesh line"))
 	static bool MatchNavMeshRaycast(const FMatchNavMesh& Nav, FVector From, FVector To, FVector& Stop, int32 AreaMask = -1) { return Nav.Raycast(From, To, Stop, AreaMask); }
 
+	/** How many triangles the ground to walk on has. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match|Navigation")
 	static int32 MatchNavMeshTriangleCount(const FMatchNavMesh& Nav) { return Nav.TriangleCount(); }
 
@@ -420,12 +437,15 @@ public:
 	static void SetInput(const UObject* WorldContextObject, const int32& Input) { checkNoEntry(); }
 	DECLARE_FUNCTION(execSetInput);
 
+	/** Whether the player holds a key or a button. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Input")
 	static bool MatchIsKeyDown(FKey Key) { return Input::IsKeyDown(Key); }
 
+	/** Whether the player pressed a key or a button this tick. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Input")
 	static bool MatchWasKeyJustPressed(FKey Key) { return Input::WasKeyJustPressed(Key); }
 
+	/** Whether the player let go of a key or a button this tick. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Input")
 	static bool MatchWasKeyJustReleased(FKey Key) { return Input::WasKeyJustReleased(Key); }
 
@@ -441,9 +461,11 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Input")
 	static bool MatchActionTriggered(const UInputAction* Action) { return Input::Triggered(Action); }
 
+	/** Whether an Enhanced Input action became Triggered this tick. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Input")
 	static bool MatchActionStarted(const UInputAction* Action) { return Input::Started(Action); }
 
+	/** Whether an Enhanced Input action stopped being Triggered this tick. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Input")
 	static bool MatchActionCompleted(const UInputAction* Action) { return Input::Completed(Action); }
 
@@ -475,6 +497,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Input|Camera", meta = (DisplayName = "Match Convert Mouse Location To World Space", Keywords = "deproject cursor"))
 	static bool MatchDeprojectMousePositionToWorld(FVector& WorldLocation, FVector& WorldDirection) { return Input::DeprojectMousePositionToWorld(WorldLocation, WorldDirection); }
 
+	/** Where a pixel of the player's screen is in the world: a place at the camera, and the way from there. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Input|Camera", meta = (DisplayName = "Match Convert Screen Location To World Space", Keywords = "deproject"))
 	static bool MatchDeprojectScreenPositionToWorld(float ScreenX, float ScreenY, FVector& WorldLocation, FVector& WorldDirection) { return Input::DeprojectScreenPositionToWorld(ScreenX, ScreenY, WorldLocation, WorldDirection); }
 
@@ -486,9 +509,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Input|Camera", meta = (DisplayName = "Match Get Hit Result Under Cursor By Channel", Keywords = "mouse trace"))
 	static bool MatchGetHitResultUnderCursor(FHitResult& HitResult, TEnumAsByte<ECollisionChannel> Channel = ECC_Visibility) { return Input::GetHitResultUnderCursor(Channel, false, HitResult); }
 
+	/** The first of the match's collision at a pixel of the player's screen that blocks Channel. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Input|Camera", meta = (DisplayName = "Match Get Hit Result At Screen Position By Channel", Keywords = "trace"))
 	static bool MatchGetHitResultAtScreenPosition(FVector2D ScreenPosition, FHitResult& HitResult, TEnumAsByte<ECollisionChannel> Channel = ECC_Visibility) { return Input::GetHitResultAtScreenPosition(ScreenPosition, Channel, false, HitResult); }
 
+	/** Where the player's pointer is on their screen, in pixels. False with no pointer over the game. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Input|Camera", meta = (Keywords = "cursor"))
 	static bool MatchGetMousePosition(float& LocationX, float& LocationY) { return Input::GetMousePosition(LocationX, LocationY); }
 
@@ -500,6 +525,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Input|Camera", meta = (DisplayName = "Match Get Hit Result Under Finger By Channel", Keywords = "touch trace"))
 	static bool MatchGetHitResultUnderFinger(ETouchIndex::Type FingerIndex, FHitResult& HitResult, TEnumAsByte<ECollisionChannel> Channel = ECC_Visibility) { return Input::GetHitResultUnderFinger(FingerIndex, Channel, false, HitResult); }
 
+	/** How big the player's screen is, in pixels. */
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Input|Camera", meta = (Keywords = "screen"))
 	static void MatchGetViewportSize(int32& SizeX, int32& SizeY) { Input::GetViewportSize(SizeX, SizeY); }
 };

@@ -427,7 +427,8 @@ static void navmesh_collect(emitter *e, const node *entity, node *n, text *all)
     }
     for (int i = 0; i < n->child_count; i++) {
         node *c = n->children[i];
-        if (in_match(c) && c->active && !emitted_entity(c)) navmesh_collect(e, entity, c, all);
+        // (one the match only has the place of holds none itself: unity_plain.inc)
+        if (in_match(c) && c->active && (!emitted_entity(c) || plain_unnamed(c))) navmesh_collect(e, entity, c, all);
     }
 }
 

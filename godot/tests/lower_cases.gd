@@ -6,7 +6,8 @@
 ## (`# purr: ...`) and no others; a <case>.sampler, the runner's sampler of what it asks of the camera and the screen; a
 ## <case>.warned, what it's warned of, as `<case>.errors` has the problems (a case without one has none); a script's
 ## <name>.updated, what Update Scripts makes of it, which lowers to the same; a
-## <case>.answers, what the script itself says when Godot runs it; a <case>.untested, each use of a node purrc sees no
+## <case>.answers, what the script itself says when Godot runs it; a <case>.plain, the classes that have nodes under plain ones
+## that are moved, as the build finds them; a <case>.untested, each use of a node purrc sees no
 ## test of (run.cmake asks it, of the Purr and the map left in untested/<case>/). What came out is written to the second
 ## folder given, <case>.actual, to compare or copy over.
 extends SceneTree
@@ -63,6 +64,8 @@ func _initialize() -> void:
 			else:
 				simulated.append(s)
 		lower.outside = PurrLower.outside_classes(plain)
+		for cls in FileAccess.get_file_as_string(dir.path_join(base + ".plain")).strip_edges().split(",", false) if FileAccess.file_exists(dir.path_join(base + ".plain")) else PackedStringArray():
+			lower.plain[cls] = true
 		lower.lower(simulated, [], actions, "Test")
 		var got_errors := PackedStringArray()
 		for e in lower.errors:
@@ -86,6 +89,9 @@ func _initialize() -> void:
 				printerr("FAIL %s: it should lower, and has problems:" % file)
 				for e in lower.errors:
 					printerr("    %s:%d:%d %s %s" % [file, e.line, e.col, e.code, e.message])
+			elif not _lost(lower).is_empty():
+				failed += 1
+				printerr("FAIL %s: the match would be without its lines %s, and nothing says why (PurrLowerCtx.because)" % [file, ", ".join(_lost(lower))])
 			elif lower.text != want:
 				failed += 1
 				printerr("FAIL %s: the Purr differs from %s.purr at line %d; what came out is %s" % [file, base,
@@ -96,7 +102,7 @@ func _initialize() -> void:
 					var asked := out.path_join("untested").path_join(base)
 					DirAccess.make_dir_recursive_absolute(asked)
 					_write(asked.path_join("game.purr"), lower.text)
-					_write(asked.path_join("game.purr.map"), PurrLineMap.text(lower.lines, lower.host_names()))
+					_write(asked.path_join("game.purr.map"), PurrLineMap.text(lower.lines, lower.host_names(), lower.nothing))
 				failed += _warned(dir.path_join(base + ".warned"), out.path_join(base + ".warned.actual"), file, lower.warnings, case.has("folder"))
 				failed += _updated(dir.path_join(base) if case.has("folder") else dir, out, file, case.scripts, lower.text, actions)
 				failed += _answers(dir.path_join(base + ".answers"), file, case.scripts[0].text)
@@ -350,7 +356,7 @@ func make_car() -> void:
 		printerr("FAIL continued lines with CRLF: %s" % (str(crlf.errors) if not crlf.errors.is_empty() else "the sum isn't one line"))
 	# game.purr.map names each simulated function as GDScript has it, for purr's messages: `name<TAB>Purr's<TAB>GDScript's`
 	cases += 1
-	var map := PurrLineMap.text(crlf.lines, crlf.host_names())
+	var map := PurrLineMap.text(crlf.lines, crlf.host_names(), crlf.nothing)
 	if not "\nname\tContinued__step\tContinued._step\n" in map:
 		failed += 1
 		printerr("FAIL game.purr.map doesn't name Continued._step for purr:\n%s" % map.right(300))
@@ -389,6 +395,16 @@ func _unnamed(file: String, lower: PurrLower) -> int:
 	return 0
 
 
+# The lines the lowering marks as lost, which purrc makes an error of in a game (PUR0001)
+func _lost(lower: PurrLower) -> PackedStringArray:
+	var out := PackedStringArray()
+	var lines := lower.text.split("\n")
+	for i in lines.size():
+		if lines[i].strip_edges() == PurrLowerCtx.LOST:
+			out.append(str(lower.lines[i].line))
+	return out
+
+
 # A <case>.refused: it lowers, and purrc refuses the Purr at the lines whose comments say what (`# purr: 'Hero.left' ...`),
 # in GDScript's words by the map beside it, and at no other. The failures counted
 func _refused(file: String, lower: PurrLower, scripts: Array, path: String, purrc: String, packages: String) -> int:
@@ -396,7 +412,7 @@ func _refused(file: String, lower: PurrLower, scripts: Array, path: String, purr
 		printerr("FAIL %s: it should lower, and has problems: %s" % [file, lower.errors])
 		return 1
 	_write(path, lower.text)
-	_write(path + ".map", PurrLineMap.text(lower.lines, lower.host_names()))
+	_write(path + ".map", PurrLineMap.text(lower.lines, lower.host_names(), lower.nothing))
 	var output := []
 	OS.execute(purrc, ["--schedule", path, "--packages", packages], output, true)
 	var said := {}   # `case/hero.gd:29`: what it says there
