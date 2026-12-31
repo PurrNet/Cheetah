@@ -314,6 +314,16 @@ export class Frontend {
             }
         };
         for (const file of withClasses) addTypeScriptErrors(file);
+        // Where TypeScript can't find Cheetah nothing is simulated, so no error above says why the game is empty
+        for (const file of ownSources.filter(f => !withClasses.has(program.getSourceFile(f.fileName)!))) {
+            for (const node of file.statements) {
+                if (!ts.isImportDeclaration(node) || !ts.isStringLiteral(node.moduleSpecifier)) continue;
+                const from = node.moduleSpecifier.text;
+                if (!/^@purrnet\//.test(from) || ownChecker.getSymbolAtLocation(node.moduleSpecifier)) continue;
+                problems.push(problemAt("PTS0010", node.moduleSpecifier, `TypeScript can't find \`${from}\`, so nothing this file takes from it is in the match. ` +
+                    "Install it (`npm install`), and have `\"moduleResolution\": \"bundler\"` in tsconfig.json."));
+            }
+        }
         const before = classes.problems.length;
         const tree = new Tree(classes.all, classes.functions), helpers = new Helpers(checker, classes, tree, sources);
         const writer = new Writer(checker, classes, tree, helpers, problems, settings);

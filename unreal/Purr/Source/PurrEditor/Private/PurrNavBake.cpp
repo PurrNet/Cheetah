@@ -573,7 +573,11 @@ void FPurrNavBake::Read(ARecastNavMesh& Nav, const UWorld& Level, FMesh& Out)
 			}
 			// A placed one that goes from right to left has its ends turned round already, and one Unreal made by itself hasn't. Unreal 5.8
 			// turns the placed one once more as it's walked, against its arrow and its name: the match goes by those
+#if UE_VERSION_OLDER_THAN(5, 8, 0)
+			constexpr bool bBack = false; // One goes from its first end to its second there: it can't be said to go back
+#else
 			const bool bBack = Link.getIsGenerated() && Link.getIsReversed();
+#endif
 			FLink& Its = Out.Links.AddDefaulted_GetRef();
 			Its.From = Recast2UnrealPoint(&Link.pos[bBack ? 3 : 0]);
 			Its.To = Recast2UnrealPoint(&Link.pos[bBack ? 0 : 3]);

@@ -911,7 +911,7 @@ jobs:
       - name: Unreal C++ compiler and native bridge
         if: matrix.part == 'unreal'
         run: |
-          cmake --build --preset release --target purr_cli purrc purr_unreal purr_unreal_bridge purr_unreal_crowd purr_unreal_shown purr_unreal_rules \
+          cmake --build --preset release --target purr_cli purrc purr_unreal purr_unreal_bridge purr_unreal_crowd purr_unreal_shown purr_unreal_rules purr_unreal_lost \
             purr_cli_edits_bench purr_cli_build_compiler purr_cli_unity_schema_library
           # The lowering's test is most of them: each machine runs its share of that one's games, and of the other tests
           node .github/ctest-shard.mjs --preset release --times unreal-windows --label unreal --each '^purr_unreal_lower$' \
