@@ -5,7 +5,7 @@
 extern const unsigned char purr_game_pack[];
 extern const size_t purr_game_pack_size;
 
-PURR_TEST(objects_assets)
+PURR_TEST(objects_assets_lent)
 {
     static purr_world world;
     PURR_REQUIRE(purr_assets_load(purr_game_pack, purr_game_pack_size));

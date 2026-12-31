@@ -525,6 +525,7 @@ static type open_object(checker *c, expr *e)
 }
 
 static type kept_value(checker *c, expr *e, type t);
+static type kept_operand(checker *c, expr *e, type t);
 
 // Whether a type of the game's has the operator `op`, as a class or as a plain value
 static bool has_operator(const type t, const tok_kind op)
@@ -549,8 +550,8 @@ static void keep_operands(checker *c, const tok_kind op, expr *lhs, type *l, exp
         if (rhs && is_kept(*r) && !is_box(*r)) *r = open_object(c, rhs);
         return;
     }
-    if (lhs) *l = kept_value(c, lhs, *l);
-    if (rhs) *r = kept_value(c, rhs, *r);
+    if (lhs) *l = kept_operand(c, lhs, *l);
+    if (rhs) *r = kept_operand(c, rhs, *r);
 }
 
 static void share_property_place(expr *e);
@@ -762,12 +763,19 @@ static bool object_to_c(const decl *m, const param *p, const expr *arg)
 
 // The type `t` of the checked expression `e`, for a place that takes its type from it (`var x = ...`): an object is kept
 // as one
-static type kept_value(checker *c, expr *e, const type t)
+static type kept_operand(checker *c, expr *e, const type t)
 {
     if (!c->prog->objects) return t;
     const type kept = kept_here(c, whole(c, t, e->at), PLACE_LOCAL, e->at);
     if (kept.kind == TY_ERROR || same_type(kept, t)) return kept;
     return is_value_of_object(t) && is_kept(kept) && same_value(unkept(kept), t) ? new_object(c, e, kept) : check_expr_want_checked(c, e, kept, true);
+}
+
+// ...that can change it, unlike an operator's operand: what something has for good would be another object there
+static type kept_value(checker *c, expr *e, const type t)
+{
+    if (c->prog->objects && is_value_of_object(t) && is_kept(kept_here(c, whole(c, t, e->at), PLACE_LOCAL, e->at)) && lost_object(c, e)) return e->type = T_ERR;
+    return kept_operand(c, e, t);
 }
 
 // ...for what a task gives, whose objects are the game's whichever code has the task (task_gives)
