@@ -54,6 +54,40 @@ res://gate.gd
 + 	Simulated.local(opened, _ring)
   
 
+res://leaper.gd
+  line 1
+  class_name Leaper
+- extends CharacterBody3D
++ extends SimulatedCharacterBody3D
+  
+  @onready var agent: NavigationAgent3D = $NavigationAgent3D
+- var leaping = false
+- 
+- 
+- func _ready():
+- 	agent.link_reached.connect(_on_link_reached)
+- 	agent.waypoint_reached.connect(_on_waypoint_reached)
++ var leaping := false
+  
+  
+- func _physics_process(delta):
++ #@simulate
++ func _tick(delta: float):
+  	if leaping:
+  		velocity += get_gravity() * delta
+  line 17
+  
+  # Over the gap
++ #@on(agent.link_reached)
+  func _on_link_reached(details: Dictionary):
+  	if details.owner == $"../Ladder":
+  line 25
+  
+  
++ #@on(agent.waypoint_reached) @local
+  func _on_waypoint_reached(details):
+  	print(details["position"])
+
 res://mover.gd
   line 1
   @abstract
@@ -283,9 +317,13 @@ res://vault.gd
 + extends SimulatedIdentity
   
   @onready var block: NavigationObstacle3D = $Block
-  @onready var way: NavigationRegion3D = $Way
+  line 6
+  @onready var over: NavigationLink3D = $Over
+  @onready var up = $Rig/Up
+- @onready var lamp = $Lamp
 - var shut = false
 - var left = 0.0
++ @onready var _lamp = $Lamp
 + var shut := false
 + var left := 0.0
   
@@ -295,6 +333,13 @@ res://vault.gd
 + func _tick(delta: float):
   	left -= delta
   	if left <= 0.0:
+  line 23
+  		$Down.enabled = not over.is_enabled()
+  		up.enabled = shut
+- 		lamp.visible = shut
++ 		Simulated.view(func(): _lamp.visible = shut)
+  	if shut and not block.get_affect_navigation_mesh():
+  		rotate_y(delta)
 
 res://walker.gd
   line 1
@@ -343,6 +388,9 @@ Check these:
   res://walker.gd:20  `_steer` is `steer` now: the match calls it, and a `_` keeps a function on this machine.
 
 Left for you:
+  res://leaper.gd:4  Simulated code can't use Godot's own navigation (`NavigationAgent3D`), which every machine would work out differently. Put a PurrNavigationAgent3D, which has the same members, under this node in its place, and write `PurrNavigationAgent3D` here.
+  res://leaper.gd:19  Simulated code can't use Godot's own navigation (`NavigationAgent3D`), which every machine would work out differently. Put a PurrNavigationAgent3D, which has the same members, under this node in its place, and write `PurrNavigationAgent3D` here.
+  res://leaper.gd:27  Simulated code can't use Godot's own navigation (`NavigationAgent3D`), which every machine would work out differently. Put a PurrNavigationAgent3D, which has the same members, under this node in its place, and write `PurrNavigationAgent3D` here.
   res://pickup.gd:3  Signal `picked` parameter `by` needs a supported simulation type. Try `by: int`.
   res://pickup.gd:24  Can't read `score` without the node's class. Write `(node as Target).score` or type the variable (`var t: Target`).
   res://player.gd:8  `hit_sound` is an AudioStream, which this machine shows. Name it `_hit_sound` here and where it's used, and set it again in the Inspector.

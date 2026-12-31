@@ -2,7 +2,7 @@ class_name Astray
 extends SimulatedCharacterBody3D
 
 @onready var agent: NavigationAgent3D = $NavigationAgent3D
-@export var link_: NavigationLink3D
+@export var link_: NavigationLink2D
 @export var flat_agent: NavigationAgent2D
 
 var goal := Vector3.ZERO

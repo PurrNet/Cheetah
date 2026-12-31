@@ -1,0 +1,79 @@
+using System.Collections;
+using System.Collections.Generic;
+using Godot;
+using PurrNet.Cheetah;
+
+// leaper.gd in C#: a body that leaps over the links on its way, by the code of docs/pages/navigation.md. Where it was in each
+// tick, and as it was told to leap, is kept for play_agents.gd to look at
+public partial class RigLeaper : SimulatedCharacterBody3D
+{
+    [Export] public Vector3[] Goals;
+    [Export] public float Speed = 4f;
+    public bool Leaping;
+    public int Leg;
+    public List<Vector3> Trail = new List<Vector3>(), Starts = new List<Vector3>(), Exits = new List<Vector3>();
+    public List<int> Landed = new List<int>(), Over = new List<int>(); // (`Over`: 1 for each link that was the pit's, 2 for the step's)
+    [Local] public Godot.Collections.Array Heard = new Godot.Collections.Array();
+
+    PurrNavigationAgent3D agent;
+
+    public override void _Ready() => agent = GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D");
+
+    // A list, which Godot itself can't read of a C# class
+    public Godot.Collections.Array Listed(string name)
+    {
+        if (name == "Heard") return Heard;
+        var all = new Godot.Collections.Array();
+        foreach (var one in (IEnumerable)GetType().GetField(name).GetValue(this))
+            all.Add(one is int number ? number : (Variant)(Vector3)one);
+        return all;
+    }
+
+    [On<Events.Spawned>]
+    void Start() => agent.TargetPosition = Goals[0];
+
+    [Simulate]
+    void Run()
+    {
+        if (Leaping) Velocity += GetGravity() * Match.DeltaTime;
+        else if (agent.IsNavigationFinished()) return;
+        else Velocity = Position.DirectionTo(agent.GetNextPathPosition()) * Speed;
+        MoveAndSlide();
+        Leaping = Leaping && !IsOnFloor();
+    }
+
+    [Simulate]
+    void Note()
+    {
+        Trail.Add(Position);
+        if (Starts.Count > Landed.Count && !Leaping) Landed.Add(Trail.Count - 1);
+    }
+
+    [On<Events.LinkReached>]
+    void Leap(Events.LinkReached e)
+    {
+        Velocity = (e.LinkExitPosition - Position) / 0.8f - GetGravity() * 0.4f;
+        Leaping = true;
+        Starts.Add(Position);
+        Exits.Add(e.LinkExitPosition);
+    }
+
+    [On<Events.LinkReached>]
+    void Which(Events.LinkReached e)
+    {
+        var step = GetNode("../Step");
+        if (e.Owner == GetNode<NavigationLink3D>("../Pit")) Over.Add(1);
+        if (e.Owner == step) Over.Add(2);
+    }
+
+    [On<Events.NavigationFinished>]
+    void There()
+    {
+        if (Leg + 1 >= Goals.Length) return;
+        Leg++;
+        agent.TargetPosition = Goals[Leg];
+    }
+
+    [On<Events.LinkReached>, Local]
+    void Hear(Events.LinkReached e) => Heard.Add(new Godot.Collections.Array { e.Owner.Name, e.LinkExitPosition });
+}
