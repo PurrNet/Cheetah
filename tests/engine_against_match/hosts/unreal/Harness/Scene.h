@@ -52,6 +52,7 @@ namespace Against
 		FString Game, Name, Says;
 		double Seconds = 1;
 		bool bAlone = false;
+		float TopSpin = 3600; // The project's Max Angular Velocity, in degrees a second
 		TFunction<void()> Make;
 		FVector Middle = FVector::ZeroVector; // Of its cell
 
@@ -87,6 +88,8 @@ namespace Against
 	void Scene(const FString& Name, double Seconds, const FString& Says, TFunction<void()> Make);
 	/** ...in a level with no other. It costs a build of its own. */
 	void LevelOfItsOwn(const FString& Name, double Seconds, const FString& Says, TFunction<void()> Make);
+	/** The project's Max Angular Velocity for all scenes of the game, in degrees a second: said before the first. Unreal's own is 3600. */
+	void ProjectTopSpin(float Degrees);
 
 	// ---- What a scene says as it's made ----
 

@@ -241,7 +241,7 @@ PURR_TEST(unity_own_physics_baked)
     // The project's settings: gravity (0, -20, 0) with a bounce threshold of 3
     const char *settings = text_of(&s, UNITY_PROJECT_PATH);
     PURR_CHECK(lacks(settings, "tickRate")); // Fixed Timestep is 0.025 there, and is Unity's own physics' alone
-    PURR_CHECK(has(settings, "        physics.gravity = float3(0, -20, 0);\n        physics.bounceSpeed = 3;\n"));
+    PURR_CHECK(has(settings, "        physics.gravity = float3(0, -20, 0);\n        physics.bounceSpeed = 3;\n        Box3D.SetSpinLimit(physics, 50);\n"));
     unity_sources_free(&s);
 }
 
@@ -2382,9 +2382,21 @@ PURR_TEST(unity_own_physics_project_settings)
     // Unity's defaults where a file says nothing: gravity -9.81 with a bounce threshold of 2
     put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
     text = settings_of(root, box3d, 1, said, sizeof said);
-    PURR_CHECK(has(text, "        physics.gravity = float3(0, -9.81, 0);\n        physics.bounceSpeed = 2;\n"));
+    PURR_CHECK(has(text, "        physics.gravity = float3(0, -9.81, 0);\n        physics.bounceSpeed = 2;\n        Box3D.SetSpinLimit(physics, 50);\n"));
     PURR_CHECK(says(said, ""));
     free(text);
+    // Default Max Angular Speed as it's written, with no sign, and a number where it's none
+    static const char *const spins[][2] = {{"7", "7"}, {"0", "0"}, {"-3", "3"}, {"Infinity", "1e+09"}, {"nan", "1e+09"}};
+    for (size_t i = 0; i < sizeof spins / sizeof spins[0]; i++) {
+        char file[256], line[96];
+        snprintf(file, sizeof file, "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n--- !u!55 &1\nPhysicsManager:\n  m_ObjectHideFlags: 0\n"
+                                    "  m_DefaultMaxAngularSpeed: %s\n", spins[i][0]);
+        snprintf(line, sizeof line, "        Box3D.SetSpinLimit(physics, %s);\n", spins[i][1]);
+        put(root, "ProjectSettings/DynamicsManager.asset", file);
+        text = settings_of(root, box3d, 1, said, sizeof said);
+        PURR_CHECK(has(text, line) && says(said, ""));
+        free(text);
+    }
     // With no Box3D in the build, no gravity of its
     text = settings_of(root, NULL, 0, said, sizeof said);
     PURR_CHECK(lacks(text, "Box3D"));

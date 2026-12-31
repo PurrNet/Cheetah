@@ -56,7 +56,8 @@ from the body after each step.
 
 | In the editor | In the match |
 |---|---|
-| A Purr Body, its **Type** Dynamic or Kinematic | the body, with its Mass (0: what its shapes weigh), Gravity Scale, damping, Use CCD and locks |
+| A Purr Body, its **Type** Dynamic or Kinematic | the body, with its Mass (0: what its shapes weigh), Gravity Scale, damping, Max Angular Velocity, Use CCD and locks |
+| **Max Angular Velocity** (Project Settings > Physics) | how fast a dynamic body may spin where it has no Max Angular Velocity of its own |
 | A simulated Actor with collision and no Purr Body | a kinematic body, or a static one where its root is Static |
 | Box, Sphere, Capsule and convex collision, at the component's scale | the same shapes, sized with the Actor: `SetActorScale3D` on it or on one it's attached to sizes them from the next step |
 | Collision Presets: the Object Type and what it blocks | what meets what ([below](#layers)) |
@@ -71,8 +72,9 @@ Collision > Add Box Simplified Collision), and a Purr Body with no collision.
 In simulated code the Purr Body has Unreal's names: `AddImpulse`, `AddAngularImpulseInRadians` (both with `bVelChange`),
 `AddForce` and `AddTorqueInRadians` (for this tick: call them each tick they push; with `bAccelChange`, whatever it
 weighs), `SetPhysicsLinearVelocity`, `GetPhysicsLinearVelocity`, `GetMass`, `SetMassOverrideInKg`, `SetEnableGravity`,
-`SetLinearDamping`, `SetUseCCD`, `SetSimulatePhysics` (dynamic, or else kinematic, which stops it), `WakeAllRigidBodies` and
-the rest; [a blast](#a-blast) has those that push at a point. In a Blueprint they're nodes of the Purr Body. Units are
+`SetLinearDamping`, `SetPhysicsMaxAngularVelocityInDegrees` (and `InRadians`), `SetUseCCD`, `SetSimulatePhysics`
+(dynamic, or else kinematic, which stops it), `WakeAllRigidBodies` and the rest; [a blast](#a-blast) has those that push at a
+point. In a Blueprint they're nodes of the Purr Body. Units are
 Unreal's: centimeters, kilograms, Z up. `Tick` can't ask a body its speed: keep it in a `UPROPERTY` from simulated code.
 
 `SetActorLocation` puts a dynamic body there. A kinematic one goes there over the physics step and pushes what is in its
@@ -655,6 +657,8 @@ public:
   the Purr Body's `Mass`, or `bVelChange`.
 - **A falling body is a little behind Unreal's**: it has Unreal's speed, but the physics takes four steps a tick. After 2
   seconds it's 12 cm less far.
+- **A body turns at most a quarter of a turn a tick.** A higher Max Angular Velocity is kept, but turns it no faster: Unreal's
+  own 3600 degrees a second is 60 a tick at 60 ticks a second, and at 30 it would be 120, where the body turns 90.
 - **An Actor with a Purr Body doesn't have a mesh's triangles.** It needs simple collision, as Unreal's simulated bodies do.
   A simulated Actor with no Purr Body has them, and code may move it, but it doesn't carry what stands on it: a lift needs
   simple collision.
