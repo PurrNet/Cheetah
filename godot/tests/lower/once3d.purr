@@ -65,8 +65,10 @@ system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world
     ball.power += (Godot.PositionOf(world, ball.friend) + Godot.GlobalBasisOf(world, ball.friend, (list__57_40[list__57_40.count - 1])));
     mut List<float3> list__58_29 = Ball_shortened();
     Godot.SetGlobalRotationOf(world, ball.friend, quaternion.LookRotation(Godot.PositionOf(world, ball.friend) - (list__58_29[list__58_29.count - 1]), float3(0.0, 1.0, 0.0)));
-    mut List<float3> joined__59_29 = Ball_shortened().Copy();
-    List<float3> more__59_29 = Ball_shortened();
+    List<float3> before__59_17 = Ball_shortened();
+    mut List<float3> first__59_31 = Ball_shortened();
+    mut List<float3> joined__59_29 = before__59_17.Copy();
+    List<float3> more__59_29 = first__59_31;
     foreach (var part__59_29 in more__59_29) joined__59_29.Add(part__59_29);
     mut List<float3> handed__59_29 = joined__59_29;
     Ball_add_all(handed__59_29) at ball.friend;

@@ -1,0 +1,129 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+struct ArraysMade_Hand
+{
+    List<int> cards = [1];
+}
+
+component ArraysMade
+{
+    List<int> hand = [1];
+    List<int> shown = [2];
+    List<int> bytes = [3];
+    List<ArraysMade_Hand> hands = [ArraysMade_Hand { }];
+    int at = 0;
+    int said = 0;
+}
+
+[Tick]
+system ArraysMade__step(mut ArraysMade arraysMade)
+{
+    arraysMade.shown = arraysMade.hand;
+    arraysMade.hand = arraysMade.hand.Copy();
+    arraysMade.hand.Add(2);
+    List<int> more__43_2 = arraysMade.shown;
+    arraysMade.hand = arraysMade.hand.Copy();
+    foreach (var part__43_2 in more__43_2) arraysMade.hand.Add(part__43_2);
+    arraysMade.said = arraysMade.shown.count;
+    mut bool anew__47_3 = false;
+    for (mut int i = 0; i < 3; i++)
+    {
+        if (!anew__47_3)
+        {
+            arraysMade.shown = arraysMade.shown.Copy();
+            anew__47_3 = true;
+        }
+        arraysMade.shown.Add(i);
+    }
+    mut bool anew__52_3 = false;
+    for (mut int i = 0; i < 3; i++)
+    {
+        if (i == 1)
+        {
+            arraysMade.said += arraysMade.shown.count;
+            continue;
+        }
+        mut List<int> given__52_12 = [i, ArraysMade_turn()];
+        List<int> more__52_3 = given__52_12;
+        if (!anew__52_3)
+        {
+            arraysMade.shown = arraysMade.shown.Copy();
+            anew__52_3 = true;
+        }
+        foreach (var part__52_3 in more__52_3) arraysMade.shown.Add(part__52_3);
+    }
+    mut int at__53_8 = ArraysMade_turn();
+    arraysMade.hands[Godot.At(at__53_8, arraysMade.hands.count)].cards = arraysMade.hands[Godot.At(at__53_8, arraysMade.hands.count)].cards.Copy();
+    arraysMade.hands[Godot.At(at__53_8, arraysMade.hands.count)].cards.Add(4);
+    arraysMade.bytes = arraysMade.hand.Copy();
+    arraysMade.bytes = arraysMade.hand.Copy();
+    mut List<int> handed__57_17 = arraysMade.hand.Copy();
+    arraysMade.said += ArraysMade_filled(handed__57_17) + ArraysMade_given().count;
+    mut List<int> mine = arraysMade.shown.Copy();
+    Godot.AppendAll_int(mine, arraysMade.hand);
+    arraysMade.said += mine.count + arraysMade.shown.count;
+    List<int> matched_62 = arraysMade.hand;
+    if (matched_62.count >= 2 && ArraysMade_swapped())
+    {
+        int second = matched_62[1];
+        arraysMade.said += second;
+    }
+}
+
+int ArraysMade_turn() given (mut ArraysMade arraysMade)
+{
+    arraysMade.at += 1;
+    arraysMade.hand.Add(arraysMade.at);
+    return 0;
+}
+
+int ArraysMade_filled(mut List<int> items)
+{
+    items.Add(9);
+    return items.count;
+}
+
+List<int> ArraysMade_given() given (ArraysMade arraysMade)
+{
+    return arraysMade.bytes.Copy();
+}
+
+bool ArraysMade_swapped() given (mut ArraysMade arraysMade)
+{
+    arraysMade.hand = [7, 8, 9];
+    return true;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
+    void AppendAll_int(mut List<int> list, List<int> more)
+    {
+        int count = more.count;
+        for (mut int i = 0; i < count; i++) list.Add(more[i]);
+    }
+}
+
+// plain values: 

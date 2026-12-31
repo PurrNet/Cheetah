@@ -293,7 +293,9 @@ namespace Godot
     }
     int FindLast_int(List<int> list, int what, int from)
     {
-        for (mut int i = Math.Min(from < 0 ? from + list.count : from, list.count - 1); i >= 0; i--) if (list[i] == what) return i;
+        mut int at = from < 0 ? from + list.count : from;
+        if (at < 0 || at >= list.count) at = list.count - 1;   // (as Godot has it: one before the first is the last)
+        for (mut int i = at; i >= 0; i--) if (list[i] == what) return i;
         return -1;
     }
     int Most_int(List<int> list)

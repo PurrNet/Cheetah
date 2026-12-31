@@ -373,6 +373,10 @@ keep a player, as a script's own does: `var player := 0` in a `class Row:` of a 
 Two names are one object, as in Godot. After `last = hand` both are the same array, `chest.append(slots[0])` puts the same
 `Slot` in both arrays, and a change by either name shows in both. For an array of its own write `last = hand.duplicate()`: it
 holds the same objects. `duplicate(true)` of an array or a dictionary of Packed arrays copies those too.
+`hand += [card]` gives `hand` a new array, as in Godot, so `last` keeps the old one, where `hand.append(card)` adds to the one
+both have. A Packed array made of an `Array[T]`, or handed to a parameter that takes one, is a copy, and so is an `Array[T]`
+made of a Packed one. What a signal carries is a copy too: its handler gets the array as it was emitted, and adding to that
+leaves the sender's as it is, where Godot's handler has the same array.
 `==`, `has`, `find` and `erase` go by which object it is, not by what's in it. What your code never gives a second name is kept
 right in the script's own state. The rest is kept beside it and looked up each time, which costs a little more.
 

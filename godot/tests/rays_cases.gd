@@ -91,7 +91,7 @@ func _changed() -> void:
 	var two := _script("extends SimulatedCharacterBody3D\n\n@onready var rays: Array[RayCast3D] = [$A, $B]\nvar n := 0" + TICKS + "\trays[next()].enabled = step() > 0.2\n\trays[next()].target_position.y = step()\n"
 		+ "\n\nfunc next() -> int:\n\tn += 1\n\treturn n % 2\n\n\nfunc step() -> float:\n\tn += 1\n\treturn n * 0.1\n")
 	_case("...of a ray that code picks, by what more code works out", _lower(_body(two, [_ray("A"), _ray("B")]), [two]), [
-		"Godot.EnableRay(world, node__", "edited.target.y = "], [], ["Godot.SetLocalPositionOf"])
+		"Godot.EnableRay(world, into__", "edited.target.y = "], [], ["Godot.SetLocalPositionOf"])
 
 
 func _masks() -> void:

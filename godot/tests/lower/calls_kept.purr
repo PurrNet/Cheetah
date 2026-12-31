@@ -262,7 +262,7 @@ int Gate_turned() given (mut Gate gate, Entity me)
 List<float3> Gate_way() given (Gate gate)
 {
     Gate_bump(5);
-    return gate.corners;
+    return gate.corners.Copy();
 }
 
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)

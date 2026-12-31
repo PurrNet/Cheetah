@@ -35,7 +35,9 @@ const WRITTEN := {
 	"FindLastOne": """    int FindLastOne_{N}(List<{T}> list, {T}? what, int from)
     {
         if (what == null) return -1;
-        for (mut int i = Math.Min(from < 0 ? from + list.count : from, list.count - 1); i >= 0; i--) if (list[i] == what!) return i;
+        mut int at = from < 0 ? from + list.count : from;
+        if (at < 0 || at >= list.count) at = list.count - 1;
+        for (mut int i = at; i >= 0; i--) if (list[i] == what!) return i;
         return -1;
     }""",
 	"CountOne": """    int CountOne_{N}(List<{T}> list, {T}? what)
@@ -122,7 +124,9 @@ const WRITTEN := {
     }""",
 	"FindLast": """    int FindLast_{N}(List<{T}> list, {T} what, int from)
     {
-        for (mut int i = Math.Min(from < 0 ? from + list.count : from, list.count - 1); i >= 0; i--) if (list[i] == what) return i;
+        mut int at = from < 0 ? from + list.count : from;
+        if (at < 0 || at >= list.count) at = list.count - 1;   // (as Godot has it: one before the first is the last)
+        for (mut int i = at; i >= 0; i--) if (list[i] == what) return i;
         return -1;
     }""",
 	"Slice": """    List<{T}> Slice_{N}(List<{T}> list, int begin, int end, int step)
