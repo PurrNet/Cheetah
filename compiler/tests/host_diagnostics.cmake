@@ -106,12 +106,13 @@ expect(rules out/game.purr
     "Scripts/Ball.cs(19,9): error: a view can't change the match, and this entity belongs to it"
     "Scripts/Ball.cs(24,9): error: 'Ball' appears twice. An entity has at most one of each component"
     "Scripts/Ball.cs(25,9): error: an array holds 1 to 4096 elements in total, and this one would hold 100000"
-    "Scripts/Ball.cs(52,9): error: 'From' can't be set on this element where it is: what it's given may be the very list the element is in")
+    "Scripts/Ball.cs(58,9): error: 'From' can't be set on this element where it is: its type can hold the collection the element is in"
+    "Scripts/Ball.cs(59,9): error: 'Whole' can't be set on this element where it is")
 execute_process(COMMAND "${PURRC}" out/game.purr -o "${OUT}/rules" WORKING_DIRECTORY "${SOURCE}/rules" OUTPUT_QUIET ERROR_VARIABLE said)
 string(REGEX MATCHALL "error: " errors "${said}")
 list(LENGTH errors count)
-if(NOT count EQUAL 11 OR said MATCHES "PUR000")
-    message(FATAL_ERROR "rules: eleven are broken, and purrc said:
+if(NOT count EQUAL 12 OR said MATCHES "PUR000")
+    message(FATAL_ERROR "rules: twelve are broken, and purrc said:
 ${said}")
 endif()
 set(purrc_extra --dev)

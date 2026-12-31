@@ -746,7 +746,19 @@ namespace PurrNet.Cheetah.CSharp
                 && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax declarator
                 && declarator.Initializer != null && IsPlace(declarator.Initializer.Value))
                 return;
-            Report(assignment, "PCS0402", $"{Describe(assignment.Left)} and {Describe(assignment.Right)} can't share one {CollectionKind(type)} in simulated code. Copy it: `{assignment.Left} = {CopyOf(type, assignment.Right.ToString())};`");
+            Report(assignment, "PCS0402", $"{Describe(assignment.Left)} and {Describe(assignment.Right)} can't share one {CollectionKind(type)} in simulated code" + Unshared(assignment, type));
+        }
+
+        // ...and what to write. An element's property is given nothing that can hold the array its element is in, no copy of
+        // that array either, as purrc goes by its type (handed_its_own, compiler/src/check.c)
+        string Unshared(AssignmentExpressionSyntax assignment, ITypeSymbol type)
+        {
+            var (left, copy) = (assignment.Left, CopyOf(type, assignment.Right.ToString()));
+            if (!IsSetByCode(left) || !(Chain(left).OfType<ElementAccessExpressionSyntax>().FirstOrDefault() is ElementAccessExpressionSyntax element) || IsFixedArray(element.Expression)
+                    || !(model.GetTypeInfo(element).Type is ITypeSymbol own) || !Same(type is IArrayTypeSymbol array ? array.ElementType : ((INamedTypeSymbol)type).TypeArguments.Last(), own))
+                return $". Copy it: `{left} = {copy};`";
+            return ", and an element's property takes no copy of it either. " + (own.TypeKind != TypeKind.Struct ? $"Give it only what it needs of {Describe(assignment.Right)}."
+                : $"Set it on a copy of the element: `var one = {element}; one{left.ToString().Substring(element.Span.End - left.SpanStart)} = {copy}; {element} = one;`");
         }
 
         // Is `e` a place that holds a value (a field, an element, a parameter, a local), not a value made here?

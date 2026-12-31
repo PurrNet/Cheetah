@@ -17336,7 +17336,7 @@ static void share_property_place(expr *e)
 static bool holds_items(const type t, const type item, const resource_outer *outer)
 {
     const bool items = t.kind == TY_LIST || t.kind == TY_ARRAY || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID;
-    if (!items && t.kind != TY_STRUCT && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
+    if (!items && !has_fields(t) && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
     for (const resource_outer *p = outer; p; p = p->previous) if (p->type == t.decl) return false;
     const resource_outer here = {t.decl, outer};
     for (int i = 0; i < t.decl->fields.count; i++) {
@@ -17352,15 +17352,13 @@ static bool holds_items(const type t, const type item, const resource_outer *out
 static bool handed_its_own(const expr *target, const type value)
 {
     bool slot = false, own = false;
-    for (const expr *e = target->object; through_element(e); e = e->object) {
-        if (e->kind != E_INDEX) continue;
-        slot = slot || e->object->type.kind != TY_ARRAY;
-        own = own || holds_items(value, e->type, NULL);
-    }
-    if (!slot || !own || diag_host_of(target->at) == DIAG_HOST_PURR) return false;
-    diag_error_rule(target->at, "'" STR_FMT "' can't be set on this element where it is: what it's given may be the very list "
-                    "the element is in, and it would get that as it was before", STR_ARG(target->property->name));
-    diag_note("give it only what it needs of the list, or set it on a copy of the element and put that back");
+    for (const expr *e = target->object; through_element(e); e = e->object) slot = slot || (e->kind == E_INDEX && e->object->type.kind != TY_ARRAY);
+    if (!slot || diag_host_of(target->at) == DIAG_HOST_PURR) return false;
+    for (const expr *e = target->object; through_element(e); e = e->object) own = own || (e->kind == E_INDEX && holds_items(value, e->type, NULL));
+    if (!own) return false;
+    diag_error_rule(target->at, "'" STR_FMT "' can't be set on this element where it is: its type can hold the collection the element "
+                    "is in, which it would get as it was before", STR_ARG(target->property->name));
+    diag_note("give it only what it needs of the collection, or if the element is a struct, set it on a copy and put that back");
     return true;
 }
 
