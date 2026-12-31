@@ -1861,7 +1861,10 @@ namespace PurrNet.Cheetah.CSharp
                     }
                     if (!method.IsStatic && method.ContainingType is INamedTypeSymbol self && IsDataClass(self) && Related(type, self.OriginalDefinition))
                     {
-                        RefuseAt(p.DeclaringSyntaxReferences[0].GetSyntax(), "PCS0536", $"`{method.Name}` changes `{p.Name}`, which could be the object it's called on. Make it a static method, or pass an index: {index}.");
+                        var part = self.OriginalDefinition;
+                        RefuseAt(p.DeclaringSyntaxReferences[0].GetSyntax(), "PCS0536", !WithinData(part, type)
+                            ? $"`{method.Name}` changes `{p.Name}`, and a `{type.Name}` can hold the `{part.Name}` it's called on. Move it to `{type.Name}` with an index: `{method.Name}{part.Name}(int index)`."
+                            : $"`{method.Name}` changes `{p.Name}`, which could be the object it's called on. Make it a static method, or pass an index: {index}.");
                         continue;
                     }
                     // (A method that has no way to one but what it is handed changes this one alone: `void Hit(Unit u) { Hurt(u, 1); }`)

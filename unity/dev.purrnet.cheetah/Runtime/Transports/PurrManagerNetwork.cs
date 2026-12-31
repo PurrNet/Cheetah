@@ -42,7 +42,7 @@ namespace PurrNet.Cheetah.Unity
     /// objects. </para> <para> You don't add this yourself: the runner creates it in a project with a
     /// <c>NetworkManager</c>. </para>
     /// </summary>
-    public unsafe partial class PurrManagerNetwork : IPurrNetworkSaysLost, IPurrNetworkStart, IPurrNetworkScenes, IPurrNetworkPlayers, IPurrNetworkAuthentication
+    public unsafe partial class PurrManagerNetwork : IPurrNetworkSaysLost, IPurrNetworkFlushes, IPurrNetworkStart, IPurrNetworkScenes, IPurrNetworkPlayers, IPurrNetworkAuthentication
 #if PURR_PURRNET_RECEIVE
         , IPurrNetworkReceive
 #endif
@@ -457,6 +457,8 @@ namespace PurrNet.Cheetah.Unity
 
         // What the match wrote goes out now. The last of it holds its goodbyes, which must arrive: PurrNet's connection
         // goes on after the match, and nobody is dropped for silence on it
+        void IPurrNetworkFlushes.Flush(PurrRunner from) => Flush(from, false);
+
         void Flush(PurrRunner from, bool last)
         {
             var records = from.NetworkOut(out var size);
