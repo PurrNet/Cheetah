@@ -189,3 +189,22 @@ export class It extends Simulated {
         this.show(); this.near = 0; this.f = 0 * (1 / 0.5); this.name = ""; this.slot = new ItSlot(3); this.cell = { n: 0 }; this.list = []; this.other = this; this.on = false; this.show();
     }
 }
+
+### OtherwiseOfAnEntityACallGives
+export class ItBase extends Simulated { hp: i32 = 2; }
+export class ItOther extends ItBase { m: i32 = 1; }
+export class It extends ItBase {
+    out: string[] = []; near: It | null = null; n: i32 = 0;
+    say(n: i32) { this.out.push(`${n} ${this.n}`); }
+    get(): It | null { this.n++; return this.near; }
+    boss(): ItOther | null { this.n++; return null; }
+    spare(): It { this.n += 10; return this; }
+    hit(who: It) { who.hp++; }
+    @on(Events.Spawned) run() {
+        const a = this.get() ?? this; this.say(a.hp); this.hit(this.get() || this); this.say(this.hp);
+        const b = this.get() ?? this.spare(); this.say(b.hp); this.near = this; const c = this.get() ?? this.spare(); this.say(c.hp);
+        const d: ItBase = this.boss() ?? this; this.say(d.hp); (this.get() ?? this).hp = 7; this.say(this.hp);
+        this.near = null; const e = this.get() ?? this.get() ?? this; e.hp = 4; this.say(this.hp); this.near = this.get() ?? null; this.say(this.near === null ? 1 : 0);
+        if ((this.get() ?? this) === this) this.say(5); this.near = this.get() || this; this.say(this.near === this ? 1 : 0);
+    }
+}

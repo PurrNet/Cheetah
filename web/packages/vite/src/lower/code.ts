@@ -1154,6 +1154,7 @@ export class Code {
             const may = type?.k === "maybe" ? type : this.absentToo(d.name) && orNone(element, "undefined") || element;
             const purr = this.declare(d.name.text, may, d.name), { name } = d;
             this.notHalved(element, () => this.ctx.sharing.halvedIn(name as ts.Identifier, init));
+            this.notHadStill(init);
             this.out.line(indent, `mut ${purrType(may)} ${purr} = ${zeroOf(may)};`, d);
             this.listChange(init, init.expression.expression, op, d, indent, purr);
             return;
@@ -2971,6 +2972,15 @@ export class Code {
             `so the match can't tell which one this line means. Do this before line ${lineOf(by)}, or ${again}.`);
     }
 
+    /** Refuses `this.bag.pop()` where a variable has a copy of what it gives, and reads that once it was changed (Havings.changedSince). */
+    private notHadStill(out: ts.CallExpression): void {
+        const list = (out.expression as ts.PropertyAccessExpression).expression, kept = this.ctx.helpers.naming.holders({ of: list, each: false })[0]?.kept;
+        const had = kept && this.ctx.helpers.having.changedSince(out, kept);
+        if (!had) return;
+        const said = this.classes.structOfType(this.checker.getTypeAtLocation(out))?.said ?? "object";
+        throw this.refuse("PTS0002", had.use, `${had.name.name} may ${had.copied ? "have" : "be"} a copy of the ${said} that ${out.getText()} gives. Use ${had.to ? had.to.name : "what that gives"} instead.`);
+    }
+
     private ownReceiver(object: ts.Expression): boolean {
         return !this.isInput && (object.kind === ts.SyntaxKind.ThisKeyword && !this.method.isStatic && !this.plain
             || ts.isIdentifier(object) && this.find(object.text)?.componentParam?.kind === "simulated");
@@ -4350,6 +4360,7 @@ export class Code {
             const target = this.target(place), local = ts.isIdentifier(skipOuter(place)) ? this.find((skipOuter(place) as ts.Identifier).text) : undefined;
             if (target.kind !== "plain" || target.guard || local?.given) throw this.refuse("PTS0002", node, `Put ${node.getText()}; on its own line because it changes the list, or store it: const item = items.${name}();`);
             this.args(node, 0);
+            this.notHadStill(node);
             const none = namesNone(type.of), by = `${name === "pop" ? "purrPop" : "purrShift"}${none ? "Or" : ""}`;
             this.support.add(by);
             return { code: `${by}<${purrType(type.of)}>(${target.code})`, type: type.of, ...(none ? {} : { optional: "undefined" }) };
@@ -6542,8 +6553,11 @@ export class Code {
             if (ts.isSpreadAssignment(up) || ts.isPropertyAssignment(up) || ts.isObjectLiteralExpression(up) && up.properties[0] === at) continue;
             if (ts.isParenthesizedExpression(up) || ts.isNonNullExpression(up) || ts.isAsExpression(up) || ts.isPrefixUnaryExpression(up)
                 || (ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up) || ts.isCallExpression(up)) && up.expression === at) continue;
-            // this.show({ ...this.slot, n: this.next() })
-            if (ts.isCallExpression(up) && up.arguments[0] === at && !ts.isOptionalChain(up) && ts.isPropertyAccessExpression(up.expression) && this.stays(up.expression.expression)) continue;
+            if (ts.isCallExpression(up) && up.arguments[0] === at && !ts.isOptionalChain(up) && ts.isPropertyAccessExpression(up.expression)) {
+                // this.show({ ...this.slot, n: this.next() }), this.bag.push({ ...this.slot, n: this.next() }) where next() puts no other list there
+                const on = up.expression.expression, { naming } = this.ctx.helpers;
+                if (this.stays(on) || !callsIn(on) && this.isList(on) && !naming.movesIn(at, on) && !naming.shifts(at, on)) continue;
+            }
             if (ts.isBinaryExpression(up)) {
                 if (isAssignment(up.operatorToken.kind) ? up.right === at && !callsIn(up.left) : up.left === at) continue;
                 return false;
@@ -9050,6 +9064,12 @@ export class Code {
                 return { code: `(purrSomeKind<${purrType(type)}>(${this.coerce(left, type, node.left)}) ?? ${this.coerce(right, type, node.right, STRENGTH["??"])})`, type };
             }
             if (family || left.type.k === "entity") {
+                if (!this.placed(node.left) && !family && !given.missing) { // this.nearest() ?? this
+                    const right = second(), type = this.common(left, right, node) as PType & { k: "entity" }, both = this.eitherEntity(left, right, type);
+                    this.namesOne(node.left, left, true);
+                    this.support.add("purrSomeEntity");
+                    return { code: `(purrSomeEntity<${purrType(both)}>(purrWorld, ${this.arm(left, both, node.left)}) ?? ${this.arm(right, both, node.right)})`, type: both };
+                }
                 if (!this.placed(node.left)) throw this.inConstFirst(node.left);
                 asked.push(family ? this.isThere(left, (left.type as { of: SimStruct }).of, true).code : this.namesOne(node.left, left, true).code);
             }

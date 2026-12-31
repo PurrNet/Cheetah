@@ -52,7 +52,7 @@ interface PlainCall {
 
 /** What puts a change off to the end of the tick, or is the match's alone, on `this` or another entity. */
 const ENTITY_CALLS = new Set(["send", "destroy", "spawn", "snap", "setParent", "giveOwnership", "removeOwnership", "findAll"]);
-const CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "set", "add", "delete", "clear", "remove", "build"]);
+export const CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "set", "add", "delete", "clear", "remove", "build"]);
 /** What JavaScript has that the match computes with. */
 const COUNTS = new Set(["Math", "String", "Map", "Set", "undefined", "NaN", "Infinity", "Array", "Promise", "Readonly", "ReadonlyArray", "Record", "Partial"]);
 /** JavaScript's own that only works something out. */

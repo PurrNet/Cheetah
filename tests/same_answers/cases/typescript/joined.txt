@@ -134,3 +134,23 @@ export class It extends Simulated {
         this.cell = { ...this.cell, ...next, count: this.next() }; this.show(this.cell);
     }
 }
+
+### SpreadsBeforeAPush
+type ItCell = { a: i32; b: i32 };
+export class It extends Simulated {
+    out: string[] = []; at: ItCell = { a: 1, b: 2 }; all: ItCell[] = [];
+    set(): i32 { this.at.a += 10; return this.at.a; }
+    more(): i32 { this.all.push({ a: 8, b: 8 }); return 5; }
+    @on(Events.Spawned) run() {
+        this.all.push({ ...this.at, b: this.set() }); this.all.push({ ...this.at, b: this.more() }); const all = this.all; all.push({ ...this.at, a: this.set() });
+        for (const c of this.all) this.out.push(`${c.a} ${c.b}`);
+    }
+}
+
+### SpreadsBeforeAPushElsewhere: refused PTS0002
+type ItCell = { a: i32; b: i32 };
+export class It extends Simulated {
+    out: string[] = []; at: ItCell = { a: 1, b: 2 }; all: ItCell[] = [];
+    swap(): i32 { this.all = []; return 5; }
+    @on(Events.Spawned) run() { this.all.push({ ...this.at, b: this.swap() }); this.out.push(`${this.all.length}`); }
+}
