@@ -140,3 +140,19 @@ public class It
         ItMachine none = null; Say($"{(none is ItBelt or ItChest ? 1 : 0)} {(none is null or ItChest ? 1 : 0)}");
     }
 }
+### ItsOwnCompareTo
+public struct ItHand : System.IComparable<ItHand> { public int Rank, Score; public int CompareTo(ItHand o) => Rank != o.Rank ? Rank.CompareTo(o.Rank) : Score.CompareTo(o.Score); }
+public class ItCard : object { public int N; public ItHand Hand; public int CompareTo(ItCard o) { return N % 5 - o.N % 5; } }
+public class It
+{
+    List<ItHand> hands = new() { new ItHand { Rank = 2, Score = 5 }, new ItHand { Rank = 2, Score = 9 }, new ItHand { Rank = 1, Score = 50 } };
+    List<ItCard> cards = new() { new ItCard { N = 7 }, new ItCard { N = 5 }, new ItCard { N = 14 } };
+    void Run()
+    {
+        var top = hands[0]; foreach (var h in hands) if (h.CompareTo(top) > 0) top = h;
+        Say($"{top.Rank} {top.Score} {hands[0].CompareTo(hands[2])} {hands.Count(h => h.CompareTo(top) == 0)} {cards[0].CompareTo(cards[2])}");
+        hands.Sort((a, b) => a.CompareTo(b)); Say($"{string.Join(" ", hands.Select(h => h.Score))}");
+        cards.Sort((a, b) => a.CompareTo(b)); Say($"{string.Join(" ", cards.Select(c => c.N))}");
+        cards.Sort((a, b) => -a.CompareTo(b)); Say($"{string.Join(" ", cards.Select(c => c.N))}");
+    }
+}
