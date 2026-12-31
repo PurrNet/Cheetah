@@ -42,7 +42,8 @@ writes `5e-8`. `trim` takes off spaces, tabs and line ends, and leaves the rarer
 no-break space, `\u00a0`).
 
 What a `string` can do in the match: `length`, `includes`, `startsWith`, `endsWith`, `indexOf`, `slice`, `charAt`,
-`replaceAll`, `trim`, `+`, and `<`, `<=`, `>`, `>=` (ordinal, by each character's number in Unicode). Another method
+`text[i]`, `for (const c of text)`, `replaceAll`, `trim`, `+`, and `<`, `<=`, `>`, `>=` (ordinal, by each character's
+number in Unicode). `names.join(", ")` makes one text of a list's texts, numbers or booleans. Another method
 (`toUpperCase`, `split`, `padStart`) is refused (`PTS0002`): call it in a `@view`.
 
 ## What is refused, and what to write

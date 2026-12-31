@@ -21,6 +21,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import * as expressions from "../expressions.mjs";
 import { FIELDS, writer } from "../generate.mjs";
 import { limited } from "../limited.mjs";
 import * as loops from "../loops.mjs";
@@ -234,7 +235,17 @@ export default async function typescript(options) {
         return answers;
     }
 
+    // Every expression in every place, but for those that TypeScript can't read or the front end refuses
+    function inPlaces() {
+        const parses = line => !ts.createSourceFile("line.ts", `async () => { ${line} }`, ts.ScriptTarget.ES2022).parseDiagnostics.length;
+        const programs = expressions.made(parses, source => new Set(lower([{ name: "X", source }]).problems.map(p => p.line - 2)));
+        const lines = programs.reduce((sum, p) => sum + p.body.length, 0);
+        if (lines < 2500) throw Error(`the front end takes ${lines} lines of expressions.mjs, which holds too little`);
+        return programs;
+    }
+
     return { traits: { wraps: false, ordered: true, shifts: true, hides: true }, source, host, match,
         also: [{ made: (seed, count) => objects.named(seed, count), source: objects.typescript, smaller: body => objects.smaller(body), refusable: 0.8 },
-            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.typescript, smaller: body => loops.smaller(body, LOOPS), refusable: 0.8 }], effects };
+            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.typescript, smaller: body => loops.smaller(body, LOOPS), refusable: 0.8 },
+            { made: (_, count) => (count < 100 ? [] : inPlaces()), source: expressions.source, smaller: expressions.smaller, refusable: 0 }], effects };
 }

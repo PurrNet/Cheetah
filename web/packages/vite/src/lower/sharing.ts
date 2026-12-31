@@ -1102,7 +1102,7 @@ function copyOfPart(type: PType, of: string, within: readonly SimStruct[]): stri
 }
 
 function isLocal(place: Place): boolean {
-    return !!(place.name.flags & ts.SymbolFlags.Variable);
+    return !!(place.name.flags & ts.SymbolFlags.Variable) && !ts.isSourceFile(rootOf(place.name)); // (One outside the classes is there for all of them, as a field is)
 }
 
 /** Where a variable is: what declares it, and all that can name it. A loop's, which each turn has its own of: what the loop runs. */

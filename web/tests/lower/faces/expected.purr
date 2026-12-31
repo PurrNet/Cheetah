@@ -1,0 +1,147 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "faces";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Table
+{
+    List<Shape> shapes;
+    Stats stats = Stats { hp = 1 };
+    Foe foe = Foe { hp = 3, armor = 1 };
+    Bag _bag;
+    List<int> _scores;
+    int armor;
+    int turn;
+    List<string> said;
+}
+
+event(EarlySpawned) Table_start(with Main)
+{
+    Spawn(Table, Transform);
+}
+
+int Table_next() given (mut Table purrSelf)
+{
+    return purrSet<int>(purrSelf.turn, purrSelf.turn + (1));
+}
+
+event(Spawned) Table_fill(mut Table purrSelf)
+{
+    purrSelf.shapes.Add(Square_constructor(2.0));
+    purrSelf.shapes.Add(Blob_constructor(3.0));
+    foreach (var shape in purrSelf.shapes)
+    {
+        purrSelf.said.Add("" + (Blob_tag_any(shape)) + " " + (Square_area_any(shape)));
+    }
+    var big = purrSelf.shapes.First(s) { return Square_area_any(s) > 3.0; };
+    purrSelf.said.Add(((big != null && big!.kind != 0) ? Blob_tag_any(big!) : "none"));
+    if ((big != null && big!.kind == 1))
+    {
+        purrSelf.said.Add("" + (big!.side));
+    }
+    Bag_add(purrSelf._bag, 1);
+    purrSelf._bag._items.Add(2);
+    purrSelf._scores.Add(purrSelf._bag._items.count);
+    purrSelf._scores[0] += 1;
+    purrSelf.stats = Stats { hp = purrSelf.foe.hp };
+    {
+        Stats given1 = purrSelf.stats;
+        purrSelf.armor = ((given1.armor ?? Table_next()));
+    }
+    {
+        purrSelf.armor = (((purrSelf._scores.count > 0) ? purrSelf._scores[0] : 1));
+        purrSelf.turn = (((purrSelf._scores.count > 2) ? purrSelf._scores[2] : Table_next()));
+    }
+    int left = (purrSelf.armor != 0 ? purrSelf.armor : purrSet<int>(purrSelf.armor, Table_next()));
+    purrSelf.said.Add("" + (left));
+}
+
+Shape Square_constructor(float side)
+{
+    mut Shape purrMe = Shape { kind = 1, tag = "square" };
+    Square_constructor_run(purrMe, side);
+    return purrMe;
+}
+
+/// Its area is a field, and its tag none.
+Shape Blob_constructor(float area)
+{
+    mut Shape purrMe = Shape { kind = 2 };
+    Blob_constructor_run(purrMe, area);
+    return purrMe;
+}
+
+/// Blob.tag: the body of the class it's of
+string Blob_tag_any(Shape purrMe)
+{
+    if (purrMe.kind == 2) return Blob_tag(purrMe);
+    if (purrMe.kind == 1) return purrMe.tag;
+    return "";
+}
+
+/// Square.area: the body of the class it's of
+float Square_area_any(Shape purrMe)
+{
+    if (purrMe.kind == 1) return Square_area(purrMe);
+    if (purrMe.kind == 2) return purrMe.area;
+    return 0.0;
+}
+
+void Bag_add(mut Bag purrMe, int n)
+{
+    purrMe._items.Add(n);
+}
+
+void Square_constructor_run(mut Shape purrMe, float side)
+{
+    purrMe.side = side;
+}
+
+void Blob_constructor_run(mut Shape purrMe, float area)
+{
+    purrMe.area = area;
+}
+
+string Blob_tag(Shape purrMe)
+{
+    return "blob of " + (purrMe.area);
+}
+
+float Square_area(Shape purrMe)
+{
+    return purrMe.side * purrMe.side;
+}
+
+T purrSet<T>(mut T to, T value) { to = value; return value; }
+
+struct Shape
+{
+    /// Which it is: 1 for Square, 2 for Blob, 0 for null. The fields are every class's, zero where its class has none
+    [Kind("Square", "Blob")] int kind;
+    string tag;
+    float side;
+    float area;
+}
+
+/// An object is written as one of these, so it's a struct, and no family.
+struct Stats
+{
+    int hp;
+    int? armor;
+}
+
+struct Foe
+{
+    int hp;
+    int armor;
+}
+
+struct Bag
+{
+    List<int> _items;
+}
