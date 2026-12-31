@@ -1527,7 +1527,8 @@ typedef enum expr_kind {
     E_TRY,       // try lhs: lhs's value, or its error passed on to the caller
     E_DEFAULTED, // lhs!: lhs's value, or its type's default when it failed or is nothing
     E_AWAIT,     // await lhs: an async call's value once it's done, or Wait.Ticks(n) and the like
-    E_STEP,      // ++lhs, lhs++, --lhs, lhs--: lhs goes up or down by 1, and its value after (or, `postfix`, before) is the expression's
+    E_STEP,      // ++lhs, lhs++, --lhs, lhs--: lhs goes up or down by 1, and its value after (or, `postfix`, before) is the expression's.
+                 // Of a property, `object` is the call that sets it
     E_HAS,       // T has float3 normal: whether type `name` has a field `pattern_field` of type `pattern_ref`, a constant
     E_BLOCK,     // items.Any(one) { ... }, checked: the statements of `block`, then lhs's value, a local of theirs (list_blocks.inc)
 } expr_kind;

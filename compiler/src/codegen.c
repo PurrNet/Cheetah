@@ -3073,6 +3073,7 @@ static void lv_expr(lv_scan *s, const expr *e, const lv_mode mode)
         return;
     case E_STEP:
         lv_expr(s, e->lhs, LVM_WHOLE);
+        lv_expr(s, e->object, LVM_READ); // A property's setter, which writes what it's called on
         return;
     default:
         s->stop = true; // What isn't known here is taken to change anything
@@ -3293,7 +3294,7 @@ static bool ip_expr(ip_ctx *c, const expr *e, const bool mutating, ip_state *st)
     case E_UNARY:
         return ip_expr(c, e->lhs, mutating, st);
     case E_STEP:
-        return ip_expr(c, e->lhs, true, st);
+        return ip_expr(c, e->lhs, true, st) && ip_expr(c, e->object, false, st); // (A property's setter too)
     case E_BINARY:
         return ip_expr(c, e->lhs, false, st) && ip_expr(c, e->rhs, false, st);
     case E_CONDITIONAL: {
@@ -6406,6 +6407,14 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         gen_slot(g, o, e->object);
         sb_put(o, "; if (!purr_at) memset(&purr_none, 0, sizeof purr_none); ");
     }
+    // rows[i].half = v: the element's slot, which a map makes, before v is worked out. NULL past the end, which a setter
+    // does nothing for: it has no value of its own to change
+    const bool set_in_place = m->is_mut_method && m->accessor && e->kind == E_METHOD && is_slot(e->object);
+    if (set_in_place) {
+        sb_printf(o, "__extension__({ %s *purr_at = ", type_cname(m->owner));
+        gen_slot(g, o, e->object);
+        sb_put(o, "; ");
+    }
     // Shuffle(hands[i].cards): the element's slot, as the receiver's above (arg_in_place in check.c). No other argument
     // writes once it's taken (in_slot), and the function has nothing to move it by.
     int slot_arg = -1;
@@ -6465,9 +6474,8 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         if (copy_self) sb_put(o, ")");
         args++;
     } else if (m->owner) {
-        if (m->accessor && m->is_mut_method && is_slot(e->object)) {
-            gen_slot(g, o, e->object); // NULL past the end, which a setter does nothing for: no value of its own to change
-            sb_printf(o, ", %s", place_where(g, e->object));
+        if (set_in_place) {
+            sb_printf(o, "purr_at, %s", place_where(g, e->object));
         } else if (in_place) {
             sb_printf(o, "purr_at ? purr_at : &purr_none, purr_at ? %s : PURR_IN_SCRATCH", place_where(g, e->object));
         } else {
@@ -6552,7 +6560,7 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
             if (m->params.items[i].owner_world) sb_printf(o, ", %s", component_owner_world(g, e->args.items[i]));
         }
     }
-    sb_put(o, in_place || slot_arg >= 0 ? "); })" : ")");
+    sb_put(o, in_place || set_in_place || slot_arg >= 0 ? "); })" : ")");
 }
 
 // input.buttons.jump on last tick's input: purr_prev_input->buttons.jump.
@@ -10206,7 +10214,7 @@ static void declare_outs(gen *g, const expr *e)
         return;
     }
     if (e->kind == E_BLOCK) declare_given_outs(g, e->block);
-    declare_outs(g, e->object);
+    if (e->kind != E_STEP) declare_outs(g, e->object); // (A property's setter is called on what its getter is: lhs has it)
     if (e->kind == E_SWITCH) return; // Each arm owns the locals its out arguments declare.
     declare_outs(g, e->cond);
     declare_outs(g, e->lhs);
@@ -11444,7 +11452,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
     switch (s->kind) {
     case S_VAR: hoist_spawns(g, s->value); break;
     case S_EXPR:
-        if (!task_start(s->value)) hoist_spawns(g, s->value);
+        if (!bare && !task_start(s->value)) hoist_spawns(g, s->value);
         break;
     case S_ASSIGN:
         if (!bare && !is_inplace_skip(g, s)) hoist_assign(g, s);

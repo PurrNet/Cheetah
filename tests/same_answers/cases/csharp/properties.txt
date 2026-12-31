@@ -57,3 +57,38 @@ public class It
         var own = new[] { new ItCard { worth = 1 }, default }; own[1].Half = 4; own[1].Title = "own"; Say($"{own[0].worth} {own[1].worth} {own[1].name} {turn}");
     }
 }
+
+### PropertySteps
+public struct ItGun
+{
+    public int left, times;
+    public int Left { get => left; set { left = value; times++; } }
+}
+public struct ItHand { public List<int> cards; public int Second { get => cards[1]; set => cards[1] = value; } }
+public class It
+{
+    ItGun[] guns = { new ItGun { left = 3 }, new ItGun { left = 1 }, new ItGun { left = 5 } };
+    List<ItGun> spare = new List<ItGun> { new ItGun { left = 2 }, new ItGun { left = 9 } };
+    ItGun mine = new ItGun { left = 4 };
+    int turn, shots;
+    int Next() => turn++;
+    void Show() { foreach (var gun in guns) Say($"{gun.left} {gun.times}"); Say($"{shots} {turn}"); }
+    void Run()
+    {
+        for (int i = 0; i < guns.Length; i++) if (guns[i].Left-- > 1) shots += guns[i].left;
+        while (guns[2].Left-- > 1) shots++;
+        Show();
+        shots += guns[Next()].Left++ * 10 + ++guns[Next()].Left;
+        for (int i = 0; guns[1].Left++ < 6; i++) shots += i * 100;
+        Show();
+        for (int i = 0; i < spare.Count; i++)
+        {
+            var gun = spare[i];
+            if (gun.left > 4) shots += gun.Left--;
+            else { gun.left += 7; spare[i] = gun; }
+        }
+        foreach (var gun in spare) Say($"{gun.left} {gun.times}");
+        var kept = mine; shots += mine.Left--; Say($"{kept.left} {mine.left} {shots}");
+        var hand = new ItHand { cards = new List<int> { 1, 2, 3 } }; shots += hand.Second++ - --hand.Second; Say($"{hand.cards[1]} {shots}");
+    }
+}

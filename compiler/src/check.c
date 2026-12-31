@@ -3224,6 +3224,7 @@ static bool slots_reach(const checker *c, const expr *e)
     return true;
 }
 
+// Says that a grid's cell can't be changed where it is, and how to change it: false, for what asks whether it can
 static bool refuse_cell(const expr *target)
 {
     diag_error(target->at, "a grid's cell is a copy, so it can't be changed in place");
@@ -17474,6 +17475,7 @@ static type check_step_value(checker *c, expr *e)
     c->step_assignment = true;
     check_assign(c, e->step);
     c->step_assignment = outer_step;
+    e->object = e->step->property_set; // A property's setter is a part of the step, where all that looks for calls comes to it
     // Its value is read, where a statement's isn't
     const expr *root = e->lhs;
     while (root->kind == E_MEMBER || root->kind == E_INDEX) root = root->object;

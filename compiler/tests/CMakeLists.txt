@@ -2504,6 +2504,7 @@ purr_e2e_test(slot_order) # rows[0].Add(Grow(rows)): a call that moves the eleme
 purr_e2e_test(nested_fields) # What an element's field holds, changed where it is: squads[i].men[j].hp = v
 purr_e2e_test(in_place) # An [InPlace] struct's mut methods on a list's element and a map's value
 purr_e2e_test(element_properties) # A property of an element, set where it is: rows[i].half = v
+purr_e2e_test(property_steps) # A property's ++ and -- whose value is used: if (row.uses-- > 0)
 purr_e2e_test(nested) # Lists of lists, maps of lists, lists of maps and sets, structs with lists as elements
 target_compile_definitions(purrc_e2e_nested PRIVATE NESTED_HASH=9570809068599555149ull)
 purr_e2e_test(kept_lists) # A value kept with lists in it, in an array, a T? or a literal, has lists of its own; a task has too over its waits
