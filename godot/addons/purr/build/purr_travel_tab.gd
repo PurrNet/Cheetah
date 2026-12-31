@@ -10,9 +10,7 @@ const KEEP_SECONDS := 10.0   # as Unity's runner keeps
 
 var session: EditorDebuggerSession
 ## Says a word to the game
-var say := func(what: String, data: Array) -> void:
-	if session and session.is_active():
-		session.send_message(PurrTravel.NAME + ":" + what, data)
+var say := func(what: String, data: Array) -> void: PurrFromEditor.say(session, PurrTravel.NAME, what, data)
 ## The buttons, by what they do
 var buttons := {}
 var bar: _Bar
