@@ -1907,7 +1907,7 @@ static void prepare_pch(build *b, const char *gen, const char *out_dir)
     free(header_path);
     if (!header) return;
     char *flags = stamp_of(b, C_GAME, false);
-    uint64_t h = hash_text(hash_text(hash_text(0xCBF29CE484222325ull, flags), "pch v2"), gen);
+    uint64_t h = hash_text(hash_text(hash_text(0xCBF29CE484222325ull, flags), "pch v3"), gen);
     h = hash_text(h, header);
     h = (h ^ written) * 0x100000001B3ull;
     free(flags);
@@ -1950,6 +1950,7 @@ static void queue_pch(const build *b, compiles *list, const char *gen)
     arg(&job->a, job->made[1]);
     arg(&job->a, job->made[2]);
     arg(&job->a, job->made[3]);
+    arg(&job->a, "-DPURR_GENERATED_C=1");
     config_flags(&job->a, b, false, C_GAME);
     job->stamp_path = copy_text(b->pch_stamp_path);
     job->stamp = copy_text(b->pch_stamp);
