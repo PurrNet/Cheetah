@@ -65,32 +65,53 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // `Wheel.Rotation += turn;` of another node whose angles are kept: they're worked out before its Edit, which has the World
-        bool GodotAnglesWritten(AssignmentExpressionSyntax a, IPropertySymbol p, ExpressionSyntax node, SyntaxNode at, int depth)
+        bool GodotAnglesWritten(AssignmentExpressionSyntax a, IPropertySymbol p, ExpressionSyntax node, SyntaxNode at, int depth) =>
+            !AnglesInWorld(p.Name) && KeptOf(node, a) != null && GodotAnglesWritten(a, a.Left, a.OperatorToken.Text.TrimEnd('='), () => Expression(a.Right), p, node, at, depth);
+
+        // ...or by `Hand.RotationDegrees++;`, kept or not
+        bool GodotAnglesStepped(ExpressionSyntax e, SyntaxNode at, int depth)
         {
-            if (AnglesInWorld(p.Name) || !(KeptOf(node, a) is string held))
+            var place = e is PrefixUnaryExpressionSyntax pre ? pre.Operand : (e as PostfixUnaryExpressionSyntax)?.Operand;
+            if (!IsStep(e) || code == null || !(AnglesOf(place, model) is IPropertySymbol p) || !(Strip(place) is MemberAccessExpressionSyntax m) || SelfEntity(m.Expression, code))
                 return false;
+            string op = e.RawKind is (int)SyntaxKind.PreIncrementExpression or (int)SyntaxKind.PostIncrementExpression ? "+" : "-";
+            if (!AnglesInWorld(p.Name) && !IsGodotLayer(model.GetTypeInfo(m.Expression).Type))
+                return GodotAnglesWritten(e, place, op, () => "1", p, m.Expression, at, depth);
+            string line = AnglesInWorld(p.Name) ? RefuseAt(e, "PCS0515", $"Set all of `{place}` at once: `{place} = ...;`. Calculate the new angle first.") + ";"
+                : ParallelEditRefused(e, "Transform") ? null : GodotLayerPlaced(e, m, p.Name, op, "1");
+            if (line != null)
+            {
+                From(at);
+                Line(depth, line);
+            }
+            return true;
+        }
+
+        bool GodotAnglesWritten(ExpressionSyntax a, ExpressionSyntax left, string op, Func<string> by, IPropertySymbol p, ExpressionSyntax node, SyntaxNode at, int depth)
+        {
+            string held = KeptOf(node, a);
             var type = model.GetTypeInfo(Strip(node)).Type;
             bool flat = p.ContainingType.Name == "Node2D", b2 = HasBody2D(type), b3 = HasBody3D(type);
-            string body = b2 ? "Box2D.Body" : b3 ? "Box3D.Body" : "Transform", op = a.OperatorToken.Text.TrimEnd('=');
+            string body = b2 ? "Box2D.Body" : b3 ? "Box3D.Body" : "Transform";
             if (ParallelEditRefused(a, body))
                 return true;
-            string found = EntityText(node), entity = GodotDoes(node) ? Fresh("purrOf") : found, edit = Fresh("purrEd"), to = Fresh("purrTo"), value = Expression(a.Right), world = TheWorld(a);
+            string found = EntityText(node), entity = GodotDoes(node) ? Fresh("purrOf") : found, edit = Fresh("purrEd"), to = Fresh("purrTo"), value = by(), world = TheWorld(a);
             if (op != "")
             {
                 if (!(op is "+" or "-" or "*" or "/"))
                 {
                     From(at);
-                    Line(depth, RefuseAt(a, "PCS0515", $"Set all of `{a.Left}` at once: `{a.Left} = ...;`. Calculate the new angle first.") + ";");
+                    Line(depth, RefuseAt(a, "PCS0515", $"Set all of `{left}` at once: `{left} = ...;`. Calculate the new angle first.") + ";");
                     return true;
                 }
-                value = GodotAngles(p.Name, world + ".Get<" + body + ">(" + entity + ")." + (b2 ? "angle" : b3 ? "rotation" : "localRotation"), b2, flat, world + ", " + entity) + " " + op + " (" + value + ")";
+                value = GodotAngles(p.Name, world + ".Get<" + body + ">(" + entity + ")." + (b2 ? "angle" : b3 ? "rotation" : "localRotation"), b2, flat, held == null ? null : world + ", " + entity) + " " + op + " (" + value + ")";
             }
             value = GodotRadians(p.Name, value);
             From(at);
             Line(depth, "{");
             if (entity != found)
                 Line(depth + 1, $"Entity {entity} = {found};");
-            Line(depth + 1, flat ? $"float {to} = Godot.Faced({world}, {entity}, {value});" : $"quaternion {to} = Godot.Turned({world}, {entity}, {value});");
+            Line(depth + 1, held == null ? $"float {to} = {value};" : flat ? $"float {to} = Godot.Faced({world}, {entity}, {value});" : $"quaternion {to} = Godot.Turned({world}, {entity}, {value});");
             Line(depth + 1, $"{world}.Edit<{body}>({entity}, {edit}) {{ {edit}.{(b2 ? "angle" : b3 ? "rotation" : "localRotation")} = {(flat && !b2 ? "Godot.Turn(" + to + ")" : to)}; }}");
             Line(depth, "}");
             return true;
@@ -106,12 +127,14 @@ namespace PurrNet.Cheetah.CSharp
             return AnglesInDegrees(name) ? "(" + read + " * 57.29578)" : read;
         }
 
+        static bool IsStep(ExpressionSyntax e) =>
+            e.RawKind is (int)SyntaxKind.PreIncrementExpression or (int)SyntaxKind.PreDecrementExpression or (int)SyntaxKind.PostIncrementExpression or (int)SyntaxKind.PostDecrementExpression;
+
         // `RotationDegrees++;`, where it's no plain number: null for any other
         string GodotAnglesStep(ExpressionSyntax one)
         {
             var place = one is PrefixUnaryExpressionSyntax pre ? pre.Operand : ((PostfixUnaryExpressionSyntax)one).Operand;
-            return one.RawKind is (int)SyntaxKind.PreIncrementExpression or (int)SyntaxKind.PreDecrementExpression or (int)SyntaxKind.PostIncrementExpression or (int)SyntaxKind.PostDecrementExpression
-                && one.Parent is ExpressionStatementSyntax && IsGodotHost ? GodotAnglesSet(one, place, one is PrefixUnaryExpressionSyntax by ? by.OperatorToken.Text.Substring(1) : ((PostfixUnaryExpressionSyntax)one).OperatorToken.Text.Substring(1), () => "1.0") : null;
+            return IsStep(one) && one.Parent is ExpressionStatementSyntax && IsGodotHost ? GodotAnglesSet(one, place, one is PrefixUnaryExpressionSyntax by ? by.OperatorToken.Text.Substring(1) : ((PostfixUnaryExpressionSyntax)one).OperatorToken.Text.Substring(1), () => "1.0") : null;
         }
 
         // The component a made node's angles are, `value` being what code sets them to, and `body` whether it has a 2D body
@@ -389,10 +412,11 @@ namespace PurrNet.Cheetah.CSharp
         {
             bool flat = p.ContainingType.Name == "Node2D", degrees = AnglesInDegrees(p.Name);
             var a = target.FirstAncestorOrSelf<AssignmentExpressionSyntax>();
-            string op = a != null && Strip(a.Left) == Strip(target) ? a.OperatorToken.Text.TrimEnd('=') : "?";
+            bool step = target.Parent is ExpressionSyntax { Parent: ExpressionStatementSyntax } by && IsStep(by); // (`RotationDegrees++;` reads none back)
+            string op = step ? "+" : a != null && Strip(a.Left) == Strip(target) ? a.OperatorToken.Text.TrimEnd('=') : "?";
             foreach (var part in flat ? new[] { "a" } : AngleParts)
             {
-                var to = op is "" or "+" or "-" ? SpanOf(f, a.Right, part, flat, (NodeText(node), p.Name)) : AngleSpan.Any;
+                var to = !step && op is ("" or "+" or "-") ? SpanOf(f, a.Right, part, flat, (NodeText(node), p.Name)) : AngleSpan.Any;
                 if (op == "" ? to.Same : op is "+" or "-" && to.IsZero)
                     continue;
                 double most = (part == "x" ? 1.569 : 3.1415) * (degrees ? 180 / Math.PI : 1); // (about x, short of straight up)

@@ -1,1 +1,1 @@
-Game.Hand,Game.Plain.Other,Game.Saw,Game.Walker,Game.Wheel,Game.Wheel.Hand
+@TileMapLayer,Game.Board.Ground,Game.Hand,Game.Plain.Other,Game.Saw,Game.Walker,Game.Wheel,Game.Wheel.Hand

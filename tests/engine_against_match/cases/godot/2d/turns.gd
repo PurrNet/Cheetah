@@ -11,6 +11,28 @@ func _node(name: String, file: String, values := {}, turned := 0.0, under: Node 
 	return script(node, file, values)
 
 
+func _tiles(solid: bool) -> TileMapLayer:
+	var tiles := TileSet.new()
+	tiles.tile_size = Vector2i(16, 16)
+	if solid:
+		tiles.add_physics_layer()
+	var atlas := TileSetAtlasSource.new()
+	atlas.texture = PlaceholderTexture2D.new()
+	atlas.texture.size = Vector2(16, 16)
+	atlas.texture_region_size = Vector2i(16, 16)
+	tiles.add_source(atlas, 0)
+	atlas.create_tile(Vector2i.ZERO)
+	if solid:
+		var tile := atlas.get_tile_data(Vector2i.ZERO, 0)
+		tile.add_collision_polygon(0)
+		tile.set_collision_polygon_points(0, 0, [Vector2(-8, -8), Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8)])
+	var layer := TileMapLayer.new()
+	layer.tile_set = tiles
+	for x in 3:
+		layer.set_cell(Vector2i(x, 0), 0, Vector2i.ZERO)
+	return layer
+
+
 func cases() -> void:
 	scenario("wheel_rolls", 4.0, "A wheel rolls by `rotation += turn`, and counts its rounds.", ANGLES)
 	watch(_node("Wheel", "wheel", {}, 0.5), "turn angle rounds")
@@ -44,6 +66,15 @@ func cases() -> void:
 	watch(lists, "angle other_angle")
 	watch(first, "turn")
 	watch(second, "turn")
+
+	for solid: bool in [false, true]:
+		scenario("turns_tiles%s" % ("_that_collide" if solid else ""), 3.0, "A node turns a TileMapLayer%s by its angle, past whole rounds." % (" whose tiles collide" if solid else ""), ANGLES)
+		var turns := _node("Turns", "turns_tiles", {"by": 4.0})
+		var tiles := add(_tiles(solid), "Tiles") as TileMapLayer
+		tiles.rotation = 0.7
+		turns.set("tiles", tiles)
+		watch(turns, "angle degrees heading")
+		watch(tiles, "turn")
 
 	scenario("made_with_an_angle", 1.0, "A node makes another with an angle past a round, and turns it on.", ANGLES)
 	after(0.1)   # (when a node made in a tick first runs is another matter)

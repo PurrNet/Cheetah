@@ -70,7 +70,17 @@ func _godot() -> void:
 			for i in TICKS:
 				node.rotation += 0.1 if flat else Vector3(0.1, 0, 0)
 				_say(name, "angles", node.rotation)
-		else:
+		elif name == "Spinner":
+			for field: String in ["ground", "plants"]:
+				var node := _plain(scene.get_node(field.to_pascal_case()), "Node2D")
+				for i in TICKS:
+					var by := 1.0 if field == "ground" else -1.0
+					if i % 3 == 0:
+						node.rotation += 0.4 * by
+					else:
+						node.rotation_degrees += 20.0 * by
+					_say(name, field + "_angles", node.rotation)
+		elif like is CharacterBody2D or like is CharacterBody3D:
 			var node := _plain(like, "CharacterBody" + end)
 			for i in TICKS:
 				node.rotation += _by(0.3, 0.4, 0.05)

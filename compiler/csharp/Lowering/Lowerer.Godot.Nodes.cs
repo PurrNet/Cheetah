@@ -2077,7 +2077,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
             }
 
-            if (!(e is AssignmentExpressionSyntax assign)) return false;
+            if (!(e is AssignmentExpressionSyntax assign)) return GodotAnglesStepped(e, at, depth);
             if (GodotProcessWritten(assign, at, depth) || GodotRayWritten(assign, at, depth) || GodotGroundWritten(assign, at, depth) || GodotTileWritten(assign, at, depth)) return true;
             // `CollisionLayer = expr;` / `this.CollisionLayer = expr;` / `other.CollisionLayer = expr;` (and `CollisionMask`)
             var assignLeftSym = model.GetSymbolInfo(Strip(assign.Left)).Symbol;

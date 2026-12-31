@@ -5,8 +5,28 @@
 [ext_resource type="Script" path="res://tests/angles/walker2d.gd" id="walker"]
 [ext_resource type="Script" path="res://tests/angles/raft2d.gd" id="raft"]
 [ext_resource type="PackedScene" path="res://tests/angles/bolt2d.tscn" id="bolt"]
+[ext_resource type="Script" path="res://tests/angles/spinner2d.gd" id="spinner"]
 
 [sub_resource type="CircleShape2D" id="ball"]
+
+[sub_resource type="PlaceholderTexture2D" id="picture"]
+size = Vector2(16, 16)
+
+[sub_resource type="TileSetAtlasSource" id="rock"]
+texture = SubResource("picture")
+0:0/0 = 0
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(-8, -8, 8, -8, 8, 8, -8, 8)
+
+[sub_resource type="TileSet" id="rocks"]
+physics_layer_0/collision_layer = 1
+sources/0 = SubResource("rock")
+
+[sub_resource type="TileSetAtlasSource" id="leaf"]
+texture = SubResource("picture")
+0:0/0 = 0
+
+[sub_resource type="TileSet" id="leaves"]
+sources/0 = SubResource("leaf")
 
 [node name="Rig" type="Node2D"]
 
@@ -72,3 +92,19 @@ sync_to_physics = false
 
 [node name="Shape" type="CollisionShape2D" parent="Raft"]
 shape = SubResource("ball")
+
+[node name="Spinner" type="Node2D" parent="." node_paths=PackedStringArray("ground", "plants")]
+script = ExtResource("spinner")
+ground = NodePath("../Ground")
+plants = NodePath("../Plants")
+
+[node name="Ground" type="TileMapLayer" parent="."]
+position = Vector2(2200, 0)
+rotation = 0.5
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("rocks")
+
+[node name="Plants" type="TileMapLayer" parent="."]
+position = Vector2(2400, 0)
+tile_map_data = PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+tile_set = SubResource("leaves")

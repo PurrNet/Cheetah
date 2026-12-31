@@ -586,7 +586,7 @@ if(MODE MATCHES "^(shapes|carried|pointed|made|rays|disabled|navigation|agents|a
                 endforeach()
             endif()
             foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step Muzzle Tip Spots Spot Zone Rail Ledge Turret Down Others Ground Area Sight Drone
-                    Counter Hero Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled From To Ferry Island Gauge Wide Arm Bolt First By Slides ${walked})   # as C# spells them
+                    Counter Hero Above Mover Saved Dozer Door Ball Eye Watch Guard Sleeper Pooled From To Ferry Island Gauge Wide Arm Bolt First By Slides Plants ${walked})   # as C# spells them
                 string(TOLOWER "${field}" name)
                 if(NOT field MATCHES "Crate|Hero|Cart|Crib|Tall|Turret|Drone|Guard|Sleeper|Pooled|Island|Crew|Bolt")   # (a scene, not a node's path)
                     string(REGEX REPLACE "(node_paths=[^\n]*)\"${name}\"" "\\1\"${field}\"" scene "${scene}")

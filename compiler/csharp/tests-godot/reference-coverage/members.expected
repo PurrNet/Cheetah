@@ -364,17 +364,18 @@ RayCast2D: 14 members, 136 cases
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
-TileMapLayer: 7 members, 42 cases
+TileMapLayer: 9 members, 72 cases
   CollisionEnabled: 6
   Enabled: 6
   GlobalPosition: 6
-  GlobalRotation: 7
+  GlobalRotation: 11
+  GlobalRotationDegrees: 11
   Position: 6
   ProcessMode: 4
-  Rotation: 7
+  Rotation: 11
+  RotationDegrees: 11
   NavigationEnabled left out: PGC0207: `NavigationEnabled` of a TileMapLayer isn't part of the match. Simulated code can call `SetCell`, `EraseCell`, `Clear`, `GetCellSourceId`, `GetCellAtlasCoords`, `GetCellAlternativeTile`, `GetCellTileData`, `IsCellFlippedH`, `IsCellFlippedV`, `IsCellTransposed`, `GetUsedCells`, `GetUsedCellsById`, `GetUsedRect`, `MapToLocal`, `LocalToMap`, `GetNeighborCell`, `GetSurroundingCells`, and set its `Enabled` and `CollisionEnabled`.
   OcclusionEnabled left out: PGC0207: `OcclusionEnabled` of a TileMapLayer isn't part of the match. Simulated code can call `SetCell`, `EraseCell`, `Clear`, `GetCellSourceId`, `GetCellAtlasCoords`, `GetCellAlternativeTile`, `GetCellTileData`, `IsCellFlippedH`, `IsCellFlippedV`, `IsCellTransposed`, `GetUsedCells`, `GetUsedCellsById`, `GetUsedRect`, `MapToLocal`, `LocalToMap`, `GetNeighborCell`, `GetSurroundingCells`, and set its `Enabled` and `CollisionEnabled`.
-  RotationDegrees left out: PCS0510: `Node2D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   UseKinematicBodies left out: PGC0207: `UseKinematicBodies` of a TileMapLayer isn't part of the match. Simulated code can call `SetCell`, `EraseCell`, `Clear`, `GetCellSourceId`, `GetCellAtlasCoords`, `GetCellAlternativeTile`, `GetCellTileData`, `IsCellFlippedH`, `IsCellFlippedV`, `IsCellTransposed`, `GetUsedCells`, `GetUsedCellsById`, `GetUsedRect`, `MapToLocal`, `LocalToMap`, `GetNeighborCell`, `GetSurroundingCells`, and set its `Enabled` and `CollisionEnabled`.
   Visible left out: PGC0207: `Visible` of a TileMapLayer isn't part of the match. It's how the layer looks on each machine: set it in `_Process`, from what simulated code keeps in a field. For a layer that's out of play, set its `Enabled` here.

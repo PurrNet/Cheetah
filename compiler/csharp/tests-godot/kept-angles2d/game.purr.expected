@@ -8,6 +8,33 @@ scene Main { }
 
 namespace Game
 {
+    component Board
+    {
+        Entity Ground;
+        Entity Plants;
+        List<Entity> Others;
+        float Angle;
+        int At;
+    }
+
+    [Tick]
+    system Board_Turn(mut Board board, Time time, mut World world)
+    {
+        Godot.SetLayerRotation(world, board.Ground, Godot.Faced(world, board.Ground, Godot.Angle(world, board.Ground, Godot.LayerRotation(world, board.Ground)) + (time.delta)));
+        Godot.SetLayerRotation(world, board.Ground, Godot.Faced(world, board.Ground, ((Godot.Angle(world, board.Ground, Godot.LayerRotation(world, board.Ground)) * 57.29578) - (90.0)) * 0.017453292));
+        Godot.SetLayerRotation(world, board.Ground, Godot.Faced(world, board.Ground, ((Godot.Angle(world, board.Ground, Godot.LayerRotation(world, board.Ground)) * 57.29578) + (1)) * 0.017453292));
+        board.Angle = Godot.Angle(world, board.Ground, Godot.LayerRotation(world, board.Ground)) + (Godot.Angle(world, board.Ground, Godot.LayerRotation(world, board.Ground)) * 57.29578) + Godot.Wrapped(Godot.LayerAngle(world, board.Ground));
+        Godot.SetLayerAngle(world, board.Ground, (90.0) * 0.017453292);
+        Godot.ForgetAngle(world, board.Ground);
+        Godot.SetLayerRotation(world, board.Plants, time.delta);
+        Godot.SetLayerRotation(world, board.Plants, (90.0) * 0.017453292);
+        Godot.SetLayerRotation(world, board.Plants, Godot.LayerRotation(world, board.Plants) - (1));
+        { Entity purrOf = Board_Next(); Godot.SetLayerRotation(world, purrOf, Godot.Faced(world, purrOf, Godot.Angle(world, purrOf, Godot.LayerRotation(world, purrOf)) * (2.0))); }
+        { Entity purrOf = Board_Next(); Godot.SetLayerRotation(world, purrOf, Godot.Faced(world, purrOf, 7.0)); }
+        { Entity purrOf = Board_Next(); Godot.SetLayerPosition(world, purrOf, Godot.LayerPosition(world, purrOf) + (float2(1, 0))); }
+        board.Angle = (GodotLayerRotation(world, Board_Next()) * 57.29578);
+    }
+
     component Hand
     {
         int Hour;
@@ -102,6 +129,10 @@ namespace Game
             float purrTo = Godot.Faced(world, wheel.Hand, Godot.Angle(world, wheel.Hand, Godot.Angle(world.Get<Transform>(wheel.Hand).localRotation)) + (6.0 * time.delta));
             world.Edit<Transform>(wheel.Hand, purrEd) { purrEd.localRotation = Godot.Turn(purrTo); }
         }
+        {
+            float purrTo = Godot.Faced(world, wheel.Hand, ((Godot.Angle(world, wheel.Hand, Godot.Angle(world.Get<Transform>(wheel.Hand).localRotation)) * 57.29578) + (1)) * 0.017453292);
+            world.Edit<Transform>(wheel.Hand, purrEd) { purrEd.localRotation = Godot.Turn(purrTo); }
+        }
         wheel.Seen = Godot.Angle(world, wheel.Hand, Godot.Angle(world.Get<Transform>(wheel.Hand).localRotation)) + Godot.GlobalAngle(world.ParentToWorld(wheel.Hand), world.Get<Transform>(wheel.Hand));
         world.Edit<Transform>(wheel.Hand, purrEd) { purrEd.localRotation = Godot.TurnUnder(world.ParentToWorld(wheel.Hand), (3.0) * 0.017453292); }
         Godot.ForgetAngle(world, wheel.Hand);
@@ -113,6 +144,17 @@ namespace Game
         Entity<Hand> made = Spawn(wheel.HandScene, ifPresent: Transform { localRotation = Godot.Turn(madeRotation) }, ifPresent: Box2D.Body { angle = madeRotation }, ifPresent: Godot.KeptAngle { set = madeRotation, of = Godot.Angle(Godot.Turn(madeRotation)) });
         Godot.PutUnder(world, made, this);
     }
+
+    Entity Board_Next() given (mut Board board)
+    {
+        return board.Others[board.At++ % board.Others.count];
+    }
+}
+
+// The angle a layer has, as Godot keeps it
+float GodotLayerRotation(World world, Entity node)
+{
+    return Godot.Angle(world, node, Godot.LayerRotation(world, node));
 }
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)

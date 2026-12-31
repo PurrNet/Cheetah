@@ -212,6 +212,8 @@ static func _is(node: Dictionary, name: String) -> bool:
 	var native := name.substr(1)
 	if not ClassDB.class_exists(native) or ClassDB.is_parent_class("Node2D", native) and ClassDB.is_parent_class("Node3D", native):
 		return true
+	if native == "TileMapLayer":
+		return node.n.has("tilemap")
 	if native in ["Node2D", "Node3D", "CanvasItem"]:
 		return node.flat == (native != "Node3D")
 	if ClassDB.is_parent_class(native, "CollisionObject2D") or ClassDB.is_parent_class(native, "CollisionObject3D"):

@@ -27,6 +27,7 @@ public partial class Wheel : SimulatedIdentity2D
         GlobalRotation = Seen;
         Hand.RotationDegrees += 6f * DeltaTime; // expect: PCS0938
         Hand.Rotation += 6f * DeltaTime;
+        Hand.RotationDegrees++;
         Seen = Hand.Rotation + Hand.GlobalRotation;
         Hand.GlobalRotationDegrees = 3f;
     }
