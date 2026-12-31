@@ -212,6 +212,7 @@ double purr_embed_frame(purr_embed *e, float seconds, const purr_embed_input *in
 //   - purr_embed_view gives the packet it gave last, whose bytes stay as they are until the next one is taken;
 //   - purr_embed_status_of says what it said as the frame began;
 //   - purr_embed_command keeps the command, sent once the frame is done;
+//   - purr_embed_edits_next has nothing to say until it is;
 //   - any other waits for the frame first. That's correct, but the program's frame is held up: call it before begin.
 // The game's own C (extern) and its views run on that thread.
 bool purr_embed_frame_begin(purr_embed *e, float seconds, const purr_embed_input *input, float width, float height);
@@ -386,7 +387,8 @@ void purr_embed_reload_check(purr_embed *e);
 // tool (compiler/cli/edits.c): lines go from here to it and back, whose words are purr/share.h's.
 // A program shipped to players never calls these, and has none of it.
 //
-// What the match has to say to the tool, a line at a time until the next call: NULL for nothing more, this frame. The
+// What the match has to say to the tool, a line at a time until the next call: NULL for nothing more, this frame, and
+// while one runs beside the program (purr_embed_frame_begin), so ask between two of those too. The
 // first is `begin`, once others can be in the match: until then there's no need of a tool. Beside purr/share.h's,
 // `took <why>`: the build put where `from` said went in, or didn't, with why.
 const char *purr_embed_edits_next(purr_embed *e);
