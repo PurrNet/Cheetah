@@ -193,11 +193,13 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 int one = i;
                 var first = new List<string>();
+                var back = DataGiven(v, depth); // (Lowerer.Data.Changed.cs)
                 var declared = WithAhead(v, first, () => Declaration(d.Declaration, allowMut: true, one));
                 foreach (var read in first)
                     Line(depth, read);
                 if (declared != null)
                     Line(depth, declared + ";");
+                back?.Invoke();
             }
         }
 
