@@ -1,0 +1,589 @@
+using Navigation;
+
+scene Main;
+
+// Links (link.purr): the ground, the links and those who walk it are all given by the host (link_test.c), which tells them what to do
+// and reads where they are and what was found.
+
+// A floor of squares: from x and z on so wide and deep, with holes the same way
+struct Plan
+{
+    int id;
+    float3 at;
+    float turned;
+    float4 size;
+    float cell = 1;
+    List<float4> holes;
+    List<float4> dear; // ground of area 1...
+    float price = 4; // ...and what a metre of that costs
+    float radius = 0.5;
+    float step = 0.4;
+    bool bodiless; // it's on no object of its own, but where the one before it is
+}
+
+enum Acts
+{
+    None,
+    Link, // one is placed on it, or is changed there
+    Links, // what SetLinks gives it
+    Unlink,
+    Update,
+    Remove, // its ground
+    Destroy,
+    Off,
+    On,
+    Go, // it moves `to` a second from now on
+    Turn, // ...and turns by `to`.y
+    Place,
+    Box, // an obstacle of the size `to` that cuts the ground
+    Unbox,
+    // Those who walk: made at `to`, and sent to `goal`
+    Agent,
+    Follower,
+    Strider,
+    Send,
+    Reset,
+    Warp,
+    Disable,
+    Enable,
+    Stop,
+    Resume,
+    Speed, // `to`.x
+    Own, // code takes it over links from here on...
+    Auto, // ...or it does by itself
+    Move,
+    Complete,
+    Close, // the link it's on, or the next on its way
+    Open, // ...and that one again
+    Unlinks, // those SetLinks gave it go
+    Doers, // there are some to do `turns`
+}
+
+struct Act
+{
+    Acts what;
+    int who;
+    int other = -1; // for a link: whose place its end is
+    int of = -1; // ...or whose place all of it has
+    float3 to;
+    LinkInfo link;
+    List<LinkInfo> links;
+    float3 goal;
+    Walks walks;
+}
+
+struct Question { string agent; float3 from; float3 to; int mask = -1; }
+struct Answer { PathStatus status; float length; List<float3> corners; }
+
+singleton Setup
+{
+    List<Plan> floors;
+    List<string> bakes; // "Grid" and "Tiles" and what else is baked, each on an object of its own from 100 on
+    List<Act> acts;
+    List<Act> turns; // ...and what's done one after another, each by a run of its own (Doer)
+    List<Question> asks;
+    bool keeps; // they're asked again every tick
+    bool loses; // what's [Native] is gone as the tick ends, as for one who isn't sent it
+}
+
+singleton Log
+{
+    List<Answer> answers;
+    float3 near; // the ground nearest the first question's end
+    List<Seen> units;
+    int busy; // links that someone's on
+    int crossed; // how many came over one
+    int seen;
+}
+
+component Thing { int id; float3 goes; float turns; }
+
+struct Walks
+{
+    int mask = -1;
+    string type;
+    float speed = 3.5;
+    bool stays; // it isn't sent on by itself where its way is gone
+    bool own; // it's taken over links by its code...
+    bool carried; // ...which moves its object straight there, 2 m a second
+    bool still; // updatePosition is off
+    bool chases; // its goal is the unit before it
+    bool leaps; // it's launched over links
+    float falls = 1; // ...so far of the way
+}
+
+// One who walks
+component Unit
+{
+    int id;
+    Walks walks;
+    float3 goal;
+    bool sent;
+    float3 flies;
+    bool air;
+    int met; // links it was told of
+    LinkCrossing link; // ...and the last of them
+    LinkCrossing told; // what it was to close
+    int passed; // corners
+    int changed; // paths
+    int searched;
+    float3 from;
+    bool was; // on a link
+}
+component Strider { Walker way; }
+
+struct Seen
+{
+    int id;
+    float3 at;
+    float3 place;
+    float3 velocity;
+    float3 desired;
+    float3 next;
+    PathStatus status;
+    float remaining;
+    bool any;
+    bool stale;
+    bool on;
+    bool open; // that one, or the next
+    LinkCrossing by;
+    LinkCrossing after;
+    LinkCrossing kept; // that one, or the next, as it's kept: views read it there
+    List<float3> corners;
+    int met;
+    LinkCrossing link;
+    int passed;
+    int changed;
+    int searched;
+    int waits;
+    bool done;
+}
+
+// Who does one of `turns`: what one row's run adds the next one's doesn't see until the tick ends
+component Doer { int turn; }
+
+singleton Things { List<int> ids; List<Entity> all; } // (a query has none of those that were made in this tick)
+
+NavMesh Floor(Plan plan)
+{
+    mut Geometry.Mesh floor = default;
+    mut List<int> areas = [];
+    int across = int(Math.Round(plan.size.z / plan.cell));
+    int along = int(Math.Round(plan.size.w / plan.cell));
+    for (var i = 0; i < along; i++)
+        for (var j = 0; j < across; j++)
+        {
+            float2 at = plan.size.xy + float2(float(j) + 0.5, float(i) + 0.5) * plan.cell;
+            if (In(plan.holes, at)) continue;
+            floor.AddGrid(float3(at.x, 0, at.y), float2(plan.cell), int2(1, 1), []);
+            while (areas.count < floor.indices.count / 3) areas.Add(In(plan.dear, at) ? 1 : 0);
+        }
+    mut NavMesh made = NavMesh { vertices = floor.vertices, indices = floor.indices };
+    if (plan.dear.count > 0)
+    {
+        made.areas = areas;
+        made.costs = [1, plan.price];
+    }
+    made.Build();
+    return made;
+}
+
+bool In(List<float4> all, float2 p)
+{
+    foreach (var one in all)
+        if (p.x > one.x && p.x < one.x + one.z && p.y > one.y && p.y < one.y + one.w) return true;
+    return false;
+}
+
+quaternion Turned(float by) { return quaternion.AxisAngle(float3(0, 1, 0), by); }
+
+[Tick, Before(ObstacleStages.Cut)]
+system Make(with Main, mut Setup setup, mut Things things)
+{
+    foreach (var plan in setup.floors)
+    {
+        Entity on = Spawn(Transform { localPosition = plan.at, localRotation = Turned(plan.turned) }, Thing { id = plan.id });
+        SetGround(on, Floor(plan), false, plan.radius, 2, plan.step);
+        things.ids.Add(plan.id);
+        things.all.Add(on);
+    }
+    setup.floors.Clear();
+    for (var i = 0; i < setup.bakes.count; i++)
+    {
+        things.ids.Add(100 + i);
+        things.all.Add(Spawn(Transform { }, Thing { id = 100 + i }, Surfaces { all = [Surface { baked = BakedAs(setup.bakes[i]) }] }));
+    }
+    setup.bakes.Clear();
+}
+
+Baked BakedAs(string name)
+{
+    if (name == "Grid") return Baked.Grid;
+    if (name == "Ledge") return Baked.Ledge;
+    return Baked.Tiles;
+}
+
+Entity ThingOf(Things things, int id)
+{
+    int at = things.ids.IndexOf(id);
+    return at < 0 ? default : things.all[at];
+}
+
+[Tick, Before(ObstacleStages.Cut), After(Do)]
+system DoTurns(Doer doer, Setup setup, Things things, mut World world)
+{
+    if (doer.turn >= setup.turns.count) return;
+    Act act = setup.turns[doer.turn];
+    Entity on = ThingOf(things, act.who);
+    switch (act.what)
+    {
+        case Acts.Link: SetLink(on, Link { info = act.link }); break;
+        case Acts.Links: SetLinks(on, act.links); break;
+        case Acts.Unlink: on.Remove(Link); break;
+        case Acts.Unlinks: on.Remove(Links); break;
+        case Acts.Close: CloseLink(on, true, act.of); break;
+        case Acts.Open: CloseLink(on, false, act.of); break;
+        default: break;
+    }
+}
+
+[Tick, Before(ObstacleStages.Cut), After(Make)]
+system Do(with Main, Setup setup, mut Things things, mut World world)
+{
+    foreach (var act in setup.acts)
+    {
+        mut Entity on = ThingOf(things, act.who);
+        // (Those with an obstacle, and those who walk, are made with it: what's added to one may be on any, as the compiler has it)
+        if (act.what == Acts.Box || act.what == Acts.Unbox || act.what >= Acts.Agent && act.what <= Acts.Strider)
+        {
+            mut float3 at = act.to;
+            if (on != default)
+            {
+                if (act.what < Acts.Agent) at = world.Get<Transform>(on).localPosition;
+                on.Destroy();
+                int was = things.ids.IndexOf(act.who);
+                things.ids.RemoveAt(was);
+                things.all.RemoveAt(was);
+            }
+            on = Made(act, at);
+            things.ids.Add(act.who);
+            things.all.Add(on);
+            continue;
+        }
+        if (on == default)
+        {
+            on = Spawn(Transform { localPosition = act.to }, Thing { id = act.who });
+            things.ids.Add(act.who);
+            things.all.Add(on);
+        }
+        mut LinkInfo info = act.link;
+        if (act.other >= 0) info.endOf = ThingOf(things, act.other);
+        switch (act.what)
+        {
+            case Acts.Link: SetLink(on, Link { info = info, of = act.of >= 0 ? ThingOf(things, act.of) : default }); break;
+            case Acts.Links: SetLinks(on, act.links); break;
+            case Acts.Unlink: on.Remove(Link); break;
+            case Acts.Unlinks: on.Remove(Links); break;
+            case Acts.Doers:
+                for (var i = 0; i < 4; i++) Spawn(Doer { turn = i });
+                break;
+            case Acts.Update:
+                world.Edit<Link>(on, link) { UpdateLink(link); }
+                break;
+            case Acts.Remove: on.Remove(Ground); break;
+            case Acts.Destroy: on.Destroy(); break;
+            case Acts.Off: on.Add(Off); break;
+            case Acts.On: on.Remove(Off); break;
+            case Acts.Go:
+                world.Edit<Thing>(on, thing) { thing.goes = act.to; }
+                break;
+            case Acts.Turn:
+                world.Edit<Thing>(on, thing) { thing.turns = act.to.y; }
+                break;
+            case Acts.Place:
+                world.Edit<Transform>(on, at) { at.localPosition = act.to; }
+                break;
+            case Acts.Send:
+                world.Edit<Unit>(on, unit)
+                {
+                    unit.goal = act.goal;
+                    unit.sent = false;
+                }
+                break;
+            case Acts.Reset:
+                world.Edit<Agent>(on, agent) { ResetPath(agent); }
+                break;
+            case Acts.Warp:
+                world.Edit<Agent>(on, agent) { Warp(agent, on, act.to); }
+                break;
+            case Acts.Disable:
+                world.Edit<Agent>(on, agent) { agent.enabled = false; }
+                break;
+            case Acts.Enable:
+                world.Edit<Agent>(on, agent) { agent.enabled = true; }
+                break;
+            case Acts.Stop:
+                world.Edit<Agent>(on, agent) { agent.stopped = true; }
+                break;
+            case Acts.Resume:
+                world.Edit<Agent>(on, agent) { agent.stopped = false; }
+                break;
+            case Acts.Speed:
+                world.Edit<Agent>(on, agent) { agent.speed = act.to.x; }
+                break;
+            case Acts.Own:
+                world.Edit<Agent>(on, agent) { agent.crossesLinks = false; }
+                break;
+            case Acts.Auto:
+                world.Edit<Agent>(on, agent) { agent.crossesLinks = true; }
+                break;
+            case Acts.Move:
+                world.Edit<Agent>(on, agent) { Move(agent, on, act.to); }
+                break;
+            case Acts.Complete:
+                world.Edit<Agent>(on, agent) { CompleteLink(agent, on); }
+                break;
+            case Acts.Close:
+                if (!world.Has<Agent>(on))
+                {
+                    CloseLink(on, true, act.of);
+                    break;
+                }
+                LinkCrossing by = OnLink(world.Get<Agent>(on)) ? LinkOf(world.Get<Agent>(on)) : NextLink(world.Get<Agent>(on));
+                CloseLink(by);
+                world.Edit<Unit>(on, unit) { unit.told = by; }
+                break;
+            case Acts.Open:
+                if (world.Has<Unit>(on)) CloseLink(world.Get<Unit>(on).told, false);
+                else CloseLink(on, false, act.of);
+                break;
+            default: break;
+        }
+    }
+}
+
+Entity Made(Act act, float3 at)
+{
+    Transform place = Transform { localPosition = at };
+    Thing thing = Thing { id = act.who };
+    Unit unit = Unit { id = act.who, walks = act.walks, goal = act.goal };
+    Walker way = Walker { type = act.walks.type, mask = act.walks.mask, repaths = !act.walks.stays };
+    switch (act.what)
+    {
+        case Acts.Box: return Spawn(place, thing, Obstacle { center = float3(0, 0.5, 0), size = act.to, carves = true, onlyStationary = false });
+        case Acts.Agent: return Spawn(place, thing, unit, Agent { way = way, speed = act.walks.speed, crossesLinks = !act.walks.own, updatePosition = !act.walks.still });
+        case Acts.Follower: return Spawn(place, thing, unit, Follower { way = way, pathDesired = 0.3, targetDesired = 0.3 });
+        case Acts.Strider: return Spawn(place, thing, unit, Strider { way = way });
+        default: return Spawn(place, thing);
+    }
+}
+
+[Tick, Before(ObstacleStages.Cut), After(Do)]
+system Go(Thing thing, mut Transform at, Time time)
+{
+    at.localPosition += thing.goes * time.delta;
+    at.localRotation = Math.Mul(Turned(thing.turns * time.delta), at.localRotation);
+}
+
+// ---------------------------------------------------------------- those who walk
+
+[Tick, Before(ObstacleStages.Cut), After(Do)]
+system SendAll(mut Unit unit, Things things, mut World world)
+{
+    if (unit.walks.chases)
+    {
+        float3 there = world.Get<Transform>(ThingOf(things, unit.id - 1)).localPosition;
+        unit.sent = unit.sent && unit.goal == there;
+        unit.goal = there;
+    }
+    if (unit.sent) return;
+    unit.sent = true;
+    if (world.Has<Agent>(this))
+        world.Edit<Agent>(this, agent) { unit.sent = SetDestination(agent, this, unit.goal); }
+    else if (world.Has<Follower>(this))
+        world.Edit<Follower>(this, follower) { SetTarget(follower, unit.goal); }
+    else
+        world.Edit<Strider>(this, strider) { Sends(strider.way, unit.goal); }
+}
+
+[Tick, After(ObstacleStages.Cut)]
+system Carries(mut Agent agent, with Unit, mut Transform at, Time time, World world)
+{
+    if (!world.Get<Unit>(this).walks.carried || agent.crossesLinks || !OnLink(agent)) return;
+    float3 to = LinkOf(agent).to;
+    at.localPosition = Math.MoveTowards(at.localPosition, to, 2 * time.delta);
+    if (at.localPosition == to) CompleteLink(agent, this);
+}
+
+[Tick, After(ObstacleStages.Cut)]
+system MoveFollowers(mut Follower follower, Unit unit, mut Transform at, Time time, World world)
+{
+    if (!Finished(follower, this)) at.localPosition = Math.MoveTowards(at.localPosition, NextPlace(follower, this), unit.walks.speed * time.delta);
+}
+
+event(LinkReached to) Reached(mut Unit unit)
+{
+    unit.met++;
+    unit.link = to.overLink;
+}
+event(WaypointReached to) Passed(mut Unit unit) { unit.passed++; }
+event(PathChanged) Changed(mut Unit unit) { unit.changed++; }
+
+[Tick, After(ObstacleStages.Cut)]
+system MoveStriders(mut Strider strider, mut Unit unit, mut Transform at, Time time, World world)
+{
+    if (unit.air)
+    {
+        unit.flies.y -= 9.8 * time.delta;
+        at.localPosition += unit.flies * time.delta;
+        if (unit.flies.y < 0 && BakedNearest("", at.localPosition, -1, out var floor) && Math.Distance(floor.xz, at.localPosition.xz) < 0.05 && Math.Abs(at.localPosition.y - floor.y) < 0.2 && at.localPosition.y <= floor.y)
+        {
+            at.localPosition = floor;
+            unit.air = false;
+        }
+    }
+    bool goes = Heads(strider.way, at.localPosition, 2, 0.3, !unit.air);
+    if (LinkCame(strider.way, out var by))
+    {
+        unit.met++;
+        unit.link = by;
+        if (unit.walks.leaps)
+        {
+            float3 to = Math.Lerp(at.localPosition, by.to, unit.walks.falls);
+            unit.flies = (to - at.localPosition) / 0.8 + float3(0, 9.8 * 0.4, 0);
+            unit.air = true;
+        }
+    }
+    if (goes && !unit.air) at.localPosition = Math.MoveTowards(at.localPosition, NextCorner(strider.way), unit.walks.speed * time.delta);
+}
+
+[Tick(Last), Before(End)]
+system SeeUnits(mut Unit unit, mut Log log, Transform at, World world, Time time)
+{
+    if (time.tick != log.seen) log.units.Clear();
+    log.seen = time.tick;
+    mut Seen seen = Seen { id = unit.id, at = at.localPosition, met = unit.met, link = unit.link, passed = unit.passed, changed = unit.changed };
+    if (world.TryGet<Agent>(this, out var agent))
+    {
+        seen.place = PositionOf(agent, this);
+        seen.velocity = agent.velocity;
+        seen.desired = agent.desired;
+        seen.next = SteeringTarget(agent, this);
+        seen.status = StatusOf(agent);
+        seen.remaining = Remaining(agent);
+        seen.any = agent.way.route.any;
+        seen.stale = agent.way.route.stale;
+        seen.on = OnLink(agent);
+        seen.by = LinkOf(agent);
+        seen.after = NextLink(agent);
+        if (agent.way.over.any || agent.way.route.ahead.count > 0) seen.kept = agent.way.over.any ? agent.way.over.by : agent.way.route.ahead[0].by;
+        seen.open = LinkOpen(seen.on ? seen.by : seen.after);
+        seen.corners = CornersOf(agent);
+        seen.waits = agent.waits;
+        Searched(unit, agent.way);
+    }
+    else if (world.Has<Follower>(this))
+    {
+        mut Follower follower = world.Get<Follower>(this);
+        seen.done = follower.finished;
+        seen.remaining = Remaining(follower.way);
+        seen.next = NextPlace(follower, this);
+        seen.any = follower.way.route.any;
+        seen.status = follower.way.route.status;
+        seen.on = OnLink(follower.way);
+        seen.by = LinkOf(follower.way);
+        seen.corners = PathOf(follower, this);
+        seen.waits = CornerOf(follower, this);
+        Searched(unit, follower.way);
+    }
+    else if (world.TryGet<Strider>(this, out var strider))
+    {
+        seen.next = NextCorner(strider.way);
+        seen.status = strider.way.route.status;
+        seen.remaining = Remaining(strider.way);
+        seen.any = strider.way.route.any;
+        seen.on = OnLink(strider.way);
+        seen.by = LinkOf(strider.way);
+        seen.after = NextLink(strider.way);
+        Corners(strider.way, seen.corners);
+        Searched(unit, strider.way);
+    }
+    if (unit.was && !seen.on) log.crossed++;
+    unit.was = seen.on;
+    seen.searched = unit.searched;
+    log.units.Add(seen);
+}
+
+// What views have of those who walk, who are in between two ticks then
+local singleton Watched
+{
+    float remaining;
+    float3 next;
+}
+
+view ShowAgents(Agent agent, mut Watched watched)
+{
+    watched.remaining = Remaining(agent);
+    watched.next = SteeringTarget(agent, this);
+}
+
+view ShowFollowers(Follower follower, mut Watched watched)
+{
+    watched.remaining = Remaining(follower.way);
+    watched.next = NextCorner(follower.way);
+}
+
+view ShowStriders(Strider strider, mut Watched watched)
+{
+    watched.remaining = Remaining(strider.way);
+    watched.next = NextCorner(strider.way);
+}
+
+// How often its path was searched for: that's from another place each time
+void Searched(mut Unit unit, Walker way)
+{
+    if (!way.route.any || way.route.corners[0] == unit.from) return;
+    unit.from = way.route.corners[0];
+    if (way.over.any && !unit.was) return; // (What it has on the ground it comes to)
+    unit.searched++;
+}
+
+[Tick(Last), After(SeeUnits)]
+system SeeLinksBusy(mut Log log, query (with Link) links)
+{
+    log.busy = 0;
+    if (log.units.count == 0 || log.units.count > 64) return;
+    foreach (var row in links)
+        if (LinkBusy(row.entity)) log.busy++;
+}
+
+[Tick, After(ObstacleStages.Cut)]
+system Answers(with Main, mut Setup setup, mut Log log)
+{
+    if (setup.asks.count > 0) log.answers.Clear();
+    foreach (var ask in setup.asks)
+    {
+        mut Answer answer = default;
+        answer.status = BakedPath(ask.agent, ask.from, ask.to, ask.mask, answer.corners);
+        for (var i = 1; i < answer.corners.count; i++) answer.length += Math.Distance(answer.corners[i - 1], answer.corners[i]);
+        log.answers.Add(answer);
+    }
+    if (setup.asks.count > 0) BakedNearest("", setup.asks[0].to, -1, out log.near);
+    if (!setup.keeps) setup.asks.Clear();
+}
+
+[Tick(Last)]
+system End(mut Setup setup, mut CutPlaces places, mut CutMeshes meshes, mut LinkWays ways, mut LinkIsles isles)
+{
+    setup.acts.Clear();
+    setup.turns.Clear();
+    if (!setup.loses) return;
+    setup.loses = false;
+    places.all.Clear();
+    meshes.more.Clear();
+    meshes.first = default;
+    meshes.second = default;
+    meshes.third = default;
+    ways = default;
+    isles.all.Clear();
+}

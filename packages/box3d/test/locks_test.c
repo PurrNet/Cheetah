@@ -36,8 +36,8 @@ static void start(const int balls, const bool settings, const bool locked)
 }
 
 // The match after some ticks, code changing its settings or not, on every platform and in every configuration
-#define FALLEN_HASH UINT64_C(0x517352c5ba551c37)
-#define HANDLED_HASH UINT64_C(0x0b7e2d57325a4f41)
+#define FALLEN_HASH UINT64_C(0x1252688eaf4c0b1e)
+#define HANDLED_HASH UINT64_C(0x46e8f407258147a3)
 
 // Settings left alone, or found as Box3D has them, leave the match as going through every one does: tick by tick, and
 // in a match set back every few ticks and played again, as a client's rollbacks do.
@@ -76,7 +76,7 @@ PURR_TEST(box3d_locks_left_alone_change_nothing)
 }
 
 // More awake than one run of the digest's holds (B3_DIGEST_RUN), and hundreds of pages to keep each tick
-#define CROWD_HASH UINT64_C(0x5538805267c4fc31)
+#define CROWD_HASH UINT64_C(0x3fe2da1732bb6b7d)
 
 // A crowd's state is digested and kept on the tick's threads: a match on one thread, on the pool's, and one set back and
 // played again on them are the same, and what was kept is what Box3D holds, byte for byte.

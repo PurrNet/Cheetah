@@ -1,0 +1,40 @@
+# Checks whose lines a dev build's messages name (codegen.c, lines_apart): a dedicated server's the developers' own, as
+# nothing looks them up for it, and an engine's the Purr's, which its package looks up in the map as it is then.
+#
+# cmake -DPURRC=<purrc> -DGAME=<a lowered game.purr, its map beside it> -DFILE=<a file the map names> -DOUT=<folder>
+#       -P dev_server_lines.cmake
+
+foreach(build IN ITEMS server engine)
+    set(folder "${OUT}/${build}")
+    file(REMOVE_RECURSE "${folder}")
+    file(MAKE_DIRECTORY "${folder}")
+    set(for --embed)
+    if(build STREQUAL "server")
+        set(for --embed-players)
+    endif()
+    execute_process(COMMAND "${PURRC}" "${GAME}" -o "${folder}" --name game --split-plumbing --code-optimized --split-code ${for}
+        RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE out)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "purrc failed (${result}):\n${out}")
+    endif()
+    file(GLOB parts "${folder}/*.c")
+    set(own 0)
+    set(lowered 0)
+    foreach(part IN LISTS parts)
+        file(STRINGS "${part}" said REGEX "purr_debug_missed\\(\"")
+        foreach(line IN LISTS said)
+            string(FIND "${line}" "\"${FILE}\", " at)
+            if(at EQUAL -1)
+                math(EXPR lowered "${lowered} + 1")
+            else()
+                math(EXPR own "${own} + 1")
+            endif()
+        endforeach()
+    endforeach()
+    if(build STREQUAL "server" AND (own EQUAL 0 OR EXISTS "${folder}/game_lines.c"))
+        message(FATAL_ERROR "a dev server's messages name the lowered Purr: ${own} name ${FILE} and ${lowered} don't")
+    elseif(build STREQUAL "engine" AND (NOT own EQUAL 0 OR lowered EQUAL 0 OR NOT EXISTS "${folder}/game_lines.c"))
+        message(FATAL_ERROR "an engine's dev build says lines its package can't look up: ${own} name ${FILE} and ${lowered} don't")
+    endif()
+    message(STATUS "${build}: ${own} messages name ${FILE}, ${lowered} the lowered Purr")
+endforeach()

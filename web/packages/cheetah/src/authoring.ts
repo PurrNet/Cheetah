@@ -812,6 +812,8 @@ export interface SimulatedHost {
     valuesByName(entity: object, componentName: string): Record<string, unknown> | undefined;
     /** One field of an entity's built-in component by its name in the game, or of what only this machine keeps of it (`local`). */
     componentField(entity: object, componentName: string, name: string): unknown;
+    /** Every entity with a built-in component, by its name in the game. */
+    entitiesOf(componentName: string): object[];
     singleValues(singleton: Singleton): Record<string, unknown> | undefined;
     singleValuesByName(singletonName: string): Record<string, unknown> | undefined;
     parentOf(entity: object): Entity | null;

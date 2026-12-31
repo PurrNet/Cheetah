@@ -61,3 +61,12 @@ component Plot { int id; Grid2<int> cells = Grid2(8, 8); List<int> marks; }
 component Wire { int id; List<int> cells; }
 system Dig(mut Plot plot) { plot.marks.Add(plot.id); }
 system Solder(mut Wire wire) { Fill(wire.cells); }
+
+// Written whole, by a value with text or lists or by none: the owner's heap
+// changes as if its fields were written, so these are one at a time too
+component Crate { int id; List<int> items; }
+singleton Shelf { List<int> crates; }
+event(EarlySpawned) Stock(with Main) { Spawn(Crate { id = 6 }); Spawn(Crate { id = 7 }, Mark { id = 7 }); }
+system Empty(mut Crate crate, with Mark) { crate = default; }
+system Refill(mut Crate crate, without Mark) { crate = Crate { items = [1, 2] }; }
+system Clear(mut Shelf shelf) { shelf = default; }

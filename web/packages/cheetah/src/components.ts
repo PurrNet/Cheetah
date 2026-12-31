@@ -7,6 +7,7 @@ import { PurrError } from "./errors.js";
 import { Quat, Vec3 } from "./math.js";
 import { AGENT, agentView } from "./page-agent.js";
 import { ANIMATED, animatorView } from "./page-animator.js";
+import { LINK, linkView } from "./page-link.js";
 import { OBSTACLE, obstacleView } from "./page-obstacle.js";
 import { Physics2D } from "./physics2d.js";
 import { Physics3D } from "./physics3d.js";
@@ -50,6 +51,7 @@ export function componentView(host: SimulatedHost, entity: object, componentName
     if (componentName === ANIMATED) return animatorView(host, entity);
     if (componentName === AGENT) return agentView(host, entity);
     if (componentName === OBSTACLE) return obstacleView(host, entity);
+    if (componentName === LINK) return linkView(host, entity);
     const row = host.valuesByName(entity, componentName);
     if (!row) return componentName.endsWith("D.Body") ? Object.freeze({}) : undefined;
     const besides = BESIDE[componentName];

@@ -21,7 +21,7 @@ void b2t_keep(bool on);
 bool b2t_body_in(int64_t id);
 
 // The ticks pause_snapshot_replay hashes, from the 4th
-#define PAUSE_HASH UINT64_C(0xba949dc5189fab8c)
+#define PAUSE_HASH UINT64_C(0x95951fe786bb90bf)
 
 static void start(purr_world *w)
 {

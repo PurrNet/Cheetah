@@ -330,8 +330,8 @@ PURR_TEST(unity_code_writes_one_data_struct_a_type)
     PURR_CHECK(strstr(data, "(in global::PurrNet.Cheetah.Game.Plates value, byte* into, global::PurrNet.Cheetah.Unity.PurrLocalWriter writer)") != NULL);
     // ...and a T?: its value and whether it has one, read as C#'s and written back
     PURR_CHECK(strstr(data, "            into.best = (v->best[4] != 0 ? (int?)(*(int*)v->best) : null);\n") != NULL);
-    PURR_CHECK(strstr(data, "            if (value.best is int s0) { *(int*)(into + 96) = s0; (into + 96)[4] = 1; } else { for (var z0 = 0; z0 < 8; "
-                            "z0++) (into + 96)[z0] = 0; }\n") != NULL);
+    PURR_CHECK(strstr(data, "            { if (value.best is int s0) { *(int*)(into + 96) = s0; (into + 96)[4] = 1; } else { for (var z0 = 0; z0 < 8; "
+                            "z0++) (into + 96)[z0] = 0; } }\n") != NULL);
     // A wholly local singleton: its data struct, [Local]
     PURR_CHECK(strstr(data, "    [global::PurrNet.Cheetah.Local]\n    public partial struct Plates : global::PurrNet.Cheetah.ISingleton\n") != NULL);
     PURR_CHECK(strstr(data, "        public global::System.Collections.Generic.List<global::PurrNet.Cheetah.Game.PlateCorner> corners;\n") != NULL);

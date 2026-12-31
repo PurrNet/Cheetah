@@ -11,7 +11,9 @@
 #include "IDetailsView.h"
 #include "ISceneOutliner.h"
 #include "Misc/AutomationTest.h"
+#include "NavLinkCustomComponent.h"
 #include "NavModifierComponent.h"
+#include "Navigation/NavLinkProxy.h"
 #include "PropertyEditorModule.h"
 #include "PurrBody.h"
 #include "PurrWidgets.h"
@@ -72,7 +74,8 @@ bool FPurrHintsSeen::Update()
 	{
 		const TCHAR* Marks[] = { TEXT("In the match, on every machine\n"), TEXT("Cube (Simulated): its collision is the match's"), TEXT("Cube (Not taken): Simulate Physics does nothing in the match. Add a Purr Body"),
 			TEXT("Falls (Not taken): it moves this machine's copy alone"),
-			TEXT("Bar (Simulated): it changes the match's NavMeshes"), TEXT("Gate (Simulated): it's in the way of the match's agents"), TEXT("Unreal's alone: Place, Lamp"), TEXT("Scenery of the match\n"), TEXT("(Simulated): scenery: the match's bodies meet it") };
+			TEXT("Bar (Simulated): it changes the match's NavMeshes"), TEXT("Gate (Simulated): it's in the way of the match's agents"), TEXT("Unreal's alone: Place, Lamp"), TEXT("Scenery of the match\n"), TEXT("(Simulated): scenery: the match's bodies meet it"),
+			TEXT("Links of the match\n"), TEXT("Simple Links (Simulated): the match's agents go over them"), TEXT("SmartLinkComp (Simulated): the match's agents go over it, and hear On Smart Link Reached as they come to it") };
 		const TCHAR* Rows[] = { TEXT("Cube|Simulated: its collision is the match's|"), TEXT("Falls|Not taken: it moves this machine's copy alone") };
 		bool bAll = true;
 		for (const TCHAR* Mark : Marks) bAll &= Tips.Contains(Mark);
@@ -132,6 +135,11 @@ bool FPurrHintsTest::RunTest(const FString&)
 	AStaticMeshActor* Floor = Level->SpawnActor<AStaticMeshActor>();
 	Floor->GetStaticMeshComponent()->SetStaticMesh(Cube);
 	Level->SpawnActor<APointLight>();
+	Level->SpawnActor<ANavLinkProxy>(); // With the one simple link it comes with
+	ANavLinkProxy* Leap = Level->SpawnActor<ANavLinkProxy>();
+	Leap->PointLinks.Reset();
+	Leap->bSmartLinkIsRelevant = true;
+	Leap->GetSmartLinkComp()->SetNavigationRelevancy(true);
 
 	Its->Outliner = FModuleManager::LoadModuleChecked<FSceneOutlinerModule>("SceneOutliner").CreateActorBrowser(FSceneOutlinerInitializationOptions(), Level);
 	TestTrue(TEXT("the Outliner has the match's column"), Its->Outliner->GetColumnIds().Contains(TEXT("PurrNetCheetah")));

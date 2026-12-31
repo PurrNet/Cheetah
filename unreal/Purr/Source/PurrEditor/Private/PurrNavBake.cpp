@@ -134,6 +134,88 @@ FPurrNavBake::FPurrNavBake(TConstArrayView<FString> Fields)
 	}
 	bObstacles = Fields.Contains(TEXT("obstacles"));
 	bCosts = Fields.Contains(TEXT("navcosts"));
+	bAgents = Fields.Contains(TEXT("navagents"));
+}
+
+static FString PackageOf(const UWorld& Level)
+{
+	return UWorld::RemovePIEPrefix(Level.GetOutermost()->GetName());
+}
+
+int32 FPurrNavBake::AgentsHere(const UWorld* Level) const
+{
+	const FString Package = Level ? PackageOf(*Level) : FString();
+	const TArray<FNavDataConfig>& Agents = GetDefault<UNavigationSystemV1>()->GetSupportedAgents();
+	int32 Out = 0;
+	for (int32 i = 0; i < FMath::Max(Agents.Num(), 1); i++)
+	{
+		const FString Name = (Agents.IsValidIndex(i) ? Agents[i].Name : First).ToString();
+		const bool bCode = !Level && Grounds.Num() && AgentName(FName(*Name)).IsEmpty(); // What code gives is the first's
+		Out |= bCode || All.ContainsByPredicate([&](const FMesh& One) { return One.Agent == Name && (!Level || One.Package == Package); }) ? 1 << i : 0;
+	}
+	return Out;
+}
+
+const FPurrNavBake::FMesh* FPurrNavBake::MeshOf(const UWorld& Level, FName Agent) const
+{
+	return All.FindByPredicate([Package = PackageOf(Level), Name = Agent.ToString()](const FMesh& One) { return One.Agent == Name && One.Package == Package; });
+}
+
+double FPurrNavBake::StepOf(const UWorld& Level, FName Agent) const
+{
+	const FMesh* Mesh = MeshOf(Level, Agent);
+	return Mesh ? Mesh->Step * 100 : 0;
+}
+
+FPurrNavBake::FNear FPurrNavBake::Near(const UWorld& Level, FName Agent, const FVector& At, double Reach, double Rise, double Falls) const
+{
+	FNear Out;
+	double Least = UE_BIG_NUMBER; // How far it is from being joined
+	const FMesh* Mesh = MeshOf(Level, Agent);
+	for (int32 i = 0; Mesh && i + 2 < Mesh->Corners.Num(); i += 3)
+	{
+		const FVector &A = Mesh->Points[Mesh->Corners[i]], &B = Mesh->Points[Mesh->Corners[i + 1]], &C = Mesh->Points[Mesh->Corners[i + 2]];
+		const double Within = Least + Reach;
+		if (FMath::Min3(A.X, B.X, C.X) > At.X + Within || FMath::Max3(A.X, B.X, C.X) < At.X - Within || FMath::Min3(A.Y, B.Y, C.Y) > At.Y + Within || FMath::Max3(A.Y, B.Y, C.Y) < At.Y - Within)
+		{
+			continue;
+		}
+		const FVector Flat(At.X, At.Y, 0), Point = FMath::ClosestPointOnTriangleToPoint(Flat, FVector(A.X, A.Y, 0), FVector(B.X, B.Y, 0), FVector(C.X, C.Y, 0));
+		const double Aside = FVector::Dist2D(Flat, Point);
+		const FVector Normal = FVector::CrossProduct(B - A, C - A);
+		const double Under = At.Z - (FMath::Abs(Normal.Z) < UE_SMALL_NUMBER ? A.Z : A.Z - (Normal.X * (Point.X - A.X) + Normal.Y * (Point.Y - A.Y)) / Normal.Z);
+		const double Miss = FMath::Max(Aside - Reach, 0.0) + FMath::Max3(-Under - Rise, Under - Rise - Falls, 0.0);
+		if (Miss < Least || (Miss == Least && FMath::Abs(Under) < FMath::Abs(Out.Under)))
+		{
+			Least = Miss;
+			Out = { Aside, Under, Miss <= 1 }; // Its own ground is as Unreal had it to a centimeter
+		}
+	}
+	return Out;
+}
+
+void FPurrNavBake::Has(const UWorld& Level, const FVector& From, const FVector& To)
+{
+	Own.Add({ PackageOf(Level), From, To });
+}
+
+bool FPurrNavBake::IsBaked(const FMesh& Mesh, const FLink& Link) const
+{
+	if (Link.Smart)
+	{
+		return !Smart.Contains(Link.Smart);
+	}
+	// Unreal has turned one round that goes from right to left, and set its ends down on the ground
+	return !Own.ContainsByPredicate([&](const FOwn& One)
+	{
+		return One.Package == Mesh.Package && ((FVector::Dist2D(One.From, Link.From) < 1 && FVector::Dist2D(One.To, Link.To) < 1) || (FVector::Dist2D(One.From, Link.To) < 1 && FVector::Dist2D(One.To, Link.From) < 1))
+			&& FMath::Max(One.From.Z, One.To.Z) > FMath::Max(Link.From.Z, Link.To.Z) - 1;
+	});
+}
+
+bool FPurrNavBake::HasLinks(bool bSmart) const
+{
+	return All.ContainsByPredicate([&](const FMesh& Mesh) { return Mesh.Links.ContainsByPredicate([&](const FLink& One) { return IsBaked(Mesh, One) && (One.Smart || !bSmart); }); });
 }
 
 FPurrNavBake::FReach FPurrNavBake::Reach(const bool bAnyone) const
@@ -207,7 +289,8 @@ FString FPurrNavBake::Of(UWorld* Level, bool bStreamed)
 		One = !One || Nav->GetLevel()->IsPersistentLevel() ? *Nav : One;
 	}
 	Its.KeySort(FNameLexicalLess());
-	const FName First = FirstAgent(*Level);
+	const FName Its1st = FirstAgent(*Level);
+	First = First.IsNone() ? Its1st : First;
 	const FString Short = FPackageName::GetShortName(Package);
 	TArray<FString> Surfaces;
 	for (const TPair<FName, ARecastNavMesh*>& One : Its)
@@ -215,7 +298,8 @@ FString FPurrNavBake::Of(UWorld* Level, bool bStreamed)
 		FMesh Mesh;
 		Mesh.Agent = One.Key.ToString();
 		Mesh.Called = One.Value->GetName() + TEXT(" of ") + Short;
-		Mesh.bFirst = One.Key == First;
+		Mesh.Package = Package;
+		Mesh.bFirst = One.Key == Its1st;
 		Read(*One.Value, *Level, Mesh);
 		if (Mesh.Corners.Num())
 		{
@@ -442,6 +526,15 @@ void FPurrNavBake::Read(ARecastNavMesh& Nav, const UWorld& Level, FMesh& Out)
 	// By where they are: which was built last is no part of the match
 	Tiles.KeySort([](const FIntVector& A, const FIntVector& B) { return A.X != B.X ? A.X < B.X : A.Y != B.Y ? A.Y < B.Y : A.Z < B.Z; });
 	TMap<int32, const UClass*> Areas; // None: nobody walks there
+	const auto AreaIn = [&](int32 Which)
+	{
+		if (!Areas.Contains(Which))
+		{
+			const UClass* Class = AreaOf(Nav, Which, Out.Called);
+			Areas.Add(Which, Class && Class->GetDefaultObject<UNavArea>()->GetAreaFlags() ? Class : nullptr); // No filter of Unreal's lets anyone on one with no flag
+		}
+		return Areas[Which];
+	};
 	for (const TPair<FIntVector, const dtMeshTile*>& One : Tiles)
 	{
 		const dtMeshTile& Tile = *One.Value;
@@ -454,12 +547,7 @@ void FPurrNavBake::Read(ARecastNavMesh& Nav, const UWorld& Level, FMesh& Out)
 			{
 				continue;
 			}
-			if (!Areas.Contains(Poly.getArea()))
-			{
-				const UClass* Class = AreaOf(Nav, Poly.getArea(), Out.Called);
-				Areas.Add(Poly.getArea(), Class && Class->GetDefaultObject<UNavArea>()->GetAreaFlags() ? Class : nullptr); // No filter of Unreal's lets anyone on one with no flag
-			}
-			const UClass* Area = Areas[Poly.getArea()];
+			const UClass* Area = AreaIn(Poly.getArea());
 			for (const FIntVector& Triangle : Area ? TrianglesOf(Tile, i) : TArray<FIntVector>())
 			{
 				for (int32 k = 0; k < 3; k++)
@@ -474,6 +562,26 @@ void FPurrNavBake::Read(ARecastNavMesh& Nav, const UWorld& Level, FMesh& Out)
 				}
 				Out.Areas.Add(Area);
 			}
+		}
+		for (int32 i = 0; i < Head.offMeshConCount; i++) // Each is in the tile it begins in
+		{
+			const dtOffMeshConnection& Link = Tile.offMeshCons[i];
+			const UClass* Area = AreaIn(Tile.polys[Link.poly].getArea());
+			if (!Area)
+			{
+				continue; // As one of a smart link that's off
+			}
+			// A placed one that goes from right to left has its ends turned round already, and one Unreal made by itself hasn't. Unreal 5.8
+			// turns the placed one once more as it's walked, against its arrow and its name: the match goes by those
+			const bool bBack = Link.getIsGenerated() && Link.getIsReversed();
+			FLink& Its = Out.Links.AddDefaulted_GetRef();
+			Its.From = Recast2UnrealPoint(&Link.pos[bBack ? 3 : 0]);
+			Its.To = Recast2UnrealPoint(&Link.pos[bBack ? 0 : 3]);
+			Its.Reach = Link.rad;
+			Its.Rise = Link.height;
+			Its.Area = Area;
+			Its.Smart = Link.userId;
+			Its.bBothWays = Link.getBiDirectional();
 		}
 	}
 }
@@ -531,6 +639,13 @@ FString FPurrNavBake::Text()
 			if (Areas.IsEmpty() || Areas.Last() != One)
 			{
 				Areas.AddUnique(One);
+			}
+		}
+		for (const FLink& One : Mesh.Links)
+		{
+			if (IsBaked(Mesh, One))
+			{
+				Areas.AddUnique(One.Area);
 			}
 		}
 	}
@@ -623,6 +738,15 @@ FString FPurrNavBake::Text()
 	{
 		Out += TEXT("List<float> UnrealNavCosts() { return [") + (bAnyCost ? FString::Join(Costs, TEXT(", ")) : FString()) + TEXT("]; }\nList<float> UnrealNavEntering() { return [") + (bEntering ? FString::Join(Entering, TEXT(", ")) : FString()) + TEXT("]; }\n");
 	}
+	if (bAgents)
+	{
+		TArray<FString> Names;
+		for (const FNavDataConfig& Agent : GetDefault<UNavigationSystemV1>()->GetSupportedAgents())
+		{
+			Names.Add(Quoted(AgentName(Agent.Name)));
+		}
+		Out += FString::Printf(TEXT("List<string> UnrealNavAgents() { return [%s]; }\nint UnrealNavAgentsHere() { return %d; }\n"), Names.Num() ? *FString::Join(Names, TEXT(", ")) : TEXT("\"\""), AgentsHere());
+	}
 	TArray<FString> Rows, Asked;
 	for (const FMesh& Mesh : All)
 	{
@@ -644,8 +768,20 @@ FString FPurrNavBake::Text()
 		Row += bAnyCost ? TEXT(", \"costs\": [") + FString::Join(Costs, TEXT(", ")) + TEXT("]") : FString();
 		Row += bEntering ? TEXT(", \"entering\": [") + FString::Join(Entering, TEXT(", ")) + TEXT("]") : FString();
 		Row += FString(TEXT(",\n\"vertices\": [")) + Points.ToView() + TEXT("],\n\"indices\": [") + Corners.ToView() + TEXT("]");
-		Row += Areas.Num() > 1 ? FString(TEXT(",\n\"areas\": [")) + Its.ToView() + TEXT("] }") : FString(TEXT(" }"));
-		Rows.Add(MoveTemp(Row));
+		Row += Areas.Num() > 1 ? FString(TEXT(",\n\"areas\": [")) + Its.ToView() + TEXT("]") : FString();
+		TArray<FString> Links;
+		for (const FLink& One : Mesh.Links)
+		{
+			if (IsBaked(Mesh, One))
+			{
+				const int32 Area = Areas.IndexOfByKey(One.Area);
+				FString Link = FString::Printf(TEXT("{ \"start\": [%.9g, %.9g, %.9g], \"end\": [%.9g, %.9g, %.9g], \"area\": %d, \"mask\": %d, \"reach\": %s, \"rise\": %s"), float(One.From.X / 100), float(One.From.Z / 100), float(One.From.Y / 100),
+					float(One.To.X / 100), float(One.To.Z / 100), float(One.To.Y / 100), Area, int32(1u << Area), *Number(One.Reach / 100), *Number(One.Rise / 100));
+				Links.Add(Link + (One.bBothWays ? TEXT("") : TEXT(", \"bothWays\": false")) + (One.Smart ? TEXT(", \"smart\": true }") : TEXT(" }")));
+			}
+		}
+		Row += Links.Num() ? TEXT(",\n\"links\": [\n") + FString::Join(Links, TEXT(",\n")) + TEXT("\n]") : FString();
+		Rows.Add(Row + TEXT(" }"));
 	}
 	FString Map; // Where each is asked, as a line more above it makes nothing again
 	auto Ask = [&Asked, &Map](const FString& Agent, const FString& Said, const FString& At, const bool bWalks, const bool bAnyone)
