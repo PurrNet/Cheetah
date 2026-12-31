@@ -170,6 +170,7 @@ var _inbox := []               # [player, mode, channel, bytes]
 var _loose := []               # [bytes, players, what was given, mode, when, the message's ID, its parts, _states]
 var _said := 0                 # The last unreliable message's ID
 var _gives := false            # Something came that Godot is to be given
+var _giving := false           # It's being given that
 var _goes := false             # Something was said this frame
 var _target := 0
 var _channel := 0
@@ -582,11 +583,13 @@ func _once_heard(what: Callable) -> void:
 # that to the tree. Not at the frame's end, between calls Godot put off (an animation's, to a node an RPC then frees)
 func _give() -> void:
 	_gives = false
+	_giving = true
 	var tree := Engine.get_main_loop() as SceneTree
 	var runner := Session._runner()
 	if tree and tree.multiplayer_poll and not _inbox.is_empty() and tree.get_multiplayer().multiplayer_peer == self \
 			and not (runner and runner.separate_thread):   # (its frame ends after every other node's)
 		tree.get_multiplayer().poll()
+	_giving = false
 
 
 # What goes -------------------------------------------------------------------------------------------------------------------
@@ -807,7 +810,8 @@ func _poll() -> void:
 		return
 	_say()
 	_send_pieces()
-	_send_loose()
+	if not _giving:   # Godot says its synchronizers' state again as it's given what came: the newer one goes, at the frame's end
+		_send_loose()
 
 
 # What was said in a frame goes at its end, not as the next one begins

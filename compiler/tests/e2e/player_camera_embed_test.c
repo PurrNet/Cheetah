@@ -44,6 +44,9 @@ static bool near(const char *what, const float got, const float want)
     return false;
 }
 
+// The match reads all of it, so a guess has to have it right (purr_game.give_unread)
+PURR_TEST(player_camera_read_whole_is_part_of_a_guess) { PURR_CHECK(!purr_game_api.give_unread); }
+
 // Sample copies what the host wrote, last, though the game declares no input
 PURR_TEST(player_camera_sample_copies_the_hosts_camera)
 {
