@@ -838,6 +838,12 @@ namespace PurrNet.Cheetah.CSharp
             // `null` is said where it is written (PCS0535)
             if (IsNull(value) || IsMade(value) || IsTakenOut(local))
                 return null;
+            // `(open ? door : gate).hits++;`, which was read as a change of a local with what it picks
+            if (IsMadeThere(value) && !(value is BaseObjectCreationExpressionSyntax) && OwnText(v.Identifier) != local.Name)
+            {
+                RefuseAt(value, "PCS0536", $"`{Short(value)}` gives a copy, so this change is lost. Change each `{type}` in an `if` of its own.");
+                return "";
+            }
             if (!IsPlace(value))
             {
                 RefuseAt(value, "PCS0536", $"`{local.Name}` would be a copy: a change to it, or to the one it's of, wouldn't show in the other. " + (PutThereFirst(value, local.Name) is string there ? there : value is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "GetValueOrDefault" } } } from } asked

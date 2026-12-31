@@ -848,6 +848,7 @@ namespace PurrNet.Cheetah.CSharp
             PartsRefused(body);
             if (!SayCopies) // (What a method is handed is its caller's own then: Lowerer.Sharing.cs)
             {
+                LoopsOverCopies(body); // (Lowerer.Collections.Given.cs)
                 HandedStructs(body);
                 HandedToWaiting(body); // (Lowerer.Collections.Waiting.cs)
             }

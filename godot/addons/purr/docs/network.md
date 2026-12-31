@@ -48,6 +48,9 @@ server.
 To test two players, tick **Enable Multiple Instances** in **Debug > Customize Run Instances...** and set it to 2. Press
 Play: both windows are in one match, with no menu and no code.
 
+In Consensus, games that run at the same time share a test room. Once none of them runs, the next Play starts a new match
+in a new room, also right after the editor's Stop.
+
 A test run with `--script` ignores the flags: it calls `Session.start()` itself. Clear them before you release a game
 whose menu decides.
 
