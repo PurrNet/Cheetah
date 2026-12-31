@@ -1412,6 +1412,14 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
             if (embed_component_kept(g, owner)) { // Who owns each, by their lanes and, for a sparse one, their presence
                 const int sparse = comp_sparse(g, owner);
                 gen_embed_tables(g, owner, "    ");
+                if (far_drawn(g, prog->owner)) { // ...and the confirmed world's, whose owners the far ones have
+                    sb_printf(o, "        if (purr_far_verified) {\n"
+                                 "            const uint32_t purr_far_col = purr_comp_col_purr_far[purr_a];\n"
+                                 "            if (!out->far_same) purr_from = 0;\n"
+                                 "            if (purr_far_col != UINT16_MAX) purr_from = purr_packet_columns_from(purr_from, purr_t, purr_cols, purr_far_col - 1u, 1u);\n"
+                                 "            purr_from = purr_packet_columns_from(purr_from, purr_arch_table_c(purr_far_verified, purr_a), purr_cols, purr_col, %du);\n        }\n",
+                              comp_lanes(prog->owner));
+                }
                 sb_printf(o, "        purr_from = purr_packet_columns_from(purr_from, purr_t, purr_cols, purr_col%s, %du);\n    }\n",
                           sparse ? " - 1u" : "", comp_lanes(prog->owner) + sparse);
             }
