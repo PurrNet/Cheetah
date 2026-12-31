@@ -75,8 +75,8 @@ PURR_TEST(identity_constraints_run_locks_set_and_read)
     PURR_CHECK(read().place.x == x && read().moving.y < -0.39f);
     // The world as the twelfth tick ends, the same bits native and on the web
     const uint64_t hash = purr_world_hash(&world);
-    if (hash != 0xfaa1f72e6b1b65ceull) printf("    the world's hash is 0x%016llxull\n", (unsigned long long)hash);
-    PURR_CHECK(hash == 0xfaa1f72e6b1b65ceull);
+    if (hash != 0x3ef3d9291ff189cbull) printf("    the world's hash is 0x%016llxull\n", (unsigned long long)hash);
+    PURR_CHECK(hash == 0x3ef3d9291ff189cbull);
     purr_world_free(&world);
 }
 

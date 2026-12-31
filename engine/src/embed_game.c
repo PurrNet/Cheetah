@@ -1261,6 +1261,31 @@ uint64_t purr_embed_worker_shape(const purr_layout *layout, const purr_embed_gam
     return hash ? hash : 1u;
 }
 
+// Which numbers the build gives which assets, scenes and objects (purr_layout.numberings), by their keys: two builds that say
+// the same number them alike. (Not what is numbered by its own key, which no other thing moves.) 0 for a game with none
+static uint64_t numbers_hash(const purr_layout *layout)
+{
+    shape_reach s = {.hash = PURR_HASH_START};
+    bool any = false;
+    for (uint32_t i = 0; i < purr_layout_numberings(layout); i++) {
+        const purr_layout_numbering *n = &layout->numberings[i];
+        if (n->kept || !n->count) continue;
+        any = true;
+        shape_text(&s, n->name);
+        shape_number(&s, n->count);
+        for (uint32_t k = 0; k < n->count; k++) {
+            shape_number(&s, (uint32_t)n->items[k].number);
+            for (const char *line = n->items[k].keys; line; line = strchr(line, '\n') ? strchr(line, '\n') + 1 : NULL) {
+                const uint32_t length = (uint32_t)strcspn(line, "\t\n"); // Its key: what it's called may change
+                shape_number(&s, length);
+                s.hash = purr_hash_more(s.hash, line, length);
+            }
+        }
+    }
+    const uint64_t hash = purr_hash_end(s.hash);
+    return !any ? 0u : hash ? hash : 1u;
+}
+
 uint32_t purr_schema_json(const purr_layout *layout, const purr_embed_game *embed, const uint64_t hash,
                           const uint64_t types_hash, const char *game, const uint32_t tick_rate, const purr_dev_command *dev, char *out,
                           const uint32_t capacity)
@@ -1270,7 +1295,10 @@ uint32_t purr_schema_json(const purr_layout *layout, const purr_embed_game *embe
     putf(&j, "{\"abi\":%u,\"hash\":\"%016llX\",\"typesHash\":\"%016llX\",\"game\":", (unsigned)PURR_SCHEMA_ABI,
          (unsigned long long)hash, (unsigned long long)types_hash);
     put_string(&j, game);
-    putf(&j, ",\"tickRate\":%u,\"types\":[", (unsigned)tick_rate);
+    putf(&j, ",\"tickRate\":%u,", (unsigned)tick_rate);
+    const uint64_t numbers = numbers_hash(layout);
+    if (numbers) putf(&j, "\"numbers\":\"%016llX\",", (unsigned long long)numbers);
+    put(&j, "\"types\":[", 9);
     uint32_t field = 0;
     for (uint32_t i = 0; i < layout->type_count; i++) {
         uint32_t at = 0;

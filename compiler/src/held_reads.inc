@@ -122,7 +122,7 @@ static void held_expr(held_walk *w, expr *e)
     } else if (e->type_decl == comp && !e->world_previous && (e->call == CALL_TRANSFORM
                || (e->call == CALL_WORLD && (str_eq_c(e->name, "Get") || str_eq_c(e->name, "TryGet"))))) {
         const bool walk = e->call == CALL_TRANSFORM;
-        const bool up = walk && (str_eq_c(e->name, "LocalToWorld") || str_eq_c(e->name, "ParentToWorld") || str_eq_c(e->name, "ParentPoint"));
+        const bool up = walk && (str_eq_c(e->name, "LocalToWorld") || reads_above_alone(e->name) || str_eq_c(e->name, "ParentPoint"));
         const bool own = up && !str_eq_c(e->name, "LocalToWorld") && e->args.count && e->args.items[0]->kind == E_THIS && !w->edits;
         if (walk && !up) {} // (What is above or under an entity is in no Transform's own fields)
         else if ((w->changed || here) && !own) { // (As above)

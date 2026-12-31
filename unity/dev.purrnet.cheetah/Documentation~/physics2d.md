@@ -99,9 +99,9 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | `EdgeCollider2D` | A segment from each point to the next, solid from both sides, as Unity's; with an **Edge Radius**, a capsule of that radius on each. It weighs nothing, as in Unity: a body of edges alone falls by its **Mass** |
 | A **Physics Material 2D**, the collider's, or else its `PurrRigidbody2D`'s | Its **Friction** and **Bounciness**. Two colliders mix as Unity's defaults have them: friction as **Mean** (the square root of the two multiplied), bounciness as **Maximum** (the larger) |
 | Several colliders of one kind on an object | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
-| A collider of several shapes: a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a tilemap's, a composite | One collider to your code, as in Unity: a query gives it once, at the nearest of its shapes, and `hit.collider` is the same whichever of them it met |
+| A collider of several shapes: a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a tilemap's, a composite | One collider to your code, as in Unity: a query gives it once, at the nearest of its shapes, `hit.collider` is the same whichever of them it met, and what slides along it or falls through it hears one Enter and one Exit |
 | **Is Trigger** | A sensor: bodies pass through it. Beside a solid collider it weighs nothing, as in Unity |
-| A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody2D` of its own: one that has one is a body by itself, which its parent doesn't carry |
+| A collider on a child of a `PurrRigidbody2D`'s object, at any depth | A part of that body, placed and turned as the child and the objects between put it, and where simulated code moves or turns one of those (`stick.transform.localPosition = reach`), the part goes with it from the next step, as in Unity. The child needs no `PurrRigidbody2D` of its own: one that has one is a body by itself (below) |
 | A collider with no `PurrRigidbody2D` on or above it | Scenery: a static body. Where your code moves or turns its object or one above it (`transform.position += ...`, `transform.rotation = ...`), the body goes where the Transform is at each step, as Unity moves the collider: what rests on it is woken, pushed up or left to fall after it, and isn't carried along, as in Unity. A static `PurrRigidbody2D` goes where its Transform goes too, and where your code sets its `position` or `rotation`, its Transform goes there |
 | A `TilemapCollider2D` or `CompositeCollider2D`, in a scene or a prefab | Its shapes, exported by the editor as it builds the game. Where simulated code changes the tiles, its colliders follow ([Tilemaps](tilemaps.md)) |
 | A `CompositeCollider2D` on a body that moves | One body of its merged shapes: give the object a `PurrRigidbody2D` (Make Simulated does). Unity's `Rigidbody2D` stays beside it, because the composite requires one, and the match doesn't use it |
@@ -113,7 +113,9 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 A collider with no material, of its own or its `PurrRigidbody2D`'s, has Unity's default: a friction of 0.4 and no
 bounce. A body moves in x and y and turns about z; its object's z stays where you put it. An inactive object and a
 disabled collider are left out, and a body that isn't **Simulated** is out of the physics until its code puts it in.
-An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, and everything under it, stays Unity's own.
+An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, and everything under it, stays Unity's own. An
+`Animator` or `Animation` of Unity's moves no collider in the match, and the build warns of one that would, as
+[in 3D](physics.md#what-purr-bakes).
 
 Colliders are as large as their objects are, as Unity's: `transform.localScale = ...` in simulated code, on an object
 or one above it, sizes them from the next step, as the match goes or on the lines right after an `Instantiate`; an
@@ -125,6 +127,13 @@ does a kinematic `PurrRigidbody2D` on one ([Animation the match depends on](anim
 A `transform.position` or `transform.rotation` written in simulated code on a `PurrRigidbody2D`'s object puts the body
 there at the next step, its speed kept, as Unity's does; in a tick that also sets `rb.position` or `rb.rotation`, those
 win.
+
+**A `PurrRigidbody2D` under another object goes along where code moves that object**, as in Unity, whatever its **Body
+Type**. After `car.transform.position = start` the car's wheels are at the start too from the next step, each at the speed
+it had. A turn or a scale of the object takes them along as well, and so does `SetParent(hand, false)`.
+
+Where physics moves the object (a speed, a force, `MovePosition`), the bodies under it stay behind. Hold them to it with a
+joint, or give the child colliders and no `PurrRigidbody2D`. In Unity, a kinematic one goes along there too.
 
 **Not carried yet, and said as a warning of the object when the game is built** (the rest of the game still builds
 and plays):
@@ -653,10 +662,15 @@ collider it hit). A `Collider2D` a query gives is its object: `hit.collider.tran
 `hit.collider.GetComponent<Enemy>()` and `found == null` work as in Unity. An array a query gives has its `Length`,
 its elements and `foreach`. A query with no layer mask asks Unity's default, every layer but Ignore Raycast.
 
-Triggers are met by every query, and a ray or a cast that starts in a collider meets it there, at a `distance` of 0,
-its `normal` against the way it goes and a ray's `point` where it starts: Unity's with **Queries Hit Triggers** and
-**Queries Start In Colliders** on, their defaults. A project that turned either off is told so when the game is built,
-where its simulated code asks.
+Triggers are met by every query, and a ray or a cast that starts in a collider meets it there, at a `distance` of 0: a
+ray's `normal` is against the way it goes and its `point` where it starts, a cast's `normal` is the way out of the
+collider. That is Unity's with **Queries Hit Triggers** and **Queries Start In Colliders** on, their defaults. A project
+that turned either off is told so when the game is built, where its simulated code asks.
+
+A cast from where a body rests doesn't meet the floor under it, as in Unity: `rb.Cast(Vector2.right, hits, 5)` meets the
+wall ahead, over a floor made of many colliders too, and `rb.Cast(Vector2.down, hits, 0.1f)` meets the floor. So does a
+`Physics2D.BoxCast` of the body's own size from where the body is. A box from anywhere else meets what it touches where it
+starts.
 
 **Refused, PCS0533, each with what to write:**
 
@@ -956,7 +970,9 @@ runs on this machine as its simulation sees the touch, changes nothing of the ma
 
 As in Unity, a collision message goes to both bodies' objects and a trigger message to the trigger's and to the
 object of what came in; each is sent once for each pair of colliders, so a body of two colliders on the floor hears
-`OnCollisionEnter2D` twice.
+`OnCollisionEnter2D` twice. A collider of several shapes (a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of
+several segments, a tilemap's, a composite) is one collider: Enter comes as the first of its shapes is touched and Exit
+as the last lets go, one Stay a step between them, and a `Collision2D` has the contacts of them all.
 
 A script on a child of a `PurrRigidbody2D`'s object that has a collider of the body's (feet, a hitbox) hears that
 collider's messages too, collisions and triggers, as in Unity: its `collision.otherCollider` is that collider, and

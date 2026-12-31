@@ -22,7 +22,7 @@ system Aimer_Aim(Transform transform, Aimer aimer, mut Animator.Animated anim, T
 {
     Animator.SetIKPosition(anim, time, Animator.HumanBone(anim.controller, 18), AnimatorIKPlace(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), aimer.enemy));
     Animator.SetIKPositionWeight(anim, time, Animator.HumanBone(anim.controller, 18), 1);
-    Animator.SetIKRotation(anim, time, Animator.HumanBone(anim.controller, 18), AnimatorIKTurn(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), aimer.grip));
+    Animator.SetIKRotation(anim, time, Animator.HumanBone(anim.controller, 18), AnimatorIKTurn(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation), UnityFlips(world.ParentFlips(this), transform.localScale), aimer.grip));
     Animator.SetIKRotationWeight(anim, time, AnimatorIKEnd(anim.controller, aimer.reach), aimer.weight);
     Animator.SetIKHintPosition(anim, time, Animator.HumanBone(anim.controller, 18), AnimatorIKPlace(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), aimer.elbow));
     Animator.SetIKHintPositionWeight(anim, time, Animator.HumanBone(anim.controller, 18), aimer.weight);
@@ -85,9 +85,9 @@ system Fighter_Watch(Transform transform, mut Fighter fighter, Animator.Animated
     var next = Animator.Info(anim, 0, true);
     if (next.shortNameHash == Fighter_Kick || next.fullPathHash != 0 && next.loop) fighter.frames += next.speed * next.speedMultiplier;
     fighter.hand = AnimatorBonePosition(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim, Animator.HumanBone(anim.controller, 18));
-    fighter.handTurn = AnimatorBoneRotation(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim, Animator.HumanBone(anim.controller, 18));
-    fighter.moved = AnimatorMoved(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim.rootPosition);
-    fighter.turned = AnimatorTurned(Math.Mul(world.ParentToWorld(this), float4x4.TRS(transform.localPosition, transform.localRotation, transform.localScale)), anim.rootRotation);
+    fighter.handTurn = AnimatorBoneRotation(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation), UnityFlips(world.ParentFlips(this), transform.localScale), anim, Animator.HumanBone(anim.controller, 18));
+    fighter.moved = Animator.RootMoves(world, this, anim, transform);
+    fighter.turned = anim.rootRotation;
     fighter.combo = int(Animator.Value(anim, Animator.ParameterOfHash(anim.controller, 1895636814))) + ((Animator.Value(anim, Animator.ParameterOfHash(anim.controller, 1121630246)) != 0) ? 1 : 0) + int(Animator.Value(anim, Animator.ParameterOfHash(anim.controller, -823668238))) + anim.controller.layers.count + anim.controller.parameters.count + AnimatorLayerOfHash(anim.controller, -1348538216);
     if ((Animator.StateOfHash(anim.controller, 1561758614, 0) >= 0) && Animator.LayerWeight(anim, 1) > 0 && AnimatorIsHuman(anim.controller)) fighter.combo++;
 }
@@ -288,10 +288,11 @@ float3 AnimatorBonePosition(float4x4 world, Animator.Animated a, int bone)
     return Math.Mul(world, float4(AnimatorBoneModel(a, bone).position, 1)).xyz;
 }
 
-// Unity's GetBoneTransform(bone).rotation: the bone's rotation in the object, turned by the object's in the world.
-quaternion AnimatorBoneRotation(float4x4 world, Animator.Animated a, int bone)
+// Unity's GetBoneTransform(bone).rotation: the bone's rotation in the object, turned by the object's in the world,
+// and the other way about where the object flips it.
+quaternion AnimatorBoneRotation(quaternion turn, float3 flips, Animator.Animated a, int bone)
 {
-    return Math.Mul(UnityRotationOf(world), AnimatorBoneModel(a, bone).rotation);
+    return UnityTurn(turn, flips, AnimatorBoneModel(a, bone).rotation);
 }
 
 // Unity's Animator.CrossFade and CrossFadeInFixedTime, the state by its name's hash: an offset that isn't a number
@@ -356,9 +357,9 @@ float3 AnimatorIKPlace(float4x4 world, float3 position)
 
 // An IK goal's rotation in the world, as Unity's SetIKRotation takes it, in the animated object's space, as the
 // animator's: where GetBoneTransform(bone).rotation, the object's turn on the bone's, is that rotation.
-quaternion AnimatorIKTurn(float4x4 world, quaternion rotation)
+quaternion AnimatorIKTurn(quaternion turn, float3 flips, quaternion rotation)
 {
-    return Math.Mul(Math.Inverse(UnityRotationOf(world)), rotation);
+    return UnityTurnUnder(turn, flips, rotation);
 }
 
 // Unity's Animator.isHuman: whether the avatar gives any of HumanBodyBones a bone.
@@ -409,12 +410,6 @@ int AnimatorLayerOfHash(Animator.Controller c, int hash)
     return -1;
 }
 
-// Unity's Animator.deltaPosition: this tick's root motion, in the object's space, as the world sees it.
-float3 AnimatorMoved(float4x4 world, float3 moved)
-{
-    return Math.Mul(world, float4(moved, 0)).xyz;
-}
-
 // Unity's float.NegativeInfinity of Play and CrossFade, "no time": the animator's NaN, which keeps the state's own.
 float AnimatorNone()
 {
@@ -443,17 +438,27 @@ void AnimatorPlay(mut Animator.Animated a, int state, int layer, float time, boo
     Animator.Play(a, s, at, t);
 }
 
-// Unity's Animator.deltaRotation: this tick's root motion's turn, in the object's space, as the world sees it.
-quaternion AnimatorTurned(float4x4 world, quaternion turned)
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
 {
-    var r = UnityRotationOf(world);
-    return Math.Mul(Math.Mul(r, turned), Math.Inverse(r));
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
+// The axes an entity flips for what is under it: those its parents do, and those of its own localScale.
+float3 UnityFlips(float3 flips, float3 scale)
 {
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return float3(scale.x < 0 ? -flips.x : flips.x, scale.y < 0 ? -flips.y : flips.y, scale.z < 0 ? -flips.z : flips.z);
+}
+
+// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation
+// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).
+quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)
+{
+    return Math.Mul(parents, UnityFlipped(flips, rotation));
+}
+
+// The localRotation that gives an entity this rotation in the world, by what is above it.
+quaternion UnityTurnUnder(quaternion parents, float3 flips, quaternion rotation)
+{
+    return UnityFlipped(flips, Math.Mul(Math.Inverse(parents), rotation));
 }

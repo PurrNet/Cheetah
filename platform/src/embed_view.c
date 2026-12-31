@@ -2857,7 +2857,7 @@ static bool grow_bytes(uint8_t **buf, uint32_t *cap, const uint32_t need)
     return true;
 }
 
-bool purr_view_cmd_begin(purr_view_command_builder *b, const purr_view_schema *schema, const uint32_t type_id)
+static bool begin_value(purr_view_command_builder *b, const purr_view_schema *schema, const uint32_t type_id, const bool change)
 {
     if (!b) return false;
     b->schema = schema;
@@ -2870,7 +2870,11 @@ bool purr_view_cmd_begin(purr_view_command_builder *b, const purr_view_schema *s
     b->failed = true;
 
     const purr_view_type *t = purr_view_schema_type(schema, type_id);
-    if (!t || (t->kind != PURR_VIEW_TYPE_COMMAND && t->kind != PURR_VIEW_TYPE_WORK && !input_type(schema, type_id))) return false;
+    if (!t) return false;
+    if (change ? t->kind != PURR_VIEW_TYPE_COMPONENT && t->kind != PURR_VIEW_TYPE_SINGLETON && t->kind != PURR_VIEW_TYPE_LOCAL
+               : t->kind != PURR_VIEW_TYPE_COMMAND && t->kind != PURR_VIEW_TYPE_WORK && !input_type(schema, type_id)) {
+        return false;
+    }
 
     if (t->size > 0 && !grow_bytes(&b->value, &b->value_cap, t->size)) return false;
     if (t->size > 0) {
@@ -2880,6 +2884,16 @@ bool purr_view_cmd_begin(purr_view_command_builder *b, const purr_view_schema *s
     b->type = t;
     b->failed = false;
     return true;
+}
+
+bool purr_view_cmd_begin(purr_view_command_builder *b, const purr_view_schema *schema, const uint32_t type_id)
+{
+    return begin_value(b, schema, type_id, false);
+}
+
+bool purr_view_cmd_begin_change(purr_view_command_builder *b, const purr_view_schema *schema, const uint32_t type_id)
+{
+    return begin_value(b, schema, type_id, true);
 }
 
 bool purr_view_cmd_begin_named(purr_view_command_builder *b, const purr_view_schema *schema, const char *command_name)
@@ -3468,6 +3482,26 @@ bool purr_view_cmd_finish(purr_view_command_builder *b, const uint8_t **out_byte
 
     if (out_bytes) *out_bytes = b->out;
     if (out_size) *out_size = b->out_size;
+    return true;
+}
+
+bool purr_view_cmd_finish_field(purr_view_command_builder *b, const uint32_t field_index, const uint8_t **out_bytes, uint32_t *out_size)
+{
+    const uint8_t *all = NULL;
+    uint32_t size = 0;
+    if (out_bytes) *out_bytes = NULL;
+    if (out_size) *out_size = 0;
+    if (!purr_view_cmd_finish(b, &all, &size) || field_index >= b->type->field_count) return false;
+    const purr_view_field *f = &b->type->fields[field_index];
+    const uint32_t after = size - b->type->size;
+    const uint8_t *value = all + f->offset;
+    if (after > 0u) { // Up against what follows the value, in the builder's own buffer
+        uint8_t *at = b->out + b->type->size - f->size;
+        memmove(at, value, f->size);
+        value = at;
+    }
+    if (out_bytes) *out_bytes = value;
+    if (out_size) *out_size = f->size + after;
     return true;
 }
 

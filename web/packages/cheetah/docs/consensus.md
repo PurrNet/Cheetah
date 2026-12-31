@@ -61,6 +61,17 @@ missed before the client adjusts. A disagreement can go undetected between check
   your project's Relay page.
 - **Another build**: everyone in a room runs the same one. Reload the page after you deploy.
 
+## Show the room's region
+
+Everyone in a room can read where it is, whether they opened it or joined it by its code:
+
+```ts
+label.textContent = sim.status.region;       // "france"
+```
+
+- **After a join it can come a moment later** than the room's code, so read it each frame.
+- **It's empty in any other match**: your own while no room is open, a Player Hosted one, a dedicated server's and a replay.
+
 ## Late joiners
 
 Someone who joins a match under way has to get its state from somewhere. If another player simply sent theirs, a cheater

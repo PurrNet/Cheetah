@@ -118,6 +118,45 @@ if(TARGET purr_platform)
 endif()
 add_test(NAME purr_navigation_obstacle COMMAND purr_navigation_obstacle)
 set_tests_properties(purr_navigation_obstacle PROPERTIES TIMEOUT 300)
+# ...and links: jumps, ladders, teleporters and docks, from ground to ground
+purr_add_game(purr_navigation_link SOURCES navigation/test/link.purr navigation/test/levels.purrbake navigation/test/ledge.purrbake NAME link
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr navigation/link.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/link_test.c)
+target_include_directories(purr_navigation_link PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+if(TARGET purr_platform)
+    target_compile_definitions(purr_navigation_link PRIVATE NAVIGATION_TEST_JOBS)
+    target_link_libraries(purr_navigation_link PRIVATE purr_platform)
+endif()
+add_test(NAME purr_navigation_link COMMAND purr_navigation_link)
+set_tests_properties(purr_navigation_link PROPERTIES TIMEOUT 300)
+# (Its case that starts threads once more by itself, for the thread checker: with all the others it takes that too long)
+if(TARGET purr_platform)
+    add_test(NAME purr_navigation_link_threads COMMAND purr_navigation_link link_the_same_on_threads)
+    set_tests_properties(purr_navigation_link_threads PROPERTIES TIMEOUT 300)
+    purr_threads_test(purr_navigation_link_threads purr_navigation_link)
+endif()
+# ...and links in all the ways that broke them, or might (link_break_test.c)
+purr_add_game(purr_navigation_link_break SOURCES navigation/test/link.purr navigation/test/link_more.purr navigation/test/levels.purrbake navigation/test/ledge.purrbake NAME link
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr navigation/link.purr Geometry geometry/geometry.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" navigation/test/link_break_test.c)
+target_include_directories(purr_navigation_link_break PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+if(TARGET purr_platform)
+    target_compile_definitions(purr_navigation_link_break PRIVATE NAVIGATION_TEST_JOBS)
+    target_link_libraries(purr_navigation_link_break PRIVATE purr_platform)
+endif()
+# (By name: link_test.c's own are in there too)
+add_test(NAME purr_navigation_link_break COMMAND purr_navigation_link_break break_)
+set_tests_properties(purr_navigation_link_break PROPERTIES TIMEOUT 300)
+# (Those that play whole games take as long as all the rest, so they run beside them)
+add_test(NAME purr_navigation_link_games COMMAND purr_navigation_link_break games_)
+set_tests_properties(purr_navigation_link_games PROPERTIES TIMEOUT 300)
+foreach(match first second)
+    add_test(NAME purr_navigation_link_${match}_match COMMAND purr_navigation_link_break ${match}_match_at_random)
+    set_tests_properties(purr_navigation_link_${match}_match PROPERTIES TIMEOUT 300)
+    if(TARGET purr_platform)
+        purr_threads_test(purr_navigation_link_${match}_match purr_navigation_link_break)
+    endif()
+endforeach()
 # ...and ground that's closed and opened, in a game with nothing else in the way
 purr_add_game(purr_navigation_layers SOURCES navigation/test/layers.purr navigation/test/rooms.purrbake NAME layers
     PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr Geometry geometry/geometry.purr
@@ -433,6 +472,14 @@ target_include_directories(purr_box2d_shape_casts PRIVATE "${PROJECT_SOURCE_DIR}
 target_link_libraries(purr_box2d_shape_casts PRIVATE purr_box2d)
 add_test(NAME purr_box2d_shape_casts COMMAND purr_box2d_shape_casts)
 
+# Casts and sweeps from where a body rests: along a floor made of boxes they meet the wall on it, neither the floor nor
+# its next box, as Unity's and Godot's do
+purr_add_game(purr_box2d_resting SOURCES box2d/bridge.c box2d/test/resting.purr NAME resting PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/resting_test.c)
+target_include_directories(purr_box2d_resting PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_resting PRIVATE purr_box2d)
+add_test(NAME purr_box2d_resting COMMAND purr_box2d_resting)
+
 # One-way platforms (OneWay, Unity's PlatformEffector2D): through from below, held off while a touch lasts, solid from
 # above, sides with no friction, through a world made again from the match's image
 purr_add_game(purr_box2d_one_way SOURCES box2d/bridge.c box2d/test/one_way.purr NAME oneway PACKAGES Box2D box2d/box2d.purr
@@ -527,6 +574,15 @@ target_include_directories(purr_box2d_pieces PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_box2d_pieces PRIVATE purr_box2d)
 add_test(NAME purr_box2d_pieces COMMAND purr_box2d_pieces)
 
+# ...and what one touches: once for each other collider, from the first of its pieces that touches it to the last. A
+# ball that crosses it, a piece or the whole of it destroyed, turned off, ignored or made a sensor while two are touched,
+# a sensor and a chain of several, how fast one is met, a match set back to a snapshot; and of two bodies where a host asks so
+purr_add_game(purr_box2d_whole_touches SOURCES box2d/bridge.c box2d/test/whole_touches.purr NAME whole_touches PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/whole_touches_test.c)
+target_include_directories(purr_box2d_whole_touches PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_whole_touches PRIVATE purr_box2d)
+add_test(NAME purr_box2d_whole_touches COMMAND purr_box2d_whole_touches)
+
 # The game's own layer matrix (UseLayerMatrix, Unity's Physics2D.IgnoreLayerCollision as a game runs): a box on the
 # floor whose layer and the floor's are set apart falls through, one set back while it's in the floor is pushed out, one
 # asleep is woken, one whose pair of layers never changes keeps its touch, a shape made anew stays apart, a sensor never
@@ -588,7 +644,12 @@ purr_add_game(purr_box2d_many_pieces SOURCES box2d/bridge.c box2d/test/many_piec
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/many_pieces_test.c)
 target_include_directories(purr_box2d_many_pieces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_many_pieces PRIVATE purr_box2d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box2d_many_pieces PRIVATE BOX2D_TEST_JOBS)
+    target_link_libraries(purr_box2d_many_pieces PRIVATE purr_platform)
+endif()
 add_test(NAME purr_box2d_many_pieces COMMAND purr_box2d_many_pieces)
+set_tests_properties(purr_box2d_many_pieces PROPERTIES TIMEOUT 300)
 
 # Tilemaps the match changes, and their colliders
 purr_add_game(purr_tiles SOURCES box2d/bridge.c tiles/test/tiles.purr tiles/test/rules.purr NAME tiles
@@ -596,7 +657,12 @@ purr_add_game(purr_tiles SOURCES box2d/bridge.c tiles/test/tiles.purr tiles/test
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" tiles/test/tiles_test.c)
 target_include_directories(purr_tiles PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_tiles PRIVATE purr_box2d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_tiles PRIVATE BOX2D_TEST_JOBS)
+    target_link_libraries(purr_tiles PRIVATE purr_platform)
+endif()
 add_test(NAME purr_tiles COMMAND purr_tiles)
+set_tests_properties(purr_tiles PROPERTIES TIMEOUT 300)
 
 # ...and a speed a game's system sets on a body with a Weight, the body's from then on as on one without: the package's
 # own Weigh orders nothing of the game's inside the stage, where Leave would write over it
@@ -679,6 +745,11 @@ purr_add_game(purr_box2d_shards SOURCES box2d/bridge.c box2d/test/shards.purr NA
 target_include_directories(purr_box2d_shards PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_shards PRIVATE purr_box2d)
 add_test(NAME purr_box2d_shards COMMAND purr_box2d_shards)
+purr_add_game(purr_box2d_dug_shards SOURCES box2d/bridge.c box2d/test/dug_shards.purr NAME game PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/dug_shards_test.c)
+target_include_directories(purr_box2d_dug_shards PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_dug_shards PRIVATE purr_box2d)
+add_test(NAME purr_box2d_dug_shards COMMAND purr_box2d_dug_shards)
 
 # Box3D's, the same way, and with the same flags for the same reason. Its tests'
 # games are each built with the package as purr builds a game that lists it,
@@ -779,6 +850,14 @@ target_include_directories(purr_box3d_touching PRIVATE "${PROJECT_SOURCE_DIR}/te
 target_link_libraries(purr_box3d_touching PRIVATE purr_box3d)
 add_test(NAME purr_box3d_touching COMMAND purr_box3d_touching)
 set_tests_properties(purr_box3d_touching PROPERTIES TIMEOUT 300)
+
+# ...told once for each pair of bodies, whatever colliders they have, where a host asks so (Physics.touchesPerBody): a
+# ball that crosses three, one destroyed, all of them destroyed or turned off, two sensors, a landing on two
+purr_add_game(purr_box3d_body_touches SOURCES box3d/bridge.c box3d/test/body_touches.purr NAME body_touches PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/body_touches_test.c)
+target_include_directories(purr_box3d_body_touches PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_body_touches PRIVATE purr_box3d)
+add_test(NAME purr_box3d_body_touches COMMAND purr_box3d_body_touches)
 
 # A match in centimeters (Unreal's): Box3D told how many make a meter
 purr_add_game(purr_box3d_units SOURCES box3d/bridge.c box3d/test/units.purr NAME units PACKAGES Box3D box3d/box3d.purr
@@ -1040,6 +1119,13 @@ target_include_directories(purr_box3d_pushes PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_box3d_pushes PRIVATE purr_box3d)
 add_test(NAME purr_box3d_pushes COMMAND purr_box3d_pushes)
 
+# Where the weight of a body that no force moves is (box3d/test/held_test.c)
+purr_add_game(purr_box3d_held SOURCES box3d/bridge.c box3d/test/held.purr NAME held PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/held_test.c)
+target_include_directories(purr_box3d_held PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_held PRIVATE purr_box3d)
+add_test(NAME purr_box3d_held COMMAND purr_box3d_held)
+
 # A car moved to another place without its wheels, on each kind of joint (box3d/test/stretched_test.c)
 purr_add_game(purr_box3d_stretched SOURCES box3d/bridge.c box3d/test/stretched.purr NAME stretched PACKAGES Box3D box3d/box3d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/stretched_test.c)
@@ -1230,6 +1316,13 @@ target_include_directories(purr_godot_steady PRIVATE "${PROJECT_SOURCE_DIR}/test
 target_link_libraries(purr_godot_steady PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_steady COMMAND purr_godot_steady)
 set_tests_properties(purr_godot_steady PROPERTIES TIMEOUT 120)
+# ...and on a tilemap's outline, whose floor and walls are one collider
+purr_add_game(purr_godot_tiles SOURCES box2d/bridge.c godot/test/tiles.purr NAME tiles
+    PACKAGES Box2D box2d/box2d.purr Godot godot/character2d.purr godot/filters.purr godot/math.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/tiles_test.c)
+target_include_directories(purr_godot_tiles PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_tiles PRIVATE purr_box2d)
+add_test(NAME purr_godot_tiles COMMAND purr_godot_tiles)
 # ...and off a lift, by each Platform On Leave
 purr_add_game(purr_godot_leaving SOURCES box2d/bridge.c box3d/bridge.c godot/test/leaving.purr NAME leaving
     PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
@@ -1237,6 +1330,26 @@ purr_add_game(purr_godot_leaving SOURCES box2d/bridge.c box3d/bridge.c godot/tes
 target_include_directories(purr_godot_leaving PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_godot_leaving PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_leaving COMMAND purr_godot_leaving)
+# ...and rigid bodies pushed at a place, whose shape isn't around where they are
+purr_add_game(purr_godot_pushes SOURCES box2d/bridge.c box3d/bridge.c godot/test/pushes.purr NAME pushes
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/pushes.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/pushes_test.c)
+target_include_directories(purr_godot_pushes PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_pushes PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_pushes COMMAND purr_godot_pushes)
+# ...and frozen ones that code moves
+purr_add_game(purr_godot_frozen SOURCES box2d/bridge.c godot/test/frozen.purr NAME frozen PACKAGES Box2D box2d/box2d.purr Godot godot/frozen.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/frozen_test.c)
+target_include_directories(purr_godot_frozen PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_frozen PRIVATE purr_box2d)
+add_test(NAME purr_godot_frozen COMMAND purr_godot_frozen)
+# ...and ones with a Linear and an Angular Damp
+purr_add_game(purr_godot_damping SOURCES box2d/bridge.c box3d/bridge.c godot/test/damping.purr NAME damping
+    PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/pushes.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/damping_test.c)
+target_include_directories(purr_godot_damping PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_damping PRIVATE purr_box2d purr_box3d)
+add_test(NAME purr_godot_damping COMMAND purr_godot_damping)
 
 # Where the bodies of a scene code spawns are, in the tick that spawns it and after
 purr_add_game(purr_godot_scene_bodies SOURCES box2d/bridge.c box3d/bridge.c godot/test/scenes.purr godot/test/scenes.tprefab NAME scenes
@@ -1261,6 +1374,14 @@ purr_add_game(purr_godot_obstacles SOURCES navigation/test/rooms.purrbake godot/
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/obstacles_test.c)
 target_include_directories(purr_godot_obstacles PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_godot_obstacles COMMAND purr_godot_obstacles)
+
+# What code asks and sets of a NavigationLink3D
+purr_add_game(purr_godot_links SOURCES godot/test/links.purr NAME links
+    PACKAGES Navigation navigation/navigation.purr navigation/walker.purr navigation/avoidance.purr navigation/agent.purr navigation/follower.purr navigation/cut.purr navigation/obstacle.purr navigation/link.purr Geometry geometry/geometry.purr
+        Godot godot/links.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/links_test.c)
+target_include_directories(purr_godot_links PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_godot_links COMMAND purr_godot_links)
 
 # What 1,000 of its characters cost a tick, in each dimension
 purr_add_game(purr_godot_crowd SOURCES box2d/bridge.c box3d/bridge.c godot/test/crowd.purr NAME crowd
@@ -1306,6 +1427,13 @@ purr_add_game(purr_box3d_curbs SOURCES box3d/bridge.c box3d/test/curbs.purr NAME
 target_include_directories(purr_box3d_curbs PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box3d_curbs PRIVATE purr_box3d)
 add_test(NAME purr_box3d_curbs COMMAND purr_box3d_curbs)
+
+# Characters as Unreal's, in centimeters and with z up: over a pipe no higher than their step
+purr_add_game(purr_box3d_centimeters SOURCES box3d/bridge.c box3d/test/centimeters.purr NAME centimeters PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/centimeters_test.c)
+target_include_directories(purr_box3d_centimeters PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_centimeters PRIVATE purr_box3d)
+add_test(NAME purr_box3d_centimeters COMMAND purr_box3d_centimeters)
 
 # Characters with no CollisionFilter, off and letting bodies through, and on again (box3d/test/characters_test.c)
 purr_add_game(purr_box3d_characters SOURCES box3d/bridge.c box3d/test/characters.purr NAME characters PACKAGES Box3D box3d/box3d.purr
@@ -1566,6 +1694,37 @@ foreach(made made_uses added_uses part_prefabs)
     target_link_libraries(purr_unity_${made} PRIVATE purr_box3d purr_box2d)
     add_test(NAME purr_unity_${made} COMMAND purr_unity_${made})
 endforeach()
+# Unreal's bodies on what they're attached to, let go of, and put somewhere with it, characters on what moves, and damping: some
+# of compiler/unreal/tests, as the Purr their C++ becomes (test/unreal_log_test.c)
+foreach(scene attached lets-go rides rides-attached rides-jumps damping)
+    string(REPLACE "-" "_" name "${scene}")
+    set(by_actor 1)
+    if(scene STREQUAL "attached" OR scene STREQUAL "lets-go")
+        set(by_actor 0)
+    endif()
+    set(warnings "")
+    file(STRINGS "${PROJECT_SOURCE_DIR}/compiler/unreal/tests/${scene}/expected.purr" resizes REGEX "^system UnrealResizeWheels")
+    if(resizes) # It gives an Actor another scale, and has no wheels
+        set(warnings WARNINGS "system 'UnrealResizeWheels' never runs" "event handler 'UnrealRescaleWheels' never runs")
+    endif()
+    set(scene_from "${PROJECT_SOURCE_DIR}/compiler/unreal/tests/${scene}")
+    set(scene_to "${CMAKE_CURRENT_BINARY_DIR}/unreal_scenes/${name}")
+    configure_file("${scene_from}/expected.purr" "${scene_to}/game.purr" COPYONLY)
+    configure_file("${scene_from}/rig.purr" "${scene_to}/rig.purr" COPYONLY)
+    # Its lines as C's strings, as a test on the web has no files
+    configure_file("${scene_from}/expected.log" "${scene_to}/expected.log" COPYONLY)
+    file(READ "${scene_to}/expected.log" scene_log)
+    string(REGEX REPLACE "\r|\n+$" "" scene_log "${scene_log}")
+    string(REGEX REPLACE "([\\\"])" "\\\\\\1" scene_log "${scene_log}")
+    string(REPLACE "\n" "\",\n\"" scene_log "${scene_log}")
+    file(CONFIGURE OUTPUT "${scene_to}/expected.inc" CONTENT "\"\${scene_log}\",\n")
+    purr_add_game(purr_unreal_${name} SOURCES box3d/bridge.c "${scene_to}/game.purr" "${scene_to}/rig.purr"
+        NAME ${name} PACKAGES Box3D box3d/box3d.purr HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unreal_log_test.c ${warnings})
+    target_include_directories(purr_unreal_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_unreal_${name} PRIVATE UNREAL_GAME="${name}.h" UNREAL_LOG="${scene_to}/expected.inc" UNREAL_BY_ACTOR=${by_actor})
+    target_link_libraries(purr_unreal_${name} PRIVATE purr_box3d)
+    add_test(NAME purr_unreal_${name} COMMAND purr_unreal_${name})
+endforeach()
 # ...and in a game with bodies under bodies, each of which goes its own way (box3d/test/unity_nested.purr and box2d's)
 foreach(dimension 2 3)
     purr_add_game(purr_box${dimension}d_unity_nested
@@ -1637,6 +1796,27 @@ foreach(dimension 2 3)
     target_link_libraries(purr_box${dimension}d_unity_moved PRIVATE purr_box${dimension}d)
     add_test(NAME purr_box${dimension}d_unity_moved COMMAND purr_box${dimension}d_unity_moved)
     set_tests_properties(purr_box${dimension}d_unity_moved PROPERTIES TIMEOUT 120)
+    # ...and one with bodies and colliders under objects whose scales flip (unity_flipped.purr)
+    purr_add_game(purr_box${dimension}d_unity_flipped
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_flipped.purr
+        NAME unity_flipped PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr" "${moved_glue}"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_flipped_test.c)
+    target_include_directories(purr_box${dimension}d_unity_flipped PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_flipped PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_flipped PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_flipped COMMAND purr_box${dimension}d_unity_flipped)
+    # ...and one whose code moves what bodies of every kind are under (unity_carried.purr)
+    purr_add_game(purr_box${dimension}d_unity_carried
+        SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_carried.purr
+        NAME unity_carried PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr" "${moved_glue}"
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/unity_carried_test.c)
+    target_include_directories(purr_box${dimension}d_unity_carried PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purr_box${dimension}d_unity_carried PRIVATE UNITY_GLUE_${dimension}D=1)
+    target_link_libraries(purr_box${dimension}d_unity_carried PRIVATE purr_box${dimension}d)
+    add_test(NAME purr_box${dimension}d_unity_carried COMMAND purr_box${dimension}d_unity_carried)
+    set_tests_properties(purr_box${dimension}d_unity_carried PROPERTIES TIMEOUT 120)
     # ...and one whose code turns off objects under Rigidbodies too, some of them sized (unity_parts_off.purr)
     purr_add_game(purr_box${dimension}d_unity_parts_off
         SOURCES box${dimension}d/bridge.c box${dimension}d/test/unity_parts_off.purr
@@ -1725,6 +1905,7 @@ set(unreal_golden "${PROJECT_SOURCE_DIR}/compiler/unreal/tests/made/expected.pur
 set(unreal_glue "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unreal.Box3D.purr")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${unreal_golden}")
 file(READ "${unreal_golden}" unreal_text)
+set(unreal_whole "${unreal_text}")
 string(FIND "${unreal_text}" "// One that code moved is put there" unreal_from)
 string(FIND "${unreal_text}" "system UnrealFromBodyOn(" unreal_last)
 if(unreal_from EQUAL -1 OR unreal_last LESS unreal_from)
@@ -1735,7 +1916,17 @@ string(FIND "${unreal_rest}" "\n}\n" unreal_end)
 math(EXPR unreal_length "${unreal_last} - ${unreal_from} + ${unreal_end} + 3")
 string(SUBSTRING "${unreal_text}" ${unreal_from} ${unreal_length} unreal_text)
 string(PREPEND unreal_text "// From compiler/unreal/tests/made/expected.purr: what Unreal's front end writes beside a project's bodies\n")
-string(APPEND unreal_text "\nquaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }\n")
+# ...with the turns they go by under a parent, which the file has last
+string(FIND "${unreal_whole}" "quaternion UnrealMirrored(" unreal_from)
+string(FIND "${unreal_whole}" "quaternion UnrealTurnedUnder(" unreal_last)
+if(unreal_from EQUAL -1 OR unreal_last LESS unreal_from)
+    message(FATAL_ERROR "${unreal_golden} no longer has UnrealMirrored, UnrealTurned and UnrealTurnedUnder one after another: take them from where they are")
+endif()
+string(SUBSTRING "${unreal_whole}" ${unreal_last} -1 unreal_rest)
+string(FIND "${unreal_rest}" "\n" unreal_end)
+math(EXPR unreal_length "${unreal_last} - ${unreal_from} + ${unreal_end} + 1")
+string(SUBSTRING "${unreal_whole}" ${unreal_from} ${unreal_length} unreal_turns)
+string(APPEND unreal_text "\n${unreal_turns}")
 file(CONFIGURE OUTPUT "${unreal_glue}" CONTENT "@unreal_text@" @ONLY) # (Written when it changed alone)
 purr_add_game(purr_box3d_walls_unreal SOURCES box3d/bridge.c box3d/test/walls.purr "${unreal_glue}"
     NAME walls PACKAGES Box3D box3d/box3d.purr
@@ -1772,6 +1963,13 @@ purr_add_game(purr_animator_bodies SOURCES box2d/bridge.c box3d/bridge.c animato
 target_include_directories(purr_animator_bodies PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_animator_bodies PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_animator_bodies COMMAND purr_animator_bodies)
+# ...and root motion under objects that are scaled and flipped, as a Unity project's has it, with Box3D's glue for one
+purr_add_game(purr_animator_root_apart SOURCES box3d/bridge.c animator/animator_bridge.c animator/test/root_apart.purr NAME root_apart
+    PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr" Animator animator/animator.purr animator/bones.purr animator/posed.purr animator/root_motion.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/root_apart_test.c)
+target_include_directories(purr_animator_root_apart PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_animator_root_apart PRIVATE purr_box3d)
+add_test(NAME purr_animator_root_apart COMMAND purr_animator_root_apart)
 # ...and shapes on the bones of an animator whose object a Unity project's code moves and sizes, with Box3D's glue for one
 purr_add_game(purr_animator_bones_moved SOURCES box3d/bridge.c animator/animator_bridge.c animator/test/bones_moved.purr NAME bones_moved
     PACKAGES Box3D box3d/box3d.purr "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.purr" "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box3D.moved.purr"
@@ -1809,12 +2007,12 @@ add_test(NAME purr_animator_bones_sized COMMAND purr_animator_bones_sized)
 purr_long_test_games(
     UNOPTIMIZED
         purr_animator_bodies purr_animator_bones_2d purr_animator_bones_moved purr_animator_bones_set
-        purr_box2d_unity_shards purr_box3d_unity_moved purr_box3d_unity_shards purr_godot_obstacles
+        purr_box2d_unity_shards purr_box3d_unity_moved purr_box3d_unity_shards purr_godot_links purr_godot_obstacles
         purr_navigation_agent_bodies purr_navigation_layers purr_unity_added_uses purr_unity_part_prefabs
     NO_POINTER_OVERFLOW
         purr_box2d_shapes purr_godot_package purr_navigation_agent purr_navigation_avoid
-        purr_navigation_obstacle)
+        purr_navigation_link purr_navigation_link_break purr_navigation_obstacle)
 
 # Every test here whose program links the platform layer ticks a game on its pool: the label `threads`, which the
 # tsan preset runs (cmake/ThreadTests.cmake)
-purr_threads_tests_linking_platform()
+purr_threads_tests_linking_platform(EXCEPT purr_navigation_link purr_navigation_link_break)

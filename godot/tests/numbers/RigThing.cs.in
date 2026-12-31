@@ -1,0 +1,11 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// thing.gd in C#: what each of the shelf's scenes has at its root, and the levels under theirs
+public partial class RigThing : SimulatedIdentity
+{
+    public int Seen;
+
+    [Simulate]
+    void Count() => Seen++;
+}

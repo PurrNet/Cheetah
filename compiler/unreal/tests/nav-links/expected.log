@@ -1,0 +1,27 @@
+1 in tick 2 at (400, 1500, 390): 4 points, partial 0
+1 in tick 186 at (400, 242, 90): there, 50 ticks on a link, highest 391
+2 in tick 1 at (200, 300, 90): lands
+2 in tick 2 at (200, 300, 90): 4 points, partial 0
+2 in tick 63 at (737, 300, 90): came to a proxy, for (1240, 300, 88)
+2 in tick 124 at (1247, 300, 90): lands
+2 in tick 177 at (1766, 300, 90): there, 58 ticks on a link, highest 215
+3 in tick 1 at (300, 3200, 90): lands
+3 in tick 2 at (300, 3200, 90): 4 points, partial 0
+3 in tick 53 at (724, 3204, 90): as near as it comes, 0 ticks on a link, highest 91
+4 in tick 1 at (-600, 3400, 90): lands
+4 in tick 2 at (-600, 3400, 90): 4 points, partial 0
+4 in tick 144 at (740, 3303, 90): came to a proxy, for (1240, 3300, 88)
+4 in tick 205 at (1249, 3300, 90): lands
+4 in tick 258 at (1759, 3392, 90): there, 57 ticks on a link, highest 214
+5 in tick 2 at (200, 600, 90): 4 points, partial 0
+5 in tick 43 at (105, 923, 90): came to a component, for (100, 1060, 388)
+5 in tick 163 at (276, 1276, 390): there, 84 ticks on a link, highest 392
+6 in tick 2 at (100, 4300, 90): 2 points, partial 1
+6 in tick 177 at (1767, 4300, 90): there, 50 ticks on a link, highest 91
+7 in tick 2 at (-1400, 5300, 90): 2 points, partial 1
+7 in tick 252 at (1017, 5300, 110): there, 14 ticks on a link, highest 110
+Error: link 0 of entity Entity(0000000000000001:2f05ed88c7aaeef9) joins nothing, so nobody takes it: its end is at (8.500049, 0, 53), 0.85 m beside the nearest ground and 0.00 m above or below it, at (7.65, 0, 53). An end joins ground within 0.3 m beside it and as high as they step up. Move it there, let it reach further, or turn it off while there's none
+the gate in tick 122 is free, and open
+the gate in tick 145 is busy, and open
+the gate in tick 202 is free, and open
+the gate in tick 64 is busy, and open

@@ -53,6 +53,7 @@ static purr_embed the_embed;
 static bool running;
 static bool hold_starts; // purr_embed_desc.start_held: every start of Main this machine makes of its own is held
 static bool holds_start(const void *start);
+static bool edit_room(void *user, void *world, const uint8_t *data, uint32_t size, purr_event_log *events);
 #if !defined(__wasm__)
 static bool from_library; // The game is the libraries purr builds in a folder, swapped in as they come
 #endif
@@ -1335,6 +1336,8 @@ purr_embed *purr_embed_create(const purr_embed_desc *desc)
     hold_starts = desc->start_held; // Its first, Session.Start()'s, and one after a build that starts over
     purr_run_holds = holds_start;
     purr_run_refuses = said_refused;
+    purr_run_room_edits = (purr_room_edits){.apply = edit_room, .as = desc->editor ? PURR_ROOM_EDITS_MADE
+        : game->embed && game->embed->development ? PURR_ROOM_EDITS_TAKEN : PURR_ROOM_EDITS_REFUSED};
     memset(&rates, 0, sizeof rates);
     refused[0] = '\0';
     purr_run_initializing = true;
@@ -1936,7 +1939,7 @@ static void travel_beside(void *user, const uint32_t tick, const uint32_t count,
 static void travel_reload(const purr_host_game *old, const purr_host_game *next)
 {
     drop_travel_local();
-    if (!desync_on && next && next->game->hash == old->game->hash && next->local_size == old->local_size) {
+    if (!desync_on && next && purr_same_data(old, next)) {
         purr_timeline_set_game(travel.live, next->game);
         purr_timeline_set_game(travel.replay, next->game);
         purr_timeline_set_layout(travel.live, next->layout); // The old build's description goes with its code
@@ -2557,9 +2560,10 @@ static void travel_words(const bool note)
               (unsigned)t.differs, (unsigned long long)t.got, (unsigned long long)t.expected);
     else if (t.unreadable) WORDS("This build can't replay tick %u of the recording.", (unsigned)t.unreadable);
     else if (t.other_build == 2u) {
-        const purr_checkpoint_loaded lost = {.fields_reset = t.fields_reset,
-                                             .carried = {.entities_dropped = t.entities_dropped, .tasks_dropped = t.tasks_dropped}};
-        char what[256];
+        purr_checkpoint_loaded lost = {.fields_reset = t.fields_reset,
+                                       .carried = {.entities_dropped = t.entities_dropped, .tasks_dropped = t.tasks_dropped}};
+        memcpy(lost.carried.gone_named, travel.about.gone_named, sizeof lost.carried.gone_named);
+        char what[400];
         purr_checkpoint_lost(&lost, what, sizeof what);
         WORDS("This recording comes from a build with other data, so its ticks aren't checked%s%s.", what[0] ? ": " : "", what);
     }
@@ -2675,21 +2679,176 @@ static void edit_match(void *user, void *world, purr_event_log *events)
     }
 }
 
+static const char not_its[] = "the match has no such field now, or it can't hold that value.";
+
+// The match's own type at `place` of the embed's components and then its singletons: -1 after the last
+static int32_t match_type(const purr_embed_game *embed, const uint32_t place)
+{
+    if (place < embed->component_count) return embed->components[place];
+    return place - embed->component_count < embed->singleton_count ? embed->singletons[place - embed->component_count] : -1;
+}
+
+// A change of a match in a room, as every machine there reads it: the type and its field by their names, as each may have
+// parts of its own that move them (the local ones), and then the entity and the value
+static bool write_room_edit(purr_writer *w, const match_edit *edit)
+{
+    const purr_layout *layout = purr_run_game->layout;
+    if (edit->type >= layout->type_count) return false;
+    const purr_layout_type *type = &layout->types[edit->type];
+    for (uint32_t i = 0; i < type->field_count; i++) {
+        if (type->fields[i].hidden || type->fields[i].offset != edit->offset) continue;
+        const char *const names[] = {type->name, type->fields[i].name};
+        for (uint32_t n = 0; n < 2u; n++) {
+            const uint32_t length = (uint32_t)strlen(names[n]);
+            purr_write_varint(w, length);
+            purr_write_bytes(w, names[n], length);
+        }
+        purr_write_u64(w, edit->birth);
+        purr_write_u64(w, edit->lineage);
+        purr_write_bytes(w, edit->value, edit->size);
+        return true;
+    }
+    return false;
+}
+
+static bool read_room_name(purr_reader *r, const char *name)
+{
+    const uint32_t length = purr_read_varint(r);
+    const uint8_t *said = purr_read_bytes(r, length);
+    return said && strlen(name) == length && !memcmp(name, said, length);
+}
+
+static bool read_room_edit(const uint8_t *data, const uint32_t size, match_edit *out)
+{
+    const purr_embed_game *embed = purr_run_game ? purr_run_game->embed : NULL;
+    const purr_layout *layout = embed ? purr_run_game->layout : NULL;
+    purr_reader r = {data, size, 0, false};
+    int32_t of = -1;
+    for (uint32_t i = 0; embed && (of = match_type(embed, i)) >= 0; i++) {
+        r = (purr_reader){data, size, 0, false};
+        if (read_room_name(&r, layout->types[of].name)) break;
+    }
+    if (of < 0 || r.failed) return false;
+    const uint32_t field_at = r.at;
+    const purr_layout_type *type = &layout->types[of];
+    uint32_t field = 0;
+    for (; field < type->field_count; field++) {
+        r.at = field_at;
+        if (!type->fields[field].hidden && read_room_name(&r, type->fields[field].name)) break;
+    }
+    if (field == type->field_count) return false;
+    *out = (match_edit){.type = (uint32_t)of, .offset = type->fields[field].offset};
+    out->birth = purr_read_u64(&r);
+    out->lineage = purr_read_u64(&r);
+    out->size = r.failed ? 0u : r.size - r.at;
+    out->value = purr_read_bytes(&r, out->size);
+    return !r.failed && out->size && out->value;
+}
+
+// purr_room_edits.apply: on every machine in the room, after the same tick
+static bool edit_room(void *user, void *world, const uint8_t *data, const uint32_t size, purr_event_log *events)
+{
+    (void)user;
+    match_edit edit;
+    return read_room_edit(data, size, &edit) &&
+           purr_run_game->embed->edit_match_field(world, (int32_t)edit.type, edit.offset, edit.birth, edit.lineage, edit.value,
+                                                  edit.size, events);
+}
+
+// `world`, with what was changed here of a room's match and isn't in it yet: a copy of its own then, for drop_changed
+static const void *room_changed(const void *world)
+{
+    uint32_t size = 0;
+    if (!world || !purr_session_room_edit_waits(purr_run_session, 0, &size)) return world;
+    void *changed = calloc(1, purr_run_game->game->world_size);
+    if (!changed) purr_out_of_memory();
+    purr_run_game->game->copy_world(changed, world);
+    const uint8_t *data;
+    for (uint32_t i = 0; (data = purr_session_room_edit_waits(purr_run_session, i, &size)) != NULL; i++) {
+        match_edit edit;
+        if (!read_room_edit(data, size, &edit)) continue;
+        (void)purr_run_game->embed->write_match_field(changed, (int32_t)edit.type, edit.offset, edit.birth, edit.lineage,
+                                                      edit.value, edit.size);
+    }
+    return changed;
+}
+
+static void drop_changed(const void *changed, const void *world)
+{
+    if (changed == world) return;
+    void *own = (void *)(uintptr_t)changed;
+    if (purr_run_game->game->free_world) purr_run_game->game->free_world(own);
+    free(own);
+}
+
+// Sends a change to everyone in the room, once the match as it is here takes it
+static bool change_room(const match_edit *edit)
+{
+    const void *now = purr_session_view(purr_run_session).current;
+    if (!now) return refuse("this machine isn't in the match yet.");
+    void *world = calloc(1, purr_run_game->game->world_size);
+    if (!world) purr_out_of_memory();
+    purr_run_game->game->copy_world(world, now);
+    const bool takes = purr_run_game->embed->write_match_field(world, (int32_t)edit->type, edit->offset, edit->birth, edit->lineage,
+                                                               edit->value, edit->size);
+    drop_changed(world, now);
+    purr_writer w = {.grows = true};
+    if (!takes || !write_room_edit(&w, edit)) {
+        free(w.data);
+        return refuse(not_its);
+    }
+    if (w.overflow) purr_out_of_memory();
+    if (w.size > PURR_ROOM_EDIT_BYTES) {
+        free(w.data);
+        snprintf(refused, sizeof refused, "this value takes %u bytes, and a Consensus room takes %u of one at most.", (unsigned)edit->size,
+                 (unsigned)PURR_ROOM_EDIT_BYTES);
+        return false;
+    }
+    const uint64_t of[4] = {edit->type, edit->offset, edit->birth, edit->lineage};
+    const bool goes = purr_session_room_edit(purr_run_session, purr_hash(of, sizeof of), w.data, w.size);
+    free(w.data);
+    return goes ? took() : refuse("too many changes are on their way to the room. Change it again in a moment.");
+}
+
+const char *purr_embed_match_fixed(purr_embed *e)
+{
+    if (!here(e) || !purr_run_game || !purr_run_session) return not_running;
+    if (travel.replay) return "a recording is showing, and it can't be changed. Go back to the match first.";
+    const purr_session_status in = purr_session_status_of(purr_run_session);
+    if (!in.server && in.client.state == PURR_SESSION_OFFLINE) return "this machine is in no match.";
+    if (purr_session_hostless(purr_run_session)) {
+        uint64_t without = 0;
+        const purr_room_edits_state state = purr_session_room_edits(purr_run_session, &without);
+        if (state == PURR_ROOM_EDITS_NONE) return "only an editor can change a match in a Consensus room.";
+        if (travel.paused) return "the match is paused on this machine alone, and goes on in its Consensus room. Resume it first.";
+        if (state == PURR_ROOM_EDITS_WAIT) {
+            return in.client.state == PURR_SESSION_CONNECTED ? "the match is over, or the room is taking in a change of the game's code."
+                                                             : "this machine isn't in the match yet.";
+        }
+        if (state == PURR_ROOM_EDITS_OPEN) return "";
+        static char fixed[160];
+        uint32_t player = 1;
+        while (!(without >> (player - 1u) & 1u)) player++;
+        snprintf(fixed, sizeof fixed, "player %u isn't in an editor, and a match in a Consensus room can only be changed while everyone "
+                 "in it is.", (unsigned)player);
+        return fixed;
+    }
+    if (!in.server) return "another machine runs the match. Change it there.";
+    return purr_run_game->game->shards ? "the match is split into shards, which can't be changed from here." : "";
+}
+
 bool purr_embed_match_field(purr_embed *e, const uint32_t type, const uint32_t offset, const uint64_t birth,
                             const uint64_t lineage, const void *value, const uint32_t size)
 {
-    if (!here(e) || !purr_run_game || !purr_run_session) return refuse(not_running);
-    static const char not_its[] = "the match has no such field now, or it can't hold that value.";
+    if (!here(e)) return refuse(not_running);
+    const char *fixed = purr_embed_match_fixed(e);
+    if (fixed[0]) return refuse(fixed);
     const purr_embed_game *embed = purr_run_game->embed;
     const purr_game *game = purr_run_game->game;
-    if (travel.replay) return refuse("a recording is showing, and it can't be changed. Go back to the match first.");
-    const purr_session_status in = purr_session_status_of(purr_run_session);
-    if (!in.server) {
-        return refuse(in.client.state == PURR_SESSION_OFFLINE ? "this machine is in no match."
-                                                              : "another machine runs the match. Change it there.");
-    }
-    if (game->shards) return refuse("the match is split into shards, which can't be changed from here.");
     if (!embed || !embed->write_match_field || !value || type > INT32_MAX) return refuse(not_its);
+    if (purr_session_hostless(purr_run_session)) {
+        return change_room(&(match_edit){.type = type, .offset = offset, .size = size, .birth = birth, .lineage = lineage, .value = value});
+    }
     purr_server *server = purr_session_server(purr_run_session); // A tick on its way lands first
     if (!server) return refuse("the match hasn't started.");
     // The tick shown while paused, else the latest
@@ -2852,7 +3011,8 @@ static bool checkpoint_can_load(const char *label, purr_embed_checkpoint *out)
     return true;
 }
 
-static bool checkpoint_load_unpacked(void *data, const uint32_t size, const char *what, const char *label, purr_embed_checkpoint *out)
+// `gone`, with room for 160 characters: what the loaded world showed that this build hasn't (purr_migration.gone_named)
+static bool checkpoint_load_unpacked(void *data, const uint32_t size, const char *what, const char *label, purr_embed_checkpoint *out, char *gone)
 {
     if (!checkpoint_can_load(label, out)) return false;
     const purr_layout *layout = purr_run_layout();
@@ -2865,6 +3025,7 @@ static bool checkpoint_load_unpacked(void *data, const uint32_t size, const char
     *out = (purr_embed_checkpoint){.tick = loaded.tick, .converted = !loaded.same, .fields_reset = loaded.fields_reset,
                                    .entities_dropped = loaded.carried.entities_dropped, .tasks_dropped = loaded.carried.tasks_dropped};
     purr_checkpoint_lost(&loaded, out->lost, sizeof out->lost);
+    if (gone) memcpy(gone, loaded.carried.gone_named, sizeof loaded.carried.gone_named);
     char summary[PURR_EMBED_CHECKPOINT_TEXT - 96u]; // With room for what comes after it
     purr_checkpoint_words(&loaded, label, summary, sizeof summary);
     const bool was_open = purr_run_session && purr_session_status_of(purr_run_session).open;
@@ -2923,7 +3084,7 @@ bool purr_embed_checkpoint_go(purr_embed *e, const char *folder, const char *nam
     if (!bytes) return checkpoint_said(out, "%s didn't load: %s", name, why);
     char path[4096];
     snprintf(path, sizeof path, "%s/%s.checkpoint", folder[0] ? folder : ".", name);
-    const bool ok = checkpoint_load_unpacked(bytes, size, path, name, out);
+    const bool ok = checkpoint_load_unpacked(bytes, size, path, name, out, NULL);
     free(bytes);
     return ok;
 #endif
@@ -2955,7 +3116,13 @@ bool purr_embed_checkpoint_load_bytes(purr_embed *e, const uint8_t *bytes, const
     void *copy = malloc(size);
     if (!copy) return checkpoint_said(out, "checkpoint didn't load: there wasn't enough memory");
     memcpy(copy, bytes, size);
-    const bool ok = checkpoint_load_unpacked(copy, size, "checkpoint", "checkpoint", out);
+    // A game loads its players' own saves with this, and shows none of `out`: what there's nothing to show for is said here
+    char gone[sizeof ((purr_migration *)0)->gone_named] = "", text[sizeof gone + 96u];
+    const bool ok = checkpoint_load_unpacked(copy, size, "checkpoint", "checkpoint", out, gone);
+    if (ok && gone[0]) {
+        snprintf(text, sizeof text, "purr: the save has things that are gone from this build, so they aren't shown: %s", gone);
+        notice(text);
+    }
     free(copy);
     return ok;
 }
@@ -3252,7 +3419,9 @@ const uint8_t *purr_embed_inspect(purr_embed *e, uint32_t *size)
     default:
         break;
     }
-    view_into(&inspected, world, NULL, 1.0f, local, verified, NULL);
+    const void *shown = last_view == VIEW_MATCH || last_view == VIEW_MATCH_UNBLENDED ? room_changed(world) : world;
+    view_into(&inspected, shown, NULL, 1.0f, local, verified, NULL);
+    drop_changed(shown, world);
     if (size) *size = inspected.size;
     return inspected.bytes;
 }
@@ -3449,6 +3618,7 @@ void purr_embed_status_of(const purr_embed *e, purr_embed_status *out)
     };
     memcpy(out->room, purr_run_room, sizeof out->room);
     out->room[sizeof out->room - 1] = '\0';
+    memcpy(out->region, purr_run_room_region, sizeof out->region);
     if (purr_run_opening.failure[0] && (purr_run_opening.joins ? purr_session_watches(purr_run_session)
                                                                : !s.open && (s.server || c->state == PURR_SESSION_OFFLINE))) {
         out->reason = purr_run_opening.reason;

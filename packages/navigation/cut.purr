@@ -8,9 +8,12 @@
 // Each of the ground's triangles that a hole is over is cut by itself, into a constrained Delaunay triangulation of what's left of
 // it. Two that share an edge work out the points on it from the edge and the holes alone, so both have the same ones.
 
+#if PACKAGE_NAMED_Link || PACKAGE_NAMED_LinkInfo || PACKAGE_NAMED_SetLinks || PACKAGE_NAMED_LinkReached || PACKAGE_NAMED_LinkCrossing || PACKAGE_NAMED_LinkOf || PACKAGE_NAMED_NextLink || PACKAGE_NAMED_OnLink || PACKAGE_NAMED_CompleteLink || PACKAGE_NAMED_crossesLinks || PACKAGE_NAMED_LinkBusy || PACKAGE_NAMED_BakedLink || PACKAGE_NAMED_CloseLink || PACKAGE_NAMED_LinkCame || PACKAGE_NAMED_overLink || PACKAGE_DECLARED
+#define LINKS
+#endif
 namespace Navigation;
 
-#if PACKAGE_NAMED_CutGround || PACKAGE_NAMED_Obstacle || PACKAGE_NAMED_SetLayers || PACKAGE_DECLARED
+#if LINKS || PACKAGE_NAMED_CutGround || PACKAGE_NAMED_Obstacle || PACKAGE_NAMED_SetLayers
 // What's inside an outline and between two heights, in the mesh's own space: nothing walks there, or it's ground of another area
 struct Hole
 {
@@ -2669,7 +2672,7 @@ void Pair(mut CutGround cut, List<CutNode> nodes, int a, int aNode, int aEdge, i
     }
     if (cut.mesh.areas[at.x] != PIECES || cut.mesh.neighbors[at.x * 3 + 2] == 0)
     {
-        Link(cut, at.x, edge.x, at.y, edge.y, ends);
+        Pairs(cut, at.x, edge.x, at.y, edge.y, ends);
         return;
     }
     int2 first = int2(cut.mesh.neighbors[at.x * 3], cut.mesh.neighbors[at.y * 3]);
@@ -2679,7 +2682,7 @@ void Pair(mut CutGround cut, List<CutNode> nodes, int a, int aNode, int aEdge, i
 }
 
 // Joins what's left of two triangles over the edge they share
-void Link(mut CutGround cut, int t, int s, int across, int back, mut List<int2> ends)
+void Pairs(mut CutGround cut, int t, int s, int across, int back, mut List<int2> ends)
 {
     int n = cut.triangles;
     if (ends.count > 0) ends.Clear();

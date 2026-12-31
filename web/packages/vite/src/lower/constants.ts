@@ -4,6 +4,7 @@
 import ts from "@typescript/typescript6";
 import type { Classes } from "./classes.js";
 import { floatText, intText, madeOf, maker, maySkip, purrText, textOf, typedZero, zeroOf } from "./code.js";
+import { LINK_PART, linkInfo } from "./links.js";
 import { namesNone, nothing } from "./maybe.js";
 import { OWN_ENUMS, ownEnumNames, problemAt, purrWord, sameType, type Problem, type PType, type SimPlain } from "./model.js";
 
@@ -315,6 +316,23 @@ export class Constants {
             const text = node.getText().replace(/\s+/g, "");
             if (text === "VisibilityGroup.none") return null;
             return refuse("VisibilityGroup.none");
+        }
+        case "linkSettings": {
+            const given = new Map<string, ts.Expression>();
+            if (!this.classes.constantOptions(node, given)) return refuse("a link's settings with constant values, like { endPoint: new Vec3(0, 0, 3) }");
+            const fields: string[] = [];
+            let area = 0, cost: string | undefined;
+            for (const [name, expr] of given) {
+                if (!LINK_PART.options.includes(name)) return lacks(`A link's settings have no ${name}.`);
+                const { type: of, field, opposite } = LINK_PART.members[name]!, before = this.problems.length;
+                const constant = this.constant(expr, of);
+                if (this.problems.length !== before) return null;
+                if (field) fields.push(`${field.replace("info.", "")} = ${opposite ? constant === null ? "true" : "false" : constant ?? zeroOf(of)}`);
+                else if (name === "area") area = Number(constant ?? 0);
+                else if (!constant?.startsWith("-")) cost = constant ?? "0.0";
+            }
+            if (area < 0 || area > 31) return refuse("an area from 0 to 31");
+            return linkInfo(fields, area, cost);
         }
         case "navPathStatus": case "navAvoidance": case "navObstacleShape": case "behaviorStatus": {
             const own = OWN_ENUMS[type.k], [on, name = ""] = node.getText().replace(/\s+/g, "").replace(/^Navigation\./, "").split(".");

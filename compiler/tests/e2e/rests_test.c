@@ -94,8 +94,8 @@ PURR_TEST(a_match_is_the_same_whichever_chunks_threads_left_alone)
 
 // A lane of the row an entity is in, written past what says that a page was written, so that what is left alone stays
 // as this leaves it and what is run puts it right
-#define LANE(e, Component, lane) ((float *)(void *)(uintptr_t)lane_of(e, #Component, purr_column_arch0_Piece_Goal_Place_Seen_Noise_Count_Lamp_Transform_##Component, \
-                                                                      purr_column_arch1_Piece_Goal_Place_Seen_Noise_Count_Transform_##Component, lane))
+#define LANE(e, Component, lane) ((float *)(void *)(uintptr_t)lane_of(e, #Component, purr_column_arch0_Piece_Goal_Place_Seen_Noise_Count_Lean_Flip_Lamp_Transform_##Component, \
+                                                                      purr_column_arch1_Piece_Goal_Place_Seen_Noise_Count_Lean_Flip_Transform_##Component, lane))
 
 static const uint8_t *lane_of(const purr_entity e, const char *name, const uint32_t lamps, const uint32_t others, const uint32_t lane)
 {
@@ -103,8 +103,8 @@ static const uint8_t *lane_of(const purr_entity e, const char *name, const uint3
     const purr_location at = purr_entity_location(&world.entities, e);
     const bool lamp = at.archetype == 0;
     PURR_CHECK(at.archetype < 2);
-    const purr_table *t = lamp ? &world.arch0_Piece_Goal_Place_Seen_Noise_Count_Lamp_Transform : &world.arch1_Piece_Goal_Place_Seen_Noise_Count_Transform;
-    const purr_columns *c = lamp ? &purr_columns_arch0_Piece_Goal_Place_Seen_Noise_Count_Lamp_Transform : &purr_columns_arch1_Piece_Goal_Place_Seen_Noise_Count_Transform;
+    const purr_table *t = lamp ? &world.arch0_Piece_Goal_Place_Seen_Noise_Count_Lean_Flip_Lamp_Transform : &world.arch1_Piece_Goal_Place_Seen_Noise_Count_Lean_Flip_Transform;
+    const purr_columns *c = lamp ? &purr_columns_arch0_Piece_Goal_Place_Seen_Noise_Count_Lean_Flip_Lamp_Transform : &purr_columns_arch1_Piece_Goal_Place_Seen_Noise_Count_Lean_Flip_Transform;
     return purr_table_get(t, c, at.row, (lamp ? lamps : others) + lane);
 }
 
@@ -117,11 +117,14 @@ PURR_TEST(what_stands_still_is_not_run)
 {
     start((match){3000, 0, 1000000, 0});
     for (int t = 0; t < 12; t++) (void)tick(NULL);
-    // Each of the three: by its own (Follow), by what is above it too (Look), and by its test alone (Hear)
+    // By its own (Follow), by what is above it too (Look), and by the turn up there or the flips alone (LeanAs, FlipAs)
     const purr_entity one = piece(1234);
     *LANE(one, Seen, 0) = 77.0f;
     *(int *)(void *)LANE(one, Place, 0) = 78;
+    *LANE(one, Lean, 0) = 79.0f;
+    *LANE(one, Flip, 0) = 80.0f;
     (void)tick(NULL);
+    PURR_CHECK(purr_get_Lean(&world, one).by.value.x == 79.0f && purr_get_Flip(&world, one).by.x == 80.0f);
     PURR_CHECK(purr_get_Seen(&world, one).at.x == 77.0f && purr_get_Place(&world, one).at == 78);
     // Something it goes by is written, on another of its chunk: it's looked at again
     const purr_entity other = piece(1234 + 3 * 7);
@@ -136,6 +139,18 @@ PURR_TEST(what_stands_still_is_not_run)
     purr_set_Transform(&world, above, placed);
     (void)tick(NULL);
     PURR_CHECK(purr_get_Seen(&world, one).at.x != 77.0f && purr_get_Seen(&world, one).at.y == 5.0f);
+    // ...is turned, and is flipped
+    *LANE(one, Lean, 0) = 79.0f;
+    placed.localRotation.value.y = 1.0f;
+    placed.localRotation.value.w = 0.0f;
+    purr_set_Transform(&world, above, placed);
+    (void)tick(NULL);
+    PURR_CHECK(purr_get_Lean(&world, one).by.value.x == 0.0f && purr_get_Lean(&world, one).by.value.y == 1.0f);
+    *LANE(one, Flip, 0) = 80.0f;
+    placed.localScale.z = -1.0f;
+    purr_set_Transform(&world, above, placed);
+    (void)tick(NULL);
+    PURR_CHECK(purr_get_Flip(&world, one).by.x == 1.0f && purr_get_Flip(&world, one).by.z == -1.0f);
     purr_world_free(&world);
     purr_world_free(&last);
 }

@@ -15,8 +15,7 @@ PCS0115 because it is in a loop, or that case comes back here or declares a loca
 PCS0117 `kept` is declared in another case. Declare it before the switch.
 PCS0148 This switch doesn't cover every value. Add `_ => ...` as the last arm.
 PCS0148 Store `Next(ref a)` in a local before this switch: `var value = Next(ref a);`
-PCS0149 `x` can't be declared inside this pattern. Test first, then declare it: `var x = ...;`
-PCS0149 Store `Next(ref a)` in a local before testing it: `var value = Next(ref a);`
+PCS0149 `many` can't be declared inside this pattern. Test first, then declare it: `var many = ...;`
 
 # Tuples and deconstruction
 PCS0133 Automatic deconstruction of `Point` isn't supported in simulated code. Call it: `new Point().Deconstruct(out var px, out var py);`

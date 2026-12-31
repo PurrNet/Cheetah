@@ -30,7 +30,7 @@ void b2t_share_from(int32_t bodies);
 int32_t b2t_shared_steps(void);
 
 // The ticks targets_snapshot_replay hashes, from the 4th
-#define TARGETS_HASH UINT64_C(0x283875597f6595e9)
+#define TARGETS_HASH UINT64_C(0xf1b3d348815c3d19)
 
 static void start(purr_world *w)
 {

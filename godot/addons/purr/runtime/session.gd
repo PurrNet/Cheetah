@@ -112,6 +112,14 @@ static var room: String:
 		return str(runner.status.get("room", "")) if runner else ""
 
 
+## Where the match's Consensus room is, like "france", for everyone in it. "" in any other match, and in none. After a join
+## it can take a moment to be known.
+static var region: String:
+	get:
+		var runner: Variant = _runner()
+		return str(runner.status.get("region", "")) if runner else ""
+
+
 ## How far this machine is on its way into the match, from 0 to 1, for a loading bar: 1 once it's in, and 0 outside a match.
 ## It never goes back during a join.
 ##   bar.value = Session.join_progress

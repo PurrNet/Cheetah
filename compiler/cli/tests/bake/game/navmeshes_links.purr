@@ -1,0 +1,13 @@
+// What asks the links the bake made, beside one the game has itself. Nobody walks here: ways alone go over them
+using Navigation;
+scene Main;
+
+singleton Ledge { bool tried; }
+
+system Climb(mut Ledge ledge)
+{
+    if (ledge.tried) return;
+    ledge.tried = true;
+    if (BakedPath("", float3(1, 3, 1), float3(1, 0, 8), -1) == PathStatus.Complete) return;
+    Spawn(Link { info = LinkInfo { start = float3(2, 3, 3.5), end = float3(2, 0, 6.5) } });
+}

@@ -362,6 +362,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Session")
 	FString GetRoom() const;
 
+	/**
+	 * Where this match's Consensus room is, like "france", for everyone in it. Empty in any other match, and in none. After a
+	 * join it can take a moment to be known.
+	 */
+	UFUNCTION(BlueprintPure, Category = "Cheetah|Session")
+	FString GetRegion() const;
+
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Session")
 	EPurrSessionState GetState() const;
 
@@ -608,8 +615,8 @@ public:
 #if WITH_EDITOR
 	/** Keeps the settings of an Actor's Purr Body and its Purr Wheels as the match has them, for its Details. */
 	void Inspect(AActor& Actor);
-	/** Whether this machine can change the match now. */
-	bool CanChange() const;
+	/** Why this machine can't change the match now, empty where it can: it runs the match, or is in a Consensus room of editors alone. */
+	FString WhyFixed() const;
 	/** Whether a change of it in Details does something: the match's where it can be changed, and this machine's own. */
 	bool CanEdit(const UObject& Of, const FProperty& Property) const;
 #endif

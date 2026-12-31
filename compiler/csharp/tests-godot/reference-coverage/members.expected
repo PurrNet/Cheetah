@@ -143,6 +143,23 @@ MyVehicleBody3D: 14 members, 135 cases
   RotationDegrees left out: PCS0510: `Node3D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+NavigationLink3D: 13 members, 122 cases
+  Bidirectional: 6
+  Enabled: 6
+  EndPosition: 14
+  EnterCost: 7
+  GlobalPosition: 14
+  GlobalRotation: 14
+  NavigationLayers: 4
+  Position: 14
+  ProcessMode: 4
+  Quaternion: 4
+  Rotation: 14
+  StartPosition: 14
+  TravelCost: 7
+  RotationDegrees left out: PCS0510: `Node3D.RotationDegrees` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
+  Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 NavigationObstacle3D: 14 members, 126 cases
   AffectNavigationMesh: 10
   AvoidanceEnabled: 10

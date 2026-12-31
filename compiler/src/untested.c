@@ -1644,7 +1644,7 @@ static int world_call(flow *f, state *st, expr *e, int *entity)
         join(f, st, &inside);
         return number(f);
     }
-    if (e->call == CALL_TRANSFORM && (str_eq_c(e->name, "LocalToWorld") || str_eq_c(e->name, "ParentToWorld"))) {
+    if (e->call == CALL_TRANSFORM && (str_eq_c(e->name, "LocalToWorld") || reads_above_alone(e->name))) {
         use_of(f, st, of, of, id, e->type_decl, e, NULL, e->at);
     }
     // What is above it or under it (not the next of one a loop has: that is there)

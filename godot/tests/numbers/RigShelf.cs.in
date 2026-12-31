@@ -1,0 +1,41 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// shelf.gd in C#: makes things of the scenes it has and goes on to a level, for play_numbers.gd to save the match on the way
+public partial class RigShelf : SimulatedIdentity
+{
+    [Export] public PackedScene First;
+    [Export] public PackedScene Crate;
+    [Export] public PackedScene Gem;
+    [Export] public PackedScene Attic;
+    [Export] public PackedScene Cave;
+    public int Ticks;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 5)
+        {
+            var a = Crate.Instantiate<RigThing>();
+            a.Position = new Vector3(1, 0, 0);
+            AddSibling(a);
+            var b = Gem.Instantiate<RigThing>();
+            b.Position = new Vector3(2, 0, 0);
+            AddSibling(b);
+        }
+        if (Ticks == 40)
+        {
+            var c = Crate.Instantiate<RigThing>();
+            c.Position = new Vector3(3, 0, 0);
+            AddSibling(c);
+        }
+        if (Ticks == 100) GetTree().ChangeSceneToPacked(Cave);
+        if (Ticks == 100000 && First != null)
+        {
+            var d = First.Instantiate<RigThing>();
+            AddSibling(d);
+        }
+        if (Ticks == 100001 && Attic != null) GetTree().ChangeSceneToPacked(Attic);
+    }
+}

@@ -1,6 +1,7 @@
 // From Assets/Fixture/Mass.unity, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.SceneContents.Fixture;
 
+[Numbered("UnityEngine.Source", 5, "b43368fba963c244891bfc9edb420c86", "Assets/Fixture/Mass.unity", "", "", "317001792", "Ghost", "1532311844", "Lone", "66793473", "Carried", "2128080950", "Meshy", "46876597", "Holder", "1994908613", "Holder/Held")]
 prefab Mass
 {
     UnityEngine.Source { asset = 5, node = 0 };

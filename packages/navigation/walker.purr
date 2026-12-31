@@ -2,9 +2,12 @@
 // (follower.purr), which tells who moves theirs where to, both go by. A game that has a Walker of its own leads it itself (Heads).
 //
 // Where a walker stands and its path are kept in the space of the ground it's on, so both go along with ground that moves.
-// No path goes from one surface over to another.
+// What its path has on other grounds, over links (link.purr), is kept in the space of each.
 
-#if PACKAGE_NAMED_Obstacle || PACKAGE_NAMED_SetLayers || PACKAGE_DECLARED
+#if PACKAGE_NAMED_Link || PACKAGE_NAMED_LinkInfo || PACKAGE_NAMED_SetLinks || PACKAGE_NAMED_LinkReached || PACKAGE_NAMED_LinkCrossing || PACKAGE_NAMED_LinkOf || PACKAGE_NAMED_NextLink || PACKAGE_NAMED_OnLink || PACKAGE_NAMED_CompleteLink || PACKAGE_NAMED_crossesLinks || PACKAGE_NAMED_LinkBusy || PACKAGE_NAMED_BakedLink || PACKAGE_NAMED_CloseLink || PACKAGE_NAMED_LinkCame || PACKAGE_NAMED_overLink || PACKAGE_DECLARED
+#define LINKS
+#endif
+#if LINKS || PACKAGE_NAMED_Obstacle || PACKAGE_NAMED_SetLayers
 #define OBSTACLES
 #endif
 #if PACKAGE_NAMED_SetLayers || PACKAGE_DECLARED
@@ -14,7 +17,7 @@ namespace Navigation;
 
 #if PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower || PACKAGE_NAMED_Walker || PACKAGE_DECLARED
 
-// A path someone walks, in the space of the ground it's on
+// A path someone walks, in the space of the ground it's on. Each is another than the last one: views see it as it is, and none in between
 struct Route
 {
     bool any;
@@ -23,14 +26,19 @@ struct Route
     bool priced; // what a metre costs differs over the ground
     List<float3> corners;
     int next; // the corner walked to
-    float3 leg; // where the straight way to it began: nothing is in the way from there
-    float3 asked; // the goal as it was given
-    float3 goal; // ...on the ground
-    float3 sought; // ...when the whole path was last searched for
+    [Snap] float3 leg; // where the straight way to it began: nothing is in the way from there
+    [Snap] float3 asked; // the goal as it was given
+    [Snap] float3 goal; // ...on the ground
+    [Snap] float3 sought; // ...when the whole path was last searched for
     bool stale; // what's cut in the ground changed since, so that something is on it, or there may be a way where there was none
 #if OBSTACLES
-    float beyond; // how much of it was past a hole that's on it now, where it ends
+    [Snap] float beyond; // how much of it was past a hole that's on it now, where it ends
     long turn; // when it's searched for again (PathTurns)
+#endif
+#if LINKS
+    List<WayLeg> ahead; // what comes after `corners`: over which link to which ground, and the way on there. The goal is on the last of them...
+    [Snap] float after; // ...and this is how long all that is
+    WayLost lost; // what of that is waited for
 #endif
 }
 
@@ -39,7 +47,7 @@ struct Walker
     string type; // whose NavMeshes it walks: "" for the project's first agent type
     int mask = -1; // the areas it walks
     bool wants; // it has somewhere to go
-    float3 destination; // in the world
+    [Snap] float3 destination; // in the world
     Route route;
     bool placed; // it stands on the ground of `on`
     Entity on;
@@ -55,10 +63,20 @@ struct Walker
     int told; // how much had changed in its ground when it last looked (Cuts.changes)
     bool missed; // it stands as near its destination as it could come, and goes on once there may be a way
     bool out; // a hole was cut around it...
-    float3 exit; // ...and it goes to the ground nearest to it from there, here
+    [Snap] float3 exit; // ...and it goes to the ground nearest to it from there, here
 #endif
+#if LINKS
+    LinkOver over; // the link it's on
+    int heard; // how much of what links join had changed when it last looked (LinkNews.changes)
+    int opened; // ...and how often there was a way where there had been none
+    int again; // a link that closes on its way before this tick is waited for: one did just now
+#endif
+    [Kind] int jumps; // how often its places became others all at once, as on another ground, whose space they're in: views see none in between
 }
 
+#endif
+
+#if LINKS || PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower || PACKAGE_NAMED_Walker || PACKAGE_DECLARED
 // ---------------------------------------------------------------- the ground it stands on
 
 // One of the match's surfaces by whose it is: not found once that's gone, off, or has another
@@ -94,7 +112,9 @@ SurfaceNear OneOf(Surfaces surfaces, Entity entity, int index, int mask) given (
 #endif
     return on;
 }
+#endif
 
+#if PACKAGE_NAMED_Agent || PACKAGE_NAMED_Follower || PACKAGE_NAMED_Walker || PACKAGE_DECLARED
 SurfaceNear GroundOf(Walker way) given (World purrWorld) { return way.placed ? Under(way.on, way.index, way.since, way.mask) : default; }
 
 bool IsOn(Walker way, SurfaceNear ground) { return ground.found && ground.entity == way.on && ground.index == way.index && ground.since == way.since; }
@@ -109,6 +129,9 @@ float ReachOf(float height) { return Math.Max(height, 2) * 4; }
 bool Settle(mut Walker way, float3 feet, float reach) given (World purrWorld)
 {
     SurfaceNear ground = NearestSurface(way.type, feet, way.mask);
+#if LINKS
+    way.over = default;
+#endif
     if (!ground.found || !(Math.LengthSq(ground.point - feet) <= reach * reach))
     {
         way.placed = false;
@@ -118,6 +141,7 @@ bool Settle(mut Walker way, float3 feet, float reach) given (World purrWorld)
     if (!way.placed || !IsOn(way, ground))
     {
         way.route = default; // its corners are of the other's space
+        way.jumps++;
 #if OBSTACLES
         way.told = ground.changes;
 #endif
@@ -204,6 +228,9 @@ bool Carry(mut Walker way, SurfaceNear ground, out quaternion by)
     way.groundPosition = ground.position;
     way.groundRotation = ground.rotation;
     way.position = OutOf(ground, way.at);
+#if LINKS
+    if (way.route.ahead.count > 0) return false; // (Its goal is on the last ground of its way: CarryAhead)
+#endif
     if (way.route.any && way.route.here) way.destination = OutOf(ground, way.route.asked);
     return way.route.any && !way.route.here;
 }
@@ -251,13 +278,23 @@ void SearchAgain(mut Walker way, SurfaceNear ground, NavMesh mesh)
 #if OBSTACLES
     if (way.route.stale) return; // (It's searched for when it's its turn)
 #endif
+#if LINKS
+    if (SearchOver(way, ground, mesh)) return;
+#endif
     SearchAll(way, ground, mesh, way.route.goal, way.route.asked, way.route.here);
 }
 
 // Takes its path to where its goal is now: true where it had to be searched for
-bool Lead(mut Walker way, SurfaceNear ground, NavMesh mesh, bool bends = false) given (World purrWorld)
+bool Lead(mut Walker way, SurfaceNear ground, NavMesh mesh, bool bends = false) given (World purrWorld
+#if LINKS
+, LinkWays purrWays
+#endif
+)
 {
     SurfaceNear there = NearestSurface(way.type, way.destination, way.mask);
+#if LINKS
+    if (purrWays.all.count > 0 || way.route.ahead.count > 0) return LeadOver(way, ground, mesh, there, bends);
+#endif
     bool here = IsOn(way, there);
     float3 asked = Into(ground, way.destination);
     float3 goal = here ? Into(ground, there.point) : asked;
@@ -342,6 +379,9 @@ float Left(Route route, float3 at, float most)
 {
     mut float left = Math.Distance(at, route.corners[route.next]);
     for (var i = route.next + 1; i < route.corners.count && left < most; i++) left += Math.Distance(route.corners[i - 1], route.corners[i]);
+#if LINKS
+    left += route.after;
+#endif
     return left;
 }
 
@@ -406,6 +446,9 @@ bool Ends(mut Walker way, SurfaceNear ground, NavMesh mesh)
 float Remaining(Walker way)
 {
     if (!way.route.any) return way.wants ? 3.4028235e38 : 0;
+#if LINKS
+    if (way.over.any) return ToLand(way) + (way.out ? Math.Distance(way.at, way.exit) + Left(way.route, way.exit, 3.4028235e38) : Left(way.route, way.at, 3.4028235e38)) + way.route.beyond;
+#endif
 #if OBSTACLES
     return (way.out ? Math.Distance(way.at, way.exit) + Left(way.route, way.exit, 3.4028235e38) : Left(way.route, way.at, 3.4028235e38)) + way.route.beyond;
 #else
@@ -421,8 +464,28 @@ void Corners(Walker way, mut List<float3> corners)
     corners.Clear();
     if (!way.route.any) return;
     corners.Add(way.position);
+#if LINKS
+    if (way.over.any) Add(corners, OutOf(way, way.at));
+#endif
     for (var i = way.route.next; i < way.route.corners.count; i++) Add(corners, OutOf(way, way.route.corners[i]));
+#if LINKS
+    foreach (var leg in way.route.ahead)
+        foreach (var corner in leg.corners) Add(corners, OutOf(leg, corner));
+#endif
 }
+
+#if LINKS
+// A place of the ground its path ends on, in the world
+float3 OutOfLast(Walker way, float3 p) { return way.route.ahead.count > 0 ? OutOf(way.route.ahead[way.route.ahead.count - 1], p) : OutOf(way, p); }
+
+// ...and its path's end
+float3 EndOf(Walker way)
+{
+    if (way.route.ahead.count == 0) return OutOf(way, way.route.corners[way.route.corners.count - 1]);
+    WayLeg leg = way.route.ahead[way.route.ahead.count - 1];
+    return OutOf(leg, leg.corners[leg.corners.count - 1]);
+}
+#endif
 
 // The areas it walks from here on: a path that was found through others is searched for again
 void SetMask(mut Walker way, int mask)
@@ -455,6 +518,7 @@ void SetType(mut Walker way, string type)
 //     Sends(way, target);
 //     ...every tick
 //     if (Heads(way, feet, 1.8, 0.35)) walk straight to NextCorner(way)
+//     if (LinkCame(way, out var by)) ...it's at a link: walk on, or jump to by.to
 
 // The agent whose ground is for one of this size, as Unreal picks it for a pawn (UNavigationSystemV1::GetNavDataForProps): the
 // smallest it fits in, or where it's larger than each the one nearest to it. "" where nothing is baked
@@ -498,45 +562,81 @@ void Sends(mut Walker way, float3 to)
 }
 
 // Leads it on from where its object's feet are now. `height` is how tall it is, and `near` how close it comes to a corner before
-// it looks past it. False where it has no ground under it, or no way
-bool Heads(mut Walker way, float3 feet, float height, float near) given (World purrWorld
+// it looks past it. False where it has no ground under it, or no way.
+// Over a link it's led straight to the other end until it's there, however it goes. `stands` says whether it has a floor under it now: one
+// that left it on the way and comes down elsewhere finds its way from there
+bool Heads(mut Walker way, float3 feet, float height, float near
+#if LINKS
+, bool stands = true
+#endif
+) given (World purrWorld
 #if OBSTACLES
 , mut PathTurns purrTurns
 #endif
 )
 {
     if (!way.wants || !Finite(feet) || !Finite(way.destination)) return false;
+#if LINKS
+    if (way.over.any && StaysOver(way, feet, height, near, stands, purrTurns)) return true;
+#endif
     mut SurfaceNear ground = GroundOf(way);
     if (ground.found) Carry(way, ground, out _);
     float3 was = way.at;
+#if OBSTACLES
+    bool out = way.out;
+#endif
     if (!Settle(way, feet, ReachOf(height))) return false;
     ground = GroundOf(way);
+#if LINKS
+    CarryAhead(way);
+    HearsLinks(way, ground, purrTurns);
+#endif
 #if OBSTACLES
     if (way.told != ground.changes) Hears(way, ground, way.at, purrTurns);
+    if (way.route.stale) GiveSome(purrTurns);
     way.out = Across(feet, way.position) > 0.1 && InHole(ground, Into(ground, feet));
 #if LAYERS_SET
     way.out = way.out || (Across(feet, way.position) > 0.1 && IsClosed(ground, Into(ground, feet)));
 #endif
+    // (The ground nearest it may be by another side of a hole all at once)
+    if ((out || way.out) && Math.DistanceSq(way.at, was) > 0.01) way.jumps++;
+    if (way.out) way.exit = way.at;
     if (ground.cut > 0) HeadCut(way, ground, was, near);
     else
 #endif
     if (ground.index < 0) HeadOn(way, ground, purrWorld.Get<Ground>(ground.entity).mesh, was, near);
     else HeadOn(way, ground, ground.baked.mesh, was, near);
+#if LINKS
+    if (!way.out && ComesTo(way, Math.Max(near, 0.02))) GetsOn(way);
+#endif
     return way.route.any;
 }
+#if !LINKS
+// (Without links nothing goes by whether it has a floor under it)
+bool Heads(mut Walker way, float3 feet, float height, float near, bool stands) { return Heads(way, feet, height, near); }
+#endif
 
 void HeadOn(mut Walker way, SurfaceNear ground, NavMesh mesh, float3 was, float near) given (World purrWorld)
 {
     bool had = way.route.any; // `was` is of this ground, and not of one it left
 #if OBSTACLES
+#if LINKS
+    bool other = way.route.any && Math.LengthSq(OutOfLast(way, way.route.asked) - way.destination) > 1e-8;
+#else
     bool other = Into(ground, way.destination) != way.route.asked;
+#endif
     if (Due(way) || (other && Anew(way))) way.route.any = false;
     if (!way.route.any || other) Lead(way, ground, mesh);
 #else
     if (!had || Into(ground, way.destination) != way.route.asked) Lead(way, ground, mesh);
 #endif
     if (!way.route.any) return;
+#if LINKS
+    if (Follow(way, ground, mesh, had ? was : way.at, near) && way.route.ahead.count > 0) way.at = way.route.corners[way.route.next];
+    if (way.route.ahead.count > 0) return;
+#else
     Follow(way, ground, mesh, had ? was : way.at, near);
+#endif
     if (!way.route.any || way.route.status == PathStatus.Complete || way.route.next < way.route.corners.count - 1) return;
     if (Across(way.at, way.route.corners[way.route.next]) <= Math.Max(near, 0.02)) Ends(way, ground, mesh);
 }
@@ -547,9 +647,16 @@ float3 NextCorner(Walker way)
 #if OBSTACLES
     if (way.out) return way.position; // out of the hole it's in first
 #endif
+#if LINKS
+    if (way.over.any) return OutOf(way, way.at);
+#endif
     return way.route.any ? OutOf(way, way.route.corners[way.route.next]) : way.position;
 }
+#if LINKS
+float3 LastCorner(Walker way) { return way.route.any ? EndOf(way) : way.position; }
+#else
 float3 LastCorner(Walker way) { return way.route.any ? OutOf(way, way.route.corners[way.route.corners.count - 1]) : way.position; }
+#endif
 
 // How long its path is past the next corner
 float Beyond(Walker way)
@@ -558,6 +665,10 @@ float Beyond(Walker way)
 #if OBSTACLES
     left = way.route.beyond;
     if (way.out && way.route.any) left += Math.Distance(way.at, way.route.corners[way.route.next]);
+#endif
+#if LINKS
+    left += way.route.after;
+    if (way.over.any && !way.out && way.route.any) left += Math.Distance(way.at, way.route.corners[way.route.next]);
 #endif
     for (var i = way.route.next + 1; i < way.route.corners.count; i++) left += Math.Distance(way.route.corners[i - 1], way.route.corners[i]);
     return left;

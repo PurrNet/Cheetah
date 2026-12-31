@@ -2,7 +2,7 @@
 // Inspector in Play, and those of Unity's NavMeshObstacle: what the match has of the body, the wheel, the car, the agent or
 // the obstacle, as the bake wrote each from them (compiler/cli/unity_physics.inc, unity_physics2d.inc and
 // unity_navmeshes.inc, which the table here is the other way round), and one changed there written into the match. A field
-// the bake only reads as it makes the object is put back where it was, and said.
+// the bake only reads as it makes the object is put back where it was, and said. (Unity's links: PurrInspectedLinks)
 
 using System;
 using System.Collections.Generic;
@@ -164,6 +164,7 @@ namespace PurrNet.Cheetah.Editor
                 Same("m_Height", Agent, "height"),
                 Same("m_ObstacleAvoidanceType", Agent, "avoidance"),
                 Same("m_AvoidancePriority", Agent, "priority"),
+                Same("m_AutoTraverseOffMeshLink", Agent, "crossesLinks"),
                 Part("m_WalkableMask", Agent, "way", "mask"),
                 Part("m_AutoRepath", Agent, "way", "repaths"),
                 Same("m_UpdatePosition", Agent, "updatePosition"),
@@ -191,7 +192,7 @@ namespace PurrNet.Cheetah.Editor
 
         const string Enabled = "m_Enabled", UnitysObstacle = "UnityEngine.AI.NavMeshObstacle";
 
-        internal static bool Is(Component one) => Settings.ContainsKey(one.GetType().FullName) && IsTheMatchs(one);
+        internal static bool Is(Component one) => PurrInspectedLinks.Is(one) || (Settings.ContainsKey(one.GetType().FullName) && IsTheMatchs(one));
 
         // An obstacle is Unity's own component: where the match has none of it, it's only this machine's
         static bool IsTheMatchs(Component one)
@@ -204,7 +205,7 @@ namespace PurrNet.Cheetah.Editor
 
         // Whether a change of what Unity saves at `path` is the match's to take: a wheel's checkbox is, which a body has
         // none of; its Wheel Mesh is this machine's own
-        internal static bool Takes(Component one, string path) =>
+        internal static bool Takes(Component one, string path) => PurrInspectedLinks.Takes(one) ||
             Settings.TryGetValue(one.GetType().FullName, out var settings) && path != "m_WheelMesh" && (path != Enabled || settings[0].path == Enabled) && IsTheMatchs(one);
 
         static readonly Type BodyClass = Type.GetType("PurrNet.Cheetah.PurrRigidbody, PurrNet.Cheetah.Api");
@@ -237,7 +238,7 @@ namespace PurrNet.Cheetah.Editor
 
         static int At(PurrValue v, string part) => v.fields.FindIndex(one => one.field.name == part);
 
-        static double Get(PurrValue v, int axis)
+        internal static double Get(PurrValue v, int axis)
         {
             switch (v.type.kind)
             {
@@ -252,7 +253,7 @@ namespace PurrNet.Cheetah.Editor
             }
         }
 
-        static void Set(PurrValue v, int axis, double to)
+        internal static void Set(PurrValue v, int axis, double to)
         {
             if (v.type.kind == PurrValueType.Kind.Float) BitConverter.GetBytes((float)to).CopyTo(v.bytes, axis * 4);
             else if (v.type.kind == PurrValueType.Kind.Long) BitConverter.GetBytes((long)to).CopyTo(v.bytes, axis * 8);
@@ -293,7 +294,7 @@ namespace PurrNet.Cheetah.Editor
         internal static void Fill(Component one, PurrEntity view)
         {
             var runner = view.runner;
-            if (runner == null || runner.schema == null) return;
+            if (runner == null || runner.schema == null || PurrInspectedLinks.Is(one)) return; // (a link holds it already)
             if (types == null || types.schema != runner.schema) types = new PurrValueTypes(runner.schema);
             var serialized = new SerializedObject(one);
             foreach (var setting in Settings[one.GetType().FullName])
@@ -329,7 +330,8 @@ namespace PurrNet.Cheetah.Editor
             var p = new SerializedObject(one).FindProperty(path);
             var why = "the simulation only reads it when it makes the object. Set it outside Play";
             var done = false;
-            foreach (var setting in Settings[one.GetType().FullName])
+            if (PurrInspectedLinks.Takes(one)) done = PurrInspectedLinks.Write(one, view, out why);
+            else foreach (var setting in Settings[one.GetType().FullName])
             {
                 if (setting.path != path || p == null) continue;
                 var type = view.runner.schema.TypeIndex(setting.type);

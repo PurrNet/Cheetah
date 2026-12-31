@@ -840,7 +840,7 @@ namespace PurrNet.Cheetah.CSharp
             if (symbol is IPropertySymbol p && IsUnity(p.ContainingType) && (p.Name == "gameObject" || p.Name == "transform"))
             {
                 var of = ReceiverOf(e);
-                return of == null || code != null && SelfEntity(of, code) ? OwnEntity(e) : EntityText(of);
+                return of == null || code != null && SelfEntity(of, code) ? OwnEntity(e) : ObjectText(of);
             }
             if (symbol is ILocalSymbol alias && code != null && code.TransformAliases.Contains(alias))
                 return OwnEntity(e);
@@ -967,7 +967,7 @@ namespace PurrNet.Cheetah.CSharp
             if (held.OfOwn)
                 return OwnEntity(at);
             // (a loop that waits goes over the entities it kept: its variable is the entity itself)
-            return held.Variable != null ? RowName(held.Variable) + (KeptRow(held.Variable) ? "" : ".entity") : EntityText(held.Entity);
+            return held.Variable != null ? RowName(held.Variable) + (KeptRow(held.Variable) ? "" : ".entity") : IsLink(held.Type) ? EntityText(held.Entity) : ObjectText(held.Entity);
         }
 
         // The component a reference names, where its fields are read: the name an Edit's block has it under, or a

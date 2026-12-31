@@ -7,11 +7,14 @@ public partial class RigWatch : Node
 {
     [Export] public Node3D Walker;
     [Export] public Node3D Meets;
+    [Export] public Node3D Crosser;
+    [Export] public Node3D Turner;
     public int Frames, Walking;
     public Godot.Collections.Array<string> Wrong = new Godot.Collections.Array<string>();
     public Godot.Collections.Array<int> Heard = new Godot.Collections.Array<int> { 0, 0, 0, 0 };
     public bool Changes;
     public Godot.Collections.Array<Vector3> Safe = new Godot.Collections.Array<Vector3>();
+    public Godot.Collections.Array Links = new Godot.Collections.Array();
 
     PurrNavigationAgent3D agent;
 
@@ -23,6 +26,9 @@ public partial class RigWatch : Node
         agent.TargetReached += () => Heard[2]++;
         agent.NavigationFinished += () => Heard[3]++;
         Meets.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D").VelocityComputed += safe => Safe.Add(safe);
+        foreach (var one in new[] { Crosser, Turner })
+            one.GetNode<PurrNavigationAgent3D>("PurrNavigationAgent3D").LinkReached += details => Links.Add(new Godot.Collections.Array
+                { one.Name, details["owner"].As<Node>().Name, details["link_entry_position"], details["link_exit_position"], details["type"], details["rid"].AsRid().IsValid });
     }
 
     public override void _Process(double delta)

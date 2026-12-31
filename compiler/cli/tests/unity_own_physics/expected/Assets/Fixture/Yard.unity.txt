@@ -1,6 +1,10 @@
 // From Assets/Fixture/Yard.unity, as Purr's package for Unity writes it (PurrEntity)
 namespace UnityEngine.SceneContents.Fixture;
 
+[Numbered("UnityEngine.Source", 7, "9ee34a28c40f81645aa482961d69a081", "Assets/Fixture/Yard.unity", "", "", "642181208", "Floor", "1232464779", "Ramp", "169442839", "Ball", "2136119176", "Platform", "61705771", "Floater",
+    "1206946804", "Zone", "2077367888", "Cart", "742072509", "Cart/Wheel", "2010212956", "Cart/Fin", "628898997", "Cart/Sensor",
+    "723391998", "Shelf", "6772621597461882717", "Shelf/Heavy", "6772621598454173232", "Pinned", "1909749099", "Pipe", "144362818", "Stub",
+    "63601359", "Rock", "1455143944", "Flat", "886790969", "Twin", "601373529", "Locked", "56623951", "Bouncy")]
 prefab Yard
 {
     UnityEngine.Source { asset = 7, node = 0 };

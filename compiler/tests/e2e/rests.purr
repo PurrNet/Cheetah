@@ -10,6 +10,8 @@ component Place { int at; int steps; }
 component Seen { float3 at; Entity up; int looks; }
 component Noise { int heard; }
 component Count { int of; }
+component Lean { quaternion by; }
+component Flip { float3 by; }
 component Lamp { }
 [Sparse] component Frozen { int since; }
 
@@ -33,8 +35,8 @@ int Next(mut Level level, int most)
 Entity Make(int id)
 {
     var placed = Transform { localPosition = float3(id % 40, 0, id / 40) };
-    if (id % 3 == 1) return Spawn(placed, Piece { id = id }, Goal, Place, Seen, Noise, Count, Lamp);
-    return Spawn(placed, Piece { id = id }, Goal, Place, Seen, Noise, Count);
+    if (id % 3 == 1) return Spawn(placed, Piece { id = id }, Goal, Place, Seen, Noise, Count, Lean, Flip, Lamp);
+    return Spawn(placed, Piece { id = id }, Goal, Place, Seen, Noise, Count, Lean, Flip);
 }
 
 system Build(mut Level level)
@@ -58,7 +60,7 @@ system Stir(mut Level level, mut World world, Time time)
     {
         int index = Next(level, level.all.count);
         Entity it = level.all[index];
-        int what = Next(level, 9);
+        int what = Next(level, 11);
         if (what == 0) world.Set<Goal>(it, Goal { at = Next(level, 5), loud = false });
         if (what == 1 && world.TryGet<Goal>(it, out var goal)) world.Set<Goal>(it, Goal { at = goal.at, loud = !goal.loud });
         if (what == 2 && world.TryGet<Transform>(it, out var placed))
@@ -66,6 +68,13 @@ system Stir(mut Level level, mut World world, Time time)
             mut var moved = placed;
             moved.localPosition.y += 1;
             world.Set<Transform>(it, moved);
+        }
+        if (what >= 9 && world.TryGet<Transform>(it, out var stood))
+        {
+            mut var other = stood;
+            if (what == 9) other.localRotation = quaternion.AxisAngle(float3(0, 1, 0), 0.5 + Next(level, 5));
+            else other.localScale.x = -other.localScale.x;
+            world.Set<Transform>(it, other);
         }
         if (what == 3) it.SetParent(index == 0 || Next(level, 4) == 0 ? default : level.all[Next(level, index)], false);
         if (what == 4 && world.Has<Frozen>(it)) it.Remove(Frozen);
@@ -104,6 +113,19 @@ system Look(mut Seen seen, Transform transform, World world)
 {
     seen.at = transform.position;
     seen.up = world.Parent(this);
+}
+
+// ...and by the turn of what is above it, or the ways that is flipped, and nothing else up there
+[Rests, After(Wander)]
+system LeanAs(mut Lean lean, World world)
+{
+    lean.by = world.ParentTurn(this);
+}
+
+[Rests, After(Wander)]
+system FlipAs(mut Flip flip, World world)
+{
+    flip.by = world.ParentFlips(this);
 }
 
 // What its test lets through goes by the tick, and the others are nothing to it

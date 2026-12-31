@@ -41,6 +41,9 @@ static void cr_session_game(purr_game *game)
     game->write_input_delta = NULL;
     game->read_input_delta_bits = NULL;
     game->write_input_delta_bits = NULL;
+    // What each player sends is written before the match, late or not. A press made again would be in no other copy of it
+    // (test_session_consensus.c plays those)
+    game->presses = 0;
 }
 
 static bool cr_queue_pending(purr_client *c, uint32_t tick, const purr_writer *w, uint64_t *report)

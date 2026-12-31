@@ -154,6 +154,11 @@ static inline void purr_run_set_invite(void *local, const char *invite)
     purr_local_set_invite(local, invite);
 }
 
+static inline void purr_run_set_region(void *local, const char *region)
+{
+    purr_local_set_region(local, region);
+}
+
 static inline void purr_run_connected(void *local)
 {
     purr_local_connected(local);
@@ -270,6 +275,7 @@ static const purr_host_game purr_host_game_api = {
 #endif
     .set_session = purr_run_set_session,
     .set_invite = purr_run_set_invite,
+    .set_region = purr_run_set_region,
     .connected = purr_run_connected,
     .disconnected = purr_run_disconnected,
     .match_over = purr_run_match_over,

@@ -53,7 +53,7 @@ namespace PurrNet.Cheetah.Editor
         static string HeadOf(string word)
         {
 #if PURR_UNITY_TILEMAP
-            if (word == TilesWord) return PurrTiles.MapHead;
+            if (word == TilesWord) return PurrTiles.MapHead + " " + Application.unityVersion; // (where a whole cell is solid is the editor's own: PurrTiles.Asided)
             if (word == TileWord) return PurrTiles.TileHead;
 #endif
             return word == RestWord ? RestHead : Head;

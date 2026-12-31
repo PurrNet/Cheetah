@@ -1,0 +1,478 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "links";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Floor
+{
+}
+
+/// A bridge: broken, nobody goes over it.
+component Bridge
+{
+    bool broken;
+    float3 way;
+    int where;
+    bool busy;
+}
+
+component Thing
+{
+}
+
+/// Links a class keeps: one, and a list of them.
+component Tower
+{
+    Navigation.LinkInfo jump = Navigation.LinkInfo { end = float3(0.0, 0.0, 4.0), width = 1.0, closed = true, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false };
+    Navigation.LinkInfo ladder = Navigation.LinkInfo { start = float3(0.0, 0.0, 0.6), end = float3(0.0, 4.0, -0.6), mask = 1 << 3, area = 3, reach = -1.0, rise = -1.0, sized = false };
+    Navigation.LinkInfo drop = Navigation.LinkInfo { start = float3(0.0, 0.0, 0.6), end = float3(0.0, 4.0, -0.6), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false };
+    List<Navigation.LinkInfo> ways;
+    float cost = 1.5;
+    int area = 2;
+}
+
+/// One with a crossing of its own.
+component Runner
+{
+    float3 from;
+    float leap;
+    Entity<Bridge> on;
+    Entity any;
+    bool free;
+}
+
+/// Another entity's: read, set, kept in a variable and in a list.
+component Keeper
+{
+    int open;
+    float3 ends;
+}
+
+component Bank { }
+
+/// A way up from where its entity is, and back down.
+component Ladder { }
+
+component BridgeEntity { }
+
+/// Where it leads is said as it's spawned or by code.
+component Rope { }
+
+component Climb { }
+
+component Drop { }
+
+component RunnerEntity { }
+
+component KeeperEntity { }
+
+event(Spawned) Floor_lay(with Floor)
+{
+    mut Geometry.Mesh mesh = Geometry.Mesh { };
+    mesh.AddGrid(float3(0, 0, 0), float2(12.0, 12.0), int2(6, 6), default);
+    Navigation.SetGround(this, Navigation.FromMesh(mesh), false, 0.3, 2.0, 0.2);
+}
+
+/// For those who climb higher.
+[Tick]
+system Floor_steps(with Floor, Transform purrTransform)
+{
+    Navigation.SetGround(this, Navigation.NavMesh { }, false, 0.5, 2.0, purrTransform.localPosition.y);
+}
+
+command() Bridge_mend(mut Bridge purrSelf, PlayerID sender)
+{
+    purrSelf.broken = !purrSelf.broken;
+}
+
+[Tick]
+system Bridge_check(Bridge purrSelf, mut Navigation.Link link)
+{
+    link.info.closed = purrSelf.broken;
+}
+
+[Tick]
+system Bridge_change(mut Bridge purrSelf, mut Navigation.Link link, World purrWorld)
+{
+    link.info.enabled = !link.info.enabled;
+    link.info.start = purrSelf.way;
+    link.info.end = (link.info.end + float3(0, 1, 0));
+    if (purrWorld.Exists(link.info.endOf))
+    {
+        purrSelf.way = purrWorld.Get<Transform>(link.info.endOf).localPosition;
+    }
+    link.info.startOf = this;
+    link.info.endOf = default;
+    link.info.width *= 2.0;
+    link.info.bothWays = purrSelf.broken || Navigation.LinkBusy(this);
+    Navigation.SetLinkCost(link.info, 2.5);
+    Navigation.SetLinkCost(link.info, Navigation.LinkCostOf(link.info) < 0.0 ? purrSelf.way.x : -1.0);
+    Navigation.SetLinkArea(link.info, 3);
+    Navigation.SetLinkArea(link.info, purrSelf.where);
+    Navigation.SetLinkArea(link.info, Navigation.LinkAreaOf(link.info) + (1));
+    link.info.closed = true;
+    link.info.closed = !link.info.closed;
+    purrSelf.where = Navigation.LinkAreaOf(link.info);
+    purrSelf.busy = Navigation.LinkBusy(this) && !link.info.closed;
+    if (link.info.width > 1.0)
+    {
+        Bridge_shut(Entity<Navigation.Link>(this));
+    }
+}
+
+/// A helper is given the link itself, whichever entity's it is.
+void Bridge_shut(Entity<Navigation.Link> link) given (mut World purrWorld)
+{
+    purrWorld.Edit<Navigation.Link>(link, purrEdit1)
+    {
+        purrEdit1.info.closed = true;
+    }
+    purrWorld.Edit<Navigation.Link>(link, purrEdit2)
+    {
+        purrEdit2.info.width -= 1.0;
+    }
+}
+
+event(Spawned) Bridge_start(with Bridge, mut Navigation.Link link)
+{
+    Navigation.SetLinkCost(link.info, 3.0);
+}
+
+event(PlayerJoined) Tower_joined(mut World purrWorld)
+{
+    Spawn(Floor, Transform);
+    Spawn(Tower, Transform);
+    Spawn(KeeperEntity, Keeper, Transform);
+    Entity<Bank> near = Spawn(Bank, Thing, Transform);
+    Entity<Bank> further = Spawn(Bank, Thing, Transform { localPosition = float3(0.0, 0.0, 8.0) });
+    Spawn(Ladder, Bridge, Transform, Navigation.Link { info = Navigation.LinkInfo { start = float3(0.0, 0.0, 0.0), end = float3(0.0, 4.0, 1.0), bothWays = true, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
+    Spawn(Ladder, Bridge, Transform, Navigation.Link { info = Navigation.LinkInfo { start = float3(0.0, 0.0, 0.0), end = float3(0.0, 6.0, 1.0), bothWays = true, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
+    Spawn(BridgeEntity, Bridge, Transform, Navigation.Link { info = Navigation.LinkInfo { start = float3(0.0, 0.0, -3.0), end = float3(0.0, 0.0, 3.0), width = 2.0, bothWays = false, closed = false, enabled = true, mask = 1 << 3, cost = 2.0, reach = -1.0, rise = -1.0, sized = false } });
+    Spawn(BridgeEntity, Bridge, Transform, Navigation.Link { info = Navigation.LinkInfo { start = float3(0.0, 0.0, 0.6), end = float3(0.0, 4.0, -0.6), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
+    Spawn(Rope, Bridge, Transform, Navigation.Link { info = Navigation.LinkInfo { startOf = near, endOf = further, width = 2.0, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
+    Spawn(Rope, Bridge, Transform, Navigation.Link { info = Navigation.LinkInfo { start = float3(0.0, 0.0, 0.6), end = float3(0.0, 4.0, -0.6), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
+    Entity<Rope> rope = Spawn(Rope, Bridge, Transform, Navigation.Link { info = Navigation.LinkInfo { mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
+    purrWorld.Edit<Navigation.Link>(Entity<Navigation.Link>(rope), purrEdit1)
+    {
+        purrEdit1.info.startOf = near;
+    }
+    purrWorld.Edit<Navigation.Link>(Entity<Navigation.Link>(rope), purrEdit2)
+    {
+        purrEdit2.info.endOf = further;
+    }
+    purrWorld.Edit<Navigation.Link>(Entity<Navigation.Link>(rope), purrEdit3)
+    {
+        purrEdit3.info.closed = true;
+    }
+    Spawn(RunnerEntity, Runner, Transform, Navigation.Agent { speed = 5.0, crossesLinks = false });
+    Spawn(RunnerEntity, Runner, Transform, Navigation.Agent { crossesLinks = true });
+    Spawn(Drop, Thing, Transform, purrObstacleOfRadius(Navigation.Obstacle { shape = Navigation.ObstacleShape.Round }, 1.0), Navigation.Link { info = Navigation.LinkInfo { start = float3(0.0, 0.0, 0.6), end = float3(0.0, 4.0, -0.6), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
+    Spawn(Climb, Thing, Transform, Navigation.Link { info = Navigation.LinkInfo { start = float3(0.0, 0.0, 0.6), end = float3(0.0, 4.0, -0.6), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
+}
+
+/// A link's own settings, as they are now.
+[Tick]
+system Tower_copies(mut Tower purrSelf, query (with BridgeEntity) purrAllBridgeEntity, query (with Rope) purrAllRope, World purrWorld)
+{
+    foreach (var purrRow1 in purrAllRope)
+    {
+        purrSelf.jump = purrWorld.Get<Navigation.Link>(Entity<Navigation.Link>(purrRow1.entity)).info;
+        purrSelf.jump = purrLinkFrom_activated(purrWorld.Get<Navigation.Link>(Entity<Navigation.Link>(purrRow1.entity)).info, true);
+    }
+    foreach (var purrRow2 in purrAllBridgeEntity)
+    {
+        Navigation.SetLinks(purrRow2.entity, [purrWorld.Get<Navigation.Link>(Entity<Navigation.Link>(purrRow2.entity)).info, purrLinkFrom_bidirectional(purrWorld.Get<Navigation.Link>(Entity<Navigation.Link>(purrRow2.entity)).info, true)]);
+    }
+}
+
+/// Several of one entity, whose settings are these alone however often it's said, and none.
+[Tick]
+system Tower_gives(Tower purrSelf, Transform purrTransform)
+{
+    Navigation.SetLinks(this, [Navigation.LinkInfo { end = float3(0.0, 0.0, 3.0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false }, purrLinkWith(Navigation.LinkInfo { start = float3(0.0, 0.0, 0.6), end = float3(0.0, 4.0, -0.6), width = 2.0, bothWays = false, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false }, 3, purrSelf.cost)]);
+    List<Navigation.LinkInfo> links = [Navigation.LinkInfo { start = float3(0.0, 0.0, 0.6), end = float3(0.0, 4.0, -0.6), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false }, purrLinkWith(Navigation.LinkInfo { end = float3(0, 1, 0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false }, purrSelf.area, -1.0)];
+    Navigation.SetLinks(this, links);
+    mut List<Navigation.LinkInfo> more = [];
+    for (float i = 0.0; i < purrSelf.area; i++)
+    {
+        more.Add(purrLinkWith(Navigation.LinkInfo { start = float3(i, 0.0, 0.0), end = float3(i, 0.0, 5.0), closed = !(purrSelf.cost > i), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false }, int(i), -1.0));
+    }
+    more.Add(purrSelf.jump);
+    Navigation.LinkInfo one = Navigation.LinkInfo { end = purrTransform.localPosition, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false };
+    more.Add(one);
+    Navigation.SetLinks(this, more);
+    Navigation.SetLinks(this, purrSelf.ways);
+    Navigation.SetLinks(this, []);
+}
+
+/// Those it keeps: read, and others made of them.
+[Tick]
+system Tower_keeps(mut Tower purrSelf)
+{
+    purrSelf.cost = (Navigation.LinkCostOf(purrSelf.jump)) + purrSelf.jump.width;
+    purrSelf.area = Navigation.LinkAreaOf(purrSelf.jump);
+    purrSelf.ways.Add(purrSelf.jump);
+    foreach (var way in purrSelf.ways)
+    {
+        if (way.bothWays && !way.closed)
+        {
+            purrSelf.cost += way.end.y;
+        }
+    }
+    Tower_put(Navigation.LinkInfo { end = float3(1, 1, 1), enabled = purrSelf.cost > 2.0, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false });
+    purrSelf.jump = purrLinkFrom_width_activated(purrSelf.jump, 2.0, !!purrSelf.jump.closed);
+    purrSelf.jump = purrLinkFrom_area_endTransform(purrSelf.jump, 3, this);
+    Navigation.LinkInfo last = purrSelf.ways[0];
+    purrSelf.ways[0] = purrLinkFrom_costModifier(last, purrSelf.cost);
+    purrSelf.ways[0] = purrLinkFrom_width_startPoint(Tower_next(), 2.0, last.end);
+    Spawn(Rope, Bridge, Transform, Navigation.Link { info = purrSelf.jump });
+    Spawn(Rope, Bridge, Transform, Navigation.Link { info = purrLinkFrom_enabled(purrSelf.jump, true) });
+    Spawn(Rope, Bridge, Transform, Navigation.Link { info = Navigation.LinkInfo { start = float3(0.0, 0.0, 0.6), end = float3(0.0, 4.0, -0.6), width = 1.0, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
+}
+
+Navigation.LinkInfo Tower_next() given (Transform purrTransform)
+{
+    return Navigation.LinkInfo { end = purrTransform.localPosition, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false };
+}
+
+void Tower_put(Navigation.LinkInfo way) given (mut Tower purrSelf)
+{
+    purrSelf.jump = way;
+    purrSelf.ways = [way, Navigation.LinkInfo { end = float3(1, 0, 0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false }];
+}
+
+[Tick]
+system Runner_run(mut Runner purrSelf, mut Transform purrTransform, mut Navigation.Agent agent)
+{
+    agent.crossesLinks = false;
+    if (!Navigation.OnLink(agent))
+    {
+        return;
+    }
+    PurrLinkData data = purrLinkData(Navigation.LinkOf(agent));
+    if (purrSelf.leap == 0.0)
+    {
+        purrSelf.from = data.startPos;
+    }
+    purrSelf.leap += 0.1;
+    purrTransform.localPosition = Math.Lerp(purrSelf.from, data.endPos, purrSelf.leap);
+    if (purrSelf.leap < 1.0)
+    {
+        return;
+    }
+    purrSelf.leap = 0.0;
+    Navigation.CompleteLink(agent, this);
+    purrSelf.free = purrLinkData(Navigation.NextLink(agent)).valid && purrLinkData(Navigation.NextLink(agent)).activated;
+}
+
+[Tick]
+system Runner_who(mut Runner purrSelf, mut Navigation.Agent agent, World purrWorld)
+{
+    purrSelf.any = purrLinkData(Navigation.LinkOf(agent)).owner;
+    Entity owner = purrLinkData(Navigation.LinkOf(agent)).owner;
+    if (purrWorld.Has<Bridge>(owner))
+    {
+        purrSelf.on = Entity<Bridge>(owner);
+    }
+    Navigation.CloseLink(Navigation.LinkOf(agent), !(false));
+    Navigation.CloseLink(Navigation.LinkOf(agent), !(purrSelf.free));
+    agent.crossesLinks = !agent.crossesLinks;
+    Runner_far(purrLinkData(Navigation.NextLink(agent)));
+}
+
+void Runner_far(PurrLinkData data) given (mut Runner purrSelf)
+{
+    if (data.valid)
+    {
+        purrSelf.from = data.endPos;
+    }
+}
+
+[Tick]
+system Keeper_others(mut Keeper purrSelf, query (with BridgeEntity) purrAllBridgeEntity, query (with RunnerEntity) purrAllRunnerEntity, mut World purrWorld)
+{
+    mut List<Entity<Navigation.Link>> shut = [];
+    purrSelf.open = 0;
+    foreach (var purrRow1 in purrAllBridgeEntity)
+    {
+        Entity<Navigation.Link> link = Entity<Navigation.Link>(purrRow1.entity);
+        if (!!purrWorld.Get<Navigation.Link>(link).info.closed)
+        {
+            shut.Add(link);
+        }
+        if (purrLink_occupied(purrWorld, link))
+        {
+            purrSelf.open += 1;
+        }
+        bool purrValue3 = !(!purrWorld.Get<Bridge>(Entity<Bridge>(purrRow1.entity)).broken);
+        purrWorld.Edit<Navigation.Link>(link, purrEdit3)
+        {
+            purrEdit3.info.closed = purrValue3;
+        }
+        purrWorld.Edit<Navigation.Link>(link, purrEdit4)
+        {
+            purrEdit4.info.width += 1.0;
+        }
+        purrLink_set_area(purrWorld, link, purrSelf.open);
+        purrLink_set_costModifier(purrWorld, link, Navigation.LinkCostOf(purrWorld.Get<Navigation.Link>(link).info) * (2.0));
+        purrSelf.ends = purrWorld.Get<Navigation.Link>(link).info.end;
+        purrWorld.Edit<Navigation.Link>(Entity<Navigation.Link>(purrRow1.entity), purrEdit5)
+        {
+            purrEdit5.info.end = purrSelf.ends;
+        }
+    }
+    foreach (var link in shut)
+    {
+        purrWorld.Edit<Navigation.Link>(link, purrEdit6)
+        {
+            purrEdit6.info.enabled = false;
+        }
+    }
+    foreach (var purrRow7 in purrAllRunnerEntity)
+    {
+        Entity<Navigation.Agent> agent = Entity<Navigation.Agent>(purrRow7.entity);
+        if (Navigation.OnLink(purrWorld.Get<Navigation.Agent>(agent)) && purrLinkData(Navigation.LinkOf(purrWorld.Get<Navigation.Agent>(agent))).activated)
+        {
+            purrSelf.ends = purrLinkData(Navigation.LinkOf(purrWorld.Get<Navigation.Agent>(agent))).endPos;
+            purrAgent_completeOffMeshLink(purrWorld, agent);
+            purrAgent_activateCurrentOffMeshLink(purrWorld, agent, purrSelf.open > 1);
+        }
+    }
+}
+
+/// One's as it's made, with what's worked out here.
+command(float wide) Keeper_build(mut Keeper purrSelf, Transform purrTransform, mut World purrWorld, PlayerID sender)
+{
+    Entity<Ladder> made = Spawn(Ladder, Bridge, Transform { localPosition = purrTransform.localPosition }, Navigation.Link { info = purrLinkWith(Navigation.LinkInfo { start = float3(0.0, 0.0, 0.0), end = float3(0.0, 4.0, 1.0), bothWays = true, width = wide, startOf = wide > 2.0 ? Entity<Keeper>(this) : default, mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false }, purrSelf.open, wide) });
+    bool purrValue1 = !(wide > 1.0);
+    purrWorld.Edit<Navigation.Link>(Entity<Navigation.Link>(made), purrEdit1)
+    {
+        purrEdit1.info.closed = purrValue1;
+    }
+    purrSelf.ends = purrWorld.Get<Navigation.Link>(Entity<Navigation.Link>(made)).info.start;
+}
+
+command() Keeper_wait(with Keeper, PlayerID sender)
+{
+    Keeper_later();
+}
+
+async void Keeper_later() given (Entity<Keeper> purrEntity)
+{
+    List<Navigation.LinkInfo> links = [Navigation.LinkInfo { end = float3(0.0, 0.0, 2.0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false }];
+    Navigation.SetLinks(purrEntity, links);
+    await Wait.Seconds(1.0);
+    Navigation.SetLinks(purrEntity, []);
+}
+
+struct PurrLinkData { bool valid; bool activated; float3 startPos; float3 endPos; Entity owner; }
+PurrLinkData purrLinkData(Navigation.LinkCrossing by)
+{
+    return PurrLinkData { valid = by.any, activated = Navigation.LinkOpen(by), startPos = by.entry, endPos = by.exit, owner = by.link };
+}
+
+Navigation.LinkInfo purrLinkWith(Navigation.LinkInfo link, int area, float metre)
+{
+    mut Navigation.LinkInfo made = link;
+    Navigation.SetLinkArea(made, area);
+    Navigation.SetLinkCost(made, metre);
+    return made;
+}
+
+Navigation.Obstacle purrObstacleOfRadius(Navigation.Obstacle obstacle, float radius)
+{
+    mut Navigation.Obstacle made = obstacle;
+    Navigation.SetObstacleRadius(made, radius);
+    return made;
+}
+
+void purrAgent_activateCurrentOffMeshLink(mut World world, Entity<Navigation.Agent> entity, bool to)
+{
+    Navigation.CloseLink(Navigation.LinkOf(world.Get<Navigation.Agent>(entity)), !(to));
+}
+
+void purrAgent_completeOffMeshLink(mut World world, Entity<Navigation.Agent> entity)
+{
+    world.Edit<Navigation.Agent>(entity, agent)
+    {
+        Navigation.CompleteLink(agent, entity);
+    }
+}
+
+Navigation.LinkInfo purrLinkFrom_activated(Navigation.LinkInfo link, bool activated)
+{
+    mut Navigation.LinkInfo made = link;
+    made.closed = !activated;
+    return made;
+}
+
+Navigation.LinkInfo purrLinkFrom_area_endTransform(Navigation.LinkInfo link, int area, Entity endTransform)
+{
+    mut Navigation.LinkInfo made = link;
+    Navigation.SetLinkArea(made, area);
+    made.endOf = endTransform;
+    return made;
+}
+
+Navigation.LinkInfo purrLinkFrom_bidirectional(Navigation.LinkInfo link, bool bidirectional)
+{
+    mut Navigation.LinkInfo made = link;
+    made.bothWays = bidirectional;
+    return made;
+}
+
+Navigation.LinkInfo purrLinkFrom_costModifier(Navigation.LinkInfo link, float costModifier)
+{
+    mut Navigation.LinkInfo made = link;
+    Navigation.SetLinkCost(made, costModifier);
+    return made;
+}
+
+Navigation.LinkInfo purrLinkFrom_enabled(Navigation.LinkInfo link, bool enabled)
+{
+    mut Navigation.LinkInfo made = link;
+    made.enabled = enabled;
+    return made;
+}
+
+Navigation.LinkInfo purrLinkFrom_width_activated(Navigation.LinkInfo link, float width, bool activated)
+{
+    mut Navigation.LinkInfo made = link;
+    made.width = width;
+    made.closed = !activated;
+    return made;
+}
+
+Navigation.LinkInfo purrLinkFrom_width_startPoint(Navigation.LinkInfo link, float width, float3 startPoint)
+{
+    mut Navigation.LinkInfo made = link;
+    made.width = width;
+    made.start = startPoint;
+    return made;
+}
+
+bool purrLink_occupied(World world, Entity<Navigation.Link> entity)
+{
+    return Navigation.LinkBusy(entity);
+}
+
+void purrLink_set_area(mut World world, Entity<Navigation.Link> entity, int to)
+{
+    world.Edit<Navigation.Link>(entity, link)
+    {
+        Navigation.SetLinkArea(link.info, to);
+    }
+}
+
+void purrLink_set_costModifier(mut World world, Entity<Navigation.Link> entity, float to)
+{
+    world.Edit<Navigation.Link>(entity, link)
+    {
+        Navigation.SetLinkCost(link.info, to);
+    }
+}

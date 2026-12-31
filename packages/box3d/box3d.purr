@@ -282,7 +282,9 @@ component Part
 // Two bodies started touching, or stopped: sent to each, with the other, once
 // for each pair of their shapes. `part` is whose shape of this entity's it
 // was, and `otherPart` whose of the other's: the entity itself, for a shape of
-// its own, or the part the shape is on.
+// its own, or the part the shape is on. With Physics.touchesPerBody, once for
+// the two bodies, from the first pair of their shapes to the last, and apart
+// for their sensors.
 //
 // A shape that's a sensor stops nothing, and sends them for what comes into it
 // and leaves it, to its own entity and to the other's; two sensors say nothing
@@ -391,15 +393,22 @@ singleton Physics
     float bounceSpeed = 1; // Slower than this, in meters a second, nothing bounces
     float hitSpeed = 1; // Faster than this, two bodies that meet are sent Hit
     bool sleeping = true; // Bodies at rest fall asleep
-    // Bodies are damped once a step, as Unity's are: the velocity a body has, with what the step's forces and gravity
+    // Bodies are damped once a step, as Unity's and Unreal's are: the velocity a body has, with what the step's forces and gravity
     // add, times 1 - damping * dt. Box3D damps in each of its substeps, which comes to less where there's much of it.
     // Kinematic bodies, which Box3D damps too, then go as fast as they're told
     bool dampOnce;
+    // ...or as Godot's are: once a step too, but only the velocity a body has as the step starts, and what its forces and
+    // gravity add is added whole, as an `impulse` is
+    bool dampFirst;
+    // Touched, Parted and Hit are sent once for each pair of bodies, whatever colliders they have, not of shapes (for a
+    // host whose engine says it so: Godot, whose `body_entered` names a node, and Unreal, whose overlap names an Actor)
+    bool touchesPerBody;
     [Native] int bodies; // Made so far
     [Native] int shapes;
     [Native] long stamp; // Which state `state` is, by all that was ever done to the world: what C's world is told apart by
     [Native] Resident state; // Box3D's whole state after the last step, as pages of the world's (purr/resident.h): C's alone
     [Native] bool moved; // The last tick stepped the world: nothing awake and nothing done to it, and it doesn't
+    [Native] float units; // How many of the game's units a meter was in that step (UseLengthUnits)
     [Native] List<long> gone; // Bodies whose entities were destroyed, until the next step
     [Native] Map<long, Entity> owners; // Each body's entity
     [Native] List<long> goneShapes; // Parts' shapes whose entities were destroyed, until the next step
@@ -491,7 +500,7 @@ singleton Physics
     bool Ready()
     {
         if (stamp == 0) return false;
-        if (!FindWorld(stamp))
+        if (!FindWorld(stamp, units))
         {
             RebuildWorld(state);
         }
@@ -500,19 +509,23 @@ singleton Physics
 
     // Where a body's weight is centered, in its own frame: where code put it (`centerOfMass`, with
     // `automaticCenterOfMass` false), or where Box3D worked it out of its shapes at the last step, which for a body
-    // that was let go since is where they'll have it. The body's origin where Box3D has no such body yet, and of one
-    // no force moves (Unity's Rigidbody.centerOfMass, read)
-    float3 LocalCenterOf(Body body)
+    // that was let go since is where they'll have it. The body's origin where Box3D has no such body yet (Unity's
+    // Rigidbody.centerOfMass, read). Of a kinematic one, which weighs nothing: where its weight was when it was last
+    // let go, and its origin where it never was, as Unity 6000.0 and 6000.3 have it. `kinematic`: where its shapes
+    // center it, as Unreal has it
+    float3 LocalCenterOf(Body body, bool kinematic = false)
     {
         if (!body.automaticCenterOfMass) return body.centerOfMass;
         if (body.id == 0 || !Ready()) return float3(0, 0, 0);
+        if (body.type == BodyType.Kinematic && kinematic) return BodyCenter(stamp, body.id, true);
+        if (body.type == BodyType.Kinematic && body.stepType == BodyType.Kinematic) return body.centerOfMass;
         return BodyCenter(stamp, body.id, FreedSince(body) || (body.weighed & 2) != 0);
     }
 
     // The same in the world, where the body's component has it now (Unity's Rigidbody.worldCenterOfMass)
-    float3 CenterOf(Body body)
+    float3 CenterOf(Body body, bool kinematic = false)
     {
-        return body.position + Math.Rotate(body.rotation, LocalCenterOf(body));
+        return body.position + Math.Rotate(body.rotation, LocalCenterOf(body, kinematic));
     }
 
     // Whether code made a body one forces move since the last step, which Box3D takes in at the next
@@ -522,13 +535,15 @@ singleton Physics
     }
 
     // How heavy a body is: its `mass` where it has one, or what its shapes weighed at the last step. 0 for one no
-    // force moves (kinematic, static), and where its shapes are to say and Box3D has no such body yet
-    float MassOf(Body body)
+    // force moves (kinematic, static), and where its shapes are to say and Box3D has no such body yet. `kinematic`: what
+    // a kinematic one would weigh, as Unreal says it
+    float MassOf(Body body, bool kinematic = false)
     {
-        if (body.type != BodyType.Dynamic) return 0;
+        bool held = kinematic && body.type == BodyType.Kinematic;
+        if (body.type != BodyType.Dynamic && !held) return 0;
         if (body.mass > 0) return Math.Clamp(body.mass, 0.0000001, 1000000000);
         if (body.id == 0 || !Ready()) return 0;
-        return BodyMass(stamp, body.id, FreedSince(body) || (body.weighed & 1) != 0);
+        return BodyMass(stamp, body.id, held || FreedSince(body) || (body.weighed & 1) != 0);
     }
 
     // The box along the world's axes around a body's shapes, its parts' too, where its component has it now: what
@@ -1057,7 +1072,7 @@ extern void HoldStep();
 
 
 [NativeName("b3t_gone")]
-extern void RemoveBodies(List<long> bodies, int count);
+extern void RemoveBodies(List<long> bodies, int count, bool perBody);
 
 [NativeName("b3t_gone_shapes")]
 extern void RemoveShapes(List<long> shapes, int count);
@@ -1097,25 +1112,28 @@ extern long AttachCapsule(long body, in Capsule capsule);
 [NativeName("b3t_length_units")]
 extern void UseLengthUnits(float units);
 
+[NativeName("b3t_length_units_now")]
+extern float LengthUnits();
+
 [NativeName("b3t_step")]
 extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity, float contactStiffness, float contactDamping, float contactSpeed,
-                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce);
+                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce, bool dampFirst);
 
 
 [NativeName("b3t_touches")]
-extern int CountTouches(long stamp);
+extern int CountTouches(bool perBody);
 
 [NativeName("b3t_touch")]
 extern Contact ReadTouch(int index);
 
 [NativeName("b3t_hits")]
-extern int CountHits();
+extern int CountHits(bool perBody);
 
 [NativeName("b3t_hit")]
 extern Strike ReadHit(int index);
 
 [NativeName("b3t_find")]
-extern bool FindWorld(long stamp);
+extern bool FindWorld(long stamp, float units);
 
 [NativeName("b3t_rebuild")]
 extern void RebuildWorld(in Resident state);
@@ -1232,7 +1250,7 @@ system Begin(Time time, World world, mut Physics physics)
     }
     RemoveShapes(physics.goneShapes, physics.goneShapes.count);
     physics.goneShapes.Clear();
-    RemoveBodies(physics.gone, physics.gone.count);
+    RemoveBodies(physics.gone, physics.gone.count, physics.touchesPerBody);
     physics.gone.Clear();
 }
 
@@ -1599,10 +1617,12 @@ extern system RecordParts(mut Part part, Physics physics);
 system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(physics.state, time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
-                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampOnce);
+                           physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampOnce,
+                           physics.dampFirst);
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;
+    physics.units = LengthUnits();
 }
 
 // Where the step left each body that it moved, into the fields that say so.
@@ -1648,7 +1668,7 @@ bool Pushing(World world, Entity a, Entity b)
 [Stage(PhysicsStages.Step, 21)]
 system Report(Physics physics, World world)
 {
-    int count = physics.moved ? CountTouches(physics.stamp) : 0;
+    int count = physics.moved ? CountTouches(physics.touchesPerBody) : 0;
     for (int i = 0; i < count; i++)
     {
         Contact contact = ReadTouch(i);
@@ -1670,7 +1690,7 @@ system Report(Physics physics, World world)
             if (Shards.Owns(b)) b.Send(Parted { other = a, part = partB, otherPart = partA, sensor = contact.sensor });
         }
     }
-    int hits = physics.moved ? CountHits() : 0;
+    int hits = physics.moved ? CountHits(physics.touchesPerBody) : 0;
     for (int i = 0; i < hits; i++)
     {
         Strike strike = ReadHit(i);
@@ -2762,11 +2782,11 @@ extern system Weigh(mut Body body, mut Physics physics);
 
 // What pushed the bodies this tick, by what each weighs now, and ahead of the wheels, which go by how fast a body is
 [NativeName("b3t_push_bodies")]
-extern void GiveImpulses(mut Resident state);
+extern void GiveImpulses(mut Resident state, float damps);
 [Stage(PhysicsStages.Step, 19)]
-system PushBodies(mut Physics physics)
+system PushBodies(Time time, mut Physics physics)
 {
-    GiveImpulses(physics.state);
+    GiveImpulses(physics.state, physics.dampFirst && time.stepping ? time.dt : 0);
 }
 
 [Stage(PhysicsStages.Step, 0)]
@@ -3595,6 +3615,16 @@ float TurnAbout(quaternion from, quaternion to, float3 axis)
     return Math.Degrees(2 * Math.Atan2(Math.Dot(r.xyz, axis), r.w));
 }
 
+// `turn` under what is scaled by `scale`, as Unity has it (Transform.rotation): an axis that's flipped mirrors it
+quaternion Mirrored(quaternion turn, float3 scale)
+{
+    if (scale.x >= 0 && scale.y >= 0 && scale.z >= 0) return turn;
+    var x = scale.y * scale.z < 0 ? -turn.value.x : turn.value.x;
+    var y = scale.x * scale.z < 0 ? -turn.value.y : turn.value.y;
+    var z = scale.x * scale.y < 0 ? -turn.value.z : turn.value.z;
+    return quaternion(x, y, z, turn.value.w);
+}
+
 #if PACKAGE_NAMED_MadeAt || PACKAGE_NAMED_FollowsScale // Only in a game that has one, which only an engine's bake writes
 // ---------------------------------------------------------------------------
 // Shapes sized by their entity's scale. A shape has no scale of its own: an engine's editor sizes it by its object's, and
@@ -3624,9 +3654,8 @@ float3 ScaleOf(World world, Entity of, Transform transform, bool unreal = false)
             if (world.TryGet<Transform>(up, out var at)) scale = scale * at.localScale;
         return Scalable(scale);
     }
-    float4x4 above = world.ParentToWorld(of);
-    float4x4 matrix = Math.Mul(above, float4x4.TRS(float3(0, 0, 0), transform.localRotation, transform.localScale));
-    float3x3 turned = float3x3(Math.Mul(quaternion.LookRotation(above.c2.xyz, above.c1.xyz), transform.localRotation));
+    float4x4 matrix = Math.Mul(world.ParentToWorld(of), float4x4.TRS(float3(0, 0, 0), transform.localRotation, transform.localScale));
+    float3x3 turned = float3x3(Math.Mul(world.ParentTurn(of), Mirrored(transform.localRotation, world.ParentFlips(of))));
     return Scalable(float3(Math.Dot(turned.c0, matrix.c0.xyz), Math.Dot(turned.c1, matrix.c1.xyz), Math.Dot(turned.c2, matrix.c2.xyz)));
 }
 

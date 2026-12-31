@@ -74,13 +74,11 @@ system Target2D_KeepRewind(mut Box2D.Body rb, with Target2D)
 }
 
 // What the package's cast met as Unity's RaycastHit2D: the shape's middle where it met is the centroid. A cast
-// that starts in a collider meets it there, its normal against the way, as Unity's.
+// that starts in a collider meets it there, its normal the way out of it, as Unity's.
 UnityRaycastHit2D UnityCastHit2D(Box2D.RayHit met, float2 origin, float2 along, float reach)
 {
     float distance = met.fraction * reach;
-    mut var hit = UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = origin + along * distance, distance = distance, fraction = met.fraction };
-    if (met.fraction == 0) hit.normal = -along;
-    return hit;
+    return UnityRaycastHit2D { entity = met.entity, part = met.part, point = met.point, normal = met.normal, centroid = origin + along * distance, distance = distance, fraction = met.fraction };
 }
 
 // The first of what an overlap found, or none.

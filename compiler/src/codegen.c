@@ -583,6 +583,15 @@ static int rows_cache_count(const gen *g);
 static int live_keys_count(const gen *g);
 static bool world_has_live_keys(const gen *g);
 
+// Whether a build is for a debugger that steps through the game's Purr: each row is copied whole, so that a breakpoint
+// on a system's first line stops for every entity and every field it shows is the entity's (system_rows_plain). Not an
+// engine's or a web page's dev build (code_optimized), whose Purr is made of its developers' C#, C++, GDScript or
+// TypeScript and is compiled optimized: Play runs as fast as their players' game, and an edit compiles the same files.
+static bool for_debugger(const codegen_options *opts)
+{
+    return opts->split_plumbing && !opts->code_optimized;
+}
+
 // A task's locals are written again as it goes on after a wait, so none is const.
 static bool mutable_locals;
 
@@ -1566,9 +1575,9 @@ static bool lanes_looped(const int lanes)
     return lanes >= LANES_LOOPED;
 }
 
-// A row's value of a wide component, copied a lane at a time by a loop: in a build for a debugger alone
-// (codegen_options.split_plumbing), where rows are copied whole. Another build's row loops name each lane's copy,
-// so one that reads a few fields has those copies and no others.
+// A row's value of a wide component, copied a lane at a time by a loop: in a build an edit starts again
+// (codegen_options.split_plumbing), which it compiles sooner. Another build's row loops name each lane's copy, so one
+// that reads a few fields has those copies and no others.
 static bool rows_lanes_looped(const gen *g, const int lanes)
 {
     return g->opts->split_plumbing && lanes_looped(lanes);
@@ -5758,10 +5767,11 @@ static const char *source_named(const gen *g, const int file)
 
 // Whether the lines the C names of the game's Purr are in a file of their own, <name>_lines.c (write_lines): in an
 // engine's dev build. An edit moves every line after it, and with the lines in the code that says them, or in the
-// tables of it, that compiled most of a big game again.
+// tables of it, that compiled most of a big game again. Not in its players' dedicated server's (embed_players), a
+// program of its own: no package looks up what it says in the map, so it says the developer's lines itself.
 static bool lines_apart(const gen *g)
 {
-    return g->opts->split_plumbing && g->opts->split_code && g->opts->code_optimized;
+    return g->opts->split_plumbing && g->opts->split_code && g->opts->code_optimized && !g->opts->embed_players;
 }
 
 static int said_from_order(const void *a, const void *b)
@@ -7336,8 +7346,10 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
         } else if (e->call == CALL_TRANSFORM && (str_eq_c(e->name, "RowPoint") || str_eq_c(e->name, "RowAbove") || str_eq_c(e->name, "RowUnder")
                                                  || str_eq_c(e->name, "RowFlat") || str_eq_c(e->name, "RowInverse") || (e->row_walk && g->row_above))) {
             // What is above the entity a system's row runs for, by the row's one walk up: in Transform's
-            // rowPosition accessors, and world.ParentToWorld(this) in the row's own code (purr_row_chain)
+            // rowPosition accessors, and world.ParentToWorld(this), ParentTurn and ParentFlips in the row's own code
+            // (purr_row_chain)
             sb_printf(o, "purr_row_%s(purr_above, purr_w, ", str_eq_c(e->name, "RowPoint") ? "point" : str_eq_c(e->name, "RowUnder") ? "chain"
+                      : str_eq_c(e->name, "ParentTurn") ? "turn" : str_eq_c(e->name, "ParentFlips") ? g->code->row_scales ? "scales" : "flips"
                       : str_eq_c(e->name, "RowFlat") ? "flat" : str_eq_c(e->name, "RowInverse") ? "inverse" : "above");
             gen_entity_through(g, o, e->args.items[0], e->through);
             for (int i = 1; i < e->args.count; i++) {
@@ -7376,6 +7388,7 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             sb_printf(o, "%s%s%s(%s, ", e->local_world ? world_prefix(true) : view_reads(g) ? "purr_view_" : world_prefix(false),
                       str_eq_c(e->name, "Parent") ? "parent_of"
                       : str_eq_c(e->name, "ParentPoint") ? "parent_point" // Transform.position's (hierarchy_codegen.inc)
+                      : str_eq_c(e->name, "ParentTurn") ? "parent_turn" : str_eq_c(e->name, "ParentFlips") ? "parent_flips"
                       : str_eq_c(e->name, "ParentToWorld") ? "parent_to_world" : "local_to_world",
                       held ? "_held" : "", e->local_world ? "purr_l" : "purr_w"); // (hierarchy_codegen.inc, transform_chain_held)
             if (held) sb_put(o, "purr_bindings, ");
@@ -8611,7 +8624,7 @@ static void gen_await(gen *g, expr *e, const char *name)
     sb child = {0};
     sb_printf(&child, "purr_f->purr_await_%s", task_id(callee));
     line(g, o, "memset(&%s, 0, sizeof %s);", child.data, child.data);
-    if (!g->task->local) line(g, o, "%s.purr_cause_path = (int64_t)purr_causal_next(&purr_causal, %uu);", child.data, causal_at(g, call->causal_site));
+    if (!g->task->local) line(g, o, "%s.purr_cause_path = (int64_t)purr_causal_mix(purr_causal_next(&purr_causal, %uu), purr_w->purr_identity_clock);", child.data, causal_at(g, call->causal_site));
     if (callee->rolls) line(g, o, "%s.purr_dice = purr_random_fork(purr_dice);", child.data);
     if (!t->local) gen_task_start_side(g, call, callee, child.data);
     for (int i = 0; i < call->args.count; i++) {
@@ -8743,7 +8756,7 @@ static void gen_task_start_in(gen *g, const expr *call, const bool local, const 
     line(g, o, "{ // " STR_FMT, STR_ARG(fn->qualified));
     g->indent++;
     line(g, o, "%s purr_start = {0};", type_cname(task_of(g, fn)->frame));
-    if (!local) line(g, o, "purr_start.purr_cause_path = (int64_t)purr_causal_next(&purr_causal, %uu);", causal_at(g, call->causal_site));
+    if (!local) line(g, o, "purr_start.purr_cause_path = (int64_t)purr_causal_mix(purr_causal_next(&purr_causal, %uu), purr_w->purr_identity_clock);", causal_at(g, call->causal_site));
     if (fn->rolls) line(g, o, "purr_start.purr_dice = purr_random_fork(purr_dice);"); // A sequence of its own, from the code that starts it
     if (!local) gen_task_start_side(g, call, fn, "purr_start");
     const char *where = world_where(local);
@@ -12345,6 +12358,10 @@ static size_t source_offset(const source *src, const loc at)
 // again), its value, and the frames of the async functions it awaits. Its
 // fingerprint covers its source text and theirs: a waiting task only carries
 // over to a build where its code is the same (see purr/migrate.h).
+//
+// Its cause (`purr_cause_path`) is where in the code it was started and the tick it was started at. What it makes as it starts is
+// of that, and what it makes each time it goes on is of that and the tick it goes on in, which happens once a tick at most: so
+// it keeps no count of what it made before, which would tell a player who is told of its wait what is hidden from them.
 static void add_task(gen *g, decl *fn)
 {
     task_info ti = {0};
@@ -12357,10 +12374,6 @@ static void add_task(gen *g, decl *fn)
     frame->gen_name = make_cname(frame);
     const type int_t = {TY_INT, NULL};
     frame_field(frame, "purr_cause_path", (type){TY_LONG, NULL});
-    for (uint32_t i = 0; i < causal_room(fn); i++) {
-        sb count = {0}; sb_printf(&count, "purr_cause_count%u", i);
-        frame_field(frame, count.data, (type){TY_LONG, NULL});
-    }
     frame_field(frame, "purr_state", int_t); // Where it stopped: 0 before it starts
     frame_field(frame, "purr_until", int_t); // The tick or frame it waits for
     frame_field(frame, "purr_left", (type){TY_FLOAT, NULL}); // Or the seconds it has left to wait, on this machine
@@ -13447,6 +13460,8 @@ static void gen_header(gen *g)
     sb_put(o, "    char purr_message[PURR_MESSAGE_BYTES]; // Disconnected's message: a kick's, or \"\"\n");
     // PURR_NETWORK_ADDRESS_BYTES (purr/network.h): a room's code, or what a game's own network says
     sb_put(o, "    char purr_room[64]; // Session.room: what the match is joined by (a room's code), or \"\"\n");
+    // PURR_REGION_BYTES (purr/platform.h)
+    sb_put(o, "    char purr_region[64]; // Session.region: where its Consensus room is (purr_local_set_region), or \"\"\n");
     // PURR_INVITE_BYTES (purr/platform.h): what Clipboard.Copy takes whole
     sb_put(o, "    char purr_invite[256]; // Session.invite: what others open to join it (purr_local_set_invite), or \"\"\n");
     if (prog->command_types.count) {
@@ -13637,7 +13652,9 @@ static void gen_header(gen *g)
     sb_put(o, "// Session.invite, after purr_local_set_session (which makes it `room`): what others\n");
     sb_put(o, "// open to join the match (purr_platform_room_invite: on the web, a link to the page\n");
     sb_put(o, "// that joins its room). Up to 255 bytes of printable ASCII; \"\" for anything else.\n");
-    sb_put(o, "void purr_local_set_invite(purr_local *local, const char *invite);\n\n");
+    sb_put(o, "void purr_local_set_invite(purr_local *local, const char *invite);\n");
+    sb_put(o, "// Session.region: where the match's Consensus room is, \"\" (or NULL) for any other match\n");
+    sb_put(o, "void purr_local_set_region(purr_local *local, const char *region);\n\n");
     sb_put(o, "// Send the local events Connected and Disconnected (`reason` is a purr_disconnect_reason,\n");
     sb_put(o, "// and `message` a kick's, or NULL), handled at the end of the next purr_frame.\n");
     sb_put(o, "void purr_local_connected(purr_local *local);\n");
@@ -16584,20 +16601,27 @@ static void gen_prelude(gen *g)
                   "#define PURR_INLINE_HELPER PURR_HELPER __attribute__((always_inline))\n"
                   "#define PURR_INLINE_CODE static inline __attribute__((unused))\n\n");
     }
+    if (g->prog->hierarchy[0] || g->prog->hierarchy[1]) {
+        sb_put(o, "// The rotation in the world of what a walk up goes through, as an engine keeps it, apart from the scales: each one's\n"
+                  "// localRotation as the scales above it, multiplied, have it (`flips`, 1 or -1 for each axis), so what's under a\n"
+                  "// mirrored one is turned the other way\n"
+                  "typedef struct purr_turn {\n    purr_quaternion rotation;\n    purr_float3 flips;\n} purr_turn;\n\n");
+    }
     if (row_walks(g->prog)) {
         sb_put(o, "// What a run of a system's rows keeps from one row to the next (a call of its rows function): the links,\n"
                   "// found once and held as a function holds a map it looks keys up in (purr_map_view), and, where no row of\n"
                   "// the system writes a Transform another row's walk reads (`keeps`), what is above the parent the last row\n"
                   "// walked up from: its matrix, and that matrix's inverse once a row has asked for it (`flat`: it has none)\n"
                   "typedef struct purr_above_run {\n    purr_map_view nodes;\n    purr_entity parent;\n"
-                  "    bool keeps, any, inverted, flat;\n    purr_float4x4 matrix, inverse;\n} purr_above_run;\n\n"
+                  "    bool keeps, any, inverted, flat;\n    purr_float4x4 matrix, inverse;\n    purr_turn turn;\n} purr_above_run;\n\n"
                   "PURR_HELPER void purr_above_run_start(purr_above_run *run, const bool keeps)\n{\n"
                   "    purr_map_view_none(&run->nodes);\n    run->parent = (purr_entity){0};\n"
                   "    run->keeps = keeps;\n    run->any = run->inverted = run->flat = false;\n}\n\n"
                   "// What is above the entity a system's row runs for, walked up once for the row (purr_row_chain): whether\n"
-                  "// anything above it holds a Transform, and the matrix of that, the identity where nothing does. `run`: what\n"
-                  "// the rows' run keeps, or NULL; `shared`: the matrix and its inverse are the ones the run keeps, read there\n"
-                  "typedef struct purr_above_row {\n    bool known, any, shared, inverted, flat;\n    purr_float4x4 matrix, inverse;\n"
+                  "// anything above it holds a Transform, the matrix of that, the identity where nothing does, and its turn, where\n"
+                  "// the row's code asks for one (`turns`). `run`: what the rows' run keeps, or NULL; `shared`: the matrix, its inverse\n"
+                  "// and the turn are the ones the run keeps, read there\n"
+                  "typedef struct purr_above_row {\n    bool known, any, shared, inverted, flat, turns;\n    purr_float4x4 matrix, inverse;\n    purr_turn turn;\n"
                   "    purr_above_run *run;\n} purr_above_row;\n\n");
     }
     if (g->opts->visualizers && g->prog->lists.count) {
@@ -17711,6 +17735,7 @@ static void gen_query_scene(gen *g, const param *selection, const char *w, const
     line(g, &g->c, "if (!(%s)) continue; // Not of the scenes the query takes", pass.data);
 }
 
+static int scale_lane(const program *prog); // schedule_bytes_codegen.inc
 #include "hierarchy_codegen.inc"
 #include "made_codegen.inc"
 static int shard_singleton(const program *prog, const decl *d); // shard_codegen.inc
@@ -24732,6 +24757,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         line(g, o, "purr_above_row purr_above_here;");
         line(g, o, "purr_above_here.known = false;");
         line(g, o, "purr_above_here.run = purr_run;");
+        line(g, o, "purr_above_here.turns = %s;", sys->row_turns ? "true" : "false");
         line(g, o, "purr_above_row *const purr_above = &purr_above_here;");
         line(g, o, "(void)purr_above;");
     } else if (system_row_run(sys)) line(g, o, "(void)purr_run;");
@@ -26082,6 +26108,7 @@ static void gen_dispatch_handlers(gen *g, const decl *event, const bool local, s
             const task_info *ti = task_of(g, h);
             sb start = {0};
             sb_printf(&start, "{ %s purr_f = {0}; purr_f.purr_event = *purr_event; purr_f.purr_cause_path = (int64_t)purr_causal_entity(purr_causal_mix(UINT64_C(%llu), purr_event_cause), purr_target); ", type_cname(ti->frame), (unsigned long long)causal_code(h));
+            if (!local) sb_put(&start, "purr_f.purr_cause_path = (int64_t)purr_causal_mix((uint64_t)purr_f.purr_cause_path, purr_w->purr_identity_clock); ");
             // What it rolls with: the match's as a handler's is, from this run's turn; a local one from this machine's
             if (h->rolls && local) sb_put(&start, "purr_f.purr_dice = purr_random_fork(&purr_l->purr_dice); ");
             else if (h->rolls) {
@@ -27037,8 +27064,7 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
     g->indent = 1;
     gen_world_bindings(g, fn, from ? "purr_from" : "NULL");
     gen_made_run(g, fn, local);
-    line(g, o, "purr_causal_context purr_causal = {(uint64_t)purr_f->purr_cause_path, (uint8_t *)purr_f + offsetof(%s, purr_cause_count0), %uu, 0u, {0}, NULL};", type_cname(ti->frame), causal_room(fn));
-    line(g, o, "(void)purr_causal;");
+    gen_causal_local(g, fn, local ? "(uint64_t)purr_f->purr_cause_path" : "purr_f->purr_state ? purr_causal_mix((uint64_t)purr_f->purr_cause_path, purr_w->purr_identity_clock) : (uint64_t)purr_f->purr_cause_path");
     line(g, o, "(void)purr_w;");
     if (local) line(g, o, "(void)purr_l;");
     line(g, o, "(void)purr_this;");
@@ -28714,7 +28740,7 @@ static bool needs_repair(const decl *d)
         if (has_floats(f->type) || has_enums(f->type)) return true;
         for (int k = 0; k < f->attributes.count; k++) { // [Absolute] says how the field is guessed, and bounds nothing...
             const str mark = f->attributes.items[k].name;
-            if (!str_eq_c(mark, "Absolute") && !str_eq_c(mark, "Accumulate")) return true; // ...as [Accumulate] says how it's sent
+            if (!str_eq_c(mark, "Absolute") && !str_eq_c(mark, "Accumulate") && !str_eq_c(mark, "Number")) return true; // ...as [Accumulate] says how it's sent
         }
         if (f->type.kind == TY_RECORD) return true; // The devices
         type inner = f->type;
@@ -28870,6 +28896,92 @@ static void gen_movement(gen *g)
               "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
               "        if (!(w->purr_inputs_given[i >> 6] >> (i & 63u) & 1u)) purr_input_spend(&w->inputs[i]);\n    }\n"
               "    memset(w->purr_inputs_given, 0, sizeof w->purr_inputs_given);\n}\n\n");
+}
+
+// Whether an input's field can be pressed, or hold what can: not where it says what is ([Absolute]), nor where it adds up,
+// which a late one is owed as (movements_of)
+static bool field_presses(const field *f)
+{
+    return !f->hidden && !f->last_of && !field_absolute(f) && !field_accumulates(f);
+}
+
+// How many bools a value of `t` in an input holds: its buttons. Inside a T? there are none, as it may have no value when
+// one is pressed again, nor in Purr's own structs
+static int type_presses(const type t)
+{
+    if (t.kind == TY_BOOL) return 1;
+    if (t.kind == TY_ARRAY) return t.decl->array_length * type_presses(t.decl->fields.items[0].type);
+    if (t.kind != TY_STRUCT || t.decl->builtin || t.decl->optional_of) return 0;
+    int n = 0;
+    for (int i = 0; i < t.decl->fields.count; i++) n += type_presses(t.decl->fields.items[i].type);
+    return n;
+}
+
+static int input_presses(const program *prog)
+{
+    int n = 0;
+    const sent_fields sent = sent_fields_of(prog);
+    for (int i = 0; i < sent.count; i++) {
+        if (field_presses(sent.items[i].f)) n += type_presses(sent.items[i].f->type);
+    }
+    for (int i = 0; prog->input && prog->match_devices && i < prog->device_leaves.count; i++) {
+        if ((prog->device_uses[i / 64] & ((uint64_t)1 << (i % 64))) && prog->device_leaves.items[i].field->type.kind == TY_RECORD) n++;
+    }
+    return n;
+}
+
+// The lines that read the buttons at `at` of an input (C, a value of `t`) into bits, or turn them over: the first of them
+// is number `first`, and, in an array, as many more as `more` comes to (C, empty for none)
+static void gen_pressed(sb *o, const bool turn, const type t, const char *at, const int first, const char *more, const char *indent, const int depth)
+{
+    if (t.kind == TY_BOOL && !*more) {
+        if (turn) sb_printf(o, "%sin->%s = in->%s != (bool)(turned[%d] >> %d & 1u);\n", indent, at, at, first / 64, first % 64);
+        else sb_printf(o, "%sdown[%d] |= (uint64_t)in->%s << %d;\n", indent, first / 64, at, first % 64);
+    } else if (t.kind == TY_BOOL) {
+        if (turn) sb_printf(o, "%sin->%s = in->%s != (bool)(turned[(%du%s) >> 6] >> ((%du%s) & 63u) & 1u);\n", indent, at, at, first, more, first, more);
+        else sb_printf(o, "%sdown[(%du%s) >> 6] |= (uint64_t)in->%s << ((%du%s) & 63u);\n", indent, first, more, at, first, more);
+    } else if (t.kind == TY_ARRAY && type_presses(t)) {
+        const type item = t.decl->fields.items[0].type;
+        sb inner = {0}, all = {0}, deeper = {0};
+        sb_printf(&inner, "%s.at[purr_b%d]", at, depth);
+        sb_printf(&all, "%s + %du * (uint32_t)purr_b%d", more, type_presses(item), depth);
+        sb_printf(&deeper, "%s    ", indent);
+        sb_printf(o, "%sfor (int32_t purr_b%d = 0; purr_b%d < %d; purr_b%d++) {\n", indent, depth, depth, t.decl->array_length, depth);
+        gen_pressed(o, turn, item, inner.data, first, all.data, deeper.data, depth + 1);
+        sb_printf(o, "%s}\n", indent);
+    } else if (t.kind == TY_STRUCT && type_presses(t)) {
+        int next = first;
+        for (int i = 0; i < t.decl->fields.count; i++) {
+            const field *f = &t.decl->fields.items[i];
+            sb inner = {0};
+            sb_printf(&inner, "%s.%s", at, field_cname(f));
+            gen_pressed(o, turn, f->type, inner.data, next, more, indent, depth);
+            next += type_presses(f->type);
+        }
+    }
+}
+
+// purr_game.pressed, or with `turn` its press
+static void gen_input_pressed(sb *o, const program *prog, const bool turn)
+{
+    const char *name = type_cname(prog->input);
+    if (turn) sb_printf(o, "static void purr_game_press(void *input, const uint64_t *turned)\n{\n    %s *in = input;\n", name);
+    else sb_printf(o, "static void purr_game_pressed(const void *input, uint64_t *down)\n{\n    const %s *in = input;\n", name);
+    int next = 0;
+    const sent_fields sent = sent_fields_of(prog);
+    for (int i = 0; i < sent.count; i++) {
+        if (!field_presses(sent.items[i].f)) continue;
+        gen_pressed(o, turn, sent.items[i].f->type, sent.items[i].at, next, "", "    ", 0);
+        next += type_presses(sent.items[i].f->type);
+    }
+    for (int i = 0; prog->match_devices && i < prog->device_leaves.count; i++) {
+        const device_leaf *leaf = &prog->device_leaves.items[i];
+        if (!(prog->device_uses[i / 64] & ((uint64_t)1 << (i % 64))) || leaf->field->type.kind != TY_RECORD) continue;
+        sb at = {0};
+        sb_printf(&at, "purr_dev.%s.pressed", leaf->path);
+        gen_pressed(o, turn, (type){.kind = TY_BOOL}, at.data, next++, "", "    ", 0);
+    }
+    sb_put(o, "}\n\n");
 }
 
 // Whether a guess of this input has anything to let go of: a field that isn't
@@ -29746,8 +29858,9 @@ static bool rows_spread(const gen *g, const decl *sys, const int a, const bool a
     for (int k = 0; k <= c; k++) {
         if (!rows_take(g, sys, a, k)) continue;
         // A build for a debugger copies each row whole, so a parameter a lane names nothing its loop could use
-        // apart: a wide component's lanes come as its arrays there, where each call of the rows function and
-        // each of its variants spelled out a parameter for every lane (seconds of a big game's plumbing's compile)
+        // apart: a wide component's lanes come as its arrays there, and in an engine's dev build too, where each call
+        // of the rows function and each of its variants spelled out a parameter for every lane (seconds of a big
+        // game's plumbing's compile)
         if (g->opts->split_plumbing && lanes_looped(comp_lanes(g->prog->components.items[k]))) {
             if (k == c) return false;
             continue;
@@ -30242,7 +30355,7 @@ static bool system_guard_singleton_only(const gen *g, const decl *sys)
 // a `mut` singleton may change once a row passes, so per-row guards stay intact when the entry check passes.
 static bool system_pre_skip_singleton(const gen *g, const decl *sys)
 {
-    if (g->opts->split_plumbing || sys->is_view || sys->is_handler || sys->is_local || sys->entity_local
+    if (for_debugger(g->opts) || sys->is_view || sys->is_handler || sys->is_local || sys->entity_local
         || !sys->body || sys->extern_system || sys->starts_tasks || sys->is_async || sys->is_virtual
         || sys->is_override || sys->replaced_by || sys->preparation_cpu || sys->preparation_owner
         || sharded(g) || batch_event(sys) || batch_destroy(sys)) return false;
@@ -30615,7 +30728,7 @@ static int live_keys_count(const gen *g)
 // the other build has is asked before the debugger's schedule is worked out (codegen, program.live_keys_plain).
 static bool world_has_live_keys(const gen *g)
 {
-    return g->opts->split_plumbing ? g->prog->live_keys_plain : live_keys_count(g) > 0;
+    return for_debugger(g->opts) ? g->prog->live_keys_plain : live_keys_count(g) > 0;
 }
 
 // purr_live_<System>_<a>: a rows function that runs nothing. For the rows from purr_from to purr_to that the
@@ -38221,11 +38334,11 @@ static void gen_replay_pose(gen *g)
     sb_printf(o, "    %s t;\n    if (!purr_load_%s(w, e, &t)) return false;\n", t, t);
     if (p->hierarchy[0]) {
         sb_put(o, "    if (!purr_entity_is_null(purr_parent_of(w, e))) {\n"
-                  "        const purr_float4x4 m = purr_world_transform(w, e, rotation);\n"
-                  "        *position = purr_column_xyz(m.c3);\n"
-                  "        const purr_float3 x = purr_column_xyz(m.c0), y = purr_column_xyz(m.c1), z = purr_column_xyz(m.c2);\n"
-                  "        const float sx = purr_length_f3(x);\n"
-                  "        *scale = purr_f3(purr_dot_f3(x, purr_cross_f3(y, z)) < 0 ? -sx : sx, purr_length_f3(y), purr_length_f3(z));\n"
+                  "        purr_float4x4 m;\n        purr_turn turn;\n"
+                  "        (void)purr_transform_chain(w, e, &m, &turn);\n"
+                  "        *position = purr_column_xyz(m.c3);\n        *rotation = turn.rotation;\n"
+                  "        *scale = purr_f3(turn.flips.x * purr_length_f3(purr_column_xyz(m.c0)), turn.flips.y * purr_length_f3(purr_column_xyz(m.c1)),\n"
+                  "                         turn.flips.z * purr_length_f3(purr_column_xyz(m.c2)));\n"
                   "        return true;\n    }\n");
     }
     sb_put(o, "    *position = t.localPosition;\n    *rotation = purr_normalize_q(t.localRotation);\n"
@@ -38364,6 +38477,11 @@ static void gen_game_api(gen *g)
     sb_put(o, "    if (!invite || n == sizeof local->purr_invite || invite[n]) n = 0u;\n");
     sb_put(o, "    memmove(local->purr_invite, n ? invite : \"\", n);\n");
     sb_put(o, "    memset(local->purr_invite + n, 0, sizeof local->purr_invite - n);\n}\n\n");
+    sb_put(o, "void purr_local_set_region(purr_local *local, const char *region)\n{\n");
+    sb_put(o, "    size_t n = region ? strlen(region) : 0u;\n");
+    sb_put(o, "    if (n >= sizeof local->purr_region) n = sizeof local->purr_region - 1u;\n");
+    sb_put(o, "    memcpy(local->purr_region, region ? region : \"\", n);\n");
+    sb_put(o, "    memset(local->purr_region + n, 0, sizeof local->purr_region - n);\n}\n\n");
     const char *connected = type_cname(prog->connected);
     const char *disconnected = type_cname(prog->disconnected);
     sb_printf(o, "void purr_local_connected(purr_local *local)\n{\n    purr_cmd_send_%s(local, (purr_entity){0}, (%s){0});\n}\n\n",
@@ -38610,6 +38728,10 @@ static void gen_game_api(gen *g)
             }
             sb_put(o, "}\n\n");
         }
+        if (input_presses(prog)) {
+            gen_input_pressed(o, prog, false);
+            gen_input_pressed(o, prog, true);
+        }
         const sent_fields sent = sent_fields_of(prog);
         if (input_predicts(prog)) {
             sb_put(o, "static bool purr_game_predict_inputs(void *world, const purr_player_set *keep)\n{\n"
@@ -38800,6 +38922,7 @@ static void gen_game_api(gen *g)
             sb_put(o, "    .spend_input = purr_game_spend_input,\n    .owe_input = purr_game_owe_input,\n");
             if (inputs_sanitize(prog)) sb_put(o, "    .clear_movement = purr_game_clear_movement,\n");
         }
+        if (input_presses(prog)) sb_printf(o, "    .presses = %du,\n    .pressed = purr_game_pressed,\n    .press = purr_game_press,\n", input_presses(prog));
         if (input_lets_go(prog)) sb_put(o, "    .let_go_inputs = purr_game_let_go_inputs,\n");
         if (input_predicts(prog)) sb_put(o, "    .predict_inputs = purr_game_predict_inputs,\n");
     }
@@ -38902,7 +39025,12 @@ static int layout_index(const layout_decls *list, const decl *d)
 
 // The lists, arrays, maps, sets and grids the types' fields hold, and those these hold: each a type of the layout's
 // own past the game's (purr_layout.types), which says what one of its elements is
-typedef VEC(type) layout_helds;
+typedef struct layout_held {
+    type t;
+    int number; // What its ints stand for, among the layout's numberings (field_numbering), or -1
+} layout_held;
+
+typedef VEC(layout_held) layout_helds;
 
 static bool layout_holds(const type t)
 {
@@ -38910,26 +39038,29 @@ static bool layout_holds(const type t)
     return t.kind == TY_LIST || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID;
 }
 
-static int layout_held_index(const layout_helds *helds, const type t)
+static int layout_held_index(const layout_helds *helds, const type t, const int number)
 {
     for (int i = 0; i < helds->count; i++) {
-        if (helds->items[i].kind == t.kind && helds->items[i].decl == t.decl) return i;
+        if (helds->items[i].t.kind == t.kind && helds->items[i].t.decl == t.decl && helds->items[i].number == number) return i;
     }
     return -1;
 }
 
-static void layout_hold(layout_helds *helds, const type t)
+static void layout_hold(layout_helds *helds, const type t, const int number)
 {
-    if (!layout_holds(t) || layout_held_index(helds, t) >= 0) return;
-    vec_push(*helds, t);
-    for (int i = 0; i < t.decl->fields.count; i++) layout_hold(helds, t.decl->fields.items[i].type);
+    if (!layout_holds(t) || layout_held_index(helds, t, number) >= 0) return;
+    vec_push(*helds, ((layout_held){t, number}));
+    for (int i = 0; i < t.decl->fields.count; i++) layout_hold(helds, t.decl->fields.items[i].type, -1);
 }
 
-static layout_helds layout_held_types(const layout_decls *types)
+static layout_helds layout_held_types(const layout_decls *types, const numbering_list *numbers)
 {
     layout_helds out = {0};
     for (int i = 0; i < types->count; i++) {
-        for (int k = 0; k < types->items[i]->fields.count; k++) layout_hold(&out, types->items[i]->fields.items[k].type);
+        for (int k = 0; k < types->items[i]->fields.count; k++) {
+            const field *f = &types->items[i]->fields.items[k];
+            layout_hold(&out, f->type, field_numbering(numbers, f));
+        }
     }
     return out;
 }
@@ -38938,7 +39069,7 @@ static layout_helds layout_held_types(const layout_decls *types)
 static bool layout_helds_in_heap(const layout_helds *helds)
 {
     for (int i = 0; i < helds->count; i++) {
-        if (helds->items[i].kind != TY_ARRAY) return true;
+        if (helds->items[i].t.kind != TY_ARRAY) return true;
     }
     return false;
 }
@@ -39246,14 +39377,17 @@ static void gen_layout_world(gen *g, const layout_decls *types, const layout_hel
 // What a layout's fields name by number: its types, its enums, then its types' kinds, and what holds many past its types
 typedef struct layout_refs {
     layout_decls types, enums, kinds;
+    numbering_list numbers;
     layout_helds helds;
 } layout_refs;
 
-// A field, `at` its offset and `size` its bytes in C. `named`: the struct whose [Kind] names its kinds, for that field
-static void gen_layout_field(sb *o, const layout_refs *r, const str name, const type t, const decl *named, const char *at,
-                             const char *size, const unsigned heap, const bool hidden)
+// A field, `at` its offset and `size` its bytes in C. `named`: the struct whose [Kind] names its kinds, for that field.
+// `number`: what its ints stand for, or -1
+static void gen_layout_field(sb *o, const layout_refs *r, const str name, const type t, const decl *named, const int number,
+                             const char *at, const char *size, const unsigned heap, const bool hidden)
 {
-    const int ref = layout_holds(t)        ? r->types.count + layout_held_index(&r->helds, t)
+    const int ref = layout_holds(t)        ? r->types.count + layout_held_index(&r->helds, t, number)
+                  : t.kind == TY_INT && !named ? number
                   : t.kind == TY_STRUCT    ? layout_index(&r->types, t.decl)
                   : t.kind == TY_ENUM      ? layout_index(&r->enums, t.decl)
                   : named                  ? r->enums.count + layout_index(&r->kinds, named)
@@ -39276,8 +39410,9 @@ static void gen_layout_field(sb *o, const layout_refs *r, const str name, const 
 static void gen_layout_helds(sb *o, const layout_refs *r)
 {
     for (int i = 0; i < r->helds.count; i++) {
-        const type t = r->helds.items[i];
+        const type t = r->helds.items[i].t;
         const bool map = t.kind == TY_MAP || t.kind == TY_SET;
+        int number = r->helds.items[i].number; // The first int's: a map's key, or its value where that isn't one
         sb_printf(o, "static const purr_layout_field purr_layout_held%d[] = {\n", i);
         for (int k = 0; k < t.decl->fields.count && k < (map ? 2 : 1); k++) {
             const type e = t.decl->fields.items[k].type;
@@ -39287,17 +39422,79 @@ static void gen_layout_helds(sb *o, const layout_refs *r)
             else sb_put(&at, "0");
             if (map) sb_printf(&size, "sizeof(((purr_map%d_entry *)0)->%s)", t.decl->index, slot);
             else sb_printf(&size, "sizeof(%s)", elem_ctype(e));
-            gen_layout_field(o, r, str_from(map ? slot : "item"), e, NULL, at.data, size.data, 0u, false);
+            gen_layout_field(o, r, str_from(map ? slot : "item"), e, NULL, e.kind == TY_INT ? number : -1, at.data, size.data, 0u, false);
+            if (e.kind == TY_INT) number = -1;
         }
         sb_put(o, "};\n\n");
     }
     if (!layout_helds_in_heap(&r->helds)) return;
     sb_put(o, "#include \"purr/carry.h\"\n\nstatic const void *const purr_layout_ways[] = {\n");
     for (int i = 0; i < r->helds.count; i++) {
-        const type t = r->helds.items[i];
+        const type t = r->helds.items[i].t;
         if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "    &purr_map%d_kind,\n", t.decl->index);
         else if (t.kind == TY_GRID) sb_printf(o, "    &%s,\n", grid_shape_name(t.decl));
         else sb_put(o, "    NULL,\n");
+    }
+    sb_put(o, "};\n\n");
+}
+
+// A numbering's key or name in a C string: a line and a tab are what come between those
+static void gen_numbered_text(sb *o, const str text)
+{
+    sb_put(o, "\"");
+    for (int i = 0; i < text.len; i++) {
+        const unsigned char c = (unsigned char)text.ptr[i];
+        const char next = i + 1 < text.len ? text.ptr[i + 1] : '\0';
+        if (c == '\\' && next) {
+            if (next == 'n' || next == 't' || next == 'r') sb_put(o, " ");
+            else sb_putn(o, &text.ptr[i], 2);
+            i++;
+        } else if (c < 0x20 || c == '?' || c >= 0x7F) {
+            sb_printf(o, "\\%03o", c < 0x20 ? ' ' : c);
+        } else {
+            sb_putn(o, &text.ptr[i], 1);
+        }
+    }
+    sb_put(o, "\"");
+}
+
+// A thing's line of keys, or a part's: its key, and what messages call it where that is something else
+static void gen_numbered_line(sb *o, const str key, const str name)
+{
+    gen_numbered_text(o, key);
+    if (str_eq(key, name)) return;
+    sb_put(o, "\"\\t\"");
+    gen_numbered_text(o, name);
+}
+
+// The numberings (numberings.c), as `types` has the scenes' types
+static void gen_numberings(sb *o, const numbering_list *all, const layout_decls *types)
+{
+    for (int i = 0; i < all->count; i++) {
+        const numbering *n = &all->items[i];
+        if (!n->things.count) continue;
+        sb_printf(o, "static const purr_layout_numbered purr_layout_numbered%d[] = {\n", i);
+        for (int k = 0; k < n->things.count; k++) {
+            const numbered_thing *t = &n->things.items[k];
+            sb_printf(o, "    {%d, %d, ", t->number, t->scene ? layout_index(types, t->scene) : -1);
+            gen_numbered_line(o, t->key, t->name);
+            for (int p = 4; t->parts && p + 1 < t->parts->values.count; p += 2) {
+                sb_put(o, "\n        \"\\n\"");
+                gen_numbered_line(o, t->parts->values.items[p]->text, t->parts->values.items[p + 1]->text);
+            }
+            sb_put(o, "},\n");
+        }
+        sb_put(o, "};\n\n");
+    }
+    if (!all->count) return;
+    sb_put(o, "static const purr_layout_numbering purr_layout_numberings_of[] = {\n");
+    for (int i = 0; i < all->count; i++) {
+        const numbering *n = &all->items[i];
+        sb_put(o, "    {");
+        gen_numbered_text(o, n->name);
+        sb_printf(o, ", %d, %d, %s, %d, ", n->of, n->step < 0 ? 0 : (int)n->step, n->kept ? "true" : "false", n->things.count);
+        if (n->things.count) sb_printf(o, "purr_layout_numbered%d},\n", i);
+        else sb_put(o, "NULL},\n");
     }
     sb_put(o, "};\n\n");
 }
@@ -39308,7 +39505,8 @@ static void gen_layout(gen *g)
     sb *o = &g->c;
     const layout_decls types = layout_types(prog);
     const layout_decls enums = layout_enums(prog), kinds = layout_kinds(&types);
-    const layout_refs refs = {types, enums, kinds, layout_held_types(&types)};
+    const numbering_list numbers = numberings_of(prog, (decl *const *)types.items, types.count);
+    const layout_refs refs = {types, enums, kinds, numbers, layout_held_types(&types, &numbers)};
     sb_put(o, "// The data layout, for hot reloading (purr/layout.h)\n\n#include \"purr/layout.h\"\n\n");
 
     for (int i = 0; i < types.count; i++) {
@@ -39339,8 +39537,8 @@ static void gen_layout(gen *g)
             // Its handles say which heap its blocks are in (decl.heap_id): in a
             // build where that's another, the field starts again rather than
             // carry handles into a heap that hasn't their blocks
-            gen_layout_field(o, &refs, f->name, f->type, d->kinds && k == d->kind_field - 1 ? d : NULL, at.data, size.data,
-                             type_has_text(f->type) ? (unsigned)d->heap_id : 0u, f->hidden);
+            gen_layout_field(o, &refs, f->name, f->type, d->kinds && k == d->kind_field - 1 ? d : NULL, field_numbering(&numbers, f),
+                             at.data, size.data, type_has_text(f->type) ? (unsigned)d->heap_id : 0u, f->hidden);
         }
         sb_put(o, "};\n\n");
     }
@@ -39354,8 +39552,11 @@ static void gen_layout(gen *g)
         else sb_printf(o, "NULL, purr_layout_defaults%d},\n", i);
     }
     for (int i = 0; i < refs.helds.count; i++) { // Past the count the layout says
-        const type t = refs.helds.items[i];
-        sb_printf(o, "    {\"%s\", ", layout_field_name(t));
+        const type t = refs.helds.items[i].t;
+        const int number = refs.helds.items[i].number;
+        sb_printf(o, "    {\"%s", layout_field_name(t));
+        if (number >= 0) sb_printf(o, "#" STR_FMT, STR_ARG(numbers.items[number].name)); // Another type than one of plain ints
+        sb_put(o, "\", ");
         if (t.kind == TY_MAP || t.kind == TY_SET) sb_printf(o, "sizeof(purr_map%d_entry), false, %d, ", t.decl->index, t.kind == TY_MAP ? 2 : 1);
         else sb_printf(o, "sizeof(%s), false, 1, ", elem_ctype(t.decl->fields.items[0].type));
         sb_printf(o, "purr_layout_held%d, NULL},\n", i);
@@ -39408,8 +39609,10 @@ static void gen_layout(gen *g)
         }
         sb_put(o, "};\n\n");
     }
-    sb_printf(o, "const purr_layout purr_game_layout = {%d, purr_layout_types, %d, %s, PURR_LAYOUT_MATCH, PURR_LAYOUT_LOCAL, %d, %s};\n",
-              types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL", offered, offered ? "purr_layout_offered_names" : "NULL");
+    gen_numberings(o, &numbers, &types);
+    sb_printf(o, "const purr_layout purr_game_layout = {%d, purr_layout_types, %d, %s, PURR_LAYOUT_MATCH, PURR_LAYOUT_LOCAL, %d, %s, %d, %s};\n",
+              types.count, enum_count, enum_count ? "purr_layout_enums" : "NULL", offered, offered ? "purr_layout_offered_names" : "NULL",
+              numbers.count, numbers.count ? "purr_layout_numberings_of" : "NULL");
 }
 
 #include "embed_codegen.inc"
@@ -39770,7 +39973,7 @@ bool codegen(program *prog, const codegen_options *opts)
     asset_bytes_hash_forget(); // ...and the models' hashes are by bytes this compilation holds
     if (opts->dev) find_coming_back(prog); // (Once what the passes before made of the code is all there)
     // A build for a debugger copies each row whole (system_rows_plain), so its schedule goes by whole components
-    if (opts->split_plumbing && !prog->rows_whole) {
+    if (for_debugger(opts) && !prog->rows_whole) {
         // (Its world is the other build's member for member all the same, world_has_live_keys: which systems
         // share out the rows their guards let through is asked while the program is as that build has it, the
         // systems that gather among them. A sharded game has none in any build.)
@@ -39968,6 +40171,11 @@ bool codegen(program *prog, const codegen_options *opts)
     const char *types = strchr(g.h.data, '\n');
     g.game_hash = 0xCBF29CE484222325ull;
     for (const char *p = types ? types : g.h.data; *p; p++) g.game_hash = (g.game_hash ^ (uint8_t)*p) * 0x100000001B3ull;
+    // ...and what the numbers in its worlds stand for, whether or not this build says it (gen_layout): a build that has
+    // others reads a world of this one by its layout, never as it is
+    const layout_decls laid_out = layout_types(prog);
+    const numbering_list numbers = numberings_of(prog, (decl *const *)laid_out.items, laid_out.count);
+    g.game_hash = numberings_hash(&numbers, g.game_hash);
     // ...and its types' alone: the same of the header up to its archetypes
     const char *types_end = g.h.data + (g.types_end ? g.types_end : g.h.len);
     g.types_hash = 0xCBF29CE484222325ull;

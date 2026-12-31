@@ -28,8 +28,8 @@ system Compass_Own(Transform transform, mut Compass compass)
 [Tick]
 system Compass_World(Transform transform, mut Compass compass, World world)
 {
-    compass.world = UnityQuaternionEulerAngles(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
-    compass.worldLong = UnityQuaternionEulerAngles(Math.Mul(UnityRotationOf(world.ParentToWorld(this)), transform.localRotation));
+    compass.world = UnityQuaternionEulerAngles(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation));
+    compass.worldLong = UnityQuaternionEulerAngles(UnityTurn(world.ParentTurn(this), world.ParentFlips(this), transform.localRotation));
 }
 
 [Tick]
@@ -37,8 +37,8 @@ system Compass_Sees(mut Compass compass, World world)
 {
     if (!world.Has<Compass>(compass.seen)) return;
     compass.others = UnityQuaternionEulerAngles(world.Get<Transform>(compass.seen).localRotation);
-    compass.othersWorld = UnityQuaternionEulerAngles(Math.Mul(UnityRotationOf(world.ParentToWorld(compass.seen)), world.Get<Transform>(compass.seen).localRotation));
-    compass.othersWorld += UnityQuaternionEulerAngles(Math.Mul(UnityRotationOf(world.ParentToWorld(compass.seen)), world.Get<Transform>(compass.seen).localRotation));
+    compass.othersWorld = UnityQuaternionEulerAngles(UnityTurn(world.ParentTurn(compass.seen), world.ParentFlips(compass.seen), world.Get<Transform>(compass.seen).localRotation));
+    compass.othersWorld += UnityQuaternionEulerAngles(UnityTurn(world.ParentTurn(compass.seen), world.ParentFlips(compass.seen), world.Get<Transform>(compass.seen).localRotation));
 }
 
 [Tick]
@@ -47,7 +47,7 @@ system Compass_Tells(Compass compass, mut World world)
     if (!world.Has<Compass>(compass.seen)) return;
     world.Edit<Compass>(compass.seen, seen)
     {
-        seen.told = UnityQuaternionEulerAngles(world.Get<Transform>(compass.seen).localRotation).y + UnityQuaternionEulerAngles(Math.Mul(UnityRotationOf(world.ParentToWorld(compass.seen)), world.Get<Transform>(compass.seen).localRotation)).x;
+        seen.told = UnityQuaternionEulerAngles(world.Get<Transform>(compass.seen).localRotation).y + UnityQuaternionEulerAngles(UnityTurn(world.ParentTurn(compass.seen), world.ParentFlips(compass.seen), world.Get<Transform>(compass.seen).localRotation)).x;
     }
 }
 
@@ -216,6 +216,12 @@ float UnityEulerPositive(float angle)
     return angle;
 }
 
+// A turn of what is under scales that flip these axes, as the world has it, and the other way around.
+quaternion UnityFlipped(float3 flips, quaternion turn)
+{
+    return quaternion(turn.value.x * flips.y * flips.z, turn.value.y * flips.x * flips.z, turn.value.z * flips.x * flips.y, turn.value.w);
+}
+
 // Unity's Mathf.Clamp: min first, so a min above max gives min.
 float UnityMathfClamp(float value, float min, float max)
 {
@@ -250,10 +256,9 @@ float3 UnityQuaternionEulerAngles(quaternion rotation)
     return float3(UnityEulerPositive(angles.x), UnityEulerPositive(angles.y), UnityEulerPositive(angles.z));
 }
 
-// The rotation of what a matrix places: where its z axis points, with its y axis up. Unity's transform.rotation
-// of an entity is this of what is above it (world.ParentToWorld), before its own localRotation. Under a parent
-// that is turned and scaled unevenly Unity's differs: it keeps each parent's rotation whatever the scales do.
-quaternion UnityRotationOf(float4x4 matrix)
+// Unity's transform.rotation of an entity with this localRotation, by what is above it: its parents' rotation
+// (world.ParentTurn) and the axes their scales flip (world.ParentFlips, 1 or -1 for each).
+quaternion UnityTurn(quaternion parents, float3 flips, quaternion rotation)
 {
-    return quaternion.LookRotation(matrix.c2.xyz, matrix.c1.xyz);
+    return Math.Mul(parents, UnityFlipped(flips, rotation));
 }

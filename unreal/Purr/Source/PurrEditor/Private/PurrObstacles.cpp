@@ -80,43 +80,6 @@ namespace
 		return FString::Printf(TEXT("shape = Navigation.ObstacleShape.Outline, outline = [%s], center = float3(0, %s, 0), height = %s"), *Corners, *Number(Low / 100), *Number(FMath::Max(High - Low, 1.0) / 100));
 	}
 
-	// Where one is on its Actor, as its attachments say: by its place in the level, no two Actors' would be the same to the last digit
-	FTransform OnActor(const USceneComponent& One)
-	{
-		FTransform Out = FTransform::Identity;
-		const USceneComponent* Root = One.GetOwner()->GetRootComponent();
-		for (const USceneComponent* At = &One; At && At != Root; At = At->GetAttachParent())
-		{
-			if (At->IsUsingAbsoluteLocation() || At->IsUsingAbsoluteRotation() || At->IsUsingAbsoluteScale() || !At->GetAttachSocketName().IsNone())
-			{
-				return One.GetComponentTransform().GetRelativeTransform(Root->GetComponentTransform());
-			}
-			Out *= At->GetRelativeTransform();
-		}
-		return Out;
-	}
-
-	// Its Transform's: Unreal scales what's turned on its component by that one's own axes, and the match by the turned ones
-	FString Place(const AActor& Actor, const FTransform& On, const FVector& Center, const FQuat& Turned, bool bBall)
-	{
-		FVector Whole = Actor.GetActorScale3D();
-		for (int32 k = 0; k < 3; k++)
-		{
-			Whole[k] = FMath::Abs(Whole[k]) < UE_KINDA_SMALL_NUMBER ? UE_KINDA_SMALL_NUMBER : Whole[k];
-		}
-		const FVector Scale = Whole * On.GetScale3D();
-		const FQuat Turns = On.GetRotation() * Turned;
-		FVector By;
-		for (int32 k = 0; k < 3; k++)
-		{
-			const FVector Axis(k == 0, k == 1, k == 2), Out = Turns.RotateVector(Axis), Has = Whole * Out;
-			const double Long = bBall ? Scale.GetAbsMin() : (Scale * Turned.RotateVector(Axis)).Size();
-			const bool bBack = (Scale[k] < 0) != ((Has | Out) < 0);
-			By[k] = Long / Has.Size() * (bBack ? -1 : 1);
-		}
-		const FVector At = On.GetLocation() + On.GetRotation().RotateVector(Scale * Center) / Whole;
-		return FString::Printf(TEXT("Transform { localPosition = %s, localRotation = %s, localScale = %s };"), *Vector(At), *Turn(Turns), *Vector(By));
-	}
 
 	// Whether it's sized the other way round, by which an outline's corners go the other way
 	bool IsMirrored(const AActor& Actor, const FTransform& On)
@@ -124,6 +87,44 @@ namespace
 		const FVector Scale = Actor.GetActorScale3D() * On.GetScale3D();
 		return Scale.X * Scale.Y < 0;
 	}
+}
+
+// As its attachments say: by its place in the level, no two Actors' would be the same to the last digit
+FTransform FPurrObstacles::OnActor(const USceneComponent& One)
+{
+	FTransform Out = FTransform::Identity;
+	const USceneComponent* Root = One.GetOwner()->GetRootComponent();
+	for (const USceneComponent* At = &One; At && At != Root; At = At->GetAttachParent())
+	{
+		if (At->IsUsingAbsoluteLocation() || At->IsUsingAbsoluteRotation() || At->IsUsingAbsoluteScale() || !At->GetAttachSocketName().IsNone())
+		{
+			return One.GetComponentTransform().GetRelativeTransform(Root->GetComponentTransform());
+		}
+		Out *= At->GetRelativeTransform();
+	}
+	return Out;
+}
+
+// Unreal scales what's turned on its component by that one's own axes, and the match by the turned ones
+FString FPurrObstacles::Place(const AActor& Actor, const FTransform& On, const FVector& Center, const FQuat& Turned, bool bBall)
+{
+	FVector Whole = Actor.GetActorScale3D();
+	for (int32 k = 0; k < 3; k++)
+	{
+		Whole[k] = FMath::Abs(Whole[k]) < UE_KINDA_SMALL_NUMBER ? UE_KINDA_SMALL_NUMBER : Whole[k];
+	}
+	const FVector Scale = Whole * On.GetScale3D();
+	const FQuat Turns = On.GetRotation() * Turned;
+	FVector By;
+	for (int32 k = 0; k < 3; k++)
+	{
+		const FVector Axis(k == 0, k == 1, k == 2), Out = Turns.RotateVector(Axis), Has = Whole * Out;
+		const double Long = bBall ? Scale.GetAbsMin() : (Scale * Turned.RotateVector(Axis)).Size();
+		const bool bBack = (Scale[k] < 0) != ((Has | Out) < 0);
+		By[k] = Long / Has.Size() * (bBack ? -1 : 1);
+	}
+	const FVector At = On.GetLocation() + On.GetRotation().RotateVector(Scale * Center) / Whole;
+	return FString::Printf(TEXT("Transform { localPosition = %s, localRotation = %s, localScale = %s };"), *Vector(At), *Turn(Turns), *Vector(By));
 }
 
 FPurrObstacles::FPurrObstacles(TConstArrayView<FString> Fields, FPurrNavBake& InGround) : Ground(InGround)

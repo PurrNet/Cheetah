@@ -122,7 +122,7 @@ void ATracer_Shapes() given (Entity purrMe, Transform purrPlace, Box3D.Physics p
     Debug.Log($"capsules:{ATracer_Told(Hits)}");
     UnrealTrace(purrPhysics, purrWorld, Box3D.Sphere { radius = 50 }, quaternion.identity, From, To, purrMe, Box3D.QueryFilter { category = UnrealAsked, mask = 2 }, true, out Hit);
     Debug.Log($"ball for WorldDynamic {double(Hit.Location.x):F0}");
-    UnrealTrace(purrPhysics, purrWorld, Box3D.Box { size = float3(20, 20, 20) * 2.0 }, Math.Mul(UnrealRotationOf(purrWorld.ParentToWorld(purrMe)), purrPlace.localRotation), From, To, purrMe, Box3D.QueryFilter { category = UnrealAsked, mask = 4 }, true, out Hit);
+    UnrealTrace(purrPhysics, purrWorld, Box3D.Box { size = float3(20, 20, 20) * 2.0 }, UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), From, To, purrMe, Box3D.QueryFilter { category = UnrealAsked, mask = 4 }, true, out Hit);
     Debug.Log($"box for Pawns {double(Hit.Location.x):F0}");
     UnrealTrace(purrPhysics, purrWorld, Box3D.Capsule { radius = 30, height = 80 * 2.0 }, UnrealUpright, From, To, purrMe, Box3D.QueryFilter { category = UnrealAsked, mask = 230 }, true, out Hit);
     Debug.Log($"capsule for what moves {double(Hit.Location.x):F0}");
@@ -261,6 +261,7 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.contactSpeed = 300;
     physics.bounceSpeed = 100;
     physics.hitSpeed = 100;
+    physics.dampOnce = true;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -602,7 +603,19 @@ List<Entity> UnrealOverlap(Box3D.Physics physics, Box3D.Capsule shape, quaternio
     return met;
 }
 
-quaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
 float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
 quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw and roll are x, y and z
 {

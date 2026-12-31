@@ -570,7 +570,7 @@ static terrain_reason terrain_reason_of(const node *n, const owned *o, const mes
     // Unity's terrain is never turned, nor scaled, whatever its Transform says: the simulation's isn't scaled either,
     // and a height field can't be turned against its body, which is turned as the object is
     const physics_frame f = physics_frame_of(n);
-    if (fabs(f.q[0]) > 1e-6 || fabs(f.q[1]) > 1e-6 || fabs(f.q[2]) > 1e-6) return TERRAIN_TURNED;
+    if (fabs(f.turn[0]) > 1e-6 || fabs(f.turn[1]) > 1e-6 || fabs(f.turn[2]) > 1e-6) return TERRAIN_TURNED;
     const mesh_export *x = terrain_export_of(guid, id);
     *found = x;
     if (x->state == MESH_MISSING) return TERRAIN_NOT_EXPORTED;

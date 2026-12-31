@@ -56,7 +56,8 @@ static struct {
     bool running;
 } process;
 
-_Static_assert(PURR_NETWORK_ADDRESS_BYTES <= 256 && PURR_MESSAGE_BYTES <= 256, "purr_unreal_status holds a room and a message");
+_Static_assert(PURR_NETWORK_ADDRESS_BYTES <= 256 && PURR_REGION_BYTES <= 64 && PURR_MESSAGE_BYTES <= 256,
+               "purr_unreal_status holds a room, its region and a message");
 
 static void drop_late(purr_unreal_match *m)
 {
@@ -133,6 +134,7 @@ static purr_unreal_match *open_match(const char *folder, const char *project_key
         .game = process.game, .pack = pack, .pack_size = pack_size,
         .project_key = project_key && project_key[0] ? project_key : NULL,
         .start_held = true, // Each says what it opens in first, where that isn't its build's level
+        .editor = !process.game, // A packaged game has its own linked in
     };
     m->embed = process.folder ? process.api.create(&desc) : NULL;
     free(pack);
@@ -323,6 +325,7 @@ static void status(const purr_unreal_match *m, purr_unreal_status *out)
         .again_rate = s.again_rate, .ahead_ticks = s.ahead_ticks, .join_progress = s.join_progress,
     };
     memcpy(out->room, s.room, sizeof s.room);
+    memcpy(out->region, s.region, sizeof s.region);
     memcpy(out->message, s.message, sizeof s.message);
 }
 
@@ -1003,6 +1006,11 @@ static bool change(purr_unreal_match *m, const uint32_t type, const uint32_t off
     return process.api.match_field(m->embed, type, offset, birth, lineage, value, size);
 }
 
+static const char *fixed(const purr_unreal_match *m)
+{
+    return process.api.match_fixed(m->embed);
+}
+
 static const uint8_t *profile_window(purr_unreal_match *m, const float seconds, uint32_t *size)
 {
     return process.api.profile_window(m->embed, seconds, size);
@@ -1128,7 +1136,7 @@ const purr_unreal_api *purr_unreal(void)
         .find = find, .place = place_of, .follow = follow, .changes = changes, .hold = hold, .again = again, .let_go = let_go, .values = values_of, .lost = lost,
         .prefab = prefab, .event = next_event, .later = later, .command = command, .opening = opening, .set_input = set_input, .console = console_line, .local = local,
         .travel = travel, .recording = recording,
-        .replay = replay, .checkpoint_save = checkpoint_save, .checkpoint_load = checkpoint_load, .change = change,
+        .replay = replay, .checkpoint_save = checkpoint_save, .checkpoint_load = checkpoint_load, .change = change, .fixed = fixed,
         .profile_window = profile_window,
         .authenticates = authenticates, .prove = prove, .prove_failed = prove_failed,
         .check_next = check_next, .check_answer = check_answer,

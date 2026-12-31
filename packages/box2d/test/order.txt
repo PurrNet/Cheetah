@@ -57,8 +57,9 @@ BeforeSimulate
 Box2D.Weigh
 BeforeLeave
 Box2D.Simulate
-Box2D.ReadJoints
+Box2D.Tell
 Box2D.SpendTargets
+Box2D.ReadJoints
 Box2D.Leave
 BeforeReport
 Box2D.Report

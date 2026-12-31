@@ -398,9 +398,10 @@ A C++ widget needs Unreal's UI module: add `PublicDependencyModuleNames.Add("UMG
 :::
 
 :::unity
-`PurrRunner.current.room` is the room in plain C#. A `[View]` method or an `[On<T>, Local]` handler reads it as
-`Session.room`. The package's **Host and Join** sample (Package Manager > PurrNet Cheetah > Samples) is a menu of
-these calls.
+`PurrRunner.current.room` is the room in plain C#, and `PurrRunner.current.roomRegion` is
+[where a Consensus room is](consensus.md#show-the-rooms-region). A `[View]` method or an `[On<T>, Local]` handler reads
+them as `Session.room` and `Session.region`. The package's **Host and Join** sample (Package Manager > PurrNet Cheetah >
+Samples) is a menu of these calls.
 :::
 
 ### Know how a join went
@@ -739,6 +740,7 @@ In Blueprint, get the **Purr Match** subsystem and use **Bind Event to On Player
 
 :::godot godot-csharp
 A guest can read the joined code in `Session.room` (C# `Session.Room`) once connected. Use it for the room label.
+In a Consensus room, `Session.region` (C# `Session.Region`) is [where the room is](consensus.md#show-the-rooms-region).
 A solo match can have an empty code. `Session.join` returns `true` once the join is asked for, not once it worked: await
 `Session.join_async` (C# `Session.JoinAsync`) for that.
 
@@ -772,8 +774,9 @@ Until it joins, opens or starts one, the page is `"offline"`. A page playing sol
 Use `sim.status.state` to decide whether the page is connected. `sim.status.reason` defaults to `"left"`
 even while connected. Read it when the page goes offline.
 
-After `Session.leave()` or a refused join, the page goes offline and both `sim.status.room` and
-`Session.room` clear. Stop drawing the match when the page goes offline. The last displayed entities
+After `Session.leave()` or a refused join, the page goes offline, and `Session.room` and `Session.region`
+([where a Consensus room is](consensus.md#show-the-rooms-region)) clear, as they do in `sim.status`. Stop drawing the match
+when the page goes offline. The last displayed entities
 can still be present until a later frame. Keep calling `sim.frame()` and use `Session.onDisconnected`
 to show the reason. To test cleanup, wait with a deadline for the callback and for the old player
 to disappear from `sim.entities(...)`. Call `Session.start()` to play solo.
@@ -788,6 +791,8 @@ In Blueprint they are nodes of the **Purr Match** subsystem: **Open**, **Join**,
 
 These calls work in a menu too, a level with no simulated Actors: give them the level to play
 ([A menu before the match](scenes.md#a-menu-before-the-match)).
+
+In a Consensus room, `GetRegion()` is [where the room is](consensus.md#show-the-rooms-region).
 
 `GetState()` is `Offline`, `Connecting` or `Connected`, and `IsServer()` says whether this machine runs the match. A guest is
 `Connected` with `IsServer()` false. After `Leave` or a refused join this machine is `Offline`, and the Actors stay where they

@@ -6,7 +6,7 @@
 //
 // Two passes, as a MeshCollider's mesh (unity_meshes.inc): the bake lists each map, each Grid and each tile it meets in the
 // meshes' wanted list, the editor exports what's missing or stale beside the meshes and builds again. Each export is a text:
-// - <the file's guid>_<the component's fileID there>.tiles, a map's or a Grid's: "PURRTILES 1", where its cells are, and what's
+// - <the file's guid>_<the component's fileID there>.tiles, a map's or a Grid's: "PURRTILES 2", where its cells are, and what's
 //   in them (tilemap_take_in). An instance of a prefab has one of its own, as its tiles may be painted over.
 // - <guid>_<fileID>.tile, a tile asset's: "PURRTILE 1", its classes, and how it lies and collides (tile_take_in).
 // - <guid>_<fileID>.rest2d, a composite's that merges other colliders than tilemaps': the shapes of those alone, as a .shapes2d is.
@@ -157,10 +157,10 @@ static bool tiles_integers(const char **at, int *out, const int count)
 
 // The version after an export's first word, the only one there is
 static bool tiles_line_end(const char **at);
-static bool tiles_first(const char **at)
+static bool tiles_first(const char **at, const int now)
 {
     int version;
-    return tiles_integer(at, &version) && version == 1 && tiles_line_end(at);
+    return tiles_integer(at, &version) && version == now && tiles_line_end(at);
 }
 
 // ...what's left of the line, malloc'd
@@ -224,7 +224,7 @@ static tile_look *tile_look_add(tile_export *x)
 //   around <looks counted from 0>...        256 or 512 of them (the package's Tile.around)
 static bool tile_take_in(tile_export *x, const char *at)
 {
-    if (!tiles_word(&at, "PURRTILE") || !tiles_first(&at)) return false;
+    if (!tiles_word(&at, "PURRTILE") || !tiles_first(&at, 1)) return false;
     tile_look *l = &x->looks[0];
     while (*at) {
         bool read;
@@ -440,7 +440,7 @@ typedef struct tilemap_layout {
     double (*outline)[2];
     int outline_count, outline_capacity;
     int lattice, axes[3];
-    double anchor[2], middle[3], depth, size[3], gap[3];
+    double aside[2], anchor[2], middle[3], depth, size[3], gap[3];
 } tilemap_layout;
 
 static const char *tilemap_layout_row(const tilemap_layout *l)
@@ -454,6 +454,7 @@ static const char *tilemap_layout_row(const tilemap_layout *l)
         if (v[0] != steps[i].usual[0] || v[1] != steps[i].usual[1]) tiles_put(&t, steps[i].name), put_vector(&t, "float2", 2, v);
     }
     if (l->outline_count) tiles_put_points(&t, "outline", (const double (*)[2])l->outline, l->outline_count);
+    if (l->aside[0] != 0 || l->aside[1] != 0) tiles_put(&t, "aside"), put_vector(&t, "float2", 2, l->aside);
     if (l->lattice) tiles_put(&t, "lattice"), puts_(&t, "true");
     if (l->anchor[0] != 0 || l->anchor[1] != 0) tiles_put(&t, "anchor"), put_vector(&t, "float2", 2, l->anchor);
     if (l->middle[0] != 0 || l->middle[1] != 0 || l->middle[2] != 0) tiles_put(&t, "middle"), put_vector(&t, "float3", 3, l->middle);
@@ -478,7 +479,7 @@ static void tilemap_kind_moments(const tilemap_layout *l, const tile_export *til
     const tile_look *shape = k->own & TILE_OWN_SHAPE ? own : as, *lies = k->own & TILE_OWN_TURN ? own : as;
     double alone[6] = {0}, turned[6] = {0};
     if (collider == 2 && l->axes[2] == 2) {
-        const double back[2] = {-l->anchor[0], -l->anchor[1]};
+        const double back[2] = {l->aside[0] - l->anchor[0], l->aside[1] - l->anchor[1]};
         double cell[6] = {0};
         moments_add(cell, (const double (*)[2])l->outline, l->outline_count);
         moments_moved(alone, cell, as_it_is, back);
@@ -486,7 +487,9 @@ static void tilemap_kind_moments(const tilemap_layout *l, const tile_export *til
     for (int i = 0; i < shape->ring_count && collider == 1; i++) {
         if (shape->rings[i].piece) moments_add(alone, (const double (*)[2])&shape->points[shape->rings[i].from], shape->rings[i].count);
     }
-    moments_moved(turned, alone, lies->turn, lies->move);
+    static const double nowhere[2] = {0, 0};
+    const bool still = collider == 2 && !tile->drawn && !(k->own & TILE_OWN_SHAPE);
+    moments_moved(turned, alone, still ? as_it_is : lies->turn, still ? nowhere : lies->move);
     moments_moved(out, turned, as_it_is, l->anchor);
 }
 
@@ -522,9 +525,10 @@ static bool tilemap_in_order(const int a[3], const int b[3]) // (the package's B
     return a[2] != b[2] ? a[2] < b[2] : a[1] != b[1] ? a[1] < b[1] : a[0] < b[0];
 }
 
-// A map's or a Grid's export: "PURRTILES 1", then a line each:
+// A map's or a Grid's export: "PURRTILES 2", then a line each:
 //   layout <x and y of each of the package's stepX, stepY, stepZ, oddRow and oddColumn>
 //   outline <points> <x y>...
+//   aside <x y>                             (or not said)
 //   lattice 0|1
 //   anchor <x y>
 //   middle <x y z>
@@ -539,7 +543,7 @@ static bool tilemap_in_order(const int a[3], const int b[3]) // (the package's B
 //   chunk <x y z> <kinds>...                256 cells, 0 for one with none, in the order of z, y and x
 static bool tilemap_take_in(tilemap_export *x, const char *at)
 {
-    if (!tiles_word(&at, "PURRTILES") || !tiles_first(&at)) return false;
+    if (!tiles_word(&at, "PURRTILES") || !tiles_first(&at, 2)) return false;
     tilemap_layout l = {.steps = {1, 0, 0, 1}, .axes = {0, 1, 2}, .size = {1, 1, 0}};
     tile_export **tiles = NULL;
     tile_kind *kinds = NULL;
@@ -559,6 +563,8 @@ static bool tilemap_take_in(tilemap_export *x, const char *at)
                 grow((void **)&l.outline, &l.outline_capacity, l.outline_count, sizeof *l.outline);
                 read = tiles_numbers(&at, l.outline[l.outline_count++], 2);
             }
+        } else if (tiles_word(&at, "aside")) {
+            read = tiles_numbers(&at, l.aside, 2);
         } else if (tiles_word(&at, "lattice")) {
             read = tiles_integer(&at, &l.lattice);
         } else if (tiles_word(&at, "anchor")) {

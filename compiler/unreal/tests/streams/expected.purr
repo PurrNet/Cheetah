@@ -57,8 +57,8 @@ event(Destroyed) AStreamed_Gone(with AStreamed, Time purrTime)
 }
 
 
-component UnrealStream { int which; } // A streamed level's scene, by its number in Unreal.Streams
-[SceneNumber(1)] scene UnrealStream1 { } // /Game/PurrLevels/Rooms
+component UnrealStream { [Number("Unreal.Streams")] int which; } // A streamed level's scene, by its number in Unreal.Streams
+[SceneNumber(1, "/Game/PurrLevels/Rooms")] [Numbered("Unreal.Streams", 1, "/Game/PurrLevels/Rooms", "/Game/PurrLevels/Rooms")] scene UnrealStream1 { }
 event(EarlySpawned) UnrealStream1Shown(with UnrealStream1) { this.Add(UnrealStream { which = 1 }); }
 namespace Unreal.Streams
 {

@@ -1556,13 +1556,13 @@ namespace PurrNet.Cheetah.CSharp
                 default:
                     return false;
             }
-            return tested != null && IsIdentity(tested) && HeldOf(e, f) is Held held && held.Kind != Hold.Own && held.Kind != Hold.Lookup;
+            return tested != null && (IsIdentity(tested) || IsLink(tested)) && HeldOf(e, f) is Held held && held.Kind != Hold.Own && held.Kind != Hold.Lookup;
         }
 
         string ClassTest(SyntaxNode at, ExpressionSyntax e, INamedTypeSymbol tested, ILocalSymbol named, bool negated)
         {
-            if (tested == null || !IsIdentity(tested) || !(model.GetTypeInfo(e).Type is INamedTypeSymbol over) || !IsIdentity(over) || !(HeldOf(e, code) is Held held))
-                return null;
+            if (tested == null || !(model.GetTypeInfo(e).Type is INamedTypeSymbol over) || !(IsIdentity(tested) && IsIdentity(over) || IsLink(tested) && Same(tested, over)) || !(HeldOf(e, code) is Held held))
+                return null; // (what an agent's link is of, `data.owner is NavMeshLink`, is tested as a class: Unity.Links)
             if (held.Kind == Hold.Own || held.Kind == Hold.Lookup)
                 return OwnClassTest(at, tested);
             string entity = EntityOf(held, e);

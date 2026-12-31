@@ -1,0 +1,11 @@
+; How far from its ends a link joins ground is a setting of the project, which those that code makes have too
+config_version=5
+
+[application]
+
+config/name="Links"
+
+[navigation]
+
+2d/default_cell_size=2.0
+3d/default_link_connection_radius=2.5

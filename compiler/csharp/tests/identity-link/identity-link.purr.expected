@@ -1,0 +1,601 @@
+settings
+{
+    title = "Links";
+    tickRate = 50;
+    maxPlayers = 1;
+}
+
+component Keeper
+{
+    Entity<Navigation.Link> bridge;
+    Entity<Navigation.Link> old;
+    Entity<Ladder> ladder;
+    Prefab ladderPrefab;
+    bool shuts;
+    bool drops;
+    bool crosses;
+    bool wanders;
+    int open;
+    float3 where;
+    Entity<Navigation.Link> last;
+}
+
+[Tick]
+system Keeper_Shuts(mut Keeper keeper, query (with Navigation.Link) everyNavMeshLink, mut World world)
+{
+    if (!keeper.shuts || !world.Has<Navigation.Link>(keeper.bridge)) return;
+    keeper.shuts = false;
+    world.Edit<Navigation.Link>(keeper.bridge, bridge)
+    {
+        bridge.info.closed = true;
+    }
+    world.Edit<Navigation.Link>(keeper.bridge, bridge)
+    {
+        UnityLinkWidth(bridge.info, 4);
+    }
+    world.Edit<Navigation.Link>(keeper.bridge, bridge)
+    {
+        bridge.info.startOf = this;
+    }
+    world.Edit<Navigation.Link>(keeper.bridge, bridge)
+    {
+        Navigation.UpdateLink(bridge);
+    }
+    var its = Entity<Navigation.Link>(keeper.ladder);
+    if (world.Has<Navigation.Link>(its) && world.Get<Navigation.Link>(its).info.enabled && !Navigation.LinkBusy(its))
+    {
+        world.Edit<Navigation.Link>(its, navMeshLink)
+        {
+            navMeshLink.info.closed = true;
+        }
+    }
+    keeper.open = 0;
+    foreach (var each in AllOfNavigationLink(everyNavMeshLink))
+    {
+        if (!world.Get<Navigation.Link>(each).info.closed) keeper.open++;
+    }
+}
+
+[Tick]
+system Keeper_Crosses(mut Keeper keeper, mut World world)
+{
+    if (!keeper.crosses || !world.Has<Navigation.Link>(keeper.old) || Navigation.LinkBusy(keeper.old)) return;
+    keeper.crosses = false;
+    world.Edit<Navigation.Link>(keeper.old, old)
+    {
+        old.info.closed = !old.info.closed;
+    }
+    world.Edit<Navigation.Link>(keeper.old, old)
+    {
+        old.info.bothWays = false;
+    }
+    world.Edit<Navigation.Link>(keeper.old, old)
+    {
+        Navigation.SetLinkCost(old.info, 2);
+    }
+    world.Edit<Navigation.Link>(keeper.old, old)
+    {
+        old.info.follows = true;
+    }
+    world.Edit<Navigation.Link>(keeper.old, old)
+    {
+        old.info.startOf = keeper.ladder;
+    }
+    world.Edit<Navigation.Link>(keeper.old, old)
+    {
+        Navigation.SetLinkArea(old.info, UnityEngine.NavMeshNames.Area("Jump"));
+    }
+    world.Edit<Navigation.Link>(keeper.old, old)
+    {
+        Navigation.UpdateLink(old);
+    }
+}
+
+[Tick]
+system Keeper_Wanders(mut Keeper keeper, mut World world)
+{
+    if (!keeper.wanders || !world.Has<Navigation.Link>(keeper.bridge)) return;
+    keeper.where = world.LocalToWorld(UnityLinkObject(world, keeper.bridge)).c3.xyz;
+    world.Edit<Transform>(UnityLinkObject(world, keeper.bridge), bridgeTransform)
+    {
+        bridgeTransform.position += float3(0, 1, 0);
+    }
+    if (UnityLinkObject(world, keeper.bridge) != this && world.Has<UnityEngine.Tags.Bridge>(UnityLinkObject(world, keeper.bridge))) keeper.open++;
+    var steps = Entity<Ladder>(UnityLinkObject(world, keeper.bridge));
+    if (world.Has<Ladder>(steps))
+    {
+        world.Edit<Ladder>(steps, ladder)
+        {
+            ladder.open = true;
+        }
+    }
+}
+
+[Tick]
+system Keeper_Drops(Transform transform, mut Keeper keeper, mut World world)
+{
+    if (!keeper.drops) return;
+    keeper.drops = false;
+    var made = Entity<Navigation.Link>(Spawn(keeper.ladderPrefab, Transform { localPosition = transform.position, localRotation = quaternion.identity }));
+    world.Edit<Navigation.Link>(made, navMeshLink)
+    {
+        navMeshLink.info.end = float3(0, 0, 1) * 6;
+    }
+    world.Edit<Navigation.Link>(made, navMeshLink)
+    {
+        navMeshLink.info.closed = !(keeper.open > 0);
+    }
+    world.Edit<Navigation.Link>(made, navMeshLink)
+    {
+        UnityLinkWidth(navMeshLink.info, 1);
+    }
+    keeper.last = made;
+}
+
+component Ladder
+{
+    bool open;
+    bool asks;
+    bool tunes;
+    bool moves;
+    Entity raft;
+    float3 start;
+    float3 end;
+    float wide;
+    float costs;
+    int kind;
+    int type;
+    bool there;
+    bool goes;
+    bool both;
+    bool along;
+    bool busy;
+    bool tied;
+    local bool shown;
+    local float3 drawn;
+}
+
+command() Ladder_Turn(mut Ladder ladder, mut Navigation.Link link, with ownership)
+{
+    ladder.open = !ladder.open;
+    link.info.closed = !ladder.open;
+}
+
+[Tick]
+system Ladder_Ask(mut Ladder ownLadder, Navigation.Link ladder, World world)
+{
+    if (!ownLadder.asks) return;
+    ownLadder.start = ladder.info.start;
+    ownLadder.end = ladder.info.end;
+    ownLadder.wide = ladder.info.width;
+    ownLadder.costs = Navigation.LinkCostOf(ladder.info);
+    ownLadder.kind = Navigation.LinkAreaOf(ladder.info);
+    ownLadder.there = ladder.info.enabled;
+    ownLadder.goes = !ladder.info.closed && !Navigation.LinkBusy(this);
+    ownLadder.both = ladder.info.bothWays;
+    ownLadder.along = ladder.info.follows;
+    ownLadder.busy = Navigation.LinkBusy(this);
+    ownLadder.tied = world.Exists(ladder.info.startOf) || ladder.info.endOf == ownLadder.raft;
+}
+
+[Tick]
+system Ladder_Tune(mut Ladder ownLadder, mut Navigation.Link ladder)
+{
+    if (!ownLadder.tunes) return;
+    ownLadder.tunes = false;
+    ladder.info.start = float3(0, 0, -1);
+    ladder.info.end += float3(0, 1, 0) * 2;
+    UnityLinkWidth(ladder.info, 2);
+    UnityLinkWidth(ladder.info, ladder.info.width + 0.5);
+    Navigation.SetLinkCost(ladder.info, 3);
+    Navigation.SetLinkCost(ladder.info, -1);
+    Navigation.SetLinkArea(ladder.info, 2);
+    Navigation.SetLinkArea(ladder.info, Navigation.LinkAreaOf(ladder.info) + 1);
+    ladder.info.agent = UnityEngine.NavMeshNames.AgentType(-1372625422);
+    ownLadder.type = UnityEngine.NavMeshNames.AgentTypeID(ladder.info.agent);
+    ladder.info.agent = UnityEngine.NavMeshNames.AgentType(0);
+    ladder.info.enabled = !ladder.info.enabled;
+    ladder.info.closed = false;
+    ladder.info.closed = ownLadder.open;
+    ladder.info.closed = !(ownLadder.open && ownLadder.there);
+    ladder.info.closed = !(!ladder.info.closed & ownLadder.there);
+    ladder.info.bothWays = false;
+    ladder.info.follows = true;
+    ladder.info.startOf = ownLadder.raft;
+    ladder.info.endOf = this;
+    ladder.info.endOf = default;
+}
+
+[Tick]
+system Ladder_Moves(mut Transform transform, Ladder ladder, mut Navigation.Link link)
+{
+    if (!ladder.moves) return;
+    transform.position += float3(1, 0, 0);
+    Navigation.UpdateLink(link);
+}
+
+component Leaper
+{
+    float3 post;
+    bool goes;
+    float t;
+    float3 from;
+}
+
+[Tick]
+system Leaper_Goes(mut Leaper leaper, mut Navigation.Agent agent)
+{
+    if (!leaper.goes) return;
+    leaper.goes = false;
+    agent.crossesLinks = false;
+    Navigation.SetDestination(agent, this, leaper.post);
+}
+
+[Tick]
+system Leaper_Leap(mut Transform transform, mut Leaper leaper, mut Navigation.Agent agent, Time time)
+{
+    if (!Navigation.OnLink(agent))
+    {
+        leaper.t = 0;
+        leaper.from = transform.position;
+        return;
+    }
+    leaper.t = Math.Min(1, leaper.t + time.delta / 0.5);
+    var to = Navigation.LinkOf(agent).exit + float3(0, 1, 0) * agent.baseOffset;
+    transform.position = (leaper.from + (to - leaper.from) * UnityMathfClamp(leaper.t, 0, 1)) + float3(0, 1, 0) * (8.0 * (leaper.t - leaper.t * leaper.t));
+    if (leaper.t >= 1) Navigation.CompleteLink(agent, this);
+}
+
+component Planks
+{
+    List<float3> ends = [];
+    Entity<Planks> other;
+    Entity<Ladder> far;
+    bool lays;
+    bool lifts;
+    bool adds;
+    bool more;
+    bool falls;
+    bool joins;
+    bool closes;
+    UnityLink spare;
+}
+
+event(Spawned) Planks_Starts(mut Planks planks)
+{
+    planks.ends.Add(float3(1, 0, 0) * 3);
+    planks.ends.Add(float3(1, 0, 0) * 3 + float3(0, 0, 1));
+    planks.other = this;
+}
+
+[Tick]
+system Planks_Lays(mut Planks planks, World world)
+{
+    if (!planks.lays) return;
+    planks.lays = false;
+    mut List<UnityLink> links = [];
+    foreach (var end in planks.ends) links.Add(UnityLink { startPoint = float3(0, 0, 0), endPoint = end, width = 2, bidirectional = false });
+    mut var last = UnityLink { };
+    last.area = 2;
+    last.costModifier = 5;
+    last.autoUpdate = true;
+    last.startTransform = planks.other;
+    last.agentType = "Large";
+    if (last.endPoint.z > 2 && last.activated && world.Exists(last.startTransform)) links.Add(last);
+    links.Add(default);
+    links.Add(planks.spare);
+    UnitySetLinks(this, links);
+    if (world.Has<Ladder>(planks.far)) UnitySetLinks(Maybe(planks.far), [UnityLink { activated = false, endTransform = this }]);
+}
+
+[Tick]
+system Planks_Lifts(mut Planks planks)
+{
+    if (!planks.lifts) return;
+    planks.lifts = false;
+    UnitySetLinks(this, []);
+}
+
+[Tick]
+system Planks_Adds(mut Planks planks, World world)
+{
+    if (!planks.adds) return;
+    planks.adds = false;
+    UnityLinkAdded(world, this, UnityLink { });
+}
+
+[Tick]
+system Planks_Joins(mut Planks planks, mut World world)
+{
+    if (!planks.joins) return;
+    planks.joins = false;
+    var made = UnityLinkAdded(world, this, UnityLink { startPoint = default, endPoint = default });
+    world.Edit<Navigation.Link>(made, offMeshLink)
+    {
+        offMeshLink.info.startOf = this;
+    }
+    world.Edit<Navigation.Link>(made, offMeshLink)
+    {
+        offMeshLink.info.endOf = planks.other;
+    }
+    world.Edit<Navigation.Link>(made, offMeshLink)
+    {
+        Navigation.SetLinkCost(offMeshLink.info, 4);
+    }
+}
+
+[Tick]
+system Planks_Closes(mut Planks planks, mut World world)
+{
+    if (!planks.closes) return;
+    planks.closes = false;
+    foreach (var each in AllUnderWithNavigationLink(world, this))
+    {
+        world.Edit<Navigation.Link>(each, navMeshLink)
+        {
+            navMeshLink.info.closed = true;
+        }
+    }
+}
+
+[Tick]
+system Planks_More(mut Planks planks, mut World world)
+{
+    if (!planks.more) return;
+    planks.more = false;
+    foreach (var end in planks.ends)
+    {
+        var link = UnityLinkAdded(world, this, UnityLink { });
+        world.Edit<Navigation.Link>(link, navMeshLink)
+        {
+            navMeshLink.info.start = float3(0, 0, 0);
+        }
+        world.Edit<Navigation.Link>(link, navMeshLink)
+        {
+            navMeshLink.info.end = end;
+        }
+        world.Edit<Navigation.Link>(link, navMeshLink)
+        {
+            UnityLinkWidth(navMeshLink.info, 1);
+        }
+        world.Edit<Navigation.Link>(link, navMeshLink)
+        {
+            Navigation.SetLinkCost(navMeshLink.info, 2);
+        }
+    }
+}
+
+[Tick]
+system Planks_Falls(mut Planks planks, with Navigation.Link)
+{
+    if (planks.falls) this.Remove(Navigation.Link);
+    planks.falls = false;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Yard);
+    Spawn(Ladder { open = true }, Navigation.Link { info = Rules_Rung() }, Transform { localPosition = float3(10, 0, 0) });
+    Spawn(Planks, Transform { localPosition = float3(10, 0, 3) });
+    Spawn(Runner { post = float3(18, 0, 0) }, Navigation.Agent, Transform { localPosition = float3(2, 0, 0) });
+    Spawn(Scout { post = float3(18, 0, 0) }, Transform { localPosition = float3(2, 0, 0) });
+    Spawn(Leaper { post = float3(18, 0, 2) }, Navigation.Agent, Transform { localPosition = float3(2, 0, 2) });
+}
+
+component Runner
+{
+    float3 post;
+    bool goes;
+    bool shy;
+    bool shuts;
+    int crossed;
+    int dropped;
+    float3 ahead;
+    Entity<Navigation.Link> on;
+    bool was;
+    local bool over;
+    local float3 lands;
+}
+
+[Tick]
+system Runner_Goes(mut Runner runner, mut Navigation.Agent agent, World world)
+{
+    if (runner.goes)
+    {
+        runner.goes = false;
+        Navigation.SetDestination(agent, this, runner.post);
+    }
+    if (Navigation.NextLink(agent).any) runner.ahead = Navigation.NextLink(agent).entry;
+    if (Navigation.OnLink(agent) && !runner.was)
+    {
+        runner.crossed++;
+        Runner_OffMeshLink(Navigation.LinkOf(agent));
+        if (runner.shuts) Navigation.CloseLink(Navigation.LinkOf(agent), true);
+    }
+    runner.was = Navigation.OnLink(agent);
+}
+
+component Scout
+{
+    float3 post;
+    int areas = -1;
+    Navigation.PathStatus found;
+    List<float3> corners = [];
+    bool stopped;
+    float3 stop;
+}
+
+[Tick]
+system Scout_Asks(Transform transform, mut Scout scout)
+{
+    scout.found = Navigation.BakedPath("", transform.position, scout.post, scout.areas, scout.corners);
+    scout.stopped = Navigation.BakedRaycast("", transform.position, scout.post, scout.areas, out scout.stop);
+}
+
+component Yard { }
+
+event(Spawned) Yard_Lays(with Yard)
+{
+    Navigation.SetGround(this, Yard_Floor(), step: 0.5);
+}
+
+Navigation.LinkInfo Rules_Rung()
+{
+    return Navigation.LinkInfo { start = float3(-1.5, 0, 0), end = float3(1.5, 0, 0), everyAgent = false, mask = 1, area = 0, reach = -1, rise = -1, single = true, sized = false, follows = false };
+}
+
+void Runner_OffMeshLink(Navigation.LinkCrossing data) given (mut Runner runner, World world)
+{
+    if (data.kind == 1) runner.dropped++;
+    runner.on = UnityLinkOwner(data);
+    if (world.Has<Navigation.Link>(UnityLinkOwner(data)) && !world.Get<Navigation.Link>(UnityLinkOwner(data)).info.closed && Navigation.LinkOpen(data)) runner.ahead = data.exit;
+    var its = UnityLinkOwner(data);
+    if (world.Has<Navigation.Link>(its) && world.Get<Navigation.Link>(its).info.width > 1) runner.crossed += 10;
+    var same = UnityLinkOwner(data);
+    if (!world.Has<Navigation.Link>(same) && runner.shy) runner.crossed += 100;
+}
+
+Navigation.NavMesh Yard_Floor()
+{
+    return Navigation.NavMesh { vertices = [float3(0, 0, -5), float3(0, 0, 5), float3(9, 0, 5), float3(9, 0, -5), float3(11, 0, -5), float3(11, 0, 5), float3(20, 0, 5), float3(20, 0, -5)], indices = [0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7] };
+}
+
+// Unity's FindObjectsOfType<NavMeshLink>(): every entity that has a link, in the order the simulation keeps its
+// entities: a list made where it is asked for
+List<Entity<Navigation.Link>> AllOfNavigationLink(query (with Navigation.Link) rows)
+{
+    mut List<Entity<Navigation.Link>> found = [];
+    foreach (var row in rows)
+        found.Add(row.entity);
+    return found;
+}
+
+// Unity's GetComponentsInChildren<NavMeshLink>(): every entity with a NavMeshLink from `from` down, `from` first and
+// then each child and what is under it, depth first in Unity's order. The walk goes down to a child only where it names
+// the entity above as its parent, and never back to `from`, so it ends whatever links a world from bytes holds.
+List<Entity<Navigation.Link>> AllUnderWithNavigationLink(World world, Entity from)
+{
+    mut List<Entity<Navigation.Link>> found = [];
+    mut var at = from;
+    while (at != default)
+    {
+        if (world.Has<Navigation.Link>(at))
+            found.Add(Entity<Navigation.Link>(at));
+        at = world.NextUnder(from, at, true);
+    }
+    return found;
+}
+
+// A link that code makes, with the settings and the defaults of Unity's NavMeshLink
+struct UnityLink
+{
+    bool enabled = true;
+    bool activated = true;
+    float3 startPoint = float3(0, 0, -2.5);
+    float3 endPoint = float3(0, 0, 2.5);
+    Entity startTransform;
+    Entity endTransform;
+    float width;
+    float costModifier = -1;
+    bool bidirectional = true;
+    bool autoUpdate;
+    int area;
+    string agentType;
+}
+
+// AddComponent<NavMeshLink>(). A second of an object's is an entity of its own under it, as a scene's is
+Entity<Navigation.Link> UnityLinkAdded(World world, Entity on, UnityLink link)
+{
+    if (!world.Has<Navigation.Link>(on))
+    {
+        on.Add(Navigation.Link { info = UnityLinkInfo(link) });
+        return Entity<Navigation.Link>(on);
+    }
+    var more = Spawn(Navigation.Link { info = UnityLinkInfo(link), of = on }, Transform);
+    more.SetParent(on, false);
+    return more;
+}
+
+// ...as the Navigation package has it: one agent goes over it at a time
+Navigation.LinkInfo UnityLinkInfo(UnityLink link)
+{
+    mut var info = Navigation.LinkInfo
+    {
+        enabled = link.enabled, closed = !link.activated, start = link.startPoint, end = link.endPoint, startOf = link.startTransform, endOf = link.endTransform,
+        bothWays = link.bidirectional, follows = link.autoUpdate, everyAgent = false, agent = link.agentType, rise = -1, single = true, sized = false,
+    };
+    UnityLinkWidth(info, link.width);
+    Navigation.SetLinkArea(info, link.area);
+    Navigation.SetLinkCost(info, link.costModifier);
+    return info;
+}
+
+// The object a link of Unity's is on (its `gameObject`, its `transform`, its components): its own entity, but for a second
+// link of an object, which is an entity of its own
+Entity UnityLinkObject(World world, Entity link)
+{
+    Entity of = world.Get<Navigation.Link>(link).of;
+    return of != default ? of : link;
+}
+
+// The component of Unity's that an agent's link is: none for one that a bake or Navigation.SetLinks made
+Entity<Navigation.Link> UnityLinkOwner(Navigation.LinkCrossing by)
+{
+    return Entity<Navigation.Link>(by.index < 0 && by.surface < 0 ? by.link : default);
+}
+
+// A link's width: one with none joins ground as far from its ends as its walkers are wide, and a wide one what it's over
+void UnityLinkWidth(mut Navigation.LinkInfo link, float width)
+{
+    link.width = Math.Max(width, 0);
+    link.reach = width > 0 ? 0 : -1;
+}
+
+// Unity's Mathf.Clamp: min first, so a min above max gives min.
+float UnityMathfClamp(float value, float min, float max)
+{
+    if (value < min) return min;
+    if (value > max) return max;
+    return value;
+}
+
+// Navigation.SetLinks: an object's links from code, all of them at once
+void UnitySetLinks(Entity on, List<UnityLink> links)
+{
+    mut List<Navigation.LinkInfo> all = [];
+    foreach (var link in links) all.Add(UnityLinkInfo(link));
+    Navigation.SetLinks(on, all);
+}
+
+// Unity's Vector3.LerpUnclamped, for an `a` that is worked out: once.
+float3 UnityVector3LerpUnclamped(float3 a, float3 b, float t)
+{
+    return a + (b - a) * t;
+}
+
+// Unity's tags that the code names: an entity has a tag's component while it has the tag
+namespace UnityEngine.Tags
+{
+    component Bridge { }
+}
+
+// The agent types and the areas of a new project's Navigation window, by their numbers and their names
+namespace UnityEngine.NavMeshNames
+{
+    string AgentType(int id)
+    {
+        return id == 0 ? "" : $"{id}";
+    }
+
+    int AgentTypeID(string name)
+    {
+        return name == "" || name == "Humanoid" ? 0 : -1;
+    }
+
+    int Area(string name)
+    {
+        return name == "Walkable" ? 0 : name == "Not Walkable" ? 1 : name == "Jump" ? 2 : -1;
+    }
+}

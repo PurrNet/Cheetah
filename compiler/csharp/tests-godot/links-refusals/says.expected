@@ -1,0 +1,11 @@
+PGC0097 `SetNavigationMap()` of a NavigationLink3D isn't part of the match. >> The match has no maps and no RIDs: a link joins whatever ground is at its ends, for the agents that have one of its `NavigationLayers`.
+PGC0097 Set all of `Way.Enabled` at once: `Way.Enabled = ...;`
+PGC0097 Set `Way.EnterCost` in its own statement: `Way.EnterCost = ...;`
+PGC0097 To choose one as the game runs, hold them in a field: `[Export] public NavigationLink3D[] Ways`.
+PGC0097 `GetNode` finds a NavigationLink3D under this script's own node only. >> `[Export] public NavigationLink3D`
+PGC0097 `new NavigationLink3D` makes a node that the match hasn't got. >> write `Navigation.SetLinks(this, new List<Navigation.Link> { new Navigation.Link { EndPosition = new Vector3(0, 0, -4) } });`.
+PCS0533 `new Events.LinkReached()` isn't allowed, because only an agent creates it.
+PGC0097 `GetNode<Gate>("Other")` is no NavigationLink3D, and `e.Owner` is one. >> compare a `[Export]` field that holds it, or ask `e.Owner is Gate`.
+PGC0097 `GetNode<NavigationRegion3D>("Bank")` is a NavigationRegion3D, and `e.Owner` is a NavigationLink3D, so they are never the same node.
+PCS0506 `_Process` runs only on this machine, so it can't change `Way`.
+PCS0553 `Navigation.SetLinks(this, new List<Navigation.Link>())` changes the entity, which a [View] can't do.
