@@ -4827,8 +4827,10 @@ func _name(e: Dictionary, target: bool) -> Array:
 			return ["Math." + id, "float"]
 		"SIDE_LEFT", "SIDE_TOP", "SIDE_RIGHT", "SIDE_BOTTOM":
 			return [str(["SIDE_LEFT", "SIDE_TOP", "SIDE_RIGHT", "SIDE_BOTTOM"].find(id)), "int"]
-		"INF", "NAN":
-			err(e, "PGD0016", "`%s` isn't allowed in the match. Infinity and NaN can differ between machines." % id)
+		"INF":
+			return [PurrLower._float(INF), "float"]   # The largest float, as in simulated C#
+		"NAN":
+			err(e, "PGD0016", "`NAN` isn't allowed in the match, since it can differ between machines. Start from a number: `0.0`, or `INF` for the largest one.")
 			return ["", ""]
 		"self":
 			return [me(), "Entity:" + info.get("name", "")]
@@ -5566,6 +5568,12 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			{"ZERO": "0, 0", "ONE": "1, 1", "UP": "0, -1", "DOWN": "0, 1", "LEFT": "-1, 0", "RIGHT": "1, 0"}
 		if c.has(name):
 			return ["%s%d(%s)" % ["int" if is_int else "float", 3 if three else 2, c[name]], obj.id]
+		var axis := ["AXIS_X", "AXIS_Y", "AXIS_Z"].find(name)   # What `max_axis_index()` gives
+		if axis >= 0 and (three or axis < 2):
+			return [str(axis), "int"]
+		if name == "INF" and not is_int:   # Its parts are `INF`
+			var far := PurrLower._float(INF)
+			return ["float3(%s, %s, %s)" % [far, far, far] if three else "float2(%s, %s)" % [far, far], obj.id]
 	if obj.k == "name" and obj.id == "Color" and not locals.has("Color"):   # `Color.RED`: Godot's own number for it
 		var named := Color.from_string(name, Color(-1, -1, -1, -1))
 		if named.r >= 0.0 and name == name.to_upper():
@@ -8038,7 +8046,7 @@ func _enum_call(e: Dictionary, of: String, name: String) -> Array:
 const NOT_THERE := {"ord": "Compare the characters themselves: `text[i] == \"a\"`, `text[i] >= \"0\" and text[i] <= \"9\"`.",
 	"char": "Write the character in quotes, or pick it from a String: `\"abc\"[i]`.",
 	"is_nan": "A simulated float is always a number. Test what you divide by first: `if total != 0.0:`.",
-	"is_inf": "A simulated float is always a number. Test what you divide by first: `if total != 0.0:`.",
+	"is_inf": "Compare it: `far == INF`. To see whether a division has an answer, test what you divide by first: `if total != 0.0:`.",
 	"is_finite": "A simulated float is always a number. Test what you divide by first: `if total != 0.0:`.",
 	"step_decimals": "Name how many decimals you want in the format: `\"%.2f\" % x`.",
 	"typeof": "Every value has one type there. Give the variable its type and leave the test out.",

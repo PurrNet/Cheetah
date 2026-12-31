@@ -5712,6 +5712,13 @@ export class Code {
 
     private number(text: string, node: ts.Node, want?: PType): Value {
         const value = Number(text.replace(/_/g, ""));
+        if (/^-?Infinity$/.test(text)) {
+            if (want?.k === "int") {
+                const below = value < 0 || ts.isPrefixUnaryExpression(node.parent) && node.parent.operator === ts.SyntaxKind.MinusToken;
+                throw this.refuse("PTS0002", node, `An i32 has no Infinity. Use ${below ? "-2147483648" : "2147483647"}.`);
+            }
+            return { code: floatText(value), type: FLOAT };
+        }
         if (!Number.isFinite(Math.fround(value))) throw this.refuse("PTS0002", node, "This number is too big for an f32");
         if (Number.isInteger(value) && value >= -2147483648 && value <= 2147483647) {
             if (want?.k === "int") return { code: intText(value), type: INT, whole: value };
@@ -5755,9 +5762,8 @@ export class Code {
         if (node.text === "undefined") {
             throw this.refuse("PTS0002", node, "undefined isn't supported. Use null for a reference or noPlayer for a player.");
         }
-        if (node.text === "Infinity" || node.text === "NaN") {
-            throw this.refuse("PTS0002", node, `${node.text} isn't supported in simulated code. Use a finite number.`);
-        }
+        if (node.text === "Infinity") return this.number(node.text, node, want);
+        if (node.text === "NaN") throw this.refuse("PTS0002", node, "NaN isn't supported in simulated code. Start from a number: 0, or Infinity for the largest one.");
         if (this.classes.classOf(symbol)) {
             throw this.refuse("PTS0002", node, `${node.text} is a class. Use its statics (${node.text}.count) or ${node.text}.findAll().`);
         }
@@ -5802,8 +5808,8 @@ export class Code {
             const code = Object.is(value, -0) && number.type.k === "float" ? "-0.0" : number.code;
             return code.startsWith("-") ? { ...number, code, strength: STRENGTH["!"] } : number;
         }
-        if (at !== node && ts.isIdentifier(at) && (at.text === "Infinity" || at.text === "NaN")) {
-            throw this.refuse("PTS0002", node, `${node.getText()} is ${at.text}, which the match has no number for. Use a finite number.`);
+        if (at !== node && ts.isIdentifier(at) && at.text === "NaN") {
+            throw this.refuse("PTS0002", node, `${node.getText()} is NaN, which the match has no number for. Use a finite number.`);
         }
         const whole = wholes.of(node, want);
         if (whole) {
@@ -10601,6 +10607,7 @@ function opMethod(op: ts.SyntaxKind): string {
 /** A number as Purr's float literal: the same 32-bit value, with a point so it's never an int. */
 export function floatText(value: number): string {
     if (Object.is(value, -0)) return "-0.0";
+    if (Math.abs(value) === Infinity) return value > 0 ? "3.4028235e38" : "-3.4028235e38"; // The largest float, as in simulated C#
     let text = String(value);
     // Large integers already have an exponent. toFixed preserves it, and appending .0 would corrupt it.
     if (/e\+/i.test(text)) return text;
