@@ -114,6 +114,7 @@ typedef struct purr_layout_tasks {
 // name. `read`: field `field` of object `id` there, in the `store`th of the world's stores, or NULL
 typedef const void *(*purr_layout_read)(uint32_t store, uint32_t id, uint32_t field);
 typedef void (*purr_layout_take)(void *context, purr_layout_read read);
+typedef void (*purr_layout_made)(void *value, purr_layout_take take, void *context); // Makes a type's defaults whole
 
 // Only the live destination knows how to walk its heap. Files carry just the archetype numbers.
 typedef struct purr_layout_binding {
@@ -126,7 +127,7 @@ typedef struct purr_layout_binding {
     const struct purr_carry_api *carry;
     const void *const *ways;
     // By type, those whose defaults have objects: `defaults`, and with those too, once `take` has them
-    void (*const *whole)(void *value, purr_layout_take take, void *context);
+    const purr_layout_made *whole;
 } purr_layout_binding;
 
 // The match (purr_world) or the local world (purr_local), as its bytes are

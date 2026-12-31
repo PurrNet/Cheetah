@@ -41834,7 +41834,8 @@ static void gen_layout_whole(gen *g, const layout_refs *refs)
             sb_put(&table, "NULL, ");
         }
     }
-    sb_printf(o, "static void (*const purr_layout_whole[])(void *value, purr_layout_take take, void *context) = {%s};\n\n", table.data);
+    // (By a type with a name: one written out isn't a variable to what puts the C in parts, plumbing_split.inc)
+    sb_printf(o, "static const purr_layout_made purr_layout_whole[] = {%s};\n\n", table.data);
 }
 
 // A numbering's key or name in a C string: a line and a tab are what come between those

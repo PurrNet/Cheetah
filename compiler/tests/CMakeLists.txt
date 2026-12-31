@@ -2719,6 +2719,13 @@ foreach(fixture crossplatform nested tasks)
     endif()
     add_test(NAME purrc_e2e_${fixture}_split COMMAND purrc_e2e_${fixture}_split)
 endforeach()
+# Games with objects in more than one place, their C in parts as a debug build has it
+foreach(fixture objects_same objects_workers)
+    purr_add_game(purrc_e2e_${fixture}_split LAYOUT SPLIT_PLUMBING SPLIT_CODE SOURCES e2e/${fixture}.purr NAME game
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/${fixture}_test.c)
+    target_include_directories(purrc_e2e_${fixture}_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_${fixture}_split COMMAND purrc_e2e_${fixture}_split)
+endforeach()
 
 purr_e2e_test(evaluation_order SOURCES e2e/evaluation_order.purr e2e/evaluation_order_c.c) # Left to right, whatever order C would pick
 purr_e2e_test(spawn_sometimes) # A Spawn in a side of ?:, after &&, || and ??, and in a loop's condition: made only when that side runs
