@@ -1,0 +1,4 @@
+// As Unity's bake writes the assets: each a row of the root's type, with the number of its class
+data Weapon Long { name = "Long", purrClass = 4, damage = 6, next = Weapon.Short, Sword_edge = 3, Greatsword_length = 3.5 }
+data Weapon Short { name = "Short", purrClass = 3, damage = 2, next = default, Sword_edge = 1 }
+data Weapon Yew { name = "Yew", purrClass = 2, damage = 5, next = default, Bow_edge = 7, Bow_arrow = default, Bow_name = "yew" }

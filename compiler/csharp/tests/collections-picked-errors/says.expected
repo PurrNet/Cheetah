@@ -1,0 +1,18 @@
+# What a message advises, where the advice is the point: `<ID> <text>`, a diagnostic of that id whose message has the text
+# (compiler/csharp/Cli/Program.cs, CheckErrors). Picks.cs raises each.
+
+# A change of what a line picks, or a method hands back
+PCS0403 `first ? mine : more` gives a copy, so this change is lost. Change each array in an `if` of its own.
+PCS0403 `first ? few : many` gives a copy, so this change is lost. Change each list in an `if` of its own.
+PCS0403 `first ? cells : others` gives a copy, so this change is lost. Change each array in an `if` of its own.
+PCS0403 `Mine()` gives a copy, so this change is lost. Change `mine` itself.
+
+# A loop over one, whose lines change what it goes over
+PCS0403 `first ? mine : more` gives a copy, so the loop misses the change `mine[2] = 50`. Loop over each array in an `if` of its own.
+PCS0403 `Mine()` gives a copy, so the loop misses the change `Set()`. Loop over `mine` itself.
+PCS0403 `Which(first)` gives a copy, so the loop misses the change `more[2] = 60`. Make it after the loop.
+PCS0403 `By()` gives a copy, so the loop misses the change `by[2] = 60`. Loop over `by` itself.
+
+# An array and a list are never `null`
+PCS0103 An array is never `null` in simulated code: it starts empty. Use `none.Length > 0 ? none : mine`.
+PCS0103 A list is never `null` in simulated code: it starts empty. Use `nobody.Count > 0 ? nobody : few`.
