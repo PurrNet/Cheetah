@@ -9,7 +9,7 @@ var _said := PackedStringArray()
 var _notices := PackedStringArray()
 var _own := ""   # How the join of its own match went, "" till it's known
 var _left := ""   # Why it was last out of a match, or couldn't join one
-var _chat := []   # What Godot's own @rpc said beside the match, and who (SessionMultiplayerPeer)
+var _chat := []   # What Godot's own @rpc said beside the match, and who (CheetahMultiplayerPeer)
 
 
 @rpc("any_peer", "call_local")
@@ -24,7 +24,7 @@ func _join_own(room: String) -> void:
 
 
 func _ready() -> void:
-	multiplayer.multiplayer_peer = SessionMultiplayerPeer.new()
+	multiplayer.multiplayer_peer = CheetahMultiplayerPeer.new()
 	(get_node("/root/Purr") as PurrRunner).logged.connect(func(kind: int, text: String) -> void:
 		if kind == PurrRunner.Log.PROBLEM:
 			_said.append(text)

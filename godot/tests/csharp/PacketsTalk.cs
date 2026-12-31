@@ -20,7 +20,7 @@ public partial class PacketsTalk : Node
     int sent, back;
     PlayerID me;
     string wrong = "";
-    readonly List<string> heard = new();   // What [Rpc]s said, beside the match (SessionMultiplayerPeer)
+    readonly List<string> heard = new();   // What [Rpc]s said, beside the match (CheetahMultiplayerPeer)
 
     public void HearAsHost() => Session.Subscribe<TalkPacket>(Answer);
     public void HearAsClient() => Session.Subscribe<TalkPacket>(Answered);
@@ -28,7 +28,7 @@ public partial class PacketsTalk : Node
     public override void _Ready()
     {
         Name = "Talk";
-        Multiplayer.MultiplayerPeer = SessionMultiplayerPeer.Create();
+        Multiplayer.MultiplayerPeer = CheetahMultiplayerPeer.Create();
         Multiplayer.ConnectedToServer += () => Rpc(nameof(Chat), "hello");
     }
 
@@ -36,8 +36,8 @@ public partial class PacketsTalk : Node
     void Chat(string text)
     {
         var sender = Multiplayer.GetRemoteSenderId();
-        heard.Add($"{SessionMultiplayerPeer.GetPlayer(Multiplayer.MultiplayerPeer, sender)}: {text}");
-        if (Multiplayer.IsServer() && sender != 1) RpcId(sender, nameof(Welcome), SessionMultiplayerPeer.GetPeerId(Multiplayer.MultiplayerPeer, new PlayerID((ulong)sender)));
+        heard.Add($"{CheetahMultiplayerPeer.GetPlayer(Multiplayer.MultiplayerPeer, sender)}: {text}");
+        if (Multiplayer.IsServer() && sender != 1) RpcId(sender, nameof(Welcome), CheetahMultiplayerPeer.GetPeerId(Multiplayer.MultiplayerPeer, new PlayerID((ulong)sender)));
     }
 
     [Rpc]

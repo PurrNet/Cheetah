@@ -15,7 +15,7 @@ extends Node
 
 
 func _ready() -> void:
-	multiplayer.multiplayer_peer = SessionMultiplayerPeer.new()
+	multiplayer.multiplayer_peer = CheetahMultiplayerPeer.new()
 
 
 func say(text: String) -> void:

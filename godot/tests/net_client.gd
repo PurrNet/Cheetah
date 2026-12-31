@@ -35,7 +35,7 @@ var told := []                  # what Session's other events said since it aske
 var sent := 0                   # the packets it sent beside the match, and the numbers of those that came back
 var back: Array[int] = []
 var wrong := []                 # ...with something else in them than it sent
-var game := preload("res://tests/peer_game.gd").new()   # Godot's own @rpc beside the match (SessionMultiplayerPeer)
+var game := preload("res://tests/peer_game.gd").new()   # Godot's own @rpc beside the match (CheetahMultiplayerPeer)
 
 
 func _initialize() -> void:
@@ -43,7 +43,7 @@ func _initialize() -> void:
 		ProjectSettings.set_setting(PurrRunner.HOSTING_SETTING, 0)   # The room it joins is a Player Hosted one
 	game.name = "PeerGame"
 	root.add_child(game)
-	get_multiplayer().multiplayer_peer = SessionMultiplayerPeer.new()
+	get_multiplayer().multiplayer_peer = CheetahMultiplayerPeer.new()
 	get_multiplayer().connected_to_server.connect(func() -> void:
 		game.chat.rpc("hello")
 		game.set_ready.rpc_id(1))

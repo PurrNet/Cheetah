@@ -2,7 +2,7 @@
 ## what isn't part of it: a chat, a lobby, a menu.
 ##
 ##   func _ready() -> void:
-##       multiplayer.multiplayer_peer = SessionMultiplayerPeer.new()
+##       multiplayer.multiplayer_peer = CheetahMultiplayerPeer.new()
 ##
 ##   @rpc("any_peer", "call_local")
 ##   func chat(text: String) -> void:
@@ -12,7 +12,7 @@
 ## between them. Godot's server, peer 1, is the first player there who has set one, and every other peer's ID is their
 ## player number. When that player leaves, `multiplayer.server_disconnected` is emitted and the lowest number left becomes
 ## peer 1. Simulated code can't use it: write a command there.
-class_name SessionMultiplayerPeer
+class_name CheetahMultiplayerPeer
 extends MultiplayerPeerExtension
 
 ## The longest RPC, in bytes as it is sent.
@@ -156,7 +156,7 @@ func _hook() -> void:
 	if _hooked or Session._runner() == null:
 		return
 	_hooked = true
-	var before: SessionMultiplayerPeer = _newest.get_ref() if _newest != null else null
+	var before: CheetahMultiplayerPeer = _newest.get_ref() if _newest != null else null
 	if before != null:   # A machine has one: this takes its place
 		before._close()
 	_newest = weakref(self)
@@ -599,10 +599,10 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 	if not _ready:
 		return ERR_UNCONFIGURED
 	if buffer.size() > MAX_BYTES:
-		push_error("Purr: an RPC of %d bytes wasn't sent: SessionMultiplayerPeer sends %d at most. Send it in parts." % [buffer.size(), MAX_BYTES])
+		push_error("Purr: an RPC of %d bytes wasn't sent: CheetahMultiplayerPeer sends %d at most. Send it in parts." % [buffer.size(), MAX_BYTES])
 		return ERR_INVALID_PARAMETER
 	if _channel < 0 or _channel > 255:
-		push_error("Purr: an RPC on channel %d wasn't sent: SessionMultiplayerPeer has the channels 0 to 255." % _channel)
+		push_error("Purr: an RPC on channel %d wasn't sent: CheetahMultiplayerPeer has the channels 0 to 255." % _channel)
 		return ERR_INVALID_PARAMETER
 	var to := []
 	for player: int in _links:

@@ -17,7 +17,7 @@ extends Node
 
 
 func _ready() -> void:
-	multiplayer.multiplayer_peer = SessionMultiplayerPeer.new()
+	multiplayer.multiplayer_peer = CheetahMultiplayerPeer.new()
 
 
 func say(text: String) -> void:
@@ -32,7 +32,7 @@ func _heard(text: String) -> void:
 ```csharp godot-csharp file=Chat.cs
 public partial class Chat : Node
 {
-    public override void _Ready() => Multiplayer.MultiplayerPeer = SessionMultiplayerPeer.Create();
+    public override void _Ready() => Multiplayer.MultiplayerPeer = CheetahMultiplayerPeer.Create();
 
     public void Say(string text) => Rpc(nameof(Heard), text);
 

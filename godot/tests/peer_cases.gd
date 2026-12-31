@@ -1,4 +1,4 @@
-## Godot's own multiplayer over SessionMultiplayerPeer, between several machines of this one process on a link that loses,
+## Godot's own multiplayer over CheetahMultiplayerPeer, between several machines of this one process on a link that loses,
 ## reorders and limits packets as a match's does: @rpc, MultiplayerSpawner, MultiplayerSynchronizer, who is peer 1 and what
 ## happens as they leave. net_host.gd has it on a real match.
 extends SceneTree
@@ -38,7 +38,7 @@ class Wire:
 		one[0] -= 1.0
 		all[0] -= 1.0
 		sent[from] = sent.get(from, 0) + 1
-		if from == liar and packet is SessionMultiplayerPeer._State:
+		if from == liar and packet is CheetahMultiplayerPeer._State:
 			packet.data.encode_u32(4, 999)
 			packet.data.encode_u32(8, liar)
 		for player: int in present:
@@ -59,7 +59,7 @@ class Wire:
 				ends[one[1]].take(one[2], one[3], one[4])
 
 
-class _Peer extends SessionMultiplayerPeer:
+class _Peer extends CheetahMultiplayerPeer:
 	var wire: Wire
 	var number := 0
 
@@ -242,15 +242,17 @@ func run() -> void:
 	one = enter(1)
 	await until(all(func(game: Game) -> bool: return game.multiplayer.get_peers().size() == 2))
 	check("a player 1 who isn't the server has the server's number", two.multiplayer.is_server() and one.multiplayer.get_unique_id() == 2 and not one.multiplayer.is_server() and four.events == ["peer 2"], [ids(), four.events])
-	var peer: SessionMultiplayerPeer = four.multiplayer.multiplayer_peer
+	var peer: CheetahMultiplayerPeer = four.multiplayer.multiplayer_peer
 	check("IDs and players", peer.get_player(1) == 2 and peer.get_player(2) == 1 and peer.get_player(4) == 4 and peer.get_player(9) == 0 and peer.get_peer_id(1) == 2 and peer.get_peer_id(2) == 1)
 	peer = null
 	clear()
 
 	# A machine takes its peer away and sets another
+	wire.loss = 0.0   # Its goodbye goes twice, and both can be lost
 	four.multiplayer.multiplayer_peer = null
 	wire.ends.erase(4)
 	check("a peer that's taken away is gone at once", await until(func() -> bool: return one.events == ["peer 4 gone"] and two.events == ["peer 4 gone"], 2.0), [one.events, two.events])
+	wire.loss = LOSS
 	clear()
 	set_peer(4)
 	await until(all(func(game: Game) -> bool: return game.multiplayer.get_peers().size() == 2))
@@ -259,11 +261,13 @@ func run() -> void:
 	clear()
 
 	# The server sends one away
+	wire.loss = 0.0
 	two.multiplayer.multiplayer_peer.disconnect_peer(4)
 	await until(func() -> bool: return four.events.has("no server"))
 	check("a peer the server disconnects is out", four.events == ["no server"] and four.multiplayer.multiplayer_peer.get_connection_status() == 0 and two.multiplayer.get_peers() == PackedInt32Array([2]), [four.events, ids()])
 
 	check("and the others hear it left", await until(func() -> bool: return not 4 in one.multiplayer.get_peers(), 2.0), ids())
+	wire.loss = LOSS
 
 	# Someone claims to be the server while it's there
 	wire.ends.erase(4)

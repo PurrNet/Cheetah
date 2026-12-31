@@ -13,7 +13,7 @@ Set the peer once, on every machine. Your RPCs stay as they are:
 ```csharp
 public partial class Chat : Node
 {
-    public override void _Ready() => Multiplayer.MultiplayerPeer = SessionMultiplayerPeer.Create();
+    public override void _Ready() => Multiplayer.MultiplayerPeer = CheetahMultiplayerPeer.Create();
 
     public void Say(string text) => Rpc(nameof(Heard), text);
 

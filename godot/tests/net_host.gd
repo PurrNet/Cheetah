@@ -36,8 +36,8 @@ var relay := []             # relay mode: [node, relay_local.mjs, relay.mjs, por
 var relay_pid := -1
 var relay_up := false       # it took a connection
 var probe: StreamPeerTCP
-var first: SessionMultiplayerPeer
-var game := preload("res://tests/peer_game.gd").new()   # Godot's own @rpc beside the match (SessionMultiplayerPeer)
+var first: CheetahMultiplayerPeer
+var game := preload("res://tests/peer_game.gd").new()   # Godot's own @rpc beside the match (CheetahMultiplayerPeer)
 
 
 func _initialize() -> void:
@@ -67,9 +67,9 @@ func _initialize() -> void:
 	game.name = "PeerGame"
 	root.add_child(game)
 	set_multiplayer(SceneMultiplayer.new(), ^"/root/PeerGame/Spawns")
-	first = SessionMultiplayerPeer.new()   # The newer one takes its place, though it's still in use
+	first = CheetahMultiplayerPeer.new()   # The newer one takes its place, though it's still in use
 	get_multiplayer(^"/root/PeerGame/Spawns").multiplayer_peer = first
-	get_multiplayer().multiplayer_peer = SessionMultiplayerPeer.new()
+	get_multiplayer().multiplayer_peer = CheetahMultiplayerPeer.new()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULT))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(READY))
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
