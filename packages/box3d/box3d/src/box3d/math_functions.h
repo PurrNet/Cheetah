@@ -871,10 +871,10 @@ B3_INLINE b3Matrix3 b3InvertMatrix( b3Matrix3 m )
 	return b3Mat3_zero;
 }
 
-/// Purr: the inverse of a symmetric matrix that has nothing below 0, as what turns two bodies added up. A thin pole turns
-/// thousands of times as easily about itself as across, and of its determinant the rounding leaves nothing (../CHANGES.md). The
-/// largest number on the diagonal is taken out first then, and what's left is two by two. Any other matrix has the bits that
-/// b3InvertMatrix gives
+/// Purr: the inverse of a symmetric matrix with no eigenvalue below 0, as what turns two bodies added up. A thin pole turns
+/// thousands of times as easily about itself as across, and of its determinant the rounding leaves nothing (see
+/// ../../CHANGES.md, Thin poles on a joint). The largest number on the diagonal is taken out first then, and what's left is
+/// two by two. Any other matrix has the bits that b3InvertMatrix gives
 B3_INLINE b3Matrix3 b3InvertSymmetric( b3Matrix3 m )
 {
 	float sum = m.cx.x + m.cy.y + m.cz.z;
