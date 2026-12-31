@@ -129,16 +129,55 @@ static void gen_owned_selection(gen *g)
     if (!p->owned_prediction || !p->systems.count) return;
     owned_plan *plan = owned_plan_of(g);
     sb *o = &g->c;
+    sb_put(o,
+        "PURR_HELPER void purr_owned_arch_flags(const purr_table *t, const purr_columns *cols, const uint32_t far_col, bool *has_near, bool *has_far)\n{\n"
+        "    bool near = false, far = false;\n"
+        "    for (uint32_t chunk = 0u; !(near && far) && chunk < t->chunks; chunk++) {\n"
+        "        const uint32_t n = purr_table_rows(t, cols->shift, chunk);\n"
+        "        const uint8_t *f = purr_table_column(t, cols, chunk, far_col);\n"
+        "        if (purr_table_whole(t, chunk)) {\n"
+        "            uint32_t row = 0u;\n"
+        "#if defined(__SSE2__) || defined(__wasm_simd128__)\n"
+        "            typedef unsigned char purr_o16 __attribute__((vector_size(16)));\n"
+        "            typedef signed char purr_os16 __attribute__((vector_size(16)));\n"
+        "            for (; row + 16u <= n && !(near && far); row += 16u) {\n"
+        "                purr_o16 v;\n"
+        "                memcpy(&v, f + row, 16u);\n"
+        "                const purr_os16 nz = (purr_os16)(v != (purr_o16){0});\n"
+        "#if defined(__SSE2__)\n"
+        "                const uint32_t m = (uint32_t)__builtin_ia32_pmovmskb128(nz);\n"
+        "#else\n"
+        "                const uint32_t m = (uint32_t)__builtin_wasm_bitmask_i8x16(nz);\n"
+        "#endif\n"
+        "                if (m) far = true;\n"
+        "                if (m != 0xFFFFu) near = true;\n"
+        "            }\n"
+        "#endif\n"
+        "            for (; row < n && !(near && far); row++) { if (f[row]) far = true; else near = true; }\n"
+        "        } else {\n"
+        "            const purr_entity *e = purr_table_column(t, cols, chunk, 0u);\n"
+        "            for (uint32_t row = 0u; row < n && !(near && far); row++) if (!purr_row_gone(&e[row])) { if (f[row]) far = true; else near = true; }\n"
+        "        }\n"
+        "    }\n"
+        "    *has_near = near;\n"
+        "    *has_far = far;\n"
+        "}\n\n");
     sb_printf(o, "static void purr_owned_select(purr_world *w)\n{\n    bool eligible[%d] = {0};\n    (void)eligible;\n    memset(w->purr_owned_selected, 0, sizeof w->purr_owned_selected);\n", p->systems.count);
     sb_printf(o, "    bool has_near[%d] = {0}, has_far[%d] = {0};\n    bool any_owned = false;\n    (void)has_near; (void)has_far; (void)any_owned;\n", p->archetypes.count ? p->archetypes.count : 1, p->archetypes.count ? p->archetypes.count : 1);
     for (int a = 0; a < p->archetypes.count; a++) {
         if (arch_local(g, a) || !arch_stores(g, a, p->predict_far->index)) continue;
-        sb_printf(o, "    { const purr_table *t = &w->%s;\n        for (uint32_t chunk = 0; !(has_near[%d] && has_far[%d]) && chunk < t->chunks; chunk++) {\n"
-                     "            const uint32_t n = purr_table_rows(t, %d, chunk);\n"
-                     "            const purr_entity *e = purr_table_column(t, %s, chunk, 0);\n"
-                     "            const uint8_t *far = purr_table_column(t, %s, chunk, %d);\n"
-                     "            for (uint32_t row = 0; row < n; row++) if (!purr_row_gone(&e[row])) { if (far[row]) has_far[%d] = true; else has_near[%d] = true; }\n"
-                     "        }\n    }\n", arch_name(g, a), a, a, arch_shift(g, a), arch_columns(g, a), arch_columns(g, a), arch_presence(g, a, p->predict_far->index), a, a);
+        const int plan_id = rows_cache_far_plan(g, a);
+        if (plan_id >= 0) {
+            sb_printf(o, "    { const purr_table *t = &w->%s;\n"
+                         "        if (!t->holes && w->purr_rows_cache && w->purr_rows_cache->abi == PURR_ROWS_CACHE_ABI && %du < w->purr_rows_cache->plans && w->purr_rows_cache->plan[%d].chunks == t->chunks && w->purr_rows_cache->plan[%d].all_ready) {\n"
+                         "            const uint32_t pass = w->purr_rows_cache->plan[%d].total_pass;\n"
+                         "            has_near[%d] = pass > 0u;\n            has_far[%d] = pass < t->count;\n"
+                         "        } else purr_owned_arch_flags(t, %s, %du, &has_near[%d], &has_far[%d]);\n    }\n",
+                      arch_name(g, a), plan_id, plan_id, plan_id, plan_id, a, a, arch_columns(g, a), arch_presence(g, a, p->predict_far->index), a, a);
+        } else {
+            sb_printf(o, "    purr_owned_arch_flags(&w->%s, %s, %du, &has_near[%d], &has_far[%d]);\n",
+                      arch_name(g, a), arch_columns(g, a), arch_presence(g, a, p->predict_far->index), a, a);
+        }
         sb_printf(o, "    any_owned |= has_near[%d];\n", a);
     }
     for (int i = 0; i < p->systems.count; i++) {
