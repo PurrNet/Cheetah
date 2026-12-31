@@ -37128,7 +37128,7 @@ static void gen_api(gen *g)
     if (input_moves(prog)) sb_put(o, "    purr_inputs_spend(w);\n");
     if (prog->match_devices) sb_put(o, "    purr_device_edges(w);\n");
     if (rows_cache_count(g)) {
-        if (rows_cache_all_far_only(g)) sb_put(o, "    if (w->purr_predicting) purr_rows_cache_prepare(w); // Serial: publish immutable plans before worker dispatch\n");
+        if (rows_cache_all_far_only(g)) sb_put(o, "    if (w->purr_predicting || w->purr_rows_cache) purr_rows_cache_prepare(w); // Serial: publish immutable plans before worker dispatch\n");
         else sb_put(o, "    purr_rows_cache_prepare(w); // Serial: publish immutable plans before worker dispatch\n");
     }
     if (predicts_near(g) && prog->systems.count) sb_put(o, "    if (w->purr_predicting) purr_predict_select(w);\n");
