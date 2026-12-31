@@ -1,0 +1,60 @@
+using Box3D;
+
+// How fast bodies may spin, as an engine's project and a body's own setting say (spin_limits_test.c)
+scene Main { }
+
+// A body that spins where it is, and starts faster than any limit
+component Spun
+{
+    int ordinal;
+    quaternion facing; // How it was turned before the last step
+}
+
+// One that's turned a little faster in every tick, and whose own limit is written as it goes
+component Driven { }
+
+// A ball thrown along the ground, which rolls ever faster
+component Rolling { }
+
+// A box that falls on others, and never spins fast
+component Fallen { }
+
+const float[7] OWN = [-1, 0, 3, 50, 100, 1000, 0.0 / 0.0];
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.gravity = float3(0, -9.81, 0);
+    physics.sleeping = false;
+    for (int i = 0; i < OWN.count; i++)
+        Spawn(Body { position = float3(i * 4, 100, 0), angularVelocity = float3(0, 400, 0), gravityScale = 0, engineOwnSpinLimit = OWN[i] }, Sphere, Spun { ordinal = i });
+    Spawn(Body { type = BodyType.Kinematic, position = float3(0, 110, 0), angularVelocity = float3(0, 30, 0), engineOwnSpinLimit = 3 }, Sphere, Spun { ordinal = OWN.count });
+    // One that can't turn about x, with a spin about it that the limit doesn't count
+    Spawn(Body { position = float3(4, 110, 0), angularVelocity = float3(60, 5, 0), gravityScale = 0, engineOwnSpinLimit = 7 }, Sphere, BodySettings { lockRotationX = true },
+          Spun { ordinal = OWN.count + 1 });
+    Spawn(Body { position = float3(8, 110, 0), gravityScale = 0 }, Sphere, Driven);
+    Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 0) }, Box { size = float3(400, 1, 40), friction = 0.6 });
+    Spawn(Body { position = float3(-100, 0.25, 0), velocity = float3(20, 0, 0) }, Sphere { radius = 0.25, friction = 0.6 }, Rolling);
+    for (int i = 0; i < 30; i++)
+        Spawn(Body { position = float3(i % 3 * 0.4 + 50, i + 1, i % 2 * 0.3 + 10), velocity = float3(0, 0, i % 5 - 2) }, Box, Fallen);
+}
+
+[Before(PhysicsStages.Step)]
+system Look(mut Spun spun, Body body)
+{
+    spun.facing = body.rotation;
+}
+
+// By 5 radians a second in each tick, with a limit of 12 for ten ticks, then 30, 4 and the world's
+[Before(PhysicsStages.Step)]
+system Drive(mut Body body, with Driven, Time time)
+{
+    body.angularVelocity.y += 5;
+    body.engineOwnSpinLimit = time.tick < 10 ? 12 : time.tick < 20 ? 30 : time.tick < 30 ? 4 : -1;
+}
+
+// A game that never names the world's limit has none
+[Before(PhysicsStages.Step)]
+system Known(mut Physics physics, Time time)
+{
+    if (time.tick < 0) physics.engineSpinLimit = 0;
+}

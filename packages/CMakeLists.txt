@@ -632,6 +632,13 @@ target_include_directories(purr_box2d_spin PRIVATE "${PROJECT_SOURCE_DIR}/tests"
 target_link_libraries(purr_box2d_spin PRIVATE purr_box2d)
 add_test(NAME purr_box2d_spin COMMAND purr_box2d_spin)
 
+# ...and how fast one may that the engine's project says a limit for (box2d/test/spin_limits_test.c)
+purr_add_game(purr_box2d_spin_limits SOURCES box2d/bridge.c box2d/test/spin_limits.purr NAME spin_limits PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/spin_limits_test.c)
+target_include_directories(purr_box2d_spin_limits PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_spin_limits PRIVATE purr_box2d)
+add_test(NAME purr_box2d_spin_limits COMMAND purr_box2d_spin_limits)
+
 # A part turned off on its own, and with its body (box2d/test/parts_off_test.c)
 purr_add_game(purr_box2d_parts_off SOURCES box2d/bridge.c box2d/test/parts_off.purr NAME parts_off PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/parts_off_test.c)
@@ -1154,6 +1161,13 @@ purr_add_game(purr_box3d_spin SOURCES box3d/bridge.c box3d/test/spin.purr NAME s
 target_include_directories(purr_box3d_spin PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box3d_spin PRIVATE purr_box3d)
 add_test(NAME purr_box3d_spin COMMAND purr_box3d_spin)
+
+# ...and how fast one may that the engine's project says a limit for, or its own (box3d/test/spin_limits_test.c)
+purr_add_game(purr_box3d_spin_limits SOURCES box3d/bridge.c box3d/test/spin_limits.purr NAME spin_limits PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/spin_limits_test.c)
+target_include_directories(purr_box3d_spin_limits PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_spin_limits PRIVATE purr_box3d)
+add_test(NAME purr_box3d_spin_limits COMMAND purr_box3d_spin_limits)
 
 # How much a floor slows a ball that bounces on it with friction (box3d/test/bounces_test.c)
 purr_add_game(purr_box3d_bounces SOURCES box3d/bridge.c box3d/test/bounces.purr NAME bounces PACKAGES Box3D box3d/box3d.purr

@@ -82,7 +82,10 @@ typedef struct body {
     float mass;
     purr_float3 center_of_mass;
     float step_sleep_time;
+    float spin_limit; // Not in every game's (box3d.purr), and not read here: b3t_limit_spins goes down it as an array
+    uint8_t padding[4];
 } body;
+#define BODY_BYTES offsetof(body, spin_limit) // What every game's has
 
 typedef struct box {
     purr_float3 size;
@@ -196,7 +199,7 @@ typedef struct physics {
     purr_map copied_parts; // ...and the parts whose shapes are on one
 } physics;
 
-_Static_assert(sizeof(body) == 200 && sizeof(box) == 60 && sizeof(sphere) == 36 && sizeof(capsule) == 56 && sizeof(touch) == 40
+_Static_assert(BODY_BYTES == 200 && sizeof(body) == 208 && sizeof(box) == 60 && sizeof(sphere) == 36 && sizeof(capsule) == 56 && sizeof(touch) == 40
                    && sizeof(strike) == 48 && sizeof(found) == 48 && sizeof(physics) == 480 && offsetof(physics, moved) == 88
                    && offsetof(physics, shard_moves) == 376 && offsetof(physics, copies) == 384,
                "box3d.purr's types changed: these are theirs");
@@ -256,7 +259,7 @@ enum { SENT = 4 };
 _Static_assert(offsetof(body, settings_applied) == WEIGHT + 1 && offsetof(body, automatic_center_of_mass) == WEIGHT + 2
                    && offsetof(body, weighed) == WEIGHT + 3 && offsetof(body, mass) == WEIGHT + 4
                    && offsetof(body, center_of_mass) == WEIGHT + 8 && offsetof(body, step_sleep_time) == WEIGHT + WEIGHT_BYTES
-                   && sizeof(body) == WEIGHT + 28 && WEIGHT % 4 == 0,
+                   && BODY_BYTES == WEIGHT + 28 && WEIGHT % 4 == 0,
                "a Body's mass, and what Box3D has of it, aren't where Weigh looks for them any more");
 
 // A step with fewer bodies awake than this runs on its own thread: sharing it
@@ -1570,7 +1573,7 @@ void b3t_enter(purr_rows *rows, physics *p)
     const uint32_t count = purr_rows_count(rows);
     if (purr_rows_asked(rows)) {
         touch_wrong(rows, p); // What PruneShapes put right without writing a row, of this chunk's (changed.inc)
-        const uint64_t key = content_key(rows, 'E', 0, 0, sizeof(body));
+        const uint64_t key = content_key(rows, 'E', 0, 0, BODY_BYTES);
         if (kept_has(key)) return;
         const body_fields f = fields_of(rows);
         uint8_t wrote[AT_ONCE];
@@ -2195,9 +2198,71 @@ void b3t_project(physics *p)
     commit(&p->state);
 }
 
+// How fast the bodies with a limit of their own may spin, for the step after (LimitSpins): each with its handle, in the rows'
+// order, as it's noted, and by its place among Box3D's bodies, as Box3D reads it, where the rest have -1
+typedef struct own_spin {
+    int64_t body;
+    float limit;
+    uint8_t padding[4];
+} own_spin;
+static own_spin *own_spins;
+static int32_t own_spin_count, own_spin_room;
+static float *spin_limits;
+static int32_t spin_limit_room;
+
+void b3t_limit_spins(purr_rows *rows, physics *p)
+{
+    (void)p;
+    if (!active || !active->made) return;
+    const uint32_t count = purr_rows_count(rows);
+    const float *limits = purr_rows_floats(rows, 0, offsetof(body, spin_limit));
+    const int32_t *ids = purr_rows_ints(rows, 0, offsetof(body, id));
+    const int32_t *ids_high = purr_rows_ints(rows, 0, offsetof(body, id) + 4);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!(limits[i] >= 0) || ids[i] == 0) continue;
+        own_spins = grown(own_spins, own_spin_count, &own_spin_room, sizeof *own_spins);
+        own_spin *s = &own_spins[own_spin_count++];
+        memset(s, 0, sizeof *s); // Noted whole
+        s->body = (int64_t)((uint64_t)(uint32_t)ids[i] | (uint64_t)(uint32_t)ids_high[i] << 32);
+        s->limit = limits[i];
+    }
+}
+
+// For the step: the world's limit and its bodies' own, noted where there are any
+static void limit_spins(const world *w, const float asked, const int32_t owned)
+{
+    const float limit = asked >= 0 ? asked : -1; // Any speed, also where it's not a number
+    if (limit < 0 && owned == 0) return;
+    note('l', &limit, sizeof limit);
+    if (owned > 0) {
+        note('L', own_spins, (size_t)owned * sizeof *own_spins);
+        const int32_t bodies = b3GetWorldFromId(w->id)->bodies.count;
+        if (bodies > spin_limit_room) {
+            const int32_t room = bodies + bodies / 2;
+            spin_limits = purr_realloc(spin_limits, (size_t)spin_limit_room * sizeof *spin_limits, (size_t)room * sizeof *spin_limits);
+            for (int32_t i = spin_limit_room; i < room; i++) spin_limits[i] = -1;
+            spin_limit_room = room;
+        }
+        for (int32_t i = 0; i < owned; i++) {
+            const uint32_t at = (uint32_t)own_spins[i].body - 1u;
+            if (at < (uint32_t)bodies) spin_limits[at] = own_spins[i].limit;
+        }
+    }
+    b3World_LimitSpin(w->id, limit, owned > 0 ? spin_limits : NULL, owned > 0 ? spin_limit_room : 0);
+}
+
+// ...and once it's done: none has its own till the next tick's are gathered
+static void spins_limited(const int32_t owned)
+{
+    for (int32_t i = 0; i < owned; i++) {
+        const uint32_t at = (uint32_t)own_spins[i].body - 1u;
+        if (at < (uint32_t)spin_limit_room) spin_limits[at] = -1;
+    }
+}
+
 int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_substeps, const purr_float3 asked_gravity, const float contact_stiffness,
                  const float contact_damping, const float contact_speed, const float bounce_speed, const float hit_speed,
-                 const bool sleeping, const bool damp_once, const bool damp_first)
+                 const bool sleeping, const bool damp_once, const bool damp_first, const float spin_limit)
 {
     world *w = active;
     lost_count = 0;
@@ -2214,6 +2279,8 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     const int32_t far = far_count;
     far_count = 0;
     const int32_t aimed = aims_taken();
+    const int32_t owned_limits = own_spin_count;
+    own_spin_count = 0;
     // Weigh has been through this tick's bodies: what moves a mass from here on, it looks for in the next
     weighed_at = masses_moved();
     configured_at = states_made;
@@ -2270,7 +2337,9 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     const uint64_t began = measuring ? purr_time_now_ns() : 0;
     measure_ask(w, substeps);
     if (damp_once || damp_first) b3World_DampOnce(w->id, damp_first);
+    limit_spins(w, spin_limit, owned_limits);
     b3World_Step(w->id, dt, substeps);
+    spins_limited(owned_limits);
     if (measuring) step_ns += purr_time_now_ns() - began;
     find_lost(w);
     note_left(w, b3World_GetBodyEvents(w->id));

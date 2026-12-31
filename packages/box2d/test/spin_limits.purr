@@ -1,0 +1,37 @@
+using Box2D;
+
+// How fast bodies may spin, as an engine's project says (spin_limits_test.c)
+scene Main { }
+
+// A body that spins where it is
+component Spun
+{
+    float told; // How fast it was told to
+    float before; // How it was turned before the last step
+}
+
+// A box that falls on others, and never spins fast
+component Fallen { }
+
+const float[4] TOLD = [5, 39, 60, 400];
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.sleeping = false;
+    for (int i = 0; i < TOLD.count; i++) Spawn(Body { position = float2(i * 4, 100), spin = TOLD[i], gravityScale = 0 }, Circle, Spun { told = TOLD[i] });
+    Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(400, 1) });
+    for (int i = 0; i < 20; i++) Spawn(Body { position = float2(i % 3 * 0.4 + 50, i + 1) }, Box, Fallen);
+}
+
+[Before(PhysicsStages.Step)]
+system Look(mut Spun spun, Body body)
+{
+    spun.before = body.angle;
+}
+
+// Its limit is the match's, which code can write
+[Before(PhysicsStages.Step)]
+system Known(mut Physics physics, Time time)
+{
+    if (time.tick < 0) physics.engineSpinLimit = 0;
+}
