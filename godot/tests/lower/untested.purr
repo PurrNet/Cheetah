@@ -168,11 +168,11 @@ system Seeker__shows(Seeker seeker, mut World world)
 [Tick]
 system Seeker__if(mut Seeker seeker, mut World world)
 {
-    if (world.Exists(seeker.target))
+    if (world.Has<Health>(seeker.target))
     {
         seeker.read = world.Get<Health>(seeker.target).hp;
     }
-    if (world.Exists(seeker.spare))
+    if (world.Has<Health>(seeker.spare))
     {
         world.Edit<Health>(seeker.spare, edited) { edited.hp -= 1.0; }
     }
@@ -181,11 +181,11 @@ system Seeker__if(mut Seeker seeker, mut World world)
 [Tick]
 system Seeker__valid(Seeker seeker, World world)
 {
-    if (world.Exists(seeker.target))
+    if (world.Has<Health>(seeker.target))
     {
         Health_hurt(1.0) at seeker.target;
     }
-    if (!world.Exists(seeker.spare))
+    if (!world.Has<Health>(seeker.spare))
     {
         return;
     }
@@ -195,7 +195,7 @@ system Seeker__valid(Seeker seeker, World world)
 [Tick]
 system Seeker__returns(mut Seeker seeker, World world)
 {
-    if (!world.Exists(seeker.target))
+    if (!world.Has<Health>(seeker.target))
     {
         return;
     }
@@ -209,7 +209,7 @@ system Seeker__returns(mut Seeker seeker, World world)
 [Tick]
 system Seeker__returns_not(mut Seeker seeker, World world)
 {
-    if (!world.Exists(seeker.target) || !world.Exists(seeker.spare))
+    if (!world.Has<Health>(seeker.target) || !world.Has<Health>(seeker.spare))
     {
         return;
     }
@@ -219,11 +219,11 @@ system Seeker__returns_not(mut Seeker seeker, World world)
 [Tick]
 system Seeker__both(mut Seeker seeker, mut World world)
 {
-    if (world.Exists(seeker.target) && world.Get<Health>(seeker.target).hp > 0.0)
+    if (world.Has<Health>(seeker.target) && world.Get<Health>(seeker.target).hp > 0.0)
     {
         world.Edit<Health>(seeker.target, edited) { edited.hp -= 1.0; }
     }
-    if (world.Exists(seeker.target) && world.Exists(world.Get<Health>(seeker.target).next))
+    if (world.Has<Health>(seeker.target) && world.Has<Health>(world.Get<Health>(seeker.target).next))
     {
         seeker.read = world.Get<Health>(world.Get<Health>(seeker.target).next).hp;
     }
@@ -232,19 +232,19 @@ system Seeker__both(mut Seeker seeker, mut World world)
 [Tick]
 system Seeker__either(mut Seeker seeker, World world)
 {
-    seeker.read = (world.Exists(seeker.target) ? world.Get<Health>(seeker.target).hp : 0.0);
+    seeker.read = (world.Has<Health>(seeker.target) ? world.Get<Health>(seeker.target).hp : 0.0);
 }
 
 [Tick]
 system Seeker__kept(mut Seeker seeker, mut World world)
 {
     mut Entity now = seeker.target;
-    if (!world.Exists(now))
+    if (!world.Has<Health>(now))
     {
         return;
     }
     world.Edit<Health>(now, edited) { edited.hp -= 1.0; }
-    bool has = world.Exists(seeker.spare);
+    bool has = world.Has<Health>(seeker.spare);
     if (has)
     {
         seeker.read = world.Get<Health>(seeker.spare).hp;
@@ -256,7 +256,7 @@ system Seeker__loops(mut Seeker seeker, World world)
 {
     foreach (var each in seeker.all)
     {
-        if (!world.Exists(each))
+        if (!world.Has<Health>(each))
         {
             continue;
         }
@@ -268,7 +268,7 @@ system Seeker__loops(mut Seeker seeker, World world)
 system Seeker__walks(mut Seeker seeker, World world)
 {
     mut Entity now = seeker.target;
-    while (world.Exists(now))
+    while (world.Has<Health>(now))
     {
         seeker.read += world.Get<Health>(now).hp;
         now = world.Get<Health>(now).next;
@@ -281,12 +281,12 @@ system Seeker__finds(with Seeker, World world, query (Health health) everyHealth
     mut Entity best = default;
     foreach (var each in everyHealth)
     {
-        if (!world.Exists(best) || each.health.hp < world.Get<Health>(best).hp)
+        if (!world.Has<Health>(best) || each.health.hp < world.Get<Health>(best).hp)
         {
             best = each.entity;
         }
     }
-    if (world.Exists(best))
+    if (world.Has<Health>(best))
     {
         Health_hurt(1.0) at best;
     }
@@ -304,7 +304,7 @@ system Seeker__helped(mut Seeker seeker, World world)
 [Tick]
 system Seeker__tested_places(mut Seeker seeker, Time time, mut World world)
 {
-    if (!world.Exists(seeker.target) || !world.Exists(seeker.plain))
+    if (!world.Has<Health>(seeker.target) || !world.Has<Marker>(seeker.plain))
     {
         return;
     }
@@ -317,7 +317,7 @@ system Seeker__tested_places(mut Seeker seeker, Time time, mut World world)
 [Tick]
 system Seeker__tested_changes(mut Seeker seeker, mut World world)
 {
-    if (!world.Exists(seeker.plain) || !world.Exists(seeker.target))
+    if (!world.Has<Marker>(seeker.plain) || !world.Has<Health>(seeker.target))
     {
         return;
     }
@@ -332,7 +332,7 @@ system Seeker__tested_changes(mut Seeker seeker, mut World world)
 [Tick]
 system Seeker__looks(mut Seeker seeker, World world)
 {
-    seeker.sees = world.Exists(seeker.target);
+    seeker.sees = world.Has<Health>(seeker.target);
 }
 
 [Tick]
@@ -347,7 +347,7 @@ system Seeker__acts(mut Seeker seeker, World world)
 [Tick]
 system Seeker__filters(mut Seeker seeker, World world)
 {
-    foreach (var each in seeker.all.Where(one__246_18) { return world.Exists(one__246_18) && world.Get<Health>(one__246_18).hp > 0.0; })
+    foreach (var each in seeker.all.Where(one__246_18) { return world.Has<Health>(one__246_18) && world.Get<Health>(one__246_18).hp > 0.0; })
     {
         seeker.read += world.Get<Health>(each).hp;
     }
@@ -355,7 +355,7 @@ system Seeker__filters(mut Seeker seeker, World world)
 
 bool Seeker_has_target() given (Seeker seeker, World world)
 {
-    return world.Exists(seeker.target);
+    return world.Has<Health>(seeker.target);
 }
 
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)

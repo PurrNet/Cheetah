@@ -98,7 +98,7 @@ system Gate_unused(mut Gate gate, World world)
     int key__76_17 = Gate_bump(1);
     mut int default__76_26 = Gate_bump(2);
     gate.age = (seen.Get(key__76_17) ?? default__76_26);
-    if (world.Exists(gate.other) && (Gate_bump(Gate_bump(3)) at gate.other) > 2 || Gate_bump(4) > 3 && Gate_bump(5) > 4)
+    if (world.Has<Gate>(gate.other) && (Gate_bump(Gate_bump(3)) at gate.other) > 2 || Gate_bump(4) > 3 && Gate_bump(5) > 4)
     {
         gate.age = 0;
     }

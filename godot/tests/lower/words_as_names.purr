@@ -35,7 +35,7 @@ system Runner__step(mut Runner runner, mut World world)
     {
         runner.component += @foreach;
     }
-    if (world.Exists(runner.system))
+    if (world.Has<Runner>(runner.system))
     {
         world.Edit<Runner>(runner.system, edited) { edited.component = Runner_twice(@without, 2); }
     }

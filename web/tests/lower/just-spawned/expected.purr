@@ -1,0 +1,82 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "just-spawned";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Bullet
+{
+    int speed = 7;
+}
+
+component Gun
+{
+    Entity<Bullet> kept;
+    Entity any;
+    int mine;
+}
+
+component Watcher
+{
+    Entity<Gun> gun;
+    int read = -1;
+    int none;
+    int any;
+}
+
+event(EarlySpawned) Gun_begin(with Main)
+{
+    Spawn(Gun, Transform);
+    Spawn(Watcher, Transform);
+}
+
+[Tick]
+system Gun_tick(mut Gun purrSelf, query (with Watcher) purrAllWatcher, mut World purrWorld)
+{
+    purrSelf.kept = Spawn(Bullet { speed = 5 }, Transform);
+    purrSelf.any = purrSelf.kept;
+    if (purrWorld.Has<Bullet>(purrSelf.kept))
+    {
+        purrSelf.mine = purrWorld.Get<Bullet>(purrSelf.kept).speed;
+    }
+    foreach (var purrRow1 in purrAllWatcher)
+    {
+        purrWorld.Edit<Watcher>(purrRow1.entity, purrEdit2)
+        {
+            purrEdit2.gun = this;
+        }
+    }
+}
+
+[Tick]
+system Watcher_late(mut Watcher purrSelf, mut World purrWorld)
+{
+    Entity<Gun> gun = purrSelf.gun;
+    if (!purrWorld.Has<Gun>(gun))
+    {
+        return;
+    }
+    if (purrWorld.Has<Bullet>(purrWorld.Get<Gun>(gun).kept))
+    {
+        purrSelf.read = purrWorld.Get<Bullet>(purrWorld.Get<Gun>(gun).kept).speed;
+    }
+    if (purrWorld.Has<Bullet>(purrWorld.Get<Gun>(gun).kept))
+    {
+        purrWorld.Edit<Bullet>(purrWorld.Get<Gun>(gun).kept, purrEdit1)
+        {
+            purrEdit1.speed = 9;
+        }
+    }
+    if (!purrWorld.Has<Bullet>(purrWorld.Get<Gun>(gun).kept))
+    {
+        purrSelf.none += 1;
+    }
+    if (purrWorld.Exists(purrWorld.Get<Gun>(gun).any))
+    {
+        purrSelf.any += 1;
+    }
+}

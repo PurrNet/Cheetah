@@ -82,7 +82,7 @@ system Wolf_tick(mut Wolf purrSelf, Time purrTime, World purrWorld)
     {
         Wolf_change(WolfState { kind = 1, heading = float3(0, 0, 1) });
     }
-    if (purrSelf.state.kind == 2 && purrWorld.Exists(purrSelf.state.prey))
+    if (purrSelf.state.kind == 2 && purrWorld.Has<Prey>(purrSelf.state.prey))
     {
         purrSelf.total += 1;
     }
@@ -196,7 +196,7 @@ void Wander_tick(mut WolfState purrMe, Entity<Wolf> wolf, float dt) given (mut W
         purrEdit1.localPosition = purrValue1;
     }
     Entity<Prey> near = (Wolf_nearest(10.0) at wolf);
-    if (purrWorld.Exists(near))
+    if (purrWorld.Has<Prey>(near))
     {
         Wolf_changeState(Hunt_constructor(near, 5.0)) at wolf;
         return;
@@ -210,7 +210,7 @@ void Wander_tick(mut WolfState purrMe, Entity<Wolf> wolf, float dt) given (mut W
 
 void Hunt_tick(mut WolfState purrMe, Entity<Wolf> wolf, float dt) given (mut World purrWorld)
 {
-    if (!purrWorld.Exists(purrMe.prey) || !purrWorld.Has<Prey>(purrMe.prey))
+    if (!purrWorld.Has<Prey>(purrMe.prey) || !purrWorld.Has<Prey>(purrMe.prey))
     {
         Wolf_changeState(WolfState { }) at wolf;
         return;

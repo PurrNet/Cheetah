@@ -40,7 +40,7 @@ event(PlayerLeft e) Lobby__on_left(mut Lobby lobby)
 command() Lobby_claim(PlayerID sender, mut Lobby lobby, mut World world)
 {
     lobby.holder = sender;
-    if (world.Exists(lobby.partner))
+    if (world.Has<Lobby>(lobby.partner))
     {
         world.Edit<Lobby>(lobby.partner, edited) { edited.holder = sender; }
     }

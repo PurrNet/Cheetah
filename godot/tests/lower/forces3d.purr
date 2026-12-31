@@ -22,7 +22,7 @@ system Tug__step(Tug tug, mut Box3D.Body body, Time time, mut World world, Box3D
     body.angularImpulse += (float3(0, 1, 0)) * Godot.Kept(body.angularDamping, time.dt);
     body.angularImpulse += (float3(0, 1, 0) * 2.0) * time.dt;
     body.mass = 3.0;
-    if (world.Exists(tug.other))
+    if (world.Has<Tug>(tug.other))
     {
         { var given0 = float3(0, 1, 0) * world.Get<Box3D.Body>(tug.other).mass; world.Edit<Box3D.Body>(tug.other, edited) { edited.impulse += (given0) * time.dt; } }
         world.Edit<Box3D.Body>(tug.other, edited) { edited.angularImpulse += (float3(0, 1, 0)) * Godot.Kept(edited.angularDamping, time.dt); }

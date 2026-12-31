@@ -17,19 +17,19 @@ component Pod
 [Tick]
 system Pod__step(mut Pod pod, mut World world)
 {
-    if (pod.mode == 1 && world.Exists(pod.rig) && !world.Exists(world.Parent(this)))
+    if (pod.mode == 1 && world.Has<Pod>(pod.rig) && !world.Exists(world.Parent(this)))
     {
         this.SetParent(pod.rig);
     }
-    else if (pod.mode == 2 && world.Exists(pod.rig) && world.Parent(this) == pod.rig)
+    else if (pod.mode == 2 && world.Has<Pod>(pod.rig) && world.Parent(this) == pod.rig)
     {
         this.SetParent(default);
     }
-    else if (pod.mode == 3 && world.Exists(pod.rig))
+    else if (pod.mode == 3 && world.Has<Pod>(pod.rig))
     {
         Pod_snap_under(pod.rig);
     }
-    else if (pod.mode == 4 && world.Exists(pod.rig))
+    else if (pod.mode == 4 && world.Has<Pod>(pod.rig))
     {
         Pod_keep_under(pod.rig);
     }
@@ -37,7 +37,7 @@ system Pod__step(mut Pod pod, mut World world)
     {
         Pod_detach_local();
     }
-    if (world.Exists(pod.payload))
+    if (world.Has<Pod>(pod.payload))
     {
         pod.payload.SetParent(this, false);
         Godot.SetLocalPositionOf(world, pod.payload, float3(1.0, 0.0, 0.0));

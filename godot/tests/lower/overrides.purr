@@ -14,7 +14,7 @@ component Unit
 [Tick]
 system Unit__step(Unit unit, World world)
 {
-    if (world.Exists(unit.target) && (Unit_strength_any() at unit.target) > 3)
+    if (world.Has<Unit>(unit.target) && (Unit_strength_any() at unit.target) > 3)
     {
         Unit_heal_any(2) at unit.target;
     }
@@ -23,7 +23,7 @@ system Unit__step(Unit unit, World world)
 async event(Spawned) Unit__begin(Unit unit, World world, without Soldier)
 {
     await Unit_settle(true);
-    if (world.Exists(unit.target))
+    if (world.Has<Unit>(unit.target))
     {
         await Unit_flee_any(2) at unit.target;
         Unit_flee_any(1) at unit.target;
@@ -115,7 +115,7 @@ component Soldier
 async event(Spawned) Soldier__begin(with Soldier, Unit unit, World world)
 {
     await Unit_settle(true);
-    if (world.Exists(unit.target))
+    if (world.Has<Unit>(unit.target))
     {
         await Unit_flee_any(2) at unit.target;
         Unit_flee_any(1) at unit.target;

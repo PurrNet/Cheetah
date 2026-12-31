@@ -130,7 +130,7 @@ system Lister_reads(mut Lister purrSelf, mut World purrWorld)
     }
     foreach (var other in [purrSelf.rival, purrSelf.ally])
     {
-        if (purrWorld.Exists(other))
+        if (purrWorld.Has<Lister>(other))
         {
             purrWorld.Edit<Lister>(other, purrEdit1)
             {

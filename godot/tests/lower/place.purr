@@ -20,7 +20,7 @@ singleton SeekerStatics
 [Tick]
 system Seeker__step(mut Seeker seeker, Transform transform, World world, query (with Seeker) everySeeker)
 {
-    if (world.Exists(seeker.target))
+    if (world.Has<Seeker>(seeker.target))
     {
         seeker.gap = Math.Distance(transform.position, Godot.PositionOf(world, seeker.target));
         seeker.facing = Godot.RotationOf(world, seeker.target);

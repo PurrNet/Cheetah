@@ -23,7 +23,7 @@ system Weathercock__step(mut Weathercock weathercock, mut Transform transform, T
     weathercock.ahead = (transform.localPosition + (transform.localRotation * (transform.localScale * float3(0, 1, 0)))) + (transform.position + Godot.Above(world, this, (transform.localRotation * (transform.localScale * weathercock.ahead))));
     transform.localPosition.y += delta;
     weathercock.ahead.x = transform.position.x;
-    if (world.Exists(weathercock.target))
+    if (world.Has<Weathercock>(weathercock.target))
     {
         weathercock.ahead = -Godot.GlobalBasisOf(world, weathercock.target, float3(0.0, 0.0, 1.0)) + Godot.GlobalBasisOf(world, weathercock.target, float3(0, 0, 2));
         weathercock.ahead += Godot.BasisOf(world, weathercock.target, float3(0.0, 1.0, 0.0)) + Godot.BasisOf(world, weathercock.target, weathercock.ahead);

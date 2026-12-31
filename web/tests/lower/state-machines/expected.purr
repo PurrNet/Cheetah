@@ -90,11 +90,11 @@ void Brain_change(Entity<State> next) given (mut Brain purrSelf)
 system Brain_run(mut Brain purrSelf, World purrWorld)
 {
     purrSelf.ticksIn += 1;
-    if (!purrWorld.Exists(purrSelf.current))
+    if (!purrWorld.Has<State>(purrSelf.current))
     {
         Brain_change(purrSelf.idle);
     }
-    if (purrWorld.Exists(purrSelf.current))
+    if (purrWorld.Has<State>(purrSelf.current))
     {
         State_update_any(this) at purrSelf.current;
     }

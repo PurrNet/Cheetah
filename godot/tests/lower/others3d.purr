@@ -87,7 +87,7 @@ system Walker__walk(mut Walker walker, mut Box3D.Body body, mut Godot.Character3
     {
         Walker_stop() at walker.partner;
     }
-    if (!world.Exists(walker.partner))
+    if (!world.Has<Walker>(walker.partner))
     {
         walker.pushes += 1;
     }

@@ -23,7 +23,7 @@ event(Godot.Signals.struck purrEvent) Knight__hurt(mut Knight knight, World worl
     knight.hp -= e;
     Send(Godot.Views.Knight__play_hit { self = this, line = 0, a0 = purrEvent.amount, a1 = 1.0, a2 = "light" });
     Send(Godot.Views.Knight__play_hit { self = this, line = 0, a0 = purrEvent.amount, a1 = 2.0, a2 = "heavy" });
-    if (world.Exists(knight.rival))
+    if (world.Has<Knight>(knight.rival))
     {
         Send(Godot.Views.Knight__cheer { self = knight.rival, line = 1, a0 = 0.5, a1 = float3(1, 2, 3) });
     }

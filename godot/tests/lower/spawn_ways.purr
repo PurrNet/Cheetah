@@ -124,7 +124,7 @@ system SpawnWays__some(mut SpawnWays spawnWays, mut World world)
     mut Entity<SpawnWays> made__ent = default;
     if (spawnWays.hp == 1)
     {
-        if (world.Exists(spawnWays.target))
+        if (world.Has<SpawnWays>(spawnWays.target))
         {
             made__ent = Entity<SpawnWays>(GodotScenes.SpawnSpawnWays(0, made__position, made__rotation, made, false, default));
             Godot.PutBeside(world, made__ent, this);

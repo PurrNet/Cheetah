@@ -32,7 +32,7 @@ system Dial__own(mut Dial dial, mut Transform transform, mut Godot.KeptAngles ke
 [Tick]
 system Dial__others(mut Dial dial, mut World world)
 {
-    if (!world.Exists(dial.other))
+    if (!world.Has<Dial>(dial.other))
     {
         return;
     }

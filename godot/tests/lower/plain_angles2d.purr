@@ -27,7 +27,7 @@ system Needle__own(mut Needle needle, mut Transform transform, mut Godot.KeptAng
 system Needle__others(mut Needle needle, Time time, mut World world)
 {
     float delta = time.delta;
-    if (!world.Exists(needle.other))
+    if (!world.Has<Needle>(needle.other))
     {
         return;
     }

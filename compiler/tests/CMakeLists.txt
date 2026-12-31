@@ -585,6 +585,18 @@ foreach(host IN ITEMS csharp godot web)
     purr_e2e_test(trees_inherit_${host} SOURCES "${CMAKE_CURRENT_BINARY_DIR}/trees_inherit_${host}/game.purr" ${rig}
         PACKAGES BehaviorTrees "${PROJECT_SOURCE_DIR}/packages/behaviortrees/behaviortrees.purr")
 endforeach()
+# What another object spawned this tick, tested as GDScript and TypeScript are lowered
+set(PURR_JUST_SPAWNED_godot "godot/tests/lower/just_spawned.purr")
+set(PURR_JUST_SPAWNED_web "web/tests/lower/just-spawned/expected.purr")
+foreach(host IN ITEMS godot web)
+    configure_file("${PROJECT_SOURCE_DIR}/${PURR_JUST_SPAWNED_${host}}" "${CMAKE_CURRENT_BINARY_DIR}/just_spawned_${host}/game.purr" COPYONLY)
+    set(rig)
+    if(host STREQUAL "godot")
+        set(rig e2e/just_spawned_godot.purr)
+    endif()
+    purr_e2e_test(just_spawned_${host} SOURCES "${CMAKE_CURRENT_BINARY_DIR}/just_spawned_${host}/game.purr" ${rig}
+        PACKAGES Godot "${PROJECT_SOURCE_DIR}/packages/godot/scenes.purr")
+endforeach()
 # A list's methods that take a block
 purr_e2e_test(list_blocks)
 # Loops in loops over long lists, which are in pieces, and short ones, which aren't

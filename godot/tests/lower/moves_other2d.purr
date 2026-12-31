@@ -15,7 +15,7 @@ system Marionette__step(mut Marionette marionette, Box2D.Body body, Time time, m
 {
     float delta = time.delta;
     marionette.near = Godot.Rotated(float2(0, 0) - body.position, -body.angle) + (body.position + Godot.Rotated(marionette.near, body.angle));
-    if (world.Exists(marionette.puppet))
+    if (world.Has<Marionette>(marionette.puppet))
     {
         Godot.SetLocalPositionOf2D(world, marionette.puppet, Godot.LocalPositionOf2D(world, marionette.puppet) + float2(delta, 0));
         Godot.SetAngleOf2D(world, marionette.puppet, Godot.AngleOf2D(world, marionette.puppet) + delta);

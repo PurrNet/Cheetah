@@ -60,7 +60,7 @@ event(EarlySpawned) Chest_early(mut Chest purrSelf)
 int? Chest_open(Entity<Chest> by, int? count, string? note) given (mut Chest purrSelf, World purrWorld)
 {
     int purrOwn_count = count ?? purrSelf.later;
-    if (!purrWorld.Exists(by))
+    if (!purrWorld.Has<Chest>(by))
     {
         return null;
     }

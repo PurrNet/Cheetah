@@ -15,7 +15,7 @@ component Post
 system Post__look(mut Post post, Transform transform, World world, query (with Post) everyPost)
 {
     post.seen = Post_height();
-    if (world.Exists(post.next))
+    if (world.Has<Post>(post.next))
     {
         post.seen += (Post_height() at post.next) + (Post_apart(transform.position) at post.next);
         Post_grow(Godot.PositionOf(world, post.next)) at post.next;

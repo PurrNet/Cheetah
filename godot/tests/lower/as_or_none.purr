@@ -37,18 +37,18 @@ component Spikes
 event(Box3D.Touched t) Spikes__entered(mut Spikes spikes, mut World world)
 {
     mut Entity boss = Boss_as(world, t.other);
-    if (!world.Exists(boss))
+    if (!world.Has<Boss>(boss))
     {
         spikes.seen += 1;
         return;
     }
     world.Edit<Boss>(boss, edited) { edited.rage += 1; }
     spikes.last = Enemy_as(world, t.other);
-    if (world.Exists((Enemy_as(world, spikes.watched))) && world.Exists(CharacterBody3D_as(world, spikes.watched)))
+    if (world.Has<Enemy>((Enemy_as(world, spikes.watched))) && world.Exists(CharacterBody3D_as(world, spikes.watched)))
     {
         spikes.seen += 2;
     }
-    else if (world.Exists((Boss_as(world, Spikes_nearest()))))
+    else if (world.Has<Boss>((Boss_as(world, Spikes_nearest()))))
     {
         spikes.seen += 3;
     }
@@ -58,7 +58,7 @@ event(Box3D.Touched t) Spikes__entered(mut Spikes spikes, mut World world)
 system Spikes__step(mut Spikes spikes, World world)
 {
     spikes.last = Boss_as(world, Spikes_nearest());
-    while (spikes.seen < 10 && !world.Exists((Boss_as(world, Spikes_nearest()))))
+    while (spikes.seen < 10 && !world.Has<Boss>((Boss_as(world, Spikes_nearest()))))
     {
         spikes.seen += 1;
     }
@@ -73,13 +73,13 @@ system Spikes__turns(mut Spikes spikes, mut World world)
     spikes.last = (spikes.seen > 3 ? default : (Boss_as(world, Spikes_nearest())));
     Entity other = Boss_as(world, ((spikes.near.count == 0) ? default : spikes.near[0]));
     int matched_43 = spikes.seen;
-    if (matched_43 == 1 && world.Exists((Boss_as(world, Spikes_nearest()))))
+    if (matched_43 == 1 && world.Has<Boss>((Boss_as(world, Spikes_nearest()))))
     {
         spikes.seen = 100;
     }
     mut Entity node__46_13 = Spikes_nearest();
     Godot.SetPositionOf(world, node__46_13, Godot.PositionOf(world, node__46_13) + (float3(0, 1, 0)));
-    if (world.Exists(other))
+    if (world.Has<Boss>(other))
     {
         spikes.seen = 0;
     }
@@ -93,7 +93,7 @@ event(Box3D.Parted t) Spikes__exited(mut Spikes spikes, mut World world)
     world.Edit<Enemy>(t.other, edited) { edited.hp -= 1; }
     Enemy_hurt(world.Get<Boss>((t.other)).rage) at (t.other);
     mut Entity who = Character3D_as(world, t.other);
-    if (world.Exists(who))
+    if (world.Has<Character3D>(who))
     {
         world.Edit<Character3D>(who, edited) { edited.stamina -= 1; }
     }
@@ -112,7 +112,7 @@ Entity Spikes_nearest() given (mut Spikes spikes)
 
 int Spikes_first_of(int count, Entity enemy) given (World world)
 {
-    return (world.Exists(enemy) ? count : 0);
+    return (world.Has<Enemy>(enemy) ? count : 0);
 }
 
 Entity Spikes_only_boss(Entity node) given (World world)
@@ -122,7 +122,7 @@ Entity Spikes_only_boss(Entity node) given (World world)
 
 void Spikes_strike(Entity enemy) given (World world)
 {
-    if (world.Exists(enemy))
+    if (world.Has<Enemy>(enemy))
     {
         Enemy_hurt(5) at enemy;
     }
@@ -139,7 +139,7 @@ system Rules__step(mut World world, query (Spikes spikes) everySpikes)
     foreach (var spikes in everySpikes)
     {
         Entity foe = Rules_foe_of(spikes.spikes.watched);
-        if (world.Exists(foe))
+        if (world.Has<Enemy>(foe))
         {
             world.Edit<Spikes>(spikes.entity, edited) { edited.seen += 1; }
         }

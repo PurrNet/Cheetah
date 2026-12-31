@@ -7161,12 +7161,13 @@ static func _there(r: Array) -> Array:
 
 
 # Whether a node is still in the match. A freed one is null in Godot (`target == null`, `if target:`,
-# `is_instance_valid(target)`), so the World is asked and not whether the reference was ever set. A SimulatedComponent
-# (`type`) may be freed while the node it was on stays.
+# `is_instance_valid(target)`), so the World is asked and not whether the reference was ever set. Of a class of the
+# game's (`type`) it's whether the node has that yet: one another node spawned this tick exists before its values can be
+# read, and a SimulatedComponent may be freed while the node it was on stays.
 func _exists(entity: String, type := "") -> String:
 	needs.world = maxi(needs.world, 1)
-	var cls := _component_class(type)
-	return "world.Exists(%s)" % entity if cls == "" else "world.Has<%s>(%s)" % [cls, entity]
+	var cls := type.substr(7) if type.begins_with("Entity:") else ""
+	return "world.Has<%s>(%s)" % [cls, entity] if lower._classes.has(cls) else "world.Exists(%s)" % entity
 
 
 # The class of the SimulatedComponent a value of `type` is, "" for any other. In Godot it's a node of its own under the

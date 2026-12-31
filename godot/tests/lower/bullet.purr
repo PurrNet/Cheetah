@@ -39,7 +39,7 @@ system Bullet__step(mut Bullet bullet, mut Transform transform, Time time, Devic
     float away = Math.Length(transform.position);
     transform.localScale = float3(1, 1, 1) * Math.Clamp(away * 0.1, 0.5, 2.0);
     transform.localRotation = Math.Normalize(transform.localRotation);
-    if (world.Exists(bullet.leader) && world.Get<Bullet>(bullet.leader).life > bullet.life)
+    if (world.Has<Bullet>(bullet.leader) && world.Get<Bullet>(bullet.leader).life > bullet.life)
     {
         world.Edit<Bullet>(bullet.leader, edited) { edited.hits += 1; }
         bullet.speed = world.Get<Bullet>(bullet.leader).speed;

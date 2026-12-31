@@ -1,0 +1,2 @@
+// The nodes godot/tests/lower/just_spawned's scripts are on, which its lowering alone has no scene to have
+event(EarlySpawned) MakeGun(with Main) { Spawn(Watcher { gun = Spawn(Gun { }, Transform) }); }

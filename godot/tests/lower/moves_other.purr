@@ -15,7 +15,7 @@ system Puppeteer__step(mut Puppeteer puppeteer, Transform transform, Time time, 
 {
     float delta = time.delta;
     puppeteer.near = Godot.Within(world, this, transform, float3(0, 0, 0)) + (transform.position + Godot.Above(world, this, (transform.localRotation * (transform.localScale * puppeteer.near))));
-    if (world.Exists(puppeteer.puppet))
+    if (world.Has<Puppeteer>(puppeteer.puppet))
     {
         Godot.SetLocalPositionOf(world, puppeteer.puppet, Godot.LocalPositionOf(world, puppeteer.puppet) + Godot.BasisOf(world, puppeteer.puppet, float3(0, 0, -delta)));
         Godot.SetPositionOf(world, puppeteer.puppet, Godot.PositionOf(world, puppeteer.puppet) + (float3(0, 1, 0) * delta));

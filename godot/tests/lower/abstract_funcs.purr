@@ -13,7 +13,7 @@ component Magnet
 [Tick]
 system Magnet__pull(mut Magnet magnet, World world)
 {
-    if (world.Exists(magnet.pulls))
+    if (world.Has<Pickup>(magnet.pulls))
     {
         magnet.score += (Pickup_points_any() at magnet.pulls);
         Pickup_take_any(2) at magnet.pulls;

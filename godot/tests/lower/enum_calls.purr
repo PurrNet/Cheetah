@@ -41,7 +41,7 @@ system EnumCaller__run(mut EnumCaller enumCaller, World world)
     enumCaller.mood = EnumCaller_pick(int(EnumCaller_Mood.CHASE));
     enumCaller.mood = EnumCaller_pick(1);
     this.Send(Godot.Signals.changed { old = int(EnumCaller_Mood.WANDER), now = int(enumCaller.mood) });
-    if (world.Exists(enumCaller.other))
+    if (world.Has<EnumCaller>(enumCaller.other))
     {
         EnumCaller_add(int(enumCaller.mood), int(EnumCaller_Mood.CHASE)) at enumCaller.other;
         enumCaller.other.Send(Godot.Signals.changed { old = int(enumCaller.mood), now = int(EnumCaller_Mood.CHASE) });

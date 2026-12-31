@@ -28,7 +28,7 @@ system Slider_slide(mut Slider slider, mut Box2D.Body body, mut Godot.Character2
             slider.met += 1;
         }
         mut Entity one = Slider_as(world, character.slid[i].entity);
-        if (world.Exists(one))
+        if (world.Has<Slider>(one))
         {
             world.Edit<Slider>(one, edited) { edited.met += 1; }
         }

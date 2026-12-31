@@ -30,7 +30,7 @@ system Player__step(mut Player player, mut Transform transform, Time time, Aim p
     transform.localPosition += Aim_wish(playerInput, 4.0) * delta;
     Player_steer(playerInput, delta);
     player.crouch = playerInput.stance == Aim_Stance.CROUCH || Aim_crouched(playerInput);
-    if (world.Exists(playerInput.target))
+    if (world.Has<Player>(playerInput.target))
     {
         Player_follow(playerInput) at playerInput.target;
         player.mark = playerInput.target;

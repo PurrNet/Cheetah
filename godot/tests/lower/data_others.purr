@@ -117,7 +117,7 @@ component Buyer
 [Tick]
 system Buyer__step(mut Buyer buyer, mut World world)
 {
-    if (!world.Exists(buyer.chest))
+    if (!world.Has<Chest>(buyer.chest))
     {
         return;
     }
