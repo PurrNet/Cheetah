@@ -5082,6 +5082,7 @@ export class Code {
      */
     private notShared(node: ts.Expression, value: Value, named = false, asked = true): void {
         if (value.type.k !== "list" && value.type.k !== "map" && value.type.k !== "set" && value.type.k !== "struct") return;
+        if (value.type.k === "struct" && this.ctx.helpers.isSettled(value.type.of)) return;
         let e = skipOuter(node);
         while (ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = skipOuter(e.expression);
         if (nothing(e)) return;
