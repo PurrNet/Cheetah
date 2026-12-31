@@ -547,8 +547,8 @@ static void check_made_by(pieces *all, decl *comp)
     wrong w = {comp, NULL, NULL};
     for (int i = 0; i < f.reach.count && !w.at; i++) each_in_stmt(f.reach.items[i]->code->body, &(each_in){wrong_expr, nothing, &w});
     if (!w.at) return;
-    diag_error(w.at->at, "a [Made] function can't %s", w.what);
-    diag_note("'" STR_FMT "' says what a new entity's " STR_FMT " starts as, and runs each time the code that spawned it looks. Do this in an "
+    diag_error_rule(w.at->at, "a [Made] function can't %s", w.what);
+    diag_note_purr("'" STR_FMT "' says what a new entity's " STR_FMT " starts as, and runs each time the code that spawned it looks. Do this in an "
               "event(EarlySpawned) handler", STR_ARG(comp->made_by->name), STR_ARG(comp->name));
 }
 

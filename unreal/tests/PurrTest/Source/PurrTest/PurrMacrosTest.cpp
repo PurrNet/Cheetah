@@ -21,7 +21,7 @@
 namespace
 {
 	const TCHAR* const Counts[] = { TEXT("Ticks"), TEXT("Onces"), TEXT("Flips"), TEXT("Flops"), TEXT("Passed"), TEXT("Limited"), TEXT("Count"), TEXT("Gated"), TEXT("Spent"), TEXT("After"), TEXT("Doubled"),
-		TEXT("Plus"), TEXT("Total"), TEXT("Firsts"), TEXT("Twice"), TEXT("Rounded"), TEXT("Fives"), TEXT("Rest"), TEXT("Backward"), TEXT("Powered"), TEXT("Stepped"), TEXT("Skipped"), TEXT("MaySkip") };
+		TEXT("Plus"), TEXT("Total"), TEXT("Firsts"), TEXT("Twice"), TEXT("Rounded"), TEXT("Fives"), TEXT("Rest"), TEXT("Backward"), TEXT("Powered"), TEXT("Stepped"), TEXT("Skipped"), TEXT("MaySkip"), TEXT("Either") };
 
 	// Name = Name * By + What
 	void Append(FFlowDrawing& On, const TCHAR* Name, int32 By, UEdGraphNode* From, const TCHAR* Out, int32 What = 0)
@@ -225,6 +225,17 @@ void CheckMacros(UPurrMatch* Match, UWorld* World)
 	Draw.Grow(TEXT("After"));
 	Draw.Then(Switch, Draw.Last, TEXT("3"));
 
+	// A case and Default that are one way on, and a Switch with nothing wired to it
+	Try();
+	UK2Node_SwitchInteger* Same = Draw.Add<UK2Node_SwitchInteger>([](UK2Node_SwitchInteger* Node) { Node->StartIndex = 2; });
+	Same->AddPinToSwitchNode();
+	Draw.Wire(Draw.Get(TEXT("Ticks")), TEXT("Ticks"), Same, TEXT("Selection"));
+	Draw.Do(Same);
+	Draw.From(Same, TEXT("2"));
+	Draw.Grow(TEXT("Either"));
+	Draw.Then(Same, Draw.Last, TEXT("Default"));
+	Draw.Do(Draw.Add<UK2Node_SwitchInteger>([](UK2Node_SwitchInteger*) {}));
+
 	// A collapsed graph: Doubled = X * 2, and gives X + 1
 	Try();
 	UK2Node_Composite* Whole = Draw.Add<UK2Node_Composite>([](UK2Node_Composite*) {});
@@ -341,7 +352,7 @@ void CheckMacros(UPurrMatch* Match, UWorld* World)
 	Own->Destroy();
 	AActor* Actor = World->SpawnActor<AActor>(Class);
 	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("a graph with macros, a collapsed graph, a MultiGate and library functions builds"));
-	int32 Same = 0;
+	int32 Alike = 0;
 	for (int32 Frame = 0, Seen = 0; Frame < 200 && Seen < Ticks; Frame++)
 	{
 		Match->Advance(1 / 60.0f);
@@ -350,7 +361,7 @@ void CheckMacros(UPurrMatch* Match, UWorld* World)
 		{
 			Seen = Tick;
 			const FString Said = Values(Actor);
-			Same += Said == Unreals[Tick];
+			Alike += Said == Unreals[Tick];
 			if (Said != Unreals[Tick])
 			{
 				UE_LOG(LogTemp, Display, TEXT("PURR_TEST      tick %d is   %s"), Tick, *Said);
@@ -359,7 +370,7 @@ void CheckMacros(UPurrMatch* Match, UWorld* World)
 		}
 	}
 	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      after %d ticks: %s"), Ticks, *Unreals.Last());
-	Check(Same >= Ticks - 2, TEXT("and does in each tick what Blueprint's own virtual machine does"));
+	Check(Alike >= Ticks - 2, TEXT("and does in each tick what Blueprint's own virtual machine does"));
 	Match->Stop();
 	Actor->Destroy();
 

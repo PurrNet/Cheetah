@@ -22,23 +22,25 @@ function(assembly name helper written)
     file(WRITE "${WORK}/Library/Purr/csharp/${name}.purr.map" "${map}")
 endfunction()
 
-function(build fails)
+# `clash`: the name purrc says is there twice, or "" where they build
+function(build clash)
     execute_process(COMMAND "${PURRC}" Main.purr Library/Purr/csharp/One.purr Library/Purr/csharp/Two.purr -o "${WORK}/out"
         WORKING_DIRECTORY "${WORK}" RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE said)
-    if(fails AND (code EQUAL 0 OR NOT said MATCHES "UnityTwice"))
-        message(FATAL_ERROR "purrc should have refused a second UnityTwice, and said (${code}):\n${said}")
-    elseif(NOT fails AND NOT code EQUAL 0)
+    if(clash AND (code EQUAL 0 OR NOT said MATCHES "${clash}"))
+        message(FATAL_ERROR "purrc should have refused a second ${clash}, and said (${code}):\n${said}")
+    elseif(NOT clash AND NOT code EQUAL 0)
         message(FATAL_ERROR "two assemblies that use the same helper don't build together:\n${said}")
     endif()
 endfunction()
 
 assembly(One "${helper}" FALSE)
 assembly(Two "${helper}" FALSE)
-build(FALSE)
+build("")
 
 string(REPLACE "* 2" "* 3" other "${helper}")
 assembly(Two "${other}" FALSE)
-build(TRUE)
+build("UnityTwice")
 
+# (the first one is said: the function is wrong again because of it)
 assembly(Two "${helper}" TRUE)
-build(TRUE)
+build("UnityHit")

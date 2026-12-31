@@ -9,6 +9,7 @@
 #include "GameFramework/Character.h"
 #include "K2Node_MatchEvent.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/EngineVersionComparison.h"
 #include "NavAreas/NavArea_Null.h"
 #include "NavAreas/NavArea_Obstacle.h"
 #include "NavLinkComponent.h"
@@ -183,8 +184,13 @@ namespace
 					Longer += FString::Printf(TEXT(" %s (%.0f, not %.0f)"), All[i].What, Of.Lengths[At], Lengths[k / 2][At]);
 				}
 			}
-			// Unreal 5.8's own walkers go over one from right to left against its arrow. The match's go as it points
+			// Unreal 5.8's own walkers, and no other version's, go over one from right to left against its arrow. The match's
+			// go as it points in every version
+#if UE_VERSION_OLDER_THAN(5, 9, 0) && !UE_VERSION_OLDER_THAN(5, 8, 0)
 			const bool bTurned = All[i].Links[0].Direction == ENavLinkDirection::RightToLeft;
+#else
+			constexpr bool bTurned = false;
+#endif
 			const FString Theirs = bTurned ? Unreals[i].Mid(1, 1) + Unreals[i].Left(1) + Unreals[i].Mid(3, 1) + Unreals[i].Mid(2, 1) : Unreals[i];
 			if (Is != All[i].Ways) Off += FString::Printf(TEXT(" %s (%s, not %s)"), All[i].What, *Is, *All[i].Ways);
 			if (Theirs != All[i].Ways) Not += FString::Printf(TEXT(" %s (%s, not %s)"), All[i].What, *Unreals[i], *All[i].Ways);

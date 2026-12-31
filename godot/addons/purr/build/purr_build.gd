@@ -651,7 +651,7 @@ func lower_project(plain := {}) -> PurrLower:
 		return null
 	# Where each of its lines came from, which purr puts in the C's #line: a native debugger (Visual Studio, Rider,
 	# VS Code) attached to Godot stops on the GDScript's lines
-	if not _write(SOURCE.path_join(GAME + ".map"), PurrLineMap.text(lower.lines, lower.host_names())):
+	if not _write(SOURCE.path_join(GAME + ".map"), PurrLineMap.text(lower.lines, lower.host_names(), lower.nothing)):
 		return null
 	# purr adds the built-in packages the match names; an older version of the addon listed them here
 	var packages := SOURCE.path_join("purr.packages")

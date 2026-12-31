@@ -25,7 +25,7 @@ static bool visibility_match(checker *c, const expr *e, const bool set, bool *lo
 {
     *logged = false;
     if (c->in_input || (!c->system && !c->method)) {
-        diag_error(e->at, "only match code can change visibility groups");
+        diag_error_rule(e->at, "only match code can change visibility groups");
         return false;
     }
     if (inherits(c)) {
@@ -33,7 +33,7 @@ static bool visibility_match(checker *c, const expr *e, const bool set, bool *lo
     } else if (in_async_function(c)) {
         if (!note_task_side(c, TASK_MATCH, e->at)) return false;
     } else if (c->method || local_code(c)) {
-        diag_error(e->at, "only match code can change visibility groups");
+        diag_error_rule(e->at, "only match code can change visibility groups");
         return false;
     }
     decl *sys = c->system;
@@ -60,7 +60,7 @@ static void check_visibility_arg(checker *c, expr *e, const int index, const typ
     expr *arg = e->args.items[index];
     const type got = check_expr_want(c, arg, want);
     if (!type_assignable(want, got))
-        diag_error(arg->at, "'" STR_FMT "' takes %s, not %s", STR_ARG(e->name), type_name(want), type_name(got));
+        diag_error_purr(arg->at, "'" STR_FMT "' takes %s, not %s", STR_ARG(e->name), type_name(want), type_name(got));
     vec_push(e->arg_want, want);
 }
 
@@ -70,7 +70,7 @@ static type check_visibility_static(checker *c, expr *e)
     const bool audience = visibility_owner(c, e->object, "Audience");
     ensure_visibility(prog);
     if (e->type_arg.len) {
-        diag_error(e->type_arg_at, "this call takes no type in '<>'");
+        diag_error_purr(e->type_arg_at, "this call takes no type in '<>'");
         return T_ERR;
     }
     const type audiences = {TY_STRUCT, prog->audience}, groups = {TY_STRUCT, prog->visibility_group};
@@ -96,7 +96,7 @@ static type check_visibility_static(checker *c, expr *e)
         count = 1; first = groups; result = T_BOOL_;
         e->c_callee = "purr_visibility_group_client_hidden";
     } else {
-        diag_error(e->at, audience ? "Audience has All, None, Only(player) and From(players)"
+        diag_error_purr(e->at, audience ? "Audience has All, None, Only(player) and From(players)"
                                   : "Visibility has CreateGroup(audience), Set(group, audience) and DestroyGroup(group)");
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         return T_ERR;
@@ -104,7 +104,7 @@ static type check_visibility_static(checker *c, expr *e)
     refuse_arg_names(e, result);
     if (e->args.count != count) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "'" STR_FMT "' takes %d argument%s", STR_ARG(e->name), count, count == 1 ? "" : "s");
+        diag_error_purr(e->at, "'" STR_FMT "' takes %d argument%s", STR_ARG(e->name), count, count == 1 ? "" : "s");
         return T_ERR;
     }
     e->arg_want.count = 0;
@@ -136,7 +136,7 @@ static type check_visibility_method(checker *c, expr *e, const type object)
     if (audience) {
         const bool add = str_eq_c(e->name, "Add"), remove = str_eq_c(e->name, "Remove");
         if ((!add && !remove && !contains) || e->type_arg.len || e->args.count != 1) {
-            diag_error(e->at, "an Audience has Add(player), Remove(player) and Contains(player)");
+            diag_error_purr(e->at, "an Audience has Add(player), Remove(player) and Contains(player)");
             for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
             return T_ERR;
         }
@@ -148,18 +148,18 @@ static type check_visibility_method(checker *c, expr *e, const type object)
         e->c_callee = add ? "purr_audience_add" : remove ? "purr_audience_remove" : "purr_audience_contains";
     } else {
         if ((!reset && !str_eq_c(e->name, "Set")) || !e->type_arg.len || e->args.count != (reset ? 0 : 1)) {
-            diag_error(e->at, "Visibility works on a whole component: Set<Inventory>(group or audience), or "
+            diag_error_purr(e->at, "Visibility works on a whole component: Set<Inventory>(group or audience), or "
                        "Reset<Inventory>()");
             for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
             return T_ERR;
         }
         decl *component = find_type(c, e->type_arg, e->type_arg_at);
         if (!component || component->kind != DECL_COMPONENT || component->is_scene || component == prog->visibility) {
-            diag_error(e->type_arg_at, "a visibility override needs an ordinary component, not a scene or Visibility");
+            diag_error_rule(e->type_arg_at, "a visibility override needs an ordinary component, not a scene or Visibility");
             return T_ERR;
         }
         if (component->is_local) {
-            diag_error(e->type_arg_at, "Visibility only works on match components, not local ones");
+            diag_error_rule(e->type_arg_at, "Visibility only works on match components, not local ones");
             return T_ERR;
         }
         component_placement(prog, component, false, e->type_arg_at);
@@ -173,7 +173,7 @@ static type check_visibility_method(checker *c, expr *e, const type object)
         if (!reset) {
             const type value = check_expr(c, e->args.items[0]);
             if (value.kind != TY_ERROR && !(value.kind == TY_STRUCT && (value.decl == prog->audience || value.decl == prog->visibility_group))) {
-                diag_error(e->args.items[0]->at, "a component's visibility is an Audience or a VisibilityGroup, not %s", type_name(value));
+                diag_error_purr(e->args.items[0]->at, "a component's visibility is an Audience or a VisibilityGroup, not %s", type_name(value));
                 return T_ERR;
             }
             vec_push(e->arg_want, value);
@@ -194,17 +194,17 @@ static type check_visibility_method(checker *c, expr *e, const type object)
 static void check_secret_attribute(decl *d, const attribute *attr)
 {
     if (d->kind != DECL_EVENT || !d->is_command) {
-        diag_error(attr->at, "Secret only works on commands, not '" STR_FMT "'", STR_ARG(d->name));
-        diag_note("put it before a command: '[Secret] command(int code) SetCode(PlayerID sender) { ... }'. To keep a "
+        diag_error_rule(attr->at, "Secret only works on commands, not '" STR_FMT "'", STR_ARG(d->name));
+        diag_note_purr("put it before a command: '[Secret] command(int code) SetCode(PlayerID sender) { ... }'. To keep a "
                   "component's values from players, call Visibility's Set<T>");
         return;
     }
     if (attr->values.count > 0 || attr->args.count > 0) {
-        diag_error(attr->at, "Secret takes no arguments: '[Secret]'");
+        diag_error_purr(attr->at, "Secret takes no arguments: '[Secret]'");
         return;
     }
     if (d->secret_at.line) {
-        diag_error(attr->at, "'" STR_FMT "' can only have one Secret attribute", STR_ARG(d->name));
+        diag_error_purr(attr->at, "'" STR_FMT "' can only have one Secret attribute", STR_ARG(d->name));
         return;
     }
     d->secret = true;

@@ -105,7 +105,7 @@ static value face_cast(lowering *l, const loc at, const value v, decl *to)
     }
     const char *const e = named_once(l, v, at);
     const by other = to->component ? BY_ACTORS : BY_PARTS;
-    if (is_a(to, from) || !any_to(l, from, other)) return seen_as(l, e, to);
+    if (is_a(to, from) || !any_to(l, from, other)) return seen_as(l, e, to, at);
     return none_or(text("(%s && %s.Has<%s>(%s) ? %s : default)", implements(l, from, e, kind_of(to), false), world(l, false), part_name(to), e, e), to); // It may be the other's, of the same entity
 }
 
@@ -157,6 +157,7 @@ static bool implements_call(lowering *l, const expr *call, value *gives)
     if (f->kind != E_MEMBER || !str_eq_c(f->name, "ImplementsInterface") || f->a->kind != E_CALL || !str_eq_c(f->a->a->name, "GetClass") || !takes(l, call, 1, 1)) return false;
     decl *const face = face_given(l, call->args.items[0]);
     const expr *const of = f->a->a;
+    came(l, f->a); // GetClass() itself
     if (!face) *gives = lost(l);
     else *gives = asks_face(l, call->at, of->kind == E_MEMBER ? lower_expr(l, of->a) : (value){.type = l->m ? pointer_to(l->m->owner) : &bad, .own = true}, face);
     return true;
@@ -291,6 +292,7 @@ static value find_faces_call(lowering *l, const expr *call)
         say_none(l, call->at, face, BY_ACTORS);
         return lost(l);
     }
+    in_world(l, call->args.items[0]);
     const value found = lower_expr(l, call->args.items[2]);
     const type *of = found.type->kind == K_LIST ? found.type->item : NULL;
     if (!of || of->kind != K_OBJECT || of->of != every_actor(l)) {
@@ -348,7 +350,7 @@ static void take_defaults(lowering *l)
         for (int k = 0; k < face->methods.count; k++) {
             method *const m = face->methods.items[k];
             if (m->mark) {
-                diag_error(m->mark_at, "PUE0003: " STR_FMT " is an interface, which runs nothing itself: mark the method of a class that implements it", STR_ARG(face->name));
+                diag_error_rule(m->mark_at, "PUE0003: " STR_FMT " is an interface, which runs nothing itself: mark the method of a class that implements it", STR_ARG(face->name));
                 diag_note("write virtual void " STR_FMT "() = 0; here, and the mark in the class", STR_ARG(m->name));
                 m->mark = M_NONE;
             }

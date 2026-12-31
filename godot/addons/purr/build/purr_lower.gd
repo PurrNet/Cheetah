@@ -64,6 +64,8 @@ var sharded := false        # Whether the world is split between servers by plac
 var wheels_shown := false
 ## What a scene has that does nothing, said beside the errors and stopping nothing: [{file, line, col, code, message}]
 var warnings: Array[Dictionary] = []
+## The statements of simulated code that give no line of Purr, and why (PurrLowerCtx.because): [{file, line, col, why}]
+var nothing: Array[Dictionary] = []
 ## Whether the game uses direct Visibility state hiding (`Visibility.*`)
 var uses_visibility := false
 ## The nodes under a simulated one that are components of its entity, so a field with one holds nothing of the match's
@@ -616,6 +618,13 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 				ordered.append(c)
 				waiting.erase(c)
 				declared = true
+	# A value that names a class declared after its own, `var season := Calendar.Season.SPRING`, and one that names that one
+	var inferred := true
+	while inferred:
+		inferred = false
+		for c in ordered:
+			_file = c.file
+			inferred = _infer_types(c) or inferred
 	data.settle()
 	for c in ordered:
 		_file = c.file
@@ -938,10 +947,10 @@ static func gd_words(message: String) -> String:
 	return message
 
 
-func _emit(s: String, file: String, line: int) -> void:
+func _emit(s: String, file: String, line: int, col := 1) -> void:
 	for part in s.split("\n"):
 		_out.append(part)
-		_from.append({"file": file, "line": line})
+		_from.append({"file": file, "line": line, "col": col})
 
 
 static func _escape(s: String) -> String:
@@ -1125,8 +1134,15 @@ func _declare(c: Dictionary) -> void:
 		f["cls"] = c.name
 		if f.read and f.name != "_order":
 			_overrides(chain, f.name)
-	# `var cap := TOP_SPEED * 2`: a field, static or const of the type its first value works out to. A problem in the
-	# value is said where the component or singleton is written
+	_infer_types(c)
+
+
+# `var cap := TOP_SPEED * 2`: a field, static or const of the type its first value works out to. A problem in the
+# value is said where the component or singleton is written. True where one that had no type has one now
+func _infer_types(c: Dictionary) -> bool:
+	var statics: Dictionary = _classes[c.name].statics
+	var untyped := func(f: Dictionary) -> bool: return f.type == ""
+	var had: int = (c.consts + c.fields + c.get("statics", [])).filter(untyped).size()
 	for f in c.consts + c.fields + c.get("statics", []):
 		if f.type == "" and f.value != null and (f.get("inferred", false) or f in c.consts):
 			var packed := _packed_array(f.value)
@@ -1153,6 +1169,7 @@ func _declare(c: Dictionary) -> void:
 			statics[k.name] = k
 			if not k in c.statics:
 				c.statics.append(k)
+	return (c.consts + c.fields + c.get("statics", [])).filter(untyped).size() < had
 
 
 func _kept_in_match(k: Dictionary, cls: String) -> bool:
@@ -3577,7 +3594,7 @@ func _emit_body(ctx: RefCounted, f: Dictionary, file: String, head: String, pre:
 	for p in pre:
 		_emit("    " + p, file, f.line)
 	for l in ctx.code:
-		_emit(l.text, file, l.line)
+		_emit(l.text, file, l.line, l.get("col", 1))
 	_emit("}", file, f.line)
 
 

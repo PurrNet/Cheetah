@@ -445,12 +445,13 @@ namespace PurrNet.Cheetah.CSharp
         bool JointStatement(StatementSyntax s, int depth)
         {
             if (jointFolded.Contains(s))
-                return true;
+                return Nothing("it's written with the joint made before it");
             if (code == null || !(MadeJoint(s, model) is (ISymbol target, InvocationExpressionSyntax call, IMethodSymbol method)))
                 return false;
             string kind = JointMaking(call, method);
             if (kind == null)
                 return true;
+            Came(call);
             var folded = FoldedAfter(s, target, model).ToList();
             string made = UniqueLocal(target.Name + "Made");
             Line(depth, "mut var " + made + " = " + JointMadeType() + " { on = " + JointObjectOf(ReceiverOf(call), call) + " };");
@@ -463,6 +464,7 @@ namespace PurrNet.Cheetah.CSharp
                 var (field, part) = JointFolded[KeyOf(property.ContainingType, property)];
                 string value = property.Name == "connectedBody" ? JointBodyValue(set.Right) : Expression(set.Right);
                 Line(depth, made + "." + field + " = " + (part == null ? value : "(" + value + ")." + part) + ";");
+                CameByName(next);
                 jointFolded.Add(next);
             }
             From(s);

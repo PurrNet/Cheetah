@@ -7,6 +7,12 @@ var said: Array[int] = []
 var tint := Color.RED
 var slope := Vector3(3, -1, 2.5)
 var cell := Vector2i(1, 5)
+var sack := Sack.new()
+
+
+# An `owner` of the game's own, which is no node's: read where the line reads it
+class Sack:
+	var owner: int = 1
 
 
 func add_color(c: Color) -> void:
@@ -43,3 +49,6 @@ func _step(_delta: float) -> void:
 	said.append(1 if cell <= Vector2i(1, 5) else 0)
 	said.append(1 if slope > Vector3(3, -2, 9) else 0)
 	said.append(1 if slope >= slope + Vector3.BACK else 0)
+	var was := sack.owner
+	sack.owner = 3
+	said.append(was)

@@ -330,6 +330,7 @@ static const source **sources; // As many as the program has files: it grows
 static int source_count;
 static int source_room;
 static int error_count;
+static bool rule_broken; // By code a front end lowered (front_ends_mistake)
 static unsigned long warnings_said; // Warnings and infos said by every compilation so far: diag_reset leaves it
 static diag_sink sink;
 static void *sink_user;
@@ -477,6 +478,7 @@ void diag_reset(void)
 {
     sources_forget();
     error_count = 0;
+    rule_broken = false;
     said_count = said_earlier = 0;
     muted = silent = false;
 }
@@ -973,22 +975,118 @@ static said_when diagnose(const diag_severity severity, const loc at, const char
     return !muted ? SAID_NOW : earlier ? SAID_EARLIER : SAID_ALREADY;
 }
 
-void diag_error(const loc at, const char *fmt, ...)
+// Whether an error isn't to be said, and its notes with it. Purr's own text has no mistake by itself: one after another
+// error only echoes it (a game's own WebRequest)
+static bool unsaid(const loc at)
 {
-    if (silent) {
+    const source *src = error_count > 0 && !silent ? diag_source(at.file) : NULL;
+    const bool echoes = src && src->path && strncmp(src->path, "<purr", 5) == 0;
+    if (!silent && !echoes) return false;
+    error_count += silent; // (diag_silent)
+    return muted = true;
+}
+
+// The line `p` begins, with no space around it
+static str line_of(const char *p, const char *stop)
+{
+    const char *end = p;
+    while (end < stop && *end != '\n') end++;
+    while (p < end && isspace((unsigned char)*p)) p++;
+    while (end > p && isspace((unsigned char)end[-1])) end--;
+    return (str){p, (int)(end - p)};
+}
+
+// Says `message` once for each line of the developer's, wherever in its Purr it's found, or with `each` once for each
+// place in it: true where that's now
+static bool said_of_line(const loc at, const char *message, const bool each)
+{
+    const lines_place *e = lowered_entry_at(at);
+    char where[1200];
+    snprintf(where, sizeof where, "%s\t%d\t%d\t%s", e ? e->file : "", e ? e->line : 0, e && each ? e->col : 0, message);
+    noted_file = at.file;
+    bool earlier = false;
+    if (said_before(DIAG_ERROR, (loc){e ? 0 : at.line, 0, at.file}, where, &earlier)) {
+        error_count += earlier;
+        return false;
+    }
+    if (sink) to_sink(DIAG_ERROR, at, message);
+    else report(at, DIAG_ERROR, message);
+    error_count++;
+    return true;
+}
+
+static void note_as_is(const char *text)
+{
+    if (sink) to_sink(DIAG_NOTE, (loc){0, 0, 0}, text);
+    else say_note_under(text);
+}
+
+// `message`, purrc's of Purr that isn't right, where a front end wrote it: said as a line it didn't expect. What the
+// Purr is and what's wrong with it is for the report, and the developer's line is where to go around it. Nothing once their
+// code breaks a rule, which is theirs to fix first: what has no prefab, or a name that's hidden, is wrong again wherever it's used.
+static void front_ends_mistake(const loc at, const char *message)
+{
+    if (rule_broken) {
+        error_count++; // Said or not, what it's of has one (diag_error_count)
         muted = true;
-        error_count++;
         return;
     }
-    // Purr's own text has none by itself: one after another error only echoes it (a game's own WebRequest)
-    const source *src = error_count > 0 ? diag_source(at.file) : NULL;
-    if (src && src->path && strncmp(src->path, "<purr", 5) == 0) {
-        muted = true; // Its notes too
-        return;
+    const bool said_now = said_of_line(at, "PUR0002: Unexpected line. Write it another way, and please report it with the text below.", false);
+    if (said_now) {
+        const source *src = diag_source(at.file);
+        const char *p = src->text, *stop = p ? p + src->len : p;
+        for (int k = 1; k < at.line && p < stop; p++) k += *p == '\n';
+        const str purr = line_of(p, stop);
+        char text[2048]; // As Purr has it: in no host's words
+        snprintf(text, sizeof text, "%s:%d:%d: %s", say_shown_path(src->path), at.line, at.col, message);
+        note_as_is(text);
+        snprintf(text, sizeof text, "its Purr: " STR_FMT, STR_ARG(purr));
+        note_as_is(text);
+    } else error_count++;
+    muted = true; // What else is said of it is how to write Purr
+}
+
+int diag_lost_lines(const int file)
+{
+    const source *src = diag_source(file);
+    if (!src || !src->text || !strstr(src->text, DIAG_LOST)) return 0; // (with no line map, it's said of the Purr)
+    int lost = 0, line = 1;
+    for (const char *p = src->text, *stop = p + src->len; p < stop; line++) {
+        const char *end = memchr(p, '\n', (size_t)(stop - p));
+        const char *next = end ? end + 1 : stop;
+        if (str_eq_c(line_of(p, stop), DIAG_LOST)) {
+            const loc at = {line, 1, file};
+            said_of_line(at, "PUR0001: Unexpected line. Write it another way, and please report it.", true);
+            lost++;
+        }
+        p = next;
     }
+    return lost;
+}
+
+void diag_error_purr(const loc at, const char *fmt, ...)
+{
+    if (unsaid(at)) return;
     va_list args;
     va_start(args, fmt);
-    if (diagnose(DIAG_ERROR, at, fmt, args) != SAID_ALREADY) error_count++;
+    if (at.line > 0 && lowered_of(at.file)) {
+        char fixed[1024];
+        char *message = message_of(fixed, sizeof fixed, fmt, args);
+        front_ends_mistake(at, message);
+        if (message != fixed) free(message);
+    } else if (diagnose(DIAG_ERROR, at, fmt, args) != SAID_ALREADY) error_count++;
+    va_end(args);
+}
+
+void diag_error_rule(const loc at, const char *fmt, ...)
+{
+    if (unsaid(at)) return;
+    va_list args;
+    va_start(args, fmt);
+    if (diagnose(DIAG_ERROR, at, fmt, args) != SAID_ALREADY) {
+        error_count++;
+        rule_broken |= at.line > 0 && lowered_of(at.file);
+    }
     va_end(args);
 }
 
@@ -1044,6 +1142,15 @@ static void note(const loc at, const char *fmt, va_list args)
 
 void diag_note(const char *fmt, ...)
 {
+    va_list args;
+    va_start(args, fmt);
+    note((loc){0, 0, 0}, fmt, args);
+    va_end(args);
+}
+
+void diag_note_purr(const char *fmt, ...)
+{
+    if (lowered_of(noted_file)) return;
     va_list args;
     va_start(args, fmt);
     note((loc){0, 0, 0}, fmt, args);

@@ -39,6 +39,34 @@ static bool of_statics(const expr *e, const char *n)
     return e && e->kind == E_CALL && e->a->kind == E_SCOPE && str_eq_c(e->a->scope, "UGameplayStatics") && str_eq_c(e->a->name, n);
 }
 
+// Whether `e` calls what the game wrote, or changes something
+static bool does_own(const lowering *l, const expr *e)
+{
+    if (!e) return false;
+    int there;
+    if (is_effect(e) && (e->kind != E_CALL || of_the_game(l, e->a->name) || lambda_of(l, e->a, &there))) return true;
+    for (int i = 0; i < e->args.count; i++)
+        if (does_own(l, e->args.items[i])) return true;
+    return does_own(l, e->a) || does_own(l, e->b) || does_own(l, e->c);
+}
+
+// `e` says which World, or whose timers: this, GetWorld(), Door->GetWorldTimerManager(). The match has one, so nothing is written
+// of it but what the game's own calls in it do: Pick()->GetWorld()
+static void in_world(lowering *l, const expr *e)
+{
+    if (e->kind == E_CALL && e->args.count == 0 && !of_the_game(l, e->a->name) && (str_eq_c(e->a->name, "GetWorld") || str_eq_c(e->a->name, "GetTimerManager") || str_eq_c(e->a->name, "GetWorldTimerManager"))) {
+        came(l, e);
+        if (e->a->kind == E_MEMBER) in_world(l, e->a->a);
+    } else if (does_own(l, e)) {
+        const value v = lower_expr(l, e);
+        if (v.type->kind != K_BAD) put(l, e->at, "_ = %s;", v.s);
+    } else {
+        if (is_effect(e)) came(l, e);
+        if (e->a) in_world(l, e->a);
+        for (int i = 0; i < e->args.count; i++) in_world(l, e->args.items[i]);
+    }
+}
+
 // UGameplayStatics::OpenLevel(this, TEXT("Level2")): the match's, at the end of the tick, on every machine, as Unity's
 // SceneManager.LoadScene is. The level is a name the build reads, or the one it's in again
 static value open_level(lowering *l, const expr *call)
@@ -52,6 +80,7 @@ static value open_level(lowering *l, const expr *call)
         return lost(l);
     }
     if (!l->levels_open) l->levels_open = l->grew = true;
+    in_world(l, call->args.items[0]);
     if (again) put(l, call->at, "SceneLoads.Again();");
     else put(l, call->at, "SceneLoads.To(%d); // " STR_FMT, level_number(&l->levels, e->name), STR_ARG(e->name));
     return made("", &t_void);
@@ -70,6 +99,7 @@ static value stream_level(lowering *l, const expr *call, const bool load)
         NOTE(l, "the build makes each level it names a part of the match");
         return lost(l);
     }
+    in_world(l, call->args.items[0]);
     put(l, call->at, "Unreal.Streams.%s(%d); // " STR_FMT, load ? "Load" : "Unload", level_number(&l->streams, e->name), STR_ARG(e->name));
     return made("", &t_void);
 }
@@ -78,6 +108,7 @@ static value stream_level(lowering *l, const expr *call, const bool load)
 static value level_name(lowering *l, const expr *call)
 {
     if (!takes(l, call, 1, 2)) return lost(l);
+    in_world(l, call->args.items[0]);
     if (!l->levels_open) return (value){.s = text("\"%s\"", l->level), .type = &t_string, .simple = true, .is_constant = true};
     l->names_level = true;
     reach(l, N_SCENES);
@@ -103,6 +134,7 @@ static bool streaming_call(lowering *l, const expr *call, value *v)
         return *v = lost(l), true;
     }
     reach(l, N_SCENES);
+    in_world(l, of->args.items[0]);
     *v = made(text("Unreal.Streams.Loaded(purrScenes, %d)", level_number(&l->streams, e->name)), &t_bool);
     return true;
 }

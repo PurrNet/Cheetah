@@ -21,10 +21,23 @@ static func moved(node: String) -> String:
 	return "@@moved:%s@@" % node
 
 
+## `line`, which puts what stands before the dot at `at` under another, with the mark after it. One that a call gives,
+## `pick().reparent(to)`, is asked for once: `resolve` keeps it in a local
+static func moves(line: String, at: int) -> String:
+	var node := line.substr(0, at)
+	return line + moved(node) if not node.contains("(") else "@@moves:%s@@%s@@moved@@" % [node, line.substr(at)]
+
+
 ## `text` with its marks written, or taken out where no node of the game is ever disabled
 static func resolve(lower: RefCounted, text: String) -> String:
 	text = text.replace(", " + AWAKE, ", without Godot.ProcessOff" if lower.turns else "")
+	text = RegEx.create_from_string("@@moves:(.*?)@@(.*?)@@moved@@").sub(text, _kept("$1", "$2") if lower.turns else "$1$2", true)
 	return RegEx.create_from_string("@@moved:(.*?)@@").sub(text, " Godot.ProcessMoved($1);" if lower.turns else "", true)
+
+
+# `Pick().SetParent(to);`, where `put` is what's from the dot on, with the node it puts looked at again
+static func _kept(node: String, put: String) -> String:
+	return "{ mut Entity moved__ = %s; moved__%s Godot.ProcessMoved(moved__); }" % [node, put]
 
 
 ## Whether a C# game's Purr turns nodes off and on, or asks whether one is
@@ -61,7 +74,9 @@ static func into(text: String, classes: Array) -> String:
 		if at > 0 and end > at:
 			var from := _receiver(lines[i], at)
 			var node := lines[i].substr(from, at - from)
-			lines[i] = "%s{ %s Godot.ProcessMoved(%s); }%s" % [lines[i].substr(0, from), lines[i].substr(from, end + 2 - from), node, lines[i].substr(end + 2)]
+			var put := lines[i].substr(at, end + 2 - at)
+			var looked := _kept(node, put) if node.contains("(") else "{ %s%s Godot.ProcessMoved(%s); }" % [node, put, node]
+			lines[i] = lines[i].substr(0, from) + looked + lines[i].substr(end + 2)
 	return "\n".join(lines)
 
 
