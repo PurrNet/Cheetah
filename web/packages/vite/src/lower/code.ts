@@ -4649,7 +4649,7 @@ export class Code {
             const spread = e.elements.find(ts.isSpreadElement);
             return spread ? this.sharedFrom(spread.expression) ?? spread.expression.getText() : null;
         }
-        if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["filter", "sort", "toSorted"].includes(e.expression.name.text)) {
+        if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["filter", "slice", "sort", "toSorted"].includes(e.expression.name.text)) {
             const from = e.expression.expression;
             return this.sharedFrom(from) ?? (ts.isCallExpression(skipOuter(from)) ? null : from.getText());
         }

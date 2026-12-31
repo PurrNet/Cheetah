@@ -643,3 +643,10 @@ export class It extends Simulated {
     show(l: number[]) { this.near!.list.push(3); this.out.push(`${l.length}`); }
     @on(Events.Spawned) run() { this.near = this; this.show(this.list); }
 }
+
+### SliceWholeShared: refused PTS0002
+type ItStat = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; stats: ItStat[] = [{ hp: 1 }, { hp: 2 }];
+    @on(Events.Spawned) run() { const some = this.stats.slice(); some[0]!.hp = 5; this.out.push(`${this.stats[0]!.hp}`); }
+}
