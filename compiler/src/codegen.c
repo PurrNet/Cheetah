@@ -33663,7 +33663,6 @@ static void gen_extern_system_run(gen *g, const decl *sys)
 
     sb_printf(o, "static void purr_task_%s(void *purr_world_v, uint32_t purr_task, uint32_t purr_pieces)\n{\n", name);
     sb_put(o, "    purr_world *purr_w = purr_world_v;\n    (void)purr_w;\n    (void)purr_task;\n    (void)purr_pieces;\n");
-    if (sharded(g)) sb_put(o, "    purr_shard_use(purr_w, purr_shard_owns_world, purr_shard_moves_world);\n");
     if (split) { // Its task's chunk among its archetypes' chunks, and its piece of it
         sb_put(o, "    const uint32_t purr_piece = purr_task % purr_pieces;\n    uint32_t purr_chunk = purr_task / purr_pieces;\n");
         sb_put(o, "    (void)purr_piece;\n    (void)purr_chunk;\n");
@@ -33823,7 +33822,6 @@ static void gen_system_cached_task(gen *g, const decl *sys, const rows_set *rows
     const char *name = decl_cname(sys);
     sb_printf(o, "static void purr_task_%s(void *purr_world_v, uint32_t purr_task, uint32_t purr_pieces)\n{\n"
                  "    purr_world *purr_w = purr_world_v;\n", name);
-    if (sharded(g)) sb_put(o, "    purr_shard_use(purr_w, purr_shard_owns_world, purr_shard_moves_world);\n");
     if (system_guard_singleton_only(g, sys)) sb_printf(o, "    if (purr_skip_%s(purr_w)) return;\n", name);
     if (on_step_side(g, sys)) sb_put(o, "    if (!purr_w->Time.stepping) return;\n");
     gen_ix_caches_local(g, sys);
@@ -34418,7 +34416,6 @@ static void gen_system_run(gen *g, const decl *sys)
         sb_printf(o, "%svoid purr_task_%s%s(void *purr_world_v, uint32_t purr_task, uint32_t purr_pieces)\n{\n",
                   fast_task || sys->per_entity ? "static __attribute__((noinline)) " : "static ", name, fast_task ? "_slow" : "");
         sb_put(o, "    purr_world *purr_w = purr_world_v;\n    (void)purr_task;\n    (void)purr_pieces;\n");
-        if (sharded(g)) sb_put(o, "    purr_shard_use(purr_w, purr_shard_owns_world, purr_shard_moves_world);\n");
         if (system_guard_singleton_only(g, sys)) sb_printf(o, "    if (purr_skip_%s(purr_w)) return;\n", name);
         if (on_step_side(g, sys)) sb_put(o, "    if (!purr_w->Time.stepping) return;\n");
         gen_log_local(g, sys, "    ");
@@ -36794,6 +36791,7 @@ static void gen_api(gen *g)
     }
     // What each thread does before its first task: text finds the match's heap, and the pack its slots.
     sb_put(o, "static void purr_prepare(void *w)\n{\n");
+    if (sharded(g)) sb_put(o, "    purr_shard_use(w, purr_shard_owns_world, purr_shard_moves_world);\n");
     if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
     if (prog->uses_heap) sb_put(o, "    purr_text_use(&((purr_world *)w)->heap, NULL);\n");
     // ...and what `previous` values hold in a heap, the heaps the tick kept (previous_codegen.inc)
