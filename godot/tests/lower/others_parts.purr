@@ -1,0 +1,73 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+struct Farmer_Tool
+{
+    int uses = 0;
+}
+
+component Farmer
+{
+    int gold = 0;
+    Map<string, int> bag;
+    List<int> recent;
+    Farmer_Tool tool = Farmer_Tool { };
+}
+
+component Market
+{
+    int price = 3;
+}
+
+[Tick]
+system Market__sell(Market market, mut World world, query (Farmer farmer) everyFarmer)
+{
+    foreach (var farmer in everyFarmer)
+    {
+        world.Edit<Farmer>(farmer.entity, edited) { edited.gold += market.price; }
+        world.Edit<Farmer>(farmer.entity, edited)
+        {
+            edited.bag["turnip"] = (farmer.farmer.bag.Get("turnip") ?? 0) + 1;
+        }
+        world.Edit<Farmer>(farmer.entity, edited)
+        {
+            edited.bag.Remove("bean");
+        }
+        world.Edit<Farmer>(farmer.entity, edited)
+        {
+            edited.recent.Add(farmer.farmer.gold);
+        }
+        world.Edit<Farmer>(farmer.entity, edited)
+        {
+            edited.recent[0] += market.price;
+        }
+        world.Edit<Farmer>(farmer.entity, edited)
+        {
+            edited.tool.uses += 1;
+        }
+        if (farmer.farmer.recent.count > 4)
+        {
+            world.Edit<Farmer>(farmer.entity, edited)
+            {
+                edited.recent.RemoveAt(0);
+            }
+        }
+    }
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }

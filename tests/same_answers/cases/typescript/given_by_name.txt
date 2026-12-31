@@ -1,0 +1,109 @@
+A list or an object that a variable names, given to a method that changes the field it's of: in TypeScript the method has
+the one that changed, and the match gives a copy.
+
+### GivenNameUnchanged
+type ItGivenNameUnchangedStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; more: i32[] = [7]; stat: ItGivenNameUnchangedStat = { hp: 5, name: "a" }; n: i32 = 1;
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    grown(l: i32[]): i32 { this.list.push(9); return l.length; }
+    hurt(s: ItGivenNameUnchangedStat): i32 { this.stat.hp = 9; return s.hp; }
+    left(s: ItGivenNameUnchangedStat, n: i32): i32 { return s.hp + n; }
+    long(l: i32[], n: i32): i32 { return l.length + n; }
+    @on(Events.Spawned) run() {
+        const l = this.list, s = this.stat, own = [...this.list], mine = { ...this.stat };
+        this.out.push(`${this.long(l, 1)} ${this.left(s, 2)} ${this.grown(this.more)} ${this.grown(own)} ${this.hurt(mine)}`);
+        const first = this.bump(), now = this.list;
+        this.out.push(`${this.long(now, first)} ${this.long(own, this.bump())} ${this.left(mine, this.bump())}`);
+    }
+}
+
+### GivenNameList: refused PTS0002
+type ItGivenNameListStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; more: i32[] = [7]; stat: ItGivenNameListStat = { hp: 5, name: "a" }; n: i32 = 1;
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    grown(l: i32[]): i32 { this.list.push(9); return l.length; }
+    hurt(s: ItGivenNameListStat): i32 { this.stat.hp = 9; return s.hp; }
+    left(s: ItGivenNameListStat, n: i32): i32 { return s.hp + n; }
+    long(l: i32[], n: i32): i32 { return l.length + n; }
+    @on(Events.Spawned) run() {
+        const l = this.list;
+        this.out.push(`${this.grown(l)}`);
+    }
+}
+
+### GivenNameObject: refused PTS0002
+type ItGivenNameObjectStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; more: i32[] = [7]; stat: ItGivenNameObjectStat = { hp: 5, name: "a" }; n: i32 = 1;
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    grown(l: i32[]): i32 { this.list.push(9); return l.length; }
+    hurt(s: ItGivenNameObjectStat): i32 { this.stat.hp = 9; return s.hp; }
+    left(s: ItGivenNameObjectStat, n: i32): i32 { return s.hp + n; }
+    long(l: i32[], n: i32): i32 { return l.length + n; }
+    @on(Events.Spawned) run() {
+        const s = this.stat;
+        this.out.push(`${this.hurt(s)}`);
+    }
+}
+
+### GivenNameOfName: refused PTS0002
+type ItGivenNameOfNameStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; more: i32[] = [7]; stat: ItGivenNameOfNameStat = { hp: 5, name: "a" }; n: i32 = 1;
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    grown(l: i32[]): i32 { this.list.push(9); return l.length; }
+    hurt(s: ItGivenNameOfNameStat): i32 { this.stat.hp = 9; return s.hp; }
+    left(s: ItGivenNameOfNameStat, n: i32): i32 { return s.hp + n; }
+    long(l: i32[], n: i32): i32 { return l.length + n; }
+    @on(Events.Spawned) run() {
+        const { list } = this, l = list;
+        this.out.push(`${this.grown(l)}`);
+    }
+}
+
+### GivenNamePicked: refused PTS0002
+type ItGivenNamePickedStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; more: i32[] = [7]; stat: ItGivenNamePickedStat = { hp: 5, name: "a" }; n: i32 = 1;
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    grown(l: i32[]): i32 { this.list.push(9); return l.length; }
+    hurt(s: ItGivenNamePickedStat): i32 { this.stat.hp = 9; return s.hp; }
+    left(s: ItGivenNamePickedStat, n: i32): i32 { return s.hp + n; }
+    long(l: i32[], n: i32): i32 { return l.length + n; }
+    @on(Events.Spawned) run() {
+        const l = this.n > 0 ? this.list : this.more;
+        this.out.push(`${this.grown(l)}`);
+    }
+}
+
+### GivenNameBefore: refused PTS0002
+type ItGivenNameBeforeStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; more: i32[] = [7]; stat: ItGivenNameBeforeStat = { hp: 5, name: "a" }; n: i32 = 1;
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    grown(l: i32[]): i32 { this.list.push(9); return l.length; }
+    hurt(s: ItGivenNameBeforeStat): i32 { this.stat.hp = 9; return s.hp; }
+    left(s: ItGivenNameBeforeStat, n: i32): i32 { return s.hp + n; }
+    long(l: i32[], n: i32): i32 { return l.length + n; }
+    @on(Events.Spawned) run() {
+        const l = this.list;
+        this.out.push(`${this.long(l, this.bump())}`);
+    }
+}
+
+### GivenNameBeforeObject: refused PTS0002
+type ItGivenNameBeforeObjectStat = { hp: i32; name: string };
+export class It extends Simulated {
+    out: string[] = []; list: i32[] = [1, 2]; more: i32[] = [7]; stat: ItGivenNameBeforeObjectStat = { hp: 5, name: "a" }; n: i32 = 1;
+    bump(): i32 { this.n += 1; this.list.push(this.n); this.stat.hp += 1; return this.n; }
+    grown(l: i32[]): i32 { this.list.push(9); return l.length; }
+    hurt(s: ItGivenNameBeforeObjectStat): i32 { this.stat.hp = 9; return s.hp; }
+    left(s: ItGivenNameBeforeObjectStat, n: i32): i32 { return s.hp + n; }
+    long(l: i32[], n: i32): i32 { return l.length + n; }
+    @on(Events.Spawned) run() {
+        const s = this.stat;
+        this.out.push(`${this.left(s, this.bump())}`);
+    }
+}

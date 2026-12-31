@@ -59,7 +59,8 @@ export class Hull extends Simulated {
     }
 }
 export class Engine extends Simulated {
-    power: f32 = Math.max(2, 3);
+    static least: i32 = 3;
+    power: f32 = Math.max(2, Engine.least);
     kept: i32 = 2;
 }
 export class Bare extends Simulated { n: i32 = 5; }

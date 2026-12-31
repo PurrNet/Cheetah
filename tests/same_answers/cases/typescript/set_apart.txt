@@ -1,0 +1,49 @@
+A pattern that sets places, `({ hp: this.n = 1 } = this.o)`: each place in turn, and what is after its `=` worked out for undefined alone. And an assignment's value: `const n = (this.n ||= 3)`.
+
+### SetApartElse
+interface ItOpt { hp?: i32; name: string; none: i32 | null }
+export class It extends Simulated {
+    out: string[] = []; on = true; n: i32 = 0; m: i32 = 5; opt?: i32; w: i32 | null = null; o: ItOpt = { name: "a", none: null }; p: ItOpt = { name: "b", none: 2, hp: 7 }; list: i32[] = [1, 2];
+    count(): i32 { this.m += 1; return this.m; }
+    @on(Events.Spawned) run() {
+        ({ opt: this.n = this.on ? 3 : 1 } = this); this.out.push(`${this.n}`);
+        ({ hp: this.n = this.count() } = this.o); ({ hp: this.n = this.count() } = this.p); this.out.push(`${this.n} ${this.m}`);
+        ({ hp: this.list[this.count() - 7] = this.count() } = this.o); this.out.push(`${this.list.join(",")} ${this.m}`);
+        ({ none: this.w = 5, name: this.p.name } = this.o); this.out.push(`${this.w} ${this.p.name}`);
+        [this.n = 4, this.m = this.count(), this.on = false] = [this.m, this.n, this.on]; this.out.push(`${this.n} ${this.m} ${this.on}`);
+        [, this.n = 4, this.m = this.count()] = this.list; this.out.push(`${this.n} ${this.m}`);
+        let a: i32 = 0, b: i32 = 0; [a = 1, , b = this.on || this.n > 1 ? 3 : 4] = this.list; this.out.push(`${a} ${b}`);
+    }
+}
+
+### SetApartOnce
+class ItBag { list: i32[] = [1, 2]; }
+export class It extends Simulated {
+    out: string[] = []; bags: ItBag[] = [new ItBag(), new ItBag()]; n: i32 = 0;
+    next(): i32 { this.n += 1; return this.n % 2; }
+    @on(Events.Spawned) run() { this.bags[1]!.list[0] = 5; const { list: [x, y] } = this.bags[this.next()]!; this.out.push(`${x} ${y} ${this.n}`); }
+}
+
+### SetGives
+interface ItOpt { n: i32 }
+export class It extends Simulated {
+    out: string[] = []; h: i32 = 1; g: f32 = 0.5; on = false; t = "a"; l: i32[] = [0, 4]; o: ItOpt = { n: 3 };
+    c(): i32 { this.h += 1; return this.h; }
+    @on(Events.Spawned) run() {
+        { const v = this.h ??= this.c(); const u = (this.h ||= this.c()) + 1; const w = this.h &&= this.c() * 2; this.out.push(`${v} ${u} ${w} ${this.h}`); }
+        { this.h = 0; const v = (this.h ||= this.c()) + this.h; const u = this.h &&= 0; this.out.push(`${v} ${u} ${this.h}`); }
+        { const v = this.on ||= this.c() > 0; const u = this.on &&= false; const w = this.on &&= this.c() > 0; this.out.push(`${v} ${u} ${w} ${this.on} ${this.h}`); }
+        { const v = this.t ||= "b"; const u = this.t &&= ""; const w = this.t ||= `c${this.c()}`; this.out.push(`${v} ${u} ${w} ${this.t}`); }
+        { const v = this.g ||= 3; const u = this.g &&= this.c() / 4; this.out.push(`${v} ${u} ${this.g}`); }
+        { let n: i32 = 0; const v = n ||= 4; const u = (n &&= n - 4) || (n ||= 9); this.out.push(`${v} ${u} ${n}`); }
+        { const v = this.l[0] ||= this.c(); const u = this.l[1] &&= this.c(); const w = this.o.n &&= this.c(); this.out.push(`${v} ${u} ${w} ${this.l.join()}`); }
+        while ((this.h ||= 1) < 9) this.h += 1; this.out.push(`${this.h}`);
+    }
+}
+
+### ReduceFromLast
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; a: i32[] = [1, 2]; b: i32[] = [5];
+    next(by: i32): i32 { this.n = this.n * 10 + by; return this.n; }
+    @on(Events.Spawned) run() { this.out.push(`${(this.next(1) > 0 ? this.a : this.b).reduce((s, x) => s + x, this.next(2))} ${this.n}`); }
+}

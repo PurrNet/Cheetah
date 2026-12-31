@@ -1,0 +1,183 @@
+Constants outside the classes: numbers worked out of others, objects, lists by a changing place, and what is given one.
+
+### OutsideNumbers
+const TAU = Math.PI * 2;
+const WALL = 0.5 + 0.25;
+const MARGIN = WALL * 2 - TAU / 4;
+const CELLS = 4 * 3;
+const MASK = CELLS - 1;
+const BITS = 1 << 3 | 2;
+const NEG = -(2 + 1);
+const LIVES: i32 = 3;
+const HALF = LIVES / 2;
+const POW = 2 ** 5;
+const DEG = Math.PI / 180;
+const ROOT = Math.sqrt(2), HYP = Math.max(1, 2, 3), LOW = Math.floor(-2.5);
+const ON = CELLS > 10 && !false, NAME = "ship", LABEL = `${NAME} ${CELLS} ${HALF} ${ON}`;
+const PICK = ON ? 4 : 5, EITHER = NAME === "ship" ? "yes" : "no";
+const LEN = NAME.length, NONE = 0 * -1;
+let speed = 6;
+export class It extends Simulated {
+    out: string[] = []; a: f32 = TAU; b: i32 = CELLS; c = LABEL; d: boolean = ON; e: f32 = MARGIN; f = HALF; n: i32 = 5;
+    turn(by = TAU / 2, times: i32 = LIVES): number { return by * times; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${Math.round(TAU * 100)} ${WALL} ${Math.round(MARGIN * 100)} ${CELLS} ${MASK} ${BITS} ${NEG} ${LIVES} ${HALF} ${POW} ${Math.round(DEG * 10000)} ${Math.round(ROOT * 1000)} ${HYP} ${LOW}`);
+        this.out.push(`${ON} ${NAME} ${LABEL} ${PICK} ${EITHER} ${LEN} ${1 / NONE < 0} ${speed}`);
+        this.out.push(`${Math.round(this.a * 100)} ${this.b} ${this.c} ${this.d} ${Math.round(this.e * 100)} ${this.f}`);
+        this.out.push(`${Math.round(this.turn() * 100)} ${this.turn(2)} ${this.turn(2, 2)}`);
+        this.out.push(`${this.n - NEG} ${-NEG} ${2 - NEG} ${NEG ** 2} ${this.n & MASK} ${this.n % CELLS} ${this.n / LIVES > 1.6} ${LIVES / 2} ${this.n * HALF}`);
+        let i = 0; for (let k = 0; k < CELLS; k++) i += k; this.out.push(`${i}`);
+        let x = TAU; x -= WALL; const m: i32 = MASK; const w: i32 = MASK; this.out.push(`${Math.round(x * 100)} ${m / 2} ${w} ${m & 6} ${ON ? NAME : "none"} `.slice(0, 24));
+        if (ON) this.out.push("on"); if (!ON) this.out.push("off"); while (this.n > LIVES) this.n--; this.out.push(`${this.n} ${NAME + "s"} ${NAME.length} ${NAME.includes("hi")} ${NAME.charAt(1)}`);
+    }
+}
+
+### OutsideObjects
+interface ItShip { size: number; speed: f32; lives: i32; name: string; at: Vec3; }
+const CONST = { SHIP: 20, ASTEROID: { SIZE: 50, SPEED: 1.5, POINTS: [10, 20, 40] }, title: "Rocks", on: true, "two words": 7, 3: 9 };
+const SHIP: ItShip = { size: 20, speed: 2.5, lives: 3, name: "Bee", at: new Vec3(1, 2, 3) };
+const FAST = { ...SHIP, speed: 9 } satisfies ItShip;
+const FIXED = { a: 1, b: { c: 2.5 } } as const;
+const { SIZE, POINTS } = CONST.ASTEROID, [first, , third] = POINTS;
+const KEY = "title";
+const half = CONST.SHIP / 2, area = CONST.ASTEROID.SIZE * half;
+export class It extends Simulated {
+    out: string[] = []; s: f32 = CONST.SHIP; t = CONST.title; p: ItShip = { ...SHIP, name: "Own" }; v = SHIP.at; l: i32 = SHIP.lives;
+    show(s: ItShip): string { return `${s.name} ${s.size} ${s.speed} ${s.lives} ${s.at.x + s.at.z}`; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${CONST.SHIP} ${CONST.ASTEROID.SIZE} ${CONST.ASTEROID.SPEED * 2} ${CONST.title} ${CONST.on} ${CONST["two words"]} ${CONST[3]} ${CONST[KEY]} ${CONST.ASTEROID.POINTS[1]} ${CONST.ASTEROID.POINTS.length}`);
+        this.out.push(`${SHIP.speed} ${SHIP.lives / 2} ${SHIP.name.length} ${SHIP.at.y} ${this.show(SHIP)} ${this.show(FAST)} ${FIXED.a + FIXED.b.c} ${SIZE} ${first} ${third} ${half} ${area}`);
+        this.out.push(`${this.s} ${this.t} ${this.show(this.p)} ${this.v.x} ${this.l}`);
+        this.p.size += 1; this.p = { ...FAST, lives: 1 }; this.p.lives += 1; this.out.push(`${this.show(this.p)} ${SHIP.lives} ${FAST.lives}`);
+        const mine = { ...SHIP }; mine.size = 1; const own: ItShip = { ...SHIP, at: SHIP.at.add(Vec3.one) }; this.out.push(`${mine.size} ${SHIP.size} ${own.at.y}`);
+        const s = SHIP; this.out.push(`${s.size} ${s.name}`); const { size, name } = SHIP; this.out.push(`${size} ${name}`);
+        const v = SHIP.at; this.out.push(`${v.add(new Vec3(1, 1, 1)).y} ${SHIP.at.equals(v)}`);
+    }
+}
+
+### OutsideLists
+const STEPS = [4, 6.5, 9];
+const WHOLE: i32[] = [1, 2, 3];
+const FIXED = [3, 1, 2] as const;
+const FROZEN: readonly number[] = [...STEPS, 12];
+const NAMES = ["ann", "bob", "cy"];
+const GRID = [[1, 2, 3], [4, 5], []];
+const WAYS = [new Vec3(1, 0, 0), new Vec3(0, 0, -1), Vec3.one];
+const FLAGS = [true, false, true];
+const EMPTY: number[] = [];
+const CONFIG = { gaps: [0.5, 0.25], words: ["x", "y"] };
+export class It extends Simulated {
+    out: string[] = []; i: i32 = 1; j: i32 = 2; mine: number[] = [...STEPS]; k = STEPS[1];
+    sum(of: number[]): number { let s = 0; for (const x of of) s += x; return s; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${STEPS[this.i]} ${STEPS[this.j]} ${STEPS[0]} ${STEPS[7] ?? -1} ${STEPS[this.i + 5] ?? -1} ${STEPS.length} ${WHOLE[this.i]} ${WHOLE[this.i] / 4} ${FIXED[this.i]} ${FROZEN[3]} ${FROZEN.length} ${FROZEN[this.j]}`);
+        this.out.push(`${NAMES[this.i]} ${NAMES[2]} ${NAMES[this.j].length} ${NAMES.length} ${GRID[this.i][this.i]} ${GRID[0][this.j]} ${GRID[this.i].length} ${GRID.length} ${GRID[this.j].length} ${GRID[1][0]}`);
+        for (const s of STEPS) this.out.push(`s ${s}`); for (const n of NAMES) this.out.push(n); for (const row of GRID) { let t = ""; for (const c of row) t += `${c},`; this.out.push(`row ${t}`); }
+        for (let y = 0; y < GRID.length; y++) for (let x = 0; x < GRID[y].length; x++) this.out.push(`${y}${x}=${GRID[y][x]}`);
+        const w = WAYS[this.i]; this.out.push(`${w.z} ${WAYS[2].y} ${FLAGS[this.i]} ${FLAGS[2]} ${EMPTY.length} ${CONFIG.gaps[this.i]} ${CONFIG.words[this.i]} ${CONFIG.gaps.length}`);
+        this.out.push(`${this.sum(STEPS)} ${this.sum(this.mine)} ${this.sum(CONFIG.gaps)} ${this.sum([...STEPS, 1])} ${STEPS.includes(6.5)} ${STEPS.indexOf(9)} ${NAMES.includes("bob")} ${NAMES.indexOf("cy")} ${WHOLE.includes(5)} ${this.k}`);
+        this.out.push(`${STEPS.map(s => s * 2).filter(s => s > 10).length} ${STEPS.reduce((a, b) => a + b, 0)} ${STEPS.some(s => s === 9)} ${NAMES.find(n => n.length === 2) ?? "none"} ${NAMES.findIndex(n => n === "bob")} ${FIXED.map(x => x + this.i).length}`);
+        this.mine.push(1); this.mine[0] = 100; const copy = [...NAMES]; copy.push("dan"); this.out.push(`${this.mine.length} ${STEPS[0]} ${copy.length} ${NAMES.length}`);
+        STEPS.forEach((s, at) => this.out.push(`${at}:${s}`)); const pick = STEPS; this.out.push(`${pick[this.i]} ${pick.length}`); const row = GRID[this.i]; this.out.push(`${row[0]} ${row.length}`);
+    }
+}
+
+### OutsideTables
+enum ItKind { Rat, Orc, Elf }
+interface ItStat { hp: i32; speed: f32; name: string; gaps?: number[]; near?: ItKind; }
+type ItCell = { x: i32; y: i32; at: Vec3; on: boolean };
+class ItRules { static readonly MAX = 12; static readonly WAVES = [3, 5, 8]; static readonly NAME = "rules" + ItRules.MAX; }
+const STATS: ItStat[] = [{ hp: 3, speed: 2, name: "rat" }, { hp: 9, speed: 0.5, name: "orc", gaps: [1, 2], near: ItKind.Orc }];
+const BEST: ItStat = STATS[1]!, FIRST = STATS[0]!.hp * 2;
+const CELLS: readonly ItCell[] = [{ x: 1, y: 2, at: new Vec3(1, 0, 2), on: true }, { x: -3, y: 4, at: Vec3.zero, on: false }];
+const ORIGIN: ItCell = { ...CELLS[0]!, x: 0 };
+const KINDS = [ItKind.Elf, ItKind.Rat], START = ItKind.Orc, NEXT: ItKind = START;
+const SEEN = new Set([2, 4]), WORDS = new Set(["a", "b"]);
+const LEVELS: { readonly count: number; readonly gaps: readonly number[] }[] = [{ count: 2, gaps: [1, 0.5] }];
+const TABLE = { rows: CELLS, best: BEST, kind: ItKind.Elf, deep: { list: ["p", "q"] } };
+export class It extends Simulated {
+    out: string[] = []; i: i32 = 1; stat: ItStat = { ...STATS[0]! }; steps: number[] = []; whole: i32[] = [...ItRules.WAVES]; kind: ItKind = NEXT; cell: ItCell = ORIGIN; other: ItStat = STATS[1]!; kinds: ItKind[] = [...KINDS];
+    pay(s: ItStat): i32 { return s.hp; }
+    total(of: ItCell[]): i32 { let t: i32 = 0; for (const c of of) t += c.x; return t; }
+    best(): ItStat { return { ...STATS[this.i]! }; }
+    @on(Events.Spawned) run() {
+        const s = STATS[this.i]!; this.out.push(`${s.hp} ${s.name} ${s.gaps?.length ?? 0} ${s.near === ItKind.Orc} ${STATS[0]!.gaps === undefined} ${STATS[0]!.near === undefined}`);
+        for (const s of STATS) this.out.push(`${s.hp} ${s.name} ${s.gaps ? s.gaps[1] : -1}`);
+        this.out.push(`${STATS[this.i]!.hp} ${STATS[0]!.name} ${STATS[this.i]!.gaps![0]} ${BEST.hp} ${FIRST} ${this.pay(BEST)} ${this.pay(STATS[this.i]!)} ${this.best().name} ${BEST.name} ${STATS[this.i]!.name.length}`);
+        const found = STATS.find(s => s.hp > 5); this.out.push(`${found?.name ?? "none"} ${STATS.map(s => s.hp).length} ${STATS.length} ${STATS.filter(s => s.speed < 1).length} ${STATS.some(s => s.name === "rat")}`);
+        this.stat.hp -= 1; this.out.push(`${this.stat.hp} ${STATS[0]!.hp}`); this.other = STATS[0]!; this.out.push(`${this.other.hp} ${this.other.name}`); this.other = STATS[this.i]!; this.stat = { ...STATS[this.i]!, hp: 100 }; this.stat.hp -= 1; this.out.push(`${this.stat.hp} ${STATS[1]!.hp}`);
+        this.out.push(`${CELLS[this.i]!.x} ${CELLS[this.i]!.on} ${CELLS[0]!.at.z} ${CELLS[this.i - 1]!.at.x} ${this.cell.x} ${this.cell.y} ${this.cell.at.x} ${ORIGIN.y} ${TABLE.rows[this.i]!.y} ${TABLE.best.name} ${TABLE.deep.list[this.i]} ${this.total([...CELLS])}`);
+        const at = CELLS.findIndex(c => c.x < 0); this.out.push(`${at} ${CELLS.reduce((n, c) => n + c.y, 0)}`); for (const { x, y } of CELLS) this.out.push(`${x}/${y}`); for (const [n, c] of CELLS.entries()) this.out.push(`${n}:${c.x}`);
+        this.out.push(`${this.kind === ItKind.Orc} ${KINDS[this.i] === ItKind.Rat} ${START} ${TABLE.kind} ${KINDS.includes(ItKind.Elf)} ${KINDS.indexOf(ItKind.Orc)} ${this.kinds.length} ${ItRules.MAX} ${ItRules.WAVES[this.i]} ${ItRules.NAME} ${this.whole[2]} ${ItRules.WAVES.length}`);
+        this.out.push(`${SEEN.has(2)} ${SEEN.has(this.i)} ${SEEN.size} ${WORDS.has("b")} ${WORDS.has("c")} ${LEVELS[0]!.count} ${LEVELS[0]!.gaps[this.i]} ${this.other.name} ${Math.max(...ItRules.WAVES)} ${Math.min(...ItRules.WAVES, this.i)}`);
+        switch (this.whole[0]) { case ItRules.MAX: this.out.push("max"); break; case ItRules.WAVES[0]: this.out.push("wave"); break; }
+        switch (this.kind) { case START: this.out.push("start"); break; default: this.out.push("no"); }
+        this.steps = [...ItRules.WAVES, 1]; this.steps[0] = 9; this.out.push(`${this.steps.length} ${ItRules.WAVES[0]}`);
+        const a = STATS[0]!, b = STATS[this.i]!, both = a.hp > b.hp ? a : b; this.out.push(both.name); let turn = STATS[0]!; turn = STATS[1]!; this.out.push(turn.name);
+    }
+}
+
+### OutsideWaits
+const DELAYS = [1, 2], LINES = ["one", "two"], GAP = 1 + 1;
+interface ItStep { line: string; ticks: i32; } const STEPS: ItStep[] = [{ line: "go", ticks: 1 }, { line: "stop", ticks: 2 }];
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0;
+    async wait(ticks: i32 = GAP) { for (let i = 0; i < ticks; i++) await Match.nextTick(); this.n += ticks; }
+    @on(Events.Spawned) async run() {
+        for (const s of STEPS) { this.out.push(s.line); }
+        for (let i = 0; i < DELAYS.length; i++) { this.out.push(`${LINES[i]} ${DELAYS[i]}`); }
+        const s = STEPS[this.n]!; await Match.nextTick(); this.out.push(`${s.line} ${s.ticks} ${GAP} ${LINES[1]}`);
+    }
+}
+
+### OutsideShared
+interface ItUnit { hp: i32; items: number[]; pet: ItPet } interface ItPet { hp: i32 }
+const BASE: ItUnit = { hp: 3, items: [1, 2], pet: { hp: 7 } }, OTHER: ItUnit = { hp: 5, items: [], pet: { hp: 8 } }, ALL = [BASE, OTHER], STEPS = [1, 2, 3];
+export class It extends Simulated {
+    out: string[] = []; unit = BASE; mine: ItUnit = { ...BASE, items: [...BASE.items], pet: { ...BASE.pet } }; steps = STEPS; own = [...STEPS]; units: ItUnit[] = [BASE]; i: i32 = 1;
+    show(u: ItUnit): string { return `${u.hp} ${u.items.length} ${u.pet.hp}`; }
+    @on(Events.Spawned) run() {
+        this.mine.hp -= 1; this.mine.items.push(9); this.mine.pet.hp = 1; this.out.push(`${this.show(this.mine)}, ${this.show(BASE)}, ${this.show(this.unit)}`);
+        this.unit = ALL[this.i]!; this.out.push(this.show(this.unit)); this.unit = { ...BASE, hp: 9 }; this.out.push(`${this.show(this.unit)}, ${this.show(ALL[0]!)}`);
+        this.own.push(4); this.own[0] = 7; this.out.push(`${this.own.length} ${this.steps.length} ${STEPS[0]} ${this.steps[this.i]}`);
+        this.steps = [...this.steps, 4]; this.out.push(`${this.steps.length} ${STEPS.length}`); this.units.push(OTHER); this.units = this.units.filter(u => u.hp > 3); this.out.push(`${this.units.length} ${this.show(this.units[0]!)} ${ALL.length}`);
+        const copy = STEPS.slice(); copy.sort((a, b) => b - a); const { hp, items } = BASE; let left = hp; left -= 1; this.out.push(`${copy[0]} ${STEPS[0]} ${left} ${items[this.i]} ${BASE.hp}`);
+        let turn = BASE; turn = OTHER; this.out.push(`${turn.hp} ${BASE.hp}`);
+    }
+}
+
+### OutsideGiven
+interface ItCfg { hp: i32; gaps: number[]; name?: string; near?: ItNear } interface ItNear { hp: i32; gaps: number[]; name?: string } interface ItSlot { cfg: ItCfg; n: i32 }
+const LEVELS: ItCfg[] = [{ hp: 1, gaps: [1, 5] }, { hp: 2, gaps: [2], near: { hp: 8, gaps: [6] } }, { hp: 3, gaps: [], name: "c" }], ONE: ItCfg = { hp: 4, gaps: [9, 7] };
+const STEPS = [1, 2, 3], NAMES = ["a", "b"], ROWS = [[1], [2, 3]], TABLE = { list: LEVELS, one: ONE };
+export class It extends Simulated {
+    out: string[] = []; asked: i32 = 0; at: i32 = 0; cfg: ItCfg = { hp: 0, gaps: [] }; own: ItCfg = { hp: 0, gaps: [] }; list: ItCfg[] = []; slots: ItSlot[] = []; by = new Map<string, ItCfg>(); maybe: ItCfg | null = null;
+    next(): i32 { this.asked += 1; return this.asked % 3; }
+    best(): ItCfg { return LEVELS[2]!; }
+    pick(n: i32): ItCfg { return n > 1 ? LEVELS[n]! : ONE; }
+    some(n: i32): ItCfg { return LEVELS[n] ?? ONE; }
+    get cur(): ItCfg { return LEVELS[this.at]!; }
+    find(hp: i32): ItCfg | undefined { return LEVELS.find(l => l.hp === hp); }
+    near(n: i32): ItNear | undefined { return LEVELS[n]!.near; }
+    early(n: i32): ItCfg | null { if (n < 0) return null; for (const l of LEVELS) if (l.hp > n) return l; return TABLE.one; }
+    steps(): number[] { return STEPS; }
+    names(): string[] { return NAMES; }
+    row(n: i32): number[] { return ROWS[n]!; }
+    all(): ItCfg[] { return TABLE.list; }
+    high(): ItCfg[] { return LEVELS.filter(l => l.hp > 1); }
+    both(): ItCfg[] { return [LEVELS[0]!, ONE]; }
+    slot(n: i32): ItSlot { return { cfg: LEVELS[n]!, n }; }
+    beside(c: ItNear | undefined): string { return c ? `${c.hp}/${c.gaps.length}/${c.name ?? "-"}` : "none"; }
+    said(c: ItCfg | null | undefined): string { return c ? `${c.hp}/${c.gaps.length}/${c.name ?? "-"}` : "none"; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.said(this.best())} ${this.said(this.pick(1))} ${this.said(this.pick(this.next() + 1))} ${this.said(this.some(9))} ${this.said(this.some(this.next()))} ${this.asked}`);
+        this.out.push(`${this.said(this.cur)} ${this.said(this.find(2))} ${this.said(this.find(7))} ${this.beside(this.near(1))} ${this.beside(this.near(0))} ${this.said(this.early(-1))} ${this.said(this.early(1))} ${this.said(this.early(5))}`);
+        for (const s of this.steps()) this.out.push(`${s}`); this.out.push(`${this.names()[1]} ${this.row(1).length} ${this.row(this.next())[0] ?? "no"} ${this.all().length} ${this.high().length} ${this.both().reduce((n, c) => n * 10 + c.hp, 0)} ${this.asked}`);
+        this.cfg = this.best(); this.out.push(this.said(this.cfg)); this.at = 1; this.cfg = this.cur; this.out.push(`${this.said(this.cfg)} ${this.beside(this.cfg.near)}`);
+        this.list.push(this.pick(this.next())); this.list.push(this.cur); this.list = this.list.filter(c => c.hp > 2); this.list.pop(); this.out.push(`${this.list.length} ${this.asked}`);
+        this.slots.push(this.slot(2)); this.slots.push({ cfg: this.best(), n: 5 }); this.slots[0]!.n += 1; this.slots[1]!.cfg = this.cur; for (const s of this.slots) this.out.push(`${s.n} ${this.said(s.cfg)}`);
+        this.by.set("a", this.best()); this.out.push(`${this.said(this.by.get("a"))} ${this.said(this.by.get("b"))}`); this.maybe = this.early(this.next() - 9); this.out.push(this.said(this.maybe)); this.maybe = this.early(this.next()); this.out.push(this.said(this.maybe));
+        this.own = { ...this.best(), hp: 50 }; this.own.hp -= 1; this.own = { hp: this.own.hp, gaps: [...this.cur.gaps, 3] }; this.out.push(`${this.said(this.own)} ${this.said(this.best())} ${this.said(LEVELS[1]!)}`);
+        const c = this.pick(2), rows = [...this.row(1)]; rows.push(c.hp); let best = this.best(); best = this.cur; this.out.push(`${this.said(c)} ${rows.length} ${ROWS[1]!.length} ${this.said(best)} ${this.asked}`);
+    }
+}

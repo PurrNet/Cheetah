@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { run as program } from "../../tools/test_program.mjs";
+import { run as start } from "../../tools/test_program.mjs";
 
 // Epic's Linux build accepts the commandlet and automation arguments on the editor executable itself.
 export function editorProgram(engine, system) {
@@ -28,10 +28,16 @@ export const building = ["-NoUBA", "-UBADisableRemote", "-NoLog",
 // it moves the last run's trace and header tool's log away as it starts, and of two that start at once on a machine one
 // finds them gone or held. An editor asks that tool too, and goes on without its answer: one that got to its checks ended
 // by them, and whoever it played with has left
-export async function run(what, command, words, log, seconds, env, cwd) {
+export async function run(what, command, words, log, seconds, env, cwd, program = start) {
     if (!words.includes("-Mode=UnrealHeaderTool")) words = words.map((word) => word === "-NoLog" ? `-Log=${resolve(`${log}.tool`)}` : word);
-    for (let again = 0; ; again++) {
-        const { code, why, out } = await program(command, words, { what, seconds, log, env, cwd });
+    for (let again = 0, crashed = false; ; again++) {
+        const { code, signal, why, out } = await program(command, words, { what, seconds, log, env, cwd });
+        // Unreal 5.6 crashes now and then on Linux as its engine starts, before any plugin is there: once more, and no other crash
+        if (signal === "SIGSEGV" && !crashed && out.includes("LogInit: Display: Running engine") && !out.includes("LogPluginManager")) {
+            console.error(`${why} before it had a plugin. It's started once more`);
+            crashed = true;
+            continue;
+        }
         if (code === null) console.error(`${why}. Its output: ${log}`);
         if (code === 0 || again === 9 || !out.includes("BackupLogFile") || out.includes("PURR_TEST ")) return code ?? 1;
     }

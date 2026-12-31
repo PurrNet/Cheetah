@@ -1,0 +1,36 @@
+Steps.cpp:94:39: error: PUE0005: AStep9::Held gives a copy in the match, so this loop can't see what is changed in it
+   94 | 		if (Other) for (int32& Egg : Other->Held()) Egg += 1;
+      | 		                                    ^
+      = note: have it return the index, and loop through Items[Index]
+Wrong.cpp:19:21: error: PUE0005: ANest::Deep gives a copy in the match, so this loop can't see what is changed in it
+   19 | 		for (int32& Egg : Deep(1)) Egg += 1;
+      | 		                  ^
+      = note: have it return the index, and loop through Items[Index]
+Wrong.cpp:20:20: error: PUE0005: ANest::Deep gives a copy in the match, so this loop can't see what is changed in it
+   20 | 		for (int32 Egg : Deep(1)) Eggs[0] = Egg;
+      | 		                 ^
+      = note: have it return the index, and loop through Items[Index]
+Wrong.cpp:21:27: error: PUE0005: ANest::Turns gives a copy in the match, so this loop can't see what is changed in it
+   21 | 		for (const int32& Egg : Turns(false)) Eggs[0] = 3;
+      | 		                        ^
+      = note: have it return the index, and loop through Items[Index]
+Wrong.cpp:22:28: error: PUE0005: ANest::Deep gives a copy in the match, so this loop can't see what is changed in it
+   22 | 		for (int32& Egg : Hp > 3 ? Deep(1) : More) Egg = 2;
+      | 		                         ^
+      = note: have it return the index, and loop through Items[Index]
+Wrong.cpp:26:10: error: PUE0005: ANest::Deep gives a copy in the match, so changing it changes nothing
+   26 | 		Deep(1)[0] = 4;
+      | 		       ^
+      = note: have it return the index, and write Items[Index] here
+Wrong.cpp:27:3: error: PUE0005: ANest::Deep gives a copy in the match, so changing it changes nothing
+   27 | 		Deep(1).Add(4);
+      | 		^
+      = note: have it return the index, and write Items[Index] here
+Wrong.cpp:30:28: error: PUE0005: ANest::Deep gives a copy in the match, so changing it changes nothing
+   30 | 		(Hp > 3 ? Deep(1) : More)[0]++;
+      | 		                         ^
+      = note: have it return the index, and write Items[Index] here
+Wrong.cpp:28:25: error: PUE0005: ANest::Deep gives a copy in the match, so changing it changes nothing
+   28 | 		TArray<int32>& Mine = Deep(1);
+      | 		                      ^
+      = note: have it return the index, and write Items[Index] here
