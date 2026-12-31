@@ -8614,7 +8614,7 @@ static void gen_await(gen *g, expr *e, const char *name)
     sb child = {0};
     sb_printf(&child, "purr_f->purr_await_%s", task_id(callee));
     line(g, o, "memset(&%s, 0, sizeof %s);", child.data, child.data);
-    if (!g->task->local) line(g, o, "%s.purr_cause_path = (int64_t)purr_causal_next(&purr_causal, %uu);", child.data, causal_at(g, call->causal_site));
+    if (!g->task->local) line(g, o, "%s.purr_cause_path = (int64_t)purr_causal_mix(purr_causal_next(&purr_causal, %uu), purr_w->purr_identity_clock);", child.data, causal_at(g, call->causal_site));
     if (callee->rolls) line(g, o, "%s.purr_dice = purr_random_fork(purr_dice);", child.data);
     if (!t->local) gen_task_start_side(g, call, callee, child.data);
     for (int i = 0; i < call->args.count; i++) {
@@ -8746,7 +8746,7 @@ static void gen_task_start_in(gen *g, const expr *call, const bool local, const 
     line(g, o, "{ // " STR_FMT, STR_ARG(fn->qualified));
     g->indent++;
     line(g, o, "%s purr_start = {0};", type_cname(task_of(g, fn)->frame));
-    if (!local) line(g, o, "purr_start.purr_cause_path = (int64_t)purr_causal_next(&purr_causal, %uu);", causal_at(g, call->causal_site));
+    if (!local) line(g, o, "purr_start.purr_cause_path = (int64_t)purr_causal_mix(purr_causal_next(&purr_causal, %uu), purr_w->purr_identity_clock);", causal_at(g, call->causal_site));
     if (fn->rolls) line(g, o, "purr_start.purr_dice = purr_random_fork(purr_dice);"); // A sequence of its own, from the code that starts it
     if (!local) gen_task_start_side(g, call, fn, "purr_start");
     const char *where = world_where(local);
@@ -12348,6 +12348,10 @@ static size_t source_offset(const source *src, const loc at)
 // again), its value, and the frames of the async functions it awaits. Its
 // fingerprint covers its source text and theirs: a waiting task only carries
 // over to a build where its code is the same (see purr/migrate.h).
+//
+// Its cause (`purr_cause_path`) is where in the code it was started and the tick it was started at. What it makes as it starts is
+// of that, and what it makes each time it goes on is of that and the tick it goes on in, which happens once a tick at most: so
+// it keeps no count of what it made before, which would tell a player who is told of its wait what is hidden from them.
 static void add_task(gen *g, decl *fn)
 {
     task_info ti = {0};
@@ -12360,10 +12364,6 @@ static void add_task(gen *g, decl *fn)
     frame->gen_name = make_cname(frame);
     const type int_t = {TY_INT, NULL};
     frame_field(frame, "purr_cause_path", (type){TY_LONG, NULL});
-    for (uint32_t i = 0; i < causal_room(fn); i++) {
-        sb count = {0}; sb_printf(&count, "purr_cause_count%u", i);
-        frame_field(frame, count.data, (type){TY_LONG, NULL});
-    }
     frame_field(frame, "purr_state", int_t); // Where it stopped: 0 before it starts
     frame_field(frame, "purr_until", int_t); // The tick or frame it waits for
     frame_field(frame, "purr_left", (type){TY_FLOAT, NULL}); // Or the seconds it has left to wait, on this machine
@@ -26098,6 +26098,7 @@ static void gen_dispatch_handlers(gen *g, const decl *event, const bool local, s
             const task_info *ti = task_of(g, h);
             sb start = {0};
             sb_printf(&start, "{ %s purr_f = {0}; purr_f.purr_event = *purr_event; purr_f.purr_cause_path = (int64_t)purr_causal_entity(purr_causal_mix(UINT64_C(%llu), purr_event_cause), purr_target); ", type_cname(ti->frame), (unsigned long long)causal_code(h));
+            if (!local) sb_put(&start, "purr_f.purr_cause_path = (int64_t)purr_causal_mix((uint64_t)purr_f.purr_cause_path, purr_w->purr_identity_clock); ");
             // What it rolls with: the match's as a handler's is, from this run's turn; a local one from this machine's
             if (h->rolls && local) sb_put(&start, "purr_f.purr_dice = purr_random_fork(&purr_l->purr_dice); ");
             else if (h->rolls) {
@@ -27053,8 +27054,7 @@ static void gen_task_resume(gen *g, task_info *ti, const bool local)
     g->indent = 1;
     gen_world_bindings(g, fn, from ? "purr_from" : "NULL");
     gen_made_run(g, fn, local);
-    line(g, o, "purr_causal_context purr_causal = {(uint64_t)purr_f->purr_cause_path, (uint8_t *)purr_f + offsetof(%s, purr_cause_count0), %uu, 0u, {0}, NULL};", type_cname(ti->frame), causal_room(fn));
-    line(g, o, "(void)purr_causal;");
+    gen_causal_local(g, fn, local ? "(uint64_t)purr_f->purr_cause_path" : "purr_f->purr_state ? purr_causal_mix((uint64_t)purr_f->purr_cause_path, purr_w->purr_identity_clock) : (uint64_t)purr_f->purr_cause_path");
     line(g, o, "(void)purr_w;");
     if (local) line(g, o, "(void)purr_l;");
     line(g, o, "(void)purr_this;");
