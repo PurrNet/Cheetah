@@ -1154,10 +1154,18 @@ namespace PurrNet.Cheetah.CSharp
             if (!IsGodotHost || code == null) return false;
             var said = (line as ExpressionStatementSyntax)?.Expression;
             if (GodotTreeLine(line))
-                return true;
+                return Nothing(AnotherName);
             var makings = godotMaking.Values.Where(of => of.From.SpanStart < line.SpanStart && FollowsIn(line, of.From)).ToList();
             if (makings.Any(making => making.Taken.Contains(line)))
+            {
+                if (!(line is LocalDeclarationStatementSyntax))
+                    return Nothing(InItsSpawn);
+                because = true; // (Purr by now, with the line that adds the node)
                 return true;
+            }
+            int had = wrote;
+            // (one that wrote what it works out has its lines)
+            bool inSpawn(string why) => wrote > had || Nothing(why);
             // A node the line needs is there before it, whatever else the line says: `first.Target = second;`
             foreach (var making in makings)
                 if (making.Lines.Before.Contains(line) && !making.Refused && !making.There.Contains(line))
@@ -1179,7 +1187,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (!IsGodotSpawned(spawned)) return false;
                 GodotSettle(line, null, depth);
                 godotMaking[decl] = GodotBegin(decl, decl, local, value, spawned, depth);
-                return true;
+                return inSpawn(InItsSpawn);
             }
             if (GodotAddsNew(said, out _, out _) != null)
             {
@@ -1194,14 +1202,14 @@ namespace PurrNet.Cheetah.CSharp
                     GodotSettle(line, making, depth);
                     if (!making.Refused)
                         GodotDrop(making, line, depth);
-                    return true;
+                    return inSpawn("the node goes before anything put it in the match");
                 }
                 if (lines.With.Contains(line))
                 {
                     if (making.Refused) return true;
                     GodotSettle(line, making, depth);
                     GodotSay(making, line, false, depth);
-                    return true;
+                    return inSpawn(InItsSpawn);
                 }
                 if (!lines.Adds.TryGetValue(line, out var with))
                     continue;
@@ -1228,6 +1236,7 @@ namespace PurrNet.Cheetah.CSharp
                     }
                     else
                     {
+                        From(after);
                         GodotSay(making, after, true, depth);
                     }
                     making.Taken.Add(after);
@@ -1508,6 +1517,7 @@ namespace PurrNet.Cheetah.CSharp
         // `AddChild(node, ...)` of a node that is in the match already
         void GodotPutThere(InvocationExpressionSyntax call, INamedTypeSymbol type, int depth)
         {
+            int had = wrote;
             var node = GodotAddedNode(call);
             var made = new GodotMadeWith { At = call, Name = "node", Type = () => IsIdentity(type) ? "Entity<" + ComponentName(type) + ">" : "Entity", Steady = IsGodotSteadyName(node), Does = GodotDoes(node) };
             var making = new GodotMaking { Type = type };
@@ -1535,6 +1545,8 @@ namespace PurrNet.Cheetah.CSharp
                 GodotPut(above, made.Text, call, depth);
             if (goes != null)
                 Line(depth, goes.As(made.Text));
+            if (above == null && wrote == had)
+                Because("the node is in the match by then, and what it's added under isn't");
         }
 
         // `node`, a local from an `out var` that nothing else reads
@@ -2006,6 +2018,8 @@ namespace PurrNet.Cheetah.CSharp
         // A query's. One that may leave layer 1 out needs every body's layer written (PurrLowerLayers.resolve)
         string GodotQueryMask(ExpressionSyntax value)
         {
+            if (ChainValue(value) is string kept)
+                return kept;
             if (!(model.GetConstantValue(value) is { HasValue: true, Value: { } bits }) || (Convert.ToInt64(bits, CultureInfo.InvariantCulture) & 1) == 0) godotQueriesPick = true;
             return GodotLayerBits(value);
         }

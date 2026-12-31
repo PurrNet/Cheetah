@@ -21,6 +21,14 @@ public class Drawer : SimulatedIdentity
     [Simulate]
     void Assigns() => seen = (ticks = 2) + pile.Draw(); // expect: PCS0905
 
+    // ...and so it is where a lambda gives it
+    [Simulate]
+    void Gives()
+    {
+        System.Func<int> next = () => ticks += 1; // expect: PCS0200
+        seen = next(); // expect: PCS0936
+    }
+
     // A list handed on before a call that adds to it: another's, this object's own, one an extension is called on
     [Simulate]
     void Hands()

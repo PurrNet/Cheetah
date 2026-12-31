@@ -2743,7 +2743,7 @@ static void causal_stmt(stmt *s, uint32_t *sites);
 // An error of purrc's own: two things would have one place, or something has none
 static void place_unknown(const loc at)
 {
-    diag_error(at, "unexpected line: Cheetah doesn't know the place of what this makes; report it with this code");
+    diag_error_purr(at, "unexpected line: Cheetah doesn't know the place of what this makes; report it with this code");
 }
 // An expression's own places, whatever is in it
 static void causal_own(expr *e, uint32_t *sites)
@@ -2948,7 +2948,7 @@ static void causal_held(const gen *g, const stmt *code, const size_t from)
     for (size_t i = from; i + n <= g->c.len; i++) {
         if (memcmp(g->c.data + i, name, n) != 0) continue;
         if ((i && causal_name_char(g->c.data[i - 1u])) || (i + n < g->c.len && causal_name_char(g->c.data[i + n]))) continue;
-        diag_error(code->at, "internal error in purrc: this code should make no identity but does; report it with this code");
+        diag_error_purr(code->at, "internal error in purrc: this code should make no identity but does; report it with this code");
         return;
     }
 }
@@ -3014,7 +3014,7 @@ static void gen_by(gen *g, sb *o)
 {
     if (!g->by.name) {
         const loc nowhere = {0};
-        diag_error(g->held_stmt ? g->held_stmt->at : nowhere, "unexpected line: Cheetah can't tell what makes the object it makes; report it with this code");
+        diag_error_purr(g->held_stmt ? g->held_stmt->at : nowhere, "unexpected line: Cheetah can't tell what makes the object it makes; report it with this code");
         sb_put(o, "0");
         return;
     }
@@ -3088,7 +3088,7 @@ static void gen_by_close(gen *g, sb *o, const by_open *open)
             o->line = open->line;
             o->data[o->len] = 0;
             const char *use = call ? strstr(text.data, g->by.name) : NULL;
-            if (call && !use) diag_error((loc){0}, "unexpected line: Cheetah can't tell where the object of %s is made; report it with this code", g->by.name);
+            if (call && !use) diag_error_purr((loc){0}, "unexpected line: Cheetah can't tell where the object of %s is made; report it with this code", g->by.name);
             if (use) {
                 sb_putn(o, text.data, (size_t)(use - text.data));
                 sb_put(o, call);
@@ -7142,7 +7142,7 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
     // (The log's run has a case for each statement of the functions the system's plan found: were this one not
     // among them, what it logs would be dropped)
     if (logs && g->gather && !gather_goes_through(g->gather, m)) {
-        diag_error(e->at, "internal error in purrc: '" STR_FMT "' writes through the World and its system has no plan "
+        diag_error_purr(e->at, "internal error in purrc: '" STR_FMT "' writes through the World and its system has no plan "
                    "for it; report it with that system", STR_ARG(m->name));
     }
     // ...and from the code of a system none of whose entities is ever under a Transform, and from a root form, a
@@ -26249,7 +26249,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         // (What names a query is found in the code as written, view_rows_from; were one missed, the C would
         // read rows that aren't made yet, and say nothing of it)
         if (lazy_rows && i < rows_from && text_names_rows(sys, o->data + stmt_at, o->len - stmt_at)) {
-            diag_error(sys->body->stmts.items[i]->at, "internal error in purrc: view '" STR_FMT "' reads a query's "
+            diag_error_purr(sys->body->stmts.items[i]->at, "internal error in purrc: view '" STR_FMT "' reads a query's "
                        "rows before they're made; report it with this view", STR_ARG(sys->name));
         }
         if (sys->preparation_owner) {
@@ -26268,7 +26268,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     // (Were one of a gathering system's statements written some other way than as a statement, it would run in
     // the rows, on threads, out of order)
     if (gathering && variant == BODY_SYSTEM && gather_missed(gathering, g->gather_hit, g->gather_skipped)) {
-        diag_error(sys->at, "internal error in purrc: system '" STR_FMT "' has a put-off change missing from its log; "
+        diag_error_purr(sys->at, "internal error in purrc: system '" STR_FMT "' has a put-off change missing from its log; "
                    "report it with this system", STR_ARG(sys->name));
     }
     g->gather = NULL;
@@ -28484,7 +28484,7 @@ static void gen_routine(gen *g, const decl *m)
     if (m->result.kind == TY_FAILABLE && m->return_type.kind == TY_VOID) line(g, o, "return (%s){.ok = true};", c_type(m->result));
     // (Were one of its World writes written some other way than as a statement, it would run in the rows)
     if (logs && gather_missed(logs, g->gather_hit, g->gather_skipped)) {
-        diag_error(m->at, "internal error in purrc: '" STR_FMT "' has a put-off World write missing from its log; "
+        diag_error_purr(m->at, "internal error in purrc: '" STR_FMT "' has a put-off World write missing from its log; "
                    "report it with this function", STR_ARG(m->name));
     }
     g->gather_of = NULL;
@@ -34478,7 +34478,7 @@ static void gen_system_run(gen *g, const decl *sys)
             if (done[id]) continue;
             done[id] = true;
             if (owner && !owner->heap_runs && system_heap_runs(sys)) { // Threads would take blocks from its one heap at once
-                diag_error(sys->at, "internal error in purrc: system '" STR_FMT "' goes to threads but the text and lists of '"
+                diag_error_purr(sys->at, "internal error in purrc: system '" STR_FMT "' goes to threads but the text and lists of '"
                            STR_FMT "' have one heap; report it with this code", STR_ARG(sys->name), STR_ARG(owner->name));
             }
             // One changed in runs: the run's own heap, which has what its rows let go of
@@ -35735,7 +35735,7 @@ static bool fingerprint_assets(gen *g, asset_dependency *assets, const int count
     uint32_t failed;
     if (!pack_fingerprints(g->pack_bytes, g->pack_size, requests, (uint32_t)count, hashes, NULL, &failed)) {
         const decl *d = assets[failed < (uint32_t)count ? failed : 0u].asset;
-        diag_error(d->at, "can't fingerprint asset '" STR_FMT "'%s", STR_ARG(d->qualified),
+        diag_error_rule(d->at, "can't fingerprint asset '" STR_FMT "'%s", STR_ARG(d->qualified),
                    defaults ? " used by skinned vertex defaults" : " imported as a skinned model");
         return false;
     }
@@ -36113,7 +36113,7 @@ static void gen_assets(gen *g)
             defaults |= mesh_fills(f) == FILL_NONE && declared_default(f);
             const expr *const kept = mesh_fills(f) == FILL_NONE ? find_in_expr(f->default_value, gives_object, NULL) : NULL;
             if (!kept) continue;
-            diag_error(kept->at, "a mesh's file is read before the match has anything, and this %s is an object of the match's", type_name(kept->type));
+            diag_error_rule(kept->at, "a mesh's file is read before the match has anything, and this %s is an object of the match's", type_name(kept->type));
             diag_note("write the number the vertex starts with, or a constant that is one");
             defaults = false;
             break;
@@ -40631,11 +40631,11 @@ static void gen_game_api(gen *g)
     // the largest datagram has room for would never be sent on any network, and the match would go on with every
     // player's input doing nothing (purr/net.h's purr_input_room; a session refuses the same on a smaller network)
     if (input && bytes > purr_input_room(PURR_NET_MTU) && several_inputs(prog)) {
-        diag_error(input->at, "the game's %d inputs can pack to %u bytes together, and the limit is %u; make them smaller, and "
+        diag_error_rule(input->at, "the game's %d inputs can pack to %u bytes together, and the limit is %u; make them smaller, and "
                    "send big or rare data with a command", prog->inputs.count, (unsigned)bytes,
                    (unsigned)purr_input_room(PURR_NET_MTU));
     } else if (input && bytes > purr_input_room(PURR_NET_MTU)) {
-        diag_error(input->at, "input '" STR_FMT "' can pack to %u bytes, and the limit is %u; make it smaller, and "
+        diag_error_rule(input->at, "input '" STR_FMT "' can pack to %u bytes, and the limit is %u; make it smaller, and "
                    "send big or rare data with a command", STR_ARG(input->name), (unsigned)bytes,
                    (unsigned)purr_input_room(PURR_NET_MTU));
     }
@@ -42203,7 +42203,7 @@ bool codegen(program *prog, const codegen_options *opts)
     if (identities.count > 1) qsort(identities.items, (size_t)identities.count, sizeof *identities.items, mesh_identity_compare);
     for (int i = 1; i < identities.count; i++) {
         if (identities.items[i].id != identities.items[i - 1].id) continue;
-        diag_error(identities.items[i].asset->at, "asset reference has the same ID as '" STR_FMT "'; rename one of them",
+        diag_error_rule(identities.items[i].asset->at, "asset reference has the same ID as '" STR_FMT "'; rename one of them",
                    STR_ARG(identities.items[i - 1].asset->qualified));
         return false;
     }
@@ -42215,7 +42215,7 @@ bool codegen(program *prog, const codegen_options *opts)
         for (int j = 0; j < i; j++) {
             const decl *b = g.tasks.items[j].fn;
             if (b->is_async && b->handles_tasks && task_code(a) == task_code(b)) {
-                diag_error(a->at, "task has the same ID as '" STR_FMT "'; rename one of them", STR_ARG(b->qualified));
+                diag_error_rule(a->at, "task has the same ID as '" STR_FMT "'; rename one of them", STR_ARG(b->qualified));
                 return false;
             }
         }
@@ -42492,7 +42492,7 @@ bool codegen(program *prog, const codegen_options *opts)
             sb_printf(&plumbing_path, "%s/%s_plumbing.c", opts->out_dir, opts->name);
             ok = write_file(plumbing_path.data, &whole);
         } else {
-            diag_error((loc){0}, "can't split the generated C: %s", split_why ? split_why : "unknown declaration");
+            diag_error_purr((loc){0}, "can't split the generated C: %s", split_why ? split_why : "unknown declaration");
             ok = false;
         }
     }

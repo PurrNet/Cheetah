@@ -18,14 +18,21 @@ namespace PurrNet.Cheetah.CSharp
 
         string Condition(ExpressionSyntax e) => Expression(e);
 
-        string Expression(ExpressionSyntax e) => AsOperand(e, Converted(e)); // (Lowerer.Expressions.Binds.cs)
+        string Expression(ExpressionSyntax e) => IsEffect(e) ? Effect(e, () => InTurn(e, () => AsOperand(e, Converted(e)))) // (Lowerer.Lost.Effects.cs, Lowerer.Lost.Order.cs)
+            : InTurn(e, () => AsOperand(e, Converted(e))); // (Lowerer.Expressions.Binds.cs)
 
         // `^n` of `items[^n]` as the number it is: `items.count - n`
         string FromEnd(ElementAccessExpressionSyntax el)
         {
-            var back = Strip(((PrefixUnaryExpressionSyntax)Strip(el.ArgumentList.Arguments[0].Expression)).Operand);
             var type = model.GetTypeInfo(el.Expression).Type;
-            return Listed(el.Expression) + (IsText(type) || IsBuilder(type) ? ".length" : ".count") + " - " + (back is LiteralExpressionSyntax || back is IdentifierNameSyntax ? Expression(back) : "(" + Expression(back) + ")");
+            return CountedBack(Listed(el.Expression) + (IsText(type) || IsBuilder(type) ? ".length" : ".count"), ((PrefixUnaryExpressionSyntax)Strip(el.ArgumentList.Arguments[0].Expression)).Operand);
+        }
+
+        // `length - n`. C# works out n first, which may be a call that adds to the list: `-(n) + length`
+        string CountedBack(string length, ExpressionSyntax n)
+        {
+            string by = Strip(n) is LiteralExpressionSyntax || Strip(n) is IdentifierNameSyntax ? Expression(Strip(n)) : "(" + Expression(Strip(n)) + ")";
+            return Calm(n) ? length + " - " + by : "-" + by + " + " + length;
         }
 
         // An expression as its place's type
@@ -76,8 +83,30 @@ namespace PurrNet.Cheetah.CSharp
             // A bool where a vector of bools goes is every part of one (Lowerer.Unity.Masks.cs)
             if (MaskOfBool(text, e, info.Type, info.ConvertedType) is string every)
                 return every;
+            // `new int[n].Length`: no place says the type of what is made
+            if (text.StartsWith("[", StringComparison.Ordinal) && (text == "[]" || text.StartsWith("[default;", StringComparison.Ordinal)) && IsReadFrom(e))
+                return OfItsType(text, info.Type, e);
             return text;
         }
+
+        // Whether a member or an element of `e` is what is read
+        static bool IsReadFrom(ExpressionSyntax e)
+        {
+            SyntaxNode at = e;
+            while (at.Parent is ParenthesizedExpressionSyntax)
+                at = at.Parent;
+            return at.Parent is MemberAccessExpressionSyntax member && member.Expression == at || at.Parent is ElementAccessExpressionSyntax element && element.Expression == at;
+        }
+
+        string OfItsType(string made, ITypeSymbol type, SyntaxNode at) =>
+            Use("OfType", "// A collection made where nothing else says its type.\nT OfType<T>(T made) { return made; }\n") + "<" + TypeName(type, at) + ">(" + made + ")";
+
+        // A collection asked to have room: the match keeps room by itself, and what says how much is worked out first
+        // where that does something
+        string WithRoom(SyntaxNode at, ITypeSymbol type, ExpressionSyntax room, string made) =>
+            Calm(room) ? made
+                : Use("WithRoom", "// A collection made with room for so many, which the match has by itself.\nT WithRoom<T>(int room, T made) { return made; }\n")
+                    + "<" + TypeName(type, at) + ">(" + Expression(room) + ", " + made + ")";
 
         string Unconverted(ExpressionSyntax e)
         {
@@ -189,7 +218,7 @@ namespace PurrNet.Cheetah.CSharp
                     return compared;
                 // Two tuples, compared part by part (Lowerer.Forms.Tuples.cs)
                 case BinaryExpressionSyntax b when IsTupleComparison(b):
-                    return TupleComparison(b);
+                    return InTurn(b, () => TupleComparison(b));
                 // `Died != null`: whether the simulation's code subscribed anything to an event of its own (Identity.Events)
                 case BinaryExpressionSyntax b when HeardTested(b) is string any:
                     return any;
@@ -297,12 +326,12 @@ namespace PurrNet.Cheetah.CSharp
                         return Refused(a, FloatingRemainder);
                     if (a.IsKind(SyntaxKind.ModuloAssignmentExpression) && IsFloatVector(model.GetTypeInfo(a.Left).Type))
                         return Refused(a, VectorRemainder(a.Left, a.Right));
-                    int said = diagnostics.Count;
+                    int said = Refusals;
                     string target = Expression(a.Left);
                     string assigned = Expression(a.Right);
                     // An assignment is a line of its own in Purr (Lowerer.Forms.Chained.cs)
-                    bool taken = IsAssignmentValue(a) && diagnostics.Count == said;
-                    if (taken && !PlaceIndexes(a.Left).All(Calm))
+                    bool taken = IsAssignmentValue(a) && Refusals == said;
+                    if (Refusals == said && (taken ? !PlaceIndexes(a.Left).All(Calm) : IsLambdaValue(a)))
                         return Refused(a, AssignmentValueRefused(a));
                     // A reference a static keeps is typed (Identity.Statics)
                     if (statics.Count > 0 && a.IsKind(SyntaxKind.SimpleAssignmentExpression))
@@ -1222,7 +1251,7 @@ namespace PurrNet.Cheetah.CSharp
                 return CollectionAnd(creation, type, Copied(Expression(args[0].Expression)));
             // A capacity is .NET's memory to plan, which the simulation's collections keep themselves: it says nothing
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_Int32)
-                args = default;
+                return WithRoom(creation, type, args[0].Expression, NewCollection(creation, type, default));
             if (args.Count > 0)
             {
                 Report(creation, "PCS0143", $"`{creation}` can't take these arguments. Use `new {type.Name}<...>()`, add items with `{{ a, b }}`, or copy another {CollectionKind(type)}.");
@@ -1268,6 +1297,16 @@ namespace PurrNet.Cheetah.CSharp
         {
             var to = model.GetTypeInfo(cast.Type).Type;
             var from = model.GetTypeInfo(cast.Expression).Type;
+            // `(int?)age`: a value where one may be missing, which is the value (Lowerer.Maybe.cs)
+            if (IsNullable(to) && from != null)
+            {
+                if (!IsNullable(from) && AskedIfThere(cast))
+                    return RefuseAt(cast, "PCS0145", $"`{cast}` always has a value. Use `{cast.Expression}`.");
+                if (!IsNullable(from))
+                    to = ((INamedTypeSymbol)to).TypeArguments[0];
+                else if (!Same(from, to))
+                    return RefuseAt(cast, "PCS0145", $"`{cast}` may have no value. Check `{cast.Expression} != null` first, and convert `{cast.Expression}.Value`.");
+            }
             if (EveryValueArray(cast) is string every)
                 return every;
             if (MathHashCast(cast, from, to) is string hashed) // (Lowerer.Hashes.cs)
@@ -1419,7 +1458,7 @@ namespace PurrNet.Cheetah.CSharp
                 return exists;
             // `target?.hp is null`, `is not null`: whether the `?.` has a value
             if (present != null && (Strip(pattern.Expression) is ConditionalAccessExpressionSyntax || IsLifted(Strip(pattern.Expression)))
-                && (Strip(pattern.Expression) is ConditionalAccessExpressionSyntax asked ? NamedAfter(asked) : MaybeOf(pattern.Expression)) is Maybe maybe)
+                && (Strip(pattern.Expression) is ConditionalAccessExpressionSyntax asked ? AskedAlone(asked) : MaybeOf(pattern.Expression)) is Maybe maybe)
                 return maybe.There == null ? (present.Value ? "true" : "false") : present.Value ? maybe.There : maybe.Missing;
             // `transform.parent is null`: whether there is an entity
             if (present != null && code != null && IsEntityObject(model.GetTypeInfo(pattern.Expression).Type) && ObjectEntity(pattern.Expression) is string entity)

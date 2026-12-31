@@ -338,7 +338,7 @@ static void write_out(const stored_types *found, const char *to)
     static const char *const words[M_COUNT] = {"used", "copied", "handed", "call"};
     FILE *file = strcmp(to, "-") == 0 ? stdout : fopen(to, "wb");
     if (!file) {
-        diag_error((loc){0}, "can't write '%s'", to);
+        diag_error_rule((loc){0}, "can't write '%s'", to);
         return;
     }
     for (int i = 0; i < found->types.count; i++) {
@@ -397,6 +397,6 @@ void check_mentioned(const program *prog, const expr *e)
     if (!prog->sharing->out || !e->at.line || !found->says[e->at.file] || is_in(&found->seen, mark_of(e))) return; // (No line: the generator's own)
     put_in(&found->seen, mark_of(e)); // (Said once)
     // (see_decl, or each_in_expr, leaves it out)
-    diag_error(e->at, "unexpected line");
+    diag_error_purr(e->at, "unexpected line");
     diag_note("write it another way, and please report it");
 }

@@ -423,6 +423,11 @@ quaternion LookingAt(float3 target, float3 up) // Basis.looking_at: -Z points al
     return quaternion.LookRotation(-target, up);
 }
 
+quaternion LookingAt(float3 target, float3 up, bool modelFront) // ...and +Z, with its `use_model_front`
+{
+    return quaternion.LookRotation(modelFront ? target : -target, up);
+}
+
 // `Quaternion(from, to)`: the shortest turn that takes one direction to another. Of two that are opposite any will do, and
 // Godot's is about an axis across x, or across y where `from` is mostly along x
 quaternion Arc(float3 from, float3 to)

@@ -498,7 +498,8 @@ void ListsInPlace_piled() given (mut ListsInPlace listsInPlace)
     mut List<int> handed__345_39 = ListsInPlace_draw();
     listsInPlace.said.Add(ListsInPlace_sizes(before__345_20, ListsInPlace_sorted(handed__345_39)));
     mut List<int> handed__346_23 = ListsInPlace_draw();
-    listsInPlace.last = [listsInPlace.turn, ListsInPlace_sorted(handed__346_23)[0]];
+    mut int first__346_30 = ListsInPlace_sorted(handed__346_23)[0];
+    listsInPlace.last = [listsInPlace.turn, first__346_30];
     listsInPlace.said.Add(ListsInPlace_beside(listsInPlace.last[0], listsInPlace.last[1]));
 }
 

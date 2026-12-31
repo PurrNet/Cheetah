@@ -997,7 +997,7 @@ static bool default_ambiguous(const int first, const expr *e)
             const type u = real_type(other->params[theirs[i]]);
             if ((e->args.items[i]->kind != E_DEFAULT && !e->args.items[i]->enum_shorthand)
                 || (t.kind == u.kind && t.decl == u.decl)) continue;
-            diag_error(e->args.items[i]->at, "'%s' could be %s or %s here: %s.%s has a version for each",
+            diag_error_purr(e->args.items[i]->at, "'%s' could be %s or %s here: %s.%s has a version for each",
                        e->args.items[i]->enum_shorthand ? "enum shorthand" : "default",
                        signature_type_name(s->params[mine[i]]), signature_type_name(other->params[theirs[i]]), s->owner, s->name);
             diag_note("write the value itself instead");
@@ -1049,12 +1049,12 @@ type resolve_builtin_call(const str owner, expr *e)
         for (size_t i = 0; i < COMPONENTWISE_COUNT; i++) {
             if (!str_eq_c(e->name, componentwise[i].name)) continue;
             if (e->args.count != componentwise[i].argc) {
-                diag_error(e->at, "Math.%s takes %d argument%s, not %d", componentwise[i].name, componentwise[i].argc,
+                diag_error_purr(e->at, "Math.%s takes %d argument%s, not %d", componentwise[i].name, componentwise[i].argc,
                            componentwise[i].argc == 1 ? "" : "s", e->args.count);
                 return (type){TY_ERROR, NULL};
             }
             if (defaults == e->args.count) {
-                diag_error(e->args.items[0]->at, "Math.%s takes numbers and vectors of any size, so 'default' could be any of them",
+                diag_error_purr(e->args.items[0]->at, "Math.%s takes numbers and vectors of any size, so 'default' could be any of them",
                            componentwise[i].name);
                 diag_note("write the value itself instead, like '0' or 'float3(0)'");
                 return (type){TY_ERROR, NULL};
@@ -1068,7 +1068,7 @@ type resolve_builtin_call(const str owner, expr *e)
             if (!unify(e, componentwise[i].ints, &target)) {
                 char args[256];
                 arg_list(e, args, sizeof args);
-                diag_error(e->at, "Math.%s can't take (%s)", componentwise[i].name, args);
+                diag_error_purr(e->at, "Math.%s can't take (%s)", componentwise[i].name, args);
                 diag_note("it takes numbers, vectors and colors; vectors must be the same size, and colors mix only with numbers");
                 return (type){TY_ERROR, NULL};
             }
@@ -1117,12 +1117,12 @@ type resolve_builtin_call(const str owner, expr *e)
 
     if (!known) {
         if (str_eq_c(owner, "Math") && str_eq_c(e->name, "NormalizeSafe")) {
-            diag_error(e->at, "Math.NormalizeSafe is gone; write Math.Normalize, which gives zero for a vector too short "
+            diag_error_purr(e->at, "Math.NormalizeSafe is gone; write Math.Normalize, which gives zero for a vector too short "
                              "to normalize");
             suggest_replacement(e->name, "Normalize");
             return (type){TY_ERROR, NULL};
         }
-        diag_error(e->at, STR_FMT " has no %s '" STR_FMT "'", STR_ARG(owner), str_eq_c(owner, "Random") ? "method" : "function",
+        diag_error_purr(e->at, STR_FMT " has no %s '" STR_FMT "'", STR_ARG(owner), str_eq_c(owner, "Random") ? "method" : "function",
                    STR_ARG(e->name));
         suggestion s = suggest_start(e->name);
         for (size_t i = 0; i < COMPONENTWISE_COUNT && str_eq_c(owner, "Math"); i++) {
@@ -1136,7 +1136,7 @@ type resolve_builtin_call(const str owner, expr *e)
     }
     char args[256];
     arg_list(e, args, sizeof args);
-    diag_error(e->at, "no version of " STR_FMT "." STR_FMT " takes (%s)", STR_ARG(owner), STR_ARG(e->name), args);
+    diag_error_purr(e->at, "no version of " STR_FMT "." STR_FMT " takes (%s)", STR_ARG(owner), STR_ARG(e->name), args);
     bool changes = false;
     for (int i = 0; i < signature_count; i++) {
         const signature *s = &signatures[i];
@@ -1158,7 +1158,7 @@ type resolve_builtin_member(const str owner, expr *e)
             return (type){members[i].kind, NULL};
         }
     }
-    diag_error(e->at, STR_FMT " has no member '" STR_FMT "'", STR_ARG(owner), STR_ARG(e->member));
+    diag_error_purr(e->at, STR_FMT " has no member '" STR_FMT "'", STR_ARG(owner), STR_ARG(e->member));
     suggestion s = suggest_start(e->member);
     for (size_t i = 0; i < MEMBER_COUNT; i++) {
         if (str_eq_c(owner, members[i].owner)) suggest_consider_c(&s, members[i].member);

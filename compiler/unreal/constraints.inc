@@ -133,6 +133,7 @@ static const char *holder_of(lowering *l, const expr *e)
 {
     if (e->kind == E_NULL) return "default";
     const expr *const what = e->kind == E_CALL ? e->a : e;
+    if (e->kind == E_CALL) came(l, e); // Cast<...>(...), GetRootComponent() and GetComponent() are the Actor itself
     if (e->kind == E_CALL && what->kind == E_NAME && (str_eq_c(what->name, "Cast") || str_eq_c(what->name, "CastChecked")) && e->args.count == 1) return holder_of(l, e->args.items[0]);
     const bool calls = e->kind == E_CALL && e->args.count == 0, roots = str_eq_c(what->name, calls ? "GetRootComponent" : "RootComponent");
     const bool mine = what->kind == E_NAME || (what->kind == E_MEMBER && what->a->kind == E_THIS);
@@ -167,11 +168,13 @@ static value constraint_call(lowering *l, const expr *call, const str n, const v
         for (int k = 0; k < count; k++) {
             const expr *a = call->args.items[k];
             const char c = w->takes[k], *v = NULL;
+            const type *const t = c == 'b' ? &t_bool : c == 'f' ? &t_float : c == 'r' ? &t_quat : &t_vec3;
             if (c == 'l' || c == 'a') v = motion_of(l, a, c == 'a');
-            else if (c != 'm') v = arg(l, call, k, c == 'b' ? &t_bool : c == 'f' ? &t_float : c == 'r' ? &t_quat : &t_vec3);
+            else if (c != 'm') v = arg(l, call, k, t);
             else if (says(a, "EAngularDriveMode") && (str_eq_c(a->name, "SLERP") || str_eq_c(a->name, "TwistAndSwing"))) v = str_eq_c(a->name, "SLERP") ? "true" : "false";
             else SAY(l, a->at, "PUE0005: write EAngularDriveMode::SLERP or EAngularDriveMode::TwistAndSwing here");
             if (!v) return lost(l);
+            if (strchr(w->change, '?')) v = asked_again(l, v, t, a->at); // What isn't used is worked out all the same
             const char *const hole = strstr(from, "%s");
             sb_printf(&change, "%.*s%s", (int)(hole - from), from, v);
             from = hole + 2;

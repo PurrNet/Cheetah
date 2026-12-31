@@ -273,7 +273,7 @@ class Rewriter {
     private declared(d: ts.VariableDeclaration): Piece[] {
         const pattern = d.name as ts.BindingPattern, from = d.initializer!, open = this.ends(pattern.getStart(this.file), from.getStart(this.file)), whole = this.wholeOf(pattern);
         if (whole) return [...open, ...this.list(pattern.elements.map((e, i) => ({ name: (e as ts.BindingElement).name as ts.Identifier, as: this.bare(whole[i]!) }))), ...this.ends(from.getStart(this.file), from.end)];
-        if (!runsIn(pattern) && !d.type && (this.stays(from) || pattern.elements.length === 1 && ts.isObjectBindingPattern(pattern))) return [...open, ...this.list(this.parts(pattern, this.held(from)))];
+        if (!runsIn(pattern) && !d.type && (this.stays(from) || namesIn(pattern).length === 1 && ts.isObjectBindingPattern(pattern))) return [...open, ...this.list(this.parts(pattern, this.held(from)))];
         const name = this.name(from), rest = this.list(this.parts(pattern, this.put(name, from)));
         return [...open, ...this.put(name + (d.type ? `: ${flat(d.type.getText(this.file))}` : "") + " = ", d), ...this.bare(from), ...this.put(rest.length ? ", " : "", d), ...rest];
     }

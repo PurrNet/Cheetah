@@ -562,7 +562,7 @@ static void in_call(const expr *e, void *with)
         c->more |= p->mode == PARAM_READ;
         p->mode = PARAM_MUT;
         if (copy) {
-            diag_error(arg->at, "'" STR_FMT "' changes this while '" STR_FMT "' is another name of it", STR_ARG(m->name), STR_ARG(p->name));
+            diag_error_rule(arg->at, "'" STR_FMT "' changes this while '" STR_FMT "' is another name of it", STR_ARG(m->name), STR_ARG(p->name));
             diag_note("take '" STR_FMT "' by value", STR_ARG(p->name));
         } else if (picked) {
             expr *both_calls = made_expr(E_CONDITIONAL, e->type, e->at);
@@ -612,7 +612,7 @@ static void renames(const renamed *r, const stmt *s)
 static bool is_told(const stmt *s, const telling *t)
 {
     if (!t->told || !t->of->gave) return t->told != 0;
-    diag_error(t->change, "'" STR_FMT "' may be gone after this change", STR_ARG(s->name));
+    diag_error_rule(t->change, "'" STR_FMT "' may be gone after this change", STR_ARG(s->name));
     diag_note("read what you need of it first");
     return false;
 }
@@ -776,7 +776,7 @@ static void left_behind(const expr *e)
             map = list.count ? in && in->type.kind == TY_MAP : list.name->type.kind == TY_MAP;
         }
         if (!told) continue;
-        diag_error(e->args.items[i]->at, "'" STR_FMT "' changes the %s this is in, and then uses '" STR_FMT "'", STR_ARG(m->name), map ? "map" : "list", STR_ARG(m->params.items[i].name));
+        diag_error_rule(e->args.items[i]->at, "'" STR_FMT "' changes the %s this is in, and then uses '" STR_FMT "'", STR_ARG(m->name), map ? "map" : "list", STR_ARG(m->params.items[i].name));
         diag_note("use '" STR_FMT "' first", STR_ARG(m->params.items[i].name));
     }
 }

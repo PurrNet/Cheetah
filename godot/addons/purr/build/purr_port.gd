@@ -1398,6 +1398,6 @@ func _unknown_spawn(e: Dictionary, text: String) -> String:
 
 func _leave_word(path: String, line: int, code: String, text: String) -> void:
 	var key := "%s:%d:%s" % [path, line, code]
-	if not _said.has(key):
+	if not _said.has(key) and not left.any(func(l: Dictionary) -> bool: return l.path == path and l.line == line and l.text == text):
 		_said[key] = true
 		left.append({"path": path, "line": line, "code": code, "text": text})

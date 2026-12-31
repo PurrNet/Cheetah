@@ -1,0 +1,18 @@
+Marks.h:15:2: error: PUE0003: ALamp isn't simulated, so SIMULATE does nothing in it. Derive it from ASimulatedActor or USimulatedComponent
+   15 | 	SIMULATE() void Flicker() { Lit++; }
+      | 	^
+Marks.h:16:2: error: PUE0003: ALamp isn't simulated, so ON does nothing in it. Derive it from ASimulatedActor or USimulatedComponent
+   16 | 	ON(Spawned) void Begin() { Lit = 1; }
+      | 	^
+Marks.h:17:2: error: PUE0003: ALamp isn't simulated, so ON_CHANGED does nothing in it. Derive it from ASimulatedActor or USimulatedComponent
+   17 | 	ON_CHANGED(Lit, Local) UFUNCTION() void Shine() { }
+      | 	^
+Marks.h:18:2: error: PUE0003: ALamp isn't simulated, so COMMAND does nothing in it. Derive it from ASimulatedActor or USimulatedComponent
+   18 | 	COMMAND(WithOwnership) void Turn() { Lit = 0; }
+      | 	^
+Marks.h:20:2: error: PUE0003: ALamp isn't simulated, so VIEW_CALL does nothing in it. Derive it from ASimulatedActor or USimulatedComponent
+   20 | 	VIEW_CALL() UFUNCTION() void Glow() { }
+      | 	^
+Marks.h:29:2: error: PUE0003: FWick is a struct, so SIMULATE does nothing in it. Move the method to the Actor or component that has the struct
+   29 | 	SIMULATE() void Burn() { Length--; }
+      | 	^

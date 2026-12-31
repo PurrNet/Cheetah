@@ -80,6 +80,8 @@ public class Wrong : SimulatedIdentity
         if (!(best is int kept)) return; // expect: PCS0149
         best = 9;
         hp = kept + (int)was;
+        if ((int?)hp != null) hp = 2; // expect: PCS0145
+        float? half = (float?)best; // expect: PCS0145
     }
 
     [Simulate]

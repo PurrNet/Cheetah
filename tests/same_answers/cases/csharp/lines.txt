@@ -200,3 +200,37 @@ public class It
         Say($"[{best}] {best.ToString()}");
     }
 }
+
+### CountedFromTheEnd
+public class ItSlot : object { public int count; }
+public class It
+{
+    public List<int> list = new List<int>();
+    public List<ItSlot> slots = new List<ItSlot>();
+    public int last;
+    int Grow(int n) { list.Add(90 + n); return n; }
+    int Slot(int n) { slots.Add(new ItSlot { count = 40 }); return n; }
+    void Told(string what) { string all = ""; foreach (var x in list) all += $" {x}"; Say($"{what}{all}"); list = new List<int> { 1, 2, 3 }; }
+    void Run()
+    {
+        Told("start");
+        list[^Grow(1)] = 7;
+        Told("place");
+        list[^1] = Grow(2);
+        Told("value");
+        list[^Grow(1)] = last = Grow(2);
+        Told("chain");
+        int read = list[^Grow(2)];
+        Told($"read {read}");
+        list[^Grow(1)] += 100;
+        Told("adds");
+        (last, list[^Grow(1)]) = (Grow(2), Grow(3));
+        Told($"both {last}");
+        slots.Add(new ItSlot { count = 1 });
+        slots.Add(new ItSlot { count = 2 });
+        var it = slots[^Slot(1)];
+        it.count += 5;
+        slots[^Slot(2)].count += 3;
+        Say($"{slots[0].count} {slots[1].count} {slots[2].count} {slots[3].count}");
+    }
+}

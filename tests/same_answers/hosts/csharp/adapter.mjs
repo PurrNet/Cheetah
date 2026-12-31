@@ -29,6 +29,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../../generate.mjs";
+import { limited, MOST_MEMORY } from "../../limited.mjs";
+import { purrcSaid } from "../../purrc_said.mjs";
+import effects from "./effects.mjs";
 import * as handed from "./handed.mjs";
 import { queries, source as asQueries, smaller as fewerQueries } from "./queries.mjs";
 import * as objects from "../../named.mjs";
@@ -132,11 +135,14 @@ function file(c, base, run, say) {
 const PART = `public struct Vector3
 {
     public float x, y, z;
+    public float X => x;
+    public float Y => y;
     public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; }
     public static Vector3 operator +(Vector3 a, Vector3 b) => new Vector3(a.x + b.x, a.y + b.y, a.z + b.z);
+    public static Vector3 operator *(Vector3 a, float b) => new Vector3(a.x * b, a.y * b, a.z * b);
 }
 public class Transform { public Vector3 localPosition; }
-public class Part
+public partial class Part
 {
     Part[] all;
     public Transform transform = new Transform();
@@ -190,7 +196,8 @@ const PLAIN = `<Project Sdk="Microsoft.NET.Sdk">
 </Project>
 `;
 
-export function csharp(options, { engine, print }) {
+// `nodes`: { NODES, loads, prefabs, table } of an engine whose code makes nodes of scenes (hosts/godot-csharp/made.mjs)
+export function csharp(options, { engine, print, nodes }) {
     const dotnet = options.dotnet ?? "dotnet";
     const start = (program, args, more = {}) => {
         const ran = spawnSync(program, args, { encoding: "utf8", timeout: 300000, maxBuffer: 1 << 28, windowsHide: true, ...more, env: { ...process.env, PURR_HIDDEN: "1", ...more.env } });
@@ -207,38 +214,45 @@ export function csharp(options, { engine, print }) {
         if (built.status !== 0 || !existsSync(lowerer)) throw Error(`compiler/csharp/Cli doesn't build:\n${built.said.slice(-3000)}`);
     }
 
+    const makes = c => nodes !== undefined && /\bclass ItCrate\b/.test(c.source); // ...nodes of the two scenes it has
     const spelled = engine === "godot" ? godotSpelled : text => text;
     const plain = join(options.work, "plain"), game = join(options.work, "game"), src = join(options.work, "src");
     const fresh = folder => {
         rmSync(folder, { recursive: true, force: true });
         mkdirSync(folder, { recursive: true });
     };
-    // name -> its lines, of what a run said. Every one that ran says its name alone first
+    // name -> its lines, of what a run said. Every one that ran says its name alone first: the last is the one a run that
+    // ends badly stopped at
     const heard = (said, answers) => {
         for (const [, name, line] of said.matchAll(/^@@(\w+)(?:\|(.*))?$/gm)) {
             if (line === undefined) answers.set(name, []);
             else answers.get(name).push(line);
         }
     };
+    const stoppedAt = run => (run.status !== 0 || run.over ? [...run.said.matchAll(/^@@(\w+)$/gm)].pop()?.[1] : undefined);
 
     async function host(list) {
         const answers = new Map();
         fresh(join(plain, "src"));
         writeFileSync(join(plain, "Plain.csproj"), PLAIN);
         for (const c of list) writeFileSync(join(plain, "src", c.name + ".cs"), file(c, " : Part", "public void Run()", "Console.WriteLine"));
-        writeFileSync(join(plain, "src/Part.cs"), USINGS + PART);
+        writeFileSync(join(plain, "src/Part.cs"), USINGS + PART + (nodes?.NODES ?? ""));
         writeFileSync(join(plain, "src/Match.cs"), MATCH);
         for (let left = list; left.length;) {
             writeFileSync(join(plain, "src/Program.cs"), `${USINGS}static class Program\n{\n    static void One(string name, Action run)\n    {\n        Console.WriteLine("@@" + name);\n`
                 + `        try { run(); for (int turn = 0; turn < 4 && Wait.Turn(); turn++) { } } catch (Exception e) { Console.WriteLine($"@@{name}|throws {e.GetType().Name}"); }\n    }\n    static void Main()\n    {\n`
+                + left.filter(makes).map(c => nodes.loads(c.name)).join("")
                 + left.map(c => `        One("${c.name}", () => Part.Made(${made(c)}).Run());\n`).join("") + "    }\n}\n");
             const built = start(dotnet, ["build", plain, "-c", "Release", "--nologo", "-v", "q", "-clp:NoSummary"]);
             if (built.status === 0) {
-                const run = start(dotnet, [join(plain, "bin/Release/net8.0/Plain.dll")]);
+                const run = await limited(dotnet, [join(plain, "bin/Release/net8.0/Plain.dll")]), at = stoppedAt(run);
                 // The match writes -0 as 0 (docs/pages/text.md)
                 heard(run.said.replace(/(?<![\w.])-0(?![\w.])/g, "0"), answers);
-                if (run.status !== 0) throw Error(`the plain C# (${plain}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
-                return answers;
+                if (run.status === 0 && !run.over) return answers;
+                if (!at) throw Error(`the plain C# (${plain}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
+                answers.set(at, run.over ? { over: run.over } : { error: `it ended with ${run.status}: ${run.said.slice(-300)}` });
+                left = left.filter(c => c.name !== at);
+                continue;
             }
             const before = left.length;
             for (const [, name, message] of built.said.matchAll(/(\w+)\.cs\(\d+,\d+\): error (.*?)(?: \[.*)?$/gm))
@@ -254,7 +268,7 @@ export function csharp(options, { engine, print }) {
 
     // A case as the game's files: each of its classes is a script's, and has a file of its own
     function files(c) {
-        const usings = `using PurrNet.Cheetah;\n${/\btransform\b/.test(c.source) ? (engine === "godot" ? "using Godot;\n" : "using UnityEngine;\n") : ""}${USINGS}`;
+        const usings = `using PurrNet.Cheetah;\n${/\btransform\b/.test(c.source) || makes(c) ? (engine === "godot" ? "using Godot;\n" : "using UnityEngine;\n") : ""}${USINGS}`;
         const others = [];
         const text = spelled(file(c, " : SimulatedIdentity", `[On<Events.Spawned>] public void Run()`, print))
             .replace(/(\[On<Events\.Spawned>\] public void Run\(\)\s*)(\{|=>)/, (all, head, body) => (body === "{" ? `${head}{ ${print}("@@${c.name}");` : all))
@@ -262,6 +276,7 @@ export function csharp(options, { engine, print }) {
         return [[c.name, usings + text.slice(USINGS.length)], ...others];
     }
 
+    const lineOf = (path, line) => readFileSync(join(src, basename(path.replaceAll("\\", "/"))), "utf8").split("\n")[line - 1];
     const of = new Map(); // A file of the last game's -> its case
     function lower(list) {
         fresh(src);
@@ -276,7 +291,9 @@ export function csharp(options, { engine, print }) {
         // (What purr built of the last game stays: the engine, which is the same for each)
         mkdirSync(game, { recursive: true });
         for (const name of readdirSync(game)) if (name !== ".purr") rmSync(join(game, name), { recursive: true, force: true });
-        return start(dotnet, [lowerer, src, ...(engine === "godot" ? ["--host", "godot"] : []), "-o", join(game, "game.purr"), "--line-map", join(game, "game.purr.map")]);
+        const makers = list.filter(makes).map(c => c.name);
+        if (makers.length) writeFileSync(join(game, "objects.tprefab"), nodes.prefabs(makers));
+        return start(dotnet, [lowerer, src, ...(engine === "godot" ? ["--host", "godot"] : []), "-o", join(game, "game.purr"), "--line-map", join(game, "game.purr.map")], { env: { DOTNET_GCHeapHardLimit: MOST_MEMORY.toString(16) } });
     }
 
     // Those purr-cs itself stops at: each half, down to one
@@ -301,11 +318,11 @@ export function csharp(options, { engine, print }) {
         while (left.length) {
             const lowered = lower(left);
             const refused = new Map();
-            for (const [line, path, code, message] of lowered.said.matchAll(/^(.*?\.cs)\(\d+,\d+\): error (\w+): (.*)$/gm)) {
+            for (const [line, path, at, code, message] of lowered.said.matchAll(/^(.*?\.cs)\((\d+),\d+\): error (\w+): (.*)$/gm)) {
                 const name = of.get(basename(path.replaceAll("\\", "/"), ".cs"));
                 if (!left.some(c => c.name === name)) throw Error(line);
                 if (!refused.has(name)) refused.set(name, { refused: [] });
-                refused.get(name).refused.push({ code, message });
+                refused.get(name).refused.push({ code, message, at: lineOf(path, at) });
             }
             if (refused.size) {
                 without([...refused]);
@@ -315,22 +332,28 @@ export function csharp(options, { engine, print }) {
                 without(stoppers(left));
                 continue;
             }
-            const run = start(options.purr, ["run", game, "--frames", "8"]);
+            const run = await limited(options.purr, ["run", game, "--frames", "8"], { begins: "purr: starting game", env: { ...process.env, PURR_HIDDEN: "1" } });
             // purrc's errors, at the line of the C# the Purr is of, or of the Purr
             const at = readFileSync(join(game, "game.purr.map"), "utf8").split("\n").map(l => l.split("\t")).filter(l => l.length > 2)
                 .map(l => [Number(l[0]), of.get(basename(l[1], ".cs"))]);
             const leaks = new Map();
-            for (const [, path, line, message] of run.said.matchAll(/^(.*?\.(?:cs|purr))[:(](\d+)[:,]\d+\)?: error: (.*)$/gm)) {
+            for (const [, path, line, message] of purrcSaid(run.said).matchAll(/^(.*?\.(?:cs|purr))[:(](\d+)[:,]\d+\)?: error: (.*)$/gm)) {
                 const name = path.endsWith(".cs") ? of.get(basename(path.replaceAll("\\", "/"), ".cs")) : at.filter(([l]) => l <= Number(line)).pop()?.[1];
-                if (left.some(c => c.name === name) && !leaks.has(name)) leaks.set(name, { leak: message });
+                if (!left.some(c => c.name === name)) continue;
+                if (!leaks.has(name)) leaks.set(name, { leak: message, leaks: [] });
+                leaks.get(name).leaks.push({ message, at: path.endsWith(".cs") ? lineOf(path, line) : undefined });
             }
             if (leaks.size) {
                 without([...leaks]);
                 continue;
             }
-            const said = new Map();
+            const said = new Map(), stopped = stoppedAt(run);
             heard(run.said, said);
-            if (run.status !== 0 || !said.size) throw Error(`the game (${game}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
+            if (stopped) {
+                without([[stopped, run.over ? { over: run.over } : { crash: `the game ended with ${run.status}: ${run.said.slice(-300)}` }]]);
+                continue;
+            }
+            if (run.status !== 0 || run.over || !said.size) throw Error(`the game (${game}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
             for (const [name, lines] of said) answers.set(name, lines);
             return answers;
         }
@@ -339,5 +362,5 @@ export function csharp(options, { engine, print }) {
 
     return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp",
         also: [{ made: handed.handed, source: handed.source, smaller: handed.smaller }, { made: queries, source: asQueries, smaller: fewerQueries },
-            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 }] };
+            { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 }, ...(nodes ? [nodes.table] : [])], effects };
 }

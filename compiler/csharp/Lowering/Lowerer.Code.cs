@@ -217,7 +217,7 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             // Devices read for objects nothing says are a player's are said, of code that lowers (Identity.Input)
             bool handed = code != null && (code.Devices && code.DevicesParameter == null || code.Screen && code.InputParameter == null);
-            int refusals = handed ? diagnostics.Count(d => !LoweringDiagnostic.IsHintId(d.Id)) : 0;
+            int refusals = handed ? Refusals : 0;
 
             if (turning == Turning.None) // A copy for a turn follows its method (Identity.Active)
             {
@@ -256,7 +256,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 activeOnChanged = prevOnChanged;
             }
-            if (handed && diagnostics.Count(d => !LoweringDiagnostic.IsHintId(d.Id)) == refusals)
+            if (handed && Refusals == refusals)
                 OwnerHint(method, syntax.Identifier, kind, list);
             ActiveCopies(syntax, method, message); // Its copies for an object turned on or off (Identity.Active)
         }
@@ -722,7 +722,7 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth + 1, "mut " + TypeName(p.Type, syntax) + " " + local + " = " + (workerBody != null ? Copied(from) : from) + ";");
                 renamed[p] = local;
             }
-            BodyOf(syntax, depth);
+            WholeBody(syntax, depth + 1, () => BodyOf(syntax, depth));
             foreach (var p in copied)
                 renamed.Remove(p);
             Line(depth, "}");
@@ -734,7 +734,10 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case BaseMethodDeclarationSyntax method when method.ExpressionBody != null:
                     if (code?.Consumed.Contains(method.ExpressionBody) == true)
+                    {
+                        LeftOut(method.ExpressionBody, AnotherName);
                         break;
+                    }
                     bool returns = model.GetDeclaredSymbol(method) is IMethodSymbol m && !m.ReturnsVoid && !(IsTask(m.ReturnType, out var t) && t == null);
                     ExpressionBody(method.ExpressionBody.Expression, returns, depth + 1);
                     break;
@@ -766,6 +769,12 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         void ExpressionBody(ExpressionSyntax expression, bool returns, int depth)
+        {
+            owing.Add(expression);
+            Told(expression, depth, () => ExpressionWritten(expression, returns, depth));
+        }
+
+        void ExpressionWritten(ExpressionSyntax expression, bool returns, int depth)
         {
             From(expression);
             if (returns && MaybeReturn(expression, depth))

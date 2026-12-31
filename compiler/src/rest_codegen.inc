@@ -53,7 +53,7 @@ static unsigned system_rests(const gen *g, const decl *sys)
 static void check_rests(const decl *sys)
 {
     if (!sys->rests || sys->rests_still || rest_quiet_code(sys)) return;
-    diag_error(sys->rests_at, "'" STR_FMT "' says [Rests], but a chunk of its entities could never be left alone: it %s", STR_ARG(sys->name),
+    diag_error_purr(sys->rests_at, "'" STR_FMT "' says [Rests], but a chunk of its entities could never be left alone: it %s", STR_ARG(sys->name),
                sys->rests_why ? sys->rests_why : "goes by more than its entity's components");
     diag_note("start its code with 'if (...) return;' on its entity's own components, or remove [Rests]");
 }

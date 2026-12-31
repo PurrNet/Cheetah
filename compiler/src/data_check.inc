@@ -24,27 +24,27 @@ static void data_collect(checker *c)
         shape->qualified = d->qualified;
         vec_push(prog->data_types, d);
         if (d->is_dev) { // (`local` is refused with other declarations', collect_decls)
-            diag_error(d->dev_at, "a data type can't be 'dev', because its rows are in every build");
+            diag_error_purr(d->dev_at, "a data type can't be 'dev', because its rows are in every build");
             d->is_dev = false;
         }
         if (d->is_flags) {
-            diag_error(d->flags_at, "'flags' only goes before an enum");
+            diag_error_purr(d->flags_at, "'flags' only goes before an enum");
             d->is_flags = false;
         }
         if (shape->type_params.count || shape->kind == DECL_GENERIC_STRUCT) {
-            diag_error(shape->type_param_at.count ? shape->type_param_at.items[0] : d->at, "a data type can't be "
+            diag_error_purr(shape->type_param_at.count ? shape->type_param_at.items[0] : d->at, "a data type can't be "
                        "generic");
             diag_note("give it fields of the types it holds, like 'List<Ingredient> ingredients;'");
         }
         const decl *method = shape->methods.count ? shape->methods.items[0]
                              : shape->generic_methods.count ? shape->generic_methods.items[0] : NULL;
         if (method) {
-            diag_error(method->at, "a data type can't have methods, only fields");
+            diag_error_purr(method->at, "a data type can't have methods, only fields");
             diag_note("write a function that takes the row, like 'int " STR_FMT "(" STR_FMT " row) { ... }'",
                       STR_ARG(method->name), STR_ARG(d->name));
         }
         if (shape->tweaks.count) {
-            diag_error(shape->tweaks.items[0]->at, "a data type can't hold a tweak. Put it at the top of a file");
+            diag_error_purr(shape->tweaks.items[0]->at, "a data type can't hold a tweak. Put it at the top of a file");
         }
     }
     for (int i = 0; i < prog->data_rows.count; i++) {
@@ -53,10 +53,10 @@ static void data_collect(checker *c)
         decl *d = lookup(prog, r->unit, r->type_name, NAME_TYPE, &other);
         if (!d || d->kind != DECL_ENUM || !d->data_shape) {
             if (d) {
-                diag_error(r->type_at, "'" STR_FMT "' isn't a data type, so it has no rows", STR_ARG(r->type_name));
+                diag_error_purr(r->type_at, "'" STR_FMT "' isn't a data type, so it has no rows", STR_ARG(r->type_name));
                 diag_note("declare the type first: 'data " STR_FMT " { ... }'", STR_ARG(r->type_name));
             } else {
-                diag_error(r->type_at, "no data type is named '" STR_FMT "'", STR_ARG(r->type_name));
+                diag_error_purr(r->type_at, "no data type is named '" STR_FMT "'", STR_ARG(r->type_name));
                 suggestion s = suggest_start(r->type_name);
                 for (int k = 0; k < prog->data_types.count; k++) suggest_consider(&s, prog->data_types.items[k]->name);
                 suggest_note(&s);
@@ -64,7 +64,7 @@ static void data_collect(checker *c)
             continue;
         }
         if (other) {
-            diag_error(r->type_at, "'" STR_FMT "' is both '" STR_FMT "' and '" STR_FMT "'", STR_ARG(r->type_name),
+            diag_error_purr(r->type_at, "'" STR_FMT "' is both '" STR_FMT "' and '" STR_FMT "'", STR_ARG(r->type_name),
                        STR_ARG(d->qualified), STR_ARG(other->qualified));
             diag_note("write the full name");
             continue;
@@ -74,7 +74,7 @@ static void data_collect(checker *c)
             if (str_eq(d->data_rows.items[k]->name, r->name)) first = d->data_rows.items[k];
         }
         if (first) {
-            diag_error(r->at, "'" STR_FMT "' already has a row '" STR_FMT "'", STR_ARG(d->name), STR_ARG(r->name));
+            diag_error_rule(r->at, "'" STR_FMT "' already has a row '" STR_FMT "'", STR_ARG(d->name), STR_ARG(r->name));
             diag_note_at(first->at, "the first one is here");
             continue;
         }
@@ -136,13 +136,13 @@ static void data_resolve_shapes(checker *c)
             check_reserved(f->name, f->at);
             for (int j = 0; j < k; j++) {
                 if (str_eq(shape->fields.items[j].name, f->name)) {
-                    diag_error(f->at, "field '" STR_FMT "' is declared twice", STR_ARG(f->name));
+                    diag_error_purr(f->at, "field '" STR_FMT "' is declared twice", STR_ARG(f->name));
                 }
             }
             const char *note;
             const char *refused = data_field_refusal(f->type, &note);
             if (!refused) continue;
-            diag_error(f->type_qual_at.line ? f->type_qual_at : f->at, "'" STR_FMT "' can't hold %s, because a data "
+            diag_error_rule(f->type_qual_at.line ? f->type_qual_at : f->at, "'" STR_FMT "' can't hold %s, because a data "
                        "row is fixed at build time", STR_ARG(f->name), refused);
             if (note) diag_note("%s", note);
         }
@@ -153,7 +153,7 @@ static void data_resolve_shapes(checker *c)
 static bool data_sized(const expr *value)
 {
     if (value->kind != E_LIST || !value->sized) return false;
-    diag_error(value->at, "a data row's list must be written out, and '[default; n]' is only its length");
+    diag_error_purr(value->at, "a data row's list must be written out, and '[default; n]' is only its length");
     diag_note("write its values: '[1, 2, 3]'");
     return true;
 }
@@ -179,7 +179,7 @@ static void data_check_rows(checker *c)
                     if (str_eq(shape->fields.items[j].name, init->name)) f = &shape->fields.items[j];
                 }
                 if (!f) {
-                    diag_error(init->at, "'" STR_FMT "' has no field '" STR_FMT "'", STR_ARG(d->name), STR_ARG(init->name));
+                    diag_error_purr(init->at, "'" STR_FMT "' has no field '" STR_FMT "'", STR_ARG(d->name), STR_ARG(init->name));
                     suggestion s = suggest_start(init->name);
                     for (int j = 0; j < shape->fields.count; j++) suggest_consider(&s, shape->fields.items[j].name);
                     suggest_note(&s);
@@ -188,7 +188,7 @@ static void data_check_rows(checker *c)
                 bool twice = false;
                 for (int j = 0; j < n && !twice; j++) twice = str_eq(r->value->inits.items[j].name, init->name);
                 if (twice) {
-                    diag_error(init->at, "'" STR_FMT "' is given twice in row '" STR_FMT "'", STR_ARG(init->name), STR_ARG(r->name));
+                    diag_error_rule(init->at, "'" STR_FMT "' is given twice in row '" STR_FMT "'", STR_ARG(init->name), STR_ARG(r->name));
                     continue;
                 }
                 init->field = f;
@@ -197,9 +197,9 @@ static void data_check_rows(checker *c)
                                       || is_constant(c, init->value);
                 c->assets_constant = false;
                 if (!constant) {
-                    diag_error(init->value->at, "'" STR_FMT "' needs a constant value, because a data row is fixed at "
+                    diag_error_rule(init->value->at, "'" STR_FMT "' needs a constant value, because a data row is fixed at "
                                "build time", STR_ARG(init->name));
-                    diag_note("use literals, constants, prefab names, other rows like '" STR_FMT "." STR_FMT "', and "
+                    diag_note_purr("use literals, constants, prefab names, other rows like '" STR_FMT "." STR_FMT "', and "
                               "lists and structs of those", STR_ARG(d->name), STR_ARG(r->name));
                     continue;
                 }
@@ -260,7 +260,7 @@ static void data_cycle_field(data_cycles *c, const decl *d, const int row, const
     uint8_t *state = &c->state[type][row * d->data_shape->fields.count + (int)(f - d->data_shape->fields.items)];
     if (*state == 2u) return;
     if (*state == 1u) {
-        diag_error(from->at, "'" STR_FMT "." STR_FMT "." STR_FMT "' depends on its own value", STR_ARG(d->name),
+        diag_error_rule(from->at, "'" STR_FMT "." STR_FMT "." STR_FMT "' depends on its own value", STR_ARG(d->name),
                    STR_ARG(d->data_rows.items[row]->name), STR_ARG(f->name));
         diag_note("remove the reference back to it");
         return;
@@ -326,7 +326,7 @@ static type check_data_read(checker *c, expr *e, const type obj)
         e->data_field = f;
         return kept_row(c, e, f);
     }
-    diag_error(e->at, "%s has no field '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
+    diag_error_purr(e->at, "%s has no field '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
     bool row = false;
     for (int i = 0; i < obj.decl->data_rows.count && !row; i++) row = str_eq(obj.decl->data_rows.items[i]->name, e->member);
     if (row) {
@@ -346,8 +346,8 @@ static bool data_write_refused(const expr *target)
 {
     for (const expr *part = target; part->kind == E_MEMBER || part->kind == E_INDEX; part = part->object) {
         if (part->kind != E_MEMBER || !part->data_field) continue;
-        diag_error(target->at, "'" STR_FMT "' is a field of a data row, so it can't change", STR_ARG(part->member));
-        diag_note("copy it into a 'mut var', or keep what changes in a component or a singleton");
+        diag_error_rule(target->at, "'" STR_FMT "' is a field of a data row, so it can't change", STR_ARG(part->member));
+        diag_note_purr("copy it into a 'mut var', or keep what changes in a component or a singleton");
         return true;
     }
     return false;
@@ -357,7 +357,7 @@ static bool data_write_refused(const expr *target)
 static type data_conversion_refused(checker *c, expr *e, const decl *d)
 {
     for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-    diag_error(e->at, "a number can't be converted to '" STR_FMT "'", STR_ARG(d->name));
+    diag_error_purr(e->at, "a number can't be converted to '" STR_FMT "'", STR_ARG(d->name));
     diag_note("name a row, like '" STR_FMT "." STR_FMT "', or use 'default' for none", STR_ARG(d->name),
               STR_ARG(d->data_rows.count ? d->data_rows.items[0]->name : str_from("Row")));
     return T_ERR;

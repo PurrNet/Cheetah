@@ -1785,7 +1785,7 @@ static void plan_loop(const program *prog, const decl *code, stmt *loop)
     const bool list = source.kind == TY_LIST;
     if (!query && !list) {
         if (loop->indexed && source.kind != TY_ERROR) {
-            diag_error(loop->indexed_at, "an indexed loop needs a query or a list, not %s", source.kind == TY_GRID ?
+            diag_error_rule(loop->indexed_at, "an indexed loop needs a query or a list, not %s", source.kind == TY_GRID ?
                        "a grid" : "something else");
         }
         return;
@@ -1836,7 +1836,7 @@ static void plan_loop(const program *prog, const decl *code, stmt *loop)
         loop->index_why = c.why ? c.why : "its check doesn't limit a number of the row";
         loop->index_why_at = c.why ? c.why_at : loop->at;
         if (loop->indexed) {
-            diag_error(loop->indexed_at, "this loop can't be indexed: %s", loop->index_why);
+            diag_error_rule(loop->indexed_at, "this loop can't be indexed: %s", loop->index_why);
             if (loop->index_why_at.line != loop->indexed_at.line || loop->index_why_at.col != loop->indexed_at.col) {
                 diag_note_at(loop->index_why_at, "here");
             }

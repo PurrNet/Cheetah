@@ -1,0 +1,648 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "calls-kept"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+struct FTransform
+{
+    quaternion Rotation = quaternion.identity;
+    float3 Translation;
+    float3 Scale3D = float3(1);
+}
+
+enum ECollisionEnabled { NoCollision, QueryOnly, PhysicsOnly, QueryAndPhysics }
+component AGate
+{
+    int Age = 0;
+    int Shots = 0;
+    string Text;
+    List<int> Items;
+    Map<int, int> Scores;
+    Entity Other;
+    Entity Box;
+}
+
+// A wheel as large as its Actor's scale makes it, from the one it was sized by
+void UnrealSizeWheel(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, float3 now)
+{
+    float by = Box3D.Rescaled(now.z, its.Size.z);
+    float3 rest = Box3D.RescaledPlace(wheel.center - float3(0, 0, UnrealRaiseOf(wheel)), now, its.Size);
+    wheel.radius *= by;
+    wheel.suspensionDistance *= by;
+    wheel.forceAppPointDistance *= by;
+    wheel.center = rest + float3(0, 0, UnrealRaiseOf(wheel));
+    its.Scale *= by;
+    its.Size = now;
+}
+
+event(EarlySpawned) UnrealRescaleWheels(with Box3D.FollowsScale, Transform at, mut World world)
+{
+    float3 now = Box3D.ScaleOf(world, this, at, true);
+    for (var e = world.FirstChild(this); e != default; e = world.NextSibling(e))
+    {
+        if (!world.TryGet<UPurrWheelComponent>(e, out mut var its) || its.Size == now) continue;
+        world.Edit<Box3D.Wheel>(e, wheel) { UnrealSizeWheel(wheel, its, now); }
+        world.Edit<UPurrWheelComponent>(e, sized) { sized = its; }
+    }
+}
+
+[Stage(Box3D.PhysicsStages.Step, 0)]
+system UnrealResizeWheels(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, Box3D.Part part, World world)
+{
+    if (!world.TryGet<Transform>(part.of, out var at)) return;
+    float3 now = Box3D.ScaleOf(world, part.of, at, true);
+    if (!Box3D.SameScale(now, its.Size)) UnrealSizeWheel(wheel, its, now);
+}
+
+// A body that simulates goes by its physics alone, as in Unreal, so its Actor is attached to nothing
+system UnrealLoose(Box3D.Body body, World world)
+{
+    if (body.type != Box3D.BodyType.Dynamic || world.Parent(this) == default) return;
+    if (world.Get<Box3D.Wheel>(Expected(this, "An Actor whose body simulates physics was attached to another. In the match, as in Unreal, it isn't carried, so it was let go of. Call SetSimulatePhysics(false) on its Purr Body before AttachToActor.")).radius > 0) return; // It has none, which says so
+    this.SetParent(default);
+}
+
+float3 FTransform_GetLocation(purr_ref FTransform self)
+{
+    return self.Translation;
+}
+
+[Tick]
+system AGate_Tick(AGate self)
+{
+    if (self.Age > 3)
+    {
+        AGate_Fire(AGate_Bump(2));
+        return;
+    }
+    AGate_FireAgain(1);
+}
+
+[Tick]
+system AGate_Empty(mut AGate self)
+{
+    _ = AGate_Bump(1);
+    _ = AGate_Bump(2);
+    self.Items.Clear();
+    _ = AGate_Bump(3) + AGate_Bump(1);
+}
+
+[Tick]
+system AGate_Lists(mut AGate self, mut World purrWorld)
+{
+    int purrAt1 = AGate_Bump(1);
+    self.Age = (purrAt1 >= 0 && purrAt1 < self.Items.count) ? 1 : 0;
+    int purrRight2 = AGate_Bump(2);
+    int purrAt3 = AGate_Bump(1) % 3;
+    self.Items[purrAt3] = purrRight2;
+    Entity purrAt4 = AGate_Pick(3);
+    purrWorld.Edit<AGate>(purrAt4, purrOther) { purrOther.Items.Add(AGate_Bump(4)); }
+    int purrRight5 = AGate_Bump(6);
+    Entity purrAt6 = AGate_Pick(5);
+    purrWorld.Edit<AGate>(purrAt6, purrOther) { purrOther.Age += purrRight5; }
+    int purrRight7 = AGate_Bump(8);
+    int purrAt8 = AGate_Bump(7);
+    self.Scores[purrAt8] += purrRight7;
+}
+
+[Tick]
+system AGate_Asks(mut AGate self, World purrWorld)
+{
+    if (((self.Age > 2) && (AGate_Bump(1) > 0)) || ((purrWorld.Has<AGate>(self.Other)) && ((AGate_Bump(2) at self.Other) > 1)))
+    {
+        self.Age = 0;
+    }
+    int Got = (AGate_Bump(3) > 2) ? AGate_Bump(4) : AGate_Bump(5);
+    switch (AGate_Bump(6))
+    {
+        case 1:
+            AGate_Fire(Got);
+            break;
+        case 1 + 1:
+            AGate_Fire(AGate_Bump(7));
+            break;
+        default:
+            break;
+    }
+    for (mut int I = AGate_Bump(1); I < AGate_Bump(9); I += AGate_Bump(2))
+    {
+        AGate_Fire(I);
+    }
+}
+
+[Tick]
+system AGate_Members(mut AGate self, Box3D.Physics purrPhysics, mut World purrWorld)
+{
+    Entity purrAsked5 = AGate_Pick(1);
+    float3 purrGiven1 = AGate_Place(2);
+    FTransform purrTo2 = FTransform { Translation = purrGiven1 };
+    purrWorld.Edit<Transform>(purrAsked5, purrOther) { purrOther.position = purrTo2.Translation; }
+    quaternion purrTo3 = UnrealTurnedUnder(purrWorld.ParentTurn(purrAsked5), purrWorld.ParentFlips(purrAsked5), purrTo2.Rotation);
+    purrWorld.Edit<Transform>(purrAsked5, purrOther) { purrOther.localRotation = purrTo3; }
+    float3 purrTo4 = UnrealOver(purrTo2.Scale3D, UnrealScaleAbove(purrWorld, purrAsked5));
+    purrWorld.Edit<Transform>(purrAsked5, purrOther) { purrOther.localScale = purrTo4; }
+    Entity purrAsked6 = AGate_Pick(1);
+    purrWorld.Edit<Transform>(purrAsked6, purrOther) { purrOther.position = AGate_Place(2); }
+    purrAsked6.Snap();
+    UnrealPutCarried(purrWorld, purrAsked6, purrWorld.LocalToWorld(purrAsked6), UnrealTurned(purrWorld.ParentTurn(purrAsked6), purrWorld.ParentFlips(purrAsked6), purrWorld.Get<Transform>(purrAsked6).localRotation), purrWorld.ParentFlips(purrAsked6) * UnrealFlips(purrWorld.Get<Transform>(purrAsked6).localScale), true);
+    UnrealJumpBody(purrWorld, purrAsked6, purrWorld.LocalToWorld(purrAsked6).c3.xyz, UnrealTurned(purrWorld.ParentTurn(purrAsked6), purrWorld.ParentFlips(purrAsked6), purrWorld.Get<Transform>(purrAsked6).localRotation));
+    Entity purrAsked8 = AGate_Pick(1);
+    float3 purrAt7 = AGate_Place(2);
+    purrWorld.Edit<Box3D.Body>(purrAsked8, purrOther) { if (AGate_Bump(3) > 2) { purrOther.velocity = purrOther.velocity + (purrAt7); } else purrOther.velocity = purrAt7; }
+    Entity purrAsked11 = AGate_Pick(1);
+    int purrAt9 = AGate_Bump(2);
+    mut int purrGone10 = 0;
+    while (self.Items.Remove(purrAt9)) purrGone10 += 1;
+    AGate_Fire(purrGone10) at purrAsked11;
+    Entity purrActor12 = AGate_Pick(1);
+    Entity purrActor13 = AGate_Pick(2);
+    if (purrActor13 != default)
+    {
+        Entity<AGate>(purrActor12).SetParent(Entity<AGate>(purrActor13));
+    }
+    float3 purrAsked15 = AGate_Place(1);
+    float3 purrAt14 = AGate_Place(2);
+    float3 purrAsked17 = ((purrAsked15) - purrAt14 * (2.0 * Math.Dot(purrAsked15, purrAt14)));
+    float purrAt16 = AGate_Bump(3);
+    float3 Far = Math.Clamp(purrAsked17, float3(-(purrAt16)), float3(purrAt16));
+    Entity purrAt18 = AGate_GetOwnerOf(AGate_Bump(1));
+    Entity Seen = (purrWorld.Has<AGate>(purrAt18) ? purrAt18 : default);
+    mut bool purrBoth20 = purrWorld.Has<AGate>(Seen);
+    if (purrBoth20)
+    {
+        float3 purrAt19 = AGate_Place(1);
+        purrBoth20 = Math.Distance(purrAt19, UnrealOnSegment(purrAt19, AGate_Place(2), AGate_Place(3))) > Far.x;
+    }
+    if (purrBoth20)
+    {
+        self.Age++;
+    }
+    mut List<Entity> There = default;
+    _ = There;
+    Entity purrAt21 = AGate_Pick(2);
+    mut List<Entity> purrFound22 = [];
+    foreach (var purrOne22 in UnrealOverlap(purrPhysics, Box3D.Sphere { radius = 50 }, AGate_Place(1)))
+    {
+        if (purrOne22 != purrAt21 && purrWorld.Has<AGate>(purrOne22)) purrFound22.Add(purrOne22);
+    }
+    There = purrFound22;
+}
+
+[Tick]
+system AGate_Leaves(mut AGate self, Transform purrPlace, mut World purrWorld)
+{
+    _ = Math.Max(AGate_Bump(1), AGate_Bump(2));
+    _ = UnrealSafeNormal(AGate_Place(3), 0.00000001);
+    _ = purrWorld.Parent(AGate_Pick(4));
+    _ = AGate_Bump(6) > 0;
+    UnrealSizeBox(purrWorld, self.Box, AGate_Place(5));
+    Spawn(Class_AGate, Transform { localPosition = AGate_Place(7) });
+    if (true)
+    {
+        self.Age++;
+    }
+    _ = Random.NextInt(1, 6 + 1);
+    _ = purrPlace.position;
+    bool purrHas1 = self.Items.Any(purrOne2)
+    {
+        return AGate_Bump(purrOne2) > 2;
+    };
+    _ = purrHas1;
+    int purrAt3 = AGate_Bump(8);
+    _ = self.Scores[purrAt3];
+    self.Scores.Remove(purrAt3);
+}
+
+[Tick]
+system AGate_Before(mut AGate self, Transform purrPlace, World purrWorld)
+{
+    float3 purrAsked2 = purrPlace.position;
+    float purrAt1 = float(AGate_Rise(3));
+    float3 Was = Math.Clamp(purrAsked2, float3(-(purrAt1)), float3(purrAt1));
+    Entity purrAt3 = AGate_Pick(1);
+    float3 Rests = FTransform_GetLocation(FTransform { Translation = purrWorld.Get<Transform>(purrAt3).localPosition, Rotation = purrWorld.Get<Transform>(purrAt3).localRotation, Scale3D = purrWorld.Get<Transform>(purrAt3).localScale }) + Was;
+    int purrWas6 = self.Scores.count;
+    int purrAt4 = AGate_Bump(2);
+    int purrTook5 = self.Scores[purrAt4];
+    self.Scores.Remove(purrAt4);
+    self.Age = purrWas6 - purrTook5;
+    if ((((self.Age > 2) && (AGate_Bump(3) > 1)) ? Rests.x : 0) + (((self.Age > 2) && (AGate_Bump(3) > 1)) ? Rests.x : 0) > 1)
+    {
+        self.Age = 0;
+    }
+    switch (self.Age)
+    {
+        case 257:
+            AGate_Fire(1);
+            break;
+        case byte(257):
+            AGate_Fire(2);
+            break;
+        default:
+            break;
+    }
+}
+
+[Tick]
+system AGate_Worlds(mut AGate self, query (with AGate, with Transform) everyAGate)
+{
+    _ = AGate_Pick(1);
+    foreach (var purrRow1 in everyAGate)
+    {
+        AGate_Fire(2) at purrRow1.entity;
+    }
+    foreach (var purrRow2 in everyAGate)
+    {
+        AGate_Fire(3) at purrRow2.entity;
+    }
+    _ = AGate_Pick(4);
+    self.Text = "Main";
+}
+
+int AGate_Bump(int By) given (mut AGate self)
+{
+    self.Shots = self.Shots * 10 + By;
+    return By;
+}
+
+void AGate_Fire(int By) given (mut AGate self)
+{
+    self.Shots += By;
+}
+
+void AGate_FireAgain(int By)
+{
+    AGate_Fire(By + 1);
+    return;
+}
+
+Entity AGate_Pick(int By) given (Entity purrMe)
+{
+    AGate_Bump(By);
+    return purrMe;
+}
+
+float3 AGate_Place(int By)
+{
+    return float3(AGate_Bump(By));
+}
+
+double AGate_Rise(double By) given (mut Transform purrPlace)
+{
+    purrPlace.position = purrPlace.position + float3(0, 0, float(By));
+    return By;
+}
+
+Entity AGate_GetOwnerOf(int By)
+{
+    return AGate_Pick(By);
+}
+
+event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0, 0, -980);
+    physics.contactSpeed = 300;
+    physics.bounceSpeed = 100;
+    physics.hitSpeed = 100;
+    physics.dampOnce = true;
+}
+
+// Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
+// machine of a Consensus room may start the same one
+[Before(Box3D.PhysicsStages.Step)]
+system UnrealUnits() { Box3D.UseLengthUnits(100); }
+
+event(EarlySpawned) UnrealPlaceBody(mut Box3D.Body body, Transform at, World world) { UnrealPutBody(body, at, world, this); }
+
+// The code that spawned it finds it there at once
+[Made] void UnrealPutBody(mut Box3D.Body body, Transform at, World world, Entity me)
+{
+    body.position = at.position;
+    body.rotation = UnrealTurnOf(world, me, at);
+}
+
+// One that code moved is put there, and a kinematic one goes there over the step, pushing what's in its way
+// Not in a tick the time scale gives no physics step: what code moved goes its whole way in the next that has one
+[Rests, FixedStep, Before(Box3D.PhysicsStages.Step)]
+system UnrealToBody(Box3D.Body body, mut Box3D.Target target, Transform at, World world)
+{
+    quaternion turn = world.Parent(this) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(this), world.ParentFlips(this), at.localRotation));
+    if (at.position != body.position)
+    {
+        target.position = at.position;
+        target.moves = true;
+    }
+    if (turn.value != body.rotation.value)
+    {
+        target.rotation = turn;
+        target.turns = true;
+    }
+}
+
+// The step's last system: every method after the step finds its Actor there
+[Rests, FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBody(Box3D.Body body, mut Transform at, World world)
+{
+    if (world.Parent(this) != default) return; // Its body goes where it's carried
+    if (body.position != at.localPosition) at.localPosition = body.position;
+    if (body.rotation.value != at.localRotation.value) at.localRotation = body.rotation;
+}
+
+// ...but for one that began to simulate in this tick, once what it's on is where its own body is
+[FixedStep, Stage(Box3D.PhysicsStages.Step, 1000)]
+system UnrealFromBodyOn(Box3D.Body body, mut Transform at, World world)
+{
+    if (body.type != Box3D.BodyType.Dynamic) return;
+    if (world.Parent(this) == default) return;
+    at.position = body.position;
+    at.localRotation = UnrealTurnedUnder(world.ParentTurn(this), world.ParentFlips(this), body.rotation);
+}
+
+// A UPurrWheelComponent, on the entity of its own that is its Actor's child: `Which` of its Actor's it is, how its
+// component is turned, and what its lengths and its place are times what Unreal calls them
+component UPurrWheelComponent { long Which; quaternion Turn = quaternion.identity; float Scale = 1; float3 Size = float3(1, 1, 1); }
+
+// How far it goes up from where it rests
+float UnrealRaiseOf(Box3D.Wheel wheel) { return wheel.suspensionDistance * (1 - wheel.targetPosition); }
+
+// The shapes of a body past its first, each on a Part. PurrAddParts adds them where the match changes what the body meets
+component UnrealShapes { List<Entity> all; }
+
+// On a shape that is only asked for (Query Only), which stops nothing whatever it answers, and the kinds of object it blocks
+component UnrealAsks { long kinds; }
+// ...or that only stops (Physics Only), which no trace finds and nothing hears of coming into
+component UnrealStops { }
+
+const long UnrealAsked = 0x4000000000000000; // In the mask of every shape a query may meet
+// Whose collision a shape meets, one that only overlaps too, each once and in an order every machine has
+List<Entity> UnrealOverlap(Box3D.Physics physics, Box3D.Sphere shape, float3 at)
+{
+    physics.Overlap(shape, at, quaternion.identity, out var met, true, Box3D.QueryFilter { category = UnrealAsked });
+    return met;
+}
+
+// A collision component the code names, on an entity of its own that is its Actor's child: `Which` of its Actor's it is, and
+// its ECollisionEnabled: 1 that queries ask of it, and 2 that it stops what it blocks
+// ...with how big it is: a box's half sides, a sphere's radius in x, a capsule's in x and half its height in z
+component UPrimitiveComponent { long Which; int Enabled = 3; float3 Size; }
+
+// On each of its shapes: whose it is, how it is now, and how it answers and what it weighs with all of it on
+component UnrealPiece { long Which; int enabled = 3; long mask; float density; }
+
+void UnrealSwitch(mut World world, Entity shape, bool off, float density)
+{
+    if (world.TryGet<Box3D.Box>(shape, out var box) && (box.off != off || box.density != density)) world.Edit<Box3D.Box>(shape, its) { its.off = off; its.density = density; }
+    if (world.TryGet<Box3D.Sphere>(shape, out var ball) && (ball.off != off || ball.density != density)) world.Edit<Box3D.Sphere>(shape, its) { its.off = off; its.density = density; }
+    if (world.TryGet<Box3D.Capsule>(shape, out var pill) && (pill.off != off || pill.density != density)) world.Edit<Box3D.Capsule>(shape, its) { its.off = off; its.density = density; }
+    if (world.TryGet<Box3D.HullCollider>(shape, out var hull) && (hull.off != off || hull.density != density)) world.Edit<Box3D.HullCollider>(shape, its) { its.off = off; its.density = density; }
+    if (world.TryGet<Box3D.MeshCollider>(shape, out var mesh) && mesh.off != off) world.Edit<Box3D.MeshCollider>(shape, its) { its.off = off; }
+}
+
+// One shape as its component is now
+void UnrealFitPiece(mut World world, Entity shape, UnrealPiece its)
+{
+    bool asked = its.enabled % 2 != 0;
+    bool solid = its.enabled >= 2;
+    mut long stops = its.mask & 0x3FFFFFFFL;
+    mut long sees = (its.mask >> 32) & 0x3FFFFFFFL;
+    if (!asked) sees = 0;
+    if (!asked) stops = stops & 231L;
+    long kinds = solid ? 0 : stops & 231L; // Asked for by those kinds' channels, and stopping none (UnrealAnswersTo)
+    if (!solid) stops = stops & ~231L;
+    long mask = (stops | sees | kinds) == 0 ? 0 : stops | (sees << 32) | (kinds == 0 ? 0 : 0x40000000) | (asked ? 0x4000000000000000 : 0);
+    UnrealSwitch(world, shape, its.enabled == 0, solid ? its.density : 0);
+    world.Edit<Box3D.CollisionFilter>(shape, now) { now.mask = mask; }
+}
+
+void UnrealSetPiece(mut World world, Entity shape, long which, int enabled)
+{
+    if (!world.TryGet<UnrealPiece>(shape, out var was) || was.Which != which || was.enabled == enabled) return;
+    world.Edit<UnrealPiece>(shape, its) { its.enabled = enabled; }
+    UnrealFitPiece(world, shape, world.Get<UnrealPiece>(shape));
+}
+
+// Each of a component's shapes, on its Actor's body and on that body's Parts
+void UnrealSetPieces(mut World world, Entity on, long which, int enabled)
+{
+    UnrealSetPiece(world, on, which, enabled);
+    if (!world.TryGet<UnrealShapes>(on, out var more)) return;
+    foreach (var shape in more.all) UnrealSetPiece(world, shape, which, enabled);
+}
+
+void UnrealSetCollision(mut World world, Entity e, int enabled)
+{
+    var its = world.Get<UPrimitiveComponent>(Expected(e, "SetCollisionEnabled was called on a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
+    if (its.Enabled == enabled) return;
+    world.Edit<UPrimitiveComponent>(e, now) { now.Enabled = enabled; }
+    UnrealSetPieces(world, world.Parent(e), its.Which, enabled);
+}
+
+// As Unreal's: none while its whole Actor has none (SetActorEnableCollision)
+int UnrealCollisionOf(World world, Entity e)
+{
+    var its = world.Get<UPrimitiveComponent>(Expected(e, "A component's collision was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
+    return world.Has<Box3D.Off>(world.Parent(e)) ? 0 : its.Enabled;
+}
+
+// The Parts of an Actor that just spawned are there after its first lines ran, which may have turned one off
+event(EarlySpawned) UnrealFitPart(UnrealPiece its, Box3D.Part part, mut World world)
+{
+    for (var e = world.FirstChild(part.of); e != default; e = world.NextSibling(e))
+    {
+        if (!world.TryGet<UPrimitiveComponent>(e, out var now) || now.Which != its.Which) continue;
+        UnrealSetPiece(world, this, its.Which, now.Enabled);
+        if (world.TryGet<UnrealSized>(e, out var how) && how.kind != 0) UnrealFitSize(world, this, now.Which, how.kind, now.Size, UnrealGrownThen(world, e, how), how.scale);
+    }
+}
+
+// What a component's size makes its shapes with: what it is (1 a box, 2 a sphere, 3 a capsule, 0 any other), its own scale in
+// the level as it was made, and its Actor's then
+component UnrealSized
+{
+    int kind;
+    float3 grown = float3(1, 1, 1);
+    float3 scale = float3(1, 1, 1);
+}
+
+// The scale it would have at the one its Actor was made at
+float3 UnrealGrownThen(World world, Entity e, UnrealSized how) { return how.grown; }
+
+Entity UnrealSizedAs(World world, Entity e, int kind) { return world.TryGet<UnrealSized>(e, out var how) && how.kind == kind ? e : default; }
+
+float3 UnrealSizeOf(World world, Entity e)
+{
+    return world.Get<UPrimitiveComponent>(Expected(e, "A component's size was asked for by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor.")).Size;
+}
+
+// The scale it has in the level now
+float3 UnrealGrown(World world, Entity e)
+{
+    if (!world.TryGet<UnrealSized>(e, out var how)) return float3(1, 1, 1);
+    if (world.TryGet<Box3D.FollowsScale>(world.Parent(e), out var follows)) return UnrealGrownThen(world, e, how) * follows.scale / how.scale;
+    return UnrealGrownThen(world, e, how);
+}
+
+// A sphere's: its shortest axis', as Unreal's GetShapeScale
+float UnrealShapeScale(float3 grown)
+{
+    float3 by = Math.Abs(grown);
+    return Math.Min(by.x, Math.Min(by.y, by.z));
+}
+
+float UnrealStraight(float3 pill) { return pill.z - pill.x; }
+float3 UnrealWithout(float3 pill) { return float3(pill.x, 0, pill.z - pill.x); }
+
+float3 UnrealPillOf(World world, Entity e)
+{
+    float3 size = UnrealSizeOf(world, e);
+    float3 by = UnrealGrown(world, e);
+    return float3(size.x * Math.Min(by.x, by.y), 0, size.z * by.z);
+}
+
+bool UnrealIsSize(float size) { return size > -1000000000 && size < 1000000000; } // And no number is not
+
+void UnrealSize(mut World world, Entity e, float3 size)
+{
+    var was = world.Get<UPrimitiveComponent>(Expected(e, "A component's size was set by a pointer to no component of the match's. Check that the UPROPERTY it's from holds one of the Actor's own, in Details or in its constructor."));
+    if (!UnrealIsSize(size.x) || !UnrealIsSize(size.y) || !UnrealIsSize(size.z) || was.Size == size || !world.TryGet<UnrealSized>(e, out var how)) return;
+    world.Edit<UPrimitiveComponent>(e, now) { now.Size = size; }
+    Entity on = world.Parent(e);
+    float3 grown = UnrealGrownThen(world, e, how);
+    UnrealFitSize(world, on, was.Which, how.kind, size, grown, how.scale);
+    if (!world.TryGet<UnrealShapes>(on, out var more)) return;
+    foreach (var shape in more.all) UnrealFitSize(world, shape, was.Which, how.kind, size, grown, how.scale);
+}
+
+void UnrealSizeBox(mut World world, Entity e, float3 extent) { UnrealSize(world, e, extent); }
+void UnrealSizeSphere(mut World world, Entity e, float radius) { UnrealSize(world, e, float3(radius, 0, 0)); }
+// A capsule is as tall as it's wide at least
+void UnrealSizePill(mut World world, Entity e, float radius, float half) { UnrealSize(world, e, float3(Math.Max(radius, 0), 0, Math.Max(Math.Max(half, radius), 0))); }
+void UnrealSizeRound(mut World world, Entity e, float radius) { UnrealSizePill(world, e, radius, UnrealSizeOf(world, e).z); }
+void UnrealSizeTall(mut World world, Entity e, float half) { UnrealSizePill(world, e, UnrealSizeOf(world, e).x, half); }
+
+float UnrealSide(float extent) { return Math.Max(extent < 0.0001 ? 1 : extent, 0.05) * 2; } // As Unreal has one of no size
+
+// One of its shapes, sized as Unreal sizes it (FKBoxElem and the others' GetFinalScaled)
+void UnrealFitSize(mut World world, Entity shape, long which, int kind, float3 size, float3 grown, float3 scale)
+{
+    if (!world.TryGet<UnrealPiece>(shape, out var piece) || piece.Which != which) return;
+    float3 by = Math.Abs(grown);
+    float3 now = world.TryGet<Box3D.FollowsScale>(shape, out var follows) ? follows.scale : scale;
+    if (kind == 1 && world.Has<Box3D.Box>(shape)) world.Edit<Box3D.Box>(shape, box)
+    {
+        box.size = float3(UnrealSide(size.x), UnrealSide(size.y), UnrealSide(size.z)) * by;
+        float3 at = box.offset;
+        Box3D.SizeBox(box, now, scale);
+        box.offset = at;
+    }
+    if (kind == 2 && world.Has<Box3D.Sphere>(shape)) world.Edit<Box3D.Sphere>(shape, ball)
+    {
+        ball.radius = (size.x < 0.0001 ? 0.1 : size.x) * UnrealShapeScale(by);
+        float3 at = ball.offset;
+        Box3D.SizeSphere(ball, now, scale, true);
+        ball.offset = at;
+    }
+    if (kind == 3 && world.Has<Box3D.Capsule>(shape)) world.Edit<Box3D.Capsule>(shape, pill)
+    {
+        float half = Math.Max(size.z * by.z, 0.1);
+        pill.radius = Math.Min(Math.Max(size.x * Math.Max(by.x, by.y), 0.1), half);
+        pill.height = Math.Max((half - pill.radius) * 2, 0.1) + pill.radius * 2;
+        float3 at = pill.offset;
+        Box3D.SizeCapsule(pill, now, scale);
+        pill.offset = at;
+    }
+}
+
+// Unreal turns what's on one with a scale below zero the other way, as a mirror shows it (FTransform, with a negative Scale3D)
+float3 UnrealFlips(float3 scale) { return float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1); }
+
+quaternion UnrealMirrored(float3 signs, quaternion turn)
+{
+    return quaternion(turn.value.x * signs.y * signs.z, turn.value.y * signs.x * signs.z, turn.value.z * signs.x * signs.y, turn.value.w);
+}
+
+// The turn in the level of what's turned so on one with that turn, whose scale has these signs, and the other way around
+quaternion UnrealTurned(quaternion on, float3 signs, quaternion turn) { return Math.Mul(on, UnrealMirrored(signs, turn)); }
+
+quaternion UnrealTurnedUnder(quaternion on, float3 signs, quaternion turn) { return UnrealMirrored(signs, Math.Mul(Math.Inverse(on), turn)); }
+
+// The scale of what it's attached to, all the way up, as Unreal counts it
+float3 UnrealScaleAbove(World world, Entity e)
+{
+    mut float3 scale = float3(1, 1, 1);
+    for (var up = world.Parent(e); up != default; up = world.Parent(up))
+        if (world.TryGet<Transform>(up, out var at)) scale = scale * at.localScale;
+    return scale;
+}
+
+float3 UnrealScaleIn(World world, Entity e)
+{
+    Expected(e);
+    return world.TryGet<Transform>(e, out var at) ? at.localScale * UnrealScaleAbove(world, e) : float3(1, 1, 1);
+}
+
+float3 UnrealOver(float3 a, float3 b) { return float3(b.x == 0 ? 0 : a.x / b.x, b.y == 0 ? 0 : a.y / b.y, b.z == 0 ? 0 : a.z / b.z); }
+
+// The turn an Actor has in the level, its own to the bit where it's attached to nothing
+quaternion UnrealTurnOf(World world, Entity e, Transform at)
+{
+    return world.Parent(e) == default ? at.localRotation : Math.Normalize(UnrealTurned(world.ParentTurn(e), world.ParentFlips(e), at.localRotation));
+}
+
+// One that's spawned on another has its body there from the start, and isn't brought there over a step
+event(Spawned) UnrealPlaceOn(mut Box3D.Body body, Transform at, World world)
+{
+    if (world.Parent(this) == default) return;
+    body.position = at.position;
+    body.rotation = UnrealTurnOf(world, this, at);
+}
+
+// Its body, where it has one, there already, so that it isn't sent there over the step
+void UnrealJumpBody(mut World world, Entity e, float3 at, quaternion turn)
+{
+    if (!world.Has<Box3D.Body>(e)) return;
+    world.Edit<Box3D.Body>(e, body)
+    {
+        body.position = at;
+        body.rotation = turn;
+    }
+}
+
+// Its body, where it has one, goes there over the step, pushing what's in its way
+void UnrealSendBody(mut World world, Entity e, float3 at, quaternion turn)
+{
+    if (world.Has<Box3D.Target>(e)) world.Edit<Box3D.Target>(e, to) { to = Box3D.Target { position = at, rotation = turn, moves = true, turns = true }; }
+}
+
+float4x4 UnrealMatrixOf(Transform at) { return float4x4.TRS(at.localPosition, Math.Normalize(at.localRotation), at.localScale); }
+
+// The bodies of what's attached to one that's put `there`, turned so and flipped along `signs`, go with it, at any depth:
+// `jump`, they're there already, or over the step
+void UnrealPutCarried(mut World world, Entity on, float4x4 there, quaternion turn, float3 signs, bool jump)
+{
+    for (var one = world.FirstChild(on); one != default; one = world.NextSibling(one))
+    {
+        if (!world.TryGet<Transform>(one, out var at)) continue;
+        float4x4 its = Math.Mul(there, UnrealMatrixOf(at));
+        quaternion turned = Math.Normalize(UnrealTurned(turn, signs, at.localRotation));
+        if (world.TryGet<Box3D.Body>(one, out var body) && body.type == Box3D.BodyType.Kinematic)
+        {
+            if (jump) UnrealJumpBody(world, one, its.c3.xyz, turned);
+            else UnrealSendBody(world, one, its.c3.xyz, turned);
+        }
+        UnrealPutCarried(world, one, its, turned, signs * UnrealFlips(at.localScale), jump);
+    }
+}
+
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
+float3 UnrealOnSegment(float3 point, float3 from, float3 to)
+{
+    float3 whole = to - from;
+    float at = Math.Dot(point - from, whole);
+    if (at <= 0.0) return from;
+    float size = Math.Dot(whole, whole);
+    return size <= at ? to : from + whole * (at / size);
+}

@@ -37,7 +37,7 @@ static bool callable_matches(const decl *signature, const decl *fn)
 static bool callable_given(const expr *e, const decl *fn)
 {
     if (!fn->given_count) return false;
-    diag_error(e->at, "'" STR_FMT "' is given what it needs by the code that calls it, so it can't be kept or passed as a value",
+    diag_error_rule(e->at, "'" STR_FMT "' is given what it needs by the code that calls it, so it can't be kept or passed as a value",
                STR_ARG(fn->name));
     diag_note("call it here, or take what it needs as parameters");
     return true;
@@ -88,7 +88,7 @@ static void callable_find_captures(checker *c, expr *e, decl *fn, callable_captu
 {
     if (!e || !callable_keeps_given(c, e)) return;
     if (e->lambda) {
-        diag_error(e->at, "a lambda that captures variables can't contain another lambda yet. Use a named helper");
+        diag_error_rule(e->at, "a lambda that captures variables can't contain another lambda yet. Use a named helper");
         return;
     }
     if (e->kind == E_NAME || e->kind == E_CALL) {
@@ -98,11 +98,11 @@ static void callable_find_captures(checker *c, expr *e, decl *fn, callable_captu
             const type t = check_expr(c, value);
             if (t.kind == TY_ERROR) return;
             if (callable_contains(t, signature)) {
-                diag_error(e->at, "a Func can't capture a value of its own type. Pass it to a helper as an argument");
+                diag_error_rule(e->at, "a Func can't capture a value of its own type. Pass it to a helper as an argument");
                 return;
             }
             if (!callable_keeps(t)) {
-                diag_error(e->at, "a stored callable can only capture plain values, not %s. Pass it as an argument",
+                diag_error_rule(e->at, "a stored callable can only capture plain values, not %s. Pass it as an argument",
                            type_name(t));
                 return;
             }
@@ -113,7 +113,7 @@ static void callable_find_captures(checker *c, expr *e, decl *fn, callable_captu
         }
     }
     if (e->block) {
-        diag_error(e->at, "a lambda can't hold a block. Put '" STR_FMT "' in a function, and name that", STR_ARG(e->name));
+        diag_error_rule(e->at, "a lambda can't hold a block. Put '" STR_FMT "' in a function, and name that", STR_ARG(e->name));
         return;
     }
     callable_find_captures(c, e->object, fn, captures, signature);
@@ -157,7 +157,7 @@ static type check_callable_value(checker *c, expr *e, const type want)
     if (e->lambda) {
         const int arguments = signature->call_types.count - 1;
         if (e->lambda_params.count != arguments) {
-            diag_error(e->at, "this Func takes %d arguments, and the lambda has %d", arguments,
+            diag_error_purr(e->at, "this Func takes %d arguments, and the lambda has %d", arguments,
                        e->lambda_params.count);
             return e->type = T_ERR;
         }
@@ -182,11 +182,11 @@ static type check_callable_value(checker *c, expr *e, const type want)
             param p = e->lambda_params.items[i];
             p.type = resolve_type(c, p.type_ref, PLACE_FUNCTION, p.type_at);
             if (!same_type(p.type, signature->call_types.items[i]))
-                diag_error(p.type_at, "lambda argument %d is %s, and this Func needs %s", i + 1, type_name(p.type),
+                diag_error_purr(p.type_at, "lambda argument %d is %s, and this Func needs %s", i + 1, type_name(p.type),
                            type_name(signature->call_types.items[i]));
             const param_mode mode = signature->call_mut & (1u << i) ? PARAM_MUT : PARAM_READ;
             if (p.mode != mode)
-                diag_error(p.at, "lambda argument %d must be %s to match this Func", i + 1,
+                diag_error_purr(p.at, "lambda argument %d must be %s to match this Func", i + 1,
                            mode == PARAM_MUT ? "mut" : "read-only (remove mut)");
             vec_push(fn->params, p);
         }
@@ -232,20 +232,20 @@ static type check_callable_value(checker *c, expr *e, const type want)
             }
             if (!callable_matches(signature, candidate)) continue;
             if (fn) {
-                diag_error(e->at, "function '" STR_FMT "' has more than one matching Func signature", STR_ARG(name));
+                diag_error_purr(e->at, "function '" STR_FMT "' has more than one matching Func signature", STR_ARG(name));
                 return e->type = T_ERR;
             }
             fn = candidate;
         }
         if (!fn && generic) {
-            diag_error(e->at, "'" STR_FMT "' is generic, and none of its versions matches this Func", STR_ARG(name));
+            diag_error_purr(e->at, "'" STR_FMT "' is generic, and none of its versions matches this Func", STR_ARG(name));
             diag_note("call it in a lambda, like '(int a, int b) => " STR_FMT "<int>(a, b)'", STR_ARG(name));
             return e->type = T_ERR;
         }
         if (fn && callable_given(e, fn)) return e->type = T_ERR;
         if (fn && fn->generic_of) place_generic_instance(c, fn); // A value of it is called, so it's generated
         if (!fn) {
-            diag_error(e->at, "function '" STR_FMT "' doesn't match this Func's arguments, result or 'mut' parameters",
+            diag_error_purr(e->at, "function '" STR_FMT "' doesn't match this Func's arguments, result or 'mut' parameters",
                        STR_ARG(name));
             return e->type = T_ERR;
         }
@@ -260,7 +260,7 @@ static type check_callable_value(checker *c, expr *e, const type want)
             fn->params.items[i].mode == PARAM_MUT ? "mut " : "", type_name(fn->params.items[i].type));
         const int tag = (int)callable_hash(identity.data) + (callable_hash(identity.data) == 0);
         for (int i = 0; i < signature->call_tags.count; i++) {
-            if (signature->call_tags.items[i] == tag) diag_error(e->at, "these two functions get the same internal id. "
+            if (signature->call_tags.items[i] == tag) diag_error_rule(e->at, "these two functions get the same internal id. "
                                                                  "Rename one of them");
         }
         vec_push(signature->call_targets, fn);
@@ -332,7 +332,7 @@ static void finish_callables(checker *c)
             if (fn->return_type.kind == TY_VOID && fn->body->stmts.count
                 && fn->body->stmts.items[0]->value && fn->body->stmts.items[0]->value->type.kind != TY_VOID
                 && fn->body->stmts.items[0]->value->type.kind != TY_ERROR)
-                diag_error(fn->at, "a void lambda's expression must return void");
+                diag_error_purr(fn->at, "a void lambda's expression must return void");
         }
     }
     for (int i = 0; i < c->prog->decls.count; i++) {

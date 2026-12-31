@@ -2355,6 +2355,9 @@ namespace PurrNet.Cheetah.CSharp
             if (send != null)
                 Line(depth, send);
             RaiseStatement(s, depth); // A raise of an event the simulation's code subscribes to is its call too (Identity.Events)
+            if (!line.Refused)
+                Because(line.Run != null && line.Run.Once.Count > 0 && line.Run.Once[0] != line ? "it's shown with the line before it"
+                    : line.Run == null || line.Run.Event == null ? "it's kept shown as the match has it" : "it's shown", true);
             return true;
         }
 

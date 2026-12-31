@@ -3,12 +3,15 @@
 //
 //   node tests/same_answers/run.mjs --host gdscript --purr <installed purr> --work <folder> --godot <Godot's console
 //        executable, 4.5 or later> [--addon <the addon's folder: godot/addons/purr>]
-import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
+import { limited } from "../limited.mjs";
 import * as objects from "../named.mjs";
+import { purrcSaid } from "../purrc_said.mjs";
+import effects from "./gdscript/effects.mjs";
+import made, { SCENES, UNIT } from "./gdscript/made.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -82,11 +85,11 @@ export default function gdscript(options) {
     const addon = resolve(options.addon ?? join(here, "../../../godot/addons/purr"));
     const project = join(options.work, "project"), game = join(options.work, "game");
 
-    function godot(limit, ...args) {
-        const run = spawnSync(options.godot, ["--headless", "--path", project, ...args], { encoding: "utf8", timeout: limit * 1000, maxBuffer: 1 << 28 });
-        if (run.error || run.status !== 0) throw Error(`Godot stopped (${run.error ?? run.status}):\n${run.stdout}${run.stderr}`);
-        return run.stdout + run.stderr;
-    }
+    const godot = (seconds, ...args) => limited(options.godot, ["--headless", "--path", project, ...args], { seconds });
+    const right = run => {
+        if (run.over || run.status !== 0) throw Error(`Godot stopped (${run.over ? "over " + run.over : run.status}):\n${run.said}`);
+        return run.said;
+    };
 
     rmSync(project, { recursive: true, force: true });
     mkdirSync(join(project, "addons"), { recursive: true });
@@ -95,13 +98,18 @@ export default function gdscript(options) {
     cpSync(addon, join(project, "addons/purr"), { recursive: true, filter: from => !/purr\.gdextension|[\\/]bin$/.test(from) });
     cpSync(join(here, "gdscript.gd"), join(project, "gdscript.gd"));
     writeFileSync(join(project, "project.godot"), 'config_version=5\n[application]\nconfig/name="Same"\n');
-    godot(120, "--import");
+    writeFileSync(join(project, "same_unit.gd"), UNIT);
+    for (const [name, text] of Object.entries(SCENES)) writeFileSync(join(project, name + ".tscn"), text);
+    const ready = godot(120, "--import").then(right);
 
-    function ask(what, list) {
+    async function ask(what, list, seconds) {
+        await ready;
         const [given, made] = [join(options.work, what + ".in.json"), join(options.work, what + ".out.json")];
         rmSync(made, { force: true });
-        writeFileSync(given, JSON.stringify(list.map(({ name, source }) => ({ name, source }))));
-        const said = godot(300, "--script", "res://gdscript.gd", "--", what, given, made);
+        writeFileSync(given, JSON.stringify(list.map(({ name, source }) => ({ name, source: source.replace(/\bIt\b/g, name) }))));
+        const run = await godot(seconds, "--script", "res://gdscript.gd", "--", what, given, made);
+        if (run.over) return run;
+        const said = right(run);
         if (!existsSync(made)) throw Error(`gdscript.gd wrote nothing:\n${said}`);
         // Godot writes a control character of a text as it is, which JSON doesn't have
         return JSON.parse(readFileSync(made, "utf8").trim().replace(/[\x00-\x1f]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")));
@@ -110,29 +118,40 @@ export default function gdscript(options) {
     // Each program is a component, and purrc writes C that doesn't build for a game of more than 256
     async function match(list) {
         const answers = new Map();
-        for (let i = 0; i < list.length; i += 150) for (const [name, said] of play(list.slice(i, i + 150))) answers.set(name, said);
+        for (let i = 0; i < list.length; i += 150) for (const [name, said] of await play(list.slice(i, i + 150))) answers.set(name, said);
         return answers;
     }
 
     // Lowered and played together. One that purrc refuses, or the game stops at, is said and left out of another go
-    function play(list) {
+    async function play(list) {
         const answers = new Map();
         let left = list;
         for (;;) {
-            const lowered = ask("lower", left);
+            const lowered = await ask("lower", left, 300);
+            if (lowered.over) throw Error(`the lowering of these went over ${lowered.over} (${join(options.work, "lower.in.json")})`);
             for (const [name, said] of Object.entries(lowered.said)) answers.set(name, said);
             left = left.filter(c => !(c.name in lowered.said));
             if (!left.length) return answers;
-            if (lowered.together) throw Error("lowered alone they are right, and together they aren't: " + lowered.together.join("; "));
+            // One that is right alone, and refused beside the others: a function of theirs has the name of one of its own
+            const beside = (lowered.together ?? []).map(e => /^res:\/\/(\w+)\.gd:\d+ (P\w+) (.*)$/s.exec(e));
+            if (beside.some(e => !e || !left.some(c => c.name === e[1]))) throw Error("lowered alone they are right, and together they aren't: " + lowered.together.join("; "));
+            if (beside.length) {
+                for (const [, name, code, message] of beside) answers.set(name, { refused: [{ code, message: "beside the others: " + message }] });
+                left = left.filter(c => !answers.has(c.name));
+                continue;
+            }
             writeFileSync(join(game, "game.purr"), lowered.purr);
             writeFileSync(join(game, "game.purr.map"), lowered.map);
-            const run = spawnSync(options.purr, ["run", game, "--frames", String(left.reduce((ticks, c) => ticks + (c.source.includes("await ") ? 3 : 1), 5))],
-                { encoding: "utf8", timeout: 300000, maxBuffer: 1 << 28, env: { ...process.env, PURR_HIDDEN: "1" } });
-            const said = (run.stdout + run.stderr).replace(/\r/g, "");
+            const run = await limited(options.purr, ["run", game, "--frames", String(left.reduce((ticks, c) => ticks + (c.source.includes("await ") ? 3 : 1), 5))],
+                { begins: "purr: starting game", env: { ...process.env, PURR_HIDDEN: "1" } });
+            const said = run.said;
             const leaks = new Map();
-            for (const [, name, message] of said.matchAll(/(\w+)\.gd\(\d+,\d+\): error: (.*)/g)) if (!leaks.has(name)) leaks.set(name, message);
+            for (const [, name, line, message] of purrcSaid(said).matchAll(/(\w+)\.gd\((\d+),\d+\): error: (.*)/g)) {
+                if (!leaks.has(name)) leaks.set(name, { leak: message, leaks: [] });
+                leaks.get(name).leaks.push({ message, at: lowered.texts[name]?.split("\n")[line - 1] });
+            }
             if (leaks.size) {
-                for (const [name, leak] of leaks) answers.set(name, { leak });
+                for (const [name, leak] of leaks) answers.set(name, leak);
                 left = left.filter(c => !leaks.has(c.name));
                 continue;
             }
@@ -143,19 +162,29 @@ export default function gdscript(options) {
                 if (line.startsWith("@@")) answers.set(at = line.slice(2), []);
                 else if (at !== null && line !== "") answers.get(at).push(line);
             }
-            if (run.status === 0) return answers;
+            if (run.status === 0 && !run.over) return answers;
             if (at === null) throw Error(`the game ended with ${run.status}:\n${said.slice(-3000)}`);
             const stopped = at;
-            answers.set(stopped, { crash: `the game ended with ${run.status}: ${answers.get(stopped).slice(-3).join("; ")}` });
+            answers.set(stopped, run.over ? { over: run.over } : { crash: `the game ended with ${run.status}: ${answers.get(stopped).slice(-3).join("; ")}` });
             left = left.filter(c => c.name !== stopped);
         }
+    }
+
+    // Run together. Where one takes all there is, each half by itself, down to the one
+    async function host(list) {
+        const answers = await ask("run", list);
+        if (!answers.over) return new Map(Object.entries(answers));
+        if (list.length === 1) return new Map([[list[0].name, { over: answers.over }]]);
+        const half = list.length >> 1;
+        return new Map([...await host(list.slice(0, half)), ...await host(list.slice(half))]);
     }
 
     return {
         traits: { wraps: false, ordered: true, shifts: "varying", hides: true },
         source,
-        host: async list => new Map(Object.entries(ask("run", list))),
+        host,
         match,
-        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed") }],
+        also: [{ made: (seed, count) => objects.named(seed, count, { without: ["find", "seek", "sorted"], loops: "listed" }), source: objects.gdscript, smaller: body => objects.smaller(body, "listed"), refusable: 0.8 }, made],
+        effects,
     };
 }

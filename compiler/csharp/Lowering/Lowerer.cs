@@ -68,8 +68,10 @@ namespace PurrNet.Cheetah.CSharp
         public LoweringResult(string purr, IReadOnlyList<LoweringDiagnostic> diagnostics, IReadOnlyDictionary<int, Location> sources,
             IReadOnlyCollection<string> identityNames = null, Func<Func<string, string>, string> identities = null, bool hasCSharpError = false,
             IReadOnlyDictionary<string, string> classNames = null, IReadOnlyDictionary<string, string> saidNames = null,
-            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null, string godotActions = null)
+            bool godotUsesPhysics = false, bool godotIs2D = false, Func<Func<string, string>, string> godotPrefabs = null, string godotScreen = null, string godotActions = null,
+            IReadOnlyList<KeyValuePair<Location, string>> nothing = null)
         {
+            Nothing = nothing ?? Array.Empty<KeyValuePair<Location, string>>();
             GodotScreen = godotScreen;
             GodotActions = godotActions;
             Purr = purr;
@@ -151,6 +153,9 @@ namespace PurrNet.Cheetah.CSharp
         // is said of the C# that wrote it. Null at the first line after the game's own code: what follows (the
         // functions written once for every call, the declarations) no line of C# wrote.
         public IReadOnlyDictionary<int, Location> Sources { get; }
+
+        // Each statement of the simulated code that gave no Purr, and why it is right to (Lowerer.Lost.cs)
+        public IReadOnlyList<KeyValuePair<Location, string>> Nothing { get; }
 
         // The C# a Purr line came from: its own, or the nearest line before it that has one; null where none did.
         public Location SourceOf(int purrLine)
@@ -251,7 +256,8 @@ namespace PurrNet.Cheetah.CSharp
                 godotIs2D: lowerer.godotHas2D,
                 godotPrefabs: failed ? (Func<Func<string, string>, string>)null : lowerer.GodotPrefabsFile,
                 godotScreen: lowerer.IsGodotHost && !failed ? lowerer.GodotScreenSampler() : null,
-                godotActions: lowerer.IsGodotHost && !failed ? lowerer.GodotActionReads() : null);
+                godotActions: lowerer.IsGodotHost && !failed ? lowerer.GodotActionReads() : null,
+                nothing: lowerer.nothing.Select(n => sent == null ? n : new KeyValuePair<Location, string>(sent.Back(n.Key), n.Value)).Distinct().ToList());
         }
 
         // Told of each step as it ends: where the time goes (purr-cs --lowering-times)
@@ -410,6 +416,7 @@ namespace PurrNet.Cheetah.CSharp
 
         string Text()
         {
+            EffectsLost();
             var text = new StringBuilder();
             // Physics2D's statics come first, above the game's own systems, as the build's Unity.purr is above the
             // game's lowered C# in a Unity project: their systems are inside Box2D's stage, and one written below the
@@ -459,7 +466,7 @@ namespace PurrNet.Cheetah.CSharp
             if (LinesIn(text) > own)
                 sources[own + 1] = null;
             text.Append(PlainValues()); // (Lowerer.Sharing.cs)
-            return text.ToString().Replace("\r\n", "\n");
+            return Unmarked(text.ToString()).Replace("\r\n", "\n");
         }
 
         // ---- Where things are written ----
@@ -621,6 +628,7 @@ namespace PurrNet.Cheetah.CSharp
 
         void Line(int depth, string text)
         {
+            text = Unmarked(text); // (Lowerer.Lost.Effects.cs)
             // (a line with a value of several of its own, ValueOf)
             if (text.IndexOf('\n') >= 0)
             {
@@ -630,6 +638,11 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (depth == 0 && devWord.Length > 0)
                 text = DevLine(text);
+            if (!string.IsNullOrWhiteSpace(text) && text != ";")
+            {
+                wrote++; // (Lowerer.Lost.cs)
+                (own ??= new List<string>()).Add(text);
+            }
             // An Edit's block is written after what it reads through the World (Identity.References)
             if (capture != null)
             {

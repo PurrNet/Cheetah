@@ -182,29 +182,38 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var tree in GameTrees("PackedScene"))
                 foreach (var name in tree.All<SimpleNameSyntax>())
                     if (name.Identifier.ValueText == "PackedScene")
-                        foreach (var declared in name.Ancestors().OfType<MemberDeclarationSyntax>().Take(1))
-                            names.UnionWith(declared is FieldDeclarationSyntax field ? field.Declaration.Variables.Select(v => v.Identifier.ValueText)
-                                : declared is PropertyDeclarationSyntax property ? new[] { property.Identifier.ValueText } : Array.Empty<string>());
+                        foreach (var declared in name.Ancestors().Where(at => at is VariableDeclarationSyntax or ParameterSyntax or LocalFunctionStatementSyntax or MemberDeclarationSyntax).Take(1))
+                            names.UnionWith(declared switch
+                            {
+                                VariableDeclarationSyntax of => of.Variables.Select(v => v.Identifier.ValueText),
+                                ParameterSyntax parameter => new[] { parameter.Identifier.ValueText },
+                                PropertyDeclarationSyntax property => new[] { property.Identifier.ValueText },
+                                MethodDeclarationSyntax method => new[] { method.Identifier.ValueText },
+                                LocalFunctionStatementSyntax within => new[] { within.Identifier.ValueText },
+                                _ => Array.Empty<string>(),
+                            });
             GodotTupledScenes(names, work);
             if (names.Count == 0)
                 return;
             foreach (var tree in GameTrees(names))
             {
                 CachedModel m = null;
-                foreach (var name in tree.All<SimpleNameSyntax>())
-                {
-                    if (!names.Contains(name.Identifier.ValueText))
-                        continue;
-                    ExpressionSyntax value = WithReceiver(name);
-                    value = WithCasts(value);
-                    if (!(value.Parent is BinaryExpressionSyntax test && (test.IsKind(SyntaxKind.EqualsExpression) || test.IsKind(SyntaxKind.NotEqualsExpression)) || value.Parent is IsPatternExpressionSyntax))
-                        continue;
-                    m ??= ModelOf(tree);
-                    if (!IsGodotPackedScene(m.GetTypeInfo(value).Type) || !OnSimulation(name, m))
-                        continue;
-                    foreach (var symbol in Sources(value, m))
-                        Holds(symbol, value.Parent, work);
-                }
+                foreach (var test in tree.All<ExpressionSyntax>())
+                    foreach (var value in test switch
+                    {
+                        BinaryExpressionSyntax two when two.IsKind(SyntaxKind.EqualsExpression) || two.IsKind(SyntaxKind.NotEqualsExpression) => new[] { two.Left, two.Right },
+                        IsPatternExpressionSyntax pattern => new[] { pattern.Expression },
+                        _ => Array.Empty<ExpressionSyntax>(),
+                    })
+                    {
+                        if (value is LiteralExpressionSyntax)
+                            continue;
+                        m ??= ModelOf(tree);
+                        if (!IsGodotPackedScene(m.GetTypeInfo(value).Type) || !OnSimulation(value, m))
+                            continue;
+                        foreach (var symbol in Sources(value, m))
+                            Holds(symbol, test, work);
+                    }
             }
         }
 
@@ -557,6 +566,7 @@ namespace PurrNet.Cheetah.CSharp
                 NoPrefab(e, scene, null);
                 return null;
             }
+            Came(e); // (it's the Spawn that has this scene)
             if (GodotNamesLoaded(scene, model) && (GodotLoaded(scene, model) == null || GodotLoadedDoes(scene)))
                 return GodotPicked(Expression(scene), root = GodotPickedClass(scene, asked));
             root = PrefabClassOf(scene, model);
