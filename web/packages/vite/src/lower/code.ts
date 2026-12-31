@@ -36,8 +36,8 @@ import { emptyUntilMade, makerOf, makersOf, setsPose, writerOf, writtenOf } from
 import { CARVING_OPTIONS, OBSTACLE_SIZES, OBSTACLE_SUPPORT } from "./obstacles.js";
 import { returnsOf, type Halved, type Sharing } from "./sharing.js";
 import type { Dispatch, Picked, Tree, Variant } from "./tree.js";
-import { functionOf, isSaidWhole, LocalFunctions } from "./lifted.js";
-import { Whole } from "./whole.js";
+import { functionOf, LocalFunctions } from "./lifted.js";
+import { isSaidWhole, Whole } from "./whole.js";
 import {
     FRICTION_DEFAULTS, isWheel, SPRING_FIELDS, WHEEL_CHANGES, WHEEL_COMPONENT, WHEEL_HIT_FIELDS, WHEEL_MEMBERS, WHEEL_METHODS, WHEEL_REFUSED,
     WHEEL_SUPPORT, type PhysicsSlot, type WheelMember,
@@ -4487,8 +4487,10 @@ export class Code {
             let of = said ? this.classes.typeOfNode(said, said) : null;
             if (said && !of) throw new Refused();
             if (!of && want?.k === "list") of = want.of;
+            let whole = true;
             const block = this.listBlock(written!, name, [item], e => {
                 const value = this.expression(e, of ?? undefined);
+                if (!isWhole(value)) whole = false;
                 if (!of) {
                     if (value.optional) throw this.mayBeMissing(value, e);
                     if (["void", "list", "map", "set"].includes(value.type.k)) {
@@ -4500,7 +4502,7 @@ export class Code {
                 this.notShared(e, value);
                 return this.coerce(value, of, e);
             });
-            return { code: `${list.code}.Select<${purrType(of!)}>${block}`, type: { k: "list", of: of! } };
+            return { code: `${list.code}.Select<${purrType(of!)}>${block}`, type: { k: "list", of: of! }, ...(whole && of!.k === "float" ? { rounded: true } : {}) };
         }
         default: { // reduce
             const said = node.typeArguments?.[0];

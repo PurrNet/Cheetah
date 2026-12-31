@@ -23,8 +23,6 @@ export class Hero extends Simulated {
         this.n = same(1);
         let changed = (x: number) => x; // expect: PTS0002 includes: changed may be another function later. Use const changed.
         this.n = changed(1);
-        const beside = (x: number) => x, g = 3; // expect: PTS0002 includes: Declare beside on a line of its own. Other variables go on the next.
-        this.n = beside(g);
         const all = (...x: number[]) => x.length; // expect: PTS0002 includes: all can't take ...x. Give it a list.
         this.n = all(1, 2);
         const typed: (x: number) => number = x => x + 1; // expect: PTS0002 includes: Give x a type, like x: f32.
@@ -57,8 +55,8 @@ export class Hero extends Simulated {
     }
 
     @simulate used() {
-        const big = (n: i32) => n > 1;
-        const some = this.list.filter(big).length; // expect: PTS0002 // expect: PTS0002 includes: big can't be given to another function. Write x => big(x).
+        const late = (n: i32, i: i32, all: i32[]) => all.length > n; // (The list itself, which the match gives none)
+        const some = this.list.filter(late).length; // expect: PTS0002 // expect: PTS0002 includes: late can't be given to another function. Write x => late(x).
         const one = () => 1;
         const other = one; // expect: PTS0002 includes: one can only be called here. Make it a method.
         const page = (x: number) => { View(() => console.log(x)); }; // expect: PTS0002 includes: A View can't be in page. Make page a method.

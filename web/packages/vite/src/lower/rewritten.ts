@@ -9,7 +9,8 @@
 import ts from "@typescript/typescript6";
 import { Accessors, decorated, marked, unmarked, type Accessor, type Said } from "./accessors.js";
 import { writesIn } from "./effects.js";
-import { LocalFunctions, madeText, onOneLine, WHOLE, type Lifted } from "./lifted.js";
+import { LocalFunctions, madeText, onOneLine, type Lifted } from "./lifted.js";
+import { WHOLE } from "./whole.js";
 
 /** The file's own text from `from`, or what is written in its place there. */
 interface Piece {
@@ -23,7 +24,9 @@ interface Each {
     readonly over: "list" | "map" | "set";
     readonly list: ts.Expression;
     readonly maybe: boolean;
+    /** What a turn runs: the function's own body, or a function that the method made, by its name. */
     readonly body: ts.ConciseBody;
+    readonly runs?: Lifted;
     readonly value: ts.BindingName | undefined;
     readonly key: ts.Identifier | undefined;
     readonly leaves: readonly ts.ReturnStatement[];
@@ -196,8 +199,10 @@ class Rewriter {
         const is = ts.isVariableDeclaration(node) ? !ts.isIdentifier(node.name) && !!node.initializer && ts.isVariableStatement(node.parent.parent) && this.canRead(node.name)
             : ts.isForOfStatement(node) ? this.canLoop(node)
             : ts.isExpressionStatement(node) ? !!this.eachOf(node) || this.canSet(node)
-            : ts.isVariableStatement(node) || ts.isFunctionDeclaration(node) ? !!this.functions?.madeBy(node).length || this.putIn(node).length > 0
+            : ts.isVariableStatement(node) ? this.putIn(node).length > 0
+            : ts.isFunctionDeclaration(node) ? !!this.functions?.of(node)
             : ts.isCallExpression(node) ? !!this.functions?.called(node)
+            : ts.isIdentifier(node) ? !!this.functions?.handed(node)
             : ts.isBinaryExpression(node) ? !!typeAsked(node) || this.isThere(node)
             : ts.isParameter(node) && !ts.isIdentifier(node.name) && this.canTake(node);
         return is && this.isMatchs(node);
@@ -236,7 +241,7 @@ class Rewriter {
     }
 
     private bare(node: ts.Node): Piece[] {
-        if (ts.isIdentifier(node)) return this.identifier(node);
+        if (ts.isIdentifier(node)) return this.changes(node) && this.isOther(node) && !this.isMember(node) ? this.hands(node, this.functions!.handed(node)!) : this.identifier(node);
         if (this.turns.has(node)) return this.turnEnds(node as ts.ReturnStatement);
         return this.changed(node) ?? this.within(node);
     }
@@ -248,7 +253,11 @@ class Rewriter {
             if (ts.isForOfStatement(node)) return this.loop(node);
             if (ts.isParameter(node)) return this.parameter(node);
             if (ts.isBinaryExpression(node)) return typeAsked(node) ? this.isUndefined(node, typeAsked(node)!) : this.there(node);
-            if (ts.isVariableStatement(node) || ts.isFunctionDeclaration(node)) return this.functions!.madeBy(node).length ? this.makesNone(node) : this.declaresLess(node as ts.VariableStatement);
+            if (ts.isVariableStatement(node)) return this.declaresLess(node);
+            if (ts.isFunctionDeclaration(node)) {
+                this.lifts(node);
+                return this.ends(node.getStart(this.file), node.end);
+            }
             if (ts.isCallExpression(node)) return this.callsMade(node, this.functions!.called(node)!);
             if (ts.isExpressionStatement(node)) return this.eachOf(node) ? this.each(node, this.eachOf(node)!) : this.sets(node);
         }
@@ -277,22 +286,23 @@ class Rewriter {
 
     // ---------------------------------------------------------------------------------------------------- functions made in a method
 
-    /** What is left of the line that makes functions, each a method of the class after it: nothing. */
-    private makesNone(node: ts.Statement): Piece[] {
-        const cls = ts.findAncestor(node, ts.isClassLike)!, all = this.made.get(cls) ?? [];
-        all.push(...this.functions!.madeBy(node));
+    /** The function that `made` makes is a method of the class after it. */
+    private lifts(made: ts.Node): void {
+        const l = this.functions!.of(made), cls = ts.findAncestor(made, ts.isClassLike)!, all = this.made.get(cls) ?? [];
+        if (l) all.push(l);
         this.made.set(cls, all);
-        return this.ends(node.getStart(this.file), node.end);
     }
 
-    /** The constants of the line `node` that only such functions read, which have what each is. */
-    private putIn(node: ts.Statement): readonly ts.VariableDeclaration[] {
-        return this.functions && ts.isVariableStatement(node) ? node.declarationList.declarations.filter(d => this.functions!.isPutIn(d)) : [];
+    /** What of the line `node` is read elsewhere: such functions, and the constants that only they read, which have what each is. */
+    private putIn(node: ts.VariableStatement): readonly ts.VariableDeclaration[] {
+        const { functions } = this;
+        return functions ? node.declarationList.declarations.filter(d => functions.of(d) || functions.isPutIn(d)) : [];
     }
 
-    /** The line without those: `purrc` would say that nothing reads them. */
+    /** The line without those: `purrc` would say that nothing reads such a constant. */
     private declaresLess(node: ts.VariableStatement): Piece[] {
         const { declarations } = node.declarationList, none = this.putIn(node), kept = declarations.filter(d => !none.includes(d));
+        none.forEach(d => this.lifts(d));
         if (!kept.length) return this.ends(node.getStart(this.file), node.end);
         const all = this.own(node.getStart(this.file), declarations[0]!.pos);
         let at = declarations[0]!.pos;
@@ -305,16 +315,26 @@ class Rewriter {
 
     /** `twice(3)` as `this.run_twice(w, 3)`: what the function reads of the variables around it goes first. */
     private callsMade(node: ts.CallExpression, l: Lifted): Piece[] {
-        const on = l.isStatic ? `${ts.findAncestor(node, ts.isClassLike)!.name!.text}.` : "this.", given = l.given.map(g => g.name).join(", ");
-        const head = `${on}${l.name}(${given}${given && node.arguments.length ? ", " : ""}`;
-        for (const as of [head, `${on}${l.name}(`, l.name]) this.names.set(as, as === l.name ? l.own.text : `${l.own.text}(`);
-        const all = this.put(head, node);
+        const all = this.put(this.headOf(node, l, node.arguments.length), node);
         let at = node.arguments.pos;
         for (const arg of node.arguments) {
             all.push(...this.own(at, arg.pos), ...this.of(arg));
             at = arg.end;
         }
         return [...all, ...this.own(at, node.end)];
+    }
+
+    private headOf(node: ts.Node, l: Lifted, count: number): string {
+        const on = l.isStatic ? `${ts.findAncestor(node, ts.isClassLike)!.name!.text}.` : "this.", given = l.given.map(g => g.name).join(", ");
+        const head = `${on}${l.name}(${given}${given && count ? ", " : ""}`;
+        for (const as of [head, `${on}${l.name}(`, l.name]) this.names.set(as, as === l.name ? l.own.text : `${l.own.text}(`);
+        return head;
+    }
+
+    /** `odd` of `this.list.filter(odd)` as `(x) => this.run_odd(x)`, with as many as it takes. */
+    private hands(node: ts.Identifier, l: Lifted): Piece[] {
+        const names = l.f.parameters.map(p => this.name(p.name)).join(", ");
+        return this.put(`(${names}) => ${this.headOf(node, l, l.f.parameters.length)}${names})`, node);
     }
 
     /** The function `l` as a method, on one line, so that each line of the file stays where it was. */
@@ -587,6 +607,8 @@ class Rewriter {
         const call = bare(ts.isExpressionStatement(node) ? node.expression : node);
         if (!ts.isCallExpression(call) || call.questionDotToken || call.arguments.length !== 1 || !ts.isPropertyAccessExpression(call.expression) || call.expression.name.text !== "forEach") return null;
         const f = bare(call.arguments[0]!), list = call.expression.expression, over = this.kindOf(list), maybe = !!call.expression.questionDotToken;
+        const runs = over && ts.isIdentifier(f) && (!maybe || this.stays(list)) ? this.functions?.handed(f) : null;
+        if (runs) return { over: over!, list, maybe, body: f, runs, value: undefined, key: undefined, leaves: [] };
         if (!over || !ts.isArrowFunction(f) && !(ts.isFunctionExpression(f) && !f.name && !f.asteriskToken && !asksItself(f.body)) || f.modifiers?.length || maybe && !this.stays(list)) return null;
         const [value, key, more] = f.parameters;
         if (more || f.parameters.some(p => p.dotDotDotToken || p.initializer || p.questionToken) || key && (over === "set" || !ts.isIdentifier(key.name))) return null;
@@ -623,7 +645,18 @@ class Rewriter {
         return look(body, false) ? found : null;
     }
 
-    private each(node: ts.Node, { over, list, maybe, body, value, key, leaves }: Each): Piece[] {
+    /** `this.items.forEach(show)`: each turn calls it, with as many as it takes. */
+    private eachRuns(node: ts.Node, { over, list, maybe, body }: Each, l: Lifted): Piece[] {
+        const [one, by] = [0, 1].map(i => l.f.parameters[i] ? this.name(l.f.parameters[i]!.name) : null), value = one ?? this.name(list), isMap = over === "map", counts = by && !isMap;
+        const turn = `${this.headOf(node, l, l.f.parameters.length)}${[one, by].filter(n => n).join(", ")}); }`;
+        return [...this.put(`${maybe ? "{ if (" : ""}`, node), ...maybe ? [...this.bare(list), ...this.put(" != null) ", node)] : [],
+                ...this.put(`${counts ? `{ let ${by}: ${COUNT} = -1; ` : ""}for (const ${by && isMap ? `[${by}, ${value}]` : value} of ${over === "list" ? NO_FURTHER : ""}`, node), ...this.bare(list),
+                ...this.put(`${isMap && !by ? ".values()" : ""}) { ${counts ? `${by}++; ` : ""}${turn}${counts ? " }" : ""}${maybe ? " }" : ""}`, body), ...this.ends(list.end, node.end)];
+    }
+
+    private each(node: ts.Node, each: Each): Piece[] {
+        const { over, list, maybe, body, value, key, leaves } = each;
+        if (each.runs) return this.eachRuns(node, each, each.runs);
         const one = this.oneOf(value, body, list), count = this.countOf(over === "list" ? key : undefined, body);
         const by = over === "map" && key ? this.oneOf(key, body, key) : null;
         for (const r of leaves) this.turns.add(r);

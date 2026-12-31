@@ -46,6 +46,10 @@ export class Bag extends Simulated {
         add(this.slots[0]!, sum);
         const twice = (n: number) => n * 2, again = (n: number): number => n > 9 ? n : again(twice(n) + 1);
         this.speed = again(this.speed);
+        const me = this, low = (n: i32, i: i32) => n < me.width + i;
+        const count = (n: i32) => { me.speed += n; };
+        this.grid = this.grid.filter(low); // Given by their names, as people write them
+        this.grid.forEach(count);
         if (this.free(Bag.most(0, 1))) this.slots[0]!.count += 1;
         View(() => {
             const shown = (n: number) => n * 2;

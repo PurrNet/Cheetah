@@ -2,21 +2,36 @@
 // those, and a variable or a list that gets nothing else. TypeScript has them all as `number`.
 
 import ts from "@typescript/typescript6";
+import { returnsOf } from "./sharing.js";
 
 const KEPT: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.AsteriskEqualsToken]);
 /** A list's methods that give their function an item and its place. */
 const ITEMS: ReadonlySet<string> = new Set(["forEach", "map", "filter", "some", "every", "find", "findIndex", "reduce"]);
 const ROUNDS: ReadonlySet<string> = new Set(["floor", "trunc", "round", "ceil"]);
 
+/** After a number's type: it's whole, so an i32's place takes it. */
+export const WHOLE = "/*purr:whole*/";
+
+/** Whether `type`, a number's, was said to be whole. */
+export function isSaidWhole(type: ts.TypeNode | undefined): boolean {
+    return !!type && type.getSourceFile().text.startsWith(WHOLE, type.end);
+}
+
+/** What a parameter gets: a value, an item of a list, or an item's place in one. */
+export type Given = ts.Expression | { readonly itemOf: ts.Expression } | "place";
+
 /** What the one that asks knows of a variable: undefined for one it has not seen. */
 type Known = (name: ts.Identifier) => { readonly whole: boolean; readonly list: boolean } | undefined;
 
 export class Whole {
-    private readonly laters = new Map<ts.Symbol, boolean>();
+    private readonly laters = new Map<ts.Symbol | ts.Node, boolean>();
+    /** The functions that `hasI32` is asking about. */
+    private readonly asking = new Set<ts.Node>();
 
-    /** `given`: what every call gives a parameter, where all of them are known. */
+    /** `given`: what every call gives a parameter, and `gives`: what a function gives back, where all of it is known. */
     constructor(private readonly checker: ts.TypeChecker, private readonly known: Known = () => undefined,
-                private readonly given: (p: ts.ParameterDeclaration) => readonly ts.Expression[] | null = () => null) {}
+                private readonly given: (p: ts.ParameterDeclaration) => readonly Given[] | null = () => null,
+                private readonly gives: (runs: ts.Node) => readonly ts.Expression[] | null = () => null) {}
 
     /** Every write to the variable `name` keeps it whole: ++, --, or =, +=, -=, *= of a whole value. */
     isKept(name: ts.Identifier): boolean {
@@ -60,7 +75,7 @@ export class Whole {
             const on = ts.isPropertyAccessExpression(e.expression) ? e.expression : null;
             if (on && ts.isIdentifier(on.expression) && on.expression.text === "Math" && ROUNDS.has(on.name.text)) return true;
             const runs = this.checker.getResolvedSignature(e)?.declaration;
-            return !!runs && !ts.isJSDocSignature(runs) && this.isI32(runs.type); // `this.next()`, which says it gives one
+            return !!runs && !ts.isJSDocSignature(runs) && (this.isI32(runs.type) || isSaidWhole(runs.type) || this.isGiven(runs)); // `this.next()`, which says it gives one
         }
         if (ts.isPropertyAccessExpression(e)) {
             // A list's or a text's, and not a field of the game's own by the name
@@ -74,12 +89,32 @@ export class Whole {
         return self !== undefined && symbol === self || (known ? known.whole && !known.list : this.isVariable(symbol, false));
     }
 
+    /** Whether all that the function `runs` gives back is. */
+    isGiven(runs: ts.Node): boolean {
+        const all = this.gives(runs);
+        return !!all && this.found(runs, () => all.every(e => this.number(e)));
+    }
+
+    /** What `find` says of `of`, which is whole while it looks: one whose own writes read it is whole where all else is. */
+    private found(of: ts.Symbol | ts.Node, find: () => boolean): boolean {
+        const known = this.laters.get(of);
+        if (known !== undefined) return known;
+        const before = new Set(this.laters.keys());
+        this.laters.set(of, true);
+        const whole = find();
+        // (And what was found whole because this one was isn't, where it's not)
+        if (!whole) for (const other of [...this.laters.keys()]) if (!before.has(other)) this.laters.delete(other);
+        this.laters.set(of, whole);
+        return whole;
+    }
+
     /** Whether each item of the list `e` is, as `self`'s are. */
     list(e: ts.Expression, self?: ts.Symbol): boolean {
         e = bare(e);
         if (ts.isArrayLiteralExpression(e)) return e.elements.every(x => ts.isSpreadElement(x) ? this.list(x.expression, self) : this.number(x, self));
         if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression)) {
-            return ["filter", "slice", "sort", "toSorted"].includes(e.expression.name.text) && this.list(e.expression.expression, self);
+            const made = this.mapped(e);
+            return made ? made.length > 0 && made.every(x => this.number(x, self)) : ["filter", "slice", "sort", "toSorted"].includes(e.expression.name.text) && this.list(e.expression.expression, self);
         }
         if (ts.isPropertyAccessExpression(e)) return this.isListOfI32(typeOf(this.checker.getSymbolAtLocation(e.name)?.valueDeclaration));
         if (!ts.isIdentifier(e)) return false;
@@ -94,18 +129,13 @@ export class Whole {
         if (!symbol || !made || !(ts.isVariableDeclaration(made) || ts.isParameter(made)) || !ts.isIdentifier(made.name)) return false;
         const known = this.laters.get(symbol);
         if (known !== undefined) return known;
-        if (list ? this.isListOfI32(made.type) : this.isI32(made.type)) return true;
+        if (isSaidWhole(made.type) || (list ? this.isListOfI32(made.type) : this.isI32(made.type))) return true;
         const given = ts.isParameter(made) && !list ? this.given(made) : null;
         if (ts.isParameter(made) && !given) return !list && this.isItem(made, l => this.list(l));
         if (made.type && !/^(number|f32)(\[\])?$/.test(made.type.getText())) return false;
-        const before = new Set(this.laters.keys());
-        this.laters.set(symbol, true); // (One whose own writes read it is whole where all else is)
-        const of = made.parent.parent, whole = given ? given.every(e => this.number(e)) && this.isKept(made.name) : ts.isForOfStatement(of) ? !list && this.list(of.expression)
-            : !!made.initializer && (list ? this.list(made.initializer) && this.isListKept(made.name) : this.number(made.initializer) && this.isKept(made.name));
-        // (And what was found whole because this one was isn't, where it's not)
-        if (!whole) for (const other of [...this.laters.keys()]) if (!before.has(other)) this.laters.delete(other);
-        this.laters.set(symbol, whole);
-        return whole;
+        const of = made.parent.parent, { name, initializer } = made;
+        return this.found(symbol, () => given ? given.every(g => g === "place" || ("itemOf" in g ? this.list(g.itemOf) : this.number(g))) && this.isKept(name) : ts.isForOfStatement(of) ? !list && this.list(of.expression)
+            : !!initializer && (list ? this.list(initializer) && this.isListKept(name) : this.number(initializer) && this.isKept(name)));
     }
 
     /** Whether the whole number `e` is an i32 in the match too, and not an f32 that holds one, as `let sum = 0` is. */
@@ -116,12 +146,30 @@ export class Whole {
         if (ts.isConditionalExpression(e)) return this.hasI32(e.whenTrue) || this.hasI32(e.whenFalse);
         if (ts.isCallExpression(e)) {
             const on = ts.isPropertyAccessExpression(e.expression) ? e.expression : null;
+            const items = this.mapped(e);
+            if (items) return items.some(x => this.hasI32(x));
             if (on && this.checker.isArrayType(this.checker.getTypeAtLocation(on.expression))) return this.hasI32(on.expression); // this.slots.slice(1)
-            return !(on && ts.isIdentifier(on.expression) && on.expression.text === "Math");
+            if (on && ts.isIdentifier(on.expression) && on.expression.text === "Math") return false;
+            const runs = this.checker.getResolvedSignature(e)?.declaration, all = runs && this.gives(runs);
+            if (!runs || !all) return !runs || ts.isJSDocSignature(runs) || !isSaidWhole(runs.type);
+            if (this.asking.has(runs)) return false;
+            this.asking.add(runs);
+            const has = all.some(x => this.hasI32(x));
+            this.asking.delete(runs);
+            return has;
         }
         if (ts.isArrayLiteralExpression(e)) return e.elements.some(x => this.hasI32(ts.isSpreadElement(x) ? x.expression : x));
         if (ts.isElementAccessExpression(e)) return this.hasI32(e.expression);
         return ts.isPropertyAccessExpression(e) || ts.isIdentifier(e) && this.isI32Variable(this.checker.getSymbolAtLocation(e));
+    }
+
+    /** What each item of `list.map(...)` is, where `e` is that: all that its function gives. */
+    private mapped(e: ts.CallExpression): readonly ts.Expression[] | null {
+        if (!ts.isPropertyAccessExpression(e.expression) || e.expression.name.text !== "map" || !e.arguments[0]) return null;
+        const f = bare(e.arguments[0]);
+        if (ts.isArrowFunction(f)) return returnsOf(f);
+        const made = ts.isIdentifier(f) ? this.checker.getSymbolAtLocation(f)?.valueDeclaration : undefined;
+        return made ? this.gives(ts.isVariableDeclaration(made) && made.initializer ? bare(made.initializer) : made) : null;
     }
 
     isI32Variable(symbol: ts.Symbol | undefined): boolean {

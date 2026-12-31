@@ -48,6 +48,11 @@ system Bag_step(mut Bag purrSelf)
     Bag_step_add(purrSelf.slots[0], null);
     Bag_step_add(purrSelf.slots[0], sum);
     purrSelf.speed = Bag_step_again(purrSelf.speed);
+    purrSelf.grid = purrSelf.grid.Where(given1, given2) { return Bag_step_low(given1, given2); };
+    foreach (var given3 in purrSelf.grid)
+    {
+        Bag_step_count(given3);
+    }
     if (Bag_free(Bag_most(0, 1)))
     {
         purrSelf.slots[0].count += 1;
@@ -80,11 +85,11 @@ int Bag_step_row(int width, float y)
     return int(y * width);
 }
 
-void Bag_step_add(Slot given1, float? more) given (mut Bag purrSelf)
+void Bag_step_add(Slot given4, float? more) given (mut Bag purrSelf)
 {
     float purrOwn_more = more ?? 1.0;
-    int id = given1.id;
-    int count = given1.count;
+    int id = given4.id;
+    int count = given4.count;
     if (id == 1)
     {
         return;
@@ -100,6 +105,16 @@ float Bag_step_twice(float n)
 float Bag_step_again(float n)
 {
     return n > 9.0 ? n : Bag_step_again(Bag_step_twice(n) + 1.0);
+}
+
+bool Bag_step_low(int n, int i) given (Bag purrSelf)
+{
+    return n < purrSelf.width + i;
+}
+
+void Bag_step_count(int n) given (mut Bag purrSelf)
+{
+    purrSelf.speed += n;
 }
 
 /// Bag's View(() => ...) in step: sent at its line, heard by the page

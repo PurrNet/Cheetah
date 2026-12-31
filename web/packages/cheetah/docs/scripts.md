@@ -342,13 +342,12 @@ export class Purse extends Simulated {
         const most = 5;
         const cheap = (price: i32) => price <= most && price <= this.gold;
         const buy = (price: i32) => { this.gold -= price; };
-        for (const price of this.prices) if (cheap(price)) buy(price);
+        this.prices.filter(cheap).forEach(buy);
     }
 }
 ```
 
-It can't set those variables: have it return the new value, `sum = add(sum, 1)`. To give one to another function, write a
-new one there: `prices.filter(p => cheap(p))`.
+It can't set those variables: have it return the new value, `sum = add(sum, 1)`.
 
 ## The types a field may have
 
