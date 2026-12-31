@@ -191,6 +191,15 @@ interface Parsed {
     readonly settled: boolean;
 }
 
+/** Has `host` keep what each import is in `cache`, where another program finds it with no look at the disk. */
+function foundBy(host: ts.CompilerHost, options: ts.CompilerOptions,
+                 cache = ts.createModuleResolutionCache(host.getCurrentDirectory(), host.getCanonicalFileName, options)): ts.ModuleResolutionCache {
+    host.getModuleResolutionCache = () => cache;
+    host.resolveModuleNameLiterals = (names, from, redirected, how, file) =>
+        names.map(name => ts.resolveModuleName(name.text, from, how, host, cache, redirected, ts.getModeForUsageLocation(file, name, how)));
+    return cache;
+}
+
 /** Lowers a project's simulated TypeScript, again and again as it changes: TypeScript keeps what didn't change. */
 export class Frontend {
     private program: ts.Program | undefined;
@@ -198,6 +207,8 @@ export class Frontend {
     /** The files of the last program as TypeScript parsed them, with `parsedAs`, the compiler options it did it by. */
     private parsed = new Map<string, Parsed>();
     private parsedAs = "";
+    /** What the imports of the last program are. */
+    private finds: ts.ModuleResolutionCache | undefined;
 
     /** `root`: the project's folder, where its tsconfig.json is. */
     constructor(root: string) {
@@ -224,6 +235,7 @@ export class Frontend {
         const last = as === this.parsedAs ? this.parsed : new Map<string, Parsed>();
         const now = new Map<string, Parsed>();
         const host = ts.createCompilerHost(options);
+        this.finds = foundBy(host, options);
         const parse = host.getSourceFile;
         host.getSourceFile = (name, how, onError, again) => {
             const kept = last.get(name), readAt = Date.now();
@@ -241,9 +253,10 @@ export class Frontend {
         return program;
     }
 
-    /** `program` with the files of `written` as they're read there. Nothing else in it is read or parsed again. */
+    /** `program` with the files of `written` as they're read there. Nothing else in it is read or parsed again, and an import is what it was. */
     private programWith(written: ReadonlyMap<string, Written>, program: ts.Program): ts.Program {
         const options = program.getCompilerOptions(), host = ts.createCompilerHost(options), parse = host.getSourceFile;
+        foundBy(host, options, this.finds);
         host.getSourceFile = (name, how, onError, again) => {
             const as = written.get(name);
             return as ? ts.createSourceFile(name, as.text, how) : program.getSourceFile(name) ?? parse(name, how, onError, again);
@@ -274,7 +287,7 @@ export class Frontend {
         const sourcesOf = (of: ts.Program) => of.getSourceFiles().filter(f => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName));
         const ownSources = sourcesOf(own), ownFiles = ownSources.filter(f => holdsSimulated(ownChecker, f));
         // What the lowering reads is what the developer wrote, but for lines that are read as others: what it says is said of the developer's
-        const { files: written, said: unread } = rewritten(own, ownFiles, ownSources), program = written.size ? this.programWith(written, own) : own;
+        const { files: written, said: unread, members } = rewritten(own, ownFiles, ownSources), program = written.size ? this.programWith(written, own) : own;
         const said = new Places(written, program);
         const checker = program.getTypeChecker(), sources = written.size ? sourcesOf(program) : ownSources;
         const files = written.size ? ownFiles.map(f => program.getSourceFile(f.fileName)!) : ownFiles;
@@ -286,8 +299,9 @@ export class Frontend {
         const problems: Problem[] = [...classes.problems];
         // TypeScript's own errors in a file with simulated classes or defined entities: the lowering reads what TypeScript worked out
         const typeScripts = new Set<Problem>(), addTypeScriptErrors = ({ fileName }: ts.SourceFile) => {
-            const file = own.getSourceFile(fileName);
-            for (const d of [...own.getSyntacticDiagnostics(file), ...own.getSemanticDiagnostics(file)]) {
+            // (Of a file read as it is, by what has worked its types out for the lowering: a getter that is read as a method has another)
+            const by = written.has(fileName) || members ? own : program, file = by.getSourceFile(fileName);
+            for (const d of [...by.getSyntacticDiagnostics(file), ...by.getSemanticDiagnostics(file)]) {
                 if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined || !d.file) continue;
                 const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
                 // Where the lowering said what to write, its word is the one said
