@@ -15,6 +15,7 @@ PURR_TEST(objects_workers)
     PURR_CHECK(local.Land.marks == 11);
     PURR_CHECK(local.Land.best == 100);
     PURR_CHECK(local.Land.seen == 4 * 1000 + 9 * 10 + 100 + 1 + 20 + 3);
+    PURR_CHECK(local.Land.sorted == 123);
     PURR_CHECK(local.Land.given == 2 * 100 + 8); // What it was given is as it was
     PURR_CHECK(local.Land.raised == 101 * 10 + 1);
     PURR_CHECK(local.Land.none == 1);
