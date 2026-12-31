@@ -447,6 +447,9 @@ interface SpawnValue {
 /** Thrown where a construct is refused: the problem's been said, and the method goes no further. */
 class Refused extends Error {}
 
+/** The names that the generated Purr's own have. */
+const RESERVED = /^purr[A-Z0-9_]/;
+
 /** The lines of a function the lowering writes by itself. `is`: what the TypeScript calls it, `new Enemy`, and the code that purr's errors in it are said at. */
 export type SupportLines = readonly string[] & { readonly is?: { readonly named: string; readonly at: ts.Node } };
 
@@ -1104,20 +1107,34 @@ export class Code {
     /** Keeps the name of a variable whose declaration was refused, so that later lines say nothing wrong of it. */
     private stillNamed(name: ts.Identifier, type: PType | null): void {
         const tsType = this.checker.getTypeAtLocation(name), struct = this.classes.structOfType(tsType);
-        const flags = this.checker.getNonNullableType(tsType).flags, none = noneIn(tsType);
+        const { flags } = this.checker.getBaseTypeOfLiteralType(this.checker.getNonNullableType(tsType)), none = noneIn(tsType);
         const value: PType = struct ? { k: "struct", of: struct } : (flags & ts.TypeFlags.StringLike) !== 0 ? TEXT : (flags & ts.TypeFlags.BooleanLike) !== 0 ? BOOL : FLOAT;
         const fallback: PType = type ?? (none && !struct ? orNone(value, none) ?? value : value);
         this.declare(name.text, fallback, name, fallback.k === "float", false, undefined, struct ? this.absentToo(name) : undefined);
         const symbol = this.checker.getSymbolAtLocation(name);
-        if (symbol && !type && (this.classes.isReference(name) || !struct && this.classes.isKept(tsType))) this.unknown.add(symbol);
+        const isPlain = struct || flags & (ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike);
+        if (symbol && !type && (this.classes.isReference(name) || !isPlain)) this.unknown.add(symbol);
     }
 
     private variable(d: ts.VariableDeclaration, isConst: boolean, indent: number): void {
+        try {
+            this.declared(d, isConst, indent);
+        } catch (err) {
+            if (err instanceof Refused && ts.isIdentifier(d.name) && !this.find(d.name.text)) {
+                if (RESERVED.test(d.name.text)) this.leaveOut(d.name);
+                else this.stillNamed(d.name, null);
+            }
+            throw err;
+        }
+    }
+
+    private declared(d: ts.VariableDeclaration, isConst: boolean, indent: number): void {
         if (!ts.isIdentifier(d.name)) {
             const named = (name: ts.BindingName): void => ts.isIdentifier(name) ? this.stillNamed(name, null)
                 : name.elements.forEach(e => { if (!ts.isOmittedExpression(e)) named(e.name); });
+            const refused = this.refuse("PTS0002", d.name, "Destructuring isn't supported here. Declare each variable.");
             named(d.name);
-            throw this.refuse("PTS0002", d.name, "Destructuring isn't supported here. Declare each variable.");
+            throw refused;
         }
         if (!d.initializer) {
             // `let best: number | undefined;` is undefined, and one TypeScript has set before it's read starts as its zero
@@ -9806,7 +9823,7 @@ export class Code {
     }
 
     private checkName(name: string, at: ts.Node): void {
-        if (/^purr[A-Z0-9_]/.test(name)) {
+        if (RESERVED.test(name)) {
             throw this.refuse("PTS0006", at, `Rename ${name}. Names that start with purr and a capital letter are reserved.`);
         }
         // (One around it is another variable, but for a component's, which the match's own code names too)

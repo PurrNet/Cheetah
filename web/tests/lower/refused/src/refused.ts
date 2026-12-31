@@ -205,6 +205,19 @@ export class Twice extends Simulated {
     }
 }
 
+// A variable whose own line is refused: nothing is said of the lines after it that use it
+export class Left extends Simulated {
+    hp: i32 = 1; name = ""; at: Vec3 = Vec3.zero;
+    @simulate typed() { const day: Date = new Date(); if (day.getTime() > 0) this.hp = 1; } // expect: PTS0001
+    @simulate made() { const day = new Date(); this.hp = day.getTime(); this.at = this.at.scale(day.getTime()); } // expect: PTS0002
+    @simulate anything() { const all: any = 1; if (all > 0) this.hp = all; } // expect: PTS0001
+    @simulate listed() { const all: unknown[] = []; all.push(1); this.hp = all.length; for (const one of all) this.hp += 1; } // expect: PTS0001
+    @simulate keyed() { const keys = Object.keys(this.at); for (const key of keys) this.name += key; } // expect: PTS0003
+    @simulate called() { const three = () => 3; this.hp = three(); } // expect: PTS0002
+    @simulate reserved() { const purrHp = 1; this.hp = purrHp; } // expect: PTS0006
+    @simulate one() { const day: Date = new Date(); this.hp = window.innerWidth; } // expect: PTS0001 PTS0003
+}
+
 export class Frozen extends Simulated {
     score: i32 = 0;
     @view static empty() {} // expect: PTS0004
