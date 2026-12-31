@@ -34,6 +34,7 @@ import { purrcSaid } from "../../purrc_said.mjs";
 import effects from "./effects.mjs";
 import * as handed from "./handed.mjs";
 import { queries, source as asQueries, smaller as fewerQueries } from "./queries.mjs";
+import * as through from "./through.mjs";
 import * as loops from "../../loops.mjs";
 import * as objects from "../../named.mjs";
 
@@ -366,6 +367,7 @@ export function csharp(options, { engine, print, nodes }) {
 
     return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp",
         also: [{ made: handed.handed, source: handed.source, smaller: handed.smaller }, { made: queries, source: asQueries, smaller: fewerQueries },
+            { made: through.through, source: through.source, smaller: () => [], refusable: 0.8 },
             { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 },
             { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.csharp, smaller: body => loops.smaller(body, LOOPS) }, ...(nodes ? [nodes.table] : [])], effects };
 }

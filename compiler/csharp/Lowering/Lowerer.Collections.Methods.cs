@@ -772,6 +772,22 @@ namespace PurrNet.Cheetah.CSharp
                 // the next element (Forms' `loopReturns`)
                 string item = ChainName(parameter.Name, call, own: true);
                 renamed[parameter] = item;
+                // .NET goes on over the list it began with, as a `foreach` does (Lowerer.Collections.cs, `LoopOverOld`)
+                var place = Strip(((MemberAccessExpressionSyntax)call.Expression).Expression);
+                bool held = GivenAnother(place, DataEvents(lambda), ofIdentity: true).Count > 0;
+                if (held)
+                {
+                    if (IsShared(parameter.Type) || IsDataClass(parameter.Type as INamedTypeSymbol))
+                    {
+                        RefuseAt(lambda, "PCS0550", $"The lambda in `ForEach` can change the list it goes through. Use a loop: `foreach (var {parameter.Name} in {Short(place)}) {{ ... }}`");
+                        return true;
+                    }
+                    string list = ChainName(parameter.Name + "Items", call);
+                    Line(depth, "{");
+                    depth++;
+                    Line(depth, TypeName(model.GetTypeInfo(place).Type, place) + " " + list + " = " + on + ";");
+                    on = list;
+                }
                 Line(depth, "foreach (var " + item + " in " + on + ")");
                 Line(depth, "{");
                 if (lambda.Body is BlockSyntax block)
@@ -792,6 +808,8 @@ namespace PurrNet.Cheetah.CSharp
                     ExpressionStatement((ExpressionSyntax)lambda.Body, depth + 1);
                 }
                 Line(depth, "}");
+                if (held)
+                    Line(depth - 1, "}");
                 return true;
             }
             if (IsCollection(owner, "List") && method.Name == "Reverse" && args.Count == 2)
@@ -950,7 +968,12 @@ namespace PurrNet.Cheetah.CSharp
             var row = ParameterOf(lambda, model);
             string from = args.Count >= 2 ? ", from: " + Expression(args[0].Expression) : "", count = args.Count == 3 ? ", count: " + Expression(args[1].Expression) : "";
             string one = renamed[row] = ChainName(row.Name, call, own: true);
-            return on + "." + name + "(" + one + from + count + ") { return " + Expression(LambdaBody(lambda)) + "; }";
+            string kept = CopyReadAs(((MemberAccessExpressionSyntax)call.Expression).Expression, new[] { LambdaBody(lambda) }) ? ChainName("copy", call) : null; // (Lowerer.Linq.Changing.cs)
+            string found = (kept ?? on) + "." + name + "(" + one + from + count + ") { return " + Expression(LambdaBody(lambda)) + "; }";
+            if (kept == null)
+                return found;
+            string at = ChainName("at", call);
+            return ValueOf(new List<string> { "var " + kept + " = " + (on.EndsWith(".Copy()", StringComparison.Ordinal) ? on : Copied(on)) + ";", "var " + at + " = " + found + ";" }, at);
         }
 
         // ---- A loop's count, a TryAdd, as a value ----

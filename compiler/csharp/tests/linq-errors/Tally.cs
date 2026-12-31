@@ -216,6 +216,40 @@ public class Tally : SimulatedIdentity
         total = scores.Select(s => s + Roll()).Last(); // expect: PCS0550
         total = scores.Distinct().Aggregate((a, b) => a + Roll()); // expect: PCS0550
         total = (from s in scores let r = Roll() select s + r).Last(); // expect: PCS0550
+        // ...and in none that goes through what it changes, by that list's own name or another. Another list is fine
+        total = scores.Select(s => Grown(s)).Sum(); // expect: PCS0550
+        total = seen.Where(s => Emptied(s)).Count(); // expect: PCS0550
+        if (scores.Exists(s => Grown(s) > 3)) total += 1; // expect: PCS0550
+        var near = more;
+        total = near.Sum(s => Kept(s)); // expect: PCS0550
+        total = scores.Sum(s => Kept(s));
+        total = scores.ToList().Sum(s => Grown(s));
+        var found = new List<int>();
+        scores.ForEach(s => found.Add(s));
+        // A comparison .NET runs as often as its sort likes
+        scores.Sort((a, b) => a - b + Roll()); // expect: PCS0550
+        System.Array.Sort(lines, (a, b) => { total += 1; return a - b; }); // expect: PCS0550
+        scores.Sort((a, b) => { int by = a % 3 - b % 3; if (by == 0) by = a - b; return by; });
+    }
+
+    public int[] lines = new int[0];
+
+    int Grown(int s)
+    {
+        scores.Add(s);
+        return s;
+    }
+
+    int Kept(int s)
+    {
+        more.Add(s);
+        return s;
+    }
+
+    bool Emptied(int s)
+    {
+        seen = new HashSet<int>();
+        return s > 1;
     }
 }
 

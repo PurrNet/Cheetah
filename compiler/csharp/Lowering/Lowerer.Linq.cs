@@ -827,6 +827,8 @@ namespace PurrNet.Cheetah.CSharp
                     return null;
                 // (`Enumerable.Range(a, n)` is a `for` of its own, ChainHeader)
                 source = RangeOf(chain.Source) != null ? null : Listed(chain.Source);
+                if (CopyReadAs(chain.Source, chain.Steps.Append(chain.End).SelectMany(EachTime).Append(body)))
+                    source = KeptSource(source.EndsWith(".Copy()", System.StringComparison.Ordinal) ? source : Copied(source), chain.Source, lines);
                 element.Name = sourced("item");
             }
             foreach (var parameter in parameters)
@@ -852,7 +854,8 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     var later = steps.Skip(i + 1).Where(s => key != null || !(IsOrder(StepName(s, model)) || IsThen(StepName(s, model)))).Select(StepBody)
                         .Concat(chain.End?.ArgumentList.Arguments.Select(a => a.Expression) ?? Enumerable.Empty<ExpressionSyntax>());
-                    if (Names(model.GetDeclaredSymbol(let), later))
+                    // (...or where working it out changes something)
+                    if (Names(model.GetDeclaredSymbol(let), later) || !Calm(let.Expression))
                         LetLine(let, lines);
                     continue;
                 }

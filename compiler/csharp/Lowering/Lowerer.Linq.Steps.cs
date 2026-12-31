@@ -234,8 +234,8 @@ namespace PurrNet.Cheetah.CSharp
             ? call.ArgumentList.Arguments.Any(argument => Strip(argument.Expression) is LambdaExpressionSyntax lambda && !Calm(lambda)) : step != null && !Calm(step);
 
         // A source the loop reads by its places: kept first, where it is worked out.
-        string Once(string source, ExpressionSyntax from, List<string> lines) =>
-            Simple(source) || IsPlace(from) && Calm(from) ? source : KeptSource(source, from, lines);
+        string Once(string source, ExpressionSyntax from, List<string> lines, LinqChain chain, SyntaxNode body) =>
+            Simple(source) || IsPlace(from) && Calm(from) && !IndexMoves(from, chain.Steps.Append(chain.End).SelectMany(EachTime).Append(body)) ? source : KeptSource(SayCopies && IsPlace(from) ? Copied(source) : source, from, lines);
 
         // A source worked out once, before the loop: the local it is kept in.
         string KeptSource(string source, SyntaxNode at, List<string> lines)
@@ -414,11 +414,13 @@ namespace PurrNet.Cheetah.CSharp
                 if (reversed && from != null && body != null && ChangesSource(body, from))
                 {
                     string copy = ChainName("reversed", from);
-                    lines.Add("var " + copy + " = " + (SayCopies && IsPlace(Strip(from)) ? Copied(from) : source) + ";");
+                    // (Another's list too, where a method or a choice gives it)
+                    string taken = !SayCopies || MadeHere(from, model) ? source : IsPlace(Strip(from)) ? Copied(from) : Copied(Strip(from) is ConditionalExpressionSyntax or BinaryExpressionSyntax ? "(" + source + ")" : source);
+                    lines.Add("var " + copy + " = " + taken + ";");
                     source = copy;
                 }
                 else
-                    source = Once(source, from, lines);
+                    source = Once(source, from, lines, chain, body);
                 loop.At = lines.Count;
                 string i = ChainName("purrAt", (SyntaxNode)from ?? chain.Steps[0]); // (no name of the code's: what is said of an element names the lambda's own)
                 string items = IsQueue(type) || IsStack(type) ? source + ".items" : source;
@@ -435,7 +437,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 var past = first.ArgumentList.Arguments[0].Expression;
                 string skip = Kept(past, "skip", loop.Bodied || loop.Works, first, lines.Add), i = ChainName("purrAt", from);
-                source = Once(source, from, lines);
+                source = Once(source, from, lines, chain, body);
                 loop.Started = first;
                 loop.At = lines.Count;
                 lines.Add("for (int " + i + " = " + (Strip(past) is LiteralExpressionSyntax ? skip : skip + " > 0 ? " + skip + " : 0") + "; " + i + " < " + source + ".count; " + i + "++)");

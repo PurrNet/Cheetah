@@ -167,6 +167,8 @@ namespace PurrNet.Cheetah.CSharp
         // `return`s are (Statements, Return).
         void SortBlock(string target, string a, string b, SyntaxNode body, int depth)
         {
+            if (!ComparisonAllowed(body, "Sort")) // (Lowerer.Linq.Changing.cs)
+                return;
             Line(depth, target + ".Sort(" + a + ", " + b + ")");
             Line(depth, "{");
             bool saved = sortComparison;

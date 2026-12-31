@@ -268,7 +268,10 @@ namespace PurrNet.Cheetah.CSharp
                     return true;
                 case "Zip":
                 {
-                    string other = Kept(args[0].Expression, "others", loop.Bodied, step, line => Before(loop, lines, line));
+                    // (An array is read as it is by then, as C# reads it. One the loop's body gives another is LoopOverOld's)
+                    var joined = Strip(args[0].Expression);
+                    bool array = model.GetTypeInfo(joined).Type is IArrayTypeSymbol && (dataTaken.ContainsKey(joined) || IsPlace(joined) && Calm(joined));
+                    string other = Kept(joined, "others", loop.Bodied && !array, step, line => Before(loop, lines, line));
                     string zipped = ChainName("zipped", step);
                     Before(loop, lines, "mut int " + zipped + " = 0;");
                     var selector = args.Count == 2 ? model.GetSymbolInfo(Strip(args[1].Expression)).Symbol as IMethodSymbol : null;

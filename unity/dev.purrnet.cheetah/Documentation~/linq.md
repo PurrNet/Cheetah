@@ -58,6 +58,7 @@ when .NET runs it, and so do its lambdas, once for each element they reach.
 A lambda can change something where each element goes through in turn: after `Where`, `Select`, `Take`, `TakeWhile` and
 `SkipWhile` alone, to an end that takes them all or stops at the one it looks for (`foes.Where(f => f.Hit(5)).ToList()`,
 `foes.All(f => f.Hit(5))`), and in a sort with nothing after it: `units.OrderBy(u => Random.value).ToList()` is a shuffle.
+It can't change the list it goes through: `foreach (var foe in foes.ToList())` can.
 
 ## What each one is
 
@@ -170,6 +171,8 @@ agree.
 | `set.Reverse()`, `FindAll<T>().Reverse()` | they come in no order to turn round | `.ToList()`, and loop from its end |
 | `a.Where(...).Concat(b)`, `a.Concat(b.Where(...))` | `Concat` is written first, over sources the loop is written for | make that part a list where it is joined: `a.Concat(b.Where(...).ToList())` |
 | a lambda that changes something in any other chain: `foes.Select(f => f.Hit(5)).Last()`, `.Any()`, `.Skip(1)`, `.Reverse()`, a sort's `.First()` | .NET leaves some elements' lambdas out there, or runs them all first, and not the same in each version | `.ToList()` right after the lambda, and the rest on that list; or a loop |
+| a lambda that adds to the list it goes through, takes from it or gives it another: `foes.Sum(f => Split(f))`, where `Split` does `foes.Add(...)` | .NET throws there in one version and not in another, and goes on over the old list | go through a copy: `foes.ToList().Sum(f => Split(f))` |
+| `units.Sort((a, b) => Order(a, b))`, where `Order` changes something | how often a sort compares is not the same in each version | change it before or after the sort |
 | a block `{ ... }` lambda, a function kept in a field | a lambda is written into the chain's loop as one expression | an expression; the method by its name |
 | a comparer (`Distinct(comparer)`, `ToHashSet(comparer)`, `GroupBy`, `Join`, `Except`, `SequenceEqual`) | a comparer is .NET's own | take it off: values are compared as they are. For text, `StringComparer.Ordinal` and `StringComparer.OrdinalIgnoreCase` are taken |
 | `OrderBy(u => u, new ByHealth())`, `OrderBy(u => u.hp, Comparer<int>.Create(...))` | a sort step orders its keys by their own order | sort a copy in that order: `var sorted = units.ToList(); sorted.Sort(new ByHealth());` (or `sorted.Sort((a, b) => ...)`) |

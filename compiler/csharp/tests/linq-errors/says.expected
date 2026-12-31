@@ -92,6 +92,12 @@ PCS0550 `OrderBy` with a random key doesn't work in simulated code. Shuffle in a
 PCS0550 The lambda in `Select` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { ... }`
 PCS0550 The lambda in `Aggregate` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { total = ...; }`
 PCS0550 The query's `let` changes something, which a query can't do in simulated code. Use a loop: `foreach (var item in ...) { ... }`
+# ...or changes the list it goes through
+PCS0550 The lambda in `Select` can change the list it goes through. Go through a copy: `scores.ToList()`.
+PCS0550 The lambda in `Where` can change the set it goes through. Go through a copy: `seen.ToList()`.
+PCS0550 The lambda in `Exists` can change the list it goes through. Go through a copy: `scores.ToList()`.
+# A comparison that changes something
+PCS0550 The comparison in `Sort` changes something, which a sort can't do in simulated code. Change it before or after the sort.
 # A dictionary's entries sorted, whose loop takes them apart
 PCS0300 A dictionary's entry can't be kept in simulated code. Go through the keys: `prices.Keys.OrderByDescending(key => prices[key])`, then `First()`, `Take(3)` or `ToList()`.
 # Board.cs: a dictionary's entry kept
