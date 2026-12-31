@@ -323,6 +323,9 @@ namespace PurrNet.Cheetah.CSharp
                     return null;
                 from = (ExpressionSyntax)from.Parent;
             }
+            // (a list there is no copy's, and is changed where it is: `Pick().marks.Add(3);`)
+            if (IsPlace(from) && model.GetTypeInfo(from).Type is var of && !(IsIdentity(of) || IsEntityObject(of) || IsGodotObject(of)))
+                return null;
             if (chainKept.ContainsKey(from) || !(from.Parent is MemberAccessExpressionSyntax member)
                 || !(model.GetSymbolInfo(member).Symbol is ISymbol asked) || asked.DeclaringSyntaxReferences.Length > 0
                 || !(from is InvocationExpressionSyntax whose ? model.GetSymbolInfo(whose).Symbol is IMethodSymbol method && (method.DeclaringSyntaxReferences.Length > 0 || OnlyAsks(whose)) : IsPlace(from))

@@ -104,6 +104,8 @@ public class Gate : SimulatedIdentity
         if (age > 1 && Color.Lerp(tint, new Color(Bump(1), 0, 0), Bump(2)).r > 0)
             last = 2;
         Pick(1).transform.Translate(Place(2), Pick(3).transform); // expect: PCS0902 PCS0903
+        Pick(1).other.transform.Translate(Place(2)); // expect: PCS0902 PCS0938 PCS0903
+        Pick(1).transform.Translate(Place(2)); // expect: PCS0903
         Pick(1).transform.SetPositionAndRotation(Place(2), Quaternion.AngleAxis(Bump(3), Vector3.up)); // expect: PCS0903
     }
 

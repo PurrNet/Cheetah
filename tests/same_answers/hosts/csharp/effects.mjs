@@ -127,7 +127,7 @@ const places = {
         "(#found?.age ?? #int)", "(#found?.may ?? #int)", "?((int?)#int).Value", "?++#gate.age", "(#found?.Raise(#int) ?? #int)", "(#maybe ?? #int)", "#maybe.GetValueOrDefault(#int)", "#maybe.GetValueOrDefault()", "(#found ?? #gate).age",
         "(#found?.marks[#int % 3] ?? 1)", "(#found?.pair.a ?? 1)", "(#found?.marks.Count ?? 1)",
         "#int switch { 1 => #int, 2 => #int, _ => #int }", "?#int switch { > 1 when #bool => #int, _ => #int }", "?#pair switch { { a: 1 } => #int, _ => 4 }", "?#pair switch { var x => x.a }",
-        "?(#int, #int) switch { (1, 2) => #int, _ => 4 }", "#kind switch { ItKind.One => #int, _ => #int }", "?(#int is var y ? y : 3)", "?(#int is int z && #bool ? z : 3)", "?(n is int z && n > #int ? z : 3)",
+        "?(#int, #int) switch { (1, 2) => #int, _ => 4 }", "#kind switch { ItKind.One => #int, _ => #int }", "(#int is var y ? y : 3)", "(#int is int z && #bool ? z : 3)", "(n is int z && n > #int ? z : 3)",
         "#text.Length", "#text.IndexOf(#text)", "?int.Parse(\"4\" + #int)", "(int)#kind", "(#int, #int).Item2",
         "System.Math.Max(#int, #int)", "System.Math.Min(#int, #int)", "System.Math.Abs(#int)", "System.Math.Clamp(#int, #int, #int + 9)", "System.Math.Sign(#int)",
         "new List<int> { #int, #int }.Count", "new List<int>(#int).Count", "new int[#int].Length", "new[] { #int, #int }[1]", "new int[] { #int, #int }.Length",
@@ -136,13 +136,14 @@ const places = {
         "checked(#int + #int)", "unchecked(#int + #int)", "(#int > 3 ? n : r)", "(int)MathF.Round(#int * 1.5f)", "?BitConverter.SingleToInt32Bits(#int)", "?HashCode.Combine(#int) * 0",
         "n switch { 0 when !#bool => 5, 0 => #int, _ => 9 }", "n switch { var x when !#bool => x, var x => #int * 10 + x }", "?#int switch { 0 when !#bool => 5, 0 => #int, _ => 9 }", "r switch { 0 when !#bool => 5, 0 => #int, _ => 9 }", "?(n, #int) switch { (0, 1) when #bool => 5, (0, 1) => #int, _ => 9 }",
         "?s.IndexOf((s = #text))", "$\"{n}{trace}\".IndexOf(#text)", "(map.Remove(#int) ? 1 : 2)",
+        "(n++ + #int)", "(gate.age = gate.shots = #int)", "?(#gate.pair.a += #int)", "?(#bool ? gate.age++ : --gate.shots)",
     ],
     bool: [
         "#bool && #bool", "#bool || #bool", "!#bool", "#bool & #bool", "#bool | #bool", "#bool ^ #bool", "#int > #int", "#int == #int", "#bool ? #bool : #bool", "#bool == #bool",
-        "#int is 1", "?#int is 1 or 2", "?#int is > 1 and < 4", "#int is not 3", "?#pair is { a: 1, b: 2 }", "?#gate is { age: > 1 }", "#found is null", "#found is not null", "#found is { } q && q.age == #int", "?#maybe is int v && v == #int", "#maybe is null",
+        "#int is 1", "#int is 1 or 2", "#int is > 1 and < 4", "#int is not 3", "#pair is { a: 1, b: 2 }", "?#gate is { age: > 1 }", "#found is null", "#found is not null", "#found is { } q && q.age == #int", "?#maybe is int v && v == #int", "#maybe is null",
         "#maybe.HasValue", "?#maybe == #int", "#found == null", "#found?.may == null", "#found?.may is not null", "?((int?)#int).HasValue", "#gate == gate", "#found?.open == true", "#found?.Is(#int) ?? #bool", "#text == #text", "#text.Contains(#text)", "#text.StartsWith(\"n\")", "string.IsNullOrEmpty(#text)",
         "#kind == ItKind.Two", "#kind.HasFlag(#kind)", "list.Contains(#int)", "map.ContainsKey(#int)", "set.Contains(#int)", "set.Add(#int)", "set.Remove(#int)", "list.Remove(#int)", "map.Remove(#int)", "map.TryAdd(#int, #int)", "map.TryGetValue(#int, out r)", "map.TryGetValue(#int, out _)", "queue.Contains(#int)",
-        "?list.Any(x => x == #int)", "?list.All(x => x > #int)", "?list.Exists(x => x == #int)", "list.Any()", "(#int, #int) == (1, 2)", "queue.TryDequeue(out r) && #bool", "#gate.marks.Contains(#int)", "#gate.Is(#int)", "int.TryParse(\"4\" + #int, out r)", "?#int is var w && w > #int",
+        "?list.Any(x => x == #int)", "?list.All(x => x > #int)", "?list.Exists(x => x == #int)", "list.Any()", "(#int, #int) == (1, 2)", "queue.TryDequeue(out r) && #bool", "#gate.marks.Contains(#int)", "#gate.Is(#int)", "int.TryParse(\"4\" + #int, out r)", "#int is var w && w > #int",
     ],
     text: [
         "#text + #text", "#text + #int", "$\"{#int}-{#text}\"", "$\"{#int:D3}\"", "?$\"{#int,5}\"", "$\"{(#bool ? 1 : 2)}\"", "#int.ToString()", "#int.ToString(\"D2\")", "#text.Substring(#int % 2)", "#text.ToUpper()", "#text.Replace(\"n\", #text)",
@@ -164,7 +165,7 @@ const places = {
         "#found?.Raise(#int);", "?#found?.marks.Add(#int);", "if (#found?.Raise(#int) == null) r = 1;", "if (#found?.Raise(#int) != null) r = 1; else r = #int;", "var f = #found; f?.Raise(#int); r = f?.age ?? #int;", "int? m = #maybe; m ??= #int; r = m.Value;", "var f = #found; f ??= #gate; r = f.age;",
         "pair = #pair;", "pair.a = #int;", "pair.Raise(#int);", "(pair.a, pair.b) = (#int, #int);", "(array[#int % 3], array[#int % 3]) = (#int, #int);", "var (x, y) = (#int, #int); r = x - y;", "(int x, _) = (#int, #int); r = x;", "(int a, int b) t = (#int, #int); r = t.a - t.b;",
         "if (#bool) r = 1; else r = 2;", "if (#bool) { }", "if (#bool) { } else { }", "if (#bool) { } else r = #int;", "if (#bool) #line else #line", "if (#bool) r = 1; else if (#bool) r = 2; else #line",
-        "?if (#int is var q && q > #int) r = q;", "if (#found is { } g) g.Raise(#int); else #line", "if (#maybe is int m) r = m + #int; else r = #int;", "?if (!(#maybe is int m)) return #int; r = m;",
+        "if (#int is var q && q > #int) r = q;", "if (#found is { } g) g.Raise(#int); else #line", "if (#maybe is int m) r = m + #int; else r = #int;", "?if (!(#maybe is int m)) return #int; r = m;",
         "while (n < 4 && #bool) n++;", "while (#bool) { r++; n++; if (r > 1 || n > 20) break; }", "do { n++; } while (n < 3 && #bool);", "do #line while (n++ < 4);", "while (n++ < 3) #line",
         "for (int i = #int % 5; i < #int % 4 + 5; i += System.Math.Max(1, #int)) r += i;", "for (int i = 0; i < 2; i++) r += #int;", "for (; n < 3; Bump(#int)) r++;", "for (int i = 0; i < 3; i++) { if (#bool) continue; #line }", "for (int i = 0, j = #int % 9; i < j; i++, j--) r += j;",
         "foreach (var x in #gate.marks) r += x;", "foreach (var x in #gate.marks) { }", "foreach (var x in new[] { #int, #int }) r = r * 2 + x;", "foreach (var x in gate.marks) r += x * #int;", "?foreach (var x in list.Where(x => x > #int)) r += x;", "foreach (var x in new List<int> { #int }) #line", "foreach (var x in Enumerable.Range(#int, #int % 5)) r += x;", "foreach (var c in #text) r += c;", "foreach (var (k, v) in map) r += k * v + #int;",
@@ -187,6 +188,7 @@ const places = {
         ["?int[] Row~(int k) { Bump(k); return array; }", "Row~(#int)[#int % 3] += #int;"], ["?Dictionary<int, int> Map~(int k) { Bump(k); return map; }", "Map~(#int)[#int % 3 + 1] += #int;"], ["?Dictionary<int, int> Map~(int k) { Bump(k); return map; }", "Map~(#int)[#int] = #int;"],
         ["?int Half~ => #int;", "r = Half~ + Half~;"], ["?int Half~ { get { n++; return #int; } set { r = value + #int; } }", "Half~ = #int; Half~ += #int;"], ["int Once~(int x) => x * #int;", "r = Once~(#int) + Once~(#int);"], ["void Do~() => Bump(#int);", "Do~(); Do~();"], ["void Do~() { if (#bool) return; #line }", "Do~(); Do~();"],
         ["bool Ask~() => #bool && #bool;", "while (n < 5 && Ask~()) n++;"], ["int Many~(params int[] of) => of.Length;", "r = Many~(#int, #int);"], ["int Deep~(int x) { if (x == 0) return #int; return Deep~(x - 1) + #int; }", "r = Deep~(2);"], ["ItPair Both~() => new ItPair(#int, #int);", "r = Both~().a;"], ["void Tell~(string what) { s = what; }", "Tell~($\"{#int}{#text}\");"], ["static int Twice~(int x) => x + x;", "r = Twice~(#int);"], ["T Same~<T>(T x) => x;", "r = Same~(#int);"], ["?IEnumerable<int> Each~() { yield return #int; yield return #int; }", "foreach (var x in Each~()) r += x;"], ["?int this[int x] => x + #int;", "r = this[#int];"], ["int Opt~(int x, int y = 5) => x - y;", "r = Opt~(y: #int, x: #int) + Opt~(#int);"],
+        "(array[0], array[1]) = (array[1] + #int, array[0]);", "int x = 1, y = 2; (x, y) = (y + #int, x); r = x * 10 + y;", "var (x, y) = (#int, #int); r = x * 10 + y;", "gate.other ??= #found;", "#gate.other ??= #found;", "?switch (n) { case 0: r = list.Select((x, i) => x * i + n).ToList()[1]; break; default: r = #int; break; }", "array[n++ % 3] = #int;", "r = n++ + #int + n;",
     ],
 };
 

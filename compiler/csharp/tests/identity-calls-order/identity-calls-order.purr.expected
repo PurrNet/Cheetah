@@ -76,15 +76,25 @@ system Gate_Engine(mut Transform transform, mut Gate gate, mut World world)
     {
         otherTransform.position += UnityDirection(UnityTurn(world.ParentTurn(given4), world.ParentFlips(given4), world.Get<Transform>(given4).localRotation), world.ParentFlips(given4), given3);
     }
-    var whose3 = Gate_Pick(1);
+    var whose3 = world.Get<Gate>(Gate_Pick(1)).other;
+    world.Edit<Transform>(whose3, otherTransform)
+    {
+        otherTransform.position += UnityDirection(UnityTurn(world.ParentTurn(whose3), world.ParentFlips(whose3), otherTransform.localRotation), world.ParentFlips(whose3), Gate_Place(2));
+    }
+    var whose4 = Gate_Pick(1);
+    world.Edit<Transform>(whose4, otherTransform)
+    {
+        otherTransform.position += UnityDirection(UnityTurn(world.ParentTurn(whose4), world.ParentFlips(whose4), otherTransform.localRotation), world.ParentFlips(whose4), Gate_Place(2));
+    }
+    var whose5 = Gate_Pick(1);
     float3 given5 = Gate_Place(2);
     quaternion given6 = quaternion.AxisAngle(Math.Normalize(float3(0, 1, 0)), Gate_Bump(3) * 0.017453292);
-    world.Edit<Transform>(whose3, otherTransform)
+    world.Edit<Transform>(whose5, otherTransform)
     {
         var position = given5;
         var rotation = given6;
         otherTransform.position = position;
-        otherTransform.localRotation = UnityTurnUnder(world.ParentTurn(whose3), world.ParentFlips(whose3), rotation);
+        otherTransform.localRotation = UnityTurnUnder(world.ParentTurn(whose5), world.ParentFlips(whose5), rotation);
     }
 }
 
