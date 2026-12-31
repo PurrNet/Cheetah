@@ -122,7 +122,7 @@ system AShelfCart_Go(AShelfCart self, mut UnrealLifeSpan self_UnrealLifeSpan, Tr
     }
 }
 
-void AShelfBook_Say(string When) given (AShelfBook self, Entity purrMe, Transform purrPlace, World purrWorld)
+void AShelfBook_Say(purr_ref string When) given (AShelfBook self, Entity purrMe, Transform purrPlace, World purrWorld)
 {
     float3 At = purrPlace.position;
     float3 On = PlainParents.AtOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localPosition);

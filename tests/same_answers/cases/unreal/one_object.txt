@@ -122,7 +122,7 @@ const TArray<int32>& Y = bOnce ? X : A;
 X.Add(2);
 Say(Y.Num());
 
-### ObjChoiceWrite: refused PUE0005
+### ObjChoiceWrite
 // class
 UPROPERTY() TArray<int32> A;
 UPROPERTY() TArray<int32> B;

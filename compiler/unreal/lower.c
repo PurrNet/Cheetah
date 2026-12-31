@@ -6135,7 +6135,7 @@ static bool declares(const stmt *s, const str name)
     return (s->kind == S_LOCAL && (str_eq(s->name, name) || str_eq(s->second, name))) || declares(s->init, name) || declares(s->body, name) || declares(s->other, name);
 }
 
-// Whether `s`, in the loop `all`, changes anything but a local from before that
+// Whether `s`, in the loop `all`, changes anything but a local from before that, or that too where `all` is NULL
 static bool stmt_changes(const lowering *l, const stmt *s, const stmt *all)
 {
     if (!s) return false;
@@ -6143,7 +6143,7 @@ static bool stmt_changes(const lowering *l, const stmt *s, const stmt *all)
         if (stmt_changes(l, s->list.items[i], all)) return true;
     const expr *e = s->e;
     const bool sets = e && (e->kind == E_ASSIGN || e->kind == E_POSTFIX || (e->kind == E_UNARY && (op(e, "++") || op(e, "--"))));
-    const local *const to = sets && e->a->kind == E_NAME && !declares(all, e->a->name) ? find_local(l, e->a->name) : NULL;
+    const local *const to = sets && all && e->a->kind == E_NAME && !declares(all, e->a->name) ? find_local(l, e->a->name) : NULL;
     if (to && !to->is) e = e->b;
     return expr_changes(l, e) || expr_changes(l, s->step) || stmt_changes(l, s->init, all) || stmt_changes(l, s->body, all) || stmt_changes(l, s->other, all);
 }

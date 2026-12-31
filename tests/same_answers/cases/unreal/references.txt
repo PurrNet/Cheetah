@@ -450,7 +450,7 @@ int32& Either(int32& X, int32& Y) { return Turn() % 2 == 1 ? X : Y; }
 { const int32& R = Either(A, B); A = 44; B = 45; Say(R); }
 Say(Turns);
 
-### NamesOfEitherHandedOn: refused PUE0005
+### NamesOfEitherHandedOn
 // class
 UPROPERTY() int32 Mp = 4;
 const int32& Same(const int32& X) { return X; }

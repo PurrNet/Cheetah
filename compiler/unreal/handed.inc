@@ -303,11 +303,13 @@ static bool leaves_loop(const stmt *s, const bool in_switch)
 
 static void lower_from(lowering *l, const stmt *block, int i);
 static void lower_if(lowering *l, const stmt *s);
+static const expr *handed_back(lowering *l, const expr *e);
 
 static void rest_there(lowering *l, const expr *e, const void *of)
 {
     const rest *const r = of;
-    const expr *const copy = copied_in(l, e);
+    const stmt *const its = r->s->kind == S_IF ? r->s->init : r->s;
+    const expr *const back = its->constant ? handed_back(l, e) : NULL, *const copy = back ? back : copied_in(l, e);
     if (copy) { // int32& Best = Larger(Row(1).Hp, Row(2).Hp);
         name_place(l, e, copy, rest_there, r, r->ends);
         return;
@@ -336,6 +338,34 @@ static bool finds(const expr *e)
     return e->kind == E_CALL && e->a->kind == E_MEMBER && str_eq_c(e->a->name, "Find");
 }
 
+// What a function that gives a T& is handed by a const T&, and may give back, where that's a ?: or what another one gives:
+// Same(bFirst ? Hp : Mp). NULL for none
+static const expr *handed_back(lowering *l, const expr *e)
+{
+    while (e && e->kind != E_CALL) e = reached_by(e);
+    if (!e) return NULL;
+    bool refers = false;
+    for (int i = 0; i < l->prog.decls.count; i++)
+        for (int k = 0; k < l->prog.decls.items[i]->methods.count; k++) {
+            const method *const m = l->prog.decls.items[i]->methods.items[k];
+            refers |= m->refers && str_eq(m->name, e->a->name);
+        }
+    for (int i = 0; refers && i < e->args.count; i++) {
+        const expr *const arg = e->args.items[i], *const copy = may_copy(arg) ? copied_in(l, arg) : NULL;
+        if (copy) return copy;
+        const expr *const in = handed_back(l, arg);
+        if (in) return in;
+    }
+    return handed_back(l, reached_by(e));
+}
+
+// bFirst ? Hp : Mp, of two that stay where they are: Purr has a name for what that gives (purr_ref)
+static bool either_there(const expr *e)
+{
+    while (e->kind == E_PAREN) e = e->a;
+    return e->kind == E_COND && !may_copy(e->b) && !may_copy(e->c);
+}
+
 // Writes `s`, and what is after it at `i` in `block`, where it's T& Name = ...; or T* Name = ....Find(...); of a copy, or an if of
 // that. False for any other
 static bool lower_named(lowering *l, const stmt *s, const stmt *block, const int i)
@@ -343,7 +373,8 @@ static bool lower_named(lowering *l, const stmt *s, const stmt *block, const int
     const stmt *const names = s->kind == S_IF ? s->init : s;
     const bool many = l->arms >= 5; // Each writes them twice
     const bool may = !many && names && names->kind == S_LOCAL && names->e && names->e->kind != E_LAMBDA && (names->refers || finds(names->e));
-    const expr *const copy = may ? copy_changed(l, names->e) : NULL;
+    const expr *const back = may && names->constant && !l->looks ? handed_back(l, names->e) : NULL;
+    const expr *const copy = back ? back : may ? copy_changed(l, names->e) : NULL;
     if (!copy) return false;
     const value is = looked_at(l, names->e, NULL);
     const type_kind k = is.type->kind;
@@ -352,12 +383,13 @@ static bool lower_named(lowering *l, const stmt *s, const stmt *block, const int
     bool sets = false, leaves = false, returns = false, ends = false;
     for (int j = block ? i + 1 : 0; j < (block ? block->list.count : 1); j++) {
         const stmt *const line = block ? block->list.items[j] : s;
-        sets |= stmt_changes(l, line, block ? block : s);
+        sets |= stmt_changes(l, line, names->constant ? NULL : block ? block : s);
         leaves |= leaves_loop(line, false);
         returns |= returns_in(line);
         ends |= never_past(line);
     }
-    if (k == K_FOUND ? !sets : names->constant) return false; // (Purr has a name for what's only read there: lower_local)
+    if (!sets && (k == K_FOUND || names->constant)) return false; // (Any copy of what nothing changes after it is as good: lower_local)
+    if (names->constant && k != K_FOUND && ((names->type->kind != K_AUTO && !same(names->type, is.type)) || either_there(names->e))) return false; // One of another type is a copy in C++ too
     const outcome had = block ? begin_stmt(l, s) : (outcome){0}; // (an if's is on)
     // The function's lines are in a loop of their own where it may return early, which a break of these would end
     l->straight = its.now = leaves || (returns && l->asked && !l->asked->blocks && !l->asked->straight);
