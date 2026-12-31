@@ -579,6 +579,8 @@ static void gen_shard_queries(gen *g)
               "    const purr_list heard = w->purr_shard_state.heard;\n"
               "    for (int32_t i = 0; i + 2 <= purr_list_count(heard); i += 2)\n"
               "        each(context, (uint32_t)purr_shard_long(heard, i), (uint32_t)purr_shard_long(heard, i + 1));\n}\n\n");
+    sb_put(o, "PURR_SHARD_FN uint32_t purr_shard_sent_of(const void *world)\n{\n"
+              "    return (uint32_t)((const purr_world *)world)->purr_shard_state.sent;\n}\n\n");
     sb_put(o, "PURR_SHARD_FN uint32_t purr_shard_route_of(const void *world, const purr_player_id player, uint32_t *home,\n"
               "                                          purr_shard_link *out, const uint32_t capacity)\n{\n"
               "    const purr_world *w = world;\n    purr_text_use((purr_heaps *)(uintptr_t)&w->heap, NULL);\n"
@@ -653,7 +655,8 @@ static void gen_shard_start(gen *g)
                  "    .receive = purr_shard_receive,\n    .outbox = purr_shard_outbox,\n    .border = purr_shard_border,\n"
                  "    .singletons = purr_shard_singletons_of,\n    .load = purr_shard_load,\n    .sample = purr_shard_sample,\n"
                  "    .presence = purr_shard_presence_of,\n    .status = purr_shard_status_of,\n    .ghosts = purr_shard_ghosts_of,\n"
-                 "    .route = purr_shard_route_of,\n    .regions = purr_shard_regions_of,\n    .owned = purr_shard_owned_of,\n    .taken = purr_shard_taken_of,\n};\n\n");
+                 "    .route = purr_shard_route_of,\n    .regions = purr_shard_regions_of,\n    .owned = purr_shard_owned_of,\n    .taken = purr_shard_taken_of,\n"
+                 "    .sent = purr_shard_sent_of,\n};\n\n");
 }
 
 // A scene unloaded on the shard that owns it: its entities here go too

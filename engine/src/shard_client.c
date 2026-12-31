@@ -378,6 +378,7 @@ void purr_shard_client_update(purr_shard_client *c, const double now)
     for (uint32_t i = 0; i < c->room; i++) {
         if (c->clients[i]) purr_client_update(c->clients[i], now);
     }
+    purr_clients_hand_over(c->clients, c->room);
     outlive_home(c, now);
     purr_client *home = c->clients[c->home];
     if (!connected(home)) {

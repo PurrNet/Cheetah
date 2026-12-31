@@ -306,6 +306,36 @@ static void gen_shard_views(gen *g)
               "        if (!purr_has_purr_ghost(other, e)) return other;\n"
               "        if (!copy) copy = other;\n    }\n"
               "    return copy ? copy : w;\n}\n\n");
+    // Where an entity was a tick ago, for one the world drawn owns and had as a copy then: in the world it came from,
+    // which had it itself or has the copy it left there. This one's own copy is as old as the server's last word of it
+    sb_put(o, "PURR_SHARD_FN const purr_world *purr_view_before(const purr_world *w, const purr_world *now, const purr_entity e)\n{\n"
+              "    if (!purr_view_more_count || !purr_has_purr_ghost(w, e) || purr_has_purr_ghost(now, e)) return w;\n"
+              "    const bool shown = w == purr_view_of(purr_view_drawing)->previous; // Else it's the confirmed tick before\n"
+              "    for (int32_t k = -1; k < (int32_t)purr_view_more_count; k++) {\n"
+              "        const purr_world *other = shown ? purr_view_of(k)->previous : purr_view_of(k)->verified_previous;\n"
+              "        if (!other || other == w || !purr_entity_alive(&other->entities, e)) continue;\n"
+              "        if (!purr_has_purr_ghost(other, e) || purr_get_purr_ghost(other, e).source == purr_shard_self(now)) return other;\n"
+              "    }\n"
+              "    return w;\n}\n\n");
+    // The world an entity was drawn from at the moment a correction is of, and the tick before's: this shard's, or
+    // the one that had it then
+    sb_put(o, "PURR_SHARD_FN void purr_view_was(const purr_view_correction *c, const purr_entity e, const purr_world **was, const purr_world **previous)\n{\n"
+              "    const purr_world *own = c->before;\n"
+              "    if (purr_entity_alive(&own->entities, e) && !purr_has_purr_ghost(own, e)) return;\n"
+              "    for (uint32_t i = 0; i < c->shard_count; i++) {\n"
+              "        const purr_world *other = c->shards[i].before;\n"
+              "        if (!other || other == own || !purr_entity_alive(&other->entities, e) || purr_has_purr_ghost(other, e)) continue;\n"
+              "        *was = other;\n        *previous = c->shards[i].before_previous;\n        return;\n    }\n}\n\n");
+    // ...and what the tick before's is for one that `now` has as its own and had a copy of then: the world it came
+    // from, as views blended it (purr_view_before). NULL where that isn't one of the correction's
+    sb_put(o, "PURR_SHARD_FN const purr_world *purr_view_was_before(const purr_view_correction *c, const bool was, const purr_world *previous,\n"
+              "                                                     const purr_world *now, const purr_entity e)\n{\n"
+              "    if (!previous || !c->shard_count || !purr_has_purr_ghost(previous, e)) return previous;\n"
+              "    for (uint32_t i = 0; i < c->shard_count; i++) {\n"
+              "        const purr_world *other = was ? c->shards[i].before_previous : c->shards[i].after_previous;\n"
+              "        if (!other || other == previous || !purr_entity_alive(&other->entities, e)) continue;\n"
+              "        if (!purr_has_purr_ghost(other, e) || purr_get_purr_ghost(other, e).source == purr_shard_self(now)) return other;\n    }\n"
+              "    return NULL;\n}\n\n");
     // Shards.Of: the shard that owns an entity, of the worlds drawn (or the
     // one ticked); a copy's is the shard it came from
     sb_put(o, "PURR_SHARD_FN int32_t purr_shard_of(const purr_entity e)\n{\n"

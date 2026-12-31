@@ -545,9 +545,10 @@ static inline const uint8_t *purr_game_simulation(const purr_game *game)
     return game->simulation ? game->simulation : none;
 }
 
-// Shard messages a server takes into one tick (purr_server_inject), and the
-// most bytes one carries in the tick's frame: a bigger one goes to every
-// player first, as a big command does, and into a tick once they all have it.
+// Shard messages a server takes into one tick (purr_server_inject). Those of up
+// to 16 KB go in the tick's frame, and past 16 KB in one tick the rest waits for
+// the next. A bigger one goes to every player first, as a big command does, and
+// into a tick once they all have it, or half a second past what sending it takes.
 #define PURR_SHARD_MESSAGES_PER_TICK 64u
 // What loads and listings of the store found (purr/storage.h) that a server takes into one tick, in a game whose
 // players are sent projections: their frames carry none of it (what an answer changes reaches them as state), so
@@ -656,6 +657,10 @@ typedef struct purr_view_correction {
     // From a shard beside the one this machine plays in (purr_client_set_beside):
     // only that world's own entities' errors count, and it never resets the rest.
     bool beside;
+    // In a sharded match, every shard's of this update, this one among them: what is in this one now can have been
+    // drawn from another. NULL for none.
+    const struct purr_view_correction *shards;
+    uint32_t shard_count;
 } purr_view_correction;
 
 typedef void (*purr_view_correct_fn)(void *user, const purr_view_correction *correction);
@@ -1205,6 +1210,10 @@ float purr_client_ease_seconds(const purr_client *c);
 // A sharded match's client of a shard beside the one its machine plays in
 // (purr/shard_client.h): what it corrects says so (purr_view_correction.beside).
 void purr_client_set_beside(purr_client *c, bool beside);
+// The clients of a sharded match's shards that one machine follows, by shard (NULL for one it doesn't), once they were
+// updated: what one's world as predicted sent into another's shard is in that one's as predicted from then on, as its
+// server will have it (engine/src/session_arriving.h).
+void purr_clients_hand_over(purr_client *const *clients, uint32_t count);
 
 // ---------------------------------------------------------------------------
 // Session: what a host program uses. Start runs a server with this machine's

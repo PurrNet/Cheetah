@@ -12,12 +12,16 @@ var ticks := 0
 var touched := 0
 var left := 0
 var speed := 0.0
+var turning := 0.0
+var onward := false
 
 
 #@simulate
 func _step(_delta: float) -> void:
 	ticks += 1
 	speed = linear_velocity.length()
+	turning = angular_velocity
+	onward = angular_velocity * linear_velocity.x > 0 # As a ball that rolls the way it goes
 	if ticks < at:
 		return
 	if how == "central_force":

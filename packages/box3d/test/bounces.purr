@@ -1,0 +1,48 @@
+using Box3D;
+
+// Balls thrown at a floor they rub on (bounces_test.c): each in a lane of its own, with what it was thrown with beside it
+scene Main { }
+
+struct Throw
+{
+    float3 velocity;
+    float3 spin;
+    float radius = 0.2;
+    float friction = 0.4;
+    bool mesh; // At a floor that is a mesh
+}
+
+component Thrown { Throw its; }
+
+singleton Balls
+{
+    List<Entity> thrown; // In the cases' order (bounces_test.c)
+    List<Entity> crowd; // All the same, on one platform that isn't static: more than the solver has colors for
+}
+
+event(EarlySpawned) Setup(with Main, mut Balls balls)
+{
+    Spawn(Body { type = BodyType.Static, position = float3(0, -0.5, 0) }, Box { size = float3(400, 1, 400), friction = 0.4, bounce = 0.6 });
+    Spawn(Body { type = BodyType.Static, position = float3(0, 100, 0) },
+        MeshCollider { vertices = [float3(-200, 0, -200), float3(-200, 0, 200), float3(200, 0, 200), float3(200, 0, -200)], indices = [0, 1, 2, 0, 2, 3], friction = 0.4, bounce = 0.6 });
+    List<Throw> cases = [
+        Throw { velocity = float3(0, -12, 28) },
+        Throw { velocity = float3(0, -12, 28), mesh = true },
+        Throw { velocity = float3(0, -2, 10) },
+        Throw { velocity = float3(0, -12, 28), friction = 0 },
+        Throw { velocity = float3(0, -12, 28), spin = float3(-30, 0, 0) },
+        Throw { velocity = float3(0, -12, 3) }
+    ];
+    for (var i = 0; i < cases.count; i++)
+    {
+        var its = cases[i];
+        balls.thrown.Add(Spawn(Body { position = float3(float(i) * 4 + 1, its.mesh ? 100.5 : 0.5, 0), velocity = its.velocity, angularVelocity = its.spin, mass = 0.43 },
+            Sphere { radius = its.radius, friction = its.friction, bounce = 0.6 }, Thrown { its = its }));
+    }
+
+    Spawn(Body { position = float3(0, -100.5, 0), gravityScale = 0, mass = 100000000 }, Box { size = float3(400, 1, 400), friction = 0.4, bounce = 0.6 });
+    var same = cases[0];
+    for (var i = 0; i < 48; i++)
+        balls.crowd.Add(Spawn(Body { position = float3(float(i % 8) * 2, -99.5, float(i / 8) * 2), velocity = same.velocity, mass = 0.43, bullet = true },
+            Sphere { radius = same.radius, friction = same.friction, bounce = 0.6 }, Thrown { its = same }));
+}

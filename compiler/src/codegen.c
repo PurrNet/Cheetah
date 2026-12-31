@@ -15664,11 +15664,16 @@ static bool view_guarded(const gen *g, const decl *sys);
 static int view_guard_terms(const gen *g, const decl *sys, const expr **terms);
 static bool match_query_lanes(const gen *g, const stmt *s, const param *p, const field *binding, uint64_t *words);
 static bool callee_param_lanes(const gen *g, const decl *callee, int index, const decl *comp, uint64_t *mask);
+static bool blend_reads_heap(const decl *d);
 
 // In purr_prev_<Component>: the entity found in last tick's world and in this one, once each (its slot holds its
 // snaps and its place), NULL when it wasn't there or it jumped since.
-static void gen_prev_found(gen *g)
+static void gen_prev_found(gen *g, const decl *d)
 {
+    // In a sharded game that world is the one it came from, for one that came to this shard since. (What a component
+    // has on a heap is read from the world the caller blends from: one that came is drawn as it is now, for a tick.)
+    if (sharded(g) && blend_reads_heap(d)) sb_put(&g->c, "    if (purr_view_before(w, now, e) != w) return NULL;\n");
+    else if (sharded(g)) sb_put(&g->c, "    w = purr_view_before(w, now, e);\n");
     sb_put(&g->c, "    const uint32_t before = purr_entity_slot_index(&w->entities, e);\n"
               "    if (before == UINT32_MAX) return NULL;\n"
               "    const uint32_t after = purr_entity_slot_index(&now->entities, e);\n"
@@ -15992,7 +15997,7 @@ static void gen_blend_helpers(gen *g)
             // An entity's in last tick's world, into `out`, unless it wasn't there or it jumped since
             sb_printf(o, "PURR_HELPER const %s *purr_prev_%s(const purr_world *w, const purr_world *now, purr_entity e, %s *out)\n{\n",
                       name, name, name);
-            gen_prev_found(g);
+            gen_prev_found(g, d);
             sb_printf(o, "    return purr_load_%s_at(w, (purr_location){was->archetype, was->row}, out) ? out : NULL;\n}\n\n", name);
             if (decl_corrects(d)) {
                 // The same for an entity whose slot in `now` is at hand, `at`: it is nearly always in that one in `w` too,
@@ -16027,7 +16032,7 @@ static void gen_blend_helpers(gen *g)
                 || (lookup_arches > 1 && comp_lanes(d) > 128 / lookup_arches);
             sb_printf(o, "PURR_HELPER __attribute__((%s)) const %s *purr_prev_some_%s(const purr_world *w, const purr_world *now, purr_entity e, %s *out, "
                          "const uint64_t *some)\n{\n", outline ? "noinline" : "always_inline", name, name, name);
-            gen_prev_found(g);
+            gen_prev_found(g, d);
             sb_printf(o, "    return purr_load_some_%s_at(w, (purr_location){was->archetype, was->row}, out, some) ? out : NULL;\n}\n\n", name);
             gen_far_drawn_some(g, d);
             // What a blend takes of the tick before, for a row copied whole: the lanes of the fields that blend
@@ -16482,13 +16487,16 @@ static void gen_correction_state(gen *g)
                              "                    seen_still = purr_correction_still_%s(c, arch, is->row >> seen_shift);\n                }\n"
                              "                if (seen_still || purr_correction_same_%s(c, arch, is->row >> seen_shift, is->row & (seen_rows - 1u))) continue;\n            }\n",
                           n, n);
+                const char *was = sharded(g) ? "purr_was" : "before", *was_previous = sharded(g) ? "purr_was_previous" : "before_previous";
+                const char *is_previous = sharded(g) ? "purr_is_previous" : "after_previous";
                 sb_printf(o, "            const purr_entity e = is->entity;\n"
                              "            %s old_value = {0}, new_value = {0}; // Compared whole, with what is between their fields\n"
+                             "%s"
                              "            if (%s!purr_load_%s_at(after, (purr_location){arch, is->row}, &new_value)) continue;\n"
                              "            const uint32_t snaps = is->snaps;\n"
-                             "            const uint32_t at = purr_entity_slot_hinted(&before->entities, e, index);\n"
-                             "            const purr_entity_slot *const was = purr_entity_slot_of(&before->entities, at);\n"
-                             "            if (at == UINT32_MAX || !purr_load_%s_at(before, (purr_location){was->archetype, was->row}, &old_value)\n"
+                             "            const uint32_t at = purr_entity_slot_hinted(&%s->entities, e, index);\n"
+                             "            const purr_entity_slot *const was = purr_entity_slot_of(&%s->entities, at);\n"
+                             "            if (at == UINT32_MAX || !purr_load_%s_at(%s, (purr_location){was->archetype, was->row}, &old_value)\n"
                              "                || was->snaps != snaps) {\n"
                              "                const uint32_t row = purr_attached_find(a, &purr_columns_correction_%s, e);\n"
                              "                if (row != PURR_ATTACHED_NONE) purr_attached_remove(a, &purr_columns_correction_%s, row);\n"
@@ -16496,8 +16504,9 @@ static void gen_correction_state(gen *g)
                              "            %s old_tick = {0}, new_tick = {0};\n"
                              "            const %s *old_from = NULL, *new_from = NULL;\n"
                              "            if (c->alpha < 1.0f) {\n"
-                             "                if (before_previous) old_from = purr_prev_in_%s(before_previous, before, e, at, &old_tick);\n"
-                             "                if (after_previous) new_from = purr_prev_in_%s(after_previous, after, e, index, &new_tick);\n"
+                             "%s"
+                             "                if (%s) old_from = purr_prev_in_%s(%s, %s, e, at, &old_tick);\n"
+                             "                if (%s) new_from = purr_prev_in_%s(%s, after, e, index, &new_tick);\n"
                              "            }\n"
                              // Guessed right: the two are drawn the same, so there's nothing to add. An error it still has
                              // stays, and one that no longer fits is checked where it's used (purr_corrections_prune)
@@ -16520,13 +16529,21 @@ static void gen_correction_state(gen *g)
                              "                value.snaps = snaps; value.valid = true;\n"
                              "                *(purr_correction_%s *)purr_attached_cell(a, &purr_columns_correction_%s, row) = value;\n"
                              "            }\n        }\n        }\n    }\n", n,
-                          // A copy is its own shard's to correct; an entity far
-                          // from this player is as confirmed, a tick a step
-                          // (predictionRange), with nothing predicted to put right
-                          sharded(g) && predicts_near(g) ? "purr_has_purr_ghost(after, e) || purr_has_purr_far(after, e) || purr_has_purr_far(before, e) || "
-                          : sharded(g) ? "purr_has_purr_ghost(after, e) || "
-                          : predicts_near(g) ? "purr_has_purr_far(after, e) || purr_has_purr_far(before, e) || " : "",
-                          n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n);
+                          // A copy is its own shard's to correct; what is this one's now was drawn from the one that had it
+                          sharded(g) ? "            const purr_world *purr_was = before, *purr_was_previous = before_previous;\n"
+                                       "            if (purr_has_purr_ghost(after, e)) continue;\n"
+                                       "            purr_view_was(c, e, &purr_was, &purr_was_previous);\n" : "",
+                          // An entity far from this player is as confirmed, a tick a step (predictionRange), with
+                          // nothing predicted to put right
+                          !predicts_near(g) ? "" : sharded(g) ? "purr_has_purr_far(after, e) || purr_has_purr_far(purr_was, e) || "
+                          : "purr_has_purr_far(after, e) || purr_has_purr_far(before, e) || ",
+                          n, was, was, n, was, n, n, n, n,
+                          // The tick before's of one that came to its shard since is of the shard it came from
+                          sharded(g) ? "                const purr_world *purr_is_previous = purr_view_was_before(c, false, after_previous, after, e);\n"
+                                       "                purr_was_previous = purr_view_was_before(c, true, purr_was_previous, purr_was, e);\n"
+                                       "                if (!purr_was_previous || !purr_is_previous) purr_was_previous = purr_is_previous = NULL;\n" : "",
+                          was_previous, n, was_previous, was, is_previous, n, is_previous,
+                          n, n, n, n, n, n, n, n, n, n, n, n, n);
             }
         }
     }
