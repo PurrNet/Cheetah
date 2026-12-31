@@ -1,0 +1,46 @@
+// A SetParent the match can't do: nothing changes, and it is said once, as an error the host's console shows, with what
+// the two objects are and what to do about it. parent_refused_test.c gives one action a tick.
+
+singleton Yard
+{
+    int action;
+    Entity shelf;
+    Entity crate;
+    Entity flat;
+    Entity gone;
+    Entity shelfUnder; // Whose they are, as the tick before left them
+    Entity crateUnder;
+}
+
+component Shelf { }
+component Crate { }
+component Flat { }
+component Gone { }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Yard yard)
+{
+    yard.shelf = Spawn(Transform, Shelf);
+    yard.crate = Spawn(Transform, Crate);
+    yard.flat = Spawn(Transform { localScale = float3(1, 0, 1) }, Flat);
+    yard.gone = Spawn(Transform, Gone);
+    yard.crate.SetParent(yard.shelf);
+}
+
+system Move(mut Yard yard, World world)
+{
+    yard.shelfUnder = world.Parent(yard.shelf);
+    yard.crateUnder = world.Parent(yard.crate);
+    switch (yard.action)
+    {
+        case 1: yard.shelf.SetParent(yard.shelf); break;
+        case 2: yard.shelf.SetParent(yard.crate); break;
+        case 3: yard.crate.SetParent(yard.flat); break;
+        case 4: yard.gone.Destroy(); break;
+        case 5: yard.crate.SetParent(yard.gone); break;
+        case 6: yard.gone.SetParent(yard.shelf); break;
+        case 7: yard.crate.SetParent(yard.flat, false); break; // Its local place needs nothing worked out
+    }
+    yard.action = 0;
+}

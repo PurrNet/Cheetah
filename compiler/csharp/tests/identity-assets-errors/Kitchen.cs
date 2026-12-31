@@ -5,6 +5,7 @@ public class Kitchen : SimulatedIdentity
 {
     public Recipe recipe;
     public Spell spell;
+    public Charm charm;
     public int count;
 
     [Simulate]
@@ -23,6 +24,7 @@ public class Kitchen : SimulatedIdentity
         count += recipe.waves.Length; // expect: PCS0566
         count += recipe.table.Count; // expect: PCS0566
         count += spell.power;
+        count += charm.power;
     }
 
     [Simulate]

@@ -282,6 +282,7 @@ add_test(NAME purrc_world_points_codegen
     COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_world_points/game.c"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/world_points_codegen.cmake")
 purr_e2e_test(children) # What is under an entity, in the order its children were given their parent
+purr_e2e_test(parent_refused) # A SetParent the match can't do: said once as an error, and nothing changes
 purr_e2e_test(destroy_alone) # What is under an entity as it is destroyed: who has the component stays, where it is
 # Whether an entity is there (world.Exists), of one spawned in the same tick by a row on a thread too
 purr_e2e_test(exists)
@@ -3642,6 +3643,16 @@ purr_add_game(purrc_e2e_player_camera_z_up EMBED SOURCES e2e/player_camera.purr 
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/player_camera_z_up_test.c")
 target_include_directories(purrc_e2e_player_camera_z_up PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_player_camera_z_up COMMAND purrc_e2e_player_camera_z_up)
+# ...and what a match doesn't read of it, given to ticks that ran: where it reads none, and where it reads one part
+purr_add_game(purrc_e2e_player_camera_unread EMBED SOURCES e2e/player_camera_unread.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/player_camera_unread_test.c")
+purr_add_game(purrc_e2e_player_camera_unread_turn EMBED SOURCES e2e/player_camera_unread.purr e2e/player_camera_unread_turn.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/player_camera_unread_test.c")
+target_compile_definitions(purrc_e2e_player_camera_unread_turn PRIVATE TURNS)
+foreach(game player_camera_unread player_camera_unread_turn)
+    target_include_directories(purrc_e2e_${game} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_${game} COMMAND purrc_e2e_${game})
+endforeach()
 purr_e2e_test(big_world)
 purr_e2e_test(crlf) # Windows line endings, kept by .gitattributes
 purr_e2e_test(directives) # #if and the rest: what other versions of purr read is left out
