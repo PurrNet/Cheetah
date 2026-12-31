@@ -1,0 +1,282 @@
+namespace PlainParents;
+
+// An object of the match can stand under one of the engine's that isn't in it: a shelf, an empty one, a group. The match
+// has the object where it is in the level, and a `Parent` beside it that says where the other one stands. Code that asks for
+// the object's place on it, or gives it one, goes through here. Unreal's front end and Godot's write the calls, where code
+// asks; what they do differently is one function each, AsUnreal and AsGodot.
+
+// Where the one above stands: in the level, or on the object of the match that it's under itself. Any object may lose it, so it's
+// no part of what a game's objects are made of
+[Sparse] component Parent
+{
+    float3 at;
+    quaternion turn = quaternion.identity;
+    float3 scale = float3(1, 1, 1);
+    float3 skew; // y leaning along x, z along x and z along y, as one of uneven scale leaves what's turned on it (Godot)
+    bool flat; // A 2D one (Godot)
+
+    // What code gave the object last, and what its Transform got for it. It's read as it was given, to the last digit: code
+    // that sends it somewhere asks whether it's there
+    bool given;
+    float3 givenAt;
+    float3 hasAt;
+    quaternion givenTurn = quaternion(0, 0, 0, 0);
+    quaternion hasTurn = quaternion(0, 0, 0, 0);
+    float3 givenSize;
+    float3 hasSize;
+
+    bool away; // Code put the object under another: `reparent(null)` brings it back here (Godot)
+}
+
+// How an object is turned, and its size: under an uneven scale the one hangs on the other
+struct Stance
+{
+    quaternion turn = quaternion.identity;
+    float3 size = float3(1, 1, 1);
+}
+
+Parent Of(World world, Entity e) { return world.TryGet<Parent>(e, out var on) ? on : Parent { }; }
+
+// The sums, for both engines: a way on it, as it is outside of it, and back
+
+float3 Along(Parent on, float3 way)
+{
+    return Math.Rotate(on.turn, on.scale * way + float3(on.skew.x * way.y + on.skew.y * way.z, on.skew.z * way.z, 0));
+}
+
+float3 Back(Parent on, float3 way)
+{
+    float3 its = Math.Rotate(Math.Inverse(on.turn), way);
+    float z = Over(its.z, on.scale.z);
+    float y = Over(its.y - on.skew.z * z, on.scale.y);
+    return float3(Over(its.x - on.skew.x * y - on.skew.y * z, on.scale.x), y, z);
+}
+
+// One of no size has everything at its middle
+float Over(float size, float scale) { return scale == 0 ? 0 : size / scale; }
+
+float3 Through(Parent on, float3 way, bool back) { return back ? Back(on, way) : Along(on, way); }
+
+// A turn and a size on it, as they are outside of it, and `back`.
+// Unreal's turns follow one another and its scales multiply (FTransform). On one that's flipped it turns the other way, as a
+// mirror shows it
+Stance AsUnreal(Parent on, Stance its, bool back)
+{
+    if (!back) return Stance { turn = Math.Mul(on.turn, Mirrored(its.turn, on.scale)), size = on.scale * its.size };
+    float3 size = float3(Over(its.size.x, on.scale.x), Over(its.size.y, on.scale.y), Over(its.size.z, on.scale.z));
+    return Stance { turn = Mirrored(Math.Mul(Math.Inverse(on.turn), its.turn), on.scale), size = size };
+}
+
+quaternion Mirrored(quaternion turn, float3 scale)
+{
+    float3 way = float3(scale.x < 0 ? -1 : 1, scale.y < 0 ? -1 : 1, scale.z < 0 ? -1 : 1);
+    return quaternion(turn.value.x * way.y * way.z, turn.value.y * way.x * way.z, turn.value.z * way.x * way.y, turn.value.w);
+}
+
+// Godot's are read from the axes themselves: the lengths are the size, and the turn is x's first and then y's (Basis). What
+// is mirrored has a size below zero, all of it in 3D and y's alone in 2D (Transform2D)
+Stance AsGodot(Parent on, Stance its, bool back)
+{
+    float3 x = Through(on, Math.Rotate(its.turn, float3(its.size.x, 0, 0)), back);
+    float3 y = Through(on, Math.Rotate(its.turn, float3(0, its.size.y, 0)), back);
+    float3 z = Through(on, Math.Rotate(its.turn, float3(0, 0, its.size.z)), back);
+    mut float3 size = float3(Math.Length(x), Math.Length(y), Math.Length(z));
+    if (size.x == 0 || size.y == 0 || size.z == 0) return Stance { turn = Math.Mul(back ? Math.Inverse(on.turn) : on.turn, its.turn), size = size };
+    float3 side = x / size.x;
+    float3 up = Math.Normalize(y - side * Math.Dot(side, y));
+    bool mirrored = Math.Dot(Math.Cross(x, y), z) < 0;
+    if (!mirrored) return Stance { turn = Facing(side, up), size = size };
+    return on.flat ? Stance { turn = Facing(side, -up), size = float3(size.x, -size.y, size.z) } : Stance { turn = Facing(-side, -up), size = -size };
+}
+
+quaternion Facing(float3 side, float3 up) { return quaternion.LookRotation(Math.Cross(side, up), up); }
+
+// An object's place on it...
+float3 AtOn(Parent on, float3 at) { return on.given && at == on.hasAt ? on.givenAt : Back(on, at - on.at); }
+
+// ...given: what its Transform gets
+float3 PutAt(mut World world, Entity e, float3 at)
+{
+    mut float3 has = at;
+    world.Edit<Parent>(e, on)
+    {
+        has = on.at + Along(on, at);
+        on.given = true;
+        on.givenAt = at;
+        on.hasAt = has;
+    }
+    return has;
+}
+
+// Its turn and its size in Unreal, where neither hangs on the other
+quaternion UnrealTurnOn(Parent on, quaternion turn)
+{
+    return turn.value == on.hasTurn.value ? on.givenTurn : AsUnreal(on, Stance { turn = turn }, true).turn;
+}
+
+float3 UnrealSizeOn(Parent on, float3 size) { return size == on.hasSize ? on.givenSize : AsUnreal(on, Stance { size = size }, true).size; }
+
+quaternion UnrealPutTurn(mut World world, Entity e, quaternion turn)
+{
+    mut quaternion has = turn;
+    world.Edit<Parent>(e, on)
+    {
+        has = AsUnreal(on, Stance { turn = turn }, false).turn;
+        on.givenTurn = turn;
+        on.hasTurn = has;
+    }
+    return has;
+}
+
+float3 UnrealPutSize(mut World world, Entity e, float3 size)
+{
+    mut float3 has = size;
+    world.Edit<Parent>(e, on)
+    {
+        has = AsUnreal(on, Stance { size = size }, false).size;
+        on.givenSize = size;
+        on.hasSize = has;
+    }
+    return has;
+}
+
+// AddActorLocalOffset and AddActorLocalRotation go by the object's own axes as they are on it: what they add outside of it
+float3 UnrealAlong(Parent on, quaternion turn, float3 by) { return Along(on, Math.Rotate(UnrealTurnOn(on, turn), by)); }
+quaternion UnrealTurned(Parent on, quaternion turn, quaternion by) { return Math.Mul(turn, Mirrored(by, on.scale)); }
+
+// Both in Godot. `t` is the node's Transform, and one that's under no plain node has its place there as it is
+bool Under(World world, Entity e, out Parent on) { return world.TryGet<Parent>(e, out on) && !on.away; }
+
+float3 GodotPosition(World world, Entity e, Transform t) { return Under(world, e, out var on) ? AtOn(on, t.localPosition) : t.localPosition; }
+quaternion GodotTurn(World world, Entity e, Transform t) { return Under(world, e, out var on) ? GodotOn(on, t).turn : t.localRotation; }
+float3 GodotScale(World world, Entity e, Transform t) { return Under(world, e, out var on) ? GodotOn(on, t).size : t.localScale; }
+
+Stance GodotOn(Parent on, Transform t)
+{
+    return t.localRotation.value == on.hasTurn.value && t.localScale == on.hasSize ? Stance { turn = on.givenTurn, size = on.givenSize }
+        : AsGodot(on, Stance { turn = t.localRotation, size = t.localScale }, true);
+}
+
+void GodotPutPosition(mut World world, Entity e, mut Transform t, float3 at) { t.localPosition = Under(world, e, out _) ? PutAt(world, e, at) : at; }
+void GodotPutPosition(mut World world, Entity e, mut Transform t, float2 at) { GodotPutPosition(world, e, t, float3(at.x, at.y, 0)); }
+
+void GodotPutTurn(mut World world, Entity e, mut Transform t, quaternion turn)
+{
+    if (Under(world, e, out var on)) GodotPut(world, e, t, Stance { turn = turn, size = GodotOn(on, t).size });
+    else t.localRotation = turn;
+}
+
+void GodotPutScale(mut World world, Entity e, mut Transform t, float3 scale)
+{
+    if (Under(world, e, out var on)) GodotPut(world, e, t, Stance { turn = GodotOn(on, t).turn, size = scale });
+    else t.localScale = scale;
+}
+void GodotPutScale(mut World world, Entity e, mut Transform t, float2 scale) { GodotPutScale(world, e, t, float3(scale.x, scale.y, 1)); }
+
+void GodotPut(mut World world, Entity e, mut Transform t, Stance own)
+{
+    world.Edit<Parent>(e, on)
+    {
+        Stance has = AsGodot(on, own, false);
+        on.givenTurn = own.turn;
+        on.givenSize = own.size;
+        on.hasTurn = has.turn;
+        on.hasSize = has.size;
+        t.localRotation = has.turn;
+        t.localScale = has.size;
+    }
+}
+
+// `reparent(to, keep)`, beside the SetParent. A node that started under a plain one at the top of its scene is back under it
+// with `reparent(null)`
+void GodotLeaves(mut World world, Entity e, Entity to, bool keep)
+{
+    if (!world.TryGet<Parent>(e, out var was) || !world.TryGet<Transform>(e, out var t)) return;
+    float3 at = GodotPosition(world, e, t);
+    Stance own = Stance { turn = GodotTurn(world, e, t), size = GodotScale(world, e, t) };
+    if (!was.away && world.Parent(e) != default) Leave(world, e); // It stood on one of the match, and goes with that no more
+    else world.Edit<Parent>(e, on) { on.away = to != default; }
+    if (keep) return;
+    world.Edit<Transform>(e, its)
+    {
+        GodotPutPosition(world, e, its, at);
+        its.localRotation = own.turn;
+        its.localScale = own.size;
+        if (Under(world, e, out _)) GodotPut(world, e, its, own);
+    }
+}
+
+// `node` was just made and goes beside another (`add_sibling`), so it's on the plain one that has that
+void GodotBeside(mut World world, Entity node, Entity beside)
+{
+    if (!Under(world, beside, out var on)) return;
+#if PACKAGE_NAMED_BodyRoot && PACKAGE_BOX3D
+    if (world.TryGet<Box3D.Body>(node, out var body)) // (as Godot.PutUnder: it's under nothing, and goes where that has it)
+    {
+        Stance stands = AsGodot(on, Stance { turn = body.rotation }, false);
+        world.Edit<Box3D.Body>(node, its)
+        {
+            its.position = on.at + Along(on, body.position);
+            its.rotation = stands.turn;
+            its.stepVelocity = stands.size - 1;
+        }
+        return;
+    }
+#endif
+#if PACKAGE_NAMED_BodyRoot && PACKAGE_BOX2D
+    if (world.TryGet<Box2D.Body>(node, out var flat))
+    {
+        Stance stands = AsGodot(on, Stance { turn = Godot.Turn(flat.angle) }, false);
+        world.Edit<Box2D.Body>(node, its)
+        {
+            its.position = (on.at + Along(on, float3(flat.position.x, flat.position.y, 0))).xy;
+            its.angle = Godot.Angle(stands.turn);
+            its.stepVelocity = stands.size.xy - 1;
+        }
+        return;
+    }
+#endif
+    if (!world.TryGet<Transform>(node, out var t)) return;
+    Stance own = Stance { turn = t.localRotation, size = t.localScale };
+    Stance has = AsGodot(on, own, false);
+    float3 at = on.at + Along(on, t.localPosition);
+    node.Add(Parent { at = on.at, turn = on.turn, scale = on.scale, skew = on.skew, flat = on.flat, given = true, givenAt = t.localPosition, hasAt = at,
+        givenTurn = own.turn, hasTurn = has.turn, givenSize = own.size, hasSize = has.size });
+    world.Edit<Transform>(node, its)
+    {
+        its.localPosition = at;
+        its.localRotation = has.turn;
+        its.localScale = has.size;
+    }
+}
+
+// A place and a turn from what the match has above `beside` (or in the world), as the plain one that has `beside` has them
+float3 GodotAtBeside(World world, Entity beside, float3 at) { return Under(world, beside, out var on) ? Back(on, at - on.at) : at; }
+quaternion GodotTurnBeside(World world, Entity beside, quaternion turn)
+{
+    return Under(world, beside, out var on) ? AsGodot(on, Stance { turn = turn }, true).turn : turn;
+}
+
+// It's put under something else, or under nothing. Its place is its own at once, as what its Transform gets from now on
+// counts from the new one, and the component goes at the tick's end
+void Leave(mut World world, Entity e)
+{
+    if (!world.Has<Parent>(e)) return;
+    world.Edit<Parent>(e, on) { on = Parent { }; }
+    e.Remove(Parent);
+}
+
+// Unreal's `gone` goes and what's attached to it stays: what stood on it stands in the level from now on, where `gone` left it
+void LetStand(mut World world, Entity gone, float3 at, quaternion turn, float3 scale)
+{
+    Parent above = Parent { at = at, turn = turn, scale = scale };
+    for (var one = world.FirstChild(gone); one != default; one = world.NextSibling(one))
+    {
+        if (!world.Has<Parent>(one)) continue;
+        world.Edit<Parent>(one, on)
+        {
+            Stance there = AsUnreal(above, Stance { turn = on.turn, size = on.scale }, false);
+            on = Parent { at = at + Along(above, on.at), turn = there.turn, scale = there.size };
+        }
+    }
+}

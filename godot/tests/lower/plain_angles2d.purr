@@ -1,0 +1,89 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; yDown = true; meter = 100; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Needle
+{
+    Entity other;
+    float seen = 0.0;
+    int asked = 0;
+}
+
+[Tick]
+system Needle__own(mut Needle needle, mut Transform transform, mut Godot.KeptAngle keptAngles, Time time, mut World world)
+{
+    float delta = time.delta;
+    { mut var turned_18_2 = Godot.Angle(keptAngles, Godot.Angle(PlainParents.GodotTurn(world, this, transform))); turned_18_2 += delta; PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, turned_18_2)); }
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, (needle.seen) * 0.017453292519943295));
+    { mut var turned_20_2 = (Godot.Angle(keptAngles, Godot.Angle(PlainParents.GodotTurn(world, this, transform))) * 57.29577951308232); turned_20_2 -= 360.0; PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, (turned_20_2) * 0.017453292519943295)); }
+    needle.seen = Godot.Angle(keptAngles, Godot.Angle(PlainParents.GodotTurn(world, this, transform))) + (Godot.Angle(keptAngles, Godot.Angle(PlainParents.GodotTurn(world, this, transform))) * 57.29577951308232);
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, Godot.Angle(keptAngles, Godot.Angle(PlainParents.GodotTurn(world, this, transform))) + delta));
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, Godot.TurnedTo(Godot.Angle(keptAngles, Godot.Angle(PlainParents.GodotTurn(world, this, transform))), Godot.Angle(PlainParents.GodotTurnBeside(world, this, Godot.TurnUnder(world.ParentToWorld(this), Math.Atan2((float2(100, 0) - transform.position.xy).y, (float2(100, 0) - transform.position.xy).x)))))));
+}
+
+[Tick]
+system Needle__others(mut Needle needle, Time time, mut World world)
+{
+    float delta = time.delta;
+    if (!world.Exists(needle.other))
+    {
+        return;
+    }
+    Godot.SetAngleOf2D(world, needle.other, needle.seen);
+    Godot.SetAngleOf2D(world, needle.other, ((Godot.AngleOf2D(world, needle.other) * 57.29577951308232) + (needle.seen)) * 0.017453292519943295);
+    mut Entity node__32_2 = Needle_which();
+    Godot.SetAngleOf2D(world, node__32_2, Godot.Faced(world, node__32_2, Godot.Angle(world, node__32_2, Godot.AngleOf2D(world, node__32_2)) * (2.0)));
+    Godot.SetAngleOf2D(world, needle.other, Godot.AngleOf2D(world, needle.other) + delta);
+    Godot.SetGlobalAngleOf2D(world, needle.other, Godot.Angle(float2(100, 0) - Godot.PositionOf2D(world, needle.other)));
+    needle.seen = Godot.AngleOf2D(world, needle.other);
+    mut Entity node__36_17 = Needle_which();
+    needle.seen = (Godot.Angle(world, node__36_17, Godot.AngleOf2D(world, node__36_17)) * 57.29577951308232);
+}
+
+Entity Needle_which() given (mut Needle needle)
+{
+    needle.asked += 1;
+    return needle.other;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float2 PositionOf2D(World world, Entity e)
+    {
+        Expected(e);
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xy;
+        return default;
+    }
+    float AngleOf2D(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return Godot.Angle(PlainParents.GodotTurn(world, e, t));
+        return 0.0;
+    }
+    void SetAngleOf2D(mut World world, Entity e, float v)
+    {
+        world.Edit<Transform>(e, t) { PlainParents.GodotPutTurn(world, e, t, quaternion.AxisAngle(float3(0.0, 0.0, 1.0), v)); }
+    }
+    void SetGlobalAngleOf2D(mut World world, Entity e, float v)
+    {
+        quaternion turn = Godot.TurnUnder(world.ParentToWorld(e), v);
+        world.Edit<Transform>(e, t) { t.localRotation = turn; }
+    }
+}

@@ -2837,7 +2837,8 @@ PURR_TEST(unity_kept_object_not_at_the_top)
 }
 
 // ...and one whose code takes it out from under its parent (the facts' `leavesParent`), which can be at the top by then:
-// nothing to say of it, and the map has it among those of the scene that the match can have without the scene. The class
+// nothing to say of it, and the map has it among those of the scene that the match can have without the scene. The match
+// has its parent too, a plain object, to know whether it left it yet. The class
 // that keeps the object and the one that takes it out can each be the object's own or one it inherits from
 PURR_TEST(unity_kept_object_that_leaves_its_parent)
 {
@@ -2874,7 +2875,7 @@ PURR_TEST(unity_kept_object_that_leaves_its_parent)
         PURR_CHECK(bake_saying(assets, NULL, 0, &s, said, sizeof said) == cases[k].fine);
         if (cases[k].fine) {
             PURR_CHECK(lacks(said, "DontDestroyOnLoad"));
-            PURR_CHECK(s.map && has(s.map, "\"nodes\": [\"\", \"Managers/Score\"], \"carried\": [1]"));
+            PURR_CHECK(s.map && has(s.map, "\"nodes\": [\"\", \"Managers\", \"Managers/Score\"], \"carried\": [2], \"plain\": [1]"));
         } else {
             PURR_CHECK(has(said, "Score (\"Managers/Score\") has Switcher, whose code calls DontDestroyOnLoad(gameObject) "
                                  "(Assets/Scripts/Keeper.cs:9)"));

@@ -1,0 +1,126 @@
+settings
+{
+    title = "PlainParentsAngles";
+    tickRate = 60;
+}
+
+component Dial
+{
+    Entity<Dial> Other;
+    float3 Seen;
+    int Asked;
+}
+
+[Tick]
+system Dial_Own(mut Transform transform, mut Godot.KeptAngles keptAngles, mut Dial dial, Time time, mut World world)
+{
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, Godot.Angles(keptAngles, PlainParents.GodotTurn(world, this, transform)) + (float3(0, time.delta, 0))));
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, Godot.Angles(keptAngles, PlainParents.GodotTurn(world, this, transform)) * (2.0)));
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, (dial.Seen) * 0.017453292));
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, ((Godot.Angles(keptAngles, PlainParents.GodotTurn(world, this, transform)) * 57.29578) - (float3(0, 360.0, 0))) * 0.017453292));
+    dial.Seen = Godot.Angles(keptAngles, PlainParents.GodotTurn(world, this, transform));
+    dial.Seen.y = (Godot.Angles(keptAngles, PlainParents.GodotTurn(world, this, transform)) * 57.29578).y;
+    PlainParents.GodotPutTurn(world, this, transform, PlainParents.GodotTurn(world, this, transform));
+    Godot.Forget(keptAngles);
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.Euler(dial.Seen));
+    Godot.Forget(keptAngles);
+}
+
+[Tick]
+system Dial_Others(mut Dial dial, mut World world)
+{
+    if (!world.Has<Dial>(dial.Other)) return;
+    {
+        quaternion purrTo = Godot.Turned(world, dial.Other, dial.Seen);
+        world.Edit<Transform>(dial.Other, purrEd) { PlainParents.GodotPutTurn(world, dial.Other, purrEd, purrTo); }
+    }
+    {
+        quaternion purrTo = Godot.Turned(world, dial.Other, Godot.Angles(world, dial.Other, PlainParents.GodotTurn(world, dial.Other, world.Get<Transform>(dial.Other))) + (dial.Seen));
+        world.Edit<Transform>(dial.Other, purrEd) { PlainParents.GodotPutTurn(world, dial.Other, purrEd, purrTo); }
+    }
+    {
+        quaternion purrTo = Godot.Turned(world, dial.Other, ((Godot.Angles(world, dial.Other, PlainParents.GodotTurn(world, dial.Other, world.Get<Transform>(dial.Other))) * 57.29578) / (2.0)) * 0.017453292);
+        world.Edit<Transform>(dial.Other, purrEd) { PlainParents.GodotPutTurn(world, dial.Other, purrEd, purrTo); }
+    }
+    {
+        Entity purrOf = Dial_Which();
+        quaternion purrTo = Godot.Turned(world, purrOf, Godot.Angles(world, purrOf, PlainParents.GodotTurn(world, purrOf, world.Get<Transform>(purrOf))) - (dial.Seen));
+        world.Edit<Transform>(purrOf, purrEd) { PlainParents.GodotPutTurn(world, purrOf, purrEd, purrTo); }
+    }
+    dial.Seen = Godot.Angles(world, dial.Other, PlainParents.GodotTurn(world, dial.Other, world.Get<Transform>(dial.Other)));
+    dial.Seen = (GodotAnglesOf3D(world, Dial_Which()) * 57.29578);
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup_Begin(with Main)
+{
+    Spawn(Dial, Godot.KeptAngles, Transform);
+    Spawn(Needle, Godot.KeptAngle, Transform);
+}
+
+component Needle
+{
+    Entity<Needle> Other;
+    float Seen;
+    int Asked;
+}
+
+[Tick]
+system Needle_Own(mut Transform transform, mut Godot.KeptAngle keptAngles, mut Needle needle, Time time, mut World world)
+{
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, Godot.Angle(keptAngles, Godot.Angle(PlainParents.GodotTurn(world, this, transform))) + (time.delta)));
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, Godot.Angle(keptAngles, Godot.Angle(PlainParents.GodotTurn(world, this, transform))) + (1.0)));
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, (needle.Seen) * 0.017453292));
+    PlainParents.GodotPutTurn(world, this, transform, Godot.Turned(keptAngles, ((Godot.Angle(keptAngles, Godot.Angle(PlainParents.GodotTurn(world, this, transform))) * 57.29578) - (360.0)) * 0.017453292));
+    needle.Seen = Godot.Angle(keptAngles, Godot.Angle(PlainParents.GodotTurn(world, this, transform))) + (Godot.Angle(keptAngles, Godot.Angle(PlainParents.GodotTurn(world, this, transform))) * 57.29578);
+}
+
+[Tick]
+system Needle_Others(mut Needle needle, mut World world)
+{
+    if (!world.Has<Needle>(needle.Other)) return;
+    {
+        float purrTo = Godot.Faced(world, needle.Other, needle.Seen);
+        world.Edit<Transform>(needle.Other, purrEd) { PlainParents.GodotPutTurn(world, needle.Other, purrEd, Godot.Turn(purrTo)); }
+    }
+    {
+        float purrTo = Godot.Faced(world, needle.Other, ((Godot.Angle(world, needle.Other, Godot.Angle(PlainParents.GodotTurn(world, needle.Other, world.Get<Transform>(needle.Other)))) * 57.29578) + (needle.Seen)) * 0.017453292);
+        world.Edit<Transform>(needle.Other, purrEd) { PlainParents.GodotPutTurn(world, needle.Other, purrEd, Godot.Turn(purrTo)); }
+    }
+    {
+        float purrTo = Godot.Faced(world, needle.Other, ((Godot.Angle(world, needle.Other, Godot.Angle(PlainParents.GodotTurn(world, needle.Other, world.Get<Transform>(needle.Other)))) * 57.29578) + (1)) * 0.017453292);
+        world.Edit<Transform>(needle.Other, purrEd) { PlainParents.GodotPutTurn(world, needle.Other, purrEd, Godot.Turn(purrTo)); }
+    }
+    {
+        Entity purrOf = Needle_Which();
+        float purrTo = Godot.Faced(world, purrOf, Godot.Angle(world, purrOf, Godot.Angle(PlainParents.GodotTurn(world, purrOf, world.Get<Transform>(purrOf)))) * (2.0));
+        world.Edit<Transform>(purrOf, purrEd) { PlainParents.GodotPutTurn(world, purrOf, purrEd, Godot.Turn(purrTo)); }
+    }
+    needle.Seen = Godot.Angle(world, needle.Other, Godot.Angle(PlainParents.GodotTurn(world, needle.Other, world.Get<Transform>(needle.Other))));
+    needle.Seen = (GodotAnglesOf2D(world, Needle_Which()) * 57.29578);
+}
+
+Entity<Dial> Dial_Which() given (mut Dial dial)
+{
+    dial.Asked++;
+    return dial.Other;
+}
+
+Entity<Needle> Needle_Which() given (mut Needle needle)
+{
+    needle.Asked++;
+    return needle.Other;
+}
+
+// The angles another node has, as Godot keeps them
+float GodotAnglesOf2D(World world, Entity node)
+{
+    return Godot.Angle(world, node, Godot.Angle(PlainParents.GodotTurn(world, node, world.Get<Transform>(node))));
+}
+
+// The angles another node has, as Godot keeps them
+float3 GodotAnglesOf3D(World world, Entity node)
+{
+    return Godot.Angles(world, node, PlainParents.GodotTurn(world, node, world.Get<Transform>(node)));
+}

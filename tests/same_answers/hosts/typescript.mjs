@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { FIELDS, writer } from "../generate.mjs";
+import * as loops from "../loops.mjs";
 import * as objects from "../named.mjs";
 
 const web = join(dirname(fileURLToPath(import.meta.url)), "../../../web");
@@ -59,6 +60,7 @@ function whole(node) {
     return node.k === "binary" && node.op === "/" && node.type === "int" ? { k: "whole", of: made, type: "int" } : made;
 }
 
+const LOOPS = { over: ["all", "few", "by", "tags"], sized: "live", mapSized: "live", given: "another", ordered: true, emptyMaps: true };
 const types = { int: "i32", float: "f32", bool: "boolean", text: "string", ints: "i32[]" };
 const members = `    out: string[] = [];
 ${FIELDS.map(f => `    ${f.name}: ${types[f.type]} = ${JSON.stringify(f.value)};`).join("\n")}
@@ -231,5 +233,6 @@ export default async function typescript(options) {
     }
 
     return { traits: { wraps: false, ordered: true, shifts: true, hides: true }, source, host, match,
-        also: [{ made: (seed, count) => objects.named(seed, count), source: objects.typescript, smaller: body => objects.smaller(body), refusable: 0.8 }] };
+        also: [{ made: (seed, count) => objects.named(seed, count), source: objects.typescript, smaller: body => objects.smaller(body), refusable: 0.8 },
+            { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.typescript, smaller: body => loops.smaller(body, LOOPS), refusable: 0.8 }] };
 }

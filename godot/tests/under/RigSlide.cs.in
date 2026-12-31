@@ -1,0 +1,26 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// slide.gd in C#: moves, turns and scales itself on the plain node it's under, and says where it is there
+public partial class RigSlide : SimulatedIdentity
+{
+    public int Ticks;
+    public Vector3 At;
+    public Vector3 Turn;
+    public Vector3 Size;
+    public Vector3 Way;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks <= 20) Position += new Vector3(0.1f, 0, 0.05f);
+        if (Ticks == 5) Rotation = new Vector3(0.2f, 0.4f, 0);
+        if (Ticks == 8) Scale = new Vector3(1, 2, 1);
+        if (Ticks == 10) Rotation += new Vector3(0, 0.3f, 0);
+        At = Position;
+        Turn = Rotation;
+        Size = Scale;
+        Way = Basis * Vector3.Right;
+    }
+}

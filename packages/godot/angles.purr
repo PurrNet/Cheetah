@@ -89,10 +89,17 @@ float Wrapped(float angle)
 #if PACKAGE_NAMED_Started
 const float Started = 2000000000.0; // The one its scene has it at, more than half a turn, until it's there
 
+#if PACKAGE_PLAINPARENTS
+event(Spawned) AngleStarts(mut KeptAngle kept, Transform transform, World world)
+{
+    if (kept.of == Started) kept.of = Angle(PlainParents.GodotTurn(world, this, transform));
+}
+#else
 event(Spawned) AngleStarts(mut KeptAngle kept, Transform transform)
 {
     if (kept.of == Started) kept.of = Angle(transform.localRotation);
 }
+#endif
 #endif
 
 float Angle(KeptAngle kept, float now)
@@ -113,7 +120,11 @@ float TurnedTo(World world, Entity node, float now, float to) // ...another node
 #if PACKAGE_BOX2D
     if (world.Has<Box2D.Body>(node)) return TurnedTo(now, to);
 #endif
+#if PACKAGE_PLAINPARENTS
+    return TurnedTo(now, Angle(PlainParents.GodotTurnBeside(world, node, TurnUnder(world.ParentToWorld(node), to))));
+#else
     return TurnedTo(now, Angle(TurnUnder(world.ParentToWorld(node), to)));
+#endif
 }
 
 quaternion Turned(mut KeptAngle kept, float angle)

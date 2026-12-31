@@ -1,0 +1,167 @@
+settings
+{
+    title = "PlainParentsTest";
+    tickRate = 60;
+}
+
+component Drawer { }
+
+[Tick]
+system Drawer_Slide(mut Transform transform, Time time, mut World world, with Drawer)
+{
+    PlainParents.GodotPutPosition(world, this, transform, PlainParents.GodotPosition(world, this, transform) + (float3(1, 0, 0) * time.delta));
+}
+
+scene Main { }
+
+component Seat
+{
+    Entity<Shelved> On;
+    float3 At;
+}
+
+[Tick]
+system Seat_Step(mut Transform transform, mut Seat seat, Time time, World world)
+{
+    transform.localPosition += float3(1, 0, 0) * time.delta;
+    seat.At = transform.localPosition;
+    if (world.Has<Shelved>(seat.On)) seat.At = PlainParents.GodotPosition(world, seat.On, world.Get<Transform>(seat.On));
+}
+
+component Shelved
+{
+    Entity<Shelved> Other;
+    Entity<Seat> To;
+    float3 At;
+    float3 Turn;
+    float3 Size;
+    float3 Way;
+    float3 There;
+    quaternion Held;
+    float Up;
+    int Asked;
+}
+
+event(EarlySpawned) Shelved_Setup(with Main)
+{
+    Spawn(Shelved, Transform);
+    Spawn(Seat, Transform);
+}
+
+[Tick]
+system Shelved_Own(mut Transform transform, mut Shelved shelved, Time time, mut World world)
+{
+    PlainParents.GodotPutPosition(world, this, transform, PlainParents.GodotPosition(world, this, transform) + (Shelved_Next()));
+    PlainParents.GodotPutPosition(world, this, transform, PlainParents.GodotPosition(world, this, transform) - (float3(0, 1, 0) * time.delta));
+    PlainParents.GodotPutPosition(world, this, transform, Math.Lerp(PlainParents.GodotPosition(world, this, transform), Shelved_Next(), 0.5));
+    PlainParents.GodotPutTurn(world, this, transform, quaternion.Euler(float3(0, 0.5, 0)));
+    PlainParents.GodotPutTurn(world, this, transform, quaternion.Euler(Godot.Euler(PlainParents.GodotTurn(world, this, transform)) + (float3(0, 1, 0) * time.delta)));
+    PlainParents.GodotPutTurn(world, this, transform, Math.Mul(PlainParents.GodotTurn(world, this, transform), quaternion.AxisAngle(float3(0, 1, 0), 0.1)));
+    PlainParents.GodotPutScale(world, this, transform, PlainParents.GodotScale(world, this, transform) * (1.5));
+    PlainParents.GodotPutScale(world, this, transform, Shelved_Next());
+    shelved.At = PlainParents.GodotPosition(world, this, transform);
+    shelved.Turn = Godot.Euler(PlainParents.GodotTurn(world, this, transform));
+    shelved.Size = PlainParents.GodotScale(world, this, transform);
+    float3 PositionNext = Shelved_Next();
+    PlainParents.GodotPutPosition(world, this, transform, PositionNext);
+    shelved.At = PositionNext;
+    shelved.Held = PlainParents.GodotTurn(world, this, transform);
+    shelved.Up = PlainParents.GodotPosition(world, this, transform).y;
+    shelved.Way = GodotBasisOn(world, this, transform, float3(0, 0, -1));
+    shelved.There = PlainParents.GodotPosition(world, this, transform);
+}
+
+[Tick]
+system Shelved_InTheWorld(mut Transform transform, mut Shelved shelved, Time time, World world)
+{
+    transform.position += float3(0, 1, 0) * time.delta;
+    shelved.There = transform.position;
+    shelved.Way = Math.Rotate(world.LocalToWorld(this), float3(0, 0, -1));
+    shelved.Turn = Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(this), transform));
+}
+
+[Tick]
+system Shelved_Others(Transform transform, mut Shelved shelved, mut World world)
+{
+    if (!world.Has<Shelved>(shelved.Other)) return;
+    world.Edit<Transform>(shelved.Other, purrEd) { PlainParents.GodotPutPosition(world, shelved.Other, purrEd, PlainParents.GodotPosition(world, shelved.Other, purrEd) + (Shelved_Next())); }
+    world.Edit<Transform>(shelved.Other, purrEd) { PlainParents.GodotPutPosition(world, shelved.Other, purrEd, Shelved_Next()); }
+    world.Edit<Transform>(shelved.Other, purrEd) { PlainParents.GodotPutTurn(world, shelved.Other, purrEd, quaternion.Euler(Shelved_Next())); }
+    world.Edit<Transform>(shelved.Other, purrEd) { PlainParents.GodotPutTurn(world, shelved.Other, purrEd, PlainParents.GodotTurn(world, this, transform)); }
+    var moved = Shelved_Which();
+    world.Edit<Transform>(moved, purrEd) { PlainParents.GodotPutPosition(world, moved, purrEd, shelved.At); }
+    var moved2 = Shelved_Which();
+    world.Edit<Transform>(moved2, purrEd) { PlainParents.GodotPutPosition(world, moved2, purrEd, PlainParents.GodotPosition(world, moved2, purrEd) + (Shelved_Next())); }
+    var moved3 = Shelved_Which();
+    world.Edit<Transform>(moved3, purrEd) { PlainParents.GodotPutTurn(world, moved3, purrEd, quaternion.Euler(Godot.Euler(PlainParents.GodotTurn(world, moved3, purrEd)) + (Shelved_Next()))); }
+    shelved.Way = GodotBasisOf(world, Shelved_Which(), Shelved_Next());
+    shelved.At = PlainParents.GodotPosition(world, shelved.Other, world.Get<Transform>(shelved.Other));
+    shelved.Turn = Godot.Euler(PlainParents.GodotTurn(world, shelved.Other, world.Get<Transform>(shelved.Other)));
+    shelved.Held = PlainParents.GodotTurn(world, shelved.Other, world.Get<Transform>(shelved.Other));
+    shelved.Up = PlainParents.GodotPosition(world, shelved.Other, world.Get<Transform>(shelved.Other)).y;
+    shelved.There = world.LocalToWorld(shelved.Other).c3.xyz;
+    shelved.At = GodotPositionOn(world, Shelved_Which());
+    if (Math.Distance(PlainParents.GodotPosition(world, this, transform), PlainParents.GodotPosition(world, shelved.Other, world.Get<Transform>(shelved.Other))) < 1.0) shelved.Up = 0;
+}
+
+[Tick]
+system Shelved_Each(mut Transform transform, mut Shelved s, mut World world)
+{
+    PlainParents.GodotPutPosition(world, this, transform, PlainParents.GodotPosition(world, this, transform) + (s.Way));
+    s.At = PlainParents.GodotPosition(world, this, transform);
+    s.Way = GodotBasisOn(world, this, transform, float3(0, 1, 0));
+}
+
+[Tick]
+system Shelved_Goes(mut Shelved shelved, mut World world)
+{
+    if (!world.Has<Seat>(shelved.To)) return;
+    if (shelved.Asked == 100)
+    {
+        PlainParents.GodotLeaves(world, this, shelved.To, true);
+        this.SetParent(shelved.To);
+    }
+    if (shelved.Asked == 200)
+    {
+        PlainParents.GodotLeaves(world, this, shelved.To, false);
+        this.SetParent(shelved.To, false);
+    }
+    if (shelved.Asked == 300)
+    {
+        var moved = Shelved_Which();
+        bool keeps = Shelved_Next().x > 1.0;
+        PlainParents.GodotLeaves(world, moved, shelved.To, keeps);
+        moved.SetParent(shelved.To, keeps);
+    }
+    if (shelved.Asked == 400)
+    {
+        PlainParents.GodotLeaves(world, shelved.Other, default, true);
+        shelved.Other.SetParent(default);
+    }
+}
+
+float3 Shelved_Next() given (mut Shelved shelved)
+{
+    shelved.Asked++;
+    return float3(shelved.Asked, 0, 0);
+}
+
+Entity<Shelved> Shelved_Which() given (mut Shelved shelved)
+{
+    shelved.Asked++;
+    return shelved.Other;
+}
+
+float3 GodotBasisOf(World world, Entity e, float3 v) { return GodotBasisOn(world, e, world.Get<Transform>(e), v); }
+
+// Godot's Node3D.Basis of a node that may be on a plain one, times a direction: scaled, then turned
+float3 GodotBasisOn(World world, Entity e, Transform transform, float3 v)
+{
+    return Math.Rotate(PlainParents.GodotTurn(world, e, transform), PlainParents.GodotScale(world, e, transform) * v);
+}
+
+// The position of a node that may be on a plain one, there
+float3 GodotPositionOn(World world, Entity e)
+{
+    return PlainParents.GodotPosition(world, e, world.Get<Transform>(e));
+}

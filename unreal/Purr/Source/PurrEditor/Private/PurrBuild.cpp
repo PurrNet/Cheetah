@@ -66,6 +66,7 @@ namespace
 	const TCHAR* const Centered = TEXT("UnrealCentered");
 	const TCHAR* const Physics = TEXT("physics");
 	const TCHAR* const Attached = TEXT("attaches");
+	const TCHAR* const LevelParents = TEXT("level-parents");
 	const TCHAR* const Avoidance = TEXT("avoidance");
 	const TCHAR* const Obstacles = TEXT("obstacles");
 	const TCHAR* const Ways = TEXT("links");
@@ -150,6 +151,8 @@ namespace
 		bool bBodies = false; // One of the match's has a body
 		bool bStreams = false; // ...or is found in a level that Unreal loads later
 		bool bScales = false;                      // ...and code spawns a class at a scale it gives (Box3D.MadeAt)
+		bool bPlacesOn = false;                    // Code asks for a place on what an Actor is attached to
+		bool bMovesOn = false;                     // ...or only moves one along its own axes
 		int32 Stream = 0;                          // The streamed level being written, by its number: 0 for none
 		struct FShaped
 		{
@@ -1436,6 +1439,8 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 	Bodies.bSizes = Fields.Contains(TEXT("sizes"));
 	Bodies.bSwitches = Fields.Contains(TEXT("switches"));
 	Bodies.bPlaces = Fields.Contains(TEXT("places"));
+	Writer.bPlacesOn = Fields.Contains(TEXT("places-on"));
+	Writer.bMovesOn = Fields.Contains(TEXT("moves-on"));
 	Bodies.bShifts = Fields.Contains(TEXT("shifts"));
 	FString Out = TEXT("// Generated from a level's simulated Actors by the Cheetah plugin. Do not edit: edit the level.\n"
 		"component PurrLevelActor { long Which; }\n");
@@ -1677,6 +1682,28 @@ struct FPlayerStarts
 	TArray<APurrPlayerSpawner*> Filled;
 };
 
+// Where what `Root` is attached to stands, where that's an Actor the match doesn't have, as code asks for a place on it: in the
+// level, or on `On`, the first above that the match has. One of another size alone matters to code that only moves an Actor
+// along its own axes
+FString LevelParent(const FLevelWriter& Writer, const USceneComponent& Root, const AActor* On)
+{
+	const USceneComponent* Above = Root.GetAttachParent();
+	if (!(Writer.bPlacesOn || Writer.bMovesOn) || !Above || Above->GetOwner() == On || Above->GetOwner()->IsEditorOnly() || Root.IsUsingAbsoluteRotation() || Root.IsUsingAbsoluteScale())
+	{
+		return FString();
+	}
+	FTransform At = Above->GetSocketTransform(Root.GetAttachSocketName());
+	if (On)
+	{
+		At = At.GetRelativeTransform(On->GetActorTransform());
+	}
+	if (At.Equals(FTransform::Identity, 0) || (!Writer.bPlacesOn && At.GetScale3D() == FVector::OneVector))
+	{
+		return FString();
+	}
+	return FString::Printf(TEXT("PlainParents.Parent { at = %s, turn = %s, scale = %s }"), *Writer.Vector(At.GetLocation()), *Writer.Turn(At.GetRotation()), *Writer.Vector(At.GetScale3D()));
+}
+
 // What the level has attached to what: each Actor to the first above it that the match has, where it stands
 FString Attachments(FLevelWriter& Writer, const TArray<TPair<const AActor*, FString>>& Spawns)
 {
@@ -1690,7 +1717,17 @@ FString Attachments(FLevelWriter& Writer, const TArray<TPair<const AActor*, FStr
 			On = On->GetAttachParentActor();
 		}
 		const USceneComponent* Root = Spawn.Key->GetRootComponent();
-		if (!On || !Root || Root->IsUsingAbsoluteLocation() || FPurrBodies::Simulates(Spawn.Key))
+		if (!Root || Root->IsUsingAbsoluteLocation() || FPurrBodies::Simulates(Spawn.Key))
+		{
+			continue;
+		}
+		if (const FString Parent = LevelParent(Writer, *Root, On); !Parent.IsEmpty())
+		{
+			Out += FString::Printf(TEXT("    Entity<%s>(%s).Add(%s);\n"), *TypeOf(Spawn.Key), *Writer.Names[Spawn.Key], *Parent);
+			Writer.Pointed.Add(Spawn.Key);
+			Writer.Ships.Add(LevelParents);
+		}
+		if (!On)
 		{
 			continue;
 		}
@@ -2031,7 +2068,7 @@ bool FPurrBuildRun::Lower()
 	for (const FString& One : Asked)
 	{
 		Words += One == Animator ? FString(TEXT(" --animator")) : One == LifeSpan ? FString(TEXT(" --life-spans")) : One == Physics ? FString(TEXT(" --physics"))
-			: One == Attached ? FString(TEXT(" --attached")) : One == Centered ? FString(TEXT(" --centered")) : One == Constraint ? FString(TEXT(" --constraints"))
+			: One == Attached ? FString(TEXT(" --attached")) : One == LevelParents ? FString(TEXT(" --level-parents")) : One == Centered ? FString(TEXT(" --centered")) : One == Constraint ? FString(TEXT(" --constraints"))
 			: One == Avoidance ? FString(TEXT(" --avoidance")) : One == Obstacles ? FString(TEXT(" --obstacles")) : One == Ways ? FString(TEXT(" --links")) : TEXT(" --library-class ") + One;
 	}
 	bRuns = Program.Start(Purr, Words);
@@ -2172,7 +2209,7 @@ bool FPurrBuildRun::WriteLevel()
 	FFileHelper::LoadFileToString(Lowered, *(From / TEXT("game.purr")));
 	for (const FString& One : Text.Needs)
 	{
-		const bool bHas = One == Physics || One == Attached || One == Avoidance || One == Obstacles || One == Ways ? Fields.Contains(One) : Lowered.Contains(TEXT("component ") + One + TEXT("\n"), ESearchCase::CaseSensitive);
+		const bool bHas = One == Physics || One == Attached || One == LevelParents || One == Avoidance || One == Obstacles || One == Ways ? Fields.Contains(One) : Lowered.Contains(TEXT("component ") + One + TEXT("\n"), ESearchCase::CaseSensitive);
 		if (!bHas && !Asked.Contains(One))
 		{
 			Asked.Add(One);

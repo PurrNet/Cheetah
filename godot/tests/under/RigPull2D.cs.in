@@ -1,0 +1,22 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// pull2d.gd in C#: moves and turns another node on the plain one that is under, and says where that is there
+public partial class RigPull2D : SimulatedIdentity2D
+{
+    [Export] public RigBall2D Ball;
+    public int Ticks;
+    public Vector2 At;
+    public float Turn;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ball == null) return;
+        if (Ticks <= 20) Ball.Position += new Vector2(0, 1.5f);
+        if (Ticks == 5) Ball.Rotation = 0.4f;
+        At = Ball.Position;
+        Turn = Ball.Rotation;
+    }
+}

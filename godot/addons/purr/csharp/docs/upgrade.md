@@ -78,6 +78,8 @@ match, from any region, where only the players near that region heard it before.
 send it to an object there instead, or check the distance in the handler. What reaches whom, and what it costs, is in
 [Events](events.md#in-a-world-split-between-servers).
 
+**An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
+
 **A body or area of several collision shapes** is now told once that another body came and once that it left, as in Godot,
 where it was told for each pair of their shapes before. Code that counted them can go. A `TileMapLayer` is told of once too,
 where one whose TileSet has two physics layers was two bodies.

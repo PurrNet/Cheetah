@@ -211,8 +211,8 @@ namespace Identities.EditorTests
             StringAssert.Contains($"{barrel} (IHittable.cs:{hit})", text, "the Edit in the body written for an interface's method is said at the method");
             StringAssert.DoesNotContain("Barracks.Medic: ", text, "the Medic isn't a Barrel, and nothing else reaches its Transform");
             // The Route's read of its goal's place (RouteTests.cs) keeps the Transform of the one object its field is set to,
-            // an empty one that is an entity for that
-            const string reached = "Route.Goal: world.LocalToWorld reaches what Route.goal names";
+            // an empty one that is an entity for that, under the plain Yard, one too for the place to be found under it
+            const string reached = "Route.Yard.Goal: world.LocalToWorld reaches what Route.goal names";
             var reading = $"{reached} (Route.cs:{LineOf("Assets/Game/Route.cs", "goal.position.x")})";
             StringAssert.Contains(reading, text, "the read of the goal's place is said at the C# line");
             // The Either scene's Muzzle (EitherTests.cs): its line the Inspector decides is a Spawn of its field on the

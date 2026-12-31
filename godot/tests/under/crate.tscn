@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/under/shard.gd" id="shard"]
+
+[sub_resource type="BoxShape3D" id="box"]
+size = Vector3(0.2, 0.2, 0.2)
+
+[node name="Shard" type="Node3D"]
+script = ExtResource("shard")
+
+[node name="Block" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Block"]
+shape = SubResource("box")

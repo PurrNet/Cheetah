@@ -198,6 +198,7 @@ namespace PurrNet.Cheetah.CSharp
                     return;
                 }
                 NoteFreed(transform, arguments[0].Expression);
+                NoteKeptPlace(transform, arguments.Count > 1 ? arguments[1].Expression : null);
                 Line(depth, "var " + moved + " = " + entity + ";");
                 Line(depth, moved + ".SetParent(" + OrNone(arguments[0].Expression, ParentOf(arguments[0].Expression, arguments[0].Expression)) + (arguments.Count > 1 ? ", " + Expression(arguments[1].Expression) : "") + ");");
             }
