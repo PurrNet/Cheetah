@@ -64,6 +64,7 @@ func _initialize() -> void:
 	_baked_ground()
 	_agents()
 	_obstacles()
+	_tile_layers()
 	_said_once()
 	_own_rays()
 	quit(1 if _failed > 0 else 0)
@@ -303,6 +304,85 @@ func _obstacles() -> void:
 	_check("obstacles: a path that finds a region where an obstacle is asked for", said.size() == 1
 		and said[0].begins_with("res://Door.cs:11 PGC0097 `GetNode(\"../Way\")` names no NavigationObstacle3D"), "\n".join(said))
 	bake._navigation = PurrBuildNavigation.new()
+	root.free()
+	made_root.free()
+
+
+# TileMapLayers whose tiles code changes, which tiles_cases.gd has every kind of, in a C# game: one a field is set to, one it
+# finds by its path, one no code names, and one at the root of a scene code makes; and what the code asks of a tile
+func _tile_layers() -> void:
+	var set := TileSet.new()
+	set.tile_size = Vector2i(32, 32)
+	set.add_physics_layer()
+	set.add_custom_data_layer()
+	set.set_custom_data_layer_name(0, "hardness")
+	set.set_custom_data_layer_type(0, TYPE_FLOAT)
+	var source := TileSetAtlasSource.new()
+	source.texture = load("res://addons/purrnet/icons/purricon.png")
+	source.texture_region_size = Vector2i(16, 16)
+	set.add_source(source, 4)
+	source.create_tile(Vector2i.ZERO)
+	var stone := source.get_tile_data(Vector2i.ZERO, 0)
+	stone.set_custom_data("hardness", 2.5)
+	stone.add_collision_polygon(0)
+	stone.set_collision_polygon_points(0, 0, PackedVector2Array([Vector2(-16, -16), Vector2(16, -16), Vector2(16, 16), Vector2(-16, 16)]))
+	var layer := func(name: String, cells: Array) -> TileMapLayer:
+		var one := TileMapLayer.new()
+		one.name = name
+		one.tile_set = set
+		for cell: Vector2i in cells:
+			one.set_cell(cell, 4, Vector2i.ZERO)
+		return one
+	var root := Node2D.new()
+	var digger := Node2D.new()
+	digger.name = "Digger"
+	digger.set_script(_script("res://Digger.cs", "extends Node2D\n@export var Ground: Node\n# GetNode<TileMapLayer>(\"Hoard\").Clear();\n"))
+	root.add_child(digger)
+	digger.add_child(layer.call("Hoard", [Vector2i(1, 2)]))
+	root.add_child(layer.call("Ground", []))
+	root.add_child(layer.call("Far", [Vector2i(3, 3), Vector2i(3, 4)]))
+	digger.Ground = root.get_node("Ground")
+	var made_root: TileMapLayer = layer.call("Chunk", [Vector2i.ZERO])
+	var by_path := {"res://digger.cs": {"name": "Digger", "file": "Digger.cs", "requires": [], "fields": [{"name": "Ground", "kind": "state", "serialized": true, "shape": 0}],
+		"rays": [{"name": "godot_tilemap_0", "path": "Hoard", "file": "Digger.cs", "line": 9, "type": "TileMapLayer"}, {"name": "godot_tilemap_1", "path": "Lost", "file": "Digger.cs", "line": 10, "type": "TileMapLayer"}]}}
+	var by_name := {"Digger": by_path["res://digger.cs"]}
+	var main := PurrLower.main_scene_path()
+	for used in [true, false]:
+		var bake := PurrBuildCSharp.new()
+		bake._navigation = PurrBuildNavigation.new()
+		bake._tiles = PurrBuildTiles.new()
+		bake._tiles.used = used
+		if used:
+			bake._tiles.ask([{"name": "GodotTile_data_hardness_float", "how": "data", "what": "hardness", "type": "float", "file": "Digger.cs", "line": 4},
+				{"name": "GodotTile_data_hardness_int", "how": "data", "what": "hardness", "type": "int", "file": "Digger.cs", "line": 5},
+				{"name": "GodotTile_layer_0_bool", "how": "layer", "what": "0", "type": "bool", "file": "Digger.cs", "line": 6},
+				{"name": "GodotTile_data_worth_int", "how": "data", "what": "worth", "type": "int", "file": "Digger.cs", "line": 7}], func() -> Array: return [set])
+			var asked: Array = bake._tiles.problems.map(func(d: Dictionary) -> String: return "%s:%d %s %s" % [d.file, d.line, d.code, d.message])
+			_check("tiles: a layer of custom data read as another type, or that no TileSet has, is said where it's asked", asked.size() == 3
+				and asked[0].begins_with("res://Digger.cs:5 PGC0207 The custom data layer `hardness` of a TileSet is a float, and this reads it as an int. Write `(float)data.GetCustomData(\"hardness\")`.")
+				and asked[1].begins_with("res://Digger.cs:6 PGC0207 The custom data layer `0`") and asked[1].ends_with("Write `(float)data.GetCustomDataByLayerId(0)`.")
+				and asked[2].begins_with("res://Digger.cs:7 PGC0207 No TileSet of the game's has a custom data layer named `worth`"), "\n".join(asked))
+			bake._tiles.problems.clear()
+			bake._tiles.asked = {"GodotTile_data_hardness_float": bake._tiles.asked["GodotTile_data_hardness_float"]}
+		var nodes := []
+		var fixed := []
+		bake._read_scene(root, by_path, by_name, [{"form": "entity"}], nodes, fixed, [])
+		bake._link_rays(root, nodes, fixed, main)
+		var its := {"path": "res://chunk.tscn", "class": "Chunk", "flat": true, "position": Vector2.ZERO, "angle": 0.0, "scale": Vector2.ONE, "nodes": [], "fixed": [], "joints": [], "shape_parts": {}, "body": {}, "root": {}}
+		bake._read_scene(made_root, by_path, by_name, [], its.nodes, its.fixed, [])
+		bake._from_root(made_root, its)
+		its.body = its.root.get("body", {})
+		bake._link_rays(made_root, its.nodes, its.fixed, "res://chunk.tscn", its.root)
+		var purr := bake._emit_scene_purr("component GodotScene { int scene; }\ncomponent Digger\n{\n    Entity Ground;\n    Entity godot_tilemap_0;\n    Entity godot_tilemap_1;\n}\n", nodes, fixed, [], [its], [], "2d")
+		var said := bake.diagnostics.map(func(d: Dictionary) -> String: return "%s:%d %s %s" % [d.file, d.line, d.code, d.message])
+		if not used:   # The one with no tiles is a place, which the class' field is set to
+			_check("tiles: in a game whose code uses none, a layer is scenery", nodes.size() == 1 and fixed.size() == 3 and not purr.contains("Tilemap"), purr)
+			continue
+		_check("tiles: each layer is the match's own, with its cells", purr.count("Godot.TileMapLayer { tile_set = Godot.TileSet.Set0 }") == 4 and purr.count("baked = Tiles.Cells.Map") == 3 and fixed.is_empty(), purr)
+		_check("tiles: the class' fields are theirs", purr.contains("godot_tilemap_0 = ") and purr.contains("Ground = "), purr)
+		_check("tiles: each is shown", nodes.map(func(n: Dictionary) -> String: return bake._as_shown(n, -1)["class"]) == ["Digger", "Godot.TileMapLayer", "Godot.TileMapLayer", "Godot.TileMapLayer"], str(nodes.map(func(n: Dictionary) -> String: return n.path)))
+		_check("tiles: what the TileSet says of a tile", purr.contains("const List<float> GodotTile_data_hardness_floatOf = [0.0, 2.5];"), purr)
+		_check("tiles: a path that finds no layer", said.size() == 1 and said[0].begins_with("res://Digger.cs:10 PGC0207 `GetNode(\"Lost\")` names no TileMapLayer"), "\n".join(said))
 	root.free()
 	made_root.free()
 

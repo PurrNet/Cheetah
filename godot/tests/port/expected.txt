@@ -448,6 +448,27 @@ res://enemy.gd
   		await get_tree().create_timer(0.5).timeout
   		queue_free()
 
+res://miner.gd
+  line 1
+  class_name Miner
+- extends CharacterBody2D
++ extends SimulatedCharacterBody2D
+  
+  # Digs the tile under it: the layer stays by its name, as the match has its tiles
+  
+  @onready var ground: TileMapLayer = $"../Ground"
+- @onready var dust: GPUParticles2D = $Dust
+- var dug = 0
++ @onready var _dust: GPUParticles2D = $Dust
++ var dug := 0
+  
+  
+- func _physics_process(delta):
++ #@simulate
++ func _tick(delta: float):
+  	velocity.y += 980 * delta
+  	move_and_slide()
+
 Check these:
   res://enemy.gd:26  What `_ready` set of the match is in `_on_spawned` now, which the match runs once everything made with the node is there.
   res://enemy.gd:52  `_look` is `look` now: the match calls it, and a `_` keeps a function on this machine.

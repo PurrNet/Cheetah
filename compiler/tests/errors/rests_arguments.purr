@@ -1,0 +1,4 @@
+// expect: Rests takes no arguments: '[Rests]'
+scene Main { }
+component Body { float x; }
+[Rests(3)] system Move(mut Body body) { body.x = 1; }

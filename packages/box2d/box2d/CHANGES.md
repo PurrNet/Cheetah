@@ -82,6 +82,11 @@ leave those bytes as they were.
   which is what a restore makes of it. Upstream writes the capacity the tree
   has, so a world that was restored wrote other bytes from then on than one
   that never was.
+- **`contact.c`, `b2CreateContact`: a new contact is zeroed.** Upstream leaves
+  its cached poses and its rolling resistance as the memory was until it's
+  first updated, which one between two bodies that are asleep or static isn't,
+  as a shape put on a sleeping body makes one: a world's image had that memory
+  in it, and the same tick played twice came out as two images.
 - **`snapshot.c`: a sensor's visitors are written field by field, with zeros
   after** (`b2SerVisitors`). A `b2Visitor` is a shape's index and its
   generation, 6 bytes of 8, and the other two are whatever was in memory where

@@ -61,9 +61,15 @@ namespace Yard2D.EditorTests
         // The one-way platform and wall (Use One Way Grouping and Rotational Offset too), the polygons, the edges and the
         // bouncy material are baked as Unity has them: the build says nothing of any
         [Test]
-        public void NothingIsLeftOutOfTheSimulation()
+        public void NothingIsLeftOutOfTheSimulation() => SaysOnlyOfTheTiledBox("the build has nothing else to say");
+
+        // All it says is of one box in the Sizes2D scene, which Auto Tiling makes as wide as its sprite and whose class sizes
+        // colliders
+        static void SaysOnlyOfTheTiledBox(string what)
         {
-            Assert.AreEqual(0, PurrBuild.Messages.Count, "the build has nothing to say:\n" + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
+            what += ":\n" + string.Join("\n", PurrBuild.Messages.Select(m => m.text));
+            Assert.AreEqual(1, PurrBuild.Messages.Count, what);
+            StringAssert.Contains("ShapedTile (\"ShapedTile\") has a BoxCollider2D with Auto Tiling whose size your code uses, ", PurrBuild.Messages.First().text, what);
         }
 
         // A checkout or a copy gives a file a new date and the same content. Unity goes by the content, so nothing is
@@ -82,7 +88,7 @@ namespace Yard2D.EditorTests
                     File.SetLastWriteTimeUtc(Path.Combine(Project, "Assets/Swings", file), DateTime.UtcNow.AddHours(-1));
             }
             Assert.IsTrue(PurrBuild.Now(), "the game builds");
-            Assert.AreEqual(0, PurrBuild.Messages.Count, "nothing is said of their dates:\n" + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
+            SaysOnlyOfTheTiledBox("nothing is said of their dates");
             CollectionAssert.AreEqual(texts, exports.Select(File.ReadAllText).ToArray(), "what was exported is as it was");
         }
 

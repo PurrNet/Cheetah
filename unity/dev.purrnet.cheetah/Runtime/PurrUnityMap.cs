@@ -82,6 +82,25 @@ namespace PurrNet.Cheetah.Unity
 
         public Data[] data = Array.Empty<Data>();
 
+        // What the cells of a scene's or a prefab's Tilemap have, once each, where simulated code uses Tilemaps: a tile, by
+        // its row's name, and what of it is those cells' own (compiler/cli/unity_tilemaps.inc)
+        [Serializable]
+        public sealed class Kind
+        {
+            public string tile;
+            public int own; // packages/tiles' Looks
+            public int collider, flags;
+            public float[] turn = Array.Empty<float>(), move = Array.Empty<float>(), color = Array.Empty<float>();
+        }
+
+        [Serializable]
+        public sealed class Cells
+        {
+            public Kind[] kinds = Array.Empty<Kind>();
+        }
+
+        public Cells[] tilemaps = Array.Empty<Cells>(); // In their rows' order, from 1
+
         // The time its file had as this was read from it. None (`default`) for a map that is no file's: a player's
         // own, and what stands in for one that could not be read, which is so stale wherever there is a file.
         [NonSerialized] public DateTime written;
@@ -117,6 +136,7 @@ namespace PurrNet.Cheetah.Unity
                 }
                 map.assets ??= Array.Empty<Asset>();
                 map.data ??= Array.Empty<Data>();
+                map.tilemaps ??= Array.Empty<Cells>();
                 map.written = written;
                 return map;
             }
@@ -142,6 +162,7 @@ namespace PurrNet.Cheetah.Unity
             var map = JsonUtility.FromJson<PurrUnityMap>(json) ?? new PurrUnityMap();
             map.assets ??= Array.Empty<Asset>();
             map.data ??= Array.Empty<Data>();
+            map.tilemaps ??= Array.Empty<Cells>();
             return map;
         }
 
@@ -164,6 +185,18 @@ namespace PurrNet.Cheetah.Unity
                 if (one != null && one.@class == fullName) return one;
             }
             return null;
+        }
+
+        internal const string Tiles = "UnityEngine.Tilemaps.TileBase";
+
+        // The rows an asset of the class `type` is among: its class's, but a tile's, whatever its class, are all the tiles
+        internal Data DataOf(Type type)
+        {
+            for (var at = type; at != null; at = at.BaseType)
+            {
+                if (at.FullName == Tiles) return DataOf(Tiles);
+            }
+            return DataOf(type.FullName);
         }
 
         // The GameObject at `path` under `root` (a prefab's root or instance), or null. A path is names from the root,

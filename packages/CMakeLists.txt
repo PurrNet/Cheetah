@@ -583,6 +583,21 @@ target_include_directories(purr_box2d_shapes_off PRIVATE "${PROJECT_SOURCE_DIR}/
 target_link_libraries(purr_box2d_shapes_off PRIVATE purr_box2d)
 add_test(NAME purr_box2d_shapes_off COMMAND purr_box2d_shapes_off)
 
+# ...and a collider of many pieces: slid over, dug and filled in, on a part and on a body that moves
+purr_add_game(purr_box2d_many_pieces SOURCES box2d/bridge.c box2d/test/many_pieces.purr NAME many_pieces PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/many_pieces_test.c)
+target_include_directories(purr_box2d_many_pieces PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_many_pieces PRIVATE purr_box2d)
+add_test(NAME purr_box2d_many_pieces COMMAND purr_box2d_many_pieces)
+
+# Tilemaps the match changes, and their colliders
+purr_add_game(purr_tiles SOURCES box2d/bridge.c tiles/test/tiles.purr tiles/test/rules.purr NAME tiles
+    PACKAGES Box2D box2d/box2d.purr Tiles tiles/tiles.purr tiles/layout.purr tiles/places.purr tiles/colliders.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" tiles/test/tiles_test.c)
+target_include_directories(purr_tiles PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_tiles PRIVATE purr_box2d)
+add_test(NAME purr_tiles COMMAND purr_tiles)
+
 # ...and a speed a game's system sets on a body with a Weight, the body's from then on as on one without: the package's
 # own Weigh orders nothing of the game's inside the stage, where Leave would write over it
 purr_add_game(purr_box2d_weight_speeds SOURCES box2d/bridge.c box2d/test/weight_speeds.purr NAME weight_speeds PACKAGES Box2D box2d/box2d.purr
@@ -1198,6 +1213,15 @@ target_link_libraries(purr_godot_slopes PRIVATE purr_box2d purr_box3d)
 add_test(NAME purr_godot_slopes COMMAND purr_godot_slopes)
 set_tests_properties(purr_godot_slopes PROPERTIES TIMEOUT 120)
 
+# Its TileMapLayers whose tiles code changes
+purr_add_game(purr_godot_tile_layers SOURCES box2d/bridge.c godot/test/tile_layers.purr NAME tile_layers
+    PACKAGES Box2D box2d/box2d.purr Tiles tiles/tiles.purr tiles/layout.purr tiles/places.purr tiles/colliders.purr Godot godot/tiles.purr godot/rects.purr godot/math.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" godot/test/tile_layers_test.c)
+target_include_directories(purr_godot_tile_layers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_godot_tile_layers PRIVATE purr_box2d)
+add_test(NAME purr_godot_tile_layers COMMAND purr_godot_tile_layers)
+set_tests_properties(purr_godot_tile_layers PROPERTIES TIMEOUT 120)
+
 # ...and pressed against walls, into corners and into each other
 purr_add_game(purr_godot_steady SOURCES box2d/bridge.c box3d/bridge.c godot/test/steady.purr NAME steady
     PACKAGES Box2D box2d/box2d.purr Box3D box3d/box3d.purr Godot godot/character2d.purr godot/character3d.purr godot/filters.purr godot/math.purr
@@ -1672,6 +1696,64 @@ foreach(dimension 2 3)
     add_test(NAME purr_box${dimension}d_scenery COMMAND purr_box${dimension}d_scenery)
     set_tests_properties(purr_box${dimension}d_scenery PROPERTIES TIMEOUT 300)
 endforeach()
+
+# ...and a level whose pieces are of different components, as a scene's are, natively and as a Unity project's
+# (test/walls_test.c)
+foreach(dimension 2 3)
+    foreach(unity "" _unity)
+        set(walls purr_box${dimension}d_walls${unity})
+        set(glue "")
+        if(unity)
+            set(glue "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.purr"
+                "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unity.Box${dimension}D.moved.purr")
+        endif()
+        purr_add_game(${walls} SOURCES box${dimension}d/bridge.c box${dimension}d/test/walls.purr
+            NAME walls PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr ${glue}
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/walls_test.c)
+        target_include_directories(${walls} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${walls} PRIVATE WALLS_${dimension}D=1)
+        target_link_libraries(${walls} PRIVATE purr_box${dimension}d)
+        add_test(NAME ${walls} COMMAND ${walls})
+        set_tests_properties(${walls} PROPERTIES TIMEOUT 300)
+    endforeach()
+endforeach()
+
+# ...and as an Unreal project's simulated Actors, whose bodies all have a Target (its scenery is plain bodies): the systems
+# between an Actor and its body, as its front end writes them for a level that attaches Actors (compiler/unreal/lower.c),
+# from what its own test holds it to
+set(unreal_golden "${PROJECT_SOURCE_DIR}/compiler/unreal/tests/made/expected.purr")
+set(unreal_glue "${CMAKE_CURRENT_BINARY_DIR}/unity_glue/Unreal.Box3D.purr")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${unreal_golden}")
+file(READ "${unreal_golden}" unreal_text)
+string(FIND "${unreal_text}" "// One that code moved is put there" unreal_from)
+string(FIND "${unreal_text}" "system UnrealFromBodyOn(" unreal_last)
+if(unreal_from EQUAL -1 OR unreal_last LESS unreal_from)
+    message(FATAL_ERROR "${unreal_golden} no longer has UnrealToBody, UnrealFromBody and UnrealFromBodyOn one after another: take them from where they are")
+endif()
+string(SUBSTRING "${unreal_text}" ${unreal_last} -1 unreal_rest)
+string(FIND "${unreal_rest}" "\n}\n" unreal_end)
+math(EXPR unreal_length "${unreal_last} - ${unreal_from} + ${unreal_end} + 3")
+string(SUBSTRING "${unreal_text}" ${unreal_from} ${unreal_length} unreal_text)
+string(PREPEND unreal_text "// From compiler/unreal/tests/made/expected.purr: what Unreal's front end writes beside a project's bodies\n")
+string(APPEND unreal_text "\nquaternion UnrealRotationOf(float4x4 m) { return quaternion.LookRotation(m.c2.xyz, m.c1.xyz); }\n")
+file(CONFIGURE OUTPUT "${unreal_glue}" CONTENT "@unreal_text@" @ONLY) # (Written when it changed alone)
+purr_add_game(purr_box3d_walls_unreal SOURCES box3d/bridge.c box3d/test/walls.purr "${unreal_glue}"
+    NAME walls PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/walls_test.c)
+target_include_directories(purr_box3d_walls_unreal PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purr_box3d_walls_unreal PRIVATE WALLS_3D=1 WALLS_UNREAL=1)
+target_link_libraries(purr_box3d_walls_unreal PRIVATE purr_box3d)
+add_test(NAME purr_box3d_walls_unreal COMMAND purr_box3d_walls_unreal)
+set_tests_properties(purr_box3d_walls_unreal PROPERTIES TIMEOUT 300)
+
+# A level's static bodies left alone while nothing writes them: a match comes out as it does with each looked at in every
+# tick, whatever is done to one, and what code writes into one is there at once
+purr_add_game(purr_box3d_walls_changed SOURCES box3d/bridge.c box3d/test/walls_changed.purr NAME walls_changed PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/walls_changed_test.c)
+target_include_directories(purr_box3d_walls_changed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_walls_changed PRIVATE purr_box3d)
+add_test(NAME purr_box3d_walls_changed COMMAND purr_box3d_walls_changed)
+set_tests_properties(purr_box3d_walls_changed PROPERTIES TIMEOUT 300)
 
 # The same of Box2D's capsules, polygons, segments and chains, which are looked at where their rows were written:
 # a match comes out as it does with every one looked at every tick, and as it did before any was left alone

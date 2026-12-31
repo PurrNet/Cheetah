@@ -188,7 +188,8 @@ func _compiler_result(res: Dictionary, cmd: String) -> bool:
 	return true
 
 
-func bake(out_dir: String, src_dir: String) -> bool:
+# `data`: the objects that GDScript is given of the match's values, by the .purr files' types (PurrData)
+func bake(out_dir: String, src_dir: String, data := {}) -> bool:
 	var game_purr := src_dir.path_join("game.purr")
 	var scene_purr := src_dir.path_join("scene.purr")
 	var manifest_path := out_dir.path_join("godot_csharp.json")
@@ -234,6 +235,8 @@ func bake(out_dir: String, src_dir: String) -> bool:
 		godot_json["actions"] = manifest["actions"]
 	godot_json["removed"] = PurrBuild.removed_in(game_text, godot_json)
 
+	if not data.is_empty():
+		godot_json["data"] = data
 	return _write_out(out_dir.path_join("godot.json"), JSON.stringify(godot_json, "  "))
 
 
@@ -422,6 +425,10 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	var idents_root = manifest.get("identities", {})
 	var ident_list: Array = idents_root.get("identities", []) if typeof(idents_root) == TYPE_DICTIONARY else []
 	_navigation = PurrBuildNavigation.new()
+	_tiles = PurrBuildTiles.new()
+	_tiles.used = typeof(idents_root) == TYPE_DICTIONARY and idents_root.has("tiles")
+	if _tiles.used:
+		_tiles.ask(idents_root.tiles, _build().tile_sets)
 	var classes_met := {}   # the classes the nodes of the match's scenes are, with those they extend
 	_navigation.walks = typeof(idents_root) == TYPE_DICTIONARY and idents_root.get("navigation_agents", false)
 	for by: Variant in idents_root.get("navigation_ground", []) if typeof(idents_root) == TYPE_DICTIONARY else []:
@@ -670,6 +677,8 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	# Emit scene.purr beside game.purr.
 	var before_emit := _errors()
 	var scene_purr := _emit_scene_purr(game_text, scene_nodes, fixed_nodes, joint_nodes, resolved_scenes, heard_events, phys_mode, levels, spawned)
+	if _tiles.used:
+		godot_json.merge({"tiles": _tiles.tiles, "tilemaps": _tiles.maps})
 	godot_json["pixels"] = PurrLower.pixels(_flat_places(phys_mode, scene_nodes + fixed_nodes, resolved_scenes))
 	diagnostics.append_array(_navigation.problems(true))
 	_settings_unused(game_text)
@@ -809,6 +818,8 @@ func _made_scene(path: String, by_path: Dictionary, by_name: Dictionary, shapes:
 		_from_root(sroot, sdesc)
 		_link_shapes([{"path": ".", "body": sdesc.body, "flat": sdesc.flat, "chain_comps": sdesc.root.get("chain_comps", []),
 			"components": sdesc.root.get("components", [])}] + sdesc.nodes + sdesc.fixed, path)
+		if sdesc.root.has("tilemap"):   # Its body is one its tiles are in
+			sdesc["body"] = sdesc.root.body
 		_link_rays(sroot, sdesc.nodes, sdesc.fixed, path, sdesc.root)
 		_build().free_instance(sroot))
 	_settle(sdesc.nodes, sdesc.fixed, sdesc.root.merged({"path": ".", "body": sdesc.body, "animator_desc": sdesc.get("animator_desc", {})}, true), moves, path)
@@ -1062,10 +1073,11 @@ func _link_rays(root: Node, nodes: Array, fixed: Array, file: String, above := {
 					var type: String = r.get("type", "RayCast")
 					var there := nodes.filter(func(n: Dictionary) -> bool: return type in PurrLowerRay.KINDS.get(PurrLowerRay.kind_of(n), [])).map(func(n: Dictionary) -> String: return n.path)
 					_say({"file": "res://" + str(r.file).replace("\\", "/").trim_prefix("/"), "line": int(r.line), "col": 0, "severity": "error",
-						"code": "PGC0097" if r.has("type") else "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode(\"%s\")" % r.path, file, type), "notes": []})
+						"code": "PGC0207" if type == PurrLowerTiles.LAYER else "PGC0097" if r.has("type") else "PGD0130", "message": PurrLowerRay.not_found(there, holder.path, "GetNode(\"%s\")" % r.path, file, type), "notes": []})
 	PurrLowerRay.settle(nodes, named, _say, _navigation, file, fixed)
 	if not _rays_asked:
 		PurrLowerRay.unasked(nodes + [above])
+	_tiles.take(nodes, file, above.merged({"path": "."}, true) if not above.is_empty() else {})
 
 
 # The shapes code can reach, after the nodes the runner is given: each shows the `disabled` of its Godot.CollisionShape.
@@ -1320,6 +1332,7 @@ func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: A
 	walk._walk(root, root, _simulated(root, by_path, by_name), found)
 	for one: Dictionary in walk.diagnostics:
 		_say(one)
+	_tiles.leave_out(found)
 	var file := root.scene_file_path if root.scene_file_path != "" else PurrLower.main_scene_path()
 	for at in found.size():
 		var n: Dictionary = found[at]
@@ -1354,7 +1367,7 @@ func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: A
 						root.get_path_to(child), PurrLowerVehicle.PEDALS_CSHARP_SCRIPT, PurrLowerVehicle.PEDALS_SCRIPT.get_file()]
 		if pedals != "":
 			diagnostics.append({"file": file, "line": 0, "col": 0, "severity": "error", "code": "PGD0128", "message": pedals, "notes": []})
-		if PurrLower._still(n):
+		if PurrLower._still(n) and not (_tiles.used and n.has("tilemap")):
 			n["scriptless_static"] = (node is StaticBody2D or node is StaticBody3D or node is CSGShape3D or node is GridMap) and node.get_script() == null
 			fixed_nodes.append(n)
 		else:
@@ -1580,6 +1593,8 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		out.append("[Embed] local event(%s heard) PurrEmbed_CS_Heard_%s() { }" % [ev_s, safe])
 		out.append("[Embed] local event(verified %s heard) PurrEmbed_CS_Verified_%s() { }" % [ev_s, safe])
 	out.append_array(PurrLower.mesh_assets(_mesh_files))
+	out.append(_tiles.text(_writer()))
+	diagnostics.append_array(_tiles.problems)
 	PurrLower.keep_mesh_fields(_mesh_fields)
 	_mesh_fields = {}
 	var lower := PurrLower.new()
@@ -1650,6 +1665,7 @@ static var _sharded := false   # the world is split between servers by place (`s
 static var _mesh_fields := {}
 static var _mesh_files := {}
 static var _navigation := PurrBuildNavigation.new()   # the NavigationRegion3Ds of the match's scenes
+static var _tiles := PurrBuildTiles.new()   # ...and their TileMapLayers, where simulated code uses one
 
 
 static func _writer() -> PurrLower:
@@ -1657,6 +1673,7 @@ static func _writer() -> PurrLower:
 	lower.mesh_fields = _mesh_fields
 	lower.mesh_files = _mesh_files
 	lower.navigation = _navigation
+	lower.tiles = _tiles
 	lower.shapes_sized = _shapes_sized
 	lower.turns = _turns
 	lower.sharded = _sharded
@@ -1808,6 +1825,7 @@ func _prefab(idx: int, s: Dictionary) -> PackedStringArray:
 	parts.append_array(_navigation.of_made_root(s.path))
 	if root.has("ray"):
 		parts.append(PurrLowerRay.component(lower, root.ray, {}))
+	parts.append_array(_tiles.components(lower, root))
 	parts.append_array(PurrLowerScene.owner(lower, root, {}))
 	parts.append("GodotScene { scene = %d }" % idx)
 	if not s.body.is_empty() and not _all_chain_comps(root).any(func(cc: Dictionary) -> bool: return cc.get("of_body", false)):

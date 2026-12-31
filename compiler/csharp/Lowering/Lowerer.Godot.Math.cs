@@ -78,8 +78,12 @@ namespace PurrNet.Cheetah.CSharp
                 return "Entity";
             if (IsGodotCollision(type))
                 return "Godot." + (type.Name == "KinematicCollision3D" ? "Collision3D" : "Collision2D");
-            if (type.Name == "Key" || type.Name == "MouseButton" || IsGodotProcessEnum(type))
+            if (type.Name == "Key" || type.Name == "MouseButton" || IsGodotProcessEnum(type) || IsGodotCellNeighbor(type))
                 return "int";
+            if (IsGodotRectInt(type))
+                return "Godot.Rect2i";
+            if (IsGodotTileSet(type)) // (its layer: Godot.Tiles)
+                return "Entity";
             if (type.Name == "PackedScene")   // (a name code instantiates says the class at its root: Godot.Prefabs)
                 return "Prefab";
             if (GodotPlaceOf(type) is string place)
@@ -147,6 +151,11 @@ namespace PurrNet.Cheetah.CSharp
             }
             if (type == "Color" && !symbol.IsStatic && name is "R" or "G" or "B" or "A")
                 return receiver() + "." + char.ToLowerInvariant(name[0]);
+
+            if (GodotRectMember(symbol, receiver) is string side) // (Godot.Tiles)
+                return side;
+            if (type is "CellNeighbor" or "TileSetAtlasSource" && symbol is IFieldSymbol { HasConstantValue: true } number)
+                return Convert.ToInt32(number.ConstantValue, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture);
 
             if (type == "Rect2" && !symbol.IsStatic)
             {
@@ -223,6 +232,8 @@ namespace PurrNet.Cheetah.CSharp
             string name = method.Name;
             if (IsGodotSceneChange(method))
                 return GodotSceneChange(call, method);
+            if ((GodotCustomRead(call, method) ?? GodotRectCall(call, method)) is string tiled) // (Godot.Tiles)
+                return tiled;
 
             if (type == "GD")
             {
@@ -437,6 +448,16 @@ namespace PurrNet.Cheetah.CSharp
                 : $"Write `{line}`{there}.";
         }
 
+        // `EmitSignalHit(3)`, which Godot writes for a script's `[Signal] delegate void HitEventHandler(int left)`: as `EmitSignal`. Null for another
+        string GodotEmits(InvocationExpressionSyntax call, IMethodSymbol method)
+        {
+            const string emit = "EmitSignal";
+            if (!IsGodotHost || method.Name.Length <= emit.Length || !method.Name.StartsWith(emit, StringComparison.Ordinal)
+                || !method.ContainingType.GetTypeMembers(method.Name.Substring(emit.Length) + "EventHandler").Any(t => t.TypeKind == TypeKind.Delegate))
+                return null;
+            return Refused(call, $"`{method.Name}()` isn't supported in simulated code: a signal is each machine's own. Write `View(() => {method.Name}(...));`, raise a C# event, or send simulated code an event: `Send(new Hit());`.");
+        }
+
         // The line that does the same. LookAt's target is a place in the world, Rotate's axis is the parent's, and
         // RotateObjectLocal's and Translate's (in 3D) are the node's own. (A body has no scale in the match.)
         string GodotInstead(InvocationExpressionSyntax call, IMethodSymbol method)
@@ -505,6 +526,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsGodot(type)) return null;
             if (IsGodotGround(type)) return GodotGroundCreated(creation, type); // (Godot.Obstacles)
+            if (IsGodotLayer(type)) return GodotLayerCreated(creation); // (Godot.Tiles)
             var args = creation.ArgumentList?.Arguments ?? default;
             var given = args.Select(a => Expression(a.Expression)).ToList();
             switch (type.Name)
@@ -517,6 +539,8 @@ namespace PurrNet.Cheetah.CSharp
                     return GodotValueTypes[type.Name] + "(" + string.Join(", ", given) + ")";
                 case "Color":
                     return GodotColorCreated(creation, given);
+                case "Rect2I":
+                    return "Godot.RectIntOf(" + string.Join(", ", given) + ")";
                 case "Transform3D":
                 case "Transform2D":
                     return Refused(creation, GodotWholeTransform(type));

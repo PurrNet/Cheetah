@@ -29,6 +29,8 @@ DISK_READS_ONLY
 #define UNITY_NAVMESH_AGENT 195
 #define UNITY_NAVMESH_SETTINGS 196
 #define UNITY_NAVMESH_OBSTACLE 208
+#define UNITY_GRID 156049354
+#define UNITY_TILEMAP 1839735485
 #define UNITY_SCENE_ROOTS 1660057539
 #define UNITY_PREFAB_ITSELF 100100000 // The ID a reference names a whole prefab asset by (an instance's m_SourcePrefab)
 #define DEPTH_MOST 32 // Prefabs inside prefabs, at most
@@ -210,6 +212,7 @@ typedef struct map_component {
     int collision_count;
     map_field *hides; // ...and its fields whose objects this machine's own code turns off (the facts' `hides`): unity_hides.inc
     int hide_count;
+    bool tile; // A data type whose assets are tiles, of a class under TileBase (the facts' `tile`): unity_tilemaps.inc
 } map_component;
 
 // What of the physics' touch events a simulated class's methods hear (map_component.touches): Box3D's Touched or
@@ -335,6 +338,7 @@ typedef struct project {
     bool parts_moved_3d, parts_moved_2d; // A collider that code may move on its body, or size: its "partsMovedSource" (unity_moved.inc)
     bool parts_offset_2d;                // ...one in 2D whose Offset code may set: its "partsOffsetSource" too
     bool parts_sized_3d, parts_sized_2d; // ...and one whose own size code may set (codes_size): its "partsSizedSource" too
+    const asset *tiled_said;             // The last file a box with Auto Tiling was said of whose size code may use
     bool bone_bodies_3d, bone_bodies_2d; // A body on an animated bone, or under one (body_at_bone): its "boneSource"
     bool parts_switch_3d; // ...one in 3D whose collider code may make a trigger, or solid: its "partsSwitchedSource" too
     struct input_names *input; // The Input Manager's names the code reads and what it reads them by (unity_input.inc)
@@ -812,6 +816,8 @@ static void read_data(project *p, const json *data, const int base)
         m->line = json_int(json_get(j, "line"), 0);
         m->class_name = json_dup(j, "class");
         if (!m->class_name) m->class_name = dup(name);
+        const json *tile = json_get(j, "tile");
+        m->tile = tile && tile->kind == JSON_TRUE;
         m->fields = read_fields(json_get(j, "fields"), &m->field_count);
         for (int k = 0; k < m->field_count; k++) m->fields[k].shape += base;
     }
@@ -860,6 +866,10 @@ static void animators_reset(void);
 static bool navmeshes_asked, agents_asked, obstacles_asked, obstacles_turned;
 static void navmeshes_facts_read(const json *facts);
 static void navmeshes_reset(void);
+// ...and whether it uses Tilemaps, without which none is of the match (unity_tilemaps.inc)
+static bool tilemaps_asked;
+static void tilemaps_facts_read(const json *facts);
+static void tilemaps_reset(void);
 
 static void read_identities(void *user, const char *path)
 {
@@ -996,6 +1006,7 @@ static void read_identities(void *user, const char *path)
         wired_read(facts); // ...and its methods that no other event of the Inspector's may call (unity_wired.inc)
         animators_facts_read(facts); // ...and the names its code uses of PurrAnimators, and its clips' events (unity_animators.inc)
         navmeshes_facts_read(facts); // ...and what it asks a baked NavMesh (unity_navmeshes.inc)
+        tilemaps_facts_read(facts); // ...and whether it uses Tilemaps (unity_tilemaps.inc)
         read_data(p, json_get(facts, "data"), base);
         keys_read(p, facts);
         axes_read(p, facts);
@@ -1304,6 +1315,7 @@ static void read_components(project *p)
     wired_reset(); // ...and the methods a click can't call (unity_wired.inc)
     animators_reset(); // ...and uses PurrAnimators' names, or has clips' events (unity_animators.inc)
     navmeshes_reset(); // ...and asks a baked NavMesh (unity_navmeshes.inc)
+    tilemaps_reset(); // ...and uses Tilemaps (unity_tilemaps.inc)
     disk_find(folder.s, UNITY_IDENTITIES_SUFFIX, read_identities, p);
     free(folder.s);
     if (p->tag_count) qsort(p->tags, (size_t)p->tag_count, sizeof *p->tags, compare_tags);
@@ -1730,10 +1742,11 @@ enum {
     SCAN_MESH_COLLIDER = 1u << 5,
     SCAN_CHUNK_VIEWER = 1u << 6,
     SCAN_NAVMESH = 1u << 7, // A PurrNavMeshAgent, and where the game's code asks a baked NavMesh, one or a NavMeshObstacle (unity_navmeshes.inc)
+    SCAN_TILEMAP = 1u << 8, // ...and where it uses Tilemaps, one of them or a Grid (unity_tilemaps.inc)
 };
 
 #define SCAN_RELEVANT_MASK (SCAN_PURR_ENTITY | SCAN_SCRIPT | SCAN_PHYSICS_3D | SCAN_PHYSICS_2D \
-                            | SCAN_ANIMATOR | SCAN_MESH_COLLIDER | SCAN_CHUNK_VIEWER | SCAN_NAVMESH)
+                            | SCAN_ANIMATOR | SCAN_MESH_COLLIDER | SCAN_CHUNK_VIEWER | SCAN_NAVMESH | SCAN_TILEMAP)
 
 static bool physics_2d(const char *type);
 static const scan_guid_table *builtin_scan_guids(void);
@@ -1831,6 +1844,11 @@ static uint32_t scan_unity_text(const char *body, const size_t size, const scan_
         }
         if ((want_mask & SCAN_NAVMESH) && obstacles_asked && len == 16 && memcmp(line, "NavMeshObstacle:", 16) == 0) {
             flags |= SCAN_NAVMESH;
+            if (stop_any || (flags & want_mask) == want_mask) return flags;
+        }
+
+        if ((want_mask & SCAN_TILEMAP) && tilemaps_asked && ((len == 8 && memcmp(line, "Tilemap:", 8) == 0) || (len == 5 && memcmp(line, "Grid:", 5) == 0))) {
+            flags |= SCAN_TILEMAP;
             if (stop_any || (flags & want_mask) == want_mask) return flags;
         }
 
@@ -3066,6 +3084,7 @@ static const map_component chunk_viewer_component = {.name = (char *)"PurrChunkV
 static const map_component car_component = {.name = (char *)"PurrCar"};
 static const map_component agent_component = {.name = (char *)"PurrNavMeshAgent"};
 static const map_component obstacle_component = {.name = (char *)"NavMeshObstacle"}; // Unity's own
+static const map_component tilemap_component = {.name = (char *)"Tilemap"}, grid_component = {.name = (char *)"Grid"};
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
 // A script saved disabled, with what says it is (unity_active.inc)
 static void script_read(node *n, const map_component *c, const yaml_node *body);
@@ -3330,6 +3349,8 @@ static const char *physics2d_platform_unturned(const node *n);
 // ...and its PurrNavMeshAgent (Lowerer.Unity.Agents.cs), which the bake makes the Navigation package's Agent of (navmesh_write)
 #define AGENT_NEED "Navigation.Agent"
 #define OBSTACLE_NEED "Navigation.Obstacle" // ...and Unity's NavMeshObstacle, its Obstacle (obstacle_write)
+#define TILEMAP_NEED "Tiles.Tilemap" // ...and its Tilemap and its Grid, the Tiles package's (tilemap_write)
+#define TILE_GRID_NEED "Tiles.CellGrid"
 // ...and its Rigidbody2D (MovePosition, MoveRotation, MovePositionAndRotation: Lowerer.Unity.Physics2D.Move.cs): the
 // object's Box2D.Target, which the 2D bake writes after its body's (physics2d_write)
 #define PHYSICS2D_TARGET_NEED "Box2D.Target"
@@ -3426,6 +3447,8 @@ static bool lacks(const node *n, const map_component *c, const int need)
     if (strcmp(c->requires[need], PHYSICS_CAR_NEED) == 0) return !purr_extra_owned(n, &car_component);
     if (strcmp(c->requires[need], AGENT_NEED) == 0) return !purr_extra_owned(n, &agent_component) && !has_component(n, AGENT_NEED);
     if (strcmp(c->requires[need], OBSTACLE_NEED) == 0) return !purr_extra_owned(n, &obstacle_component) && !has_component(n, OBSTACLE_NEED);
+    if (strcmp(c->requires[need], TILEMAP_NEED) == 0) return !purr_extra_owned(n, &tilemap_component) && !has_component(n, TILEMAP_NEED);
+    if (strcmp(c->requires[need], TILE_GRID_NEED) == 0) return !purr_extra_owned(n, &grid_component) && !has_component(n, TILE_GRID_NEED);
     return strcmp(c->requires[need], "Transform") != 0 && !has_component(n, c->requires[need]);
 }
 
@@ -3478,6 +3501,7 @@ static void animator_read(struct expansion *x); // The package's PurrAnimator (u
 static void navmesh_read(struct expansion *x); // Unity's NavMeshSurface (unity_navmeshes.inc)
 static void agent_read(owned *o, const yaml_node *body, const char *file); // ...the package's PurrNavMeshAgent
 static void obstacle_read(owned *o, const yaml_node *body, const char *file); // ...and Unity's NavMeshObstacle
+static const map_component *tilemap_component_of(int64_t class_id); // ...and its Tilemap and Grid (unity_tilemaps.inc)
 static void purr_extras_read(struct expansion *x)
 {
     const yaml_file *f = x->f;
@@ -3496,6 +3520,16 @@ static void purr_extras_read(struct expansion *x)
             n->owned[slot].removed = false;
             obstacle_read(&n->owned[slot], d->body, x->file->guid);
             add_id_indexed(x, n, x->file->guid, d->file_id, 3, &obstacle_component);
+            continue;
+        }
+        const map_component *tiles = d->stripped ? NULL : tilemap_component_of(d->class_id);
+        if (tiles) {
+            char unused[33];
+            node *n = node_of(x, yaml_reference(yaml_get(d->body, "m_GameObject"), unused));
+            if (!n) continue;
+            const int slot = owned_slot(n, tiles);
+            n->owned[slot].removed = false;
+            add_id_indexed(x, n, x->file->guid, d->file_id, 3, tiles);
             continue;
         }
         if (d->stripped || d->class_id != UNITY_MONO_BEHAVIOUR) continue;
@@ -4420,6 +4454,8 @@ static void read_rows(project *p)
 // is an error that says the field and what Unity has in it: an object of the prefab or scene itself, which is no
 // asset; an asset outside the project's Assets folder, whose rows the build doesn't read; an asset of another class
 // (the field's type changed since the file was saved); an asset the build has no row of.
+static bool tile_put(emitter *e, const node *n, const owned *o, const map_shape *s, const char *path, const reference *r, text *t); // (unity_tilemaps.inc)
+static char *tile_row_of(const char *guid, int64_t id);
 static bool put_row(emitter *e, const node *n, const owned *o, const map_shape *s, const char *path, const char *v, text *t)
 {
     const long k = v[0] == '@' ? strtol(v + 1, NULL, 10) : -1;
@@ -4428,6 +4464,7 @@ static bool put_row(emitter *e, const node *n, const owned *o, const map_shape *
         puts_(t, "default");
         return true;
     }
+    if (strcmp(s->type, "Tiles.Tile") == 0) return tile_put(e, n, o, s, path, r, t);
     const map_row *row = r->guid[0] ? row_at(e->p, r->guid, r->file_id) : NULL;
     if (row && strcmp(e->p->data[row->type].name, s->type) == 0) {
         char *type = written_name(e, s->type);
@@ -4930,6 +4967,7 @@ static char *write_rows(project *p)
             }
             free(value.s);
         }
+        if (c->tile) putf(&values, "%stileItIs = Tiles.Tile.%s", values.n ? ", " : "", tile_row_of(row->guid, row->file_id)); // The tile this asset is
         if (o->unread) {
             const map_shape *s = unread_shape(p, shape_of(p, o->unread->shape), 0);
             const char *use = "a supported type";
@@ -5451,6 +5489,13 @@ static void check_identities(emitter *e, const node *n)
                 e->p->failed = true;
                 continue;
             }
+            if (strcmp(c->requires[need], TILEMAP_NEED) == 0 || strcmp(c->requires[need], TILE_GRID_NEED) == 0) {
+                const char *is = strcmp(c->requires[need], TILEMAP_NEED) == 0 ? "Tilemap" : "Grid";
+                say_error_at(e->file->local, 0, 0, "%s has %s, which needs a %s on the same object. Add a %s to it%s", object, c->name, is, is,
+                             prefab ? ", or open and save the prefab in Unity to add it" : "");
+                e->p->failed = true;
+                continue;
+            }
             // The controller's capsule and filter are written with it: a class that needs them needs it, said once
             if ((strcmp(c->requires[need], PHYSICS_CAPSULE_NEED) == 0 || strcmp(c->requires[need], PHYSICS_FILTER_NEED) == 0) && needs_controller(c)) continue;
             if (strcmp(c->requires[need], PHYSICS_BODY_NEED) == 0 || body2d || controller || wheel) {
@@ -5519,6 +5564,7 @@ static void hints_note(const emitter *e, const node *n, const char *what, const 
 #include "unity_joints.inc"
 #include "unity_moved.inc"
 #include "unity_physics2d.inc"
+#include "unity_tilemaps.inc"
 #include "unity_joints2d.inc"
 #include "unity_match.inc"
 
@@ -5536,7 +5582,7 @@ static bool entity_besides(const node *n) // ...by more than a NavMeshObstacle
 {
     bool entity = n->purr || n->referenced || physics_entity(n) || physics2d_entity(n) || animator_owned(n)
                   || purr_extra_owned(n, &mesh_collider_component) || purr_extra_owned(n, &chunk_viewer_component)
-                  || purr_extra_owned(n, &agent_component);
+                  || purr_extra_owned(n, &agent_component) || tilemap_entity(n);
     for (int i = 0; !entity && i < n->owned_count; i++) entity = !n->owned[i].removed && n->owned[i].component->identity;
     return entity;
 }
@@ -5755,6 +5801,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     physics2d_write(e, n, depth); // ...and its 2D ones (unity_physics2d.inc)
     animator_write(e, n, depth); // ...and the package's PurrAnimator (unity_animators.inc)
     navmesh_write(e, n, depth, !transform); // ...the NavMeshes baked for it, its PurrNavMeshAgent and its NavMeshObstacle (unity_navmeshes.inc)
+    tilemap_write(e, n, depth); // ...its Tilemap and its Grid, where the code uses those (unity_tilemaps.inc)
     // ...and the bone it is of one (unity_posed.inc)
     if (transform && !physics_transformless(e, n) && !referenced_unplaced(n)) posed_write(e, n, depth);
     const owned *mc = purr_extra_owned(n, &mesh_collider_component);
@@ -5908,6 +5955,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         write_entity(&e, top, trs_of(top), 1, false);
         physics_said(&e, top); // Unity's own physics components (unity_physics.inc)
         obstacles_said(&e, top); // ...its NavMeshObstacles that aren't the match's (unity_navmeshes.inc)
+        tilemaps_said(&e, top); // ...and its Tilemaps the match hasn't got as they are (unity_tilemaps.inc)
         hides_said(&e, top); // ...and a collider on what this machine's code hides (unity_hides.inc)
         hints_asset(&e, true); // ...and the editor's record of each object (unity_hints.inc)
         wired_said(&e); // ...and what a click calls that changes the match (unity_wired.inc)
@@ -5920,6 +5968,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         write_entity(&e, roots[0], trs_of(roots[0]), 1, true);
         physics_said(&e, roots[0]);
         obstacles_said(&e, roots[0]);
+        tilemaps_said(&e, roots[0]);
         hides_said(&e, roots[0]);
         hints_asset(&e, false);
         wired_said(&e);
@@ -6424,6 +6473,9 @@ unsigned long long unity_meshes_stamp(const char *assets)
     disk_find(folder, ".terrain", stamp_file, &h);  // ...and the terrains' (unity_meshes.inc, terrain_shape)
     disk_find(folder, ".shapes2d", stamp_file, &h); // ...and a scene's tilemaps' and composites' (unity_physics2d.inc)
     disk_find(folder, ".navmesh", stamp_file, &h);  // ...and the NavMeshes' (unity_navmeshes.inc)
+    disk_find(folder, ".tiles", stamp_file, &h);    // ...and the Tilemaps', their tiles' and what a composite merges besides (unity_tilemaps.inc)
+    disk_find(folder, ".tile", stamp_file, &h);
+    disk_find(folder, ".rest2d", stamp_file, &h);
     free(folder);
     // ...and the controllers and clips the editor exported for PurrAnimators (unity_animators.inc)
     folder = path_join(project, ANIMATOR_EXPORTS);
@@ -6522,6 +6574,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     meshes_begin(&p); // What the MeshColliders it reads name (unity_meshes.inc)
     animators_begin(&p); // ...and the PurrAnimators (unity_animators.inc)
     navmeshes_begin(&p); // ...and the NavMeshSurfaces (unity_navmeshes.inc)
+    tilemaps_begin(&p); // ...and the Tilemaps (unity_tilemaps.inc)
     if (!unity_mappings_read(packages, package_count, &p.mappings)) p.failed = true;
     read_components(&p); // Before walking Assets so we know whether ScriptableObject .asset metas are needed
     static const char *const walk_exts[1] = {".meta"};
@@ -6643,7 +6696,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     // The rows of each data type, in order: what Unity's side finds the asset a value names by (a value is its row's
     // place from 1, 0 none)
     char *rows = write_rows(&p);
-    if (p.data_count) puts_(&map, ", \"data\": [");
+    if (p.data_count || tilemaps_asked) puts_(&map, ", \"data\": [");
     for (int i = 0; i < p.data_count; i++) {
         puts_(&map, i ? ",\n    {\"type\": " : "\n    {\"type\": ");
         put_json(&map, p.data[i].name);
@@ -6661,12 +6714,13 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
         }
         puts_(&map, "]}");
     }
-    if (p.data_count) puts_(&map, "\n]");
+    char *mesh_assets = NULL;
+    out->meshes = meshes_take(&mesh_assets); // The meshes its MeshColliders name (unity_meshes.inc)
+    char *tile_rows = tilemaps_take(&out->meshes, &map, !p.data_count); // ...and the tiles its Tilemaps have (unity_tilemaps.inc)
+    if (p.data_count || tilemaps_asked) puts_(&map, "\n]");
     puts_(&map, "}\n");
     out->map = map.s;
     out->objects = hints_take(); // What the editor's hint says of each object (unity_hints.inc)
-    char *mesh_assets = NULL;
-    out->meshes = meshes_take(&mesh_assets); // ...and the meshes its MeshColliders name (unity_meshes.inc)
     char *animator_assets = animators_take(&out->meshes); // ...and the controllers its PurrAnimators play (unity_animators.inc)
     char *navmesh_rows = navmeshes_take(&out->meshes); // ...and the NavMeshes its code asks (unity_navmeshes.inc)
     models_take(&p, &out->meshes); // ...and the models whose instances it adds to (unity_models.inc)
@@ -6724,6 +6778,11 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     if (navmesh_rows) {
         grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
         out->items[out->count++] = (unity_source){dup(UNITY_NAVMESHES_PATH), navmesh_rows, NULL};
+    }
+    // ...and the tiles of its Tilemaps, where the code uses those
+    if (tile_rows) {
+        grow((void **)&out->items, &capacity, out->count, sizeof *out->items);
+        out->items[out->count++] = (unity_source){dup(UNITY_TILES_PATH), tile_rows, NULL};
     }
     // The game's data, its ScriptableObject assets' rows
     if (rows) {

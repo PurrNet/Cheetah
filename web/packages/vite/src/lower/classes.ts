@@ -1503,6 +1503,19 @@ export class Classes {
         return type.isStringLiteral() ? type.value : undefined;
     }
 
+    /** Whether the game's code asks or changes what a TilemapCollider's cells are, so each it names is a map of the Tiles package. */
+    get digs(): boolean {
+        return this.digging ??= this.sources.some(file => {
+            if (!/\.\s*(?:isSolid|setSolid)\b/.test(file.text)) return false;
+            const visit = (node: ts.Node): boolean => ts.isPropertyAccessExpression(node) && (node.name.text === "isSolid" || node.name.text === "setSolid")
+                && ownName(this.checker, this.checker.getNonNullableType(this.checker.getTypeAtLocation(node.expression)).getSymbol()) === "Physics2D.TilemapCollider"
+                || (ts.forEachChild(node, visit) ?? false);
+            return visit(file);
+        });
+    }
+
+    private digging: boolean | undefined;
+
     /** Whether the project's code reaches a collider by its name (`crate.lid`, a parameter, a spawn's option), past `definition`. */
     private namesPart(key: string, definition: ts.Node): boolean {
         const word = new RegExp(`(?<![\\w$])${key.replace(/\$/g, "\\$&")}(?![\\w$])`);
@@ -1726,11 +1739,28 @@ export class Classes {
         if (!symbol) return undefined;
         if (symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
         for (const d of symbol.declarations ?? []) {
-            const cls = ts.isClassDeclaration(d) ? this.byNode.get(d) : undefined;
+            const cls = ts.isClassDeclaration(d) ? this.byNode.get(d) ?? this.sharedEvent(d, symbol) : undefined;
             if (cls) return cls;
         }
         return undefined;
     }
+
+    /** An event of the project's .purr files, as the class purr.generated.d.ts has of it: none of the game's own classes. */
+    private sharedEvent(node: ts.ClassDeclaration, symbol: ts.Symbol): SimClass | undefined {
+        const name = this.shared.name(this.checker, symbol), fields = this.shared.events.get(name);
+        if (!fields) return undefined;
+        let cls = this.sharedEvents.get(name);
+        if (cls) return cls;
+        const written = new Map(node.members.filter(ts.isPropertyDeclaration).map(m => [m.name.getText(), m]));
+        cls = {
+            name, kind: "event", node, file: node.getSourceFile(), doc: "", statics: [], behaviorTrees: [], locals: [], methods: [],
+            staticsName: "", base: null, isAbstract: false,
+            fields: fields.map(([field, type]) => ({ name: field, purr: purrWord(field), type, node: written.get(field)!, doc: "", isStatic: false, correction: undefined })),
+        };
+        this.sharedEvents.set(name, cls);
+        return cls;
+    }
+    private readonly sharedEvents = new Map<string, SimClass>();
 
     private compiled(decorator: ts.Decorator): boolean {
         const expression = decorator.expression;
@@ -2996,6 +3026,14 @@ export class Classes {
                     return;
                 }
                 params.push({ name: p.name.text, node: p, type });
+                return;
+            }
+            if (type.k === "shared" && this.shared.components.has(type.name) && (page || kind === "simulate" || kind === "on")) {
+                const system = name[0]!.toUpperCase() + name.slice(1), taken = `mut ${type.name} ${p.name.text}`;
+                this.problems.push(problemAt("PTS0004", p, `${name} can't take ${p.name.text}: ${type.name} is a component of a .purr file, ` + (page
+                    ? `which the page reads with sim.entities(${type.name}).`
+                    : "which simulated TypeScript can't change. Write this in the .purr file: " +
+                        `${kind === "on" ? `event(${eventOf ? `${event} e` : event}) ${system}` : `system ${system}`}(${taken}) { ... }`)));
                 return;
             }
             if (page) {

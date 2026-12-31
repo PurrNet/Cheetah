@@ -7,6 +7,12 @@ static func say(what: String) -> void:
 	push_error("Purr: %s only works in simulated code: a function with #@simulate, #@on(...) or #@command above it, or one those call." % what)
 
 
+## What a command of a .purr file says when this machine's own code calls it, as `target.heal(20)`: nothing was sent
+static func say_command(command: String, values: int) -> void:
+	push_error("Purr: calling %s sends nothing. Send it with `Simulated.send_command(%s%s)`." % [command, "node" + command.substr(command.rfind(".")) \
+		if command.count(".") > 1 else command, ", [...]" if values > 0 else ""])
+
+
 ## A simulated node's `entity` as it's made: empty until the match creates it. In a game with no Purr autoload nothing would
 ## run its code, which the first one in the tree says. (Once is kept by the main loop: a static var would tie this script to
 ## itself and leak it at exit)

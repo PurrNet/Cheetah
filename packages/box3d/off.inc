@@ -152,6 +152,7 @@ void b3t_give_pushes(purr_rows *rows, physics *p)
 {
     (void)p;
     if (!waiter_count) return;
+    const bool asked = purr_rows_asked(rows);
     int32_t at = 0; // They wait in the order the rows are in, so the next one is most often the one looked for
     const uint32_t count = purr_rows_count(rows);
     const float *push_x = purr_rows_floats(rows, 0, offsetof(body, impulse) + 0);
@@ -162,6 +163,10 @@ void b3t_give_pushes(purr_rows *rows, physics *p)
     const float *turn_z = purr_rows_floats(rows, 0, offsetof(body, angular_impulse) + 8);
     for (uint32_t i = 0; i < count; i++) {
         if (push_x[i] == 0 && push_y[i] == 0 && push_z[i] == 0 && turn_x[i] == 0 && turn_y[i] == 0 && turn_z[i] == 0) continue;
+        if (asked) {
+            if (purr_rows_has(rows, i)) purr_rows_due(rows, i);
+            continue;
+        }
         body b;
         purr_rows_get(rows, 0, i, &b);
         int32_t looked = 0;

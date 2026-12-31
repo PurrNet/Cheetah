@@ -253,8 +253,10 @@ static func command(fn: Callable) -> _Command:
 ## Sends a command to a node, with its values in order:
 ##   Simulated.send_command(arena.rename, [3])
 ##   Simulated.send_command(arena.restart)
+## A command of a .purr file that no node is sent is of its namespace: `Simulated.send_command(Duel.restart, [3])`.
 static func send_command(fn: Callable, values: Array = []) -> bool:
-	if not fn.is_valid() or not (fn.get_object() is Node):
+	var space := fn.get_object() as GDScript
+	if not fn.is_valid() or not (fn.get_object() is Node or space != null):
 		push_error("Purr: Simulated.send_command needs a node's command method: `Simulated.send_command(arena.rename, [3])`.")
 		return false
 	var tree := Engine.get_main_loop() as SceneTree
@@ -262,6 +264,8 @@ static func send_command(fn: Callable, values: Array = []) -> bool:
 	if runner == null:
 		push_error("Purr: Simulated.send_command can't send, as " + _Only.no_runner())
 		return false
+	if space != null:
+		return runner.shared_command(space, fn.get_method(), values)
 	return runner.command(fn.get_object() as Node, fn.get_method(), values)
 
 

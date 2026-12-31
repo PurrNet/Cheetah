@@ -6496,6 +6496,18 @@ static void check_fields(checker *c, const decl *d);
 static void check_method_decls(checker *c, decl *d);
 static void check_generic_decl(const checker *c, decl *g);
 
+// What the operators of the struct `d` take and give: a constant's value and a field's default can use one, and those are
+// checked before any other signature
+static void sign_operators(checker *c, const decl *d)
+{
+    for (int i = 0; i < d->methods.count; i++) {
+        decl *m = d->methods.items[i];
+        if (!m->is_operator || m->signed_first) continue;
+        m->signed_first = true;
+        check_signature(c, m);
+    }
+}
+
 // Takes a generic struct's instantiation as far as every struct is (program.instance_step): one made later is
 // taken as far at once, so it's checked as the structs declared are.
 static bool struct_instance_of(const decl *d);
@@ -6518,7 +6530,10 @@ static void take_step(checker *c, decl *d, const int step)
     case INSTANCE_ORDERED:
         if (!d->generic_probe) order_struct(c->prog, d);
         break;
-    case INSTANCE_CHECKED: check_fields(&nested, d); break;
+    case INSTANCE_CHECKED:
+        sign_operators(&nested, d);
+        check_fields(&nested, d);
+        break;
     case INSTANCE_SIGNED: check_method_decls(&nested, d); break;
     default: {
         nested.declaring = NULL;
@@ -20881,7 +20896,7 @@ static bool same_params(const decl *a, const decl *b)
 static void check_operator_decl(checker *c, const decl *d, decl *m, const int index)
 {
     if (d->kind != DECL_STRUCT) diag_error(m->at, "operators must be declared in a struct");
-    check_signature(c, m);
+    if (!m->signed_first) check_signature(c, m);
     const bool one = m->op == T_NOT || m->op == T_TILDE;
     const int n = m->params.count;
     if (one && n != 1) {
@@ -26073,6 +26088,31 @@ static void check_attributes(checker *c)
                 }
                 continue;
             }
+            if (str_eq_c(attr->name, "ByChunk")) { // Its C is asked about whole chunks first (purr/rows.h, By chunk)
+                if (!d->extern_system || !d->per_entity) {
+                    diag_error(attr->at, "ByChunk only works on a system written in C that goes through entities, not '" STR_FMT "'",
+                               STR_ARG(d->name));
+                    diag_note("it goes before one with a component: '[ByChunk] extern system Move(mut Position position);'");
+                } else if (attr->values.count > 0 || attr->args.count > 0) {
+                    diag_error(attr->at, "ByChunk takes no arguments: '[ByChunk]'");
+                } else {
+                    d->by_chunk = true;
+                }
+                continue;
+            }
+            if (str_eq_c(attr->name, "Rests")) { // Its chunks it leaves as they were are left alone (rest_codegen.inc)
+                if (d->kind != DECL_SYSTEM || d->is_view || d->is_handler || d->extern_system || !d->per_entity) {
+                    diag_error(attr->at, "Rests only works on a system written in Purr that goes through entities, not '" STR_FMT "'",
+                               STR_ARG(d->name));
+                    diag_note("it goes before one with a component: '[Rests] system Follow(mut Position position, Goal goal)'");
+                } else if (attr->values.count > 0 || attr->args.count > 0) {
+                    diag_error(attr->at, "Rests takes no arguments: '[Rests]'");
+                } else {
+                    d->rests = true;
+                    d->rests_at = attr->at;
+                }
+                continue;
+            }
             if (str_eq_c(attr->name, "Name")) {
                 if (d->kind != DECL_ASSET || d->asset_kind != ASSET_ANIMATION)
                     diag_error(attr->at, "Name only works on an Animation asset: [Name(\"Root|Run\")] asset Animation "
@@ -26222,6 +26262,8 @@ static void check_attributes(checker *c)
                 suggest_consider_c(&s, "Tick");
                 suggest_consider_c(&s, "Native");
                 suggest_consider_c(&s, "NativeName");
+                suggest_consider_c(&s, "ByChunk");
+                suggest_consider_c(&s, "Rests");
                 suggest_consider_c(&s, "Name");
                 suggest_consider_c(&s, "Retarget");
                 suggest_consider_c(&s, "Sparse");
@@ -28629,6 +28671,14 @@ bool check(program *prog)
         }
     }
     for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        if (d->kind != DECL_STRUCT) continue;
+        c.unit = d->unit;
+        c.declaring = d;
+        sign_operators(&c, d);
+    }
+    c.declaring = NULL;
+    for (int i = 0; i < prog->decls.count; i++) {
         if (prog->decls.items[i]->kind == DECL_CONST) check_constant(&c, prog->decls.items[i]);
     }
     // From here, one count for the rest of the compilation (compile_progress_whole): each asset imported, then each
@@ -29273,6 +29323,7 @@ bool check(program *prog)
     derive_under(prog);
     settle_position_roots(&c);
     analyze_parallelism(prog);
+    infer_rests(prog);
     diag_phase("scheduling");
     return true;
 }

@@ -54,6 +54,8 @@ func _wrong(knight: PlacedKnight, t: int) -> Array:
 	var bullets := knight.get_children().filter(func(n: Node) -> bool: return n is PlacedBullet)
 	var is_fresh := func(p: Duel.Player) -> bool:
 		return p.rounds.size() == 1 and p.rounds[0] is Duel.Stats and p.rounds[0].armor > 0.0 and p.rounds[0].inner.small == 6
+	var hud: Label = current_scene.get_node("Hud")
+	var is_worn := func(one: Variant) -> bool: return one is Duel.Stats and one.armor >= 2.0 and one.inner.small in [6, 8]
 	# A field's numbers glide from one tick to the next, as every float's do
 	var near := func(is_now: float, first: float, a_tick: float) -> bool:
 		return absf(is_now - (first + a_tick * (t - 0.5))) <= absf(a_tick) * 0.5 + 0.001
@@ -74,12 +76,26 @@ func _wrong(knight: PlacedKnight, t: int) -> Array:
 		"a node with no script of its own moves": current_scene.get_node("Post").position.y > 1.0 and current_scene.get_node("Knight/Arm").global_position.x == 3.0,
 		"one in a scene that code made": bullets.size() == (1 if t >= 3 else 0) and bullets.all(func(b: PlacedBullet) -> bool:
 			return b.shield == b.get_node("Shield") and absf(b.shield.left - 910.0 + 0.5 * b.ticks) <= 0.501),
-		"a label that reads one": current_scene.get_node("Hud").text.to_int() - foe.health in [0, 1],
+		"a label that reads one": hud.text.to_int() - foe.health in [0, 1],
+		"an event sent to one, which a label hears": hud.blow.size() == 3 and hud.blow[0] - foe.health in [0, 1] and hud.blow[1] == knight and is_worn.call(hud.blow[2]),
+		"...and everyone's": hud.others.size() == 3 and hud.blow[0] in hud.others,
+		"...and the whole match's, once it's confirmed": t < 30 or _same(hud.over, [[8, [1, 2]], [7, [7, 5]]]),
+		"commands that it sends": hud.sent == [true, true, true] and (t < 30 or foe.patches == 42) and mate.patches == 0,
+		"an event of its own component that a simulated script hears": tank.taken - tank.health in [0, 1, 2] and (t < 30 or knight.rounds == 30),
+		"...and sends": t < 5 or tank._blow.size() == 3 and tank._blow[0] == -5 and tank._blow[1] == current_scene.get_node("Post") and is_worn.call(tank._blow[2]),
+		"...and hears here": t < 30 or _same(knight._over, [[8, [1, 2]], [7, [7, 5]]]) and _same(PlacedFights._over, knight._over),
+		"one that a system hears": foe.struck in [t - 1, t] and PlacedFights._blows.has(foe) and PlacedFights._blows.has(tank) and PlacedFights._blows[foe][1] == knight,
 	}
 	return checks.keys().filter(func(what: String) -> bool: return not checks[what]).map(func(what: String) -> String:
 		return "%s: foe %s %s %s, mate %s %s %s, knight %s %s %s %s %s, heard %s %s, hurt %s, tank %s %s %s, hud %s, bullets %s" % [what, foe.health, foe.stats.armor, foe.seen,
 			mate.health, mate.team, mate.target, knight.facing, knight.all, knight.by_team, knight.armor, knight.count, knight._heard, knight._turned, PlacedFights._hurt,
-			tank.fuel, tank.health, tank.stats.armor, current_scene.get_node("Hud").text, bullets])
+			tank.fuel, tank.health, tank.stats.armor, hud.text, bullets] + "; hud %s %s %s %s, patches %s %s, knight %s %s %s %s, system %s %s %s" % [hud.blow, hud.others, hud.over,
+			hud.sent, foe.patches, mate.patches, tank.taken, knight.rounds, tank._blow, knight._over, foe.struck, PlacedFights._blows, PlacedFights._over])
+
+
+# Whether each round was heard once, in whatever order
+func _same(heard: Array, rounds: Array) -> bool:
+	return heard.size() == rounds.size() and rounds.all(func(one: Array) -> bool: return one in heard)
 
 
 func _fail(why: String) -> bool:

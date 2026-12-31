@@ -749,10 +749,12 @@ async function checkCs(host, written, { purrCs, purrc, dotnet }) {
         const own = readFileSync(purr, 'utf8');
         // Each class is a prefab's, spawned in the main scene, as the engine's build writes it from the project (but a
         // component Unity's editor writes of a prefab's colliders, which only the project has)
-        const { identities = [] } = existsSync(facts) ? JSON.parse(readFileSync(facts, 'utf8')) : {};
+        const { identities = [], tiles = [] } = existsSync(facts) ? JSON.parse(readFileSync(facts, 'utf8')) : {};
         const made = identities.filter(i => new RegExp(`^\\s*(\\[.*\\] )?component ${i.name.split('.').at(-1)}\\b`, 'm').test(own))
             .map(i => ({ prefab: `Class_${i.name.replaceAll('.', '_')}`, parts: [...new Set([i.name, ...i.requires.filter(r => !r.startsWith('Unity') || own.includes(`component ${r}`)), 'Transform'])].join('; ') }));
-        writeFileSync(classes, made.map(m => `prefab ${m.prefab} { ${m.parts}; }\n`).join('')
+        // ...and what the project's TileSets say of a tile
+        writeFileSync(classes, tiles.map(t => `${t.type} ${t.name}(Tiles.Tile tile) { return default; }\n`).join('')
+            + made.map(m => `prefab ${m.prefab} { ${m.parts}; }\n`).join('')
             + (/^\s*public struct \w+ : IScene\b|^\s*scene /m.test(own) ? '' : `scene Main { }\nevent(EarlySpawned) Setup(with Main)\n{\n${made.map(m => `    Spawn(${m.prefab});\n`).join('')}}\n`));
         const compiled = await ran(purrc, [purr, classes, '--packages', join(root, 'packages'), '-o', join(dir, 'c'), '--no-line', ...(/^\s*(\[.*\] )?dev /m.test(own) ? ['--dev'] : [])]);
         // An entity here has no owner and no other part a page's words give it, an event may be sent by a line of them,

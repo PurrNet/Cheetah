@@ -167,7 +167,7 @@ static func may_name(script: Script, node: Node) -> bool:
 
 
 ## What code names by where its node is: what the build has a node of it as, by the types of a field that holds one
-const KINDS := {"ray": ["RayCast3D", "RayCast2D", "RayCast"], "obstacle": ["NavigationObstacle3D"], "region": ["NavigationRegion3D"]}
+const KINDS := {"ray": ["RayCast3D", "RayCast2D", "RayCast"], "obstacle": ["NavigationObstacle3D"], "region": ["NavigationRegion3D"], "tilemap": ["TileMapLayer"]}
 
 
 ## Which of those a node of a scene is; "" for any other
@@ -226,7 +226,7 @@ static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: R
 		var kind := kind_of(n)
 		if kind == "":
 			continue
-		if kind != "ray":
+		if kind in ["obstacle", "region"]:
 			navigation.met(path, n, named.has(n.path))
 		if not n[kind].has("asked"):
 			continue
@@ -238,7 +238,7 @@ static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: R
 			for one: Dictionary in n[kind].get("said", []):
 				say.call(one)
 		if stays:
-			if not used and kind != "ray" and not KINDS[kind].any(func(type: String) -> bool: return navigation.named.has(type)):
+			if not used and kind in ["obstacle", "region"] and not KINDS[kind].any(func(type: String) -> bool: return navigation.named.has(type)):
 				n.erase(kind)   # (nothing asks for it, so the package that has it may not be there)
 			continue
 		nodes.erase(n)
@@ -259,7 +259,7 @@ static func _fill(lower: RefCounted, at: Dictionary, holder: Dictionary, field: 
 		if to == "":
 			var was: String = lower._file
 			lower._file = lower._classes[cls].file
-			lower._error(field.line, field.col, "PGD0130" if kind == "ray" else PurrLowerAgent.CODE,
+			lower._error(field.line, field.col, "PGD0130" if kind == "ray" else PurrLowerTiles.CODE if kind == "tilemap" else PurrLowerAgent.CODE,
 				not_found(at[kind].keys(), holder.get("path", "."), path if path.begins_with("%") else "$" + path, file, type))
 			lower._file = was
 			return
@@ -283,7 +283,7 @@ static func find(at: Dictionary, from: String, path: String) -> String:
 
 ## What's said of a path that names no ray of `there`, the scene's, or none of another `type`
 static func not_found(there: Array, from: String, asked: String, file: String, type := "RayCast") -> String:
-	if type.begins_with("Navigation"):
+	if type.begins_with("Navigation") or type == PurrLowerTiles.LAYER:
 		return "`%s` names no %s in %s from %s. %s" % [asked, type, file, "its root" if from == "." else from,
 			"Add one there." if there.is_empty() else "The scene has %s. Name one by its path from there." % ", ".join(PackedStringArray(there))]
 	return "`%s` names no RayCast in %s from %s. %s" % [asked, file, "its root" if from == "." else from,
