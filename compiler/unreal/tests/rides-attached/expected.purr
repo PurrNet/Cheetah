@@ -85,6 +85,16 @@ component UPurrCharacterMovement
     float StandingHalfHeight = 0;
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Transform at, UnrealWorldBounds bounds)
+{
+    if (!(world.LocalToWorld(e).c3.z < bounds.killZ)) return false;
+    if (world.Has<UPurrCharacterMovement>(e)) return true;
+    return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic && !body.asleep;
+}
+
 component PurrPlainActor { long Which; int stream; } // An Actor of the level whose class isn't simulated
 
 // A body that simulates goes by its physics alone, as in Unreal, so its Actor is attached to nothing
@@ -676,3 +686,9 @@ quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw an
 }
 float3 UnrealProjectOnToNormal(float3 v, float3 normal) { return normal * Math.Dot(v, normal); }
 float3 UnrealPlaneProject(float3 v, float3 normal) { return v - UnrealProjectOnToNormal(v, normal); }
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, at, bounds)) this.DestroyAlone<ASimulatedActor>();
+}
+

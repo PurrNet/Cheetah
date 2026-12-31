@@ -140,6 +140,16 @@ component UPurrPathFollowing
     float StoodFor = 0;
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Transform at, UnrealWorldBounds bounds)
+{
+    if (!(at.position.z < bounds.killZ)) return false;
+    if (world.Has<UPurrCharacterMovement>(e)) return true;
+    return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic && !body.asleep;
+}
+
 // On an obstacle a component of an Actor's makes, which is an entity of its own and that Actor's child: the component whose
 // place and size it has, where on it at a scale of 1, and the one that says whether it cuts and as what. Form is 1 for a
 // box that a Nav Modifier has round the component, and 2 for the one it has where its Actor has no collision. Fits is off
@@ -1371,6 +1381,12 @@ float UnrealDistSquared2D(float3 a, float3 b) { return Math.LengthSq(a.xy - b.xy
 float UnrealDist2D(float3 a, float3 b) { return Math.Distance(a.xy, b.xy); }
 float3 UnrealProjectOnToNormal(float3 v, float3 normal) { return normal * Math.Dot(v, normal); }
 float3 UnrealPlaneProject(float3 v, float3 normal) { return v - UnrealProjectOnToNormal(v, normal); }
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, at, bounds)) this.Destroy();
+}
+
 string UnrealAgentNamed(Navigation.AgentType agent)
 {
     string name = agent.name.ToLower();

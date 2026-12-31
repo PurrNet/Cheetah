@@ -29,6 +29,15 @@ component ADoor
 {
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Transform at, UnrealWorldBounds bounds)
+{
+    if (!(at.position.z < bounds.killZ)) return false;
+    return world.TryGet<Box3D.Body>(e, out var body) && body.type == Box3D.BodyType.Dynamic && !body.asleep;
+}
+
 [Tick]
 system ACrane_Work(mut ACrane self, Transform purrPlace, Time purrTime, mut World purrWorld)
 {
@@ -786,6 +795,12 @@ struct UnrealTimers
         calls = true;
         return true;
     }
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, at, bounds)) this.Destroy();
 }
 
 
