@@ -1,5 +1,5 @@
 // What a simulated class's constructor can't do, or can't be handed, each with what to write
-import { defineEntity, Events, Input, local, MatchEvent, on, Physics3D, Simulated, Vec3, type f32, type i32, type PlayerID } from "@purrnet/cheetah";
+import { defineEntity, Events, Input, local, MatchEvent, on, Physics3D, simulate, Simulated, Vec3, type f32, type i32, type PlayerID } from "@purrnet/cheetah";
 
 type Options = { hp: i32; speed: f32 };
 
@@ -90,5 +90,14 @@ export class Filled extends Simulated {
     fourth: i32[] = [];
     @on(Events.Spawned) fill() {
         this.fourth = Array.from({ length: 4 }, () => 0); // expect: PTS0002 includes: Array.from doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).
+    }
+}
+
+// What a class has in the match is counted and gathered in a loop
+export class Counts extends Simulated {
+    many: i32 = 0;
+    @simulate count() {
+        this.many = Filled.findAll().length; // expect: PTS0002 includes: Count them: let count = 0; for (const one of Filled.findAll()) count++;
+        const full = Filled.findAll().filter(f => f.fourth.length > 0); // expect: PTS0002 includes: Gather them first: const all: Filled[] = []; for (const one of Filled.findAll()) all.push(one);
     }
 }
