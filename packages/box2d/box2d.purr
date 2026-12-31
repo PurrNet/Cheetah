@@ -1776,6 +1776,15 @@ system Begin(Time time, mut Physics physics, World world)
         if (!any) physics.fixtures.Remove(entity);
         else if (changed) physics.fixtures[entity] = held;
     }
+#if PIECES
+    // What's kept of a Pieces that had no shape, which nothing above looks for
+    if (physics.topologyChanged && physics.piecesKept.count > 0) foreach (var entry in physics.piecesKept)
+    {
+        if (Shards.Owns(entry.key) && world.Has<Pieces>(entry.key)) continue;
+        physics.piecesKept.Remove(entry.key);
+        physics.piecesMade.Remove(entry.key);
+    }
+#endif
     // An entity that went to another shard takes its sensors with it
     if (physics.topologyChanged && physics.sensors.count > 0) foreach (var entry in physics.sensors)
     {
