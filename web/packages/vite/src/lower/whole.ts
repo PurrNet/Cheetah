@@ -4,6 +4,7 @@
 import ts from "@typescript/typescript6";
 import { listed } from "./literals.js";
 import { returnsOf } from "./sharing.js";
+import { countOf } from "./loops.js";
 
 const KEPT: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.AsteriskEqualsToken]);
 /** A list's methods that give their function an item and its place. */
@@ -46,11 +47,12 @@ export class Whole {
     /** The functions and variables that `hasI32` has asked about for one of them. */
     private readonly asking = new Set<ts.Node | Filled>();
 
-    /** `given`: what every call gives a parameter, `gives`: what a function gives back, and `filled`: what a field gets, where all of it is known. */
+    /** `given`: what every call gives a parameter, `gives`: what a function gives back, and `filled`: what a field gets, where all of it is known. `says`: the type that a function says it gives. */
     constructor(private readonly checker: ts.TypeChecker, private readonly known: Known = () => undefined,
                 private readonly given: (p: ts.ParameterDeclaration) => readonly Given[] | null = () => null,
                 private readonly gives: (runs: ts.Node) => readonly ts.Expression[] | null = () => null,
-                private readonly filled: (field: ts.Symbol) => Filled | null = () => null) {}
+                private readonly filled: (field: ts.Symbol) => Filled | null = () => null,
+                private readonly says: (runs: ts.SignatureDeclaration) => ts.TypeNode | undefined = runs => runs.type) {}
 
     /** Every write to the variable `name` keeps it whole: ++, --, or =, +=, -=, *= of a whole value. */
     isKept(name: ts.Identifier): boolean {
@@ -91,6 +93,7 @@ export class Whole {
                 && this.number(e.left, self) && this.number(e.right, self);
         }
         if (ts.isConditionalExpression(e)) return this.number(e.whenTrue, self) && this.number(e.whenFalse, self);
+        if (ts.isAwaitExpression(e)) return this.number(e.expression, self);
         if (ts.isCallExpression(e)) {
             const on = ts.isPropertyAccessExpression(e.expression) ? e.expression : null;
             if (on && ts.isIdentifier(on.expression) && on.expression.text === "Math" && ROUNDS.has(on.name.text)) return true;
@@ -102,7 +105,7 @@ export class Whole {
                 return kind !== "map" && PLACES.has(text) || kind === "text" && text === "charCodeAt" || kind === "list" && (LENGTHS.has(text) || ONES.has(text) && this.list(on.expression, self))
                     || kind === "map" && text === "get" && this.isI32(this.heldNode(on.expression, 1));
             }
-            return !!runs && !ts.isJSDocSignature(runs) && (this.isI32(runs.type) || isSaidWhole(runs.type) || this.isGiven(runs)); // `this.next()`, which says it gives one
+            return !!runs && !ts.isJSDocSignature(runs) && (this.isI32(this.says(runs)) || isSaidWhole(runs.type) || this.isGiven(runs)); // `this.next()`, which says it gives one
         }
         if (ts.isPropertyAccessExpression(e)) {
             // A list's or a text's, and not a field of the game's own by the name
@@ -140,12 +143,13 @@ export class Whole {
     isGiven(runs: ts.Node, list = false): boolean {
         const all = this.gives(runs), signature = all && this.checker.getSignatureFromDeclaration(runs as ts.SignatureDeclaration);
         if (!all || !signature || this.checker.isArrayType(this.checker.getNonNullableType(signature.getReturnType())) !== list) return false;
-        return this.found(runs, () => all.every(e => isNone(e) || (list ? this.list(e) : this.number(e))));
+        return this.found(all, () => all.every(e => isNone(e) || (list ? this.list(e) : this.number(e))));
     }
 
     /** ...the field `field`, or each item of it, by its type or by all that it gets. */
     private isField(field: ts.Symbol | undefined, list: boolean): boolean {
-        const type = typeOf(field?.valueDeclaration), all = field && this.filled(field);
+        const made = field?.valueDeclaration, type = typeOf(made), all = field && this.filled(field);
+        if (made && ts.isGetAccessor(made) && !type) return list ? this.givesList(made) : this.isI32(this.says(made)) || this.isGiven(made);
         return isSaidWhole(type) || (list ? this.isListOfI32(type) : this.isI32(type)) || !!all && this.found(all, () => all.every(v => this.fills(v, list)));
     }
 
@@ -160,7 +164,8 @@ export class Whole {
     }
 
     private isI32Field(field: ts.Symbol | undefined): boolean {
-        const all = field && this.filled(field);
+        const made = field?.valueDeclaration, all = field && this.filled(field), gives = made && ts.isGetAccessor(made) && !made.type ? this.gives(made) : null;
+        if (gives) return this.anyI32(gives, gives);
         return all ? this.anyI32(all, all) : !isSaidWhole(typeOf(field?.valueDeclaration));
     }
 
@@ -189,11 +194,11 @@ export class Whole {
         e = bare(e);
         const held = this.heldIn(e);
         if (held !== undefined) return held;
-        if (ts.isArrayLiteralExpression(e)) return e.elements.every(x => ts.isSpreadElement(x) ? this.list(x.expression, self) : this.number(x, self));
+        if (ts.isArrayLiteralExpression(e)) return e.elements.every(x => ts.isSpreadElement(x) ? !!countOf(x.expression) || this.list(x.expression, self) : this.number(x, self));
         if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression)) {
             const made = this.mapped(e), runs = made ? undefined : this.checker.getResolvedSignature(e)?.declaration;
             if (runs && !ts.isJSDocSignature(runs) && !runs.getSourceFile().isDeclarationFile) return this.givesList(runs);
-            return made ? made.length > 0 && made.every(x => this.number(x, self)) : ["filter", "slice", "sort", "toSorted"].includes(e.expression.name.text) && this.list(e.expression.expression, self);
+            return made ? made.length > 0 && made.every(x => this.number(x, self)) : ["filter", "slice", "sort", "toSorted", "reverse", "toReversed"].includes(e.expression.name.text) && this.list(e.expression.expression, self);
         }
         if (ts.isCallExpression(e)) {
             const runs = this.checker.getResolvedSignature(e)?.declaration;
@@ -206,7 +211,7 @@ export class Whole {
     }
 
     private givesList(runs: ts.SignatureDeclaration): boolean {
-        return isSaidWhole(runs.type) || this.isListOfI32(runs.type) || !runs.type && this.isGiven(runs, true);
+        return isSaidWhole(runs.type) || this.isListOfI32(this.says(runs)) || !runs.type && this.isGiven(runs, true);
     }
 
     /** ...the variable or the parameter `symbol`, or each item of it, by where it's made and what it's given. */
@@ -263,7 +268,7 @@ export class Whole {
             if (on && ts.isIdentifier(on.expression) && on.expression.text === "Math") return false;
             const runs = this.checker.getResolvedSignature(e)?.declaration, all = runs && this.gives(runs);
             if (!runs || !all) return !runs || ts.isJSDocSignature(runs) || !isSaidWhole(runs.type);
-            return this.anyI32(runs, all);
+            return this.anyI32(all, all);
         }
         if (ts.isArrayLiteralExpression(e)) return e.elements.some(x => this.hasI32(ts.isSpreadElement(x) ? x.expression : x));
         if (ts.isElementAccessExpression(e)) return this.hasI32(e.expression);

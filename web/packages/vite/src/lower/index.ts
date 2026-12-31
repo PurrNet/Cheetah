@@ -536,7 +536,7 @@ class Places {
 
     problem(p: Problem): Problem {
         const as = this.written.get(p.file);
-        return as ? { ...p, ...this.at(as, p.file, p.line, p.column), message: as.named(p.message) } : p;
+        return as ? { ...p, ...this.at(as, p.file, p.line, p.column), message: as.named(p.message, this.placeOf(as, p.file, p.line, p.column)) } : p;
     }
 
     range(node: ts.Node): Range {
@@ -545,8 +545,12 @@ class Places {
     }
 
     private at(as: Written, file: string, line: number, column: number): { line: number; column: number } {
-        const at = as.place(this.program.getSourceFile(file)!.getPositionOfLineAndCharacter(line - 1, column - 1)), own = as.file.getLineAndCharacterOfPosition(at);
+        const at = this.placeOf(as, file, line, column), own = as.file.getLineAndCharacterOfPosition(at);
         return { line: own.line + 1, column: own.character + 1 };
+    }
+
+    private placeOf(as: Written, file: string, line: number, column: number): number {
+        return as.place(this.program.getSourceFile(file)!.getPositionOfLineAndCharacter(line - 1, column - 1));
     }
 
     /** The Purr's map (Out.map). */

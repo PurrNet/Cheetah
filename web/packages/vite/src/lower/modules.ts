@@ -78,11 +78,20 @@ export class ModuleFunctions {
         return name && !this.sources.some(s => s.text.includes(name.text) && isAbove(s)) ? name.text : null;
     }
 
+    /** Every field that a line gives something, looked for once. */
+    private given: Set<ts.Symbol> | null = null;
+
     /** Whether any line gives the place `symbol` another function. */
     private isSet(symbol: ts.Symbol): boolean {
-        const visit = (n: ts.Node): boolean => ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(n.left)
-            && n.left.name.text === symbol.name && this.checker.getSymbolAtLocation(n.left.name) === symbol || !!ts.forEachChild(n, visit);
-        return this.sources.some(f => f.text.includes(symbol.name) && visit(f));
+        if (!this.given) {
+            const given = this.given = new Set<ts.Symbol>(), visit = (n: ts.Node): void => {
+                const to = ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(n.left) ? this.checker.getSymbolAtLocation(n.left.name) : undefined;
+                if (to) given.add(to);
+                ts.forEachChild(n, visit);
+            };
+            this.sources.forEach(visit);
+        }
+        return this.given.has(symbol);
     }
 
     /** Those that the classes in `files` call, and those that these call. */
@@ -113,6 +122,11 @@ export class ModuleFunctions {
         };
         this.sources.forEach(visit);
         return names;
+    }
+
+    /** Whether all that calls `f` sees it as it's written, and not by a type that its place says: `const Tools: Record<string, Work> = { ... }`. */
+    isSeen(f: Outer): boolean {
+        return this.uses(f).every(({ parent: by }) => !ts.isCallExpression(by) || this.checker.getResolvedSignature(by)?.declaration === f);
     }
 
     /** Where any code names `f`, but for what imports it: `Utils.clamp` where that is how. */

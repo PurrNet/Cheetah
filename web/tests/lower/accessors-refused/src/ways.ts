@@ -9,7 +9,7 @@ export class Unit extends Simulated {
     get just(): i32 { return this.n; }
     get grown(): i32 { this.n++; return this.n; }
     get box(): HTMLElement | null { return this.el; }
-    get typeless() { return this.n; } // expect: PTS0001 includes: Add a return type: get typeless(): f32
+    get typeless() { return this.n as any; } // expect: PTS0001 includes: Add a return type: get typeless(): f32
     @local get marked(): boolean { return true; } // expect: PTS0002 includes: A getter can't have @local. Use a method.
     @view set shown(to: boolean) { this.el = null; } // expect: PTS0002 includes: A setter can't have @view. Use a method.
 
