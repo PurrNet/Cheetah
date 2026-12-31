@@ -548,7 +548,9 @@ static void in_call(const expr *e, void *with)
         for (int k = 0; k < of.all.count; k++) copy |= of.all.items[k].name && is_got(of.all.items[k].name); // (Another entity's is a place in an Edit alone: given_read_edit)
         if (p->mode != PARAM_READ) reaches(c->prog, arg);
         if (p->mode != PARAM_READ && !of.gave && !picked) continue;
-        telling t = {.of = &of, .param = p, .call = e};
+        telling late = {.of = &of}; // By the arguments after it, before the function starts
+        for (int k = i + 1; k < e->args.count; k++) tell_expr(e->args.items[k], &late);
+        telling t = {.of = &of, .param = p, .call = e, .changed = late.changed};
         tell_stmt(m->body, &t);
         if (!t.told) continue;
         c->more |= p->mode == PARAM_READ;
