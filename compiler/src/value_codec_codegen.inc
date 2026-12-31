@@ -38,19 +38,26 @@ static bool refuse_waiting(const decl *fn, const type t, const char *who)
     return true;
 }
 
-// The codec of a component, a singleton or an event that `who` is sent
-static void sent_codec(gen *g, const type t, const char *who)
+// ...as is one in a field of `d` that's sent to `who`. Whether there is one
+static bool refuse_fields(const decl *d, const char *who)
 {
     bool kept = false;
-    for (int i = 0; i < t.decl->fields.count; i++) {
-        const field *f = &t.decl->fields.items[i];
-        if (!type_has_shared(f->type)) continue;
+    for (int i = 0; i < d->fields.count; i++) {
+        const field *f = &d->fields.items[i];
+        // (A singleton's [Native] field stays on each shard)
+        if (!type_has_shared(f->type) || (d->native_state && (f->native || f->hidden || f->is_local))) continue;
         sb what = {0};
-        sb_printf(&what, STR_FMT "." STR_FMT, STR_ARG(t.decl->name), STR_ARG(f->name));
+        sb_printf(&what, STR_FMT "." STR_FMT, STR_ARG(d->name), STR_ARG(f->name));
         refuse_kept(f->at, what.data, who);
         kept = true;
     }
-    if (!kept) client_codec_type(&g->value_codec, t);
+    return kept;
+}
+
+// The codec of a component, a singleton or an event that `who` is sent
+static void sent_codec(gen *g, const type t, const char *who)
+{
+    if (!refuse_fields(t.decl, who)) client_codec_type(&g->value_codec, t);
 }
 
 static int client_codec_id(const client_codec *codec, const type t)

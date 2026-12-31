@@ -129,6 +129,7 @@ static void collect_shard_codecs(gen *g)
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
         if (shard_shares(prog, d)) sent_codec(g, (type){TY_SINGLETON, (decl *)d}, who);
+        else if (d->native_state) refuse_fields(d, who); // Its other fields are the root's, sent as their bytes
     }
     for (int i = 0; i < prog->events.count; i++) {
         const decl *d = prog->events.items[i];

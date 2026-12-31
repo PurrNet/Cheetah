@@ -1,5 +1,7 @@
 // expect: 'Mover.own' is an object the match has in another place too, and another server of the match can't be given one of those yet
 // expect: 'Hit.item' is an object the match has in another place too
+// expect: 'Library.item' is an object the match has in another place too, and another server of the match can't be given one of those yet
+// expect: 'Library.boxes' is an object the match has in another place too, and another server of the match can't be given one of those yet
 settings
 {
     shards = true;
@@ -12,12 +14,18 @@ component Mover { [Position] float2 position; Item own; Item same; }
 
 event Hit { Item item; }
 
+// Each server keeps what the library has ([Native]), and is sent the rest
+singleton Library { [Native] int handle; [Native] Item mine; Item item; Item[2] boxes; }
+
 scene Main { }
 
-event(EarlySpawned) Setup(with Main)
+event(EarlySpawned) Setup(with Main, mut Library library)
 {
     Item one = Item { hp = 10 };
     Spawn(Mover { own = one, same = one });
+    library.item = one;
+    library.mine = one;
+    library.boxes[1] = one;
 }
 
 system Move(mut Mover mover)
