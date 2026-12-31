@@ -3275,6 +3275,22 @@ endif()
 if(PURR_PLATFORM)
     purr_threads_test(purrc_guarded_rows_same purrc_e2e_guarded_rows purrc_e2e_guarded_rows_debug)
 endif()
+purr_e2e_test(many_kinds) # ...and over 256 kinds of entity, where the marks and the loop are written once for all of them
+# ...and as Play in an engine's editor builds it
+purr_add_game(purrc_e2e_many_kinds_play ENGINE_DEV SOURCES e2e/many_kinds.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/many_kinds_test.c")
+target_include_directories(purrc_e2e_many_kinds_play PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_many_kinds_play COMMAND purrc_e2e_many_kinds_play)
+if(PURR_PLATFORM)
+    foreach(target purrc_e2e_many_kinds purrc_e2e_many_kinds_play)
+        target_link_libraries(${target} PRIVATE purr_platform)
+        target_compile_definitions(${target} PRIVATE PURR_MANY_KINDS_THREADS=1)
+    endforeach()
+    purr_threads_test(purrc_e2e_many_kinds purrc_e2e_many_kinds_play)
+endif()
+add_test(NAME purrc_many_kinds_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DRELEASE=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_many_kinds"
+        "-DPLAY=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_many_kinds_play" -P "${CMAKE_CURRENT_SOURCE_DIR}/many_kinds_codegen.cmake")
 purr_e2e_test(previous NO_TEST) # `previous` query bindings: the tick's start whatever ran since, on threads one thread's world, no part of the world
 # ...and the same game with every loop gone through plainly (NO_LOOP_INDEXES), which prints the same tick by tick.
 # Both are run by purrc_previous_same alone, which fails where either fails its own checks
