@@ -62,6 +62,7 @@ class Wire:
 class _Peer extends CheetahMultiplayerPeer:
 	var wire: Wire
 	var number := 0
+	var came := Callable()   # Called as pieces of an RPC did
 
 	func _hook() -> void:
 		pass
@@ -79,6 +80,8 @@ class _Peer extends CheetahMultiplayerPeer:
 			_hear_state(from, packet)
 		elif of == _Pieces:
 			_hear_pieces(from, packet)
+			if came.is_valid():
+				came.call()
 		else:
 			_hear_loose(from, packet)
 
@@ -90,12 +93,8 @@ var failures := 0
 
 func _initialize() -> void:
 	wire.rng.seed = 11
+	process_frame.connect(func() -> void: wire.step())   # After Godot polled its multiplayer, as the match's packets come
 	run()
-
-
-func _process(_delta: float) -> bool:
-	wire.step()
-	return false
 
 
 func check(what: String, ok: bool, saw: Variant = "") -> void:
@@ -311,6 +310,59 @@ func run() -> void:
 		leave(games.keys()[0])
 	wire.ends.clear()
 	await process_frame
+	# What's said goes at the end of its frame, and what came is heard at the end of the one it came in: a frame each more
+	# is 50 ms of a round trip
+	wire = Wire.new()
+	wire.loss = 0.0
+	var here := Game.new()
+	here.name = "Game"
+	root.add_child(here)
+	games[1] = here
+	wire.present.append(1)
+	set_peer(1)
+	var there := enter(2)
+	await until(func() -> bool: return here.multiplayer.get_peers().size() == 1 and there.multiplayer.get_peers().size() == 1)
+	await until(func() -> bool: return false, 1.0)
+	here.get_node("Synchronizer").replication_interval = 100.0   # Else it says something each frame, and the RPC waits its turn
+	await until(func() -> bool: return false, 0.3)
+	for how: Array in [["reliable", here.chat.rpc, "a"], ["unreliable", here.cursor.rpc, 1]]:
+		var before := [0]
+		var after := [0]
+		(func() -> void:
+			before[0] = wire.sent[1]
+			how[1].call(how[2])
+			(func() -> void: after[0] = wire.sent[1]).call_deferred()).call_deferred()
+		await until(func() -> bool: return after[0] > 0, 1.0)
+		check("%s RPC goes in its own frame" % how[0], after[0] == before[0] + 1, [before[0], after[0]])
+	await until(func() -> bool: return false, 0.3)
+	clear()
+	there.chat.rpc("b")
+	var came := [-1, -1]
+	wire.ends[1].came = func() -> void:
+		(func() -> void: came[0] = here.heard.size()).call_deferred()
+	await until(func() -> bool: return came[0] >= 0, 1.0)
+	check("an RPC is heard in the frame it came in", came[0] == 1, came)
+	wire.ends[1].came = Callable()
+	# More than the peer can send is said, with what to do, and less than that isn't
+	var said := []
+	wire.ends[1]._warns = func(text: String) -> void: said.append(text)
+	check("a game that sends little hears no warning", not await until(func() -> bool: return not said.is_empty(), 1.5), said)
+	var full := "x".repeat(450)
+	for i in 100:
+		here.loud.rpc(full)
+	check("nor one that did once", not await until(func() -> bool: return not said.is_empty(), 1.5), said)
+	await until(func() -> bool:
+		for i in 3:
+			here.loud.rpc(full)
+		return not said.is_empty(), 6.0)
+	check("one that sends too much is told once", said.size() == 1 and "unreliable RPCs were dropped" in said[0] and "replication_interval" in said[0], said)
+	leave(2)
+	here.multiplayer.multiplayer_peer = null
+	games.clear()
+	wire.ends.clear()
+	here.free()
+	await process_frame
+
 	# A game that quits in a match with its peer set: run.cmake fails on the errors that would say
 	var last := CheetahMultiplayerPeer.new()
 	last._me = 1

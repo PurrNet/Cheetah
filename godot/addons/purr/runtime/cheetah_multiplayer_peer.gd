@@ -1,6 +1,9 @@
 ## Runs the code a game has for Godot's own multiplayer (`@rpc`, MultiplayerSpawner, MultiplayerSynchronizer) between the
 ## players of a match: set it where the game set an ENetMultiplayerPeer. In new code, send commands and packets.
 ##
+## Each machine can send about 20 KB a second, to all players together: a chat, a lobby or a small game. What moves all the
+## time belongs in the match. A MultiplayerSynchronizer sends every frame until you set its replication_interval.
+##
 ##   func _ready() -> void:
 ##       multiplayer.multiplayer_peer = CheetahMultiplayerPeer.new()
 ##
@@ -33,6 +36,8 @@ const STATE_HEAD := 12
 const STATE_EACH := 14
 const LOOSE_HEAD := 8
 const LATE := 0.1             # Seconds an unreliable message waits for its turn at most
+const DROPS := 5              # Unreliable messages dropped a second, for 3 of them, when the log says so...
+const SAID_DROPPED_EVERY := 30.0   # ...and how often
 
 
 # What each machine says of itself, to everyone: when (ms), who is the server and in which term, and for each player the
@@ -112,6 +117,7 @@ var _closed := false
 var _down_until := -1          # The frame until which Godot is to see it disconnected, and so clears what it kept
 var _hooked := false
 var _passes_on := _pass        # (a test has its own)
+var _warns := _warn            # (and here)
 var _refusing := false
 var _now := 0.0                # Seconds, without those the game was frozen for
 var _ticks := Time.get_ticks_usec()
@@ -119,11 +125,16 @@ var _credit := {}
 var _say_at := 0.0
 var _owes := false             # Something is new since the last state was sent
 var _said_behind := -INF
+var _said_dropped := -INF
+var _dropped := 0              # Unreliable messages, since...
+var _dropped_since := 0.0
+var _dropped_long := 0         # ...and for how many seconds there were too many
 var _turn := 0
 var _served := {}              # When each player was last sent an unreliable message, by _turn
 var _numbers := {}             # The last unreliable_ordered message sent on each channel
 var _inbox := []               # [player, mode, channel, bytes]
 var _loose := []               # [bytes, players, what was given, mode, when]
+var _goes := false             # Something was said this frame
 var _target := 0
 var _channel := 0
 var _mode := MultiplayerPeer.TRANSFER_MODE_RELIABLE
@@ -435,6 +446,7 @@ func _hear_pieces(sender: int, packet: _Pieces) -> void:
 		if piece[0] == 1:
 			_inbox.append([sender, MultiplayerPeer.TRANSFER_MODE_RELIABLE, piece[1], link.whole])
 			link.whole = PackedByteArray()
+	_give()
 
 
 func _hear_loose(sender: int, packet: _Loose) -> void:
@@ -456,6 +468,17 @@ func _hear_loose(sender: int, packet: _Loose) -> void:
 				continue
 			link.ordered[channel] = number
 		_inbox.append([sender, mode, channel, data.slice(from, at)])
+	_give()
+
+
+# Godot asks for what came as the next frame begins: it's given now, before the game's own nodes run, where the game leaves
+# that to the tree. Not at the frame's end, between calls Godot put off (an animation's, to a node an RPC then frees)
+func _give() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var runner := Session._runner()
+	if tree and tree.multiplayer_poll and not _inbox.is_empty() and tree.get_multiplayer().multiplayer_peer == self \
+			and not (runner and runner.separate_thread):   # (its frame ends after every other node's)
+		tree.get_multiplayer().poll()
 
 
 # What goes -------------------------------------------------------------------------------------------------------------------
@@ -592,7 +615,26 @@ func _send_loose() -> void:
 				break
 			packet.data.append_array(_loose.pop_at(next)[0])
 		_send(&"loose", packet, one[1])
+	var had := _loose.size()
 	_loose = _loose.filter(func(one: Array) -> bool: return _now - one[4] < LATE)
+	_drops(had - _loose.size())
+
+
+# A few, or many at once, are as some lost on their way. Seconds in a row of them are said, as the game sends too much
+func _drops(count: int) -> void:
+	_dropped += count
+	if _now - _dropped_since < 1.0:
+		return
+	_dropped_long = _dropped_long + 1 if _dropped >= DROPS else 0
+	_dropped_since = _now
+	_dropped = 0
+	if _dropped_long >= 3 and _now - _said_dropped > SAID_DROPPED_EVERY:
+		_said_dropped = _now
+		_warns.call("unreliable RPCs were dropped, as the game sends more than CheetahMultiplayerPeer can: 50 packets a second, about 20 KB, to all players together. Send them less often (a MultiplayerSynchronizer sends each frame until you set its replication_interval, such as to 0.1), or move what changes all the time into the match.")
+
+
+static func _warn(text: String) -> void:
+	push_warning("Purr: " + text)
 
 
 # Godot's side ---------------------------------------------------------------------------------------------------------------
@@ -612,6 +654,14 @@ func _poll() -> void:
 	_say()
 	_send_pieces()
 	_send_loose()
+
+
+# What was said in a frame goes at its end, not as the next one begins
+func _go() -> void:
+	_goes = false
+	if not _closed and _me != 0:
+		_send_pieces()
+		_send_loose()
 
 
 func _get_connection_status() -> MultiplayerPeer.ConnectionStatus:
@@ -636,6 +686,9 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 			to.append(player)
 	if to.is_empty():
 		return OK if _target <= 0 else ERR_INVALID_PARAMETER
+	if not _goes:
+		_goes = true
+		_go.call_deferred()
 	# One too long for a packet goes in pieces, which come whole
 	if _mode != MultiplayerPeer.TRANSFER_MODE_RELIABLE and buffer.size() <= PACKET - LOOSE_HEAD:
 		_put_loose(buffer, to)
@@ -650,7 +703,7 @@ func _put_packet_script(buffer: PackedByteArray) -> Error:
 			link.out.append([piece, 0.0, 0])
 		if link.out.size() > BEHIND and _now - _said_behind > SILENT_AFTER:
 			_said_behind = _now
-			push_warning("Purr: RPCs to player %d are sent faster than they go: %d KB wait. About 20 KB a second go to all players together, so send less, or put what changes each tick in the match." % [
+			_warns.call("RPCs to player %d are sent faster than they go: %d KB wait. About 20 KB a second go to all players together, so send less, or put what changes each tick in the match." % [
 				player, link.out.size() * PIECE / 1024])
 	return OK
 

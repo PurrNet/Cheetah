@@ -9,6 +9,9 @@ working, over the match's own connection. That works in every [hosting mode](net
 This is for code you already have. In new code, send a [command](commands.md) for what must arrive, like a chat or who is
 ready, and a [packet](packets.md) for what may be lost, like voice.
 
+**Each machine can send about 20 KB a second, to all players together.** [What fits in that](#how-much-it-can-send) is a chat, a
+lobby or a small game for a few players. A bigger game has to move its objects into the match.
+
 ## Swap the peer
 
 Where your game made its server, open a room. Where it connected to one, join the room by its code. Both set the peer:
@@ -45,6 +48,30 @@ public partial class Chat : Node
 Players need to be in a room to reach each other, so open it before your lobby. The peer connects when this machine is in a
 match, and again in the next.
 
+## How much it can send
+
+About 20 KB a second from each machine, to all players together. ENet has no such limit, so look at this before you swap:
+
+| Your game sends | Fits |
+|---|---|
+| A chat, a lobby, a menu | Yes |
+| A few players' positions, 10 to 20 times a second | Yes |
+| A `MultiplayerSynchronizer` for each player, every frame | Up to about 3 players |
+| Dozens of objects that move | No. Move them into the match |
+
+A `MultiplayerSynchronizer` sends every frame until you set its `replication_interval`. At `0.05` it sends 20 times a second,
+a third of what it did.
+
+When a game keeps sending too much, the Output panel says so:
+
+- **Unreliable RPCs** are dropped. Up to 50 packets go each second, and RPCs to the same players share one. What still waits
+  after a tenth of a second is gone.
+- **Reliable RPCs** wait, and arrive later and later. They all arrive, once and in order, whatever their channel. One can hold up
+  to 1 MB.
+
+The peer uses three [packet types](packets.md) of the 32 a machine can listen to, and shares their limit of 240 a second with
+your own packets.
+
 ## Then move the gameplay
 
 Code that runs on `@rpc` isn't predicted or rolled back, and no replay has it. Move what the game's rules depend on into the
@@ -68,16 +95,6 @@ What the old server kept, like who was ready, is gone unless the others have it 
 - If player 1 comes back while someone else is peer 1, they get that player's number as their ID. `get_player(id)` and
   `get_peer_id(player)` of the peer tell which is which.
 - `disconnect_peer` ends Godot's connection to a player and leaves them in the match. To remove them, use `Session.kick`.
-
-## How much it can send
-
-About 20 KB a second, to all players together. A small game fits. A larger one has to move its objects into the match.
-
-- One RPC can hold up to 1 MB, and a long one takes its time.
-- Reliable RPCs arrive once and in order, whatever their channel.
-- Unreliable RPCs to the same players share packets, and up to 50 packets go each second. What still waits after a tenth of a
-  second is dropped.
-- The peer uses three [packet types](packets.md) of the 32 a machine can listen to, and shares their limit of 240 a second.
 
 ## Add-ons
 

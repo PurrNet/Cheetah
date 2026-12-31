@@ -67,3 +67,8 @@ func start(count: int) -> void:
 @rpc("any_peer", "unreliable_ordered")
 func cursor(number: int) -> void:
 	heard.append([multiplayer.get_remote_sender_id(), number])
+
+
+@rpc("any_peer", "unreliable")
+func loud(_text: String) -> void:
+	pass
