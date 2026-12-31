@@ -435,6 +435,7 @@ namespace Godot
         public void Hide() => Visible = false;
         public Vector2 GetGlobalMousePosition() => Vector2.Zero;
         public Rect2 GetViewportRect() => default;
+        public World2D GetWorld2D() => new World2D();
     }
 
     public class Window : Viewport { }
@@ -726,7 +727,6 @@ namespace Godot
         public void GlobalTranslate(Vector2 offset) { }
         public void MoveLocalX(float delta, bool scaled = false) { }
         public void MoveLocalY(float delta, bool scaled = false) { }
-        public World2D GetWorld2D() => new World2D();
     }
 
     // ---- Physics 3D ----

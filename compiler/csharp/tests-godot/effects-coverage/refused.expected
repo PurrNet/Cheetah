@@ -1,7 +1,6 @@
+PUR0001 CanvasItem.GetWorld2D: `var kept = call().GetParent<global::Godot.CanvasItem>().GetWorld2D();`
 PUR0001 Node.GetTree: `var kept = call().GetTree();`
 PUR0001 Node.GetTree: `var kept = call().GetParent<global::Godot.Node>().GetTree();`
-PUR0001 Node2D.GetWorld2D: `var kept = call().GetWorld2D();`
-PUR0001 Node2D.GetWorld2D: `var kept = call().GetParent<global::Godot.Node2D>().GetWorld2D();`
 PUR0001 Node3D.GetWorld3D: `var kept = call().GetWorld3D();`
 PUR0001 Node3D.GetWorld3D: `var kept = call().GetParent<global::Godot.Node3D>().GetWorld3D();`
 PUR0001 World2D.DirectSpaceState: `var kept = call().DirectSpaceState;`

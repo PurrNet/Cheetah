@@ -139,9 +139,8 @@ namespace PurrNet.Cheetah.CSharp
             UnityEngine.SceneManagement.SceneManager: GetActiveScene GetSceneAt GetSceneByName GetSceneByPath GetSceneByBuildIndex
             Godot.GodotObject: Get
             Godot.Node: GetOwner GetOwnerOrNull GetParent GetChildCount GetChild GetNode GetNodeOrNull GetTree GetViewport GetProcessDeltaTime GetPhysicsProcessDeltaTime GetMultiplayerAuthority
-            Godot.Node2D: GetWorld2D
             Godot.Node3D: GetWorld3D
-            Godot.CanvasItem: GetGlobalMousePosition GetViewportRect
+            Godot.CanvasItem: GetGlobalMousePosition GetViewportRect GetWorld2D
             Godot.Viewport: GetCamera3D GetCamera2D GetMousePosition GetVisibleRect
             Godot.Camera2D: GetScreenCenterPosition GetTargetPosition
             Godot.SceneTree: GetNodesInGroup CreateTimer
