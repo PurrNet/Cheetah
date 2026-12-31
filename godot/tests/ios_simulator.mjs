@@ -26,6 +26,7 @@ export async function onSimulator({ project, peers, work, templates, godot, host
     const phone = Object.entries(devices).filter(([os]) => os.includes("iOS")).flatMap(([, d]) => d).find((d) => d.name.startsWith("iPhone"));
     run("xcrun", ["simctl", "bootstatus", phone.udid, "-b"]);
     console.log(`ios: ${phone.name} is up`);
+    let library = [];   // The game of the first app: one without a simulation needs its runtime too
     const app = (name, from, feature) => {
         copyFileSync(join(root, "godot/addons/purrnet/icons/purricon.png"), join(from, "icon.png"));
         const settings = join(from, "project.godot"), had = readFileSync(settings, "utf8"), has = had.replace(/\[application\]\r?\n/, (at) => `${at}\nconfig/icon="res://icon.png"\n`);
@@ -51,9 +52,11 @@ export async function onSimulator({ project, peers, work, templates, godot, host
             run("make", ["-s", `-j${cpus().length}`], objects);
             const game = join(objects, "libgame.a");
             run("xcrun", ["ar", "rcs", game, ...all]);
-            flags.push("-force_load", game, ...lines.filter((l) => l[0] === "framework").flatMap(([, f]) => ["-framework", f]));
+            library = ["-force_load", game, ...lines.filter((l) => l[0] === "framework").flatMap(([, f]) => ["-framework", f])];
             console.log(`ios: ${all.length} of the match's sources compiled`);
         }
+        if (library.length === 0) fail(`${name} has no sources of a match`);
+        flags.push(...library);
         run("xcodebuild", ["-project", join(out, "game.xcodeproj"), "-scheme", "game", "-configuration", "Release", "-sdk", "iphonesimulator", "-arch", "arm64", "-derivedDataPath", join(at, `${name}-d`),
             "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY=", "EXCLUDED_ARCHS=", "ONLY_ACTIVE_ARCH=NO", `OTHER_LDFLAGS=${flags.join(" ")}`, "build"]);
         const products = join(at, `${name}-d`, "Build/Products/Release-iphonesimulator");
@@ -71,11 +74,6 @@ export async function onSimulator({ project, peers, work, templates, godot, host
         spawnSync("xcrun", ["simctl", "terminate", phone.udid, `dev.purrnet.${name}`]);
         return said.replaceAll("\r\n", "\n");
     };
-    app("peers", peers, "");
-    const cases = await play("peers", /#peer cases: \d+ failed/, 200);
-    const held = cases.match(/^ok: /gm)?.length ?? 0;
-    if (!/#peer cases: 0 failed/.test(cases)) fail(`the cases (${held} held):\n${cases.slice(-8000)}`);
-    console.log(`ios: ${held} cases of Godot's own multiplayer hold in the simulator`);
     app("rpc", project, "rpc");
     let host = "";
     const child = spawn(hostStarts, ["--headless"], { env: { ...process.env, PURR_HIDDEN: "1", RPC_ROLE: "host" } });
@@ -86,4 +84,9 @@ export async function onSimulator({ project, peers, work, templates, godot, host
     const late = setTimeout(() => child.kill(), 60000); await left; clearTimeout(late);
     if (!/#rpc ok/.test(guest) || !/#rpc ok/.test(host)) fail(`two players:\n${guest.slice(-6000)}\n--- host:\n${host.slice(-3000)}`);
     console.log(`ios: ${/#rpc ok: (.*)/.exec(guest)[1]}`);
+    app("peers", peers, "");
+    const cases = await play("peers", /#peer cases: \d+ failed/, 200);
+    const held = cases.match(/^ok: /gm)?.length ?? 0;
+    if (!/#peer cases: 0 failed/.test(cases)) fail(`the cases (${held} held):\n${cases.slice(-8000)}`);
+    console.log(`ios: ${held} cases of Godot's own multiplayer hold in the simulator`);
 }
