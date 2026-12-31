@@ -55,9 +55,13 @@ static value looked_at(lowering *l, const expr *e, const type *to)
     const bool said = l->said, gone = l->lost;
     const int made_before = l->made;
     const since had = put_so_far(l);
-    const int puts = l->puts, effects = l->effects;
+    const int puts = l->puts, effects = l->effects, linked = l->linked.count, waited = l->waited;
     l->said = false;
+    l->looks++;
     const value v = to ? lower_for(l, e, to) : lower_expr(l, e);
+    l->looks--;
+    l->linked.count = linked;
+    l->waited = waited;
     l->puts = puts;
     l->effects = effects;
     l->said = said;
@@ -511,6 +515,8 @@ static value called(lowering *l, const expr *call, const methods *all, const val
         return lost(l);
     }
     if (hand_over(l, call, m, m->is_static ? NULL : self)) return made("", &t_void);
+    const expr *const on = self && !self->place && !self->local && sets_self(m) && call->a && call->a->kind == E_MEMBER ? call->a->a : NULL;
+    if (on && (!l->looks || l->asking) && (gave_in(l, on) || copied_in(l, on)) && !can_change(l, on, *self)) return lost(l); // Row(1).Grow(3), where that names one of Rows
     values given = {0};
     exprs from = {0};
     if (!given_values(l, call, m, &given, &from)) return lost(l);

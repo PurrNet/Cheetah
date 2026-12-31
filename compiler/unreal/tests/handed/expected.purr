@@ -99,28 +99,102 @@ void ASack_Fill_APurse() given (mut ASack self, Entity purrMe, mut World purrWor
 void ASack_Fill_ABag() given (mut ASack self, Entity purrMe, mut World purrWorld)
 {
     {
-        while (true)
+        purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Opened += 2; }
+        if (purrWorld.Get<ASack>(purrMe).Opened > 4)
         {
-            purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Opened += 2; }
-            if (purrWorld.Get<ASack>(purrMe).Opened > 4)
             {
+                purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Opened++; }
+                for (mut int purrAt4 = 0; purrAt4 < purrWorld.Get<ASack>(purrMe).Load.count; purrAt4++)
                 {
-                    purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Opened++; }
-                    for (mut int purrAt4 = 0; purrAt4 < purrWorld.Get<ASack>(purrMe).Load.count; purrAt4++)
-                    {
-                        purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Load[purrAt4] += 10; }
-                    }
+                    purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Load[purrAt4] += 10; }
                 }
-                break;
             }
+        }
+        else
+        {
             for (mut int purrAt5 = 0; purrAt5 < purrWorld.Get<ABag>(purrMe).Pocket.count; purrAt5++)
             {
                 purrWorld.Edit<ABag>(purrMe, purrOther) { purrOther.Pocket[purrAt5] += 10; }
             }
-            break;
         }
     }
     ASack_Tell_ABag("fills");
+}
+
+void ASack_Mend() given (mut ASack self, Entity purrMe, mut World purrWorld)
+{
+    {
+        self.Opened++;
+        self.Load[0]--;
+    }
+    {
+        self.Opened++;
+        self.Load.Add(self.Load.count);
+        if (self.Load.count > 5)
+        {
+            self.Load.RemoveAt(1);
+        }
+        ASack_Tell("mends");
+    }
+}
+
+void ASack_Mend_APurse() given (mut ASack self, Entity purrMe, mut World purrWorld)
+{
+    {
+        purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Opened += 100; }
+        purrWorld.Edit<APurse>(purrMe, purrOther) { purrOther.Coins[0]--; }
+    }
+    {
+        purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Opened += 100; }
+        purrWorld.Edit<APurse>(purrMe, purrOther) { purrOther.Coins.Add(purrOther.Coins.count); }
+        if (purrWorld.Get<APurse>(purrMe).Coins.count > 5)
+        {
+            purrWorld.Edit<APurse>(purrMe, purrOther) { purrOther.Coins.RemoveAt(1); }
+        }
+        ASack_Tell_APurse("mends");
+    }
+}
+
+void ASack_Mend_ABag() given (mut ASack self, Entity purrMe, mut World purrWorld)
+{
+    {
+        purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Opened += 2; }
+        if (purrWorld.Get<ASack>(purrMe).Opened > 4)
+        {
+            {
+                purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Opened++; }
+                purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Load[0]--; }
+            }
+        }
+        else
+        {
+            purrWorld.Edit<ABag>(purrMe, purrOther) { purrOther.Pocket[0]--; }
+        }
+    }
+    {
+        purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Opened += 2; }
+        if (purrWorld.Get<ASack>(purrMe).Opened > 4)
+        {
+            {
+                purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Opened++; }
+                purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Load.Add(purrOther.Load.count); }
+                if (purrWorld.Get<ASack>(purrMe).Load.count > 5)
+                {
+                    purrWorld.Edit<ASack>(purrMe, purrOther) { purrOther.Load.RemoveAt(1); }
+                }
+                ASack_Tell_ABag("mends");
+            }
+        }
+        else
+        {
+            purrWorld.Edit<ABag>(purrMe, purrOther) { purrOther.Pocket.Add(purrOther.Pocket.count); }
+            if (purrWorld.Get<ABag>(purrMe).Pocket.count > 5)
+            {
+                purrWorld.Edit<ABag>(purrMe, purrOther) { purrOther.Pocket.RemoveAt(1); }
+            }
+            ASack_Tell_ABag("mends");
+        }
+    }
 }
 
 void ASack_Tell(string What) given (ASack self)
@@ -266,27 +340,25 @@ system AWriter_Go(mut AWriter self, Time purrTime, mut World purrWorld, query (A
         else if (purrWorld.Has<ABag>(purrRow1.entity))
         {
             {
-                while (true)
+                purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 2; }
+                if (purrRow1.purrASack.Opened > 4)
                 {
-                    purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 2; }
-                    if (purrRow1.purrASack.Opened > 4)
                     {
+                        purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                        Entity purrAt8 = purrRow1.entity;
+                        for (mut int purrAt9 = 0; purrAt9 < purrWorld.Get<ASack>(purrAt8).Load.count; purrAt9++)
                         {
-                            purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
-                            Entity purrAt8 = purrRow1.entity;
-                            for (mut int purrAt9 = 0; purrAt9 < purrWorld.Get<ASack>(purrAt8).Load.count; purrAt9++)
-                            {
-                                purrWorld.Edit<ASack>(purrAt8, purrOther) { purrOther.Load[purrAt9] *= 2; }
-                            }
+                            purrWorld.Edit<ASack>(purrAt8, purrOther) { purrOther.Load[purrAt9] *= 2; }
                         }
-                        break;
                     }
+                }
+                else
+                {
                     Entity purrAt10 = purrRow1.entity;
                     for (mut int purrAt11 = 0; purrAt11 < purrWorld.Get<ABag>(purrAt10).Pocket.count; purrAt11++)
                     {
                         purrWorld.Edit<ABag>(purrAt10, purrOther) { purrOther.Pocket[purrAt11] *= 2; }
                     }
-                    break;
                 }
             }
         }
@@ -362,23 +434,22 @@ system AWriter_Go(mut AWriter self, Time purrTime, mut World purrWorld, query (A
         else if (purrWorld.Has<ABag>(purrOn19))
         {
             {
-                while (true)
+                purrWorld.Edit<ASack>(purrOn19, purrOther) { purrOther.Opened += 2; }
+                if (purrWorld.Get<ASack>(purrOn19).Opened > 4)
                 {
-                    purrWorld.Edit<ASack>(purrOn19, purrOther) { purrOther.Opened += 2; }
-                    if (purrWorld.Get<ASack>(purrOn19).Opened > 4)
                     {
+                        purrWorld.Edit<ASack>(purrOn19, purrOther) { purrOther.Opened++; }
+                        for (mut int purrAt25 = 0; purrAt25 < purrWorld.Get<ASack>(purrOn19).Load.count; purrAt25++)
                         {
-                            purrWorld.Edit<ASack>(purrOn19, purrOther) { purrOther.Opened++; }
-                            for (mut int purrAt25 = 0; purrAt25 < purrWorld.Get<ASack>(purrOn19).Load.count; purrAt25++)
+                            if (purrWorld.Get<ASack>(purrOn19).Load[purrAt25] > 20)
                             {
-                                if (purrWorld.Get<ASack>(purrOn19).Load[purrAt25] > 20)
-                                {
-                                    purrWorld.Edit<ASack>(purrOn19, purrOther) { purrOther.Load[purrAt25] = 0; }
-                                }
+                                purrWorld.Edit<ASack>(purrOn19, purrOther) { purrOther.Load[purrAt25] = 0; }
                             }
                         }
-                        break;
                     }
+                }
+                else
+                {
                     for (mut int purrAt26 = 0; purrAt26 < purrWorld.Get<ABag>(purrOn19).Pocket.count; purrAt26++)
                     {
                         if (purrWorld.Get<ABag>(purrOn19).Pocket[purrAt26] > 20)
@@ -386,7 +457,6 @@ system AWriter_Go(mut AWriter self, Time purrTime, mut World purrWorld, query (A
                             purrWorld.Edit<ABag>(purrOn19, purrOther) { purrOther.Pocket[purrAt26] = 0; }
                         }
                     }
-                    break;
                 }
             }
         }
@@ -429,25 +499,23 @@ system AWriter_Go(mut AWriter self, Time purrTime, mut World purrWorld, query (A
             if (purrWorld.Has<ACrate>(Holder))
             {
                 {
-                    while (true)
+                    purrWorld.Edit<ASack>(Holder, purrOther) { purrOther.Opened += 1000; }
+                    if (purrWorld.Get<ASack>(Holder).Load.count > 3)
                     {
-                        purrWorld.Edit<ASack>(Holder, purrOther) { purrOther.Opened += 1000; }
-                        if (purrWorld.Get<ASack>(Holder).Load.count > 3)
+                        Entity purrAt35 = Holder;
+                        for (mut int purrAt36 = 0; purrAt36 < purrWorld.Get<ASack>(purrAt35).Load.count; purrAt36++)
                         {
-                            Entity purrAt35 = Holder;
-                            for (mut int purrAt36 = 0; purrAt36 < purrWorld.Get<ASack>(purrAt35).Load.count; purrAt36++)
-                            {
-                                purrWorld.Edit<ASack>(purrAt35, purrOther) { purrOther.Load[purrAt36] *= 3; }
-                            }
-                            break;
+                            purrWorld.Edit<ASack>(purrAt35, purrOther) { purrOther.Load[purrAt36] *= 3; }
                         }
+                    }
+                    else
+                    {
                         purrWorld.Edit<ASack>(Holder, purrOther) { purrOther.Load.Add(4); }
                         Entity purrAt37 = Holder;
                         for (mut int purrAt38 = 0; purrAt38 < purrWorld.Get<ASack>(purrAt37).Load.count; purrAt38++)
                         {
                             purrWorld.Edit<ASack>(purrAt37, purrOther) { purrOther.Load[purrAt38] *= 3; }
                         }
-                        break;
                     }
                 }
             }
@@ -474,19 +542,18 @@ system AWriter_Go(mut AWriter self, Time purrTime, mut World purrWorld, query (A
         if (purrWorld.Has<ACrate>(Holder))
         {
             {
-                while (true)
+                purrWorld.Edit<ASack>(Holder, purrOther) { purrOther.Opened += 1000; }
+                if (purrWorld.Get<ASack>(Holder).Load.count > 3)
                 {
-                    purrWorld.Edit<ASack>(Holder, purrOther) { purrOther.Opened += 1000; }
-                    if (purrWorld.Get<ASack>(Holder).Load.count > 3)
+                    Entity purrAt44 = Holder;
+                    for (mut int purrAt45 = 0; purrAt45 < purrWorld.Get<ASack>(purrAt44).Load.count; purrAt45++)
                     {
-                        Entity purrAt44 = Holder;
-                        for (mut int purrAt45 = 0; purrAt45 < purrWorld.Get<ASack>(purrAt44).Load.count; purrAt45++)
-                        {
-                            purrWorld.Edit<ASack>(purrAt44, purrOther) { purrOther.Load[purrAt45] -= 1; }
-                            Debug.Log($"holds {purrWorld.Get<ASack>(purrAt44).Load[purrAt45]}");
-                        }
-                        break;
+                        purrWorld.Edit<ASack>(purrAt44, purrOther) { purrOther.Load[purrAt45] -= 1; }
+                        Debug.Log($"holds {purrWorld.Get<ASack>(purrAt44).Load[purrAt45]}");
                     }
+                }
+                else
+                {
                     purrWorld.Edit<ASack>(Holder, purrOther) { purrOther.Load.Add(4); }
                     Entity purrAt46 = Holder;
                     for (mut int purrAt47 = 0; purrAt47 < purrWorld.Get<ASack>(purrAt46).Load.count; purrAt47++)
@@ -494,7 +561,6 @@ system AWriter_Go(mut AWriter self, Time purrTime, mut World purrWorld, query (A
                         purrWorld.Edit<ASack>(purrAt46, purrOther) { purrOther.Load[purrAt47] -= 1; }
                         Debug.Log($"holds {purrWorld.Get<ASack>(purrAt46).Load[purrAt47]}");
                     }
-                    break;
                 }
             }
         }
@@ -533,6 +599,411 @@ system AWriter_Go(mut AWriter self, Time purrTime, mut World purrWorld, query (A
             Debug.Log($"marked {One}");
         }
     }
+    AWriter_Change();
+}
+
+void AWriter_Change() given (mut AWriter self, Time purrTime, mut World purrWorld, query (ASack purrASack, with Transform) everyASack)
+{
+    foreach (var purrRow1 in everyASack)
+    {
+        if (purrWorld.Has<APurse>(purrRow1.entity))
+        {
+            {
+                purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 100; }
+                Entity purrAt3 = purrRow1.entity;
+                purrWorld.Edit<APurse>(purrAt3, purrOther) { purrOther.Coins[0] = 4; }
+            }
+        }
+        else if (purrWorld.Has<ABag>(purrRow1.entity))
+        {
+            {
+                purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 2; }
+                if (purrRow1.purrASack.Opened > 4)
+                {
+                    {
+                        purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                        Entity purrAt7 = purrRow1.entity;
+                        purrWorld.Edit<ASack>(purrAt7, purrOther) { purrOther.Load[0] = 4; }
+                    }
+                }
+                else
+                {
+                    Entity purrAt8 = purrRow1.entity;
+                    purrWorld.Edit<ABag>(purrAt8, purrOther) { purrOther.Pocket[0] = 4; }
+                }
+            }
+        }
+        else
+        {
+            {
+                purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                Entity purrAt10 = purrRow1.entity;
+                purrWorld.Edit<ASack>(purrAt10, purrOther) { purrOther.Load[0] = 4; }
+            }
+        }
+        Entity purrOn11 = AWriter_Which(purrRow1.entity);
+        if (purrWorld.Has<APurse>(purrOn11))
+        {
+            {
+                purrWorld.Edit<ASack>(purrOn11, purrOther) { purrOther.Opened += 100; }
+                purrWorld.Edit<APurse>(purrOn11, purrOther) { purrOther.Coins.Add((ASack_Seen_any() at purrRow1.entity).count); }
+            }
+        }
+        else if (purrWorld.Has<ABag>(purrOn11))
+        {
+            {
+                purrWorld.Edit<ASack>(purrOn11, purrOther) { purrOther.Opened += 2; }
+                if (purrWorld.Get<ASack>(purrOn11).Opened > 4)
+                {
+                    {
+                        purrWorld.Edit<ASack>(purrOn11, purrOther) { purrOther.Opened++; }
+                        purrWorld.Edit<ASack>(purrOn11, purrOther) { purrOther.Load.Add((ASack_Seen_any() at purrRow1.entity).count); }
+                    }
+                }
+                else
+                {
+                    purrWorld.Edit<ABag>(purrOn11, purrOther) { purrOther.Pocket.Add((ASack_Seen_any() at purrRow1.entity).count); }
+                }
+            }
+        }
+        else
+        {
+            {
+                purrWorld.Edit<ASack>(purrOn11, purrOther) { purrOther.Opened++; }
+                purrWorld.Edit<ASack>(purrOn11, purrOther) { purrOther.Load.Add((ASack_Seen_any() at purrRow1.entity).count); }
+            }
+        }
+        if (purrWorld.Has<APurse>(purrRow1.entity))
+        {
+            {
+                purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 100; }
+                Entity purrAt18 = purrRow1.entity;
+                if (purrWorld.Get<APurse>(purrAt18).Coins.count > 4)
+                {
+                    purrWorld.Edit<APurse>(purrAt18, purrOther) { purrOther.Coins.RemoveAt(1); }
+                }
+                purrWorld.Edit<APurse>(purrAt18, purrOther) { purrOther.Coins[0] += purrTime.tick; }
+                ASack_Tell_any("changed") at purrRow1.entity;
+                ASack_Mend_any() at purrRow1.entity;
+                mut int purrGives19 = 0;
+                if (purrWorld.Has<APurse>(purrRow1.entity))
+                {
+                    {
+                        purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 100; }
+                        Entity purrAt22 = purrRow1.entity;
+                        int purrAt23 = purrWorld.Get<APurse>(purrAt22).Coins[purrWorld.Get<APurse>(purrAt22).Coins.count - 1];
+                        purrWorld.Edit<APurse>(purrAt22, purrOther) { purrOther.Coins.RemoveAt(purrOther.Coins.count - 1); }
+                        purrGives19 = purrAt23;
+                    }
+                }
+                else if (purrWorld.Has<ABag>(purrRow1.entity))
+                {
+                    {
+                        purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 2; }
+                        if (purrRow1.purrASack.Opened > 4)
+                        {
+                            {
+                                purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                                Entity purrAt28 = purrRow1.entity;
+                                int purrAt29 = purrWorld.Get<ASack>(purrAt28).Load[purrWorld.Get<ASack>(purrAt28).Load.count - 1];
+                                purrWorld.Edit<ASack>(purrAt28, purrOther) { purrOther.Load.RemoveAt(purrOther.Load.count - 1); }
+                                purrGives19 = purrAt29;
+                            }
+                        }
+                        else
+                        {
+                            Entity purrAt30 = purrRow1.entity;
+                            int purrAt31 = purrWorld.Get<ABag>(purrAt30).Pocket[purrWorld.Get<ABag>(purrAt30).Pocket.count - 1];
+                            purrWorld.Edit<ABag>(purrAt30, purrOther) { purrOther.Pocket.RemoveAt(purrOther.Pocket.count - 1); }
+                            purrGives19 = purrAt31;
+                        }
+                    }
+                }
+                else
+                {
+                    {
+                        purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                        Entity purrAt34 = purrRow1.entity;
+                        int purrAt35 = purrWorld.Get<ASack>(purrAt34).Load[purrWorld.Get<ASack>(purrAt34).Load.count - 1];
+                        purrWorld.Edit<ASack>(purrAt34, purrOther) { purrOther.Load.RemoveAt(purrOther.Load.count - 1); }
+                        purrGives19 = purrAt35;
+                    }
+                }
+                Debug.Log($"took {purrGives19}");
+            }
+        }
+        else if (purrWorld.Has<ABag>(purrRow1.entity))
+        {
+            {
+                purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 2; }
+                if (purrRow1.purrASack.Opened > 4)
+                {
+                    {
+                        purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                        Entity purrAt39 = purrRow1.entity;
+                        if (purrWorld.Get<ASack>(purrAt39).Load.count > 4)
+                        {
+                            purrWorld.Edit<ASack>(purrAt39, purrOther) { purrOther.Load.RemoveAt(1); }
+                        }
+                        purrWorld.Edit<ASack>(purrAt39, purrOther) { purrOther.Load[0] += purrTime.tick; }
+                        ASack_Tell_any("changed") at purrRow1.entity;
+                        ASack_Mend_any() at purrRow1.entity;
+                        mut int purrGives40 = 0;
+                        if (purrWorld.Has<APurse>(purrRow1.entity))
+                        {
+                            {
+                                purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 100; }
+                                Entity purrAt43 = purrRow1.entity;
+                                int purrAt44 = purrWorld.Get<APurse>(purrAt43).Coins[purrWorld.Get<APurse>(purrAt43).Coins.count - 1];
+                                purrWorld.Edit<APurse>(purrAt43, purrOther) { purrOther.Coins.RemoveAt(purrOther.Coins.count - 1); }
+                                purrGives40 = purrAt44;
+                            }
+                        }
+                        else if (purrWorld.Has<ABag>(purrRow1.entity))
+                        {
+                            {
+                                purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 2; }
+                                if (purrRow1.purrASack.Opened > 4)
+                                {
+                                    {
+                                        purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                                        Entity purrAt49 = purrRow1.entity;
+                                        int purrAt50 = purrWorld.Get<ASack>(purrAt49).Load[purrWorld.Get<ASack>(purrAt49).Load.count - 1];
+                                        purrWorld.Edit<ASack>(purrAt49, purrOther) { purrOther.Load.RemoveAt(purrOther.Load.count - 1); }
+                                        purrGives40 = purrAt50;
+                                    }
+                                }
+                                else
+                                {
+                                    Entity purrAt51 = purrRow1.entity;
+                                    int purrAt52 = purrWorld.Get<ABag>(purrAt51).Pocket[purrWorld.Get<ABag>(purrAt51).Pocket.count - 1];
+                                    purrWorld.Edit<ABag>(purrAt51, purrOther) { purrOther.Pocket.RemoveAt(purrOther.Pocket.count - 1); }
+                                    purrGives40 = purrAt52;
+                                }
+                            }
+                        }
+                        else
+                        {
+                            {
+                                purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                                Entity purrAt55 = purrRow1.entity;
+                                int purrAt56 = purrWorld.Get<ASack>(purrAt55).Load[purrWorld.Get<ASack>(purrAt55).Load.count - 1];
+                                purrWorld.Edit<ASack>(purrAt55, purrOther) { purrOther.Load.RemoveAt(purrOther.Load.count - 1); }
+                                purrGives40 = purrAt56;
+                            }
+                        }
+                        Debug.Log($"took {purrGives40}");
+                    }
+                }
+                else
+                {
+                    Entity purrAt57 = purrRow1.entity;
+                    if (purrWorld.Get<ABag>(purrAt57).Pocket.count > 4)
+                    {
+                        purrWorld.Edit<ABag>(purrAt57, purrOther) { purrOther.Pocket.RemoveAt(1); }
+                    }
+                    purrWorld.Edit<ABag>(purrAt57, purrOther) { purrOther.Pocket[0] += purrTime.tick; }
+                    ASack_Tell_any("changed") at purrRow1.entity;
+                    ASack_Mend_any() at purrRow1.entity;
+                    mut int purrGives58 = 0;
+                    if (purrWorld.Has<APurse>(purrRow1.entity))
+                    {
+                        {
+                            purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 100; }
+                            Entity purrAt61 = purrRow1.entity;
+                            int purrAt62 = purrWorld.Get<APurse>(purrAt61).Coins[purrWorld.Get<APurse>(purrAt61).Coins.count - 1];
+                            purrWorld.Edit<APurse>(purrAt61, purrOther) { purrOther.Coins.RemoveAt(purrOther.Coins.count - 1); }
+                            purrGives58 = purrAt62;
+                        }
+                    }
+                    else if (purrWorld.Has<ABag>(purrRow1.entity))
+                    {
+                        {
+                            purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 2; }
+                            if (purrRow1.purrASack.Opened > 4)
+                            {
+                                {
+                                    purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                                    Entity purrAt67 = purrRow1.entity;
+                                    int purrAt68 = purrWorld.Get<ASack>(purrAt67).Load[purrWorld.Get<ASack>(purrAt67).Load.count - 1];
+                                    purrWorld.Edit<ASack>(purrAt67, purrOther) { purrOther.Load.RemoveAt(purrOther.Load.count - 1); }
+                                    purrGives58 = purrAt68;
+                                }
+                            }
+                            else
+                            {
+                                Entity purrAt69 = purrRow1.entity;
+                                int purrAt70 = purrWorld.Get<ABag>(purrAt69).Pocket[purrWorld.Get<ABag>(purrAt69).Pocket.count - 1];
+                                purrWorld.Edit<ABag>(purrAt69, purrOther) { purrOther.Pocket.RemoveAt(purrOther.Pocket.count - 1); }
+                                purrGives58 = purrAt70;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        {
+                            purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                            Entity purrAt73 = purrRow1.entity;
+                            int purrAt74 = purrWorld.Get<ASack>(purrAt73).Load[purrWorld.Get<ASack>(purrAt73).Load.count - 1];
+                            purrWorld.Edit<ASack>(purrAt73, purrOther) { purrOther.Load.RemoveAt(purrOther.Load.count - 1); }
+                            purrGives58 = purrAt74;
+                        }
+                    }
+                    Debug.Log($"took {purrGives58}");
+                }
+            }
+        }
+        else
+        {
+            {
+                purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                Entity purrAt76 = purrRow1.entity;
+                if (purrWorld.Get<ASack>(purrAt76).Load.count > 4)
+                {
+                    purrWorld.Edit<ASack>(purrAt76, purrOther) { purrOther.Load.RemoveAt(1); }
+                }
+                purrWorld.Edit<ASack>(purrAt76, purrOther) { purrOther.Load[0] += purrTime.tick; }
+                ASack_Tell_any("changed") at purrRow1.entity;
+                ASack_Mend_any() at purrRow1.entity;
+                mut int purrGives77 = 0;
+                if (purrWorld.Has<APurse>(purrRow1.entity))
+                {
+                    {
+                        purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 100; }
+                        Entity purrAt80 = purrRow1.entity;
+                        int purrAt81 = purrWorld.Get<APurse>(purrAt80).Coins[purrWorld.Get<APurse>(purrAt80).Coins.count - 1];
+                        purrWorld.Edit<APurse>(purrAt80, purrOther) { purrOther.Coins.RemoveAt(purrOther.Coins.count - 1); }
+                        purrGives77 = purrAt81;
+                    }
+                }
+                else if (purrWorld.Has<ABag>(purrRow1.entity))
+                {
+                    {
+                        purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened += 2; }
+                        if (purrRow1.purrASack.Opened > 4)
+                        {
+                            {
+                                purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                                Entity purrAt86 = purrRow1.entity;
+                                int purrAt87 = purrWorld.Get<ASack>(purrAt86).Load[purrWorld.Get<ASack>(purrAt86).Load.count - 1];
+                                purrWorld.Edit<ASack>(purrAt86, purrOther) { purrOther.Load.RemoveAt(purrOther.Load.count - 1); }
+                                purrGives77 = purrAt87;
+                            }
+                        }
+                        else
+                        {
+                            Entity purrAt88 = purrRow1.entity;
+                            int purrAt89 = purrWorld.Get<ABag>(purrAt88).Pocket[purrWorld.Get<ABag>(purrAt88).Pocket.count - 1];
+                            purrWorld.Edit<ABag>(purrAt88, purrOther) { purrOther.Pocket.RemoveAt(purrOther.Pocket.count - 1); }
+                            purrGives77 = purrAt89;
+                        }
+                    }
+                }
+                else
+                {
+                    {
+                        purrWorld.Edit<ASack>(purrRow1.entity, purrOther) { purrOther.Opened++; }
+                        Entity purrAt92 = purrRow1.entity;
+                        int purrAt93 = purrWorld.Get<ASack>(purrAt92).Load[purrWorld.Get<ASack>(purrAt92).Load.count - 1];
+                        purrWorld.Edit<ASack>(purrAt92, purrOther) { purrOther.Load.RemoveAt(purrOther.Load.count - 1); }
+                        purrGives77 = purrAt93;
+                    }
+                }
+                Debug.Log($"took {purrGives77}");
+            }
+        }
+    }
+    {
+        Entity purrOn94 = self.Cart;
+        purrWorld.Edit<UBasket>(purrOn94, purrOther) { purrOther.Asked++; }
+        purrWorld.Edit<UBasket>(purrOn94, purrOther) { purrOther.Fruit[0]++; }
+    }
+    if (purrTime.tick > 1)
+    {
+        {
+            Entity purrOn96 = self.Cart;
+            purrWorld.Edit<UBasket>(purrOn96, purrOther) { purrOther.Asked++; }
+            purrWorld.Edit<UBasket>(purrOn96, purrOther) { purrOther.Fruit.Add(9); }
+        }
+    }
+    else
+    {
+        Entity purrOn98 = self.Last;
+        if (purrWorld.Has<APurse>(purrOn98))
+        {
+            {
+                purrWorld.Edit<ASack>(purrOn98, purrOther) { purrOther.Opened += 100; }
+                purrWorld.Edit<APurse>(purrOn98, purrOther) { purrOther.Coins.Add(9); }
+            }
+        }
+        else if (purrWorld.Has<ABag>(purrOn98))
+        {
+            {
+                purrWorld.Edit<ASack>(purrOn98, purrOther) { purrOther.Opened += 2; }
+                if (purrWorld.Get<ASack>(purrOn98).Opened > 4)
+                {
+                    {
+                        purrWorld.Edit<ASack>(purrOn98, purrOther) { purrOther.Opened++; }
+                        purrWorld.Edit<ASack>(purrOn98, purrOther) { purrOther.Load.Add(9); }
+                    }
+                }
+                else
+                {
+                    purrWorld.Edit<ABag>(purrOn98, purrOther) { purrOther.Pocket.Add(9); }
+                }
+            }
+        }
+        else
+        {
+            {
+                purrWorld.Edit<ASack>(purrOn98, purrOther) { purrOther.Opened++; }
+                purrWorld.Edit<ASack>(purrOn98, purrOther) { purrOther.Load.Add(9); }
+            }
+        }
+    }
+    {
+        Entity Holder = self.Cart;
+        if (UnrealIs_IHolder(purrWorld, Holder))
+        {
+            if (purrWorld.Has<ACrate>(Holder))
+            {
+                {
+                    purrWorld.Edit<ASack>(Holder, purrOther) { purrOther.Opened += 1000; }
+                    if (purrWorld.Get<ASack>(Holder).Load.count > 3)
+                    {
+                        Entity purrAt105 = Holder;
+                        purrWorld.Edit<ASack>(purrAt105, purrOther) { purrOther.Load[1] = 8; }
+                    }
+                    else
+                    {
+                        purrWorld.Edit<ASack>(Holder, purrOther) { purrOther.Load.Add(4); }
+                        Entity purrAt106 = Holder;
+                        purrWorld.Edit<ASack>(purrAt106, purrOther) { purrOther.Load[1] = 8; }
+                    }
+                }
+            }
+            else if (purrWorld.Has<ACart>(Holder))
+            {
+                {
+                    purrWorld.Edit<UBasket>(Holder, purrOther) { purrOther.Asked += 10; }
+                    Entity purrAt108 = Holder;
+                    purrWorld.Edit<UBasket>(purrAt108, purrOther) { purrOther.Fruit[1] = 8; }
+                }
+            }
+        }
+    }
+    foreach (var One in purrWorld.Get<UBasket>(self.Cart).Fruit)
+    {
+        Debug.Log($"then {One}, asked {purrWorld.Get<UBasket>(self.Cart).Asked}");
+    }
+    {
+        if (1 > self.Sheet.Marks.count)
+        {
+            self.Sheet.Marks.Add(1);
+        }
+        self.Sheet.Marks[0] -= 2;
+    }
+    Debug.Log($"marks {self.Sheet.Marks[0]}");
 }
 
 List<int> ASack_Held_any() given (Entity<ASack> purrTarget) = APurse: APurse_Held, ABag: ABag_Held, ASack_Held;
@@ -544,6 +1015,8 @@ List<int> ASack_Seen_any() given (Entity<ASack> purrTarget) = APurse: APurse_See
 void ASack_Fill_any() given (Entity<ASack> purrTarget) = APurse: ASack_Fill_APurse, ABag: ASack_Fill_ABag, ASack_Fill;
 
 List<int> IHolder_Kept_any() given (Entity purrTarget) = ACrate: ACrate_Kept, ACart: ACart_Kept;
+
+void ASack_Mend_any() given (Entity<ASack> purrTarget) = APurse: ASack_Mend_APurse, ABag: ASack_Mend_ABag, ASack_Mend;
 
 bool UnrealIs_IHolder(World world, Entity e) { return world.Has<ACart>(e) || world.Has<ACrate>(e); }
 Entity UnrealAs_IHolder(World world, Entity e) { return world.Has<ACart>(e) || world.Has<ACrate>(e) ? e : default; }

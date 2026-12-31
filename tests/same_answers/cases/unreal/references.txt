@@ -102,7 +102,7 @@ const int32& Now = Hp;
 { int32 Hp = 40; Hp += 1; Say(Hp); }
 Say(Now);
 
-### ConstRefOfEither: refused PUE0005
+### ConstRefOfEither
 // class
 UPROPERTY() int32 Mp = 4;
 // run
@@ -119,7 +119,7 @@ Say(Now);
 Mp = 8;
 Say(Mp);
 
-### RefOfEither: refused PUE0005
+### RefOfEither
 // class
 UPROPERTY() int32 Mp = 4;
 // run
@@ -314,7 +314,7 @@ const int32& Seen = Now();
 Ages[1] = 4;
 Say(Seen);
 
-### GivesACopy: refused PUE0005
+### GivesACopy
 // class
 UPROPERTY() int32 Mp = 4;
 const int32& Least() { if (Hp < Mp) return Hp; return Mp; }

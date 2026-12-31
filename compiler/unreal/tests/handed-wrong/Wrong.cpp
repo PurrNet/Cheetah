@@ -23,5 +23,10 @@ public:
 		int32 Sum = 0;
 		for (int32& Egg : Deep(1)) Sum += Egg; // It only reads
 		Hp = Sum;
+		Deep(1)[0] = 4;
+		Deep(1).Add(4);
+		TArray<int32>& Mine = Deep(1);
+		Mine.Add(5);
+		(Hp > 3 ? Deep(1) : More)[0]++;
 	}
 };

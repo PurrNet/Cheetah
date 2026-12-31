@@ -18,3 +18,19 @@ Wrong.cpp:22:28: error: PUE0005: ANest::Deep gives a copy in the match, so this 
    22 | 		for (int32& Egg : Hp > 3 ? Deep(1) : More) Egg = 2;
       | 		                         ^
       = note: have it return the index, and loop through Items[Index]
+Wrong.cpp:26:10: error: PUE0005: ANest::Deep gives a copy in the match, so changing it changes nothing
+   26 | 		Deep(1)[0] = 4;
+      | 		       ^
+      = note: have it return the index, and write Items[Index] here
+Wrong.cpp:27:3: error: PUE0005: ANest::Deep gives a copy in the match, so changing it changes nothing
+   27 | 		Deep(1).Add(4);
+      | 		^
+      = note: have it return the index, and write Items[Index] here
+Wrong.cpp:30:28: error: PUE0005: ANest::Deep gives a copy in the match, so changing it changes nothing
+   30 | 		(Hp > 3 ? Deep(1) : More)[0]++;
+      | 		                         ^
+      = note: have it return the index, and write Items[Index] here
+Wrong.cpp:28:25: error: PUE0005: ANest::Deep gives a copy in the match, so changing it changes nothing
+   28 | 		TArray<int32>& Mine = Deep(1);
+      | 		                      ^
+      = note: have it return the index, and write Items[Index] here
