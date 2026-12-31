@@ -129,7 +129,7 @@ Changing state replaces the state object at once. A method that changes its stat
   `this.states[this.current]!.tick(this)`. A state's method may change that number, and not the list.
 - Fields of one name in two of the classes need the same type. A method that overrides another takes and gives the
   same types.
-- The classes can't have type parameters (`State<T>`), setters or `#private` fields.
+- The classes can't have type parameters (`State<T>`).
 
 ## A machine to use again
 

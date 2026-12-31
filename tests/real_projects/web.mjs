@@ -6,7 +6,7 @@
 //     by their names, bases and folders.
 //   - That method is marked @simulate where it takes nothing but times, which become Match's own. One that another class made
 //     simulated calls itself stays that class's to call.
-//   - A field of the engine's or the browser's types is @local, and `super(...)` passes nothing, or is added.
+//   - `super(...)` passes nothing, or is added. A field of the engine's or the browser's types needs no mark.
 //
 // Everything else stays as its author wrote it. Then @purrnet/vite's lowering takes the project, as its plugin does, and
 // `purr schedule` checks the Purr it wrote. The project's packages aren't installed and nothing of it runs: TypeScript has

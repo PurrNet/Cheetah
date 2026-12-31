@@ -78,10 +78,14 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { this.hp -= this.by; }
 }
 
-### FractionRemainder: refused PTS0002
+### FractionRemainder
 export class It extends Simulated {
     out: string[] = []; size: f32 = 7.5;
-    @on(Events.Spawned) run() { this.size %= 2; }
+    @on(Events.Spawned) run() {
+        this.size %= 2; this.out.push(`${this.size}`);
+        this.size = -7.5; this.size %= 2; this.out.push(`${this.size}`);
+        this.size %= 0; this.out.push(`${this.size}`);
+    }
 }
 
 ### FractionBits: refused PTS0002

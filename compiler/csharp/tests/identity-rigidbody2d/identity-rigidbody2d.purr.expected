@@ -70,7 +70,11 @@ system Spinner_Turn(mut Spinner spinner, mut Box2D.Body rb, Time time)
         rb.spin = Math.Radians(0);
         rb.angle = UnityAngle2D(quaternion.Euler(float3(0, 0, 45) * 0.017453292));
     }
-    else if (spinner.ticks == 7) rb.angle += Math.Radians(45);
+    else if (spinner.ticks == 7)
+    {
+        rb.angle += Math.Radians(405);
+        rb.angle %= Math.Radians(360);
+    }
 }
 
 [After(Box2D.PhysicsStages.Step)]

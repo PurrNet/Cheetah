@@ -89,6 +89,7 @@ PURR_TEST(godot_csharp_math_is_godots)
     PURR_CHECK(is2("Reflect", s.mirrored, -3.0f, 4.0f));
     PURR_CHECK(is2("Project", s.projected, 3.0f, 0.0f));
     PURR_CHECK(is2("Round", s.rounded, 2.0f, 2.0f));
+    PURR_CHECK(is2("(3, 4) % (2.5, 1.5) % 0.75", s.left, 0.5f, 0.25f));
     PURR_CHECK(is2("Orthogonal", s.across, 4.0f, -3.0f));
     PURR_CHECK(is("AngleTo", s.angleTo, -0.6435011f));
     PURR_CHECK(is("AngleToPoint", s.angleToPoint, 0.7853982f));

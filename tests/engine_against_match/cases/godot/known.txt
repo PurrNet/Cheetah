@@ -135,4 +135,3 @@
 # What Node2D has and simulated code doesn't
 2d/to_global_of_a_node: refused: PGD0021
 2d/goes_along_transform_x: refused: PGD0015
-2d/global_translate_of_a_node: broken: global_translate() of a node without a body is written as Purr that purrc refuses

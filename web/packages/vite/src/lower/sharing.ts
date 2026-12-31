@@ -149,6 +149,7 @@ export class Sharing {
         if (ts.isArrayLiteralExpression(e)) {
             return e.elements.flatMap(x => ts.isSpreadElement(x) ? this.kept(x.expression, bare(x.expression)) : under("[]", this.shared(x)));
         }
+        if (ts.isSpreadElement(e)) return this.kept(e.expression, bare(e.expression));
         if (ts.isObjectLiteralExpression(e)) {
             return e.properties.flatMap(p => ts.isSpreadAssignment(p) ? this.parts(p.expression, e)
                 : ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name) ? under(p.name.text, this.shared(p.initializer))
@@ -420,7 +421,9 @@ export class Sharing {
         const value = name === "push" ? n.arguments[0] : name === "splice" ? n.arguments[2] : name === "set" ? n.arguments[1] : undefined;
         if (!value) return [];
         const to = this.places(on).map(p => step(p, "[]", name === "set" ? `${written(on)}.get(${written(n.arguments[0]!)})` : undefined));
-        return (name === "push" ? [...n.arguments] : [value]).map(value => ({ value, to }));
+        // push(...this.bag) puts what is in the bag beside what is there
+        const beside = this.places(on).map(({ exact: _, ...place }) => place);
+        return (name === "push" ? [...n.arguments] : [value]).map(value => ({ value, to: ts.isSpreadElement(value) ? beside : to }));
     }
 
     private places(e: ts.Expression): Place[] {
@@ -687,11 +690,13 @@ export class Sharing {
             return this.helpers.changesAt(from.name, [...from.path, ...within], value) ?? this.helpers.changesAt(to.name, [...to.path, ...within], value) ?? this.changedOut(from)[0] ?? this.changedOut(to)[0] ?? null;
         }
         // A variable's object is changed where the variable is, and seen there
+        const read = ts.isObjectLiteralExpression(s.at) && s.at.properties.find(ts.isSpreadAssignment) || s.at;
         const roots = [from, to].filter(isLocal).map(p => rootOf(p.name)), root = roots.find(r => roots.every(o => o.pos <= r.pos && o.end >= r.end)) ?? roots[0]!;
         for (const [one, other] of [[from, to], [to, from]] as const) {
             const out = this.changedOut(one, undefined, value).flatMap(c => this.helpers.doing(root, n => n === c, []));
             for (const n of [...this.helpers.changesIn(root, one.name, one.path.length + within.length + 1, [...one.path, ...within]), ...out]) {
-                if (!(n.pos <= value.pos && n.end >= value.end) && !runsAfter(value, root, [n]) || this.beforePut(n, s, to)) continue;
+                const since = inside(n, value) && inside(read, value) && read.end <= n.pos; // const mine = { ...this.bag, count: this.grow() };
+                if (!since && !(n.pos <= value.pos && n.end >= value.end) && !runsAfter(value, root, [n]) || this.beforePut(n, s, to)) continue;
                 if (isLocal(other) ? !runsAfter(n, root, this.uses(other, root)) : this.givenAfter(other, n)) continue;
                 return ts.isAwaitExpression(n) ? this.helpers.whileWaiting(one.name, one.path.length + 1, undefined, one.path) ?? n : n;
             }

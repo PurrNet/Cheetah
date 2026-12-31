@@ -14,8 +14,6 @@ namespace PurrNet.Cheetah.CSharp
 {
     public sealed partial class Lowerer
     {
-        const string FloatingRemainder = "Floating-point `%` isn't supported in simulated code. For a repeating timer, count ticks with an `int` and use `%` on that.";
-
         string Condition(ExpressionSyntax e) => Expression(e);
 
         string Expression(ExpressionSyntax e) => AsOperand(e, AsText(e, Converted(e))); // (Lowerer.Expressions.Binds.cs, Lowerer.Text.Own.cs)
@@ -231,11 +229,6 @@ namespace PurrNet.Cheetah.CSharp
                     string left = Expression(b.Left), right = Expression(b.Right);
                     return left == "true" ? right : right == "true" ? left : left + " && " + right;
                 }
-                case BinaryExpressionSyntax rem when rem.IsKind(SyntaxKind.ModuloExpression)
-                    && model.GetTypeInfo(rem).Type?.SpecialType is SpecialType.System_Single or SpecialType.System_Double:
-                    return Refused(e, FloatingRemainder);
-                case BinaryExpressionSyntax rem when rem.IsKind(SyntaxKind.ModuloExpression) && IsFloatVector(model.GetTypeInfo(rem).Type):
-                    return Refused(e, VectorRemainder(rem.Left, rem.Right));
                 // Godot's `a < b` of two vectors: by x, then by y, then by z
                 case BinaryExpressionSyntax b when b.Kind() is SyntaxKind.LessThanExpression or SyntaxKind.LessThanOrEqualExpression or SyntaxKind.GreaterThanExpression or SyntaxKind.GreaterThanOrEqualExpression
                     && model.GetTypeInfo(b.Left).Type is INamedTypeSymbol ordered && IsGodot(ordered) && ordered.Name.StartsWith("Vector", StringComparison.Ordinal):
@@ -292,11 +285,6 @@ namespace PurrNet.Cheetah.CSharp
                         return set;
                     if (EulerAnglesSet(a) is string angles)
                         return angles;
-                    if (a.IsKind(SyntaxKind.ModuloAssignmentExpression)
-                        && model.GetTypeInfo(a.Left).Type?.SpecialType is SpecialType.System_Single or SpecialType.System_Double)
-                        return Refused(a, FloatingRemainder);
-                    if (a.IsKind(SyntaxKind.ModuloAssignmentExpression) && IsFloatVector(model.GetTypeInfo(a.Left).Type))
-                        return Refused(a, VectorRemainder(a.Left, a.Right));
                     int said = diagnostics.Count;
                     string target = Expression(a.Left);
                     string assigned = Expression(a.Right);

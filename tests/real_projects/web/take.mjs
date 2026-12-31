@@ -90,9 +90,6 @@ function mark({ all: program, files }) {
                     own.push([member.parameters.pos, member.parameters.end, ""], [member.body.getStart(file) + 1, member.body.getStart(file) + 1, ` const ${member.parameters.map((one, i) => `${one.name.text} = ${kinds[i]}`).join(", ")};`]);
                     uses.add("Match");
                 }
-            } else if (ts.isPropertyDeclaration(member) && ofThePage(member, file)) {
-                own.push([starts, starts, "@local "]);
-                uses.add("local");
             }
         }
         own.uses = new Set([...(own.uses ?? []), ...uses]);
@@ -109,14 +106,6 @@ function mark({ all: program, files }) {
 function isUnder(all, name, base) {
     for (let one = all.find((other) => other.name === name); one; one = all.find((other) => other.name === one.base && other.name !== one.name)) if (one.base === base) return true;
     return false;
-}
-
-// A field of one of the engine's or the browser's types, by its annotation or by the `new` it starts with
-function ofThePage(member, file) {
-    const type = member.type?.getText(file) ?? (member.initializer && ts.isNewExpression(member.initializer) ? member.initializer.expression.getText(file) : "");
-    if (/\b(Phaser|THREE|CANNON|HTML\w*|Audio\w*|AnimationMixer|AnimationClip|KeyboardEvent)\b/.test(type) && !/^THREE\.(Vector[234]|Quaternion)$/.test(type)) return true;
-    const engine = file.statements.filter((one) => ts.isImportDeclaration(one) && /^(phaser|three)(\/|$)/.test(one.moduleSpecifier.text)).flatMap((one) => one.importClause?.namedBindings?.elements?.map((name) => name.name.text) ?? []);
-    return engine.some((name) => !/^(Vector[234]|Quaternion)$/.test(name) && new RegExp(`\\b${name}\\b`).test(type));
 }
 
 // ---- What is asked ----

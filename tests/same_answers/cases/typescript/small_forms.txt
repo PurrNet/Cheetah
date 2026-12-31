@@ -1,0 +1,54 @@
+What a class is full of: a switch of anything, a remainder of fractions, a parameter that is changed.
+
+### SwitchOnAnything
+enum ItMode { Off, On, Both }
+export class It extends Simulated {
+    out: string[] = []; calls: i32 = 0; near: It | null = null; best?: i32; nick: string | null = null; mode: ItMode = ItMode.On; other: ItMode = ItMode.Both; maybe?: ItMode;
+    n(v: i32): i32 { this.calls += 1; return v; }
+    text(t: string): i32 { switch (t) { case "a": return 1; case "b": case "c": return 2; case "": return 3; default: return 4; } }
+    num(v: number): string { switch (v) { case 0: return "zero"; case 0.5: return "half"; case -1: return "less"; } return "other"; }
+    of(v?: i32): string { let is = "?"; switch (v) { case undefined: is = "none"; break; case 0: is = "zero"; break; case 1: { is = "one"; break; } default: is = `${v}`; } return is; }
+    grade(v: i32): string { switch (true) { case v > 90: return "A"; case v > 50: return "B"; default: return "C"; } }
+    way(on: boolean, last: string | null): string { switch (on) { case true: switch (last) { case null: return "on none"; case "x": return "on x"; default: return `on ${last}`; } case false: return "off"; } }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.text("a")}${this.text("b")}${this.text("c")}${this.text("")}${this.text("d")} ${this.num(0)} ${this.num(0.5)} ${this.num(-1)} ${this.num(3)} ${this.num(0 / this.calls)}`);
+        this.out.push(`${this.of()} ${this.of(0)} ${this.of(1)} ${this.of(7)} ${this.grade(95)}${this.grade(60)}${this.grade(3)} ${this.way(true, null)}, ${this.way(true, "x")}, ${this.way(true, "")}, ${this.way(false, "x")}`);
+        switch (this.n(3)) { case this.n(1): this.out.push("never"); break; case this.n(3): this.out.push(`asked ${this.calls}`); break; case this.n(4): this.out.push("never"); break; default: this.out.push("never"); }
+        switch (this.mode) { default: this.out.push("neither"); break; case this.other: this.out.push("other"); break; case ItMode.Off: this.out.push("off"); break; }
+        switch (this.maybe) { case ItMode.Off: this.out.push("off"); break; case undefined: this.out.push("no mode"); break; } this.maybe = ItMode.Off; switch (this.maybe) { case ItMode.Off: this.out.push("off"); break; case undefined: this.out.push("no mode"); break; }
+        switch (this.near) { case null: this.out.push("nobody"); break; case this: this.out.push("me"); break; } this.near = this; switch (this.near) { case null: this.out.push("nobody"); break; case this: this.out.push("me"); break; }
+        for (const t of ["x", "skip", "y", "end", "z"]) { switch (t) { case "skip": continue; case "end": break; default: this.out.push(`t ${t}`); } if (t === "end") break; }
+        const f = 1.5; switch (f * 2) { case 1: case 3: this.out.push("three"); } switch (this.nick?.length) { case undefined: this.out.push("no nick"); }
+        switch (this.calls) { case 4: this.out.push("never"); break; case 3: if (this.n(5) > 9) break; else { this.out.push("three calls"); break; } case 2: this.out.push("never"); }
+        let sum = 0; for (let i = 0; i < 5; i++) { switch (i % 3) { case 0: sum += 1; break; case 1: { const k = i * 10; sum += k; break; } default: { const k = 100; sum += k; } } } this.out.push(`${sum}`);
+    }
+}
+
+### RemainderOfFractions
+export class It extends Simulated {
+    out: string[] = []; f: f32 = 5.5; n: i32 = 7; big: f32 = 1e30; small: f32 = 0.0078125; zero: f32 = 0; k: i32 = 0;
+    next(v: f32): f32 { this.k = this.k * 10 + Math.floor(v); return v; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.f % 2} ${-this.f % 2} ${this.f % -2} ${this.f % 1} ${(this.f + 360) % 360} ${(-90 % 360 + 360) % 360} ${this.n % 2.5} ${this.f % this.n} ${this.big % 1024} ${3 % this.small} ${this.f % this.zero}`);
+        let x = 725.25, i = 10; x %= 360; i %= 4; this.f %= 0.75; this.out.push(`${x} ${i} ${this.f} ${(this.f %= 0.5)} ${this.f}`);
+        this.out.push(`${this.next(7.5) % this.next(2)} ${this.k} ${Math.floor(this.n) % 4} ${2 * (x % 2)} ${2 * x % 7} ${x % 7 * 2} ${1 / (-(this.f * 0 + 4) % 2)}`);
+        const whole: i32 = Math.round(this.n) % 4; this.out.push(`${whole}`);
+        for (let a = -3; a <= 3; a += 0.75) this.out.push(`${a % 1.25}`);
+    }
+}
+
+### ChangedParameters
+class ItGun { ammo: i32 = 0; load(n: i32, most: i32 = 5): i32 { n += this.ammo; if (n > most) n = most; this.ammo = n; return n; } }
+export class It extends Simulated {
+    out: string[] = []; hp: i32 = 50; gun: ItGun = new ItGun(); near: It | null = null;
+    hurt(n: i32): i32 { n = Math.max(0, n - 1); n *= 2; this.hp -= n; return n; }
+    steps(n: number, by: f32): f32 { let all = 0; while (n-- > 0) { all += by; by /= 2; } return all; }
+    name(t: string, times: i32): string { for (; times > 0; times--) t += "!"; return t; }
+    pick(who: It | null, on: boolean): string { if (!who) { who = this; on = !on; } return `${who === this} ${on}`; }
+    aim(at: Vec3, n?: i32): f32 { at = at.add(new Vec3(1, 2, 3)); n ??= 4; n += 1; return at.x + at.y + at.z + n; }
+    down(n: i32): i32 { if (n <= 0) return 0; n -= 1; return 1 + this.down(n) + n; }
+    @on(Events.Spawned) run() {
+        const by: i32 = 5; this.out.push(`${this.hurt(by)} ${by} ${this.hp} ${this.steps(4, 1)} ${this.name("a", 3)} ${this.pick(null, false)} ${this.pick(this, false)}`);
+        const at = new Vec3(1, 1, 1); this.out.push(`${this.aim(at)} ${this.aim(at, 1)} ${at.x} ${this.down(4)} ${this.gun.load(3)} ${this.gun.load(3)} ${this.gun.load(9, 20)} ${this.gun.ammo}`);
+    }
+}
