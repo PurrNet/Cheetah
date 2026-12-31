@@ -23,6 +23,8 @@ DISK_READS_ONLY
 
 #define UNITY_GAME_OBJECT 1
 #define UNITY_TRANSFORM 4
+#define UNITY_ANIMATOR 95
+#define UNITY_ANIMATION 111
 #define UNITY_MONO_BEHAVIOUR 114
 #define UNITY_RECT_TRANSFORM 224
 #define UNITY_PREFAB_INSTANCE 1001
@@ -128,6 +130,7 @@ typedef struct asset {
     int simulation; // Whether it holds an object of the simulation's, which an effect's mustn't (unity_effects.inc): as
                     // `relevant`, less Unity's physics
     bool model_wanted, model_said; // A model an instance adds to, whose objects the editor exports (unity_models.inc)
+    struct animated_file *animated; // What its clips move, or what its controller plays, once asked for (unity_animated.inc)
 } asset;
 
 // The game's components as Unity has them (UNITY_COMPONENTS_FILE, which purr unity writes with their C#: unity_code.h): each one's script GUID, and how each field of it is serialized, which its YAML is read by. A
@@ -2074,7 +2077,8 @@ static bool relevant(project *p, asset *a)
 typedef struct ident {
     char guid[33];
     int64_t file_id;
-    int what; // 0 its GameObject, 1 its Transform, 2 its PurrEntity, 3 one of its Purr components (`component`)
+    int what; // 0 its GameObject, 1 its Transform, 2 its PurrEntity, 3 one of its Purr components (`component`), 4 its
+              // Animator or Animation of Unity's, which a reference to it doesn't find (unity_animated.inc)
     const map_component *component;
 } ident;
 
@@ -3088,6 +3092,10 @@ static const map_component car_component = {.name = (char *)"PurrCar"};
 static const map_component agent_component = {.name = (char *)"PurrNavMeshAgent"};
 static const map_component obstacle_component = {.name = (char *)"NavMeshObstacle"}; // Unity's own
 static const map_component tilemap_component = {.name = (char *)"Tilemap"}, grid_component = {.name = (char *)"Grid"};
+// Unity's own Animator and Animation, kept for what their clips move alone, by names no component of a game's has
+static const map_component unitys_animator = {.name = (char *)"Unity's Animator"}, unitys_animation = {.name = (char *)"Unity's Animation"};
+static bool animated_component(const map_component *c); // Whether it's one of the two (unity_animated.inc)
+static void animated_modified(const id_table *ids, const char *guid, int64_t target, const yaml_node *m, const char *file);
 static void physics_modified(owned *o, const char *path, const char *value, const yaml_node *reference, const char *file);
 // A script saved disabled, with what says it is (unity_active.inc)
 static void script_read(node *n, const map_component *c, const yaml_node *body);
@@ -3101,7 +3109,10 @@ static void apply_modification(expansion *x, const id_table *inner_ids, const ya
     const char *value = yaml_text(m, "value", "");
     int what = -1;
     node *n = id_table_find_any(inner_ids, guid, target, 0, &what);
-    if (!n) return;
+    if (!n) {
+        animated_modified(inner_ids, guid, target, m, x->file->guid);
+        return;
+    }
     const double number = strtod(value, NULL);
     if (what == 0) {
         if (strcmp(path, "m_Name") == 0) {
@@ -3505,6 +3516,7 @@ static void navmesh_read(struct expansion *x); // Unity's NavMeshSurface (unity_
 static void agent_read(owned *o, const yaml_node *body, const char *file); // ...the package's PurrNavMeshAgent
 static void obstacle_read(owned *o, const yaml_node *body, const char *file); // ...and Unity's NavMeshObstacle
 static const map_component *tilemap_component_of(int64_t class_id); // ...and its Tilemap and Grid (unity_tilemaps.inc)
+static void animated_read(struct expansion *x, const yaml_document *d); // ...its Animator and Animation (unity_animated.inc)
 static void purr_extras_read(struct expansion *x)
 {
     const yaml_file *f = x->f;
@@ -3525,6 +3537,7 @@ static void purr_extras_read(struct expansion *x)
             add_id_indexed(x, n, x->file->guid, d->file_id, 3, &obstacle_component);
             continue;
         }
+        if (!d->stripped && (d->class_id == UNITY_ANIMATOR || d->class_id == UNITY_ANIMATION)) animated_read(x, d);
         const map_component *tiles = d->stripped ? NULL : tilemap_component_of(d->class_id);
         if (tiles) {
             char unused[33];
@@ -3668,6 +3681,7 @@ static bool expand_with_body(project *p, asset *file, const int depth, char *pre
                 const int64_t id = yaml_reference(removed->items[k], g);
                 node *owner = NULL;
                 const ident *component = id_table_find_id(&inner_ids, g, id, 3, 0, &owner);
+                if (!component) component = id_table_find_id(&inner_ids, g, id, 4, 0, &owner);
                 if (component && component->component) {
                     owner->owned[owned_slot(owner, component->component)].removed = true;
                     // ...with the classes above it that its script was the object's for
@@ -3863,7 +3877,7 @@ static void keep_root(asset *a, node **roots, const int count)
     for (int i = 0; i < collider_count; i++) a->root_has[a->root_has_count++] = dup(colliders[i]);
     a->root_ids = grab(sizeof *a->root_ids * (size_t)(n->id_count + 1));
     for (int i = 0; i < n->id_count; i++) {
-        if (strcmp(n->ids[i].guid, a->guid) == 0) a->root_ids[a->root_id_count++] = n->ids[i].file_id;
+        if (n->ids[i].what != 4 && strcmp(n->ids[i].guid, a->guid) == 0) a->root_ids[a->root_id_count++] = n->ids[i].file_id;
     }
 }
 
@@ -5600,6 +5614,7 @@ static bool entity_itself(const node *n) { return entity_besides(n) || obstacle_
 #include "unity_hints.inc"
 #include "unity_referenced.inc"
 #include "unity_hides.inc"
+#include "unity_animated.inc"
 #include "unity_navmeshes.inc"
 
 // An entity's GameObject: one in the match that is an entity by itself (entity_itself), by being under one whose code asks
@@ -5997,6 +6012,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         obstacles_said(&e, top); // ...its NavMeshObstacles that aren't the match's (unity_navmeshes.inc)
         tilemaps_said(&e, top); // ...and its Tilemaps the match hasn't got as they are (unity_tilemaps.inc)
         hides_said(&e, top); // ...and a collider on what this machine's code hides (unity_hides.inc)
+        animated_said(&e, top); // ...or on what an Animator of Unity's moves (unity_animated.inc)
         hints_asset(&e, true); // ...and the editor's record of each object (unity_hints.inc)
         wired_said(&e); // ...and what a click calls that changes the match (unity_wired.inc)
         top->child_count = 0; // The roots are the caller's
@@ -6010,6 +6026,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         obstacles_said(&e, roots[0]);
         tilemaps_said(&e, roots[0]);
         hides_said(&e, roots[0]);
+        animated_said(&e, roots[0]);
         hints_asset(&e, false);
         wired_said(&e);
     }
@@ -6904,6 +6921,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
             free(a->root_has);
             free(a->root_ids);
             free_kept_source(a);
+            animated_free(a);
         }
         free(g->items);
     }
