@@ -327,7 +327,7 @@ Or move a simulated node the deck is under, and [the deck goes with it](#a-body-
 | With Jolt Physics, the project's **Max Angular Velocity** (**Jolt Physics 3D > Limits**) | How fast a body spins, up to a quarter of a turn a tick |
 | `CollisionShape3D` children: `BoxShape3D`, `SphereShape3D`, `CapsuleShape3D` | A box, a sphere, a capsule |
 | `ConvexPolygonShape3D`; `CylinderShape3D` | A convex hull; a cylinder as a hull of its two rims, 16 points each |
-| `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field |
+| `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field. Solid from the front only: what comes from behind goes through |
 | `CollisionPolygon3D` | A convex hull for each convex piece of it |
 | A CSG shape with **Use Collision** on, a `GridMap` | A static body: the shape's triangles; the shapes of the grid's tiles, boxes side by side joined into one |
 | A second shape of a kind | One more part of the body |
@@ -349,7 +349,8 @@ PGC0002 in C#).
 
 **Left out, each with a warning** (PGD0092): an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves
 a `SimulatedArea3D` in a list, and push each from its tick. A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does
-those, set its Gravity Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene
+those, set its Gravity Scale to 0 and both its Damp Modes to Replace. A mesh's **Backface Collision**: make a
+thin wall a box. A body an `AnimationPlayer` moves stays where the scene
 has it: move it from its own script's tick. A plain script, its own or that of a node it's under, doesn't move it either:
 make that script simulated.
 
@@ -1402,8 +1403,7 @@ A ray is Godot's: `PhysicsRayQueryParameters3D.create(from, to[, mask])` cast by
 `direct_space_state.intersect_ray`, in the function that casts it. Its hit reads `position`, `normal` and `collider` (as
 a key, `hit["position"]`, or an attribute), and is empty where it met nothing. Set on the query `exclude = [self]` to
 pass this body, `collide_with_areas = true` to meet areas, and `hit_from_inside = true` to meet what it starts in,
-there, with a normal of zero. A concave shape's and a height map's faces are met from both sides, as Godot's
-`hit_back_faces` default has it.
+there, with a normal of zero. Rays meet the front of a concave shape's and a height map's faces, never the back.
 :::
 
 :::godot-csharp
@@ -1555,7 +1555,7 @@ public partial class Sensor : SimulatedRigidBody3D
 :::godot godot-csharp
 **Refused, each with what to write:** a ray or shape query cast on anything but the world's space state, or with its
 query made elsewhere (PGD0077, PGD0089: make the query in the function that casts it); a mask that isn't a number
-written there, an `exclude` of another node, `collide_with_bodies = false`, `hit_back_faces = false`, another query
+written there, an `exclude` of another node, `collide_with_bodies = false`, another query
 property (PGD0078); a hit's key other than `position`, `normal`, `collider`, or a hit written (PGD0079); a shape query
 whose shape isn't a box, sphere or capsule made in the function, `cast_motion` with no `motion`, another transform, or
 a result used for anything but `size()`, `is_empty()`, `if` and `for` (PGD0089). In C#, a query of another form is
