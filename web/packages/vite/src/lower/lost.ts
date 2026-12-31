@@ -5,6 +5,7 @@
 // (Code.because, Code.leftOut) or it is known to do nothing (Code.onlyAsks). Each front end does the same.
 
 import ts from "@typescript/typescript6";
+import { runsAsRead } from "./accessors.js";
 
 /** A mark is an effect's number between these two: control characters, which Purr's text can't hold, so none of the game's has one here (purrText). */
 const WITNESS = "\u0002", MARK_END = "\u0003", MARK = /\u0002(\d+)\u0003/g;
@@ -33,6 +34,7 @@ export function isEffect(node: ts.Node): boolean {
     switch (node.kind) { // Asked of every node of the match's code, several times over
         case ts.SyntaxKind.PostfixUnaryExpression: case ts.SyntaxKind.CallExpression: case ts.SyntaxKind.NewExpression: case ts.SyntaxKind.AwaitExpression:
             return true;
+        case ts.SyntaxKind.PropertyAccessExpression: return runsAsRead(node as ts.PropertyAccessExpression); // A getter that does something
         case ts.SyntaxKind.PrefixUnaryExpression: {
             const { operator } = node as ts.PrefixUnaryExpression;
             return operator === ts.SyntaxKind.PlusPlusToken || operator === ts.SyntaxKind.MinusMinusToken;
@@ -42,9 +44,12 @@ export function isEffect(node: ts.Node): boolean {
     }
 }
 
+/** What runs a method, a constructor or a getter. */
+type Run = ts.CallExpression | ts.NewExpression | ts.PropertyAccessExpression;
+
 /** A call's name: `raise` of `other?.raise(1)`. */
-function nameOf(call: ts.CallExpression | ts.NewExpression): string | null {
-    const of = skipOuter(call.expression);
+function nameOf(call: Run): string | null {
+    const of = ts.isPropertyAccessExpression(call) ? call : skipOuter(call.expression);
     return ts.isPropertyAccessExpression(of) ? of.name.text : ts.isIdentifier(of) ? of.text : null;
 }
 
@@ -138,9 +143,9 @@ export class Effects {
      */
     wroteByName(of: ts.Node, own: readonly string[]): void {
         if (!own.length) return;
-        const all: (ts.CallExpression | ts.NewExpression)[] = [];
+        const all: Run[] = [];
         const visit = (n: ts.Node): void => {
-            if (ts.isCallExpression(n) || ts.isNewExpression(n)) all.push(n);
+            if (ts.isCallExpression(n) || ts.isNewExpression(n) || ts.isPropertyAccessExpression(n) && isEffect(n)) all.push(n);
             ts.forEachChild(n, child => { if (!ts.isStatement(child)) visit(child); });
         };
         visit(of);

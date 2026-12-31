@@ -327,9 +327,9 @@ func _block(stmts: Array, depth: int) -> Array:
 	for i in stmts.size():
 		frame.at = i
 		_put_ahead(out, began, pad)
-		_put_after(out, pad)
 		if i > 0:
 			_end_stmt(stmts[i - 1], out, began, pad)
+			_put_after(out, pad)
 			_said_of_made(stmts[i - 1], frame, pad, out)
 		var s: Dictionary = stmts[i]
 		_begin_stmt(s)
@@ -757,9 +757,9 @@ func _block(stmts: Array, depth: int) -> Array:
 			_:
 				err(s, "PGD0011", "`%s` isn't supported in simulated code." % s.k)
 	_put_ahead(out, began, pad)
-	_put_after(out, pad)
 	if not stmts.is_empty():
 		_end_stmt(stmts.back(), out, began, pad)
+		_put_after(out, pad)
 		_said_of_made(stmts.back(), frame, pad, out)
 		PurrLowerMade.over(self, stmts, pad, out)
 		_maybes_over(stmts)
@@ -1177,9 +1177,12 @@ func _named_ahead(e: Dictionary, text: String, type: String, name: String) -> Ar
 func _put_ahead(out: Array, at: int, pad: String) -> void:
 	for i in _ahead.size():
 		out.insert(at + i, {"text": pad + _ahead[i].text, "line": _ahead[i].line})
+		if _ahead[i].has("beside"):
+			_nested += 1
 	_ahead = []
 
 
+# ...and what it asked to have done after it: once it's known not to be lost, as those are no lines of its own
 func _put_after(out: Array, pad: String) -> void:
 	for line in _after:
 		out.append({"text": pad + line.text, "line": line.line})
@@ -4833,7 +4836,7 @@ func _lets_go(e: Dictionary, of := "", type := "") -> void:
 	if held == "":
 		return
 	var flat := PurrLower.put_flat(info.get("base", "")) if of == "" else _flat_node(type)
-	var line := {"text": "Godot.%s(%s);" % ["ForgetAngle" if flat and of != "" else "Forget", held], "line": e.get("line", 0)}
+	var line := {"text": "Godot.%s(%s);" % ["ForgetAngle" if flat and of != "" else "Forget", held], "line": e.get("line", 0), "beside": true}   # (it says nothing of whether the line is lost)
 	var s: Dictionary = _frames[-1].stmts[_frames[-1].at] if not _frames.is_empty() else {}
 	var to := _after if s.get("k", "") in ["assign", "expr", "var"] else _ahead
 	if to.is_empty() or to[-1].text != line.text:
@@ -7071,6 +7074,8 @@ func _reparent_call(e: Dictionary, target_expr: String, target_type: String, is_
 		else:
 			keep_is_true = false
 			keep_arg = ", " + k[0]
+	if keep_is_true and not is_self and _has_call(target_node) and lower.angles.keeps(_angle_keys(e, target_expr, target_type)):
+		target_expr = _once(target_node, target_expr, target_type, "node")   # named again by _lets_go
 	if keep_is_true:
 		_reparented_keep[target_expr] = true
 	else:

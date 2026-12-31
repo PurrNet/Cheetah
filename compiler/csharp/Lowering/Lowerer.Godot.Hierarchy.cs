@@ -121,6 +121,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (self)
                     f.Entity = true;
+                else if (LetsGo(call, f.Model, out var let) && KeepsAngles(f, let))
+                    f.World = Access.Write; // (Godot.Forget: Lowerer.Godot.Angles.cs)
                 if (adds == "AddChild" && GodotAddedNode(call, method) is ExpressionSyntax added && SelfEntity(added, f))
                     f.Entity = true;
                 return;

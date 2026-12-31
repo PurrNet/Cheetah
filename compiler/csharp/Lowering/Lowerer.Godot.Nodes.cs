@@ -1987,7 +1987,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsGodotHost || code == null)
                 return false;
-            if (AnglesLetGo(statement).Count > 0)
+            if (AnglesLetGo(statement, true).Count > 0)
                 return true;
             if (!(statement is ExpressionStatementSyntax es))
                 return false;

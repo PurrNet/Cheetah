@@ -75,6 +75,16 @@ namespace PurrNet.Cheetah.CSharp
             return written;
         }
 
+        // A line before or after a statement's own: with it alone the statement is lost all the same, and so is the one around it
+        void Beside(int depth, string text)
+        {
+            var lines = own;
+            own = null;
+            Line(depth, text);
+            own = lines;
+            nested++;
+        }
+
         // (what is in it is lost with it, and isn't said again)
         void MarkLost(SyntaxNode node, int depth)
         {

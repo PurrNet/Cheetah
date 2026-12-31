@@ -779,7 +779,7 @@ namespace PurrNet.Cheetah.CSharp
             From(expression);
             if (returns)
                 foreach (var said in AnglesLetGo(expression))
-                    Line(depth, said);
+                    Beside(depth, said);
             if (returns && MaybeReturn(expression, depth))
                 return;
             // `=> new int[n]`: an array made with its length (Lowerer.Arrays.cs)

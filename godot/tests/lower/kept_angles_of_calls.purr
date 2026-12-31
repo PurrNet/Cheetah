@@ -1,0 +1,188 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Arm
+{
+    int shots = 0;
+}
+
+component Roller
+{
+    Entity arm;
+    Entity leg;
+    List<Entity> all;
+    int trace = 0;
+    int turns = 0;
+}
+
+event(Spawned) Roller__begin(mut Roller roller, query (with Arm) everyArm)
+{
+    foreach (var one in everyArm)
+    {
+        roller.arm = one.entity;
+        roller.leg = one.entity;
+        roller.all.Add(one.entity);
+    }
+}
+
+[Tick]
+system Roller__spin(mut Roller roller, Time time, mut World world)
+{
+    float delta = time.delta;
+    { mut var turned_43_6 = Godot.Angles(world, roller.arm, Godot.RotationOf(world, roller.arm)); turned_43_6.y += delta; Godot.SetRotationOf(world, roller.arm, Godot.Turned(world, roller.arm, turned_43_6)); }
+    if (Godot.Angles(world, roller.arm, Godot.RotationOf(world, roller.arm)).y > 7.0)
+    {
+        { mut var turned_45_7 = Godot.Angles(world, roller.arm, Godot.RotationOf(world, roller.arm)); turned_45_7.y -= 7.0; Godot.SetRotationOf(world, roller.arm, Godot.Turned(world, roller.arm, turned_45_7)); }
+        roller.turns += 1;
+    }
+}
+
+[Tick]
+system Roller__move(Roller roller, mut World world)
+{
+    mut Entity node__51_2 = Roller_pick(1);
+    Godot.SetPositionOf(world, node__51_2, Roller_at(2));
+    Godot.Forget(world, node__51_2);
+    if (Roller_is_so(3))
+    {
+        mut Entity node__53_3 = Roller_pick(4);
+        Godot.SetPositionOf(world, node__53_3, Godot.PositionOf(world, node__53_3) + (Roller_at(5)));
+        Godot.Forget(world, node__53_3);
+    }
+    mut Entity node__54_11 = (Roller_is_so(2) ? Roller_pick(1) : Roller_pick(3));
+    Godot.SetPositionOf(world, node__54_11, Roller_at(4));
+    Godot.Forget(world, node__54_11);
+    mut Entity node__55_2 = Roller_pick(5);
+    { mut var placed_55_10 = Godot.PositionOf(world, node__55_2); placed_55_10.y = Roller_amount(6); Godot.SetPositionOf(world, node__55_2, placed_55_10); }
+    Godot.Forget(world, node__55_2);
+    mut int at__56_14 = world.Get<Arm>(Roller_pick(7)).shots;
+    Godot.SetPositionOf(world, roller.all[Godot.At(at__56_14, roller.all.count)], Roller_at(8));
+    Godot.Forget(world, roller.all[Godot.At(at__56_14, roller.all.count)]);
+    mut float first__57_19 = Roller_amount(2);
+    mut Entity node__57_2 = Roller_pick(1);
+    Godot.SetRotationOf(world, node__57_2, Math.Normalize(quaternion.AxisAngle(float3(0.0, 1.0, 0.0), first__57_19) * Godot.RotationOf(world, node__57_2)));
+    Godot.Forget(world, node__57_2);
+    mut float3 first__58_18 = Roller_at(4);
+    mut Entity node__58_2 = Roller_pick(3);
+    Godot.SetGlobalRotationOf(world, node__58_2, quaternion.LookRotation(Godot.PositionOf(world, node__58_2) - first__58_18, float3(0.0, 1.0, 0.0)));
+    Godot.Forget(world, node__58_2);
+    mut float3 first__59_20 = Roller_at(6);
+    mut Entity node__59_2 = Roller_pick(5);
+    Godot.SetLocalPositionOf(world, node__59_2, Godot.LocalPositionOf(world, node__59_2) + Godot.BasisOf(world, node__59_2, first__59_20));
+    Godot.Forget(world, node__59_2);
+    mut Entity node__60_2 = Roller_pick(7);
+    Godot.SetRotationOf(world, node__60_2, quaternion.identity);
+    Godot.Forget(world, node__60_2);
+}
+
+[Tick]
+system Roller__hang(Roller roller, mut World world)
+{
+    mut Entity node__65_2 = Roller_pick(1);
+    node__65_2.SetParent(roller.leg);
+    Godot.Forget(world, node__65_2);
+    if (Roller_is_so(2))
+    {
+        mut Entity first__67_20 = Roller_pick(4);
+        mut Entity node__67_3 = Roller_pick(3);
+        node__67_3.SetParent(first__67_20);
+        Godot.Forget(world, node__67_3);
+    }
+    roller.all[Godot.At(roller.trace % 2, roller.all.count)].SetParent(roller.leg);
+    Godot.Forget(world, roller.all[Godot.At(roller.trace % 2, roller.all.count)]);
+    Roller_pick(5).SetParent(roller.leg, false);
+    roller.arm.SetParent(roller.leg);
+    Godot.Forget(world, roller.arm);
+}
+
+Entity Roller_pick(int k) given (mut Roller roller)
+{
+    roller.trace = roller.trace * 10 + k;
+    return roller.arm;
+}
+
+float3 Roller_at(int k) given (mut Roller roller)
+{
+    roller.trace = roller.trace * 10 + k;
+    return float3(k, 0, 0);
+}
+
+float Roller_amount(int k) given (mut Roller roller)
+{
+    roller.trace = roller.trace * 10 + k;
+    return k * 0.5;
+}
+
+bool Roller_is_so(int k) given (mut Roller roller)
+{
+    roller.trace = roller.trace * 10 + k;
+    return k > 1;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    float3 BasisOf(World world, Entity e, float3 v)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation * (t.localScale * v);
+        return default;
+    }
+    float3 PositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.Has<Transform>(e)) return world.LocalToWorld(e).c3.xyz;
+        return default;
+    }
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
+    quaternion RotationOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Transform>(e, out var t)) return t.localRotation;
+        return quaternion.identity;
+    }
+    void SetPositionOf(mut World world, Entity e, float3 v)
+    {
+        world.Edit<Transform>(e, t) { t.position = v; }
+    }
+    void SetLocalPositionOf(mut World world, Entity e, float3 v)
+    {
+        world.Edit<Transform>(e, t) { t.localPosition = v; }
+    }
+    void SetRotationOf(mut World world, Entity e, quaternion v)
+    {
+        world.Edit<Transform>(e, t) { t.localRotation = v; }
+    }
+    void SetGlobalRotationOf(mut World world, Entity e, quaternion v)
+    {
+        quaternion own = Godot.TurnUnder(world.ParentToWorld(e), v);
+        world.Edit<Transform>(e, t) { t.localRotation = own; }
+    }
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
+}
+// No node of the scenes has a Godot.KeptAngles

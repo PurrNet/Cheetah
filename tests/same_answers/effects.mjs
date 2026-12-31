@@ -29,7 +29,7 @@
 import { randomOf } from "./generate.mjs";
 
 const TOGETHER = 12; // Places in one program: most of a program is the same in all, and takes long to build
-const HOLE = /#(\w+)/g;
+const HOLE = /(?<!\w\.)#(\w+)/g; // (this.#name is a name of the language's)
 const parts = place => (Array.isArray(place) ? place : ["", place]);
 const holes = place => parts(place).flatMap(text => [...text.matchAll(HOLE)].map(m => m[1]));
 // An expression with an operator of its own, and a hole where one needs no parentheses
