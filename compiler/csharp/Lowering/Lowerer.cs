@@ -394,6 +394,9 @@ namespace PurrNet.Cheetah.CSharp
                         case IMethodSymbol says when syntax is MethodDeclarationSyntax s && IsOwnToString(s) && Same(OwnToString(says.ContainingType), says):
                             Says(s, says);
                             break;
+                        case IMethodSymbol method when syntax is MethodDeclarationSyntax m && !method.IsStatic && IsAssetClass(method.ContainingType):
+                            AssetMethod(m, method);
+                            break;
                         case IMethodSymbol method when syntax is MethodDeclarationSyntax m:
                             Function(m, method);
                             break;
@@ -540,7 +543,7 @@ namespace PurrNet.Cheetah.CSharp
                 return symbol.Name;
             if (NodeOf(symbol) is string component) // (Lowerer.Godot.Components.cs)
                 return component;
-            symbol = Import(symbol);
+            symbol = Import(symbol is INamedTypeSymbol asset ? AssetRoot(asset) : symbol); // (one type with the classes it extends)
             var of = SpaceOf(symbol);
             return of.Length == 0 || of == space ? PurrName(symbol) : of + "." + PurrName(symbol);
         }
@@ -586,7 +589,7 @@ namespace PurrNet.Cheetah.CSharp
             // An identity is lowered where its class is, whatever reaches it
             if (symbol is INamedTypeSymbol reached && IsIdentity(reached))
                 return;
-            symbol = Import(symbol);
+            symbol = Import(symbol is INamedTypeSymbol asset ? AssetRoot(asset) : symbol);
             if (queued.Add(symbol))
                 pending.Enqueue(symbol);
         }

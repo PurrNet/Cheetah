@@ -1,0 +1,299 @@
+settings
+{
+    title = "Resources";
+    tickRate = 60;
+}
+
+scene Main { }
+
+namespace Game
+{
+    component Caster
+    {
+        Effect Cast;
+        Entity<Target> At;
+        int Paid;
+    }
+
+    [Tick]
+    system Caster_Step(mut Caster caster, mut World world)
+    {
+        if (caster.Cast != default && world.Has<Target>(caster.At))
+        {
+            world.Edit<Target>(caster.At, At)
+            {
+                Effect_Land(caster.Cast, At, 2);
+            }
+        }
+        if (caster.Cast != default) caster.Paid += Effect_Cost(caster.Cast) + Effect_Uses(caster.Cast);
+        Effect_Count(caster.Cast, caster.Paid);
+        caster.Paid += Caster_Worth(caster.Cast);
+        if (RowIs_Game_Burn(caster.Cast) || RowIs_Game_Push(caster.Cast)) caster.Paid++;
+        if (RowNamed_Game_Burn(caster.Cast, out Effect burn) && burn.Burn_Heat > 1.0) caster.Paid += Caster_Worth_Burn(burn);
+        caster.Paid += (RowIs_Game_Burn(caster.Cast) && caster.Cast.Burn_Heat > 3.0 ? 3 : RowIs_Game_Push(caster.Cast) ? 2 : 0);
+    }
+
+    component Fighter
+    {
+        Weapon Held;
+        Weapon Spare;
+        List<Weapon> Rack;
+        List<Weapon> Owned = [];
+        int Hurt;
+        int Swords;
+        float Far;
+        string Shown = "";
+    }
+
+    [Tick]
+    system Fighter_Step(mut Fighter fighter)
+    {
+        if (fighter.Held == default) return;
+        fighter.Hurt += Weapon_Hit(fighter.Held, 2) + Weapon_Twice(fighter.Held, 1);
+        fighter.Far = Weapon_Reach(fighter.Held);
+        fighter.Shown = Weapon_Label(fighter.Held);
+        if (RowNamed_Game_Sword(fighter.Held, out Weapon sword)) fighter.Hurt += sword.Sword_Edge;
+        if (!RowIs_Game_Bow(fighter.Held)) fighter.Hurt++;
+        if (RowIs_Game_Greatsword(fighter.Held) && fighter.Held.Greatsword_Length > 2.0) fighter.Hurt++;
+        var bow = RowAs_Game_Bow(fighter.Held);
+        if (bow != default) fighter.Hurt += bow.Bow_Edge;
+        if (RowIs_Game_Sword(fighter.Held)) fighter.Spare = RowAs_Game_Sword(fighter.Held);
+        fighter.Held = fighter.Spare;
+        if (fighter.Spare != default) fighter.Hurt += Weapon_Hit(fighter.Spare, 1) + fighter.Spare.Damage;
+        if (RowIs_Game_Greatsword(fighter.Held))
+        {
+            var great = fighter.Held;
+            fighter.Far += great.Greatsword_Length;
+        }
+        else if (RowIs_Game_Sword(fighter.Held))
+        {
+            var plain = fighter.Held;
+            fighter.Hurt += plain.Sword_Edge;
+        }
+        mut int count = 0;
+        foreach (var item in fighter.Rack)
+        {
+            if (!(RowIs_Game_Sword(item))) continue;
+            count += 1;
+        }
+        fighter.Swords = count;
+        fighter.Owned.Add(fighter.Spare);
+        fighter.Held = Weapon.Row_weapons__sword;
+        fighter.Spare = GodotResources.Game_Sword($"res://weapons/{fighter.Shown}.tres");
+        fighter.Held = GodotResources.Game_Weapon($"res://weapons/{fighter.Shown}.tres");
+    }
+
+    command(Weapon choice) Fighter_Pick(mut Fighter fighter, with ownership)
+    {
+        fighter.Spare = choice;
+    }
+
+    component Target
+    {
+        float Hot;
+    }
+
+    data Effect
+    {
+        int purrClass;
+        int Uses = 1;
+        int Burn_Cost = 4;
+        float Burn_Heat = 2.0;
+        int Push_Uses = 5;
+    }
+
+    void Effect_Land(Effect self, mut Target target, int times)
+    {
+        if (self.purrClass == 3)
+        {
+            Push_Land(self, target, times);
+            return;
+        }
+        if (self.purrClass == 2)
+        {
+            Burn_Land(self, target, times);
+            return;
+        }
+        Effect_Land_Own(self, target, times);
+    }
+
+    void Effect_Land_Own(Effect self, mut Target target, int times)
+    {
+    }
+
+    int Effect_Cost(Effect self)
+    {
+        if (self.purrClass == 3) return Push_Cost(self);
+        if (self.purrClass == 2) return self.Burn_Cost;
+        return default;
+    }
+
+    int Effect_Uses(Effect self)
+    {
+        if (self.purrClass == 3) return self.Push_Uses;
+        return self.Uses;
+    }
+
+    void Effect_Count(Effect self, mut int total)
+    {
+        if (self.purrClass == 3)
+        {
+            Push_Count(self, total);
+            return;
+        }
+        if (self.purrClass == 2)
+        {
+            Burn_Count(self, total);
+            return;
+        }
+    }
+
+    int Caster_Worth(Effect of)
+    {
+        return 1;
+    }
+
+    int Caster_Worth_Burn(Effect of)
+    {
+        return 2;
+    }
+
+    data Weapon
+    {
+        int purrClass;
+        int Damage = 3;
+        Weapon Next;
+        int Bow_Edge = 7;
+        int Sword_Edge = 2;
+        float Greatsword_Length = 2.5;
+    }
+
+    int Weapon_Hit(Weapon self, int level)
+    {
+        if (self.purrClass == 4) return Greatsword_Hit(self, level);
+        if (self.purrClass >= 3 && self.purrClass <= 4) return Sword_Hit(self, level);
+        if (self.purrClass == 2) return Bow_Hit(self, level);
+        return default;
+    }
+
+    int Weapon_Twice(Weapon self, int level)
+    {
+        return Weapon_Hit(self, level) * 2;
+    }
+
+    float Weapon_Reach(Weapon self)
+    {
+        if (self.purrClass == 4) return Greatsword_Reach(self);
+        return Weapon_Reach_Own(self);
+    }
+
+    float Weapon_Reach_Own(Weapon self)
+    {
+        return 1.0;
+    }
+
+    string Weapon_Label(Weapon self)
+    {
+        if (self.purrClass == 4) return Greatsword_Label(self);
+        if (self.purrClass >= 3 && self.purrClass <= 4) return Sword_Label(self);
+        return Weapon_Label_Own(self);
+    }
+
+    string Weapon_Label_Own(Weapon self)
+    {
+        return "weapon";
+    }
+
+    void Push_Land(Effect self, mut Target target, int times)
+    {
+        if (times == 0) return;
+        target.Hot = Random.NextFloat(0.0, 1.0);
+    }
+
+    void Burn_Land(Effect self, mut Target target, int times)
+    {
+        Effect_Land_Own(self, target, times);
+        target.Hot += self.Burn_Heat * times;
+    }
+
+    int Push_Cost(Effect self)
+    {
+        return Effect_Uses(self) * 2;
+    }
+
+    void Push_Count(Effect self, mut int total)
+    {
+        total += 2;
+    }
+
+    void Burn_Count(Effect self, mut int total)
+    {
+        total += 1;
+    }
+
+    int Greatsword_Hit(Weapon self, int level)
+    {
+        return Sword_Hit(self, level) + 10;
+    }
+
+    int Sword_Hit(Weapon self, int level)
+    {
+        return self.Damage + self.Sword_Edge * level;
+    }
+
+    int Bow_Hit(Weapon self, int level)
+    {
+        if (level > 3) return self.Bow_Edge;
+        return self.Damage;
+    }
+
+    float Greatsword_Reach(Weapon self)
+    {
+        return Weapon_Reach_Own(self) + self.Greatsword_Length;
+    }
+
+    string Greatsword_Label(Weapon self)
+    {
+        return "great " + Sword_Label(self);
+    }
+
+    string Sword_Label(Weapon self)
+    {
+        return "sword";
+    }
+}
+
+// `as Bow`
+Game.Weapon RowAs_Game_Bow(Game.Weapon row) { return row.purrClass == 2 ? row : default; }
+
+// `as Sword`
+Game.Weapon RowAs_Game_Sword(Game.Weapon row) { return row.purrClass >= 3 && row.purrClass <= 4 ? row : default; }
+
+// `is Bow`
+bool RowIs_Game_Bow(Game.Weapon row) { return row.purrClass == 2; }
+
+// `is Burn`
+bool RowIs_Game_Burn(Game.Effect row) { return row.purrClass == 2; }
+
+// `is Greatsword`
+bool RowIs_Game_Greatsword(Game.Weapon row) { return row.purrClass == 4; }
+
+// `is Push`
+bool RowIs_Game_Push(Game.Effect row) { return row.purrClass == 3; }
+
+// `is Sword`
+bool RowIs_Game_Sword(Game.Weapon row) { return row.purrClass >= 3 && row.purrClass <= 4; }
+
+// `is Burn x`
+bool RowNamed_Game_Burn(Game.Effect row, out Game.Effect named)
+{
+    named = row;
+    return row.purrClass == 2;
+}
+
+// `is Sword x`
+bool RowNamed_Game_Sword(Game.Weapon row, out Game.Weapon named)
+{
+    named = row;
+    return row.purrClass >= 3 && row.purrClass <= 4;
+}
