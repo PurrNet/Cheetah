@@ -6,10 +6,10 @@
 // (`activeInHierarchy` false), which the lowering's [Simulate] and [View] methods leave out, and UnityEngine.Unawoken
 // with the second: Unity sends an object saved off no `Awake`, `OnEnable` or `Start` until it is first on. They are
 // declared here, with the events a turn sends, once for every assembly, as the lowering of a folder's C# writes them
-// for its one text. Where no assembly does, an object saved off is left out, but for one a simulated field is set to
-// (unity_referenced.inc): it is in the match, off, with UnityEngine.Dormant in place of Unawoken, as nothing ever turns
-// it on. An assembly that turns nothing off leaves both kinds out of its methods and its messages (its facts'
-// `"leavesOff"`), so what it names is declared whatever the assets hold.
+// for its one text. Where no assembly does, an object saved off is left out, but for one a simulated field is set to, or
+// that the code's searches find as Unity's do (unity_referenced.inc): it is in the match, off, with UnityEngine.Dormant in
+// place of Unawoken, as nothing ever turns it on. An assembly that turns nothing off leaves both kinds out of its methods
+// and its messages (its facts' `"leavesOff"`), so what it names is declared whatever the assets hold.
 
 // `active_kept` (declared before the facts are read, in unity_assets.c): the game's code turns objects off, and an
 // object saved off is kept. Read from every assembly's facts, before any asset is expanded.
@@ -19,6 +19,8 @@ static void active_read(const json *facts)
     active_kept = active_kept || (active && active->kind == JSON_TRUE);
     const json *left = json_get(facts, "leavesOff");
     active_left = active_left || (left && left->kind == JSON_TRUE);
+    const json *found = json_get(facts, "findsOff");
+    off_found = off_found || (found && found->kind == JSON_TRUE);
     // ...and the events its turns send (`active_sent`, reset with `active_kept`): each is declared where one sends it,
     // as one declared that nothing sends is a warning where the embed hears every event (purrc --embed's taps)
     const json *enabling = json_get(facts, "enabling"), *disabling = json_get(facts, "disabling");
@@ -40,16 +42,16 @@ static bool saved_off(const node *n)
     return !n->active && (active_kept || n != held_root);
 }
 
-// ...where a simulated field keeps an object of this asset that is off (held_any): one it is set to, and what is on
-// under that
+// ...where a simulated field or a search keeps an object of this asset that is off (held_any): one it is set to or finds,
+// and what is on under that
 static bool held(const node *n)
 {
-    if (n->referenced || n == held_root) return true;
+    if (n->referenced || n->found || n == held_root) return true;
     return n->active && (!n->parent || held(n->parent));
 }
 
 // Whether a GameObject is in the match: on, or saved off where the code turns objects off, or where a simulated field
-// is set to it or to one under it (`leads`). One a prefab's instance took away (m_RemovedGameObjects) is in none.
+// or a search has it or one under it (`leads`). One a prefab's instance took away (m_RemovedGameObjects) is in none.
 static bool in_match(const node *n)
 {
     if (n->gone) return false;

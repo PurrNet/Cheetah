@@ -1,0 +1,118 @@
+`new` where only one side of a question runs: beside `??`, in a side of `?:`, after `&&` and `||`, and in a loop's condition
+and its step. The object is made only when that side runs, and in its turn: what each case says it made has the order. Last,
+a method of an object that is itself asked for or made: JavaScript works that object out before what the call is given.
+
+### NewOrHad
+class ItNode extends Simulated { constructor(public v: i32 = 1) { super(); } }
+export class It extends Simulated { out: string[] = []; head?: ItNode;
+    @on(Events.Spawned) run() { const n: ItNode | undefined = undefined; const a = this.head ?? new ItNode(4); this.out.push(`${a.v}`); } }
+
+### NewIfNone
+class ItNode extends Simulated { constructor(public v: i32 = 1) { super(); } }
+export class It extends Simulated { out: string[] = []; head?: ItNode;
+    @on(Events.Spawned) run() { this.head ??= new ItNode(4); this.out.push(`${this.head.v}`); } }
+
+### NewEither
+class ItNode extends Simulated { constructor(public v: i32 = 1) { super(); } }
+export class It extends Simulated { out: string[] = []; head?: ItNode; many = false;
+    @on(Events.Spawned) run() { const a = this.many ? new ItNode(1) : new ItNode(2); this.out.push(`${a.v}`); } }
+
+### NewPicked
+class ItNode extends Simulated { constructor(public v: i32 = 1) { super(); } }
+export class It extends Simulated { out: string[] = []; head?: ItNode;
+    pick(n?: ItNode): ItNode { return n ?? new ItNode(8); }
+    @on(Events.Spawned) run() { this.out.push(`${this.pick().v}`); this.head = this.head ?? this.pick(new ItNode(3)); this.out.push(`${this.head.v}`); } }
+
+### NewAsked
+class ItNode extends Simulated { constructor(public v: i32 = 1, public up: ItNode | null = null) { super(); } }
+export class It extends Simulated { out: string[] = []; many: boolean = true;
+    @on(Events.Spawned) run() { const a = new ItNode(5, new ItNode(6)); this.out.push(`${a.up?.v}`); if (this.many && new ItNode(3).v > 2) this.out.push("y"); } }
+
+### NewLinked
+class ItLog extends Simulated { static said: string[] = []; static say(t: string): i32 { ItLog.said.push(t); return ItLog.said.length; } }
+class ItNode extends Simulated {
+    next: ItNode | null = null; at: i32 = ItLog.say("field");
+    constructor(public v: i32 = ItLog.say("default v"), w: i32 = v * 10) { super(); ItLog.say(`body ${v} ${w} ${this.at}`); }
+    link(n?: ItNode): ItNode { this.next = n ?? new ItNode(this.v + 1); return this.next; }
+}
+export class It extends Simulated {
+    out: string[] = []; head?: ItNode;
+    @on(Events.Spawned) run() {
+        this.head = new ItNode(ItLog.say("arg")); this.head.link().link(new ItNode(50)).link();
+        let n: ItNode | null = this.head; while (n) { this.out.push(`${n.v}`); n = n.next; }
+        this.out.push(`${this.head?.next?.next?.next?.next?.v ?? -1}`);
+        for (const s of ItLog.said) this.out.push(s);
+    }
+}
+
+### NewEverywhere
+class ItLog extends Simulated {
+    static said: string[] = [];
+    static say(t: string, n: i32): i32 { ItLog.said.push(t); return n; }
+    static yes(t: string, b: boolean): boolean { ItLog.said.push(t); return b; }
+}
+class ItNode extends Simulated {
+    constructor(public v: i32 = ItLog.say("default", 1), public up: ItNode | null = null) { super(); ItLog.say(`made ${v}`, 0); }
+    twice(): i32 { return ItLog.say(`twice ${this.v}`, this.v * 2); }
+}
+class ItBare extends Simulated { hp: i32 = 7; }
+export class It extends Simulated {
+    out: string[] = []; head?: ItNode; many: boolean = true; count: i32 = 0;
+    pick(n?: ItNode): ItNode { return n ?? new ItNode(ItLog.say("arg 8", 8)); }
+    either(b: boolean): ItNode { return ItLog.yes("asked", b) ? new ItNode(ItLog.say("one", 1)) : new ItNode(ItLog.say("two", 2), new ItNode()); }
+    @on(Events.Spawned) run() {
+        const a = this.head ?? new ItNode(4); this.out.push(`${a.v}`);
+        this.head = a;
+        const b = this.head ?? new ItNode(5); this.out.push(`${b.v} ${b === a}`);
+        const two = this.either(false);
+        this.out.push(`${this.either(true).v} ${this.either(false).v} ${two.up?.v}`);
+        this.out.push(`${this.pick().v} ${this.pick(a).v}`);
+        if (ItLog.yes("left", this.many) && new ItNode(3).v > 2) this.out.push("and");
+        if (ItLog.yes("left", !this.many) && new ItNode(30).v > 2) this.out.push("never");
+        if (ItLog.yes("left", this.many) || new ItNode(31).v > 2) this.out.push("or");
+        if (ItLog.yes("left", !this.many) || new ItNode(32).v > 50) this.out.push("never"); else this.out.push("neither");
+        while (new ItNode(this.count).v < 3) this.count += ItLog.say("round", 1);
+        while (this.count < 5 && new ItNode(this.count).v < 4) this.count += ItLog.say("again", 1);
+        for (let i = 0; i < new ItNode(2).v; i += new ItNode(1).v) this.out.push(`for ${i}`);
+        this.out.push(`${ItLog.say("first", 1)} ${this.many ? new ItNode(9).twice() : 0} ${ItLog.say("last", 1)}`);
+        const bare = this.many ? new ItBare() : null; this.out.push(`${bare?.hp}`);
+        const deep = this.many ? this.many && !this.many ? new ItNode(60) : this.head?.up ?? new ItNode(61) : new ItNode(62); this.out.push(`${deep.v}`);
+        const s = this.many ? ItBare.spawn({ hp: ItLog.say("hp", 12) }) : ItBare.spawn(); this.out.push(`${s.hp}`);
+        const list: ItNode[] = [this.many ? new ItNode(70) : a, a.up ?? new ItNode(71)]; for (const n of list) this.out.push(`${n.v}`);
+        this.head = undefined; this.head = this.head ?? this.pick(this.many ? undefined : new ItNode(80)); this.out.push(`${this.head.v}`);
+        for (const t of ItLog.said) this.out.push(t);
+    }
+}
+
+### CalledOnFirst
+class ItLog extends Simulated { static said: string[] = []; static say(t: string, n: i32): i32 { ItLog.said.push(t); return n; } }
+class ItNode extends Simulated {
+    up: ItNode | null = null;
+    constructor(public v: i32 = 1) { super(); ItLog.say(`made ${v}`, 0); }
+    more(n: i32 = 1, m?: i32): i32 { return this.v + n + (m ?? 0); }
+    keep(n: i32): void { this.v = n; }
+    put(n: ItNode): ItNode { this.up = n; return this; }
+    self(t: string): ItNode { ItLog.say(t, 0); this.v += 1; return this; }
+    none(t: string): ItNode | null { ItLog.say(t, 0); return null; }
+}
+abstract class ItTool { abstract use(n: i32): i32; }
+class ItHammer extends ItTool { by: i32 = 2; use(n: i32): i32 { return n * this.by; } }
+class ItSaw extends ItTool { use(n: i32): i32 { return n + 1; } }
+export class It extends Simulated {
+    out: string[] = []; hp: i32 = 1; a: ItNode | null = null; tool: ItTool | null = new ItHammer();
+    pick(t: string): It { this.out.push(t); this.hp += 1; return this; }
+    say(t: string): i32 { this.out.push(t); return 1; }
+    look(n: i32): i32 { return n; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.pick("a").look(this.say("b"))} ${this.pick("c").look(this.hp)} ${this.pick("d").pick("e").look(this.pick("f").look(this.hp))}`);
+        this.pick("g").look(this.say("h")); if (this.pick("i").look(this.hp) > 2) this.out.push("more");
+        this.out.push(`${new ItNode(5).more(new ItNode(6).v)} ${new ItNode(7).more(ItLog.say("arg", 3), 2)} ${new ItNode(8).more()}`);
+        const up = new ItNode(9).put(new ItNode(10)).up; this.out.push(`${up?.v}`);
+        const a = new ItNode(11); this.a = a;
+        this.out.push(`${a.self("one").more(ItLog.say("two", 3))} ${a.self("three").more(a.v)} ${this.a?.self("four").more(this.a.v)}`);
+        a.self("five").keep(ItLog.say("six", 4)); a.none("seven")?.keep(ItLog.say("never", 4)); const no = a.none("eight"); no?.keep(ItLog.say("never", 5));
+        this.out.push(`${a.v}`);
+        this.out.push(`${this.tool?.use(this.say("j"))}`);
+        for (const t of ItLog.said) this.out.push(t);
+    }
+}

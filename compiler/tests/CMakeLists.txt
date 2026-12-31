@@ -1107,6 +1107,11 @@ if(NOT PURR_TOOLS_ONLY)
     purr_e2e_test(web_made_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_made_run/game.purr"
         PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
     target_link_libraries(purrc_e2e_web_made_run PRIVATE purr_box3d)
+    # ...what the constructors of its classes do as it's made (web/tests/lower/constructors)
+    configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/constructors/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_constructors_run/game.purr" COPYONLY)
+    purr_e2e_test(web_constructors_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_constructors_run/game.purr"
+        PACKAGES Box3D "${PROJECT_SOURCE_DIR}/packages/box3d/box3d.purr")
+    target_link_libraries(purrc_e2e_web_constructors_run PRIVATE purr_box3d)
     # ...and a class whose objects have a body, all or some of them (web/tests/lower/body-under-base, body-on-some)
     configure_file("${PROJECT_SOURCE_DIR}/web/tests/lower/body-under-base/expected.purr" "${CMAKE_CURRENT_BINARY_DIR}/web_body_under_base_run/game.purr" COPYONLY)
     purr_e2e_test(web_body_under_base_run SOURCES "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c" "${CMAKE_CURRENT_BINARY_DIR}/web_body_under_base_run/game.purr"
@@ -2612,6 +2617,7 @@ foreach(fixture crossplatform nested tasks)
 endforeach()
 
 purr_e2e_test(evaluation_order SOURCES e2e/evaluation_order.purr e2e/evaluation_order_c.c) # Left to right, whatever order C would pick
+purr_e2e_test(spawn_sometimes) # A Spawn in a side of ?:, after &&, || and ??, and in a loop's condition: made only when that side runs
 purr_e2e_test(prototype_codegen) # Nested foreach receivers, stored vector writes and numeric literals widened into a struct for C
 purr_e2e_test(increments) # ++i and i++ as values, in their turn
 purr_e2e_test(random) # Random's state in the world, and the match's seed: the same bits on every platform
@@ -3077,7 +3083,7 @@ target_compile_definitions(purrc_e2e_json PRIVATE JSON_HASH=9747776051619718582u
 purr_e2e_test(json_vectors) # ...vectors, quaternions and colors as arrays, sets as arrays, and maps by a number or an enum
 target_compile_definitions(purrc_e2e_json_vectors PRIVATE JSON_VECTORS_CHECKS=46 JSON_VECTORS_HASH=3213805059950208566ull)
 purr_e2e_test(optional_fields) # T? fields: in structs, components, singletons, scenes, events, commands, the input and data rows
-target_compile_definitions(purrc_e2e_optional_fields PRIVATE OPTIONAL_FIELDS_HASH=15522944294881089236ull)
+target_compile_definitions(purrc_e2e_optional_fields PRIVATE OPTIONAL_FIELDS_HASH=10100370631331219831ull)
 purr_e2e_test(grids SOURCES e2e/grids.purr e2e/grids_c.c) # Grids
 purr_e2e_test(grid_values) # Grids code owns: locals, mut parameters, returns and Copy
 purr_e2e_test(grid_bytes) # cells.ToBytes() and Grid3<T>.FromBytes(bytes): round trips, repairs, refusals, the bytes pinned
