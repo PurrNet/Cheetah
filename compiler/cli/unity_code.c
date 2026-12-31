@@ -1950,11 +1950,12 @@ static char *data_enum(const game *g, const enumeration *e)
     return o.s;
 }
 
-// ...and a type's: its data struct, or Purr's own; NULL for one the game's C# declares
+// ...and a type's: its data struct, or Purr's own; NULL for one the game's C# declares, and for the player's camera that
+// every input carries (add_player_camera): the host writes it over whatever a script set, and PurrNet.Cheetah.Api has none
 static char *data_struct(const type *s)
 {
     if (s->data) return data_full(s);
-    if (!s->builtin) return NULL;
+    if (!s->builtin || strcmp(s->bare, "PurrCameraSent") == 0) return NULL;
     out o = {0};
     if (strcmp(s->kind, "event") == 0) putf(&o, "global::PurrNet.Cheetah.Events.%s", s->bare);
     else putf(&o, "global::%s.%s", csharp_api_space(s->bare, strlen(s->bare)), s->bare);
@@ -2328,7 +2329,8 @@ static bool put_data_write(out *o, const game *g, const ctype *t, const char *sr
         else putf(o, "%s*(ulong*)%s = %s.Object(%s);%s", indent, at, w, src, end);
         return true;
     case CK_OPTIONAL: {
-        // Its value and a 1 where it has one; zeros where it hasn't (no text, empty containers)
+        // Its value and a 1 where it has one; zeros where it hasn't (no text, empty containers). In braces of its own:
+        // what an `if` declares (`is int s0`) is C#'s for the lines after it too, where the next T? field's is
         char *cs = data_cs(g, t->elem);
         char s[16];
         snprintf(s, sizeof s, "s%d", depth);
@@ -2336,7 +2338,7 @@ static bool put_data_write(out *o, const game *g, const ctype *t, const char *sr
         puts_(&inner, "");
         const bool ok = cs && t->size > t->elem->size && put_data_write(&inner, g, t->elem, s, at, w, " ", depth + 1, -1);
         if (ok) {
-            putf(o, "%sif (%s is %s %s) {%s %s[%u] = 1; } else { for (var z%d = 0; z%d < %u; z%d++) %s[z%d] = 0; }%s", indent, src, cs, s,
+            putf(o, "%s{ if (%s is %s %s) {%s %s[%u] = 1; } else { for (var z%d = 0; z%d < %u; z%d++) %s[z%d] = 0; } }%s", indent, src, cs, s,
                  inner.s, at, t->elem->size, depth, depth, t->size, depth, at, depth, end);
         }
         free(cs);

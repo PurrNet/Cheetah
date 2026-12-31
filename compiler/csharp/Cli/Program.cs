@@ -130,6 +130,8 @@ static partial class Program
             return NoteExamples(args[1], args.Contains("--update"));
         if (args.Length >= 3 && args[0] == "--unity-names")
             return UnityNames.Write(args[1], args.Skip(2).Where(a => a != "--check"), args.Contains("--check"));
+        if (args.Length == 3 && args[0] == "--unity-code")
+            return UnityCode(args[1], args[2]);
         if (args.Length >= 2 && args[0] == "--lowering-times")
             return LoweringTimes(args.Skip(1).ToArray());
         if (args.Length == 1 && args[0] == "--godot-bridge")
