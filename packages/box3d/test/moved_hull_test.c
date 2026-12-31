@@ -24,7 +24,7 @@ void b3t_forget(void);
 #define DT (1.0f / 60.0f)
 
 // The match's hashes over its ticks, on every platform and in every configuration
-#define MOVED_HULL_HASH UINT64_C(0x5dac381d02d8daa2)
+#define MOVED_HULL_HASH UINT64_C(0x70df0691197f2173)
 
 enum { TICKS = 120 };
 

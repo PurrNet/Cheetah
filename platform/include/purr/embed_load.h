@@ -20,7 +20,7 @@
     X(local_object) X(local_value) X(local_field) X(read_local_field) X(workers_create) X(workers_frame) X(work) \
     X(work_again) X(work_result) X(work_next) X(work_end) X(work_priority) X(request) X(session_next) X(player_at) \
     X(packet_type) X(hear_packets) X(send_packet) X(packet_next) X(words) X(travel_of) X(travel_keep) X(pause) X(step) \
-    X(show) X(match_field) X(recording) X(replay) X(replay_end) X(checkpoint_save) X(checkpoint_go) \
+    X(show) X(match_field) X(match_fixed) X(recording) X(replay) X(replay_end) X(checkpoint_save) X(checkpoint_go) \
     X(checkpoint_save_bytes) X(checkpoint_load_bytes) X(background) X(profile) X(profile_window) X(profile_clear) \
     X(profile_of) X(desync_check) X(correction_smoothing) X(network_supply) X(tick_rate) X(timeout) X(late_join) \
     X(network_says_lost) X(network_reliable) X(network_takes_codes) X(consensus_room) X(consensus_roster) \

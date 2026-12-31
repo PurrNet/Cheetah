@@ -954,6 +954,7 @@ void b2t_shed(const int64_t *shapes, const int32_t count)
 // lose nothing, as their state is their own.
 void b2t_forget(void)
 {
+    b2SetLengthUnitsPerMeter(1.0f);
     for (int i = 0; i < WORLDS; i++) {
         unmake(&worlds[i]);
         free(worlds[i].before);
@@ -1727,6 +1728,11 @@ void b2t_length_units(const float units)
     b2SetLengthUnitsPerMeter(units);
 }
 
+float b2t_length_units_now(void)
+{
+    return b2GetLengthUnitsPerMeter();
+}
+
 int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2 asked_gravity, const float stiffness, const float damping,
                  const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping, const bool damp_first)
 {
@@ -2197,7 +2203,8 @@ void b2t_leave(purr_rows *rows, const physics *p)
 // Box2D's bodies, each once.
 
 // C's world at a match's stamp, for the queries that follow: whether there is
-// one. What the last query was told to pass over is forgotten.
+// one. What the last query was told to pass over is forgotten. A meter is what it was in the match's last step
+// (`units`): a program that joined the match has stepped nothing yet, and Box2D's tolerances go by it.
 static world *world_at(const int64_t stamp)
 {
     for (int i = 0; i < WORLDS; i++) {
@@ -2211,7 +2218,7 @@ static world *world_at(const int64_t stamp)
 
 void b2t_query_filter(int64_t category, int64_t mask, bool one_way, bool pieces);
 
-bool b2t_seek(const int64_t stamp)
+bool b2t_seek(const int64_t stamp, const float units)
 {
     purr_ticks_settle(); // A view's question, while a tick beside the frame steps a world: once it has
     b2t_query_filter(1, -1, false, false);
@@ -2223,6 +2230,7 @@ bool b2t_seek(const int64_t stamp)
     hidden_bodies.count = 0;
     hidden_shapes.count = 0;
     find_begin();
+    b2t_length_units(units);
     asked = world_at(stamp);
     find_end();
     return asked != NULL;

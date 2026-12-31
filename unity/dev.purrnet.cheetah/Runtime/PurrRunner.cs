@@ -1323,6 +1323,9 @@ namespace PurrNet.Cheetah.Unity
                     projectKey = string.IsNullOrEmpty(key) ? IntPtr.Zero : Str(key),
                     startHeld = (byte)(holdsStarts ? 1 : 0), // For the scenes open (OpenWithStartScenes)
                     buildHint = Str(PurrLibrary.BuildHint),
+#if UNITY_EDITOR
+                    editor = 1,
+#endif
                 };
                 return library.Create(&desc);
             }

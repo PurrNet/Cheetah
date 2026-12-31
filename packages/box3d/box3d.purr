@@ -408,6 +408,7 @@ singleton Physics
     [Native] long stamp; // Which state `state` is, by all that was ever done to the world: what C's world is told apart by
     [Native] Resident state; // Box3D's whole state after the last step, as pages of the world's (purr/resident.h): C's alone
     [Native] bool moved; // The last tick stepped the world: nothing awake and nothing done to it, and it doesn't
+    [Native] float units; // How many of the game's units a meter was in that step (UseLengthUnits)
     [Native] List<long> gone; // Bodies whose entities were destroyed, until the next step
     [Native] Map<long, Entity> owners; // Each body's entity
     [Native] List<long> goneShapes; // Parts' shapes whose entities were destroyed, until the next step
@@ -499,7 +500,7 @@ singleton Physics
     bool Ready()
     {
         if (stamp == 0) return false;
-        if (!FindWorld(stamp))
+        if (!FindWorld(stamp, units))
         {
             RebuildWorld(state);
         }
@@ -1111,6 +1112,9 @@ extern long AttachCapsule(long body, in Capsule capsule);
 [NativeName("b3t_length_units")]
 extern void UseLengthUnits(float units);
 
+[NativeName("b3t_length_units_now")]
+extern float LengthUnits();
+
 [NativeName("b3t_step")]
 extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity, float contactStiffness, float contactDamping, float contactSpeed,
                       float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce, bool dampFirst);
@@ -1129,7 +1133,7 @@ extern int CountHits(bool perBody);
 extern Strike ReadHit(int index);
 
 [NativeName("b3t_find")]
-extern bool FindWorld(long stamp);
+extern bool FindWorld(long stamp, float units);
 
 [NativeName("b3t_rebuild")]
 extern void RebuildWorld(in Resident state);
@@ -1618,6 +1622,7 @@ system Simulate(Time time, mut Physics physics)
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;
+    physics.units = LengthUnits();
 }
 
 // Where the step left each body that it moved, into the fields that say so.
