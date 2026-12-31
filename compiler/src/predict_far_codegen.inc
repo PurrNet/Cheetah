@@ -850,6 +850,7 @@ static void gen_near_same(gen *g)
         else gen_near_same_value(g, &types, d, "u", "v", "        ");
         sb_put(o, "    }\n    return true;\n}\n\n");
     }
+    if (waits) gen_near_frames(g, &types);
     sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n    (void)near; (void)player;\n"
               "    const purr_world *p = predicted_world, *q = confirmed_world;\n");
     if (waits) sb_put(o, "    purr_far_edge edge = {.p = p, .q = q, .player = player};\n    (void)edge;\n");
@@ -873,7 +874,7 @@ static void gen_near_same(gen *g)
         if (selected) sb_put(o, "    }\n");
     }
     sb_put(o, "    if (purr_queue_hash(PURR_HASH_START, &p->commands) != purr_queue_hash(PURR_HASH_START, &q->commands)) return false;\n");
-    gen_near_tasks(g, &types, stored_far);
+    gen_near_tasks(g, &types, stored_far, waits);
     if (stored_far) {
         sb_put(o, "    if (p->entities.unkeyed_next != q->entities.unkeyed_next) return false;\n");
         if (prog->command_types.count) {

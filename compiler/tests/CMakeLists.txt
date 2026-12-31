@@ -3657,6 +3657,11 @@ target_include_directories(purrc_e2e_predict_state_owned PRIVATE "${PROJECT_SOUR
 add_test(NAME purrc_e2e_predict_state_owned COMMAND purrc_e2e_predict_state_owned)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
 purr_e2e_test(predict_edge) # ...and what differs only at the edge of the range waits for them to run again for their age
+purr_e2e_test(predict_edge_tasks) # ...and what a task there holds, plain or in a list
+purr_add_game(purrc_e2e_predict_edge_tasks_lists SOURCES e2e/predict_edge_tasks.purr NAME game DEFINES LISTS
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_edge_tasks_test.c)
+target_include_directories(purrc_e2e_predict_edge_tasks_lists PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_predict_edge_tasks_lists COMMAND purrc_e2e_predict_edge_tasks_lists)
 purr_e2e_test(predict_anew) # ...which they do a few a frame where that's too much for one
 purr_e2e_test(predict_near_work) # ...and predicted ticks touch only near rows and modified lanes, single- and multi-threaded
 target_link_libraries(purrc_e2e_predict_near_work PRIVATE purr_platform)
@@ -3758,8 +3763,9 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
         else()
             add_test(NAME ${target}_finds COMMAND ${target} --broken)
         endif()
-        if(kind MATCHES "^(crowd|owners|balls|shards)$") # Run again for their age a few an update, with seeds where that once went wrong
+        if(kind MATCHES "^(crowd|owners|managers|balls|shards)$") # Run again for their age a few an update, with seeds where that once went wrong
             add_test(NAME ${target}_spread COMMAND ${target} --spread --from 90001)
+            set_tests_properties(${target}_spread PROPERTIES ENVIRONMENT "PURR_TASKS_CHECK=1") # Each run's worlds park the tasks of what is far by themselves
         endif()
         foreach(drawn guess late frame) # Drawn from the wrong worlds
             add_test(NAME ${target}_finds_${drawn} COMMAND ${target} --broken-drawn ${drawn})
