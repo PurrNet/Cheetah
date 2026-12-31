@@ -69,6 +69,7 @@ func _step(_delta: float) -> void:
 	power += friends.pop_front().transform.basis * power
 	power *= framed()
 	turned()
+	slid()
 
 
 func grown(more: Array[Vector3]) -> int:
@@ -103,3 +104,22 @@ func turned() -> void:
 func next_friend() -> Ball:
 	calls += 1
 	return friend
+
+
+# One axis of a place, and the place in a `transform`: all of it is read before what's put in it, which may move the body
+func slid() -> void:
+	global_position.y = shoved().x
+	position.z += shoved().y
+	transform.origin += shoved()
+	transform.origin = shoved()
+	friend.global_position.x = friend.shoved().z
+	linear_velocity.y = shoved().x
+	angular_velocity.x -= shoved().x
+	global_position.y = 2.0
+	transform.origin += Vector3.UP
+
+
+func shoved() -> Vector3:
+	position += Vector3.RIGHT
+	linear_velocity += Vector3.RIGHT
+	return power

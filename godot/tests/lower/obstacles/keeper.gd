@@ -47,3 +47,20 @@ func _drop(details: Dictionary) -> void:
 func _met(other: Node3D) -> void:
 	if other is NavigationObstacle3D:
 		(other as NavigationObstacle3D).use_3d_avoidance = true
+
+
+# An obstacle that code picks, told what more code works out
+#@on(Simulated.player_joined)
+func _let_in(_player: int) -> void:
+	walls[next()].radius = wider()
+	walls[next()].velocity.y += wider()
+
+
+func next() -> int:
+	seen += 1
+	return seen % 2
+
+
+func wider() -> float:
+	seen += 1
+	return seen * 0.5

@@ -17,10 +17,16 @@ func _tick(_delta: float) -> void:
 	best = scores
 	best[1] = 2
 	keep(hand)
+	given().append(drawn())
 
 
 func given() -> Array[int]:
 	return hand
+
+
+func drawn() -> int:
+	hand.append(4)
+	return hand.size()
 
 
 func keep(cards: Array[int]) -> void:
