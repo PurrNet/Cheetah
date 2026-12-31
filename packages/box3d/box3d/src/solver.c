@@ -75,6 +75,10 @@ static b3Vec3 b3GetTurns( b3Vec3 w, uint32_t flags )
 // Purr: how fast a body may spin as this step starts (b3World_LimitSpin), negative for one with no limit
 static inline float b3GetSpinLimit( const b3StepContext* context, const b3BodySim* sim )
 {
+	if ( context->spinLimit < 0.0f && context->spinLimitCount == 0 )
+	{
+		return -1.0f;
+	}
 	float own = sim->bodyId < context->spinLimitCount ? context->spinLimits[sim->bodyId] : -1.0f;
 	return sim->invMass > 0.0f ? ( own >= 0.0f ? own : context->spinLimit ) : -1.0f;
 }

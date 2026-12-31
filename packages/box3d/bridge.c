@@ -82,10 +82,8 @@ typedef struct body {
     float mass;
     purr_float3 center_of_mass;
     float step_sleep_time;
-    float spin_limit; // Not in every game's (box3d.purr), and not read here: b3t_limit_spins goes down it as an array
-    uint8_t padding[4];
+    float spin_limit; // Only in a game that has one (box3d.purr), for b3t_limit_spins: nothing's there in any other
 } body;
-#define BODY_BYTES offsetof(body, spin_limit) // What every game's has
 
 typedef struct box {
     purr_float3 size;
@@ -199,7 +197,7 @@ typedef struct physics {
     purr_map copied_parts; // ...and the parts whose shapes are on one
 } physics;
 
-_Static_assert(BODY_BYTES == 200 && sizeof(body) == 208 && sizeof(box) == 60 && sizeof(sphere) == 36 && sizeof(capsule) == 56 && sizeof(touch) == 40
+_Static_assert(sizeof(body) == 200 && sizeof(box) == 60 && sizeof(sphere) == 36 && sizeof(capsule) == 56 && sizeof(touch) == 40
                    && sizeof(strike) == 48 && sizeof(found) == 48 && sizeof(physics) == 480 && offsetof(physics, moved) == 88
                    && offsetof(physics, shard_moves) == 376 && offsetof(physics, copies) == 384,
                "box3d.purr's types changed: these are theirs");
@@ -259,7 +257,7 @@ enum { SENT = 4 };
 _Static_assert(offsetof(body, settings_applied) == WEIGHT + 1 && offsetof(body, automatic_center_of_mass) == WEIGHT + 2
                    && offsetof(body, weighed) == WEIGHT + 3 && offsetof(body, mass) == WEIGHT + 4
                    && offsetof(body, center_of_mass) == WEIGHT + 8 && offsetof(body, step_sleep_time) == WEIGHT + WEIGHT_BYTES
-                   && BODY_BYTES == WEIGHT + 28 && WEIGHT % 4 == 0,
+                   && offsetof(body, spin_limit) == WEIGHT + 24 && sizeof(body) == WEIGHT + 28 && WEIGHT % 4 == 0,
                "a Body's mass, and what Box3D has of it, aren't where Weigh looks for them any more");
 
 // A step with fewer bodies awake than this runs on its own thread: sharing it
@@ -1573,7 +1571,7 @@ void b3t_enter(purr_rows *rows, physics *p)
     const uint32_t count = purr_rows_count(rows);
     if (purr_rows_asked(rows)) {
         touch_wrong(rows, p); // What PruneShapes put right without writing a row, of this chunk's (changed.inc)
-        const uint64_t key = content_key(rows, 'E', 0, 0, BODY_BYTES);
+        const uint64_t key = content_key(rows, 'E', 0, 0, sizeof(body));
         if (kept_has(key)) return;
         const body_fields f = fields_of(rows);
         uint8_t wrote[AT_ONCE];

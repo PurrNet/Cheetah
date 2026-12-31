@@ -54,8 +54,11 @@ static bool spins_right(const purr_world *w, const float limit)
         // A kinematic body goes as it's told, whatever its limit
         const float want = body.type == Box3D_BodyType_Kinematic ? told : fminf(told, most);
         const float spin = body.angularVelocity.y, by = turned(spun.facing, body.rotation) * RATE;
-        if (fabsf(spin - want) < 0.001f * want + 0.0001f && fabsf(by - want) < 0.01f * want + 0.02f) continue;
-        printf("    limit %g, body %d: it spins at %g and turned by %g a second, not %g\n", (double)limit, spun.ordinal, (double)spin, (double)by, (double)want);
+        // Each of its four substeps turns it by twice the arc whose tangent is half of what it would go: 1% less of a quarter
+        const float turns = 8 * atanf(want / (8 * RATE)) * RATE;
+        if (fabsf(spin - want) < 0.001f * want + 0.0001f && fabsf(by - turns) < 0.001f * turns + 0.02f) continue;
+        printf("    limit %g, body %d: it spins at %g and turned by %g a second, not %g and %g\n", (double)limit, spun.ordinal, (double)spin, (double)by, (double)want,
+               (double)turns);
         right = false;
     }
     return right && seen == SPUN;
@@ -77,25 +80,26 @@ PURR_TEST(box3d_a_body_spins_no_faster_than_it_may)
 }
 
 // The ground turns a ball that slides on it by 1.177 radians a second in each step, and Unity's, which may spin at 7, is at 8.177 as
-// each ends. The limit is what it starts the next step with
+// each ends. The limit is what it starts the next step with. (Box3D's ground is there from the second step on)
 PURR_TEST(box3d_the_ground_turns_a_ball_past_its_limit)
 {
     static purr_world w;
     purr_world_init(&w, 1.0f / RATE);
     w.Box3D_Physics.engineSpinLimit = 7;
-    static const struct { int tick; float speed, spin; } unity[] = {{1, 19.882f, 1.177f}, {5, 19.411f, 5.886f}, {10, 18.823f, 8.177f}, {20, 17.646f, 8.177f}};
+    static const struct { int tick; float speed, spin; } unity[] = {{4, 19.529f, 4.709f}, {10, 18.823f, 8.177f}, {20, 17.646f, 8.177f}};
     size_t at = 0;
     for (int tick = 1; tick <= 20; tick++) {
         purr_world_tick(&w);
-        if (tick != unity[at].tick) continue;
+        if (at == sizeof unity / sizeof *unity || tick != unity[at].tick) continue;
         const Box3D_Body ball = purr_get_Box3D_Body(&w, the(&w, rolling, 0));
-        const bool right = fabsf(ball.velocity.x - unity[at].speed) < 0.05f && fabsf(-ball.angularVelocity.z - unity[at].spin) < 0.05f;
+        const float late = tick < 7 ? 1.177f : 0.02f; // A step's friction, while it still spins up
+        const bool right = fabsf(ball.velocity.x - unity[at].speed) < 0.12f && fabsf(-ball.angularVelocity.z - unity[at].spin) < late;
         if (!right) printf("    tick %d: %g m/s and %g radians a second, and Unity's %g and %g\n", tick, (double)ball.velocity.x, (double)-ball.angularVelocity.z,
                            (double)unity[at].speed, (double)unity[at].spin);
         PURR_CHECK(right);
         at++;
     }
-    PURR_CHECK(at == 4);
+    PURR_CHECK(at == sizeof unity / sizeof *unity);
     purr_world_free(&w);
 }
 

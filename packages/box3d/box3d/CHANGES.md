@@ -67,6 +67,24 @@ What it leaves: a spring still loses a thinner pole, whatever its length: a roun
 less at 2 hertz. What turns a body is worked out once a step, and by the later substeps the pole has moved on. In steps of
 5 ms with one substep it's held.
 
+### How fast a body may spin (2026-12-31)
+
+Upstream has one limit, an eighth of a turn a step (`B3_MAX_ROTATION`). PhysX, Chaos and Jolt have one for each body, in
+radians a second, and hold it to that once a step.
+
+- **`b3World_LimitSpin`** says it for the next step alone: the world's, and by body the ones with their own. Nothing of it is
+  in the world's memory, so the caller says it before each step.
+- **`b3IntegrateVelocitiesTask`** (`solver.c`) slows a dynamic body to its limit in the first substep, after its forces, its
+  damping and the gyroscopic torque. In the later ones those can't take it past the limit, or past what it had where that's
+  more. What it touches and is joined to can: a ball that rolls at its limit ends each step a little over it, as in PhysX.
+- **`b3GetSpinCap`**: a limit over an eighth of a turn a step raises the cap for that body, up to a quarter
+  (`B3_MAX_FAST_ROTATION`). Upstream warns that a quarter or more breaks continuous collision. A rod thrown at a thin wall got
+  through 3 times in 5,000 at an eighth of a turn, 11 at a quarter, 31 at a third and 100 at a half. Out of a closed room of thin
+  walls got 3 bodies in 20,000 at an eighth, 2 at a quarter and 12 at a third.
+
+What it must keep: with nothing said the bits are upstream's own cap's, and a body that never spins faster than its limit has the
+same bits as with none. `purr_box3d_spin_limits` tests both.
+
 ### The spin that a hard hit gives (2026-12-30)
 
 Upstream cuts a spin past its cap (`B3_MAX_ROTATION`, an eighth of a turn a step) as it moves the body, in the middle of
