@@ -49,6 +49,11 @@
 /// @warning increasing this to 0.5f * B2_PI or greater will break continuous collision.
 #define B2_MAX_ROTATION ( 0.25f * B2_PI )
 
+/// Purr: ...and of one in a step that's to allow more (b2World_LimitSpin)
+#ifndef B2_MAX_FAST_ROTATION
+#define B2_MAX_FAST_ROTATION ( 0.5f * B2_PI )
+#endif
+
 /// Box2D uses limited speculative collision. This reduces jitter.
 /// Normally this is 2cm.
 /// @warning modifying this can have a significant impact on performance and stability

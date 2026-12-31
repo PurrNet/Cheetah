@@ -250,6 +250,12 @@ send it to an object there instead, or check the distance in the handler. What r
 **Linear and Angular Damping** now slow a body as much as in Unity, where they slowed it less before. If you raised them to
 make up for that, lower them again.
 
+**A body spins as fast as your project lets it**, as in Unity: in 3D the **Default Max Angular Speed** (Project Settings >
+Physics), in 2D the **Max Rotation Speed** (Project Settings > Physics 2D). Before, each could turn 45 degrees a tick, whatever
+those said. Many an older project has 7 radians a second there, about one turn, so its fast bodies now spin slower. Raise it for
+all of them, or for one with `rb.maxAngularVelocity = 50;` in simulated code. Where the project's limit is high, as a new
+one's is, a body may now turn up to 90 degrees a tick.
+
 **A kinematic body moved with `MovePosition` or `MoveRotation`** now says how fast it goes (`linearVelocity`,
 `angularVelocity`), as in Unity. Set `isKinematic = false` and it flies on at that speed, where it stopped before. To let it
 go at rest, set both to zero there too.
@@ -303,6 +309,10 @@ node. Before, it was worked out from how the node is turned, so `Rotation.X` sta
 **A body your code moves** and then lets go with `SetSimulatePhysics(true)` now flies on at the speed it was moved at, as in
 Unreal, where it stopped before. To let it go at rest, call `SetPhysicsLinearVelocity(FVector::ZeroVector)` there too.
 
+**A body spins as fast as the project's Max Angular Velocity lets it** (Project Settings > Physics, 3600 degrees a second in a new
+project), as in Unreal, where each could turn 45 degrees a tick before, 2700 a second at 60 ticks. To hold one to less, tick
+**Max Angular Velocity** on its Purr Body and give it a number.
+
 **`ON(Touched)`, `ON(Parted)` and `ON(Hit)`** now come once for each other Actor, however many components of the two touch,
 where they came for each pair of components before.
 
@@ -314,6 +324,10 @@ lower them again. With Unreal's default damping there's next to no difference.
 :::godot godot-csharp
 **`apply_impulse` and `apply_force`** (`ApplyImpulse`, `ApplyForce`) now turn a body whose shapes aren't centered on it, as in
 Godot, with no position given too. To push it without turning it, use `apply_central_impulse` or `apply_central_force`.
+
+**With Jolt Physics, a `RigidBody3D` spins as fast as the project's Max Angular Velocity lets it** (Project Settings > Physics >
+Jolt Physics 3D > Limits), as in Godot, where each could turn 45 degrees a tick before. At 60 ticks a second and Godot's default
+of 2700 degrees that is the same.
 
 **A frozen `RigidBody2D` whose Freeze Mode is Kinematic**, moved by its position, now goes there over the step and pushes
 what is in its way, as in Godot and as in 3D.

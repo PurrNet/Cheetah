@@ -15,6 +15,7 @@ namespace EngineAgainstMatch
         public string name, says, unit, scene;
         public string game; // The case file's class, whose scenarios are a game of their own as a match
         public int ticks, from = 1;
+        public float topSpin, topTurn; // The project's Default Max Angular Speed, in radians a second, and in 2D its Max Rotation Speed, in degrees a step
         public List<Watched> watch = new List<Watched>();
         public List<Allowed> allow = new List<Allowed>();
         public List<string> scripts = new List<string>(); // The files of the simulated scripts it has, and
