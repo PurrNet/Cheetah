@@ -2,7 +2,7 @@
 ## to Purr, and writes what came of it.
 ##   godot --headless --path <project with the addon> --script res://gdscript.gd -- <run|lower> <in.json> <out.json>
 ## in: [{name, source}]; out of `run`: {name: [line, ...] or {error}}; out of `lower`: {said: {name: {refused} or {crash}},
-## purr, map, order}, the Purr one game of all that were accepted.
+## purr, map, order, texts}, the Purr one game of all that were accepted, whose scripts are `texts`.
 extends SceneTree
 
 
@@ -26,7 +26,9 @@ class Heard extends Logger:
 		return had
 
 
+const UNIT := "res://same_unit.gd"   # What the scenes of gdscript/made.mjs have at their root
 var heard := Heard.new()
+var build := PurrBuild.new()
 
 
 func _initialize() -> void:
@@ -74,26 +76,35 @@ func _run(list: Array) -> Dictionary:
 	return out
 
 
+# With what the scenes that a program names have
+func _lowered(lower: PurrLower, scripts: Array) -> void:
+	if scripts.any(func(s: Dictionary) -> bool: return s.text.contains("SameUnit")):
+		scripts = [{"path": UNIT, "text": FileAccess.get_file_as_string(UNIT)}] + scripts
+	lower.scene_reader = func(path: String) -> Dictionary: return build._scene_root(path, {UNIT: true})
+	lower.lower(scripts, [], {}, "Same")
+
+
 func _lower(list: Array) -> Dictionary:
-	var out := {"said": {}, "purr": "", "map": "", "order": []}
+	var out := {"said": {}, "purr": "", "map": "", "order": [], "texts": {}}
 	var scripts := []
 	var turn := 1
 	for program: Dictionary in list:
 		var one := {"path": "res://%s.gd" % program.name, "text": _script(program, turn)}
 		var lower := PurrLower.new()
 		heard.take()
-		lower.lower([one], [], {}, "Same")
+		_lowered(lower, [one])
 		var said := heard.take()
 		if not said[1].is_empty():
 			out.said[program.name] = {"crash": "; ".join(said[1])}
 		elif not lower.errors.is_empty():
-			out.said[program.name] = {"refused": lower.errors.map(func(e: Dictionary) -> Dictionary: return {"code": e.code, "message": "%d:%d %s" % [e.line, e.col, e.message]})}
+			out.said[program.name] = {"refused": lower.errors.map(func(e: Dictionary) -> Dictionary: return {"code": e.code, "message": "%d:%d %s" % [e.line, e.col, e.message], "at": one.text.get_slice("\n", e.line - 1)})}
 		else:
 			scripts.append(one)
 			turn += _turns(program)
 			out.order.append(program.name)
+			out.texts[program.name] = one.text
 	var game := PurrLower.new()
-	game.lower(scripts, [], {}, "Same")
+	_lowered(game, scripts)
 	var wrong: Array = heard.take()[1] + game.errors.map(func(e: Dictionary) -> String: return "%s:%d %s %s" % [e.file, e.line, e.code, e.message])
 	if not wrong.is_empty():
 		out["together"] = wrong

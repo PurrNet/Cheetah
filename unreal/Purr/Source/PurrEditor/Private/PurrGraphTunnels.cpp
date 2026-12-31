@@ -232,6 +232,10 @@ const UEdGraphPin* FPurrGraphWriter::RunGate(const UK2Node_MultiGate* Node, cons
 			RunBlock(Node, Arms[i], Stops);
 			Else = TEXT("else ");
 		}
+		else
+		{
+			Follow(Arms[i]);
+		}
 	}
 	return nullptr; // What two of them come to is written in each, as with none left nothing after it runs
 }

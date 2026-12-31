@@ -470,8 +470,8 @@ static bool find(shared_api *a, const program *prog)
             const shared *other = &a->all.items[k];
             if (s->no.why || other->no.why || is_called(s->d) || is_called(other->d) || !shared_unreal_same(shared_type_name(a, s->d), shared_type_name(a, other->d))) continue;
             const char *name = shared_type_name(a, s->d), *its = shared_type_name(a, other->d);
-            if (strcmp(name, its) == 0) diag_error(s->d->at, "%s: C++'s name of it, %s, is %s's too", shared_whole_name(s->d), name, shared_whole_name(other->d));
-            else diag_error(s->d->at, "%s: Unreal takes C++'s name of it, %s, for that of %s, %s", shared_whole_name(s->d), name, shared_whole_name(other->d), its);
+            if (strcmp(name, its) == 0) diag_error_rule(s->d->at, "%s: C++'s name of it, %s, is %s's too", shared_whole_name(s->d), name, shared_whole_name(other->d));
+            else diag_error_rule(s->d->at, "%s: Unreal takes C++'s name of it, %s, for that of %s, %s", shared_whole_name(s->d), name, shared_whole_name(other->d), its);
             diag_note_at(other->d->at, "rename this one or the other");
             return false;
         }
@@ -480,7 +480,7 @@ static bool find(shared_api *a, const program *prog)
         for (int k = 0; k < i; k++) {
             const shared_space *s = &a->spaces.items[i], *other = &a->spaces.items[k];
             if (s->alone || other->alone || strcmp(space_name(s, ""), space_name(other, "")) != 0) continue;
-            diag_error(s->first->at, "namespace %s: C++'s name of its Blueprint nodes, %s, is namespace %s's too", s->name, shared_nodes_class(s), other->name);
+            diag_error_rule(s->first->at, "namespace %s: C++'s name of its Blueprint nodes, %s, is namespace %s's too", s->name, shared_nodes_class(s), other->name);
             diag_note("rename one of them");
             return false;
         }

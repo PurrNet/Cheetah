@@ -200,3 +200,69 @@ public class It
         Say($"[{best}] {best.ToString()}");
     }
 }
+
+### CountedFromTheEnd
+public class ItSlot : object { public int count; }
+public class It
+{
+    public List<int> list = new List<int>();
+    public List<ItSlot> slots = new List<ItSlot>();
+    public int last;
+    int Grow(int n) { list.Add(90 + n); return n; }
+    int Slot(int n) { slots.Add(new ItSlot { count = 40 }); return n; }
+    void Told(string what) { string all = ""; foreach (var x in list) all += $" {x}"; Say($"{what}{all}"); list = new List<int> { 1, 2, 3 }; }
+    void Run()
+    {
+        Told("start");
+        list[^Grow(1)] = 7;
+        Told("place");
+        list[^1] = Grow(2);
+        Told("value");
+        list[^Grow(1)] = last = Grow(2);
+        Told("chain");
+        int read = list[^Grow(2)];
+        Told($"read {read}");
+        list[^Grow(1)] += 100;
+        Told("adds");
+        (last, list[^Grow(1)]) = (Grow(2), Grow(3));
+        Told($"both {last}");
+        slots.Add(new ItSlot { count = 1 });
+        slots.Add(new ItSlot { count = 2 });
+        var it = slots[^Slot(1)];
+        it.count += 5;
+        slots[^Slot(2)].count += 3;
+        Say($"{slots[0].count} {slots[1].count} {slots[2].count} {slots[3].count}");
+    }
+}
+
+### AddedToWhatItWasBefore
+public class ItBody { public int hp = 10; public int[] bits = new int[3]; public int Hit(int by) { hp += by; bits[0] += by; return hp; } }
+public class It
+{
+    public It me;
+    int r, hp = 3;
+    ItBody body;
+    ItBody Pick() { r += 100; return body; }
+    int Hurt(int by) { me.hp += by; return by; }
+    void Run()
+    {
+        me = this;
+        body = GetComponent<ItBody>();
+        GetComponent<ItBody>().hp += r = body.Hit(1); Tell();
+        body.hp += r = body.Hit(1); Tell();
+        Pick().hp += r = body.Hit(1); Tell();
+        Pick().hp -= r = Pick().Hit(2); Tell();
+        GetComponent<ItBody>().bits[0] += r = body.Hit(1); Tell();
+        Pick().bits[hp % 3] += r = body.Hit(1); Tell();
+        me.hp += r = Hurt(4); Tell();
+        r = GetComponent<ItBody>().hp += body.Hit(1); Tell();
+        GetComponent<ItBody>().hp += body.Hit(1); Tell();
+        Pick().hp += body.Hit(1); Tell();
+        GetComponent<ItBody>().bits[0] += body.Hit(1); Tell();
+        Pick().bits[0] += body.Hit(1); Tell();
+        me.hp += Hurt(4); Tell();
+        hp += me.Hurt(4); Tell();
+        hp += r = me.Hurt(4); Tell();
+    }
+    void Tell() { Say($"{body.hp} {body.bits[0]} {hp} {r}"); body.hp = 10; body.bits[0] = 1; hp = 3; r = 0; }
+}

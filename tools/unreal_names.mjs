@@ -2,9 +2,10 @@
 // called too (shared_api.c says it with Purr in front). Unreal's header tool takes two types for one whose names differ by
 // their first letter or by case alone, so `component Character` can't be UCharacter beside ACharacter.
 //
-//   node tools/unreal_names.mjs <engine folder, as UE_5.8>            writes the names of that engine
-//   node tools/unreal_names.mjs <engine folder> --check               says which names of that engine the file lacks
+//   node tools/unreal_names.mjs <engine folder, as UE_5.8> [<another>...]   writes the names of those engines, together
+//   node tools/unreal_names.mjs <engine folder> --check                     says which names of that engine the file lacks
 //
+// Write it from an installed 5.8 and each newer one: a version has names of its own, and the launcher's have Fab's too.
 // They're in the compiler, and not asked of the editor, as the headers are written with no editor too, before a build, and are
 // to say the same on every machine. The types of every module and of the plugins that are on by default, of up to three words:
 // of a longer one, or of another plugin's, Unreal's header tool says itself which two have one name.
@@ -24,9 +25,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 
 function main() {
     const file = join(dirname(dirname(fileURLToPath(import.meta.url))), "compiler", "src", "unreal_names.inc");
-    const [root, check] = process.argv.slice(2), engine = root && join(root, "Engine");
-    if (!root || (check && check !== "--check") || !existsSync(join(engine, "Source", "Runtime"))) {
-        console.error(`usage: node tools/unreal_names.mjs <engine folder> [--check]${root ? `\n${root} has no Engine/Source/Runtime` : ""}`);
+    const args = process.argv.slice(2), check = args.includes("--check"), roots = args.filter((a) => a !== "--check");
+    const wrong = roots.find((root) => !existsSync(join(root, "Engine", "Source", "Runtime")));
+    if (!roots.length || wrong || (check && roots.length > 1)) {
+        console.error(`usage: node tools/unreal_names.mjs <engine folder> [<another>...], or <engine folder> --check${wrong ? `\n${wrong} has no Engine/Source/Runtime` : ""}`);
         process.exit(2);
     }
 
@@ -49,37 +51,42 @@ function main() {
             }
         }
     }
-    for (const part of ["Runtime", "Editor", "Developer"])
-        for (const module of readdirSync(join(engine, "Source", part), { withFileTypes: true }))
-            if (module.isDirectory()) read(join(engine, "Source", part, module.name), module.name === "CoreUObject");
+    // Adds an engine's names, and gives its version
+    function readEngine(engine) {
+        for (const part of ["Runtime", "Editor", "Developer"])
+            for (const module of readdirSync(join(engine, "Source", part), { withFileTypes: true }))
+                if (module.isDirectory()) read(join(engine, "Source", part, module.name), module.name === "CoreUObject");
 
-    const plugins = new Map(), on = new Set();
-    (function find(folder) {
-        const all = readdirSync(folder, { withFileTypes: true }), own = all.find((e) => e.name.endsWith(".uplugin"));
-        if (own) plugins.set(own.name.slice(0, -".uplugin".length), { folder, says: JSON.parse(readFileSync(join(folder, own.name), "utf8").replace(/^\uFEFF/, "").replace(/,(?=\s*[\]}])/g, "")) });
-        else for (const e of all) if (e.isDirectory()) find(join(folder, e.name));
-    })(join(engine, "Plugins"));
-    function turnOn(name) {
-        const plugin = plugins.get(name);
-        if (!plugin || on.has(name)) return;
-        on.add(name);
-        if (existsSync(join(plugin.folder, "Source"))) read(join(plugin.folder, "Source"), false);
-        for (const other of plugin.says.Plugins ?? []) if (other.Enabled) turnOn(other.Name); // What it needs is on with it
+        const plugins = new Map(), on = new Set();
+        (function find(folder) {
+            const all = readdirSync(folder, { withFileTypes: true }), own = all.find((e) => e.name.endsWith(".uplugin"));
+            if (own) plugins.set(own.name.slice(0, -".uplugin".length), { folder, says: JSON.parse(readFileSync(join(folder, own.name), "utf8").replace(/^\uFEFF/, "").replace(/,(?=\s*[\]}])/g, "")) });
+            else for (const e of all) if (e.isDirectory()) find(join(folder, e.name));
+        })(join(engine, "Plugins"));
+        function turnOn(name) {
+            const plugin = plugins.get(name);
+            if (!plugin || on.has(name)) return;
+            on.add(name);
+            if (existsSync(join(plugin.folder, "Source"))) read(join(plugin.folder, "Source"), false);
+            for (const other of plugin.says.Plugins ?? []) if (other.Enabled) turnOn(other.Name); // What it needs is on with it
+        }
+        for (const [name, { says }] of plugins) if (says.EnabledByDefault) turnOn(name);
+        const { MajorVersion: major, MinorVersion: minor } = JSON.parse(readFileSync(join(engine, "Build", "Build.version"), "utf8"));
+        return `${major}.${minor}`;
     }
-    for (const [name, { says }] of plugins) if (says.EnabledByDefault) turnOn(name);
+    const versions = roots.map((root) => readEngine(join(root, "Engine")));
 
     if (check) {
         const has = new Set([...readFileSync(file, "utf8").matchAll(/"(\w+)"/g)].map(([, name]) => name.toLowerCase()));
         const lacks = [...names].filter(([key]) => !has.has(key)).map(([, name]) => name);
         if (lacks.length) {
-            console.error(`compiler/src/unreal_names.inc lacks ${lacks.length} of this Unreal's names, as ${lacks.slice(0, 8).join(", ")}. Write it again: node tools/unreal_names.mjs "${root}"`);
+            console.error(`compiler/src/unreal_names.inc lacks ${lacks.length} of this Unreal's names, as ${lacks.slice(0, 8).join(", ")}. Write it again, from this engine and the others it was written from (its first line): node tools/unreal_names.mjs "${roots[0]}" <another>...`);
             process.exit(1);
         }
         console.log(`compiler/src/unreal_names.inc has the ${names.size} names of this Unreal`);
         process.exit(0);
     }
-    const { MajorVersion: major, MinorVersion: minor } = JSON.parse(readFileSync(join(engine, "Build", "Build.version"), "utf8"));
-    let text = `// Written by tools/unreal_names.mjs from Unreal ${major}.${minor}: what types of its own are called, in the order that has no capitals\nstatic const char *const unreal_names[] = {`, line = "";
+    let text = `// Written by tools/unreal_names.mjs from Unreal ${versions.join(" and ")}: what types of its own are called, in the order that has no capitals\nstatic const char *const unreal_names[] = {`, line = "";
     for (const [, name] of [...names].sort(([a], [b]) => (a < b ? -1 : 1))) {
         if (line.length + name.length + 4 > 156) {
             text += `\n    ${line.trimEnd()}`;
@@ -88,5 +95,5 @@ function main() {
         line += `"${name}", `;
     }
     writeFileSync(file, `${text}\n    ${line.trimEnd()}\n};\n`);
-    console.log(`${names.size} names, of ${on.size} plugins and the engine, in ${file}`);
+    console.log(`${names.size} names, of Unreal ${versions.join(" and ")}, in ${file}`);
 }

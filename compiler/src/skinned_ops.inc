@@ -51,7 +51,7 @@ static type check_skinned_member(checker *c, expr *e, const type obj, bool *hand
             e->skin_operation = SKIN_OP_BLEND_SHAPE_COUNT;
             return T_INT_;
         }
-        diag_error(e->at, "BlendShapes has no member '" STR_FMT "'", STR_ARG(e->member));
+        diag_error_purr(e->at, "BlendShapes has no member '" STR_FMT "'", STR_ARG(e->member));
         diag_note("use TryGetByName(name, out result) or TryGetAt(index, out result)");
         return T_ERR;
     }
@@ -93,10 +93,10 @@ static type check_skinned_member(checker *c, expr *e, const type obj, bool *hand
             return decl_type(animations ? c->prog->animation : c->prog->bone);
         }
         if (d->skin_metadata_status < 0) {
-            diag_error(e->at, "can't check %s '" STR_FMT "': the model's data is %s", animations ? "animation" : "bone",
+            diag_error_rule(e->at, "can't check %s '" STR_FMT "': the model's data is %s", animations ? "animation" : "bone",
                        STR_ARG(e->member), d->skin_metadata_status == -2 ? "invalid" : "not available");
         } else {
-            diag_error(e->at, "%s has no member '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
+            diag_error_purr(e->at, "%s has no member '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
         }
         suggestion sg = suggest_start(e->member);
         for (int i = 0; i < d->skin_catalog.count; i++) suggest_consider(&sg, d->skin_catalog.items[i].name);
@@ -104,7 +104,7 @@ static type check_skinned_member(checker *c, expr *e, const type obj, bool *hand
         diag_note("to look a name up at runtime, use TryGetByName(name, out result)");
         return T_ERR;
     }
-    diag_error(e->at, "%s has no member '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
+    diag_error_purr(e->at, "%s has no member '" STR_FMT "'", type_name(obj), STR_ARG(e->member));
     return T_ERR;
 }
 
@@ -113,8 +113,8 @@ static bool skinned_arguments(checker *c, expr *e, const char *names, const int 
 {
     if (!order_named_args(e, names, optional)) return false;
     if (e->args.count < count - optional || e->args.count > count) {
-        if (optional) diag_error(e->at, "'" STR_FMT "' takes %d or %d arguments, not %d", STR_ARG(e->name), count - optional, count, e->args.count);
-        else diag_error(e->at, "'" STR_FMT "' takes %d argument%s, not %d", STR_ARG(e->name), count, count == 1 ? "" : "s", e->args.count);
+        if (optional) diag_error_purr(e->at, "'" STR_FMT "' takes %d or %d arguments, not %d", STR_ARG(e->name), count - optional, count, e->args.count);
+        else diag_error_purr(e->at, "'" STR_FMT "' takes %d argument%s, not %d", STR_ARG(e->name), count, count == 1 ? "" : "s", e->args.count);
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
         return false;
     }
@@ -138,7 +138,7 @@ static bool skinned_arguments(checker *c, expr *e, const char *names, const int 
         const type got = check_expr_want(c, arg, types[k]);
         if (got.kind == TY_ERROR) valid = false;
         else if (!type_assignable(types[k], got)) {
-            diag_error(e->args.items[k]->at, "'" STR_FMT "' argument %d is %s, not %s", STR_ARG(e->name), k + 1, type_name(types[k]), type_name(got));
+            diag_error_purr(e->args.items[k]->at, "'" STR_FMT "' argument %d is %s, not %s", STR_ARG(e->name), k + 1, type_name(types[k]), type_name(got));
             valid = false;
         }
     }
@@ -176,7 +176,7 @@ static type check_skinned_static(checker *c, expr *e, bool *handled)
             const char *method = humanoid ? "Auto" : "Create";
             if (!str_eq_c(e->name, method)) {
                 for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-                diag_error(e->at, "%s has no static method '" STR_FMT "', only %s", type_name(decl_type(owner)),
+                diag_error_purr(e->at, "%s has no static method '" STR_FMT "', only %s", type_name(decl_type(owner)),
                            STR_ARG(e->name), method);
                 return T_ERR;
             }
@@ -196,7 +196,7 @@ static type check_skinned_static(checker *c, expr *e, bool *handled)
     if (model.kind == TY_ERROR) return T_ERR;
     if (!str_eq_c(e->name, "Decode")) {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "%s has no static method '" STR_FMT "', only Decode(bytes)", type_name(model),
+        diag_error_purr(e->at, "%s has no static method '" STR_FMT "', only Decode(bytes)", type_name(model),
                    STR_ARG(e->name));
         return T_ERR;
     }
@@ -228,7 +228,7 @@ static type check_skinned_method(checker *c, expr *e, const type obj, bool *hand
         if (!skinned_arguments(c, e, "source, target, sampleRate", 1, parameters, 3, -1)) return T_ERR;
         const type source = e->args.items[0]->type;
         if (source.kind != TY_STRUCT || (source.decl->skin_kind != SKIN_ANIMATION && source.decl->skin_kind != SKIN_ANIMATIONS)) {
-            diag_error(e->args.items[0]->at, "'Bake' needs an Animation or AnimationCatalog, not %s",
+            diag_error_purr(e->args.items[0]->at, "'Bake' needs an Animation or AnimationCatalog, not %s",
                        type_name(source));
             return T_ERR;
         }
@@ -330,7 +330,7 @@ static type check_skinned_method(checker *c, expr *e, const type obj, bool *hand
         result = (type){TY_FLOAT4X4, NULL};
     } else {
         for (int i = 0; i < e->args.count; i++) check_expr(c, e->args.items[i]);
-        diag_error(e->at, "%s has no method '" STR_FMT "'", type_name(obj), STR_ARG(e->name));
+        diag_error_purr(e->at, "%s has no method '" STR_FMT "'", type_name(obj), STR_ARG(e->name));
         if ((animations || bones) && str_eq_c(e->name, "Find"))
             diag_note("use TryGetByName(name, out result), which returns false if there's none");
         else if ((animations || kind == SKIN_BONES) && str_eq_c(e->name, "At"))
@@ -343,7 +343,7 @@ static type check_skinned_method(checker *c, expr *e, const type obj, bool *hand
         decl called = {0};
         called.name = e->name;
         if (through_element(e->object)) {
-            diag_error(e->at, "an indexed pose is a copy, so '" STR_FMT "' can't change it", STR_ARG(e->name));
+            diag_error_purr(e->at, "an indexed pose is a copy, so '" STR_FMT "' can't change it", STR_ARG(e->name));
             diag_note("copy it to a 'mut var', change that, and assign it back");
             return T_ERR;
         }
@@ -362,7 +362,7 @@ static type check_skinned_index(checker *c, expr *e, const type obj, bool *handl
     const type index = check_expr_want(c, e->lhs, wanted);
     if (index.kind == TY_ERROR) return T_ERR;
     if (!type_assignable(wanted, index)) {
-        diag_error(e->lhs->at, humanoid ? "a HumanoidRig's index must be a HumanoidBone, not %s" : "a Pose's index "
+        diag_error_purr(e->lhs->at, humanoid ? "a HumanoidRig's index must be a HumanoidBone, not %s" : "a Pose's index "
                    "must be a Bone, not %s", type_name(index));
         return T_ERR;
     }

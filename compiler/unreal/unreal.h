@@ -11,7 +11,7 @@
 // each class whose prefab, Class_<its name>, the Purr asks for, `class<TAB>its name<TAB>it and its bases, a base first,
 // by spaces`, and each method this machine hears an event with, `on<TAB>class<TAB>method<TAB>event<TAB>Verified or Predicted<TAB>
 // Owned or Every`. Into `asks` what code asks of an Animation Blueprint, each with the C++ line that does, for the editor's
-// bake: apart, as a line's number is none of the game's data (compiler/cli/edits.c, unlike). False when an error was said (diag_error).
+// bake: apart, as a line's number is none of the game's data (compiler/cli/edits.c, unlike). False when an error was said (diag_error_rule).
 typedef struct unreal_match {
     sb purr, map, fields, asks;
 } unreal_match;

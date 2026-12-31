@@ -1,0 +1,339 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+[Numbered("GodotScene", 0, "res://gate.tscn", "res://gate.tscn")]
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+
+component Gate
+{
+    int age = 0;
+    int shots = 0;
+    List<int> marks = [6, 5, 4];
+    Entity other;
+    Map<int, int> made = [1: 2];
+    List<float3> corners;
+    quaternion turn;
+    string text = "";
+}
+
+[Tick]
+system Gate_make(Gate gate, mut World world)
+{
+    mut Gate first = GodotScenes.Gate(0, out var first__position, out var first__rotation);
+    first.age = gate.shots;
+    _ = Gate_bump(1) > 0;
+    mut Entity<Gate> first__ent = Entity<Gate>(GodotScenes.SpawnGate(0, first__position, first__rotation, first, false, default));
+    world.Edit<Gate>(first__ent, edited) { edited.age += Gate_bump(2); }
+    Gate next = GodotScenes.Gate(0, out var next__position, out var next__rotation);
+    _ = Gate_bump(3) > 0;
+    GodotScenes.SpawnGate(0, next__position, next__rotation, next, false, default);
+    Gate last = GodotScenes.Gate(0, out var last__position, out var last__rotation);
+    _ = Gate_bump(4) > 0;
+    _ = Gate_pick(5);
+    GodotScenes.SpawnGate(0, last__position, last__rotation, last, false, default);
+    Gate one = GodotScenes.Gate(0, out var one__position, out var one__rotation);
+    _ = gate.marks.Any(one__38_23) { return Gate_bump(one__38_23) > 5; };
+    GodotScenes.SpawnGate(0, one__position, one__rotation, one, false, default);
+}
+
+[Tick]
+system Gate_look(mut Gate gate, Box3D.Physics physics)
+{
+    mut float3 query__motion = float3(0.0, 0.0, 0.0);
+    mut float ball_radius = 0.5;
+    ball_radius = Gate_bump(1);
+    query__motion = float3(1, 0, 0) * Gate_bump(2);
+    _ = Gate_bump(4);
+    physics.Overlap(Box3D.Sphere { radius = ball_radius }, float3(0.0, 0.0, 0.0), quaternion.identity, out mut var near, false);
+    gate.age = near.count;
+    if (gate.age > 2)
+    {
+        query__motion = float3(0, 1, 0);
+    }
+    physics.Overlap(Box3D.Sphere { radius = ball_radius }, float3(0.0, 0.0, 0.0), quaternion.identity, out mut var above, false);
+    gate.age += above.count;
+    gate.marks.Add((above.count > 0 ? 1 : 0));
+    if ((above.count == 0) || gate.age > Math.Max(gate.shots, above.count))
+    {
+        gate.age = 0;
+    }
+}
+
+[Tick]
+system Gate_turns(mut Gate gate, mut World world)
+{
+    int before__63_15 = Gate_bump(2);
+    Gate_bump(before__63_15) at Gate_pick(1);
+    mut int given__64_23 = Gate_bump(4);
+    gate.marks[Godot.At(Gate_bump(3) % 3, gate.marks.count)] = given__64_23;
+    mut Entity node__65_2 = Gate_pick(5);
+    mut int given__65_32 = Gate_bump(7);
+    mut int at__65_24 = Gate_bump(6) % 3;
+    world.Edit<Gate>(node__65_2, edited)
+    {
+        edited.marks[Godot.At(at__65_24, edited.marks.count)] += given__65_32;
+    }
+    int before__66_23 = Gate_bump(9);
+    mut Entity node__66_2 = Gate_pick(8);
+    world.Edit<Gate>(node__66_2, edited)
+    {
+        edited.marks.Add(before__66_23);
+    }
+    _ = Gate_bump(1) + Gate_bump(2);
+    int before__68_17 = Gate_bump(1);
+    mut int given__68_26 = Gate_bump(20);
+    mut int given__68_36 = Gate_bump(3);
+    for (mut int i = before__68_17; given__68_36 > 0 ? i < given__68_26 : given__68_36 < 0 && i > given__68_26; i += given__68_36)
+    {
+        gate.age += i;
+    }
+}
+
+[Tick]
+system Gate_unused(mut Gate gate, World world)
+{
+    Map<int, int> seen = [];
+    int key__76_17 = Gate_bump(1);
+    mut int default__76_26 = Gate_bump(2);
+    gate.age = (seen.Get(key__76_17) ?? default__76_26);
+    if (world.Exists(gate.other) && (Gate_bump(Gate_bump(3)) at gate.other) > 2 || Gate_bump(4) > 3 && Gate_bump(5) > 4)
+    {
+        gate.age = 0;
+    }
+    gate.age = (Gate_bump(7) > 6 ? Gate_bump(6) : Gate_bump(8));
+}
+
+[Tick]
+system Gate_either(mut Gate gate, mut World world)
+{
+    world.Edit<Gate>((gate.age > 1 ? this : gate.other), edited) { edited.age = 4; }
+    world.Edit<Gate>((gate.age > 1 ? this : gate.other), edited) { edited.age += Gate_bump(2); }
+    mut Entity node__88_2 = Gate_pick(1);
+    world.Edit<Gate>(node__88_2, edited)
+    {
+        edited.marks[Godot.At(gate.age % 3, edited.marks.count)] = gate.age;
+    }
+    gate.marks = [gate.age, Gate_bump(1)];
+    mut Map<string, int> entries__90_14 = [];
+    entries__90_14["a"] = gate.age;
+    entries__90_14["b"] = Gate_bump(1) - Godot.FindFrom_int(gate.marks, gate.age, Gate_bump(2) % 2);
+    Map<string, int> made = entries__90_14;
+    int before__91_16 = gate.age * 2;
+    mut Map<int, int> entries__91_21 = [];
+    entries__91_21[Gate_bump(1)] = Gate_bump(2);
+    gate.age = Math.Max(before__91_16, entries__91_21.count) + made.count;
+    mut bool takes__93_18 = gate.age == 1;
+    if (takes__93_18)
+    {
+        int left__93_18 = Gate_bump(1);
+        takes__93_18 = [Gate_bump(2), gate.age].Contains(left__93_18);
+    }
+    if (takes__93_18)
+    {
+        gate.age = 2;
+    }
+    else if ((gate.age == 2 || gate.age == 3) && (gate.age > 1 || (gate.marks.count == 0)))
+    {
+        gate.age = 3;
+    }
+    int matched_97 = gate.age;
+    if (matched_97 == 1 && Gate_turned() > 100)
+    {
+        gate.shots = 1;
+    }
+    else
+    {
+        gate.shots = 2;
+    }
+}
+
+[Tick]
+system Gate_whose(mut Gate gate, mut World world)
+{
+    mut Entity node__115_2 = ((gate.age > 1 ? this : gate.other));
+    mut int given__115_38 = Gate_turned();
+    world.Edit<Gate>(node__115_2, edited) { edited.age += given__115_38; }
+    mut Entity node__116_10 = world.Get<Gate>(Gate_pick(1)).other;
+    mut int given__116_23 = Gate_turned();
+    world.Edit<Gate>(node__116_10, edited) { edited.age += given__116_23; }
+    mut int given__117_19 = Gate_turned();
+    world.Edit<Gate>(gate.other, edited) { edited.age = given__117_19; }
+    mut int given__118_15 = Gate_turned();
+    world.Edit<Gate>(gate.other, edited) { edited.age += given__118_15; }
+    mut int first__119_71 = gate.marks.Where(one__119_22) { return Gate_bump(one__119_22) > 1; }.count;
+    gate.age = gate.shots + first__119_71;
+}
+
+[Tick]
+system Gate_after(mut Gate gate)
+{
+    float3 before__125_48 = float3(0, 1, 0) * Gate_bump(1);
+    gate.age = int(Math.Dot(float3(gate.shots, 0, 0), before__125_48));
+    int left__126_13 = Gate_bump(2);
+    mut bool both__126_29 = [gate.shots, gate.age].Contains(left__126_13);
+    if (!both__126_29)
+    {
+        int left__126_40 = Gate_bump(3);
+        both__126_29 = gate.marks.Contains(left__126_40);
+    }
+    if (both__126_29)
+    {
+        gate.age = 0;
+    }
+}
+
+[Tick]
+system Gate_texts(mut Gate gate)
+{
+    string said = $"{gate.age}";
+    if (Godot.Contains("123", said) || said.Contains("2") || Godot.Contains("123", said))
+    {
+        gate.age = Godot.IndexOf("123", said);
+    }
+    foreach (var letter in Godot.Split("abc", said))
+    {
+        gate.age += letter.length;
+    }
+}
+
+[Tick]
+system Gate_ways(mut Gate gate, mut World world)
+{
+    float3 before__143_34 = float3(0, 1, 0) * Gate_bump(1);
+    float3 before__143_56 = float3(0, 1, 0) * Gate_bump(2);
+    mut Entity node__143_67 = Gate_pick(3);
+    mut List<float3> out__143_75_1 = world.Get<Gate>(node__143_67).corners;
+    Navigation.BakedPath("", before__143_34, before__143_56, Gate_bump(4), out__143_75_1);
+    world.Edit<Gate>(node__143_67, edited) { edited.corners = out__143_75_1; }
+    gate.turn = Godot.LookingAt(float3(0, 1, 0) * Gate_bump(1), float3(1, 0, 0) * Gate_bump(2), Gate_bump(3) > 2);
+    gate.turn = Godot.LookingAt(float3(0, 0, -1), float3(0, 1, 0), true);
+}
+
+[Tick]
+system Gate_leaves(Gate gate, World world)
+{
+    _ = gate.marks.Contains(Gate_bump(1));
+    _ = Math.Max(Gate_bump(2), 3);
+    _ = gate.made.Has(Gate_bump(3));
+    _ = Math.Normalize(float3(Gate_bump(4), 1, 2));
+    _ = world.Get<Gate>(Gate_pick(5)).marks.Contains(6);
+    _ = gate.marks.Where(one__156_8) { return Gate_bump(one__156_8) > 1; };
+    _ = gate.marks.count;
+    _ = Random.NextInt();
+}
+
+[Tick]
+system Gate_marked(mut Gate gate)
+{
+    gate.text = "﷐" + $"{Gate_bump(1)}" + "﷑";
+}
+
+[Tick]
+system Gate_along(mut Gate gate)
+{
+    int before__170_25 = Gate_bump(1) % 5;
+    mut int given__170_40 = gate.shots % 4 + 5;
+    for (mut int i = before__170_25; i < given__170_40; i++)
+    {
+        gate.age += i;
+    }
+}
+
+int Gate_bump(int n) given (mut Gate gate)
+{
+    gate.shots = gate.shots * 10 + n;
+    return n;
+}
+
+Entity Gate_pick(int n) given (Entity me)
+{
+    Gate_bump(n);
+    return me;
+}
+
+int Gate_turned() given (mut Gate gate, Entity me)
+{
+    gate.other = (gate.other != me ? me : default);
+    gate.age += 100;
+    return gate.age;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
+}
+
+// The scenes code instantiates: each one's root as the scene has it, spawned where the code puts it
+namespace GodotScenes
+{
+    Gate Gate(int scene, out float3 position, out quaternion rotation)
+    {
+        if (scene == 0)
+        {
+            position = float3(0.0, 0.0, 0.0);
+            rotation = quaternion(0.0, 0.0, 0.0, 1.0);
+            return Gate {  };
+        }
+        position = default;
+        rotation = quaternion.identity;
+        return Gate { };
+    }
+    Entity SpawnGate(int scene, float3 position, quaternion rotation, Gate value, bool owned, PlayerID owner)
+    {
+        if (scene == 0)
+        {
+            if (owned) return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 }, Owner { player = owner });
+            return Spawn(Transform { localPosition = position, localRotation = rotation, localScale = float3(1.0, 1.0, 1.0) }, value, GodotScene { scene = 0 });
+        }
+        Debug.Log($"Purr: no scene with a Gate at its root is number {scene}: set the PackedScene in the Inspector");
+        return default;
+    }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(Spawned heard) PurrEmbed_Spawned_GodotScene(with GodotScene) { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(Destroyed heard) PurrEmbed_Destroyed_GodotScene(with GodotScene) { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(Shown heard) PurrEmbed_Shown_GodotScene(with GodotScene) { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(Hidden heard) PurrEmbed_Hidden_GodotScene(with GodotScene) { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    int At(int index, int count) // An index below 0 counts from the end
+    {
+        return index < 0 ? index + count : index;
+    }
+    int FindFrom_int(List<int> list, int what, int from)
+    {
+        if (from < 0) return -1;
+        for (mut int i = from; i < list.count; i++) if (list[i] == what) return i;
+        return -1;
+    }
+    bool Contains(string text, string what)
+    {
+        return what.length > 0 && text.Contains(what);
+    }
+    int IndexOf(string text, string what)
+    {
+        return what.length > 0 ? text.IndexOf(what) : -1;
+    }
+    List<string> Split(string text, string by)
+    {
+        if (by.length > 0 || text.length == 0) return text.Split(by);
+        mut List<string> letters = [];
+        for (mut int i = 0; i < text.length; i++) letters.Add(text.Substring(i, 1));
+        return letters;
+    }
+}

@@ -346,7 +346,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 BodyTestLine(s, depth);
                 CopiesTested(s, depth);
-                return true;
+                return Nothing("it says which objects the method runs for, which is written with its parameters", true);
             }
             // A joint made, and the lines right after it that set it (Unity.Physics.Joints.Code)
             if (JointStatement(s, depth))
@@ -358,12 +358,12 @@ namespace PurrNet.Cheetah.CSharp
                 case LocalDeclarationStatementSyntax d when d.Declaration.Variables.Count == 1 && model.GetDeclaredSymbol(d.Declaration.Variables[0]) is ILocalSymbol local:
                     // `var body = GetComponent<Body>();` names a component the method is handed, and `var t = transform;` its Transform
                     if (code.Aliases.ContainsKey(local) || code.TransformAliases.Contains(local))
-                        return true;
+                        return Nothing(AnotherName);
                     if (code.Lookups.TryGetValue(local, out var declared) && declared.Declarator != null)
                     {
                         // One the code changes is edited where its test is; one it reads is looked up here
                         if (declared.EditIf != null || declared.EditRest != null)
-                            return true;
+                            return Nothing("it's looked up where it's tested");
                         if (declared.Refused != null)
                             WriteRefused(declared);
                         NotAFilter(declared.Call, declared.Type);
@@ -408,11 +408,16 @@ namespace PurrNet.Cheetah.CSharp
         // `body`, is an Edit of the rest; and what a Spawn's next lines set of the new entity is set where it is made.
         void Statements(IReadOnlyList<StatementSyntax> statements, int depth)
         {
+            ExpressionSyntax whose = null; // (Lowerer.Lost.Order.cs)
             for (int i = 0; i < statements.Count; i++)
             {
                 // A line of a scene that is being made (Godot.Nodes)
+                int line = i;
+                if (whose != null)
+                    chainKept.Remove(whose);
                 From(statements[i]);
-                if (GodotSpawnLine(statements[i], depth))
+                whose = WhoseFirst(statements[i], depth);
+                if (Together(statements, line, depth, () => GodotSpawnLine(statements[line], depth) ? 1 : 0) > 0)
                     continue;
                 // A shown line is no statement of the simulation's (Identity.Shown)
                 if (IsShown(statements[i]))
@@ -425,19 +430,20 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     int first = i;
                     LetAnglesGo(statements[i], depth, false);
-                    int written = code == null ? 0 : Made(statements, i, depth);
-                    if (written == 0 && code != null)
-                        written = GodotPhysicsQueryStatement(statements, i, depth);
                     // Several statements written as one thing (a Spawn's lines)
-                    if (written > 0)
-                        i += written - 1;
-                    else
+                    int at = i, written = code == null ? 0 : Together(statements, at, depth, () =>
+                        Made(statements, at, depth) is int made && made > 0 ? made
+                        : GodotPhysicsQueryStatement(statements, at, depth));
+                    if (written == 0)
                         Statement(statements[i], depth);
+                    else
+                        i += written - 1;
                     for (; first <= i; first++)
                         LetAnglesGo(statements[first], depth, true);
                     continue;
                 }
                 From(statements[i]);
+                outside.Add(statements[i]);
                 NotAFilter(rest.Call, rest.Type, written: true);
                 EditHead(rest, depth);
                 Line(depth, "{");
@@ -446,6 +452,8 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth, "}");
                 return;
             }
+            if (whose != null)
+                chainKept.Remove(whose);
         }
 
         // ---- Calls ----

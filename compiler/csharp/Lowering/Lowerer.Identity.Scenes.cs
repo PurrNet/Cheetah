@@ -233,6 +233,7 @@ namespace PurrNet.Cheetah.CSharp
         // methods, as an expression of the simulation's
         string SceneCall(InvocationExpressionSyntax call, IMethodSymbol method)
         {
+            Came(call); // (Lowerer.Lost.Effects.cs)
             if (method.Name == "MoveGameObjectToScene")
                 return SceneMove(call);
             if (!IsSceneLoad(method))
