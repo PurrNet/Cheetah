@@ -501,6 +501,14 @@ namespace PurrNet.Cheetah.CSharp
             Line(depth, "}");
         }
 
+        // `text` of `text.Append(a).Append(b)`
+        static ExpressionSyntax BuilderOf(ExpressionSyntax e)
+        {
+            while (e is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on })
+                e = Strip(on.Expression);
+            return e;
+        }
+
         // What the statement does before `at` that could change what a chain reads, or be changed by it: null where
         // there is nothing.
         SyntaxNode ChangedBefore(SyntaxNode at, SyntaxNode within)
@@ -511,6 +519,11 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 // What another chain reads is weighed where that chain is
                 if (node.Ancestors().TakeWhile(a => a != within).Any(a => a is AnonymousFunctionExpressionSyntax))
+                    continue;
+                // `text.Append(at).Append(string.Join(",", units.Select(...)))`: a text of the method's own, which the chain
+                // doesn't name
+                if (node is InvocationExpressionSyntax adds && IsBuilder(model.GetTypeInfo(adds).Type) && model.GetSymbolInfo(BuilderOf(adds)).Symbol is ILocalSymbol text
+                    && !at.DescendantNodes().OfType<IdentifierNameSyntax>().Any(name => Same(model.GetSymbolInfo(name).Symbol, text)))
                     continue;
                 switch (node)
                 {
