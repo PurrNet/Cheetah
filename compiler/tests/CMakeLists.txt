@@ -3695,7 +3695,10 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards)
             target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
         endif()
         add_test(NAME ${target} COMMAND ${target})
-        if(NOT kind STREQUAL "shards") # Nearly every tick has something from another shard, and those are never kept
+        if(kind STREQUAL "shards")
+            # With ghost-only frames eligible, ignoring a near change must break this seed.
+            add_test(NAME ${target}_finds COMMAND ${target} --broken --seeds 1 --frames 200)
+        else()
             add_test(NAME ${target}_finds COMMAND ${target} --broken)
         endif()
         foreach(drawn guess late frame) # Drawn from the wrong worlds
