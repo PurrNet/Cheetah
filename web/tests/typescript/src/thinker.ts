@@ -15,6 +15,9 @@ export class Thinker extends Simulated {
     @on(Events.Spawned) made() { this.named.set("gone", new Mind("kept", Mood.Gone)); }
 
     @simulate think() {
+        this.left.warmth++;
+        for (const mind of this.more) mind.warmth++;
+        this.named.get("gone")!.warmth++;
         if (this.ticks >= 9) return;
         this.ticks++;
         this.left.tick(this);

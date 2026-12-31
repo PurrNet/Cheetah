@@ -8,6 +8,7 @@ export enum Mood { Calm, Cross, Gone }
 export class Mind {
     mood = Mood.Calm;
     changes: i32 = 0;
+    warmth: f32 = 0; // One more each tick
     private heat: f32 = 0;
 
     constructor(readonly name: string = "", mood: Mood = Mood.Calm) { this.mood = mood; }
