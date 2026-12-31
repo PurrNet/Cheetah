@@ -3363,6 +3363,15 @@ purr_e2e_test(lists_big SOURCES e2e/lists_big.purr e2e/lists_big_c.c) # Lists in
 purr_e2e_test(lists_from_names) # A list, a map or an array written out from names has copies of what they name
 purr_e2e_test(lists_resize) # Resize: a list sized in one call, a few elements or chunks of them
 purr_e2e_test(inner_lists) # A list in a list's element or a map's value, handed to a function that changes it, and sorted
+if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS)
+    # The two lists that a sort compares are the debugger's typed list wrappers, as other list locals are.
+    purr_add_game(purrc_e2e_inner_lists_visualizers VISUALIZERS
+        SOURCES e2e/inner_lists.purr NAME game
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/inner_lists_test.c")
+    target_compile_options(purrc_e2e_inner_lists_visualizers PRIVATE -g) # VISUALIZERS needs debug info in every preset
+    target_include_directories(purrc_e2e_inner_lists_visualizers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_inner_lists_visualizers COMMAND purrc_e2e_inner_lists_visualizers)
+endif()
 purr_e2e_test(lists_in_place) # A list read where it is written, whose type is its values'
 purr_e2e_test(lists_own) # A function's own lists added to and removed from where they are
 purr_e2e_test(lists_two_names) # One thing by two `mut` names, and a list of it only read
