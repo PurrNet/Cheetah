@@ -43,7 +43,8 @@
 //   Each is still held against the worlds it is drawn from.
 // - A near row marked `tainted` (base.purr): something far was close enough to change it. That it may differ is a
 //   finding of its own (`--strict` has it fail). So with what is gone in one of the two, where something far was close
-//   enough to end it (far_close), and what was given or taken in one alone, by code that chooses among all there are: the
+//   enough to end it (far_close), what lies by the way something went that is far in one and near in the other
+//   (crossed_by: the marks leave room for a quarter of a second, and that one moved all predicted ticks), and what was given or taken in one alone, by code that chooses among all there are: the
 //   player's own is never far in a kept tick but where a predicted one took it from them.
 // - In the predicted worlds, a singleton that predicted ticks don't write in either (purr_predicts_<Singleton> in the game's
 //   C says which): it must be as the last confirmed tick has it, and drawn just as confirmed.
@@ -53,7 +54,9 @@
 //   it, which is no confirmed one's. In a sharded world, what comes from another shard too.
 // - With early inputs, the near rows after a frame shorter than a tick: what came of others' inputs has ticks run again once
 //   a tick at most (early_predict_from in session_early.h), or sooner with any other run, so `again` may have used it a
-//   frame before `kept`. After a frame of a tick or longer nothing waits, and those are compared.
+//   frame before `kept`. After a frame of a tick or longer nothing waits, and those are compared. And, with them, where the
+//   two confirmed ticks in other frames, until all ticks they had predicted then are confirmed: the server goes by what each
+//   says it has in what it tells it of others' inputs, so one may hear of a press some frames before the other.
 // - [Native] fields: a C library's own handles, and the marks.
 // - The last bit of a blend, between two ways to draw the same (only_rounded). Between the two clients nothing.
 //
@@ -537,6 +540,22 @@ static bool far_close(const seen *s, const uint32_t place, const seen *o)
     return false;
 }
 
+// Whether what is at `place` in `s` lies by the way from where something is in one of the two predicted worlds to where it is
+// in the other, far in one and near in the other: it stood still in one of them, and in the other moved for all predicted ticks
+static bool crossed_by(const seen *s, const uint32_t place, const seen *x, const seen *y)
+{
+    float at[2], from[2], to[2];
+    if (KEPT_OWNED || !where_is(s, place, at)) return false;
+    for (uint32_t i = 0; i < x->count; i++) {
+        const uint32_t j = place_in(y, purr_packet_entity(x->match.bytes, x->match.size, i, NULL));
+        if (j == UINT32_MAX || x->far[i] == y->far[j] || !where_is(x, i, from) || !where_is(y, j, to)) continue;
+        const float way[2] = {to[0] - from[0], to[1] - from[1]}, long2 = way[0] * way[0] + way[1] * way[1];
+        const float along = long2 > 0.0f ? fminf(1.0f, fmaxf(0.0f, ((at[0] - from[0]) * way[0] + (at[1] - from[1]) * way[1]) / long2)) : 0.0f;
+        if (hypotf(at[0] - from[0] - along * way[0], at[1] - from[1] - along * way[1]) < 5.0f) return true; // (As far_close)
+    }
+    return false;
+}
+
 // How same_rows is to take each entity of the kept world: and tells of those only one has, or that crossed
 // (`now`: the predicted worlds the two were drawn from, or NULL)
 static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const seen *ab, const seen *const *now, const void *sure, const void *guessed, const void *guessed2, const purr_player_id me,
@@ -586,6 +605,7 @@ static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const see
 #endif
             continue;
         }
+        if (!marked && !far && any) marked = crossed_by(k, i, now ? now[0] : k, now ? now[1] : a);
         how[i] = marked && !far ? 2 : far ? 3 : 1;
     }
     for (uint32_t j = 0; j < a->count; j++) {
@@ -650,6 +670,7 @@ typedef struct sure_tick { // A confirmed tick, with what is far from the player
 typedef struct watched {
     sure_tick ring[RING];
     uint32_t apart;  // Frames in a row the two were at other ticks
+    uint32_t unlike; // Until this tick is confirmed the two may have been told other early inputs
     uint32_t same_moment; // The confirmed tick of the last frame the two drew the same moment of the confirmed ones
     seen now[2], before[2];
     purr_entity *odd; // Far or marked in either's predicted world of the frame before: an event heard now may be of that one
@@ -1114,7 +1135,7 @@ static void check_born(const void *world, const uint32_t tick, const purr_player
     }
 }
 
-static void watch(watched *w, const starts *began, side *kept, side *again, const uint32_t c, const bool waiting)
+static void watch(watched *w, const starts *began, side *kept, side *again, const uint32_t c, const bool early, const bool brief)
 {
     purr_client *const ck = kept->clients[c], *const ca = again->clients[c];
     const purr_client_status k = purr_client_status_of(ck), a = purr_client_status_of(ca);
@@ -1126,6 +1147,7 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         // ...and with that heard at another tick which of its inputs came too late: a press among them is made again, at another
         // tick in each (press_again), and from there they are two matches
         if (k.late_ticks != a.late_ticks) two_matches = true;
+        if (early) w->unlike = k.predicted_tick > a.predicted_tick ? k.predicted_tick : a.predicted_tick;
         return;
     }
     if (k.state != a.state || k.verified_tick != a.verified_tick || k.predicted_tick != a.predicted_tick || k.player.id != a.player.id) {
@@ -1135,6 +1157,7 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         wrong("the clients", k.verified_tick, "are at other ticks", more);
         return;
     }
+    const bool waiting = brief || k.verified_tick < w->unlike;
     const void *const sure = purr_client_verified_world(ck), *const sure2 = purr_client_verified_world(ca);
     if (k.state != PURR_SESSION_CONNECTED || !sure || !sure2) return;
     if (purr_game_api.hash_world(sure) != purr_game_api.hash_world(sure2)) wrong("confirmed", k.verified_tick, "worlds differ", "");
@@ -1458,9 +1481,9 @@ static void play(const uint64_t seed)
         }
         for (uint32_t i = 0; i < players; i++) {
             now_client = (int)i;
-            if ((uint32_t)f == back[i] || (uint32_t)f == joins[i]) watching[i].same_moment = 0;
+            if ((uint32_t)f == back[i] || (uint32_t)f == joins[i]) watching[i].same_moment = watching[i].unlike = 0;
             if ((uint32_t)f == back[i] || (uint32_t)f == joins[i]) for (uint32_t t = 0; t < RING; t++) watching[i].ring[t].there = false;
-            if (sides[0].clients[i]) watch(&watching[i], &began[i], &sides[0], &sides[1], i, sides[0].game.early_inputs && step < 1.0 / 60.0 - 1e-9);
+            if (sides[0].clients[i]) watch(&watching[i], &began[i], &sides[0], &sides[1], i, sides[0].game.early_inputs, sides[0].game.early_inputs && step < 1.0 / 60.0 - 1e-9);
             for (uint32_t k = 0; k < began[i].count; k++) {
                 purr_game_api.free_world(began[i].worlds[k]);
                 free(began[i].worlds[k]);
@@ -1483,7 +1506,7 @@ static void play(const uint64_t seed)
             all.kept += s.near_kept;
             if (s.resyncs) wrong("confirmed", s.verified_tick, "worlds were not the server's", "");
         }
-        watching[i].apart = watching[i].same_moment = 0;
+        watching[i].apart = watching[i].same_moment = watching[i].unlike = 0;
         watching[i].now[0].there = watching[i].now[1].there = false;
         for (uint32_t t = 0; t < RING; t++) watching[i].ring[t].there = false;
     }
