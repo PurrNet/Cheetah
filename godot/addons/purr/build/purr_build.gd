@@ -1453,17 +1453,18 @@ static func unresolved_links(packed: PackedScene, slots: Dictionary) -> Array:
 ## What the match has of a node: {path, class ("" for scenery), fields, position, rotation, scale (in the world), body
 ## ({} for none: {type, mass, ..., locks, shapes})}; {} for a node the match hasn't. `lost`: what's wrong with a
 ## simulated script on a node that can't have one (lost_script). `pointed`: the nodes the match has as a field is set to
-## them (_pointed_at); one that it has for nothing else, and that has no body, says so in `pointed`
+## them (_pointed_at); one that it has for nothing else, and that has no body, says so in `pointed`. A ray or a region with a
+## script or a component of its own is one for their code too, which can have it with no name (`get_parent() as RayCast3D`)
 static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {}) -> Dictionary:
 	var d := _describe(root, node, simulated, pointed)
-	if not d.is_empty() and (node is RayCast3D or node is RayCast2D) and pointed.has(node):
+	if not d.is_empty() and (node is RayCast3D or node is RayCast2D):
 		d["ray"] = PurrLowerRay.describe(root, node)
-		if pointed[node] == "":
+		if pointed.get(node, "") == "":
 			d.ray["asked"] = true
-	var of_ground := PurrLowerObstacle.describe(node) if not d.is_empty() and pointed.has(node) else []
+	var of_ground := PurrLowerObstacle.describe(node) if not d.is_empty() and node != root else []
 	if not of_ground.is_empty():
 		d[of_ground[0]] = of_ground[1]
-		if pointed[node] == "":
+		if pointed.get(node, "") == "":
 			of_ground[1]["asked"] = true
 	if not d.is_empty():   # The root of the scene it was placed in, and whether it's one itself (PurrLowerScene.owner)
 		d["owner"] = str(root.get_path_to(node.owner)) if node != root and node.owner != null else ""

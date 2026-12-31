@@ -458,9 +458,13 @@ func _obstacle_nodes() -> void:
 		["Godot.Obstacle { radius = 1.0 }", "horizon = 1.0, edges = 0.0, obstacles = 0.5 }"])
 	_case("a game that asks nothing has none", _lower(_root([_region("Ground"), _obstacle(CUTS), _node(Node3D.new(), "Idler", _script(IDLES), [])]), [last]), [], [], ["NavigationObstacle", "GodotWalks"])
 	_case("...nor has one whose agents avoid nobody, of one that only they'd go around", _lower(_root([_region("Ground"), _obstacle({"radius": 1.0, "avoidance_enabled": false}), _node(Node3D.new(), "Guard", guard, [_agent()])]), [guard]), [], [], ["NavigationObstacle"])
-	var turns := _script(IDLES)
-	_case("...but one with a script of its own is there for that", _lower(_root([_region("Ground"), _node(_obstacle({"avoidance_enabled": false}, "Barrier", Vector3(7, 0, 5)), "Barrier", turns, []), asker.call()]), [asks, turns]),
-		["Transform { localPosition = float3(7.0, 0.0, 5.0)"])
+	# (as a node like any other: with nothing asking for obstacles and regions, the package that has them may not be there)
+	var turns := _script("class_name CaseNavTurns\n" + IDLES)
+	for its: Array in [["one", _obstacle.bind({"avoidance_enabled": false}, "Own", Vector3(7, 0, 5))], ["a region", _region.bind("Own", Vector3(7, 0, 5))]]:
+		for asked: bool in [true, false]:
+			_case("...but %s with a script of its own is there for that%s" % [its[0], "" if asked else ", also in a game that asks nothing"],
+				_lower(_root([_region("Ground"), _node(its[1].call(), "Own", turns, [])] + ([asker.call()] if asked else [])), [asks, turns] if asked else [turns]),
+				["Transform { localPosition = float3(7.0, 0.0, 5.0)", "CaseNavTurns {"], [], ["Godot.NavigationObstacle", "Godot.NavigationRegion"])
 	var made := _script("class_name CaseNavBarrel\n" + IDLES)
 	var path := _save("Barrel", _node(Node3D.new(), "Barrel", made, [_obstacle(CUTS)]))
 	var maker := _script("extends SimulatedIdentity\n\n@export var barrel: PackedScene\nvar seen := 0\n")
