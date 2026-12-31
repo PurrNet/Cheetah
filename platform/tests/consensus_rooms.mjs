@@ -193,6 +193,62 @@ test('time travel keeps the ticks of a room and pauses on one', {}, async (lay, 
     await Promise.all([a.done(), b.done()]);
 });
 
+// What a developer changes in an editor's Inspector (purr_embed_match_field), which every machine puts in the match after
+// the same tick: lay.apart hears of one that didn't
+const refused = p => p.lines.filter(l => /^changed 0|shows another/.test(l));
+test('a value changed in an editor changes in every editor of the room', {}, async (lay, player) => {
+    const a = player('opener', mode, ['as:editor', 'ticks:10', 'tally:bumps=9', 'shows:bumps=9', 'bumps:9', 'open', 'in', 'bumps:0', 'players:2', 'editable',
+        'tally:held=1000', 'held:1000', 'hold', 'held:1030', 'shows:marks=7', 'players:3', 'shows:marks=8', 'tally:level=5', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', mode, ['as:editor', 'join:' + code, 'in', 'players:2', 'held:1000', 'tally:marks=7', 'held:1030', 'players:3',
+        'level:5', 'leave']);
+    await b.line(/^did held:1030/);
+    // The match it replays has the changes at the ticks they were made in
+    const c = player('late', [...mode, '--join', code], ['as:editor', 'in', 'held:1030', 'shows:marks=7', 'players:3', 'editable', 'tally:marks=8',
+        'level:5', 'leave']);
+    await Promise.all([a, b, c].map(p => p.done()));
+    // In the match of its own before the room, a frame shows it
+    check([a, b, c].map(p => refused(p).join()).join('') === 'changed 1, shows another: ', [a, b, c].map(refused).join('; '));
+});
+test('dragging a value sends no more than the room takes, and ends on the last', {}, async (lay, player) => {
+    const drags = Array.from({ length: 150 }, (_, i) => 'tally:marks=' + (i + 1));
+    const a = player('opener', mode, ['as:editor', 'open', 'in', 'players:2', 'editable', ...drags, 'bump', 'bumps:1', 'shows:marks=150', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', mode, ['as:editor', 'join:' + code, 'in', 'players:2', 'bumps:1', 'shows:marks=150', 'wait:300', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    check(!refused(a).length, refused(a).join('; '));
+});
+test('a build in the room keeps its values from being changed, with why, until it leaves', {}, async (lay, player) => {
+    const a = player('opener', mode, ['as:editor', 'open', 'in', 'editable', 'tally:held=1000', 'held:1000', 'players:2', 'fixed', 'tally:held=1',
+        'players:1', 'editable', 'tally:bumps=50', 'bumps:50', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    await a.line(/^did held:1000/);
+    // A developer's build takes what was changed before it came, and changes nothing itself
+    const b = player('build', mode, ['as:development', 'join:' + code, 'in', 'held:1000', 'players:2', 'tally:held=2', 'wait:1000', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    const why = "player 2 isn't in an editor, and a match in a Consensus room can only be changed while everyone in it is.";
+    check(a.lines.includes('fixed: ' + why) && a.lines.includes('changed 0, shows another: ' + why), 'the editor was told otherwise');
+    check(b.lines.includes('changed 0, shows another: only an editor can change a match in a Consensus room.'), 'the build was told otherwise');
+});
+test("a release's build doesn't join a match that was changed, and says why", {}, async (lay, player) => {
+    const a = player('opener', mode, ['as:editor', 'open', 'in', 'editable', 'tally:held=1000', 'held:1000', 'stay']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    await a.line(/^did held:1000/);
+    const b = player('release', mode, ['join:' + code, 'gone']);
+    const [, said] = await b.line(/^gone \d+, server \d: (.*)/);
+    check(/^A value of this match was changed in an editor's Inspector, .*\. Join from an editor, or open a new room\./.test(said), said);
+    await b.done();
+});
+test('a match paused here alone is changed once it goes on', {}, async (lay, player) => {
+    const a = player('opener', mode, ['as:editor', 'keeps', 'ticks:30', 'open', 'in', 'players:2', 'editable', 'travels:20', 'pause', 'fixed',
+        'tally:held=1000', 'resume', 'editable', 'tally:held=1000', 'held:1000', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', mode, ['as:editor', 'join:' + code, 'in', 'players:2', 'held:1000', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    check(refused(a).join() === 'changed 0, shows another: the match is paused on this machine alone, and goes on in its Consensus room. Resume it first.',
+        refused(a).join('; '));
+});
+
 for (const direct of [false, true]) test('players hear what others tell them outside the match' + (direct ? ', beside the stream' : ''),
     !direct ? {} : web ? { webrtc: page.answer } : { udp: {} }, async (lay, player) => {
     const steps = ['in', 'players:3', 'talks:40', 'bump', 'bumps:3', 'leave'];

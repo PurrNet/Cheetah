@@ -460,6 +460,7 @@ namespace PurrNet.Cheetah.Unity
             return null;
         }
         public byte MatchField(IntPtr embed, uint type, uint offset, ulong birth, ulong lineage, void* value, uint size) => 0;
+        internal byte* MatchFixed(IntPtr embed) => null;
         public void Network(IntPtr embed, PurrEmbedNetwork* state) => PurrWebNetwork(state, sizeof(PurrEmbedNetwork));
         public void NetworkAddress(IntPtr embed, uint serial, byte* text) => PurrWebNetworkAddress(serial, text);
         internal byte ConsensusRoom(IntPtr embed, uint serial, byte* route, uint port, byte create) => (byte)PurrWebConsensusRoom(serial, route, port, create);
@@ -643,11 +644,13 @@ namespace PurrNet.Cheetah.Unity
         public ulong WorkNext(IntPtr embed) => purr_embed_work_next(embed);
         public void WorkEnd(IntPtr embed, ulong work) => purr_embed_work_end(embed, work);
         public void WorkPriority(IntPtr embed, ulong work, uint priority) => purr_embed_work_priority(embed, work, priority);
-        // The whole state the last frame showed, as a packet of its own (purr_embed_inspect), and a debugger's change of
-        // a field of the match (purr_embed_match_field): the editor's inspector (PurrRunner.Inspect)
+        // The whole state the last frame showed, as a packet of its own (purr_embed_inspect), a debugger's change of a
+        // field of the match (purr_embed_match_field) and why it can make none now (purr_embed_match_fixed): the editor's
+        // inspector (PurrRunner.Inspect)
         public byte* Inspect(IntPtr embed, uint* size) => purr_embed_inspect(embed, size);
         public byte MatchField(IntPtr embed, uint type, uint offset, ulong birth, ulong lineage, void* value, uint size) =>
             purr_embed_match_field(embed, type, offset, birth, lineage, value, size);
+        internal byte* MatchFixed(IntPtr embed) => purr_embed_match_fixed(embed);
         public void Network(IntPtr embed, PurrEmbedNetwork* state) => purr_embed_network_of(embed, state);
         public void NetworkAddress(IntPtr embed, uint serial, byte* text) => purr_embed_network_address(embed, serial, text);
         internal byte ConsensusRoom(IntPtr embed, uint serial, byte* route, uint port, byte create) => purr_embed_consensus_room(embed, serial, route, port, create);

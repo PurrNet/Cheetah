@@ -102,3 +102,14 @@ you leave the room, and the console says so.
 
 After a change, joining the room takes the code it runs now. Someone with the older code is told so, and can join once
 they have the change. A built game never changes code.
+
+## Change a value while you play
+
+Change a simulated Actor's variable in Details during Play, and it changes for everyone in the room: each machine makes
+the change after the same tick, a moment later, and the variable's `ON_CHANGED` functions run.
+
+It works while everyone in the room plays in the editor. Once somebody joins with a packaged game, the values are gray
+until they leave, and **In the Match** in Details says why. They're also gray while you pause the match on your machine.
+
+A packaged game can't join a room where values were changed, and says why. purrnet.dev can't [check](check-match.md)
+such a match.

@@ -100,6 +100,7 @@ bool FPurrInspected::Update()
 		const FStructProperty* Turns = FindFProperty<FStructProperty>(UPurrBodyComponent::StaticClass(), TEXT("AngularVelocity"));
 		Test->TestEqual(TEXT("a selected body's Details have what code made its gravity"), Body->GravityScale, 0.0f);
 		Test->TestTrue(TEXT("and how fast it turns"), Turns && FMath::IsNearlyEqual(Turns->ContainerPtrToValuePtr<FVector>(Body)->Z, 90.0, 0.5));
+		Test->TestEqual(TEXT("nothing keeps the match from being changed"), Match->WhyFixed(), FString());
 		Test->TestTrue(TEXT("a body's settings can be changed"), Edits(Body, TEXT("GravityScale")) && Edits(Body, TEXT("Mass")) && Edits(Crate->GetRootComponent(), TEXT("RelativeLocation")));
 		Test->TestFalse(TEXT("its collision can't: the match took it as it was built"), Edits(Crate->GetRootComponent(), TEXT("BoxExtent")) || Edits(Crate->GetRootComponent(), TEXT("BodyInstance")));
 		Type(Body, TEXT("GravityScale"), [Body] { Body->GravityScale = 1; });
@@ -131,6 +132,7 @@ bool FPurrInspected::Update()
 	}
 	case 4:
 		Test->TestFalse(TEXT("while it does, no field of the match can be changed"), Edits(Car, TEXT("bQuiet")));
+		Test->TestTrue(FString::Printf(TEXT("and why is said: %s"), *Match->WhyFixed()), Match->WhyFixed().StartsWith(TEXT("a recording is showing")));
 		Test->TestFalse(TEXT("nor a body's, a wheel's or a place"), Edits(Body, TEXT("GravityScale")) || Edits(Wheel, TEXT("SpringRate")) || Edits(Crate->GetRootComponent(), TEXT("RelativeLocation")));
 		Test->TestTrue(TEXT("and what's this machine's own can"), Edits(Crate, TEXT("CustomTimeDilation")));
 		Match->EndReplay();

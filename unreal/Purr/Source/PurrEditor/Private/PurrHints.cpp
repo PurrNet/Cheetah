@@ -9,6 +9,7 @@
 #include "DetailLayoutBuilder.h"
 #include "DetailWidgetRow.h"
 #include "Editor.h"
+#include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/MovementComponent.h"
@@ -30,6 +31,7 @@
 #include "PurrEditorSettings.h"
 #include "PurrJoints.h"
 #include "PurrLinks.h"
+#include "PurrMatch.h"
 #include "PurrWheel.h"
 #include "SceneOutlinerModule.h"
 #include "Simulated.h"
@@ -228,7 +230,7 @@ namespace
 		}
 	};
 
-	/** What the match takes of each component, in the Details of the Actor. */
+	/** What the match takes of each component, in the Details of the Actor. In Play, why the match's values are greyed too. */
 	class FPurrDetails : public IDetailCustomization
 	{
 	public:
@@ -237,11 +239,29 @@ namespace
 			TArray<TWeakObjectPtr<UObject>> All;
 			Layout.GetObjectsBeingCustomized(All);
 			const AActor* Actor = All.Num() == 1 ? Cast<AActor>(All[0].Get()) : nullptr;
-			if (!Actor || Actor->IsTemplate() || !GetDefault<UPurrEditorSettings>()->bHintInDetails)
+			if (!Actor || Actor->IsTemplate())
 			{
 				return;
 			}
 			IDetailCategoryBuilder* Category = nullptr;
+			const UWorld* World = Actor->GetWorld();
+			const TWeakObjectPtr<UPurrMatch> Match = World && World->IsPlayInEditor() && World->GetGameInstance() ? World->GetGameInstance()->GetSubsystem<UPurrMatch>() : nullptr;
+			if (Match.IsValid() && Match->IsRunning() && !Match->WhyFixed().IsEmpty())
+			{
+				const FText Name = LOCTEXT("Fixed", "Can't be changed now");
+				Category = &Layout.EditCategory("PurrNetCheetah", LOCTEXT("Category", "In the Match"), ECategoryPriority::Uncommon);
+				Category->AddCustomRow(Name)
+					.NameContent()[SNew(STextBlock).Text(Name).Font(IDetailLayoutBuilder::GetDetailFont())]
+					.ValueContent().MinDesiredWidth(200).MaxDesiredWidth(600)
+					[
+						SNew(STextBlock).Text_Lambda([Match] { return Match.IsValid() ? FText::FromString(Match->WhyFixed()) : FText(); }).AutoWrapText(true)
+							.Font(IDetailLayoutBuilder::GetDetailFont())
+					];
+			}
+			if (!GetDefault<UPurrEditorSettings>()->bHintInDetails)
+			{
+				return;
+			}
 			for (const FPurrHint::FRow& Row : PurrHints::Of(Actor).Rows)
 			{
 				if (Row.Is == EPurrHint::Unreal)

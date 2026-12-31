@@ -659,6 +659,7 @@ typedef struct purr_embed_game {
     const purr_embed_field *accumulates;
     // Adds who is in the match in `world` to `out`: the PurrEmbedPlayers every game built for another program has
     void (*players)(const void *world, purr_player_set *out);
+    bool development; // A development build (purrc --dev), not one that players get
 } purr_embed_game;
 
 // The schema another program binds a game by, as JSON: the layout's types with their fields' offsets, what each

@@ -56,9 +56,14 @@ func _process(_delta: float) -> void:
 			Session.start()
 		"leave":
 			Session.leave()
+		"pause":
+			runner.pause()
+		"resume":
+			runner.resume()
 		"quit":
 			get_tree().quit()
 	var status := runner.status
 	_files.say({"frames": Engine.get_process_frames(), "me": status.player, "tick": runner.packet.tick, "verified": status.verified_tick, "state": status.state, "server": status.server,
 		"consensus": status.consensus, "room": status.room, "region": Session.region, "reason": status.reason, "problems": _said, "notices": _notices, "own": _own, "left": _left,
+		"lobby": str(get_tree().current_scene.get_node("Lobby").get_instance_id()),
 		"ticks": get_tree().current_scene.get_node("Lobby").ticks, "beats": get_tree().current_scene.get_node("Lobby").beats, "players": get_tree().current_scene.get_node("Lobby").players})

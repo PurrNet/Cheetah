@@ -290,3 +290,8 @@ you leave the room, and the console says so.
 
 After a change, joining the room takes the code it runs now. Someone with the older code is told so, and can join once
 they have the change. A built game never changes code.
+
+## Change a value while you play
+
+Change a simulated field in the Inspector during Play, and it changes for everyone in the room. It works while everyone
+in it plays in the editor: see [Values in Play](hints.md#values-in-play).
