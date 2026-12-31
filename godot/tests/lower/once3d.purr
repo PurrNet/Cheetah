@@ -40,8 +40,8 @@ system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world
     Godot.PushAt(physics, body, (before__49_20) * time.dt, at__49_32);
     mut float3 push__50_23 = Ball_next_push();
     world.Edit<Box3D.Body>(ball.friend, edited) { Godot.ImpulseAt(physics, edited, push__50_23, float3(0, 1, 0), time.dt); }
-    mut float3 push__51_33 = Godot.PickRandom_float3(ball.pushes);
-    world.Edit<Box3D.Body>(Ball_the_other(), edited) { Godot.PushAt(physics, edited, (push__51_33) * time.dt, float3(0, 1, 0)); }
+    float3 before__51_33 = Godot.PickRandom_float3(ball.pushes);
+    world.Edit<Box3D.Body>(Ball_the_other(), edited) { Godot.PushAt(physics, edited, (before__51_33) * time.dt, float3(0, 1, 0)); }
     mut List<float3> list__52_22 = Ball_shortened();
     ball.power = list__52_22[list__52_22.count - 1];
     float3 before__53_11 = Ball_next_push();
@@ -98,6 +98,7 @@ system Ball__step(mut Ball ball, mut Box3D.Body body, Time time, mut World world
     ball.power += Godot.BasisOf(world, of__69_19, ball.power);
     ball.power *= Ball_framed();
     Ball_turned();
+    Ball_slid();
 }
 
 List<float3> Ball_shortened() given (mut Ball ball)
@@ -151,20 +152,48 @@ float Ball_framed() given (mut Ball ball)
 
 void Ball_turned() given (mut Ball ball, mut World world)
 {
-    mut Entity of__99_18 = Godot.PopFront_Entity(ball.friends);
-    ball.power = Godot.BasisOf(world, of__99_18, Godot.PopBack_float3(ball.pushes));
-    mut Entity of__100_10 = Ball_next_friend();
-    mut Entity of__100_44 = Godot.PopFront_Entity(ball.friends);
-    mut List<float3> out__100_56_2 = world.Get<Ball>(of__100_44).pushes;
-    mut float3 gave__100_63 = Godot.PopBack_float3(out__100_56_2);
-    world.Edit<Ball>(of__100_44, edited) { edited.pushes = out__100_56_2; }
-    ball.power = (Godot.LocalPositionOf(world, of__100_10) + Godot.BasisOf(world, of__100_10, gave__100_63));
+    mut Entity of__100_18 = Godot.PopFront_Entity(ball.friends);
+    ball.power = Godot.BasisOf(world, of__100_18, Godot.PopBack_float3(ball.pushes));
+    mut Entity of__101_10 = Ball_next_friend();
+    mut Entity of__101_44 = Godot.PopFront_Entity(ball.friends);
+    mut List<float3> out__101_56_2 = world.Get<Ball>(of__101_44).pushes;
+    mut float3 gave__101_63 = Godot.PopBack_float3(out__101_56_2);
+    world.Edit<Ball>(of__101_44, edited) { edited.pushes = out__101_56_2; }
+    ball.power = (Godot.LocalPositionOf(world, of__101_10) + Godot.BasisOf(world, of__101_10, gave__101_63));
 }
 
 Entity Ball_next_friend() given (mut Ball ball)
 {
     ball.calls += 1;
     return ball.friend;
+}
+
+void Ball_slid() given (Ball ball, mut Box3D.Body body, mut World world)
+{
+    mut float3 was__111_2 = body.position;
+    body.position = float3(was__111_2.x, Ball_shoved().x, was__111_2.z);
+    mut float3 was__112_2 = body.position;
+    body.position = float3(was__112_2.x, was__112_2.y, was__112_2.z + Ball_shoved().y);
+    mut float3 was__113_12 = body.position;
+    mut float3 given__113_2 = was__113_12 + Ball_shoved();
+    body.position = given__113_2;
+    mut float3 given__114_21 = Ball_shoved();
+    body.position = given__114_21;
+    mut float3 was__115_9 = Godot.PositionOf(world, ball.friend);
+    mut float3 given__115_2 = float3((Ball_shoved() at ball.friend).z, was__115_9.y, was__115_9.z);
+    Godot.SetPositionOf(world, ball.friend, given__115_2);
+    mut float3 was__116_2 = body.velocity;
+    body.velocity = float3(was__116_2.x, Ball_shoved().x, was__116_2.z);
+    body.angularVelocity.x -= Ball_shoved().x;
+    body.position.y = 2.0;
+    body.position += float3(0, 1, 0);
+}
+
+float3 Ball_shoved() given (Ball ball, mut Box3D.Body body)
+{
+    body.position += float3(1, 0, 0);
+    body.velocity += float3(1, 0, 0);
+    return ball.power;
 }
 
 event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
@@ -222,6 +251,15 @@ namespace Godot
         if (world.TryGet<Box3D.Body>(e, out var b)) return b.rotation;
         if (world.TryGet<Transform>(e, out var t)) return t.localRotation;
         return quaternion.identity;
+    }
+    void SetPositionOf(mut World world, Entity e, float3 v)
+    {
+        if (world.Has<Box3D.Body>(e))
+        {
+            world.Edit<Box3D.Body>(e, b) { b.position = v; }
+            return;
+        }
+        world.Edit<Transform>(e, t) { t.position = v; }
     }
     void SetLocalPositionOf(mut World world, Entity e, float3 v)
     {

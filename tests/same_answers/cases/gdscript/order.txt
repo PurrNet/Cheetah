@@ -1,4 +1,5 @@
-Godot works a line out from left to right, but a field written alone is read after the calls beside it.
+Godot works a line out from left to right, but a field written alone is read after the calls beside it. What a call
+is handed comes before what it's called on, and a value before the last index of the place it goes to.
 
 ### read_order
 var n := 1
@@ -153,3 +154,400 @@ func arr() -> Array[int]:
 	return a
 func go() -> void:
 	print("neg_once ", arr()[-1], " ", n)
+
+
+### given_first
+class Box:
+	var cards: Array[int] = [7, 8]
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var log := 0
+func t(n: int) -> int:
+	log = log * 10 + n
+	return n
+func go() -> void:
+	boxes[t(1)].cards.append(t(5))
+	boxes[t(0)].cards.insert(t(1), t(6))
+	print("given_first ", log, " ", boxes[1].cards[2], " ", boxes[0].cards[1], " ", boxes[0].cards.size())
+
+### put_in_turn
+class Box:
+	var cards: Array[int] = [7, 8]
+	var count := 3
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var log := 0
+func t(n: int) -> int:
+	log = log * 10 + n
+	return n
+func go() -> void:
+	boxes[t(1)].cards[t(0)] = t(6)
+	boxes[t(0)].cards[t(1)] += t(5)
+	boxes[t(1)].count -= t(2)
+	print("put_in_turn ", log, " ", boxes[1].cards[0], " ", boxes[0].cards[1], " ", boxes[1].count)
+
+### given_changes_it
+class Box:
+	var cards: Array[int] = [7, 8]
+	var count := 0
+	func pull() -> int:
+		count += 1
+		return cards.pop_back()
+	func first() -> int:
+		count += 10
+		return 0
+	func put(a: int, b: int) -> void:
+		cards.append(a * 100 + b + count)
+var box := Box.new()
+func go() -> void:
+	box.cards.append(box.pull())
+	box.cards[box.first()] += box.pull()
+	box.put(box.count, box.pull())
+	print("given_changes_it ", box.count, " ", box.cards.size(), " ", box.cards[0])
+
+### maybe_changes_it
+class Box:
+	var cards: Array[int] = [7, 8]
+	var count := 0
+	func pull() -> int:
+		count += 1
+		return cards.pop_back()
+	func first() -> int:
+		count += 10
+		return 0
+var held: Box = null
+func total(list: Array[int], more: int) -> int:
+	return list.size() * 100 + more
+func go() -> void:
+	held = Box.new()
+	held.cards[held.first()] = 5
+	held.cards[held.first()] += held.pull()
+	held.cards.append(held.pull())
+	var sum := total(held.cards, held.pull())
+	held.count += held.first()
+	print("maybe_changes_it ", held.count, " ", held.cards.size(), " ", sum)
+
+### none_of_anothers
+class Box:
+	var cards: Array[int] = [7, 8]
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var held: Box = null
+var log := 0
+func t(n: int) -> int:
+	log = log * 10 + n
+	return n
+func go() -> void:
+	held = Box.new()
+	var none := 0
+	if boxes[t(1)].cards.pop_back() == null:
+		none += 1
+	if boxes[t(1)].cards.pop_at(t(0)) != null and boxes[1].cards.pop_front() == null:
+		none += 10
+	var got = held.cards.pop_front()
+	if got != null:
+		none += got * 100
+	got = held.cards.pop_at(got - 7)
+	if got != null:
+		none += got * 1000
+	while boxes[0].cards.pop_back() != null:
+		none += 10000
+	print("none_of_anothers ", none, " ", log, " ", boxes[1].cards.size(), held.cards.size(), boxes[0].cards.size())
+
+### changed_as_given
+class Box:
+	var cards: Array[int] = [7, 8]
+	func pull() -> int:
+		return cards.pop_back()
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var hand: Array[int] = [1, 2, 3]
+func draw() -> int:
+	return hand.pop_back()
+func deal() -> int:
+	hand = [9]
+	return 1
+func total(list: Array[int], more: int) -> int:
+	return list.size() * 100 + more
+func go() -> void:
+	print("changed_as_given ", total(hand, draw()), " ", total(boxes[1].cards, boxes[1].pull()), " ", total(hand, deal()), " ", total(hand.duplicate(), draw()))
+
+### once_each
+var n := 1
+var log := 0
+func up() -> int:
+	n += 1
+	return n
+func t(by: int) -> int:
+	log = log * 10 + by
+	return by
+func go() -> void:
+	var by := {t(3): up()}
+	var many := 0
+	for i in range(n + 1, n + 1 + up()):
+		many += i
+	print("once_each ", n, " ", by[3], " ", many, " ", log)
+
+### in_what_changes
+var n := 1
+var list: Array[int] = [1, 2]
+func up() -> int:
+	n += 1
+	list.append(n + 10)
+	return n
+func go() -> void:
+	var out := 0
+	if n in [up(), 5]:
+		out += 1
+	if n + 0 in [up(), 2]:
+		out += 10
+	if up() + 10 in list:
+		out += 100
+	print("in_what_changes ", out, " ", n, " ", list.size())
+
+### a_copy_alone
+var cards: Array[int] = [3, 1, 2]
+var bag: Dictionary[int, int] = {1: 5, 2: 6}
+func go() -> void:
+	var last: int = cards.duplicate().pop_back()
+	cards.duplicate().append(9)
+	cards.duplicate().sort()
+	cards.duplicate()[0] = 8
+	bag.duplicate().erase(1)
+	var next = cards.duplicate().pop_front()
+	if next != null:
+		last += next * 10
+	last += cards.filter(func(n): return n > 1).pop_back() * 100 + bag.values().pop_front() * 1000 + bag.keys().pop_back() * 10000
+	print("a_copy_alone ", last, " ", cards[0], cards[1], cards[2], cards.size(), " ", bag.size(), " ", cards.pop_back() * 10 + cards.duplicate().pop_back())
+
+### own_by_self
+var cards: Array[int] = [1, 2]
+var log := 0
+func t(n: int) -> int:
+	log = log * 10 + n
+	return n
+func go() -> void:
+	self.cards.append(t(3))
+	self.cards.insert(t(0), t(4))
+	self.cards[t(1)] += t(5)
+	self.cards.erase(t(2))
+	print("own_by_self ", log, " ", cards.size(), " ", cards[0], cards[1], cards[2])
+
+### key_then_default
+var n := 1
+var tags: Dictionary[int, int] = {1: 5, 2: 6}
+var cards: Array[int] = [3, 1, 2]
+func up() -> int:
+	n += 1
+	return n
+func go() -> void:
+	var a: int = tags.get(n + 1, up())
+	var b: int = tags.get(n, cards.pop_back())
+	var c: int = tags.get(cards.size(), cards.pop_back())
+	var d: int = tags.get(up(), up())
+	print("key_then_default ", a, " ", b, " ", c, " ", d, " ", n, " ", cards.size())
+
+### handed_in_turn
+class Box:
+	var cards: Array[int] = [7, 8]
+class Shelf:
+	var boxes: Array[Box] = [Box.new(), Box.new()]
+	var n := 1
+	func t(by: int) -> int:
+		n += by
+		return by
+	static func into(a: int, list: Array[int]) -> int:
+		list.append(a)
+		return list.size()
+	func fill() -> int:
+		var sizes := into(n, boxes[t(1)].cards)
+		sizes = sizes * 10 + into(n + 0, boxes[t(1)].cards)
+		return sizes * 10 + into(t(3), boxes[t(0)].cards)
+var shelf := Shelf.new()
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var n := 1
+func t(by: int) -> int:
+	n += by
+	return by
+func into(a: int, list: Array[int]) -> void:
+	list.append(a)
+func go() -> void:
+	into(n, boxes[t(1)].cards)
+	into(n + 0, boxes[t(1)].cards)
+	into(t(3), boxes[t(0)].cards)
+	print("handed_in_turn ", shelf.fill(), " ", shelf.boxes[1].cards[2], shelf.boxes[1].cards[3], shelf.boxes[0].cards[2],
+		" ", boxes[1].cards[2], boxes[1].cards[3], boxes[0].cards[2])
+
+### by_a_getter
+class Box:
+	var sum := 0
+	func take(a: int, b: int) -> int:
+		sum += a * 10 + b
+		return sum
+var boxes: Array[Box] = [Box.new(), Box.new()]
+var tags: Dictionary[int, int] = {}
+var n := 1
+var twice: int:
+	get:
+		return n * 2
+func up() -> int:
+	n += 1
+	return n
+func go() -> void:
+	tags[up()] = twice
+	tags[twice] = up()
+	print("by_a_getter ", tags[2], " ", tags[6], " ", boxes[1].take(twice, up()), " ", twice * 100 + up())
+
+### in_a_lambda
+var n := 1
+var list: Array[int] = [5, 6]
+func up() -> int:
+	n += 1
+	return n
+func more(by: int) -> int:
+	n += by
+	return n
+func many() -> int:
+	var all := list.map(func(x: int) -> int: return x + up())
+	return all[0]
+func total(a: int, b: int) -> int:
+	return a * 100 + b
+func go() -> void:
+	print("in_a_lambda ", total(n, many()), " ", total(n + 0, many()), " ", total(n + 0, list.map(more)[0]), " ", total(n, list.map(more)[1]))
+
+### the_list_after
+var cards: Array[int] = [3, 1, 2, 4, 3]
+func go() -> void:
+	var a := cards.slice(cards.pop_back() - 1).size()
+	var b := cards.count(cards.pop_back())
+	var c := cards.find(cards.pop_back())
+	print("the_list_after ", a, " ", b, " ", c, " ", cards.size())
+
+### angles_in_turn
+var n := 1
+func up() -> int:
+	n += 1
+	return n
+func who(by: int) -> Node3D:
+	n += by
+	return self
+func go() -> void:
+	who(up()).rotation_degrees = Vector3(up() * 10.0, 5.0, 6.0)
+	print("angles_in_turn ", n, " ", int(round(quaternion.x * 1000.0)))
+	who(up()).rotation.y += up() * 0.05
+	print("angles_in_turn ", n, " ", int(round(rotation.y * 1000.0)))
+
+### one_axis
+class Pal:
+	var spot := Vector2(1, 2)
+	var cell := Vector3i(1, 2, 3)
+	var tint := Color(0.1, 0.2, 0.3)
+var pal := Pal.new()
+var mark := Vector3(1, 2, 3)
+func slid() -> float:
+	position += Vector3(5, 1, 0)
+	return 2.0
+func bumped() -> float:
+	pal.spot += Vector2(10, 20)
+	pal.cell += Vector3i(10, 20, 30)
+	pal.tint.r += 0.5
+	return 3.0
+func shoved() -> float:
+	mark += Vector3(100, 200, 300)
+	return 4.0
+func go() -> void:
+	position.y = slid()
+	print("one_axis ", int(position.x), " ", int(position.y))
+	position.y += slid()
+	print("one_axis ", int(position.x), " ", int(position.y))
+	pal.spot.y = bumped()
+	print("one_axis ", int(pal.spot.x), " ", int(pal.spot.y))
+	pal.spot.x -= bumped()
+	print("one_axis ", int(pal.spot.x), " ", int(pal.spot.y))
+	mark.y = shoved()
+	mark.z += shoved()
+	print("one_axis ", int(mark.x), " ", int(mark.y), " ", int(mark.z))
+	pal.cell.y *= bumped() * 0.5
+	print("one_axis ", pal.cell.x, " ", pal.cell.y, " ", pal.cell.z)
+	pal.tint.g += bumped() * 0.1
+	print("one_axis ", int(round(pal.tint.r * 10.0)), " ", int(round(pal.tint.g * 10.0)))
+
+### one_part
+class Pal:
+	var at := Vector2(1, 2)
+	func bumped() -> float:
+		at += Vector2(10, 20)
+		return 3.0
+	func by_self() -> void:
+		self.at.x = bumped()
+	func alone() -> void:
+		at.x = bumped()
+var pal := Pal.new()
+var area := Rect2(1, 2, 3, 4)
+func slid() -> float:
+	position.x += 2.0
+	return 3.0
+func grown() -> float:
+	area = Rect2(area.position * 2.0, area.size * 3.0)
+	return 5.0
+func go() -> void:
+	transform.origin += Vector3(slid(), 0, 0)
+	print("one_part ", int(position.x))
+	global_transform.origin *= slid()
+	print("one_part ", int(position.x))
+	transform.origin.y -= slid()
+	print("one_part ", int(position.x), " ", int(position.y))
+	pal.by_self()
+	print("one_part ", int(pal.at.x), " ", int(pal.at.y))
+	pal.alone()
+	print("one_part ", int(pal.at.x), " ", int(pal.at.y))
+	pal.at[1] = pal.bumped()
+	print("one_part ", int(pal.at.x), " ", int(pal.at.y))
+	self.area.position += Vector2(grown(), 0)
+	print("one_part ", int(area.position.x), " ", int(area.position.y), " ", int(area.size.x))
+	area.size.x = grown()
+	print("one_part ", int(area.position.x), " ", int(area.size.x), " ", int(area.size.y))
+	self.area.size.y += grown()
+	print("one_part ", int(area.position.y), " ", int(area.size.x), " ", int(area.size.y))
+
+### by_another_name
+var asked := 0
+func itself() -> Node3D:
+	asked += 1
+	return self
+func nudged() -> float:
+	global_position.x += 2.0
+	return 1.0
+func spun() -> float:
+	rotation.y += 0.5
+	return 10.0
+func go() -> void:
+	itself().position += Vector3(nudged(), 0, 0)
+	print("by_another_name ", int(position.x))
+	itself().global_position = Vector3(position.x * 10.0 + nudged(), 0, 0)
+	print("by_another_name ", int(position.x))
+	itself().rotation_degrees += Vector3(0, spun(), 0)
+	print("by_another_name ", int(round(rotation.y * 100.0)), " ", asked)
+
+### moved_by_what_its_given
+func carried_on() -> float:
+	position.x += 4.0
+	return 1.0
+func turned_on() -> float:
+	rotation.y += 0.25
+	return 0.5
+func go() -> void:
+	translate(Vector3(carried_on(), 0, 0))
+	print("moved_by_what_its_given ", int(position.x))
+	global_translate(Vector3(carried_on(), 0, 0))
+	print("moved_by_what_its_given ", int(position.x), " ", int(to_global(Vector3(carried_on(), 0, 0)).x), " ", int(to_local(Vector3(carried_on(), 0, 0)).x))
+	rotate_y(turned_on())
+	print("moved_by_what_its_given ", int(round(rotation.y * 100.0)))
+	rotate(Vector3.UP, turned_on())
+	print("moved_by_what_its_given ", int(round(rotation.y * 100.0)))
+
+### a_popped_item
+class Rack:
+	var cards: Array[int] = [1, 2, 3]
+var racks: Array[Rack] = [Rack.new(), Rack.new()]
+func put_in(card: int, all: Array[int]) -> int:
+	all.append(card * 10)
+	return all.size()
+func go() -> void:
+	print("a_popped_item ", put_in(racks[1].cards.pop_back(), racks[1].cards), " ", racks[1].cards[2], " ", racks[0].cards.size())
