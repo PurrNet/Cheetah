@@ -600,7 +600,7 @@ if(MODE MATCHES "^(shapes|carried|pointed|under|made|rays|disabled|navigation|ag
             elseif(rigs STREQUAL "found")
                 set(walked Damage Arrows)
             elseif(rigs STREQUAL "resources")
-                set(walked Weapon Shop Damage Title Upgrades Next Shot Icon Heat)
+                set(walked Weapon Shop Kin Damage Title Upgrades Next Shot Icon Heat Edge)
             endif()
             foreach(field IN ITEMS Deck Crate Hull Wall Slab Cart Crib Tall Step Muzzle Tip Spots Spot Zone Rail Ledge Turret Down Others Ground Area Sight Drone
                     Counter Hero Above Mover Saved Dozer Door Ball Trap Itself Eye Watch Guard Sleeper Pooled From To Keep Ferry Pier Island Gauge Wide Arm Bolt First By Slides Plants ${walked})   # as C# spells them

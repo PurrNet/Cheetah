@@ -13,9 +13,22 @@ namespace PurrNet.Cheetah
         // A Resource class of the game's, and none of Godot's own
         static bool IsRow(Type type) => typeof(Resource).IsAssignableFrom(type) && type.Assembly != typeof(Resource).Assembly;
 
+        // The class whose rows the match numbers: a class that extends another of the game's has that one's
+        static Type RowsOf(Type type)
+        {
+            while (IsRow(type.BaseType)) type = type.BaseType;
+            return type;
+        }
+
         static Resource Row(Type type, int number)
         {
             if (number == 0) return null;
+            var its = RowIn(RowsOf(type), number);
+            return type.IsInstanceOfType(its) ? its : null;
+        }
+
+        static Resource RowIn(Type type, int number)
+        {
             if (ResourceOf.TryGetValue((type, number), out var known) && GodotObject.IsInstanceValid(known)) return known;
             var runner = Runner();
             if (runner == null) return null;

@@ -13,4 +13,5 @@ public partial class RigBlade : Resource
     [Export] public Texture2D Icon; // Godot's own, which this machine's code alone reads
 
     public int DamageAt(int level) => level < Upgrades.Length ? Damage + Upgrades[level] : Damage;
+    public virtual int Strength() => Damage;
 }

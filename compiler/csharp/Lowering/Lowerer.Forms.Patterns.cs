@@ -574,6 +574,8 @@ namespace PurrNet.Cheetah.CSharp
                 return "true";
             if (value.Parts == null && IsTileAsset(value.Type) && IsTileAsset(type)) // (Unity.Tilemaps)
                 return IsTiles(value.Text, type);
+            if (value.Parts == null && AssetsAlike(value.Type, type))
+                return AssetIs(value.Type, (INamedTypeSymbol)type, value.Text);
             if (value.Parts == null && IsAsset(type) && Same(type, value.Type))
                 return OperandText(value.Text) + " != default";
             if (Same(type, value.Type))

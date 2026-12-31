@@ -827,7 +827,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsAssetClass(named))
             {
                 reader = "Row<" + named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ">";
-                return Qualified(named);
+                return Qualified(AssetRoot(named));
             }
             return null;
         }

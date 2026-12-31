@@ -337,7 +337,7 @@ namespace PurrNet.Cheetah.CSharp
         // What a call of a family's method can run: the bodies of its slot (Identity.Objects, Reached). Empty for a
         // method of no family's.
         static IEnumerable<IMethodSymbol> FamilyFilling(IMethodSymbol method) =>
-            KeptFamily(method.ContainingType) is Family family && family.SlotOf.TryGetValue(method.OriginalDefinition, out var slot)
+            RunFamily(method.ContainingType) is Family family && family.SlotOf.TryGetValue(method.OriginalDefinition, out var slot)
                 ? SlotGroup(family, slot)
                 : Enumerable.Empty<IMethodSymbol>();
 
@@ -432,7 +432,7 @@ namespace PurrNet.Cheetah.CSharp
         // entity where any body uses it as one, `mut` where any changes it)
         static List<IParameterSymbol> FamilyParameters(IParameterSymbol p)
         {
-            if (!(p?.ContainingSymbol is IMethodSymbol method) || !(KeptFamily(method.ContainingType) is Family family)
+            if (!(p?.ContainingSymbol is IMethodSymbol method) || !(RunFamily(method.ContainingType) is Family family)
                 || !family.SlotOf.TryGetValue(method.OriginalDefinition, out var slot))
                 return null;
             return SlotGroup(family, slot).Where(m => p.Ordinal < m.Parameters.Length).Select(m => m.Parameters[p.Ordinal].OriginalDefinition).ToList();
@@ -441,13 +441,13 @@ namespace PurrNet.Cheetah.CSharp
         // The slot's facts are those of a method that calls each body it may run, handing each what it is handed
         // (Identity.Facts, Learn): its declaration, where it has no body of its own
         static SyntaxNode FamilySlotDeclaration(IMethodSymbol method) =>
-            KeptFamily(method.ContainingType) is Family family && family.Slots.Contains(method, SymbolEqualityComparer.Default)
+            RunFamily(method.ContainingType) is Family family && family.Slots.Contains(method, SymbolEqualityComparer.Default)
                 ? method.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<MethodDeclarationSyntax>().FirstOrDefault()
                 : null;
 
         void FamilyBodies(Facts f)
         {
-            if (!(KeptFamily(f.Method.ContainingType) is Family family) || !family.Slots.Contains(f.Method, SymbolEqualityComparer.Default))
+            if (!(RunFamily(f.Method.ContainingType) is Family family) || !family.Slots.Contains(f.Method, SymbolEqualityComparer.Default))
                 return;
             foreach (var (body, _) in BodiesOf(family, f.Method))
             {
@@ -465,7 +465,7 @@ namespace PurrNet.Cheetah.CSharp
         // the body it names (Identity.Facts, Call)
         static void FamilySite(CallSite site, ExpressionSyntax receiver)
         {
-            if (site.Callee.IsStatic || !(KeptFamily(site.Callee.ContainingType) is Family family) || receiver != null && Strip(receiver) is BaseExpressionSyntax
+            if (site.Callee.IsStatic || !(RunFamily(site.Callee.ContainingType) is Family family) || receiver != null && Strip(receiver) is BaseExpressionSyntax
                 || !family.SlotOf.TryGetValue(site.Callee.OriginalDefinition, out var slot) || Same(slot, site.Callee))
                 return;
             site.Callee = slot;
