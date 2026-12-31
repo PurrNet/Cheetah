@@ -195,9 +195,9 @@ namespace PurrNet.Cheetah.CSharp
             if (owner?.SpecialType == SpecialType.System_String || method.ReducedFrom?.ContainingType.SpecialType == SpecialType.System_String)
             {
                 if (method.IsStatic && name == "IsNullOrEmpty")
-                    return "(" + Expression(args[0].Expression) + ".length == 0)";
+                    return "(" + OperandText(Expression(args[0].Expression)) + ".length == 0)";
                 if (method.IsStatic && name == "IsNullOrWhiteSpace")
-                    return "(" + Expression(args[0].Expression) + ".Trim().length == 0)";
+                    return "(" + OperandText(Expression(args[0].Expression)) + ".Trim().length == 0)";
                 // A format with its values in their places (Lowerer.Text.cs)
                 if (method.IsStatic && name == "Format" && args.Count >= 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_String)
                 {
