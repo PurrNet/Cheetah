@@ -183,6 +183,58 @@ static void gen_same_live(gen *g, const client_codec *types)
               "\n");
 }
 
+// purr_game_near_carry(later, predicted, confirmed): a singleton no code of a kept tick used isn't compared by near_same,
+// so the ticks after it have its old value. They take the confirmed one, up to the first that used it, which has to run
+// again: a shot fired there would add to a score of a quarter of a second ago.
+static bool carries_singletons(gen *g)
+{
+    for (int i = 0; predicts_near(g) && i < g->prog->singletons.count; i++) {
+        if (prediction_singleton_varies(g, g->prog->singletons.items[i])) return true;
+    }
+    return false;
+}
+
+static void gen_near_carry(gen *g, const client_codec *types)
+{
+    if (!carries_singletons(g)) return;
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    bool heap = false;
+    for (int i = 0; i < prog->singletons.count; i++) {
+        const decl *d = prog->singletons.items[i];
+        if (!prediction_singleton_varies(g, d)) continue;
+        const char *name = type_cname(d);
+        heap |= decl_has_text(d);
+        sb_printf(o, "PURR_HELPER bool purr_uses_%s(const purr_world *p)\n{\n    return ", name);
+        gen_prediction_singleton_users(g, d, false);
+        sb_printf(o, ";\n}\n\nPURR_HELPER bool purr_near_same_%s(const purr_world *p, const purr_world *q)\n{\n", name);
+        char a[256], b[256];
+        snprintf(a, sizeof a, "p->%s", name);
+        snprintf(b, sizeof b, "q->%s", name);
+        gen_near_same_value(g, types, d, a, b, "    ");
+        sb_put(o, "    return true;\n}\n\n");
+    }
+    sb_put(o, "static bool purr_game_near_carry(void *later_world, const void *predicted_world, const void *confirmed_world)\n{\n"
+              "    purr_world *w = later_world;\n    const purr_world *p = predicted_world, *q = confirmed_world;\n");
+    if (heap) sb_put(o, "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH], *const verified = purr_world_heaps[PURR_IN_VERIFIED];\n");
+    for (int i = 0; i < prog->singletons.count; i++) {
+        const decl *d = prog->singletons.items[i];
+        if (!prediction_singleton_varies(g, d)) continue;
+        const char *name = type_cname(d);
+        sb_printf(o, "    if (!purr_uses_%s(p) && !purr_near_same_%s(p, q)) {\n        if (purr_uses_%s(w)) return false;\n", name, name, name);
+        if (decl_has_text(d)) {
+            sb_printf(o, "        purr_world_heaps[PURR_IN_MATCH] = &w->heap;\n"
+                         "        purr_world_heaps[PURR_IN_VERIFIED] = (purr_heaps *)(uintptr_t)&q->heap;\n"
+                         "        %s v = q->%s;\n", name, name);
+            gen_confirmed_copy(o, d, "v", "        ");
+            sb_printf(o, "        purr_assign_%s(&w->%s, v, %s);\n"
+                         "        purr_world_heaps[PURR_IN_MATCH] = match;\n        purr_world_heaps[PURR_IN_VERIFIED] = verified;\n", name, name, decl_where(d));
+        } else sb_printf(o, "        w->%s = q->%s;\n", name, name);
+        sb_put(o, "    }\n");
+    }
+    sb_put(o, "    return true;\n}\n\n");
+}
+
 // purr_game_near_same(predicted, confirmed): whether the confirmed world is the
 // predicted one of the same tick but for its far rows.
 // Pages both share from the world before
@@ -343,6 +395,7 @@ static void gen_near_same(gen *g)
         sb_put(o, "        }\n    }\n");
     }
     sb_put(o, "    return true;\n}\n\n");
+    gen_near_carry(g, &types);
 }
 
 // Whether something the match runs can ask for the input of any player, whoever owns what it runs for: a player's camera

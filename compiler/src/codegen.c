@@ -39883,6 +39883,7 @@ static void gen_game_api(gen *g)
         if (input_predicts(prog)) sb_put(o, "    .predict_inputs = purr_game_predict_inputs,\n");
     }
     if (predicts_near(g)) sb_put(o, "    .predict_far = purr_game_predict_far,\n    .near_same = purr_game_near_same,\n");
+    if (carries_singletons(g)) sb_put(o, "    .near_carry = purr_game_near_carry,\n");
     if (predicts_near(g) && (comp_stored_count(g, prog->predict_far->index) || prediction_plan_of(g)->skips_globals))
         sb_put(o, "    .predict_born = purr_game_predict_born,\n");
     sb_put(o, "    .ended = purr_game_ended,\n");

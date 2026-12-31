@@ -11380,6 +11380,17 @@ static bool can_keep_near(const purr_client *c, uint32_t tick)
         && (double)(tick - c->far_since) <= FAR_STALE_SECONDS * (double)c->tick_rate;
 }
 
+// Whether the predicted ticks after `tick` stand: what was near came out as `predicted`, and nothing they alone used changed
+static bool keep_near(purr_client *c, const void *predicted, const void *confirmed, const uint32_t tick)
+{
+    const purr_game *g = c->game;
+    if (!g->near_same(predicted, confirmed, &c->near_players, purr_player_from_index(c->player))) return false;
+    for (uint32_t t = tick + 1u; g->near_carry && t <= c->ahead; t++) {
+        if (world_kept(c, t) && !g->near_carry(world_at(c, t), predicted, confirmed)) return false;
+    }
+    return true;
+}
+
 static void load_snapshot(purr_client *c)
 {
     const purr_game *g = c->game;
@@ -11478,7 +11489,7 @@ static void load_snapshot(purr_client *c)
         // prediction. A repair frame skipped it, and later ticks are intact.
         const bool keep = !g->shards && !c->consensus && can_keep_near(c, tick)
             && (tick > from + 1u || (has_frame && (frame->data[8] & FRAME_REPAIR)))
-            && g->near_same(world_at(c, tick), world, &c->near_players, purr_player_from_index(c->player));
+            && keep_near(c, world_at(c, tick), world, tick);
         capture_view_correction(c, from + 1u);
         if (c->correction_pending && tick != from + 1u) capture_view_correction(c, tick);
         for (uint32_t t = from; t < tick; t++) suppress_guessed_lifecycle(c, t);
@@ -12086,7 +12097,7 @@ static void play_through(purr_client *c, const uint32_t minimum)
             finish_view_rewrite(c, tick + 1u);
             arrivals_note(c, world_at(c, tick + 1u), tick + 1u);
             if (profile) profile_rollback(c, profile, rollback_began);
-            if (ok && near_kept && c->game->near_same(c->near_kept, world_at(c, tick + 1u), &c->near_players, purr_player_from_index(c->player))) {
+            if (ok && near_kept && keep_near(c, c->near_kept, world_at(c, tick + 1u), tick + 1u)) {
                 c->far_from = tick + 1u; // The ticks after it stand, run as they were
                 c->near_skips++;
                 c->miss_streak = 0u; // What it predicted came out right

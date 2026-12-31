@@ -428,6 +428,9 @@ typedef struct purr_game {
     // [Native] fields, which are C's own. Then the predicted ticks after it
     // can stand (play). Ignore singleton values unused by selected code. NULL with predict_far.
     bool (*near_same)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
+    // Brings the singletons near_same ignored up to date in `later`, a predicted tick after `predicted` that stands. False
+    // when `later` used one that changed: it has to run again. Asked of those ticks in order. NULL: none to bring.
+    bool (*near_carry)(void *later, const void *predicted, const void *confirmed);
     // Commands are bounded, copied wire values. Checking only decodes them,
     // and says which channel the command's type is in: 0, the default, one
     // of the game's own (1 to command_channels - 1), or

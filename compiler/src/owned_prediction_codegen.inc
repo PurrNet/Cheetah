@@ -287,6 +287,18 @@ static void gen_prediction_singleton_users(gen *g, const decl *d, bool writers)
     if (first) sb_put(&g->c, "false");
 }
 
+// Whether some ticks use `d` and others don't, by what's near in them
+static bool prediction_singleton_varies(gen *g, const decl *d)
+{
+    const prediction_plan *plan = prediction_plan_of(g);
+    if (d->is_local || d->builtin || d == g->prog->time) return false;
+    for (int k = 0; k < plan->outside.reads.count; k++) if (plan->outside.reads.items[k] == d) return false;
+    for (int i = 0; i < g->prog->systems.count; i++) {
+        for (int k = 0; k < plan->uses[i].reads.count; k++) if (plan->uses[i].reads.items[k] == d) return true;
+    }
+    return false;
+}
+
 static void gen_prediction_singleton_guard(gen *g, const decl *d)
 {
     sb_put(&g->c, "    if (");
