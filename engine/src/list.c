@@ -361,9 +361,29 @@ static bool reserve(purr_list *l, const uint32_t more, const uint32_t size, cons
     return true;
 }
 
+// purr_list_add to a world's list that has room for one more in a block of its own, as nearly every one has: what
+// purr_list_insert does there, its heap, its block and its chunk each found once. NULL for any other, left as it is
+static void *add_in_place(const purr_list l, const uint32_t size, const uint32_t where)
+{
+    if (!l.at || purr_handle_where(l.at) == PURR_IN_SCRATCH || !purr_handle_in(l.at, where)) return NULL;
+    purr_heap *heap = purr_heap_of(purr_handle_where(l.at));
+    if (!heap) return NULL;
+    const purr_block *b = purr_heap_block(heap, OFFSET(l.at));
+    if (b->b == PURR_LIST_ASSET) return NULL;
+    const uint32_t count = b->a, per = b->b & PURR_LIST_CHUNKED ? PURR_LIST_CHUNK / size : 0u;
+    if (count >= (per ? (uint64_t)(b->b & ~PURR_LIST_CHUNKED) * per : b->b)) return NULL;
+    purr_block *own = purr_heap_write(heap, OFFSET(l.at));
+    own->a = count + 1u;
+    char *at = per ? (char *)(purr_heap_write(heap, directory(own)[count / per]) + 1) + (size_t)(count % per) * size
+                   : (char *)items(own) + (size_t)count * size;
+    memset(at, 0, size);
+    return at;
+}
+
 void *purr_list_add(purr_list *l, const uint32_t size, const uint32_t where)
 {
-    return purr_list_insert(l, purr_list_count(*l), size, where);
+    void *at = add_in_place(*l, size, where);
+    return at ? at : purr_list_insert(l, purr_list_count(*l), size, where);
 }
 
 void purr_list_add_zeros(purr_list *l, uint32_t more, const uint32_t size, const uint32_t where)
