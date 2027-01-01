@@ -162,7 +162,8 @@ static void gen_build_main(gen *g)
     }
     sb_put(o, "    static purr_heaps purr_build_heap;\n    purr_text_use(&purr_build_heap, NULL);\n");
     if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
-    sb_put(o, "    purr_build_out = fopen(argv[2], \"wb\");\n    if (!purr_build_out) return 2;\n");
+    sb_put(o, "    purr_build_out = fopen(argv[2], \"wb\");\n"
+              "    if (!purr_build_out) {\n        fprintf(stderr, \"can't write '%s'\\n\", argv[2]);\n        return 2;\n    }\n");
     if (prog->uses_shared) { // What its code makes objects in, and the game's constants' ones, each root's once it's made
         sb_printf(o, "    static purr_stores_alone purr_alone;\n    purr_stores_alone_begin(&purr_alone, %du, purr_objects_descs, %s);\n"
                      "    purr_store *const purr_stores = purr_active_stores;\n    (void)purr_stores;\n", prog->shared_structs.count, prog->local_objects ? "true" : "false");

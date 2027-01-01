@@ -65,6 +65,9 @@ physics and not by the bone, and the build says so.
 
 A 2D character works the same way, with a Generic avatar. The match plays what clips do to Transforms. It doesn't play
 curves that swap sprites.
+
+The match ignores **Write Defaults** turned off, **IK Pass**, a state's behaviours and a clip's
+**Additive Reference Pose**. The build warns you where a controller has one.
 :::
 
 :::godot godot-csharp

@@ -1279,7 +1279,7 @@ static partial class Program
                 return false;
             }
             references.Add(MetadataReference.CreateFromImage(image.ToArray()));
-            if (!compiled)
+            if (!compiled || !GameCode.MayHold(other)) // What purr writes of the .purr files (PurrNet.Cheetah.Game) holds no game code
                 continue;
             var its = Lowerer.Lower(other, Path.GetFullPath(folder));
             if (its.Failed)

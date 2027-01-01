@@ -65,10 +65,11 @@ export const inShared = c => ({ ...c, refused: undefined, mayRefuse: c.refused !
 
 // What is wrong with a program, or null. `want` is what the case says of itself
 export function judge(want, host, match) {
+    if (want.mixed && (host?.error || host?.over)) return null; // No program of the language, or one that never ends in it
     if (host?.over) return `run by its own language it goes over ${host.over}`;
     if (match === undefined) return "the match says nothing of it";
     if (match.over) return `the match goes over ${match.over}`;
-    if (want.mixed && host && !(host.length > 0)) return null; // No program of the language, or one that stops there
+    if (want.mixed && host && !(host.length > 0)) return null; // One that stops there before it says anything
     if (match.crash) return `the front end stopped: ${match.crash}`;
     if (match.leak) return want.wrong ? null : `purrc refuses the Purr that was written, and the front end said nothing: ${match.leak}`;
     if (want.generated && !want.every && host?.some?.(line => line.startsWith("throws "))) return null; // ...with an exception, where the match goes on

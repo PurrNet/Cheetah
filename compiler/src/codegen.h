@@ -129,6 +129,10 @@ typedef struct codegen_options {
     const char *const *build_libs;
     const char *build_include;
     const char *build_engine;
+    // If set, asked before those sources are compiled: the same engine, compiled for this machine already, as what the
+    // link takes (NULL-terminated), or NULL where there's none
+    const char *const *(*build_engine_made)(void *user);
+    void *build_engine_user;
     bool build_program; // Instead of the game, the program that runs its build code, its main and all (build_code.c)
 } codegen_options;
 

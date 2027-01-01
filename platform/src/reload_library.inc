@@ -149,17 +149,18 @@ static void file_error_text(const unsigned long error, char *out, const size_t s
 
 static bool file_exists(const char *path)
 {
-    return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
+    wchar_t wide[PURR_OWN_PATH];
+    return purr_own_path(path, wide) && GetFileAttributesW(wide) != INVALID_FILE_ATTRIBUTES;
 }
 
 static void *library_open(const char *path)
 {
-    char native[4096];
-    snprintf(native, sizeof native, "%s", path);
-    for (char *c = native; *c; c++) {
-        if (*c == '/') *c = '\\'; // LoadLibrary wants backslashes
+    wchar_t native[PURR_OWN_PATH];
+    if (!purr_own_path(path, native)) return NULL;
+    for (wchar_t *c = native; *c; c++) {
+        if (*c == L'/') *c = L'\\'; // LoadLibrary wants backslashes
     }
-    return (void *)LoadLibraryA(native);
+    return (void *)LoadLibraryW(native);
 }
 
 static library_fn library_find(void *library, const char *name)
@@ -302,11 +303,13 @@ static uint32_t newest(const char *dir, const char *prefix, const char *suffix)
 #ifdef _WIN32
     char pattern[4096];
     snprintf(pattern, sizeof pattern, "%s/%s*", dir, prefix);
-    WIN32_FIND_DATAA found;
-    const HANDLE find = FindFirstFileA(pattern, &found);
+    wchar_t wide[PURR_OWN_PATH];
+    WIN32_FIND_DATAW found;
+    const HANDLE find = purr_own_path(pattern, wide) ? FindFirstFileW(wide, &found) : INVALID_HANDLE_VALUE;
     if (find == INVALID_HANDLE_VALUE) return 0;
     do {
-        const char *name = found.cFileName;
+        char name[3 * MAX_PATH];
+        if (!WideCharToMultiByte(CP_UTF8, 0, found.cFileName, -1, name, sizeof name, NULL, NULL)) continue;
 #else
     DIR *d = opendir(dir);
     if (!d) return 0;
@@ -321,7 +324,7 @@ static uint32_t newest(const char *dir, const char *prefix, const char *suffix)
         for (; i < size - suffix_size && name[i] >= '0' && name[i] <= '9' && n <= UINT32_MAX; i++) n = n * 10u + (uint64_t)(name[i] - '0');
         if (i == size - suffix_size && n > most && n <= UINT32_MAX) most = (uint32_t)n;
 #ifdef _WIN32
-    } while (FindNextFileA(find, &found));
+    } while (FindNextFileW(find, &found));
     FindClose(find);
 #else
     }
@@ -375,7 +378,7 @@ typedef enum kept_copy { COPY_MADE, COPY_UNREAD, COPY_UNWRITTEN } kept_copy;
 
 static kept_copy keep_library(const char *from, const uint32_t build, char *to, const size_t size, unsigned long *error)
 {
-    FILE *source = fopen(from, "rb" PURR_OWN_FILE);
+    FILE *source = purr_own_file_open(from, "rb");
     if (!source) {
         *error = file_error();
         return COPY_UNREAD;
@@ -385,8 +388,8 @@ static kept_copy keep_library(const char *from, const uint32_t build, char *to, 
         loaded_path(reload.dir, build, other, to, size);
         // The one that runs, and the one that waits to, are read again by a full reload
         if (strcmp(to, reload.loaded_file) == 0 || strcmp(to, reload.waiting_file) == 0) continue;
-        remove(to); // Never written over: elsewhere than on Windows one still loaded would change under its code
-        target = fopen(to, "wb" PURR_OWN_FILE);
+        purr_own_file_remove(to); // Never written over: elsewhere than on Windows one still loaded would change under its code
+        target = purr_own_file_open(to, "wb");
         if (!target) *error = file_error();
     }
     if (!target) {
@@ -410,7 +413,7 @@ static kept_copy keep_library(const char *from, const uint32_t build, char *to, 
         made = COPY_UNWRITTEN;
     }
     fclose(source);
-    if (made != COPY_MADE) remove(to);
+    if (made != COPY_MADE) purr_own_file_remove(to);
     return made;
 }
 
@@ -451,7 +454,7 @@ static void ran(const uint32_t build, const char *file)
 // The copy of a build that is no longer waited for
 static void drop_held(void)
 {
-    if (reload.held_file[0]) remove(reload.held_file);
+    if (reload.held_file[0]) purr_own_file_remove(reload.held_file);
     reload.held_file[0] = '\0';
     reload.held = 0u;
 }
@@ -503,14 +506,14 @@ static const purr_host_game *load(const uint32_t build, void **library, const bo
                     in_use ? ". It is the copy of the game's build that runs. Build the game again. If it comes back, an "
                              "antivirus may be holding the game's builds: look in its history, and allow this folder in it"
                            : "");
-        if (fresh) remove(path);
+        if (fresh) purr_own_file_remove(path);
         return NULL;
     }
     const library_fn game = library_find(opened, PURR_HOST_LIBRARY);
     if (!game) {
         library_say("purr: %s isn't a game's library: it has no %s", path, PURR_HOST_LIBRARY);
         library_close(opened);
-        if (fresh) remove(path);
+        if (fresh) purr_own_file_remove(path);
         return NULL;
     }
     // Built by this host's purr: its tables are laid out as the host reads them
@@ -522,7 +525,7 @@ static const purr_host_game *load(const uint32_t build, void **library, const bo
                     "so what runs it is this purr's too",
                     path);
         library_close(opened);
-        if (fresh) remove(path);
+        if (fresh) purr_own_file_remove(path);
         return NULL;
     }
     // ...and by the very purr that built the host, where the host says which that is: another build of purr can lay
@@ -541,7 +544,7 @@ static const purr_host_game *load(const uint32_t build, void **library, const bo
                         "enter Play again), so that one purr built both",
                         published, theirs ? theirs : "of before libraries said which (an older one)", library_made_by);
             library_close(opened);
-            if (fresh) remove(path);
+            if (fresh) purr_own_file_remove(path);
             return NULL;
         }
     }
@@ -755,7 +758,7 @@ static void swap(const purr_host_game *next, void *library, const bool unsettled
     fflush(stdout);
     old->unload();
     library_close(reload.library);
-    remove(reload.loaded_file);
+    purr_own_file_remove(reload.loaded_file);
     reload.library = library;
 }
 
@@ -780,7 +783,7 @@ static void restart(void)
     reload.library = NULL;
     if (reload.waiting) { // A build waiting to take over is the one to start fresh
         library_close(reload.waiting_library);
-        remove(reload.loaded_file);
+        purr_own_file_remove(reload.loaded_file);
         ran(reload.waiting_build, reload.waiting_file);
         waited();
     }
@@ -812,7 +815,7 @@ static void drop_waiting(void)
 {
     if (!reload.waiting) return;
     library_close(reload.waiting_library);
-    remove(reload.waiting_file);
+    purr_own_file_remove(reload.waiting_file);
     waited();
 }
 
@@ -1010,7 +1013,7 @@ static void check(void)
 
     snprintf(path, sizeof path, "%s/restart", reload.dir);
     if (file_exists(path)) {
-        remove(path);
+        purr_own_file_remove(path);
         reload.restart_requested = true;
     }
 }

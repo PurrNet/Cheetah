@@ -1199,7 +1199,7 @@ static void embed_options(const purr_embed_desc *desc)
 #if !defined(__wasm__)
 static bool same_bytes(const char *a, const char *b)
 {
-    FILE *one = fopen(a, "rb" PURR_OWN_FILE), *two = fopen(b, "rb" PURR_OWN_FILE);
+    FILE *one = purr_own_file_open(a, "rb"), *two = purr_own_file_open(b, "rb");
     bool same = one && two;
     while (same) {
         uint8_t left[16384], right[16384];
@@ -1632,7 +1632,7 @@ void purr_embed_destroy(purr_embed *e)
 #if !defined(__wasm__)
     if (from_library && reload.library) {
         library_close(reload.library);
-        remove(reload.loaded_file);
+        purr_own_file_remove(reload.loaded_file);
     }
     if (from_library) {
         drop_held();
