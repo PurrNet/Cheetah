@@ -1,0 +1,35 @@
+src/fight.ts: ported
+--- src/fight.ts
++++ src/fight.ts (ported)
+@@ -1,10 +1,12 @@
+-export class Fighter {
+-  hp: any = 10;
+-  target!: string;
++import { simulate, Simulated, type i32 } from "@purrnet/cheetah";
++
++export class Fighter extends Simulated {
++  hp: i32 = 10;
++  target?: string;
+   name!: string;
+   hits = 0;
+ 
+-  update(): void {
++  @simulate update(): void {
+     this.hits += 1;
+     if (this.target !== undefined) this.hp -= 1;
+     if (this.name !== undefined) this.hits = 0;
+
+Done:
+  src/fight.ts:3: simulated: Fighter
+  src/fight.ts:4: fixed: any to i32
+  src/fight.ts:5: fixed: target!: string to target?: string
+  src/fight.ts:9: tick: update
+
+Check these:
+  src/fight.ts:10: These lines ran once a frame, and run once a tick now. Check their speed.
+
+Left for you (1 thing):
+  src/fight.ts:12: PTS0002: this.name is "" until it's set, never undefined. Write name?: string.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

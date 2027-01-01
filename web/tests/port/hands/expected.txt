@@ -1,0 +1,195 @@
+src/things.ts: ported
+--- src/things.ts
++++ src/things.ts (ported)
+@@ -1,96 +1,107 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
++
+ /** One class for each way a page comes by the time: main.ts has the calls. */
+-export class Pixi {
++export class Pixi extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime * 1000;
+     this.age += dt;
+   }
+ }
+ 
+-export class PixiFrames {
++export class PixiFrames extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime * 60;
+     this.age += dt;
+   }
+ }
+ 
+-export class Babylon {
++export class Babylon extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime * 1000;
+     this.age += dt;
+   }
+ }
+ 
+-export class Loop {
++export class Loop extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     this.age += dt;
+   }
+ }
+ 
+-export class Counted {
++export class Counted extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime * 1000;
+     this.age += dt;
+   }
+ }
+ 
+-export class Halved {
++export class Halved extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(dt: number): void {
+     this.age += dt;
+   }
+ }
+ 
+-export class Scaled {
++export class Scaled extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(dt: number): void {
+     this.age += dt;
+   }
+ }
+ 
+-export class Events {
++export class Events extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime * 1000;
+     this.age += dt;
+   }
+ }
+ 
+-export class Fixed {
++export class Fixed extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     this.age += dt;
+   }
+ }
+ 
+-export class Kept {
++export class Kept extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     this.age += dt;
+   }
+ }
+ 
+-export class Mixed {
++export class Mixed extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(dt: number): void {
+     this.age += dt;
+   }
+ }
+ 
+-export class Started {
++export class Started extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.time;
+     this.age += dt;
+   }
+ }
+
+Done:
+  src/things.ts:4: simulated: Pixi
+  src/things.ts:7: tick: update: dt was in milliseconds
+  src/things.ts:13: simulated: PixiFrames
+  src/things.ts:16: tick: update: dt was in frames, 60 a second
+  src/things.ts:22: simulated: Babylon
+  src/things.ts:25: tick: update: dt was in milliseconds
+  src/things.ts:31: simulated: Loop
+  src/things.ts:34: tick: update: dt was in seconds
+  src/things.ts:40: simulated: Counted
+  src/things.ts:43: tick: update: dt was in milliseconds
+  src/things.ts:49: simulated: Halved
+  src/things.ts:52: tick: update
+  src/things.ts:57: simulated: Scaled
+  src/things.ts:60: tick: update
+  src/things.ts:65: simulated: Events
+  src/things.ts:68: tick: update: dt was in milliseconds
+  src/things.ts:74: simulated: Fixed
+  src/things.ts:77: tick: update: dt was in seconds
+  src/things.ts:83: simulated: Kept
+  src/things.ts:86: tick: update: dt was in seconds
+  src/things.ts:92: simulated: Mixed
+  src/things.ts:95: tick: update
+  src/things.ts:100: simulated: Started
+  src/things.ts:103: tick: update: dt was in seconds
+
+Stays as it is:
+  src/main.ts:57: Level is a Phaser Scene, so it stays the page's.
+
+Left for you (26 things):
+  src/main.ts:8: The page can't make a Pixi. Make it in a @simulate, @on or @command method.
+  src/main.ts:8: The page can't make a PixiFrames. Make it in a @simulate, @on or @command method.
+  src/main.ts:10: The match calls Pixi.update each tick. Take this call out.
+  src/main.ts:11: The match calls PixiFrames.update each tick. Take this call out.
+  src/main.ts:15: The page can't make a Babylon. Make it in a @simulate, @on or @command method.
+  src/main.ts:16: The match calls Babylon.update each tick. Take this call out.
+  src/main.ts:19: The page can't make a Loop. Make it in a @simulate, @on or @command method.
+  src/main.ts:19: The page can't make a Halved. Make it in a @simulate, @on or @command method.
+  src/main.ts:24: The match calls Loop.update each tick. Take this call out.
+  src/main.ts:25: The match calls Halved.update each tick. Take this call out.
+  src/main.ts:29: The page can't make a Counted. Make it in a @simulate, @on or @command method.
+  src/main.ts:29: The page can't make a Scaled. Make it in a @simulate, @on or @command method.
+  src/main.ts:34: The match calls Counted.update each tick. Take this call out.
+  src/main.ts:35: The match calls Scaled.update each tick. Take this call out.
+  src/main.ts:44: The page can't make a Kept. Make it in a @simulate, @on or @command method.
+  src/main.ts:49: The match calls Kept.update each tick. Take this call out.
+  src/main.ts:56: The page can't make an Events. Make it in a @simulate, @on or @command method.
+  src/main.ts:59: The match calls Events.update each tick. Take this call out.
+  src/main.ts:64: The page can't make a Fixed. Make it in a @simulate, @on or @command method.
+  src/main.ts:64: The page can't make a Mixed. Make it in a @simulate, @on or @command method.
+  src/main.ts:64: The page can't make a Started. Make it in a @simulate, @on or @command method.
+  src/main.ts:65: The match calls Fixed.update each tick. Take this call out.
+  src/main.ts:67,68: The match calls Mixed.update each tick. Take this call out.
+  src/main.ts:69: The match calls Started.update each tick. Take this call out.
+  src/things.ts:52,60,95: Nothing says if dt is in seconds or milliseconds. Take it out, and write const dt = Match.deltaTime; for seconds.
+  src/things.ts:98: Arrow's update is a field. Write it as a method: update() { ... }.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

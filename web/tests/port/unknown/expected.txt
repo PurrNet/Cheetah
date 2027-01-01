@@ -1,0 +1,42 @@
+src/rain.ts: ported
+--- src/rain.ts
++++ src/rain.ts (ported)
+@@ -1,17 +1,19 @@
++import { simulate, Simulated } from "@purrnet/cheetah";
++
+ /** No page of this project's calls its tick. */
+-export class Rain {
++export class Rain extends Simulated {
+   fallen = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(dt: number): void {
+     this.fallen += dt;
+   }
+ }
+ 
+ /** Its page hands it a time of its own. */
+-export class Snow {
++export class Snow extends Simulated {
+   fallen = 0;
+ 
+-  update(delta: number): void {
++  @simulate update(delta: number): void {
+     this.fallen += delta;
+   }
+ }
+
+Done:
+  src/rain.ts:4: simulated: Rain
+  src/rain.ts:7: tick: update
+  src/rain.ts:13: simulated: Snow
+  src/rain.ts:16: tick: update
+
+Left for you (4 things):
+  src/main.ts:3: The page can't make a Snow. Make it in a @simulate, @on or @command method.
+  src/main.ts:7: The match calls Snow.update each tick. Take this call out.
+  src/rain.ts:7: Nothing says if dt is in seconds or milliseconds. Take it out, and write const dt = Match.deltaTime; for seconds.
+  src/rain.ts:16: Nothing says if delta is in seconds or milliseconds. Take it out, and write const delta = Match.deltaTime; for seconds.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

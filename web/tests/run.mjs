@@ -98,6 +98,7 @@ run("an animator's clips, sampled for purr (tests/animator_clips.mjs)", process.
 run('a dev server started again (tests/restart.mjs)', process.execPath, [join(web, 'tests', 'restart.mjs'), '--purr', resolve(purr)]);
 run('what the match reads of a constant, which the page can\'t change (tests/locks.mjs)', process.execPath, [join(web, 'tests', 'locks.mjs'), '--purr', resolve(purr)]);
 run('TypeScript language-service plugin (tests/ts_plugin.mjs)', process.execPath, [join(web, 'tests', 'ts_plugin.mjs')]);
+run('purr port of TypeScript classes (tests/port.mjs)', process.execPath, [join(web, 'tests', 'port.mjs'), '--purr', resolve(purr)]);
 run('live hot reload & checkpoint migration (tests/hot_reload.mjs)', process.execPath, [join(web, 'tests', 'hot_reload.mjs')]);
 run("the wheels of a car's model (tests/wheel_meshes.mjs)", process.execPath, [join(web, 'tests', 'wheel_meshes.mjs')]);
 run("a class's workers on the page (tests/workers.mjs)", process.execPath, [join(web, 'tests', 'workers.mjs')]);
