@@ -1,0 +1,149 @@
+// What a filter may read: all the match has, by everything that only reads. Each thing asks another way whether this is
+// the first player's machine, so the first player's client predicts all of them, and the second's none
+// (predict_reads_test.c).
+
+struct Pair
+{
+    int a;
+    int b;
+    int sum { get { return a + b; } }
+    bool Has(int n) { return a == n || n == b; }
+}
+
+component Ran { int id; int ticks; }
+
+component Asks
+{
+    int what;
+    PlayerID whose;
+    PlayerID? last;
+    Entity at;
+    Pair pair;
+    List<PlayerID> seen;
+    Map<PlayerID, int> hate;
+    int rolled; // What a generator of its own gave the match, from the match's seed
+    bool Of(PlayerID who) { return whose == who; }
+    int kind { get { return what; } }
+}
+
+component Named { string text; }
+component Hero { }
+component Burning { }
+component Lamp { bool lit; }
+
+singleton Board
+{
+    PlayerID first;
+    int joined;
+    List<int> marks;
+}
+
+input Controls { float2 move; }
+
+scene Main { }
+
+extern int TwiceInC(int n);
+
+void Each(List<int> numbers, Action content)
+{
+    foreach (var n in numbers)
+        if (n > 1) content();
+}
+
+async void Burn()
+{
+    while (true) await Wait.Ticks(60);
+}
+
+bool Burns(Entity e) { return Task.Count(e) == 1; }
+
+// As a front end writes a read of something that should be there
+bool IsOf(World world, Entity e, PlayerID player)
+{
+    Expected(e);
+    return world.Get<Asks>(e).whose == player;
+}
+
+predict Reads(Asks asks, Board board, World world, Time time, PlayerID player)
+{
+    switch (asks.kind)
+    {
+        case 0: return asks.Of(player); // Its own methods and properties read its fields
+        case 1: return asks.pair.sum == 3 && asks.pair.Has(2) && asks.whose == player;
+        case 2: return asks.last != null && asks.last! == player;
+        case 3: return asks.seen.Contains(player) && asks.seen.Any(one) { return one == player; };
+        case 4: return asks.hate.TryGet(player, out int much) && much > 3;
+        case 5:
+        {
+            mut List<int> mine = board.marks; // A copy of its own, sorted
+            mine.Sort(a, b) { return a < b; }
+            mut int big = 0;
+            Each(mine) { big += 1; }
+            return mine[0] == 1 && board.marks[0] == 3 && big == 2 && board.first == player;
+        }
+        case 6:
+        {
+            mut Random of = Random(Random.seed);
+            return of.NextInt(1000) == asks.rolled && board.first == player;
+        }
+        case 7: return Task.Count(asks.at, Burn) == 1 && Burns(asks.at) && board.first == player;
+        case 8:
+            if (time.tick % 600 == 0) Debug.Log($"a filter asked for {player} in tick {time.tick}"); // Changes nothing
+            return board.first == player;
+        case 9: return TwiceInC(asks.what) == 18 && board.first == player;
+        case 10: return IsOf(world, asks.at, player);
+        case 11: return !Shards.on && Application.title.length >= 0 && board.first == player;
+        default: return false;
+    }
+}
+
+// By where things are in the world, under others too
+predict Near(with Burning, Transform self, query(with Hero, Transform at, Owner owner) heroes, PlayerID player, World world)
+{
+    foreach (var hero in heroes)
+        if (hero.owner.player == player && Math.Distance(hero.at.position, self.position) < 5)
+            return world.Parent(this) != default && Math.Distance(world.LocalToWorld(this).c3.xyz, self.position) < 0.01;
+    return false;
+}
+
+predict Called(Named named, Board board, PlayerID player)
+{
+    return named.text.Contains("first") && $"{named.text}!" == "the first!" && board.first == player;
+}
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    board.marks = [3, 1, 2];
+}
+
+event(PlayerJoined joined) Join(mut Board board)
+{
+    board.joined++;
+    Spawn(Hero, Transform { localPosition = float3(100 * board.joined, 0, 0) }, Owner { player = joined.player });
+    if (board.joined > 1) return;
+    board.first = joined.player;
+    mut Random of = Random(Random.seed);
+    int rolled = of.NextInt(1000);
+    mut List<PlayerID> seen = [];
+    seen.Add(joined.player);
+    mut Map<PlayerID, int> hate = default;
+    hate[joined.player] = 4;
+    Entity burning = Spawn(Asks { whose = joined.player }, Lamp);
+    for (int i = 0; i < 12; i++)
+        Spawn(Ran { id = i }, Asks { what = i, whose = joined.player, last = joined.player, at = burning, pair = Pair { a = 1, b = 2 },
+                                     seen = seen, hate = hate, rolled = rolled });
+    Entity above = Spawn(Transform { localPosition = float3(97, 0, 0) });
+    Spawn(Ran { id = 12 }, Burning, Transform { localPosition = float3(1, 0, 0) }).SetParent(above, false);
+    Spawn(Ran { id = 13 }, Named { text = "the first" });
+}
+
+system Light(mut Lamp lamp)
+{
+    if (lamp.lit) return;
+    lamp.lit = true;
+    Burn();
+}
+
+system Count(mut Ran ran) { ran.ticks += 1; }
+
+system Drive(Controls input, mut Transform at, with Owner) { at.localPosition.y += input.move.y; }

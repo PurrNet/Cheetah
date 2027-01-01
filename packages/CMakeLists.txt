@@ -1718,6 +1718,22 @@ foreach(dimension 2 3)
     set_tests_properties(purr_box${dimension}d_predict_near PROPERTIES TIMEOUT 120)
 endforeach()
 
+# A game's filter asks the physics whom a thing sees, of the confirmed world a client predicts from.
+foreach(dimension 2 3)
+    foreach(near IN ITEMS PLAIN RANGE)
+        string(TOLOWER "purr_box${dimension}d_predict_seen_${near}" test)
+        purr_add_game(${test}
+            SOURCES box${dimension}d/bridge.c test/predict_seen.purr
+            NAME predict_seen DEFINES IN_${dimension}D ${near} PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/predict_seen_test.c)
+        target_include_directories(${test} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${test} PRIVATE PREDICT_SEEN_${dimension}D=1)
+        target_link_libraries(${test} PRIVATE purr_box${dimension}d)
+        add_test(NAME ${test} COMMAND ${test})
+        set_tests_properties(${test} PROPERTIES TIMEOUT 120)
+    endforeach()
+endforeach()
+
 # ...and go as the match does on belts and among shapes that say how they mix, near ones and far.
 foreach(dimension 2 3)
     foreach(near IN ITEMS RANGE OWNED)
