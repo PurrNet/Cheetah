@@ -178,6 +178,16 @@ bool purr_near_same_lane(const uint8_t *x, const uint8_t *y, uint32_t width, con
 bool purr_near_same_range(const purr_table *s, const purr_table *t, const purr_columns *cols, uint32_t chunk,
                           uint32_t first, uint32_t cols_n, const purr_entity *ent, const uint8_t *tags,
                           const uint16_t *idx, uint32_t count, bool whole);
+
+// Chunk-level far component and sparse presence merging for purr_draw_reads.
+// Shares confirmed pages directly on all-far chunks and copies only far rows in mixed chunks.
+bool purr_draw_far_presence(purr_table *dt, const purr_table *st, const purr_table *qt, const purr_columns *cols,
+                            uint32_t far_col, uint32_t pres_col);
+bool purr_draw_far_component_differs(const purr_table *wt, const purr_table *qt, const purr_columns *cols,
+                                     uint32_t far_col, uint32_t comp_col, uint32_t lanes);
+void purr_draw_far_component(purr_table *dt, const purr_table *qt, const purr_columns *cols,
+                             const purr_entities *q_ents, uint32_t arch, uint32_t far_col, uint32_t comp_col,
+                             uint32_t lanes, bool sparse);
 // ...but for the rows that differ and `waits` says may
 bool purr_near_same_range_but(const purr_table *s, const purr_table *t, const purr_columns *cols, uint32_t chunk,
                               uint32_t first, uint32_t cols_n, const purr_entity *ent, const uint8_t *tags,

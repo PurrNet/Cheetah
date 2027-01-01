@@ -1138,3 +1138,175 @@ bool purr_same_rows_plain(const purr_table *const x, const purr_table *const y, 
     }
     return true;
 }
+
+static bool chunk_all_live_far(const purr_table *const t, const purr_columns *const cols, const uint32_t c,
+                               const uint8_t *const far, const uint32_t n)
+{
+    if (purr_bytes_all_nonzero(far, n)) return true;
+    if (purr_table_whole(t, c)) return false;
+    const purr_entity *const ent = purr_table_column(t, cols, c, 0u);
+    for (uint32_t r = 0u; r < n; r++) {
+        if (!purr_row_gone(ent + r) && !far[r]) return false;
+    }
+    return true;
+}
+
+static void share_table_page(purr_table *const dt, const purr_table *const qt, const size_t pi)
+{
+    purr_page *const qp = qt->pages[pi];
+    if (dt->pages[pi] == qp) return;
+    purr_page_retain(qp);
+    purr_page_release(dt->pages[pi], 1u);
+    dt->pages[pi] = qp;
+}
+
+bool purr_draw_far_presence(purr_table *const dt, const purr_table *const st, const purr_table *const qt,
+                            const purr_columns *const cols, const uint32_t far_col, const uint32_t pres_col)
+{
+    const uint32_t chunks = st->chunks < qt->chunks ? st->chunks : qt->chunks;
+    const uint32_t C = cols->count;
+    for (uint32_t c = 0u; c < chunks; c++) {
+        const size_t base = (size_t)c * C;
+        const size_t pi = base + pres_col;
+        if (st->pages[pi] == qt->pages[pi]) continue;
+        const uint32_t n = purr_table_rows(st, cols->shift, c);
+        const uint8_t *const far = purr_table_column(st, cols, c, far_col);
+        if (purr_bytes_all_zero(far, n)) continue;
+        if (!dt) return false;
+        const uint32_t m = purr_table_rows(qt, cols->shift, c);
+        const bool same_ent = n == m && st->pages[base] == qt->pages[base];
+        if (same_ent && chunk_all_live_far(st, cols, c, far, n)) {
+            share_table_page(dt, qt, pi);
+            continue;
+        }
+        const purr_entity *const a = purr_table_column(st, cols, c, 0u);
+        const purr_entity *const b = purr_table_column(qt, cols, c, 0u);
+        const uint8_t *const x = purr_table_column(st, cols, c, pres_col);
+        const uint8_t *const y = purr_table_column(qt, cols, c, pres_col);
+        uint8_t *dst = NULL;
+        const uint32_t lim = n < m ? n : m;
+        for (uint32_t r = 0u; r < lim; r++) {
+            if (x[r] == y[r] || !far[r] || purr_row_gone(a + r) || (!same_ent && !purr_entity_equal(a[r], b[r])))
+                continue;
+            if (!dst) dst = purr_table_column_mut(dt, cols, c, pres_col);
+            dst[r] = y[r];
+        }
+    }
+    return true;
+}
+
+bool purr_draw_far_component_differs(const purr_table *const wt, const purr_table *const qt,
+                                     const purr_columns *const cols, const uint32_t far_col, const uint32_t comp_col,
+                                     const uint32_t lanes)
+{
+    const uint32_t C = cols->count;
+    for (uint32_t c = 0u; c < wt->chunks; c++) {
+        const size_t base = (size_t)c * C;
+        bool diff = c >= qt->chunks || wt->pages[base] != qt->pages[base];
+        for (uint32_t k = 0u; !diff && k < lanes; k++) {
+            if (wt->pages[base + comp_col + k] != qt->pages[base + comp_col + k]) diff = true;
+        }
+        if (!diff) continue;
+        const uint32_t n = purr_table_rows(wt, cols->shift, c);
+        if (!purr_bytes_all_zero(purr_table_column(wt, cols, c, far_col), n)) return true;
+    }
+    return false;
+}
+
+static void copy_far_lane_same_ent(uint8_t *const dst, const uint8_t *const src, const uint32_t width,
+                                   const uint8_t *const far, const purr_entity *const ent, const uint8_t *const q_pres,
+                                   const uint32_t n)
+{
+    if (!ent && !q_pres) {
+        if (width == 4u) {
+            uint32_t *const d = (uint32_t *)(void *)dst;
+            const uint32_t *const s = (const uint32_t *)(const void *)src;
+            for (uint32_t r = 0u; r < n; r++) if (far[r]) d[r] = s[r];
+            return;
+        }
+        if (width == 8u) {
+            uint64_t *const d = (uint64_t *)(void *)dst;
+            const uint64_t *const s = (const uint64_t *)(const void *)src;
+            for (uint32_t r = 0u; r < n; r++) if (far[r]) d[r] = s[r];
+            return;
+        }
+        if (width == 1u) {
+            for (uint32_t r = 0u; r < n; r++) if (far[r]) dst[r] = src[r];
+            return;
+        }
+        for (uint32_t r = 0u; r < n; r++) {
+            if (far[r]) memcpy(dst + (size_t)r * width, src + (size_t)r * width, width);
+        }
+        return;
+    }
+    for (uint32_t r = 0u; r < n; r++) {
+        if (!far[r] || (ent && purr_row_gone(ent + r)) || (q_pres && !q_pres[r])) continue;
+        memcpy(dst + (size_t)r * width, src + (size_t)r * width, width);
+    }
+}
+
+void purr_draw_far_component(purr_table *const dt, const purr_table *const qt, const purr_columns *const cols,
+                             const purr_entities *const q_ents, const uint32_t arch, const uint32_t far_col,
+                             const uint32_t comp_col, const uint32_t lanes, const bool sparse)
+{
+    if (!dt->chunks || !qt->chunks) return;
+    const uint32_t C = cols->count;
+    const uint8_t shift = cols->shift;
+    for (uint32_t c = 0u; c < dt->chunks; c++) {
+        const size_t base = (size_t)c * C;
+        const uint32_t n = purr_table_rows(dt, shift, c);
+        const bool same_ent =
+            c < qt->chunks && dt->pages[base] == qt->pages[base] && purr_table_rows(qt, shift, c) == n;
+        if (same_ent) {
+            bool same_lanes = true;
+            for (uint32_t k = 0u; k < lanes; k++) {
+                if (dt->pages[base + comp_col + k] != qt->pages[base + comp_col + k]) {
+                    same_lanes = false;
+                    break;
+                }
+            }
+            if (same_lanes) continue;
+        }
+        const uint8_t *const far = purr_table_column(dt, cols, c, far_col);
+        if (purr_bytes_all_zero(far, n)) continue;
+        if (same_ent && chunk_all_live_far(dt, cols, c, far, n)) {
+            for (uint32_t k = 0u; k < lanes; k++) share_table_page(dt, qt, base + comp_col + k);
+            continue;
+        }
+        if (same_ent) {
+            const purr_entity *const ent = purr_table_whole(dt, c) ? NULL : purr_table_column(dt, cols, c, 0u);
+            const uint8_t *const q_pres = sparse ? purr_table_column(qt, cols, c, comp_col - 1u) : NULL;
+            for (uint32_t k = 0u; k < lanes; k++) {
+                const size_t pi = base + comp_col + k;
+                if (dt->pages[pi] == qt->pages[pi]) continue;
+                uint8_t *const dst = purr_table_column_mut(dt, cols, c, comp_col + k);
+                const uint8_t *const src = purr_table_column(qt, cols, c, comp_col + k);
+                copy_far_lane_same_ent(dst, src, cols->sizes[comp_col + k], far, ent, q_pres, n);
+            }
+            continue;
+        }
+        // Entity pages differ: fall back per far row in this chunk with a same-row fast hint.
+        const purr_entity *const ent = purr_table_column(dt, cols, c, 0u);
+        const purr_entity *const q_ent = c < qt->chunks ? purr_table_column(qt, cols, c, 0u) : NULL;
+        const uint32_t q_n = q_ent ? purr_table_rows(qt, shift, c) : 0u;
+        const uint32_t row_base = c << shift;
+        for (uint32_t r = 0u; r < n; r++) {
+            if (purr_row_gone(ent + r) || !far[r]) continue;
+            const purr_entity e = ent[r];
+            uint32_t qrow;
+            if (q_ent && r < q_n && purr_entity_equal(q_ent[r], e)) {
+                qrow = row_base + r;
+            } else {
+                const purr_location qloc = purr_entity_location(q_ents, e);
+                if (qloc.archetype != arch) continue;
+                qrow = qloc.row;
+            }
+            if (sparse && !*(const uint8_t *)purr_table_get(qt, cols, qrow, comp_col - 1u)) continue;
+            for (uint32_t k = 0u; k < lanes; k++) {
+                const uint32_t col = comp_col + k;
+                memcpy(purr_table_cell(dt, cols, row_base + r, col), purr_table_get(qt, cols, qrow, col),
+                       cols->sizes[col]);
+            }
+        }
+    }
+}
