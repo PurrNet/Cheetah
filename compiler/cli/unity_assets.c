@@ -131,6 +131,7 @@ typedef struct asset {
     int simulation; // Whether it holds an object of the simulation's, which an effect's mustn't (unity_effects.inc): as
                     // `relevant`, less Unity's physics
     bool model_wanted, model_said; // A model an instance adds to, whose objects the editor exports (unity_models.inc)
+    bool still_said; // A Physics Material whose Static Friction does nothing (physics_material_at)
     struct animated_file *animated; // What its clips move, or what its controller plays, once asked for (unity_animated.inc)
 } asset;
 
@@ -324,7 +325,8 @@ typedef struct project {
     bool layer_matrix_2d;       // ...or Physics 2D's ("layerMatrix2D"): UnityEngine.LayerMatrix2D
     uint32_t layer_rows_2d[UNITY_LAYERS]; // Physics 2D's Layer Collision Matrix (physics2d_layer_rows), once read...
     bool layer_rows_2d_read;    // ...which it is
-    struct default_material { bool read; int64_t id; char guid[33]; } default_materials[2]; // physics_default_material
+    // What the project's settings say of every collider and body, 3D's and 2D's (physics_defaults_of)
+    struct physics_defaults { bool read; int64_t material; char guid[33]; double sleep_speed; } physics_defaults[2];
     bool layers_set;            // Its C# sets an object's layer ("layersSet"): UnityEngine.LayerColliders
     bool physics_steps;         // ...or names the physics steps, `[After(Stages.Physics)]` ("physicsSteps"): layer_steps
     bool source_named;          // ...or asks which entity is a shown object ("namesSource"): UnityEngine.Source, where no
@@ -5681,6 +5683,7 @@ static void hints_note(const emitter *e, const node *n, const char *what, const 
 #include "unity_physics2d.inc"
 #include "unity_tilemaps.inc"
 #include "unity_joints2d.inc"
+#include "unity_settings.inc"
 #include "unity_match.inc"
 
 static void indent(text *t, const int depth)
@@ -6118,6 +6121,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         name_children(top);
         write_entity(&e, top, trs_of(top), 1, false);
         physics_said(&e, top); // Unity's own physics components (unity_physics.inc)
+        settings_said(&e); // ...and the settings of them that do nothing (unity_settings.inc)
         obstacles_said(&e, top); // ...its NavMeshObstacles and links that aren't the match's (unity_navmeshes.inc)
         tilemaps_said(&e, top); // ...and its Tilemaps the match hasn't got as they are (unity_tilemaps.inc)
         hides_said(&e, top); // ...and a collider on what this machine's code hides (unity_hides.inc)
@@ -6132,6 +6136,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
         name_children(roots[0]);
         write_entity(&e, roots[0], trs_of(roots[0]), 1, true);
         physics_said(&e, roots[0]);
+        settings_said(&e);
         obstacles_said(&e, roots[0]);
         tilemaps_said(&e, roots[0]);
         hides_said(&e, roots[0]);

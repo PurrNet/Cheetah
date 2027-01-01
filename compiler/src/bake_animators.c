@@ -356,7 +356,7 @@ static const field bone_fields[] = {
     {.key = "mirrorFix", .kind = TURN},
 };
 
-#define CONTROLLER_KEYS "name called at parameters machines layers states motions eases bones human boneHashes goesOn " \
+#define CONTROLLER_KEYS "name called at parameters machines layers states motions eases bones human boneHashes goesOn startsInDefault " \
                         "groups tellsClips stacked forward rigPosition rigRotation rigScale"
 #define CLIP_KEYS "name called file length loop frames tracks trackOf rooted events"
 
@@ -742,6 +742,7 @@ void bake_controller_write(baker *b, const bake_controller *c)
     put_list(out, "eases", &r.eases);
     put_list(out, "marks", &r.marks);
     if (bake_flag(b, is, "goesOn", false)) sb_put(out, "    goesOn = true,\n");
+    if (bake_flag(b, is, "startsInDefault", false)) sb_put(out, "    startsInDefault = true,\n");
     const int groups = place_of(is, "groups", 0);
     if (groups > 0) sb_printf(out, "    groups = %d,\n", groups);
     put_list(out, "syncedMotions", &r.synced);

@@ -3,13 +3,14 @@
 // a game's own C is expected to. For Box3D and Box2D, a scene of bodies that move and touch, and for a game with C of
 // its own, a count the simulation keeps through a C function: each is built in debug and with --release, the two
 // builds have one simulation identity, and each replays the match the other recorded with the world's hash the same
-// every tick. And who joins a match may start it itself (purr_game.pure_start) where its handlers ask a package that
+// every tick. So does a debug build that takes the engine and the physics that came compiled with purr (lib/editor)
+// with one that compiled them, and both have the same constants worked out by code. And who joins a match may start it itself (purr_game.pure_start) where its handlers ask a package that
 // comes with purr, and not where they call C of the game's own.
 // node compiler/cli/tests/package_modes_test.mjs --purr <installation>/bin/purr [--keep]
 // It needs a purr that can build games, as cache_test.mjs does (PURR_TEST_INSTALLATION, compiler/cli/CMakeLists.txt).
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { run as program } from "../../../tools/test_program.mjs";
 
 let purr = null, keep = false;
@@ -33,7 +34,7 @@ async function run(executable, args, cwd) {
 }
 
 // Crates stacked a little askew on a floor, and balls thrown at them: bodies that fall, slide, hit and come to rest;
-// and a count kept by C of the game's own, through extern
+// and a count kept by C of the game's own, through extern, with waves that code works out as the game builds
 const games = {
     box3d: { "purr.packages": "box3d\n", "game.purr": `using Box3D;
 
@@ -79,13 +80,28 @@ event(PlayerJoined joined) Look(mut Floor floor, Physics physics)
 ` },
     c: { "game.purr": `scene Main { }
 
-singleton Tally { int total; }
+singleton Tally { int total; float swung; }
 
 extern int c_add(int a, int b);
+
+const List<float> Waves = Made();
+
+List<float> Made()
+{
+    mut List<float> waves = [];
+    mut float at = 0.1;
+    for (int i = 0; i < 200; i++)
+    {
+        at = Math.Sin(at * 1.7 + i) + Math.Sqrt(Math.Abs(at)) * 0.3;
+        waves.Add(at);
+    }
+    return waves;
+}
 
 system Count(mut Tally tally)
 {
     tally.total = c_add(tally.total, 3);
+    tally.swung += Waves[tally.total % 200];
 }
 
 event(PlayerJoined joined) More(mut Tally tally)
@@ -100,16 +116,44 @@ event(PlayerJoined joined) More(mut Tally tally)
 };
 
 const root = mkdtempSync(join(tmpdir(), "purr-package-modes-"));
+
+// The installation given, and a copy of it that differs in one thing: one of them has the engine and the physics
+// compiled, as a release does, and the other compiles them in the game
+async function installations() {
+    const given = dirname(dirname(purr)), copy = join(root, "installation");
+    for (const name of readdirSync(given).filter(name => name !== "wasi" && name !== "web")) cpSync(join(given, name), join(copy, name), { recursive: true });
+    const copied = join(copy, "bin", `purr${exe}`), libraries = join(copy, "lib", "editor");
+    if (existsSync(libraries)) {
+        rmSync(libraries, { recursive: true });
+        return { debug: copied, release: purr, shipped: purr };
+    }
+    const clang = /^clang:\s+(.+?)\s*$/m.exec((await run(purr, ["version"], root)).said)?.[1];
+    const ar = [process.env.LLVM_ROOT && join(process.env.LLVM_ROOT, "bin"), clang && dirname(clang)].filter(Boolean)
+        .map(folder => join(folder, `llvm-ar${exe}`)).find(path => existsSync(path));
+    check(ar, "no llvm-ar to make the libraries of a release with; set LLVM_ROOT");
+    const work = join(root, "libraries");
+    mkdirSync(work);
+    const made = await run(copied, ["--precompile-editor", ar], work);
+    check(made.code === 0, `the libraries of a release weren't made:\n${made.said}`);
+    mkdirSync(dirname(libraries), { recursive: true });
+    renameSync(join(work, "editor"), libraries);
+    return { debug: purr, release: purr, shipped: copied };
+}
+
 try {
+    const installed = await installations();
     for (const [name, files] of Object.entries(games)) {
         const game = join(root, name);
-        mkdirSync(game, { recursive: true });
-        for (const [file, text] of Object.entries(files)) writeFileSync(join(game, file), text);
         const builds = {};
-        for (const mode of ["debug", "release"]) {
+        for (const mode of ["debug", "release", "shipped"]) {
+            const from = mode === "shipped" ? join(root, mode, name) : game;
+            mkdirSync(from, { recursive: true });
+            for (const [file, text] of Object.entries(files)) writeFileSync(join(from, file), text);
             const output = join(root, `${name}-${mode}${exe}`);
-            const built = await run(purr, ["build", game, "-o", output, ...(mode === "release" ? ["--release"] : [])], game);
+            const built = await run(installed[mode], ["build", from, "-o", output, ...(mode === "release" ? ["--release"] : [])], from);
             check(built.code === 0, `${name} ${mode} didn't build:\n${built.said}`);
+            const own = existsSync(join(from, ".purr", mode === "release" ? "native-release" : "native-debug", "engine"));
+            check(own === (mode !== "shipped"), `${name} ${mode}: the engine was ${own ? "" : "not "}compiled in the game`);
             builds[mode] = { output, simulation: readFileSync(`${output}.simulation`, "utf8").trim() };
         }
         const made = join(game, ".purr", "native-debug", "gen");
@@ -117,8 +161,10 @@ try {
         check(starts === (name !== "c"), `${name}: who joins ${starts ? "may" : "may not"} start the match itself`);
         check(builds.debug.simulation === builds.release.simulation,
             `${name}: a debug build and a release have one simulation identity: ${builds.debug.simulation} and ${builds.release.simulation}`);
+        check(builds.debug.simulation === builds.shipped.simulation,
+            `${name}: builds with an engine of their own and with purr's have one simulation identity: ${builds.debug.simulation} and ${builds.shipped.simulation}`);
         // Each build records a match of 240 frames, and the other replays it: the same world, by its hash, every tick
-        for (const [recorder, replayer] of [["debug", "release"], ["release", "debug"]]) {
+        for (const [recorder, replayer] of [["debug", "release"], ["release", "debug"], ["debug", "shipped"], ["shipped", "debug"]]) {
             const recording = join(root, `${name}-${recorder}.recording`);
             const recorded = await run(builds[recorder].output, ["--frames", "240", "--record-match", recording], game);
             check(recorded.code === 0 && existsSync(recording), `${name} ${recorder} didn't record its match:\n${recorded.said}`);
