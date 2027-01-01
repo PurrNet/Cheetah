@@ -2419,7 +2419,12 @@ static bool hears_visibility(const program *prog)
 // Whether what Shown and Hidden tell of a predicted frame can be of objects of the confirmed world, as what's far has
 static bool available_confirms(const gen *g)
 {
-    return hears_visibility(g->prog) && g->heard_objects && predicts_near(g) && !sharded(g);
+    const decl *const events[] = {g->prog->shown, g->prog->hidden};
+    bool predicted = false; // Not where all that hear them wait for confirmed ticks
+    for (int e = 0; e < 2; e++) {
+        for (int i = 0; i < events[e]->listeners.count; i++) predicted |= !events[e]->listeners.items[i]->listens_verified;
+    }
+    return predicted && hears_visibility(g->prog) && g->heard_objects && predicts_near(g) && !sharded(g);
 }
 
 static bool journals_clients(const program *prog)
