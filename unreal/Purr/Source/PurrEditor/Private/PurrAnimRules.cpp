@@ -361,7 +361,8 @@ FPurrAnimReader::FValue FPurrAnimReader::Value(const UAnimGraphNode_Base* Node, 
 bool FPurrAnimReader::Unasked(const UAnimStateNodeBase* State) const
 {
 	const UEdGraph* Graph = State ? State->GetBoundGraph() : nullptr;
-	bool bAny = false;
+	TArray<const UEdGraphNode*> Ignoring;
+	bool bAsked = false;
 	for (const UEdGraphNode* One : Graph ? Graph->Nodes : TArray<TObjectPtr<UEdGraphNode>>())
 	{
 		const UAnimGraphNode_AssetPlayerBase* Player = Cast<UAnimGraphNode_AssetPlayerBase>(One);
@@ -373,11 +374,16 @@ bool FPurrAnimReader::Unasked(const UAnimStateNodeBase* State) const
 		const FBoolProperty* Ignores = FindFProperty<FBoolProperty>(Whole->Struct, TEXT("bIgnoreForRelevancyTest"));
 		if (!Ignores || !Ignores->GetPropertyValue_InContainer(Whole->ContainerPtrToValuePtr<void>(Player)))
 		{
-			return false;
+			bAsked = true;
+			continue;
 		}
-		bAny = true;
+		Ignoring.Add(One);
 	}
-	return bAny;
+	for (const UEdGraphNode* One : bAsked ? Ignoring : TArray<const UEdGraphNode*>()) // The match plays all of a state by one time
+	{
+		Warn(One, TEXT("This has Ignore for Relevancy Test on, and the match times a state by all its animations. Turn it off."));
+	}
+	return !bAsked && Ignoring.Num();
 }
 
 // How far the state whose way out is read has played: the Time Remaining nodes

@@ -4,10 +4,13 @@
 
 class UActorComponent;
 class UBodySetup;
+class UEdGraphNode;
 class UPhysicalMaterial;
 class UPhysicsConstraintComponent;
 class UPrimitiveComponent;
 class UPurrBodyComponent;
+class USkeletalMeshComponent;
+struct FAnimNotifyEvent;
 struct FPurrSaid;
 
 /**
@@ -45,6 +48,13 @@ public:
 	static void OfConstraint(const UPhysicsConstraintComponent& Of, bool bSample, TArray<FOne>& Out);
 	/** A class that the match makes Actors of. */
 	static void OfClass(const UClass& Of, TArray<FOne>& Out);
+
+	/** The mesh a Purr Animator plays. bHears: the match hears notifies. */
+	static void OfAnimated(const USkeletalMeshComponent& Of, bool bHears, TArray<FOne>& Out);
+	/** One that the match hears. */
+	static void OfNotify(const FAnimNotifyEvent& Of, const FString& Who, TArray<FOne>& Out);
+	/** What's to say on a node of an Animation Blueprint, empty where that's nothing. bMovesRoot: its animations move the Actor. */
+	static FString OfNode(const UEdGraphNode& Of, bool bMovesRoot);
 
 	/** A component by its Actor, or by its class where all of that have what it has. */
 	static FString NameOf(const UActorComponent& Of, bool bOfClass);

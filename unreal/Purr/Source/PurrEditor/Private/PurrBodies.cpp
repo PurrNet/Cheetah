@@ -728,13 +728,14 @@ TArray<FString> FPurrBodies::Of(const AActor* Actor, TArray<FChild>& Children)
 void FPurrBodies::LookAt(const UPrimitiveComponent* One, const UPurrBodyComponent* Body, TConstArrayView<FShape> Found)
 {
 	const ECollisionEnabled::Type Works = One->GetCollisionEnabled();
-	if (Found.IsEmpty() && Works != ECollisionEnabled::ProbeOnly)
+	const USkeletalMeshComponent* Skin = Cast<USkeletalMeshComponent>(One);
+	const bool bAsksSkin = Skin && Skin->bEnablePerPolyCollision && Works != ECollisionEnabled::NoCollision;
+	if (Found.IsEmpty() && Works != ECollisionEnabled::ProbeOnly && !bAsksSkin)
 	{
 		return;
 	}
 	TArray<FPurrIgnored::FOne>& Out = Reading ? Reading->Ignored : Ignored;
 	FPurrIgnored::OfShape(*One, Body, bWalks && !Reading, Reading != nullptr, bMaking && !Reading, Out);
-	const USkeletalMeshComponent* Skin = Cast<USkeletalMeshComponent>(One);
 	TArray<const UBodySetup*> Setups;
 	if (!Skin)
 	{

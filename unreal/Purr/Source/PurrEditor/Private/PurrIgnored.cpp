@@ -1,11 +1,19 @@
 #include "PurrIgnored.h"
 
+#include "AnimGraphNode_BlendSpacePlayer.h"
+#include "AnimGraphNode_LayeredBoneBlend.h"
+#include "AnimGraphNode_SequencePlayer.h"
+#include "AnimGraphNode_StateResult.h"
+#include "AnimStateTransitionNode.h"
+#include "Animation/AnimSequenceBase.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Actor.h"
 #include "Interfaces/IProjectManager.h"
 #include "Misc/PackageName.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "PhysicsEngine/PhysicsAsset.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
 #include "ProjectDescriptor.h"
 #include "PurrBody.h"
@@ -96,6 +104,17 @@ namespace
 	const FRow OnLinear[] = { { TEXT("ConstraintInstance.ProfileInstance.LinearLimit.Restitution"), TEXT("Linear Limits > Restitution") }, { TEXT("ConstraintInstance.ProfileInstance.LinearLimit.ContactDistance"), TEXT("Linear Limits > Contact Distance") } };
 	const FRow OnCone[] = { { TEXT("ConstraintInstance.ProfileInstance.ConeLimit.Restitution"), TEXT("Swing Limits > Restitution") }, { TEXT("ConstraintInstance.ProfileInstance.ConeLimit.ContactDistance"), TEXT("Swing Limits > Contact Distance") } };
 	const FRow OnTwist[] = { { TEXT("ConstraintInstance.ProfileInstance.TwistLimit.Restitution"), TEXT("Twist Limits > Restitution") }, { TEXT("ConstraintInstance.ProfileInstance.TwistLimit.ContactDistance"), TEXT("Twist Limits > Contact Distance") } };
+	const FRow OnSkin[] = { { TEXT("bEnablePerPolyCollision") } };
+	const FRow OnAnimated[] = { { TEXT("bPauseAnims") }, { TEXT("bEnableAnimation") }, { TEXT("bNoSkeletonUpdate") } };
+	const FRow OnHeard[] = { { TEXT("bSuppressNotifyEventDispatch") } };
+	const FRow OnBones[] = { { TEXT("KinematicBonesUpdateType") } };
+	const FRow OnNotify[] = { { TEXT("Notifies.NotifyTriggerChance") }, { TEXT("Notifies.NotifyFilterType") }, { TEXT("Notifies.bTriggerOnDedicatedServer") } };
+	const FRow OnNode[] = { { TEXT("InitialUpdateFunction") }, { TEXT("BecomeRelevantFunction") }, { TEXT("UpdateFunction") } };
+	const FRow OnState[] = { { TEXT("StateEntryFunction") }, { TEXT("StateFullyBlendedInFunction") }, { TEXT("StateExitFunction") }, { TEXT("StateFullyBlendedOutFunction") } };
+	const FRow OnGrouped[] = { { TEXT("Node.bOverridePositionWhenJoiningSyncGroupAsLeader") } };
+	const FRow OnLayered[] = { { TEXT("Node.bMeshSpaceScaleBlend") } };
+	const FRow OnMoving[] = { { TEXT("Node.bBlendRootMotionBasedOnRootBone") } };
+	const FRow OnTransition[] = { { TEXT("SyncGroupNameToRequireValidMarkersRule") }, { TEXT("bOnlyEvaluateWhenActive") } };
 
 	// A setting by its path: what has it, and where that is in an object and in the one it's compared with
 	struct FPlace
@@ -241,6 +260,13 @@ namespace
 		return true;
 	}
 
+	// ...a name or a function of a node's, which has none as Unreal makes it
+	bool Cleared(const FRow&, FSet& One)
+	{
+		One.Fix = One.Is == EIs::Set ? TEXT("Clear {0}.") : TEXT("");
+		return true;
+	}
+
 	// One of a plugin's or of Unreal's own is no one's here to change
 	bool IsTheirs(const UObject& Of)
 	{
@@ -352,6 +378,10 @@ void FPurrIgnored::OfShape(const UPrimitiveComponent& Of, const UPurrBodyCompone
 		}
 	}
 	Changed(Of, OnShape, Sets, bOfClass, Every);
+	if (Of.IsA<USkeletalMeshComponent>())
+	{
+		Changed(Of, OnSkin, Sets, bOfClass, Every);
+	}
 	Changed(Of, OnGround, Sets, bOfClass, [](const FRow&, FSet& One) { return One.bWalked = true; });
 	if (Sets.Num())
 	{
@@ -455,10 +485,99 @@ void FPurrIgnored::OfClass(const UClass& Of, TArray<FOne>& Out)
 	}
 }
 
+void FPurrIgnored::OfAnimated(const USkeletalMeshComponent& Of, bool bHears, TArray<FOne>& Out)
+{
+	TArray<FSet> Sets;
+	bool bOfClass = true;
+	Changed(Of, OnAnimated, Sets, bOfClass, Every);
+	if (bHears)
+	{
+		Changed(Of, OnHeard, Sets, bOfClass, Every);
+	}
+	if (Of.GetPhysicsAsset() && Of.GetCollisionEnabled() != ECollisionEnabled::NoCollision)
+	{
+		Changed(Of, OnBones, Sets, bOfClass, Every);
+	}
+	if (Sets.Num())
+	{
+		Out.Add({ NameOf(Of, bOfClass), MoveTemp(Sets) });
+	}
+}
+
+void FPurrIgnored::OfNotify(const FAnimNotifyEvent& Of, const FString& Who, TArray<FOne>& Out)
+{
+	TArray<FSet> Sets;
+	if (Of.NotifyTriggerChance < 1)
+	{
+		Sets.Add({ TEXT("Notify Trigger Chance"), EIs::Set, TEXT("1") });
+	}
+	if (Of.NotifyFilterType != ENotifyFilterType::NoFiltering)
+	{
+		Sets.Add({ TEXT("Notify Filter Type"), EIs::Set, TEXT("No Filtering") });
+	}
+	if (!Of.bTriggerOnDedicatedServer)
+	{
+		Sets.Add({ TEXT("Trigger on Dedicated Server"), EIs::Off });
+	}
+	if (Sets.Num())
+	{
+		Out.Add({ Who, MoveTemp(Sets) });
+	}
+}
+
+FString FPurrIgnored::OfNode(const UEdGraphNode& Of, bool bMovesRoot)
+{
+	TArray<FSet> Sets;
+	bool bOfClass = true;
+	if (Of.IsA<UAnimStateTransitionNode>())
+	{
+		Changed(Of, OnTransition, Sets, bOfClass, Cleared);
+		return Sets.Num() ? Said(Sets) : FString();
+	}
+	Changed(Of, OnNode, Sets, bOfClass, Cleared);
+	if (Of.IsA<UAnimGraphNode_StateResult>())
+	{
+		Changed(Of, OnState, Sets, bOfClass, Cleared);
+	}
+	const UAnimGraphNode_SequencePlayer* const Sequence = Cast<UAnimGraphNode_SequencePlayer>(&Of);
+	const UAnimGraphNode_BlendSpacePlayer* const Space = Cast<UAnimGraphNode_BlendSpacePlayer>(&Of);
+	const FAnimNode_AssetPlayerBase* const Player = Sequence ? static_cast<const FAnimNode_AssetPlayerBase*>(&Sequence->Node) : Space ? &Space->Node : nullptr;
+	if (Player && Player->GetGroupMethod() == EAnimSyncMethod::SyncGroup && !Player->GetGroupName().IsNone())
+	{
+		Changed(Of, OnGrouped, Sets, bOfClass, Every);
+	}
+	if (Of.IsA<UAnimGraphNode_LayeredBoneBlend>())
+	{
+		Changed(Of, OnLayered, Sets, bOfClass, Every);
+		if (bMovesRoot)
+		{
+			Changed(Of, OnMoving, Sets, bOfClass, Every);
+		}
+	}
+	return Sets.Num() ? Said(Sets) : FString();
+}
+
 void FPurrIgnored::Say(const TArray<FOne>& All, bool bWalked, TArray<FPurrSaid>& Out)
 {
-	TMap<FString, TArray<FString>> Who; // By what they have, in the order that it came
+	TArray<FOne> Each; // What's of one thing is one warning, whoever found it
 	for (const FOne& One : All)
+	{
+		FOne* const Known = One.Sets.Num() ? Each.FindByPredicate([&One](const FOne& Has) { return Has.Who == One.Who && Has.Sets.Num(); }) : nullptr;
+		if (!Known)
+		{
+			Each.Add(One);
+			continue;
+		}
+		for (const FSet& Set : One.Sets)
+		{
+			if (!Known->Sets.ContainsByPredicate([&Set](const FSet& Has) { return Has.Name == Set.Name; }))
+			{
+				Known->Sets.Add(Set);
+			}
+		}
+	}
+	TMap<FString, TArray<FString>> Who; // By what they have, in the order that it came
+	for (const FOne& One : Each)
 	{
 		const TArray<FSet> Sets = One.Sets.FilterByPredicate([bWalked](const FSet& Set) { return bWalked || !Set.bWalked; });
 		if (Sets.Num() || !One.Has.IsEmpty())
@@ -466,10 +585,10 @@ void FPurrIgnored::Say(const TArray<FOne>& All, bool bWalked, TArray<FPurrSaid>&
 			Who.FindOrAdd(Sets.Num() ? Said(Sets) : One.Has).AddUnique(One.Who);
 		}
 	}
-	for (const TPair<FString, TArray<FString>>& Each : Who)
+	for (const TPair<FString, TArray<FString>>& One : Who)
 	{
-		const int32 More = Each.Value.Num() - 1;
-		Out.Emplace(Each.Value[0] + (More ? FString::Printf(TEXT(" and %d more have "), More) : FString(TEXT(" has "))) + Each.Key, false);
+		const int32 More = One.Value.Num() - 1;
+		Out.Emplace(One.Value[0] + (More ? FString::Printf(TEXT(" and %d more have "), More) : FString(TEXT(" has "))) + One.Key, false);
 	}
 }
 
@@ -498,5 +617,17 @@ TArray<FString> FPurrIgnored::All()
 	{
 		Add(UPhysicsConstraintComponent::StaticClass(), Rows);
 	}
+	for (const TConstArrayView<FRow> Rows : { MakeConstArrayView(OnSkin), MakeConstArrayView(OnAnimated), MakeConstArrayView(OnHeard), MakeConstArrayView(OnBones) })
+	{
+		Add(USkeletalMeshComponent::StaticClass(), Rows);
+	}
+	Add(UAnimSequenceBase::StaticClass(), OnNotify);
+	Add(UAnimGraphNode_Base::StaticClass(), OnNode);
+	Add(UAnimGraphNode_StateResult::StaticClass(), OnState);
+	Add(UAnimGraphNode_SequencePlayer::StaticClass(), OnGrouped);
+	Add(UAnimGraphNode_BlendSpacePlayer::StaticClass(), OnGrouped);
+	Add(UAnimGraphNode_LayeredBoneBlend::StaticClass(), OnLayered);
+	Add(UAnimGraphNode_LayeredBoneBlend::StaticClass(), OnMoving);
+	Add(UAnimStateTransitionNode::StaticClass(), OnTransition);
 	return Out;
 }

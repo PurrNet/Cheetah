@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "PurrAnimGraph.h"
+#include "PurrIgnored.h"
 #include "PurrSaid.h"
 
 class USkeletalMeshComponent;
@@ -23,6 +24,7 @@ public:
 	TArray<FString> Lines;              // For game.fields
 	TMap<FString, TArray<uint8>> Files; // animators.purrbake (compiler/src/bake_animators.h) and its map, and each animation's poses, which it names
 	TArray<FPurrSaid> Errors;           // Where code uses an animator its Actor hasn't, by the code's line. And warnings
+	TArray<FPurrIgnored::FOne> Ignored; // What its meshes and notifies have that does nothing in the match
 	bool bGood = true;
 
 private:

@@ -1590,7 +1590,6 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		}
 		Writer.Warnings.Append(Links->Warnings);
 	}
-	Bodies.SayIgnored(Writer.Warnings);
 	Text.Needs = MoveTemp(Writer.Ships);
 	Text.Errors.Append(Writer.Warnings);
 	Text.Purr = Out + FString::Join(Declared, TEXT("")) + Bodies.Assets() + Bodies.Parts() + Curves.Text() + Actions.Text();
@@ -1604,7 +1603,9 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		Text.Files.Append(MoveTemp(Animators->Files));
 		Text.Errors.Append(Animators->Errors);
 		Text.bGood &= Animators->bGood;
+		Bodies.Ignored.Append(Animators->Ignored);
 	}
+	Bodies.SayIgnored(Text.Errors);
 	if (Ground)
 	{
 		Text.Purr += Ground->Text();

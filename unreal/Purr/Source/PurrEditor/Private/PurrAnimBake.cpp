@@ -291,6 +291,7 @@ FString FPurrAnimBake::Of(const AActor* Actor)
 	FPlayed& Is = *All[Which];
 	Last = Plays;
 	LastIs = Which;
+	FPurrIgnored::OfAnimated(*Plays, Heard.Num() > 0, Ignored);
 	Check(Actor, Is);
 	return FString::Printf(TEXT("Animator.Animated { controller = Animator.Controller.%s"), *Is.Name) + (Is.Graph.bMovesActor ? TEXT(", applyRootMotion = true") : TEXT(""))
 		+ (Plays->GlobalAnimRateScale != 1 ? TEXT(", speed = ") + Number(Plays->GlobalAnimRateScale) : FString()) + TEXT(" }");
@@ -451,6 +452,7 @@ TArray<FPurrAnimBake::FEvent> FPurrAnimBake::EventsOf(const FPurrAnimGraph::FCli
 			return;
 		}
 		Its->bSent = true;
+		FPurrIgnored::OfNotify(One, FString::Printf(TEXT("%s's notify %s"), *Is.Of->GetName(), *Name.ToString()), Ignored);
 		FEvent& New = Out.AddDefaulted_GetRef();
 		New.Time = FMath::Clamp(At, 0.0, Length);
 		New.Name = Name.ToString();

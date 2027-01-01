@@ -149,6 +149,7 @@ private:
 	void Hear(const FPurrAnimGraph::FPlace& Place, const FAnimNotifyEvent& Event, bool bEntered, const UEdGraphNode* Node);
 	void Unsent(const FAnimNotifyEvent& Event, const UEdGraphNode* Node);
 	void SayPassed();
+	void SayIgnored();
 
 	const UAnimBlueprint* Blueprint; // Whose variables they are
 	const UAnimBlueprint* Drawn = nullptr; // ...and whose graphs, it or a parent of it
@@ -167,6 +168,7 @@ private:
 	TArray<FGroup> Groups;
 	TArray<FRound> Rounds; // Those the match has sequences of
 	TArray<const UAnimGraphNode_Base*> Passed; // What the match plays the pose past
+	TArray<const UEdGraphNode*> Met; // All it read: nodes, the results of states and ways between them
 	TSet<const UObject*> Said;
 	TArray<const UObject*> Reading; // Against a pose that's cached in itself
 };
