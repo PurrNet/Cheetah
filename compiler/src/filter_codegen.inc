@@ -1,21 +1,33 @@
 // The game's own filters (`predict ChasesMe(Enemy enemy, PlayerID player) { ... }`): whether a client predicts an entity,
 // asked of a world of the match. Included by predict_far_codegen.inc.
 
+static bool match_asks(const gen *g); // task_wait_codegen.inc
+
 // Each filter's code, as purr_filter_<Name>: a system's for one row, which answers with a bool.
 static void gen_filter_bodies(gen *g)
 {
+    if (match_asks(g)) // Task.Count is asked of the world it's given: nothing of what has its code is needed before it
+        sb_put(&g->c, "PURR_HELPER int32_t purr_tasks_count(purr_world *w, purr_entity owner, const uint32_t *kinds, uint32_t count);\n\n");
     for (int i = 0; i < g->prog->filters.count; i++) gen_system_body_variant(g, g->prog->filters.items[i], BODY_FILTER);
 }
 
-// purr_asks_<Name>(w, e, at, player, yes): whether the filter matches the entity, and if so what it says of it in *yes.
-// The world's heap and stores are the ones in use.
+// Whether some filter can match rows of an archetype
+static bool filter_runs_on(const gen *g, const int a)
+{
+    if (arch_local(g, a)) return false;
+    for (int i = 0; i < g->prog->filters.count; i++) if (runs_on(g, g->prog->filters.items[i], a)) return true;
+    return false;
+}
+
+// purr_matches_<Name>(w, at) is whether the filter matches the row, and purr_asks_<Name>(w, e, at, player, yes) that too, and if
+// so what it says of the entity in *yes. The world's heap and stores are the ones in use.
 static void gen_filter_ask(gen *g, const decl *f)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
     const char *name = decl_cname(f);
     const int words = (prog->archetypes.count + 63) / 64;
-    sb_printf(o, "PURR_HELPER bool purr_asks_%s(const purr_world *w, const purr_entity e, const purr_location at, const purr_player_id player, bool *yes)\n{\n"
+    sb_printf(o, "PURR_HELPER bool purr_matches_%s(const purr_world *w, const purr_location at)\n{\n"
                  "    static const uint64_t on[%d] = {", name, words ? words : 1);
     bool scenes = false, any = false;
     for (int k = 0; k < words; k++) {
@@ -29,12 +41,8 @@ static void gen_filter_ask(gen *g, const decl *f)
         sb_printf(o, "%sUINT64_C(0x%llx)", k ? ", " : "", (unsigned long long)bits);
     }
     if (!words) sb_put(o, "0");
-    sb_put(o, "};\n    (void)w; (void)e; (void)player; (void)yes;\n"
+    sb_put(o, "};\n    (void)w;\n"
               "    if (!(on[at.archetype >> 6] >> (at.archetype & 63u) & 1u)) return false;\n");
-    if (!any) {
-        sb_put(o, "    return false;\n}\n\n");
-        return;
-    }
     for (int c = 0; c < prog->components.count; c++) {
         if (!comp_sparse(g, c) || !comp_stored_count(g, c)) continue;
         const char *comp = type_cname(prog->components.items[c]);
@@ -47,6 +55,14 @@ static void gen_filter_ask(gen *g, const decl *f)
         sb_printf(o, "    const purr_entity scene = *(const purr_entity *)purr_table_get(purr_arch_table_c(w, at.archetype), purr_arches[at.archetype].columns, at.row, 1u);\n"
                      "    if (!(%s)) return false;\n", pass.data);
     }
+    sb_printf(o, "    return true;\n}\n\n"
+                 "PURR_HELPER bool purr_asks_%s(const purr_world *w, const purr_entity e, const purr_location at, const purr_player_id player, bool *yes)\n{\n"
+                 "    (void)e; (void)player; (void)yes;\n", name);
+    if (!any) {
+        sb_put(o, "    (void)w; (void)at;\n    return false;\n}\n\n");
+        return;
+    }
+    sb_printf(o, "    if (!purr_matches_%s(w, at)) return false;\n", name);
     sb args = {0};
     for (int i = 0; i < f->params.count; i++) {
         const param *p = &f->params.items[i];
@@ -64,34 +80,149 @@ static void gen_filter_ask(gen *g, const decl *f)
               has_scenes(prog, false) ? ", (purr_entity){0}" : "");
 }
 
-// purr_filters_say(w, e, player): what the filters say of an entity, by the nearest thing at or above it that one matches:
-// 1 where any says yes, 0 where none does, and -1 where none matches anything there.
+// The filters' code reads a world with its heap and stores in use, whatever the thread was on
+static void gen_filter_reads(gen *g, const char *pad, const bool begin)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    if (begin) {
+        sb_printf(o, "%sconst uint64_t mark = purr_scratch_mark();\n", pad);
+        if (prog->uses_heap) sb_printf(o, "%spurr_heaps *kept[PURR_WORLD_HEAPS];\n%spurr_text_keep(kept);\n"
+                                          "%spurr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n", pad, pad, pad);
+        if (prog->uses_shared) sb_printf(o, "%spurr_store *const stores = purr_active_stores;\n%spurr_stores_use((purr_store *)(uintptr_t)w->purr_stores);\n", pad, pad);
+        return;
+    }
+    if (prog->uses_shared) sb_printf(o, "%spurr_stores_use(stores);\n", pad);
+    if (prog->uses_heap) sb_printf(o, "%spurr_text_put_back(kept);\n", pad);
+    sb_printf(o, "%spurr_scratch_reset(mark);\n", pad);
+}
+
+// purr_filters_say(w, e, box): what the filters say of an entity, by the nearest thing at or above it that one matches: 1 for a
+// yes, 0 for a no, and -1 where none matches anything there. A confirmed world of a client has the answers beside it, asked
+// once (purr_game_ask_filters), and one that has none is asked here. In a predicted world they're those its run started with,
+// which are its tags: only what was born in the tick just run, or came from another shard, is asked there.
 static void gen_filter_asks(gen *g)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
+    int tables = 0;
+    for (int a = 0; a < prog->archetypes.count; a++) tables += filter_runs_on(g, a);
+    sb_printf(o, "#define PURR_FILTERED_TABLES %du\nstatic const uint16_t purr_filtered_arches[%d] = {", tables, tables ? tables : 1);
+    for (int a = 0, n = 0; a < prog->archetypes.count; a++) if (filter_runs_on(g, a)) sb_printf(o, "%s%d", n++ ? ", " : "", a);
+    if (!tables) sb_put(o, "0");
+    sb_printf(o, "};\n// ...and each archetype's place among them\nstatic const uint16_t purr_filtered_at[%d] = {", prog->archetypes.count ? prog->archetypes.count : 1);
+    for (int a = 0, n = 0; a < prog->archetypes.count; a++) {
+        if (filter_runs_on(g, a)) sb_printf(o, "%s%d", a ? ", " : "", n++);
+        else sb_printf(o, "%sUINT16_MAX", a ? ", " : "");
+    }
+    if (!prog->archetypes.count) sb_put(o, "UINT16_MAX");
+    sb_put(o, "};\n\n");
     for (int i = 0; i < prog->filters.count; i++) gen_filter_ask(g, prog->filters.items[i]);
-    sb_put(o, "PURR_HELPER int purr_filters_ask(const purr_world *w, const purr_entity e, const purr_player_id player)\n{\n"
-              "    const purr_location at = purr_entity_location(&w->entities, e);\n"
-              "    if (at.archetype >= PURR_ARCHETYPE_COUNT) return -1;\n"
-              "    const uint64_t mark = purr_scratch_mark();\n");
-    if (prog->uses_heap) sb_put(o, "    purr_heaps *kept[PURR_WORLD_HEAPS];\n    purr_text_keep(kept);\n"
-                                   "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n");
-    if (prog->uses_shared) sb_put(o, "    purr_store *const stores = purr_active_stores;\n    purr_stores_use((purr_store *)(uintptr_t)w->purr_stores);\n");
-    sb_put(o, "    int says = -1;\n    bool yes = false;\n");
+    sb_put(o, "PURR_HELPER bool purr_filters_match(const purr_world *w, const purr_location at)\n{\n    return ");
+    for (int i = 0; i < prog->filters.count; i++) sb_printf(o, "%spurr_matches_%s(w, at)", i ? "\n        || " : "", decl_cname(prog->filters.items[i]));
+    sb_put(o, ";\n}\n\n"
+              "PURR_HELPER int purr_filters_ask_at(const purr_world *w, const purr_entity e, const purr_location at, const purr_player_id player)\n{\n"
+              "    int says = -1;\n    bool yes = false;\n");
     for (int i = 0; i < prog->filters.count; i++) {
         sb_printf(o, "    if (says < 1 && purr_asks_%s(w, e, at, player, &yes)) says = yes ? 1 : 0;\n", decl_cname(prog->filters.items[i]));
     }
-    if (prog->uses_shared) sb_put(o, "    purr_stores_use(stores);\n");
-    if (prog->uses_heap) sb_put(o, "    purr_text_put_back(kept);\n");
-    sb_put(o, "    purr_scratch_reset(mark);\n    return says;\n}\n\n"
-              "PURR_HELPER int purr_filters_say(const purr_world *w, purr_entity e, const purr_player_id player)\n{\n");
+    sb_put(o, "    return says;\n}\n\n"
+              "static __attribute__((noinline)) int purr_filters_ask(const purr_world *w, const purr_entity e, const purr_location at, const purr_player_id player)\n{\n");
+    gen_filter_reads(g, "    ", true);
+    sb_put(o, "    const int says = purr_filters_ask_at(w, e, at, player);\n");
+    gen_filter_reads(g, "    ", false);
+    sb_put(o, "    return says;\n}\n\n"
+              "PURR_HELPER int purr_filters_kept(const purr_world *w, const purr_location at)\n{\n"
+              "    if (at.archetype >= PURR_ARCHETYPE_COUNT || purr_filtered_at[at.archetype] == UINT16_MAX) return -1;\n"
+              "    const uint8_t says = purr_filtered_of(w->purr_filtered, purr_filtered_at[at.archetype], at.row);\n"
+              "    return says == PURR_FILTERED_NONE ? -1 : says != PURR_FILTERED_NO;\n}\n\n"
+              "PURR_HELPER int purr_filters_here(const purr_world *w, const purr_entity e, const purr_far_bounds *box)\n{\n"
+              "    const purr_location at = purr_entity_location(&w->entities, e);\n"
+              "    if (at.archetype >= PURR_ARCHETYPE_COUNT || purr_filtered_at[at.archetype] == UINT16_MAX) return -1;\n"
+              "    if (w->purr_filtered) return purr_filters_kept(w, at);\n"
+              "    if (!box->tagged || e.birth + 1u >= w->purr_identity_clock) return purr_filters_ask(w, e, at, box->player);\n"
+              "    if (!purr_filters_match(w, at)) return -1;\n");
+    if (!prog->owned_prediction) sb_put(o,
+              "    if (box->known) { // Nothing is tagged yet: a no of the last confirmed world counts from here on\n"
+              "        const purr_location was = purr_entity_location(&box->known->entities, e);\n"
+              "        if (was.archetype == PURR_ARCHETYPE_NONE) {\n"
+              "            if (e.birth < box->known->purr_identity_clock) return purr_filters_ask(w, e, at, box->player); // Another shard's until now\n"
+              "        } else if (box->known->purr_filtered) {\n"
+              "            const int says = purr_filters_kept(box->known, was);\n"
+              "            if (says >= 0) return says;\n        }\n    }\n");
+    const char *const walk = prog->owned_prediction ? "purr_filters_above" : "purr_filters_say";
+    sb_printf(o, "    return !purr_has_purr_far_at(w, at);\n}\n\n"
+              "PURR_HELPER int %s(const purr_world *w, purr_entity e, const purr_far_bounds *box)\n{\n", walk);
     if (prog->hierarchy[0]) {
         sb_put(o, "    for (uint32_t depth = 0; depth < 4096u; depth++) { // A hierarchy is never deeper, but nothing loops forever\n"
-                  "        const int says = purr_filters_ask(w, e, player);\n"
+                  "        const int says = purr_filters_here(w, e, box);\n"
                   "        if (says >= 0) return says;\n"
                   "        e = purr_far_parent(w, e);\n"
                   "        if (purr_entity_is_null(e)) break;\n"
                   "    }\n    return -1;\n}\n\n");
-    } else sb_put(o, "    return purr_filters_ask(w, e, player);\n}\n\n");
+    } else sb_put(o, "    return purr_filters_here(w, e, box);\n}\n\n");
+    if (prog->owned_prediction) {
+        // Who owns what is looked at again in each predicted tick, and what a filter had a say in stays as its run started, also
+        // where that tick had none match it any more or put it under something else
+        sb_put(o, "PURR_HELPER int purr_filters_say(const purr_world *w, const purr_entity e, const purr_far_bounds *box)\n{\n"
+                  "    if (box->known && purr_entity_alive(&box->known->entities, e)) {\n"
+                  "        const purr_far_bounds then = {.player = box->player};\n"
+                  "        if (purr_filters_above(box->known, e, &then) >= 0) return !purr_has_purr_far(w, e);\n    }\n"
+                  "    return purr_filters_above(w, e, box);\n}\n\n");
+    }
+    // A player's own that a filter says no to stays left out, where the settings would have it predicted
+    sb_put(o, "PURR_HELPER bool purr_filters_leave(const purr_world *q, purr_entity e, const purr_player_id player)\n{\n"
+              "    const purr_far_bounds box = {.player = player};\n    return purr_filters_say(q, e, &box) == 0;\n}\n\n");
+}
+
+// purr_game.ask_filters and share_filters: what the filters say of each row of a confirmed world, kept beside it
+static void gen_filters_kept(gen *g)
+{
+    if (!filters_on(g)) return;
+    sb *o = &g->c;
+    sb_put(o, "static void purr_game_ask_filters(void *confirmed, const void *before, const purr_player_id player, uint32_t hold, const uint32_t ticks)\n{\n"
+              "    purr_world *const w = confirmed;\n"
+              "    if (w->purr_filtered) return; // Asked already\n"
+              "    const purr_world *const b = before && ((const purr_world *)before)->purr_filtered ? before : NULL;\n"
+              "    purr_filtered *const now = purr_filtered_make(PURR_FILTERED_TABLES);\n"
+              "    if (hold > PURR_FILTERED_MOST) hold = PURR_FILTERED_MOST;\n"
+              "    purr_far_bounds box = {0};\n    bool ready = false;\n");
+    gen_filter_reads(g, "    ", true);
+    sb_put(o, "    for (uint32_t k = 0u; k < PURR_FILTERED_TABLES; k++) {\n"
+              "        const uint32_t a = purr_filtered_arches[k];\n"
+              "        const purr_table *const t = purr_arch_table_c(w, a);\n"
+              "        if (!t->chunks) continue;\n"
+              "        const purr_columns *const cols = purr_arches[a].columns;\n"
+              "        uint8_t *const room = purr_filtered_room(now, k, t->chunks << cols->shift);\n"
+              "        for (uint32_t c = 0u; c < t->chunks; c++) {\n"
+              "            const uint32_t n = purr_table_rows(t, cols->shift, c);\n"
+              "            const purr_entity *const ent = purr_table_column(t, cols, c, 0u);\n"
+              "            uint8_t *const says = room + ((size_t)c << cols->shift);\n"
+              "            for (uint32_t i = 0u; i < n; i++) {\n"
+              "                const int is = purr_row_gone(&ent[i]) ? -1 : purr_filters_ask_at(w, ent[i], (purr_location){a, (c << cols->shift) + i}, player);\n"
+              "                says[i] = is < 0 ? (uint8_t)PURR_FILTERED_NONE : (uint8_t)is;\n            }\n"
+              "            const uint64_t at = purr_scratch_mark();\n"
+              "            uint8_t *const own = purr_scratch_memory(n);\n"
+              "            const uint8_t *was = purr_filtered_before(b ? b->purr_filtered : NULL, b ? &b->entities : NULL, b ? purr_arch_table_c(b, a) : NULL, cols, k, c, ent, n,\n"
+              "                                                      purr_filtered_at, own);\n"
+              "            for (uint32_t i = 0u; b && i < n; i++) { // None matched it, and now one says no: that waits where it was predicted\n"
+              "                if (says[i] != PURR_FILTERED_NO || was[i] != PURR_FILTERED_NONE) continue;\n"
+              "                if (was != own) {\n                    memcpy(own, was, n);\n                    was = own;\n                }\n"
+              "                if (!ready) {\n                    box = purr_far_bounds_of(b, player);\n                    ready = true;\n                }\n"
+              "                own[i] = purr_beyond(b, ent[i], &box) ? (uint8_t)PURR_FILTERED_NO : (uint8_t)hold;\n            }\n"
+              "            purr_filtered_settle(now, ent, was, says, n, hold, ticks);\n"
+              "            purr_scratch_reset(at);\n"
+              "        }\n    }\n");
+    gen_filter_reads(g, "    ", false);
+    sb_put(o, "    if (!b) now->turned = 0u; // No tick ran by an answer yet\n    w->purr_filtered = now;\n}\n\n"
+              "static void purr_game_share_filters(void *copy, const void *confirmed)\n{\n"
+              "    purr_filtered_share(&((purr_world *)copy)->purr_filtered, ((const purr_world *)confirmed)->purr_filtered);\n}\n\n"
+              "// What an answer that turned to yes brings in isn't in the predicted ticks that left it out\n"
+              "PURR_HELPER bool purr_filters_turned(const purr_world *p, const purr_world *q, const purr_player_id player)\n{\n"
+              "    const purr_filtered *const f = q->purr_filtered;\n"
+              "    if (!f || !f->turned) return false;\n"
+              "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
+              "    for (uint32_t i = 0u; i < f->turned; i++) {\n"
+              "        if (purr_has_purr_far(p, f->turned_to[i]) && !purr_beyond(q, f->turned_to[i], &box)) return true;\n"
+              "    }\n    return false;\n}\n\n");
 }

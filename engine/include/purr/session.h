@@ -546,6 +546,13 @@ typedef struct purr_game {
     bool (*predict_born)(void *world, const void *prev, purr_player_id player, purr_player_set *near);
     // Retagging a predicted world can also need the confirmed birth clock.
     bool (*predict_ahead)(void *world, const void *confirmed, purr_player_id player, purr_player_set *near);
+    // What the game's own filters (`predict` in .purr) say of each entity of a confirmed world, for `player`: kept beside the
+    // world, where predict_far, near_same and what's drawn read it, and nowhere else. Once for each tick a client confirms:
+    // a yes counts at once, a no after `hold` ticks of it. `before` is the last confirmed world asked, `ticks` before this
+    // one, or NULL. A world that was asked already, or is the one a client's ticks were predicted in, is left as it is.
+    // share_filters gives a copy of such a world the same answers, which copy_world doesn't. NULL without filters.
+    void (*ask_filters)(void *confirmed, const void *before, purr_player_id player, uint32_t hold, uint32_t ticks);
+    void (*share_filters)(void *copy, const void *confirmed);
 } purr_game;
 
 // Whether players hear each other's inputs before their ticks run. Only who predicts the others has a use for them.
