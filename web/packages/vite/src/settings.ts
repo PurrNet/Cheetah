@@ -41,7 +41,7 @@ export function settingOrigins(file: string | false | undefined, overrides?: Par
     };
 }
 
-const SETTINGS = new Set(["title", "tickRate", "maxPlayers", "timeout", "lateJoiners", "lateJoinLimit", "maxRewind", "prediction", "predictionRange", "earlyInputs", "hostMigration", "propagateOwnership"]);
+const SETTINGS = new Set(["title", "pixels", "tickRate", "maxPlayers", "timeout", "lateJoiners", "lateJoinLimit", "maxRewind", "prediction", "predictionRange", "earlyInputs", "hostMigration", "propagateOwnership"]);
 
 /** What `prediction` takes, Purr's Prediction. */
 export const PREDICTIONS: readonly unknown[] = ["rollback", "delay", "owned"];
@@ -87,6 +87,7 @@ export function simulationSettings(root: string, options: Partial<Settings>, def
             title = "";
         }
     }
+    const pixels = options.pixels ?? defaults.pixels;
     const tickRate = options.tickRate ?? defaults.tickRate;
     const maxPlayers = options.maxPlayers ?? defaults.maxPlayers;
     const timeout = options.timeout ?? defaults.timeout;
@@ -109,6 +110,7 @@ export function simulationSettings(root: string, options: Partial<Settings>, def
     const propagateOwnership = options.propagateOwnership ?? defaults.propagateOwnership;
     return {
         title: title || "game",
+        ...(pixels !== undefined ? { pixels } : {}),
         ...(tickRate !== undefined ? { tickRate } : {}),
         ...(maxPlayers !== undefined ? { maxPlayers } : {}),
         ...(timeout !== undefined ? { timeout } : {}),

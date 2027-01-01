@@ -12,15 +12,18 @@ import { Vec2, type f32, type i32 } from "./math.js";
 import type { BodyType } from "./physics3d.js";
 import { simulatedOnly } from "./simulated-only.js";
 
-/** 2D deterministic physics (Box2D). */
+/**
+ * 2D deterministic physics (Box2D). Lengths are meters, y up. With `purr({ pixels: true })` they are the page's pixels, y down:
+ * 100 of them are a meter, and what you leave out is as large and as heavy as it is in meters.
+ */
 export namespace Physics2D {
-    /** World gravity in meters/second² (default `(0, -10)`). Read or write in simulated code. */
+    /** World gravity in meters/second² (default `(0, -10)`, and `(0, 1000)` in pixels). Read or write in simulated code. */
     export let gravity: Vec2 = new Vec2(0, -10);
     /** Solver substeps per tick (default `4`). Read or write in simulated code. */
     export let substeps: i32 = 4;
-    /** Minimum closing speed (m/s) that emits `Physics2D.Hit` (default `1`). Read or write in simulated code. */
+    /** Minimum closing speed (m/s) that emits `Physics2D.Hit` (default `1`, and `100` in pixels). Read or write in simulated code. */
     export let hitSpeed: f32 = 1;
-    /** Minimum closing speed (m/s) for restitution bounce (default `1`). Read or write in simulated code. */
+    /** Minimum closing speed (m/s) for restitution bounce (default `1`, and `100` in pixels). Read or write in simulated code. */
     export let bounceSpeed: f32 = 1;
     /** Whether resting bodies fall asleep (default `true`). Read or write in simulated code. */
     export let sleeping = true;
@@ -404,7 +407,8 @@ export namespace Physics2D {
     /** What `new Physics2D.ChainCollider()` takes. */
     export interface ChainColliderOptions {
         /**
-         * The points it goes through, from the entity's position. It stops only what comes from the right of its way.
+         * The points it goes through, from the entity's position. It stops only what comes from the right of its way,
+         * which in pixels, y down, is its left on the page.
          */
         readonly points?: readonly Vec2[];
         /** How much it holds what slides on it (default `0.6`): 0 is ice. */
@@ -422,7 +426,8 @@ export namespace Physics2D {
         readonly [PHYSICS_COMPONENT] = "Box2D.Chain";
         declare readonly __override?: ChainColliderOptions;
         /**
-         * The points it goes through, from the entity's position. It stops only what comes from the right of its way.
+         * The points it goes through, from the entity's position. It stops only what comes from the right of its way,
+         * which in pixels, y down, is its left on the page.
          */
         points: Vec2[];
         /** How much it holds what slides on it: 0 is ice. */
