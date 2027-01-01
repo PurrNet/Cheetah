@@ -12662,3 +12662,23 @@ PURR_TEST(lsp_flags)
     clear_sent();
     lsp_free(&server);
 }
+
+PURR_TEST(lsp_prediction_filters)
+{
+    start();
+#define FILTER_TYPES "component Enemy { PlayerID target; }\nscene Main { }\n"
+    const char *said = complete(FILTER_TYPES "$\n");
+    PURR_CHECK(offers(said, "predict") && has(said, "predict ${1:Name}($2, PlayerID player)"));
+    PURR_CHECK(offers(complete(FILTER_TYPES "predict Chases($)\n{\n    return true;\n}\n"), "Enemy"));
+    PURR_CHECK(offers(complete(FILTER_TYPES "predict Chases(Enemy enemy, PlayerID player)\n{\n    return enemy.$\n}\n"), "target"));
+    open_document(FILTER_TYPES "predict Cha$ses(Enemy enemy, PlayerID player)\n{\n    return enemy.target == player;\n}\n");
+    PURR_CHECK(has(request("textDocument/hover"), "predict Chases(Enemy enemy, PlayerID player)"));
+    PURR_CHECK(has(last_sent(), "Whether a player's machine predicts an entity"));
+    open_document(FILTER_TYPES "predict Chases(Enemy enemy, PlayerID player)\n{\n    return enemy.target == play$er;\n}\n");
+    PURR_CHECK(has(request("textDocument/hover"), "The player whose machine asks"));
+    const char *formatted = format_reply(FILTER_TYPES "predict Chases(Enemy enemy,PlayerID player,without Main){\n  return enemy.target==player;\n}\n");
+    PURR_CHECK(has(formatted, "predict Chases(Enemy enemy, PlayerID player, without Main)\\n{") && has(formatted, "\"    return enemy.target == player;\""));
+#undef FILTER_TYPES
+    clear_sent();
+    lsp_free(&server);
+}

@@ -1,0 +1,6 @@
+// expect: filter 'Chases' must take a PlayerID
+// expect: add 'PlayerID player': the player whose machine asks
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy) { return enemy.hp > 0; }

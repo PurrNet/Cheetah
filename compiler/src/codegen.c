@@ -11864,7 +11864,7 @@ static void gen_default_return(gen *g)
     } else {
         indent(g, o);
         sb_put(o, "return");
-        if (g->comparing) sb_put(o, " false");
+        if (g->comparing || (!g->routine && g->code && g->code->is_filter)) sb_put(o, " false");
         else if (g->routine && g->routine->result.kind != TY_VOID) {
             sb_put(o, " ");
             gen_missing(g, o, g->routine->result);
@@ -12017,7 +12017,7 @@ static bool can_strip_mine_for(const gen *g, const stmt *s)
 // the local dies on return and already owns any lists/maps it holds.
 static bool is_moving_local_return(const gen *g, const expr *e, const type want, const char *close)
 {
-    if (!e || !g->routine->is_worker || g->task || g->frame || close) return false;
+    if (!e || !g->routine || !g->routine->is_worker || g->task || g->frame || close) return false;
     if (e->kind != E_NAME || e->bind != BIND_LOCAL || !e->local || e->local->kind != S_VAR) return false;
     return e->type.kind == want.kind && e->type.decl == want.decl;
 }
@@ -13104,17 +13104,18 @@ static void gen_stmt_now(gen *g, const stmt *s)
             line(g, o, "goto %s;", g->frame->end);
             g->frame->end_used = true;
         } else if (s->value || (g->routine && g->routine->result.kind == TY_FAILABLE)) {
-            // A function that can fail returns its value, and that it didn't.
-            const bool failable = g->routine->result.kind == TY_FAILABLE;
+            // A function that can fail returns its value, and that it didn't. A filter's is a bool.
+            const type result = g->routine ? g->routine->result : (type){TY_BOOL, NULL}, returns = g->routine ? g->routine->return_type : result;
+            const bool failable = result.kind == TY_FAILABLE;
             indent(g, o);
-            if (close) sb_printf(o, "{ %s = ", const_decl(g->routine->result, "purr_result"));
+            if (close) sb_printf(o, "{ %s = ", const_decl(result, "purr_result"));
             else sb_put(o, "return ");
-            if (failable) sb_printf(o, "(%s){", c_type(g->routine->result));
+            if (failable) sb_printf(o, "(%s){", c_type(result));
             if (failable && s->value) sb_put(o, ".value = ");
             if (s->value) {
-                if (is_moving_local_return(g, s->value, g->routine->return_type, close))
-                    gen_as(g, o, s->value, g->routine->return_type);
-                else gen_value_of(g, o, s->value, g->routine->return_type);
+                if (is_moving_local_return(g, s->value, returns, close))
+                    gen_as(g, o, s->value, returns);
+                else gen_value_of(g, o, s->value, returns);
             }
             if (failable) sb_printf(o, "%s.ok = true}", s->value ? ", " : "");
             if (close) sb_printf(o, "; %sreturn purr_result; }\n", close);
@@ -21858,6 +21859,9 @@ static void gen_scratch_decl(sb *o, const decl *d, const char *value, const char
 #include "shard_messages_codegen.inc"
 #include "shard_world_codegen.inc"
 static bool runs_on(const gen *g, const decl *sys, int a);
+// Which form of a system's code is written (gen_system_body_variant)
+typedef enum { BODY_SYSTEM, BODY_DESTROYING, BODY_GUARD, BODY_ROOT, BODY_QUICK, BODY_FILTER } body_variant;
+static void gen_system_body_variant(gen *g, const decl *sys, body_variant variant);
 #include "owned_prediction_codegen.inc"
 #include "predict_far_codegen.inc"
 #include "heard_reads_codegen.inc"
@@ -27075,7 +27079,6 @@ static void gen_log_local(gen *g, const decl *sys, const char *pad)
     sb_printf(&g->c, "%spurr_gather *const purr_log = purr_task_gather; // Read once: its rows are handed it\n%s(void)purr_log;\n", pad, pad);
 }
 
-typedef enum { BODY_SYSTEM, BODY_DESTROYING, BODY_GUARD, BODY_ROOT, BODY_QUICK } body_variant;
 
 // Whether a system's rows of the archetypes nothing can put under a Transform are run by its root form,
 // purr_rooted_<System> (decl.root_rows; check.c, settle_position_roots). Not one whose statements are put off:
@@ -27135,7 +27138,7 @@ static void lanes_prime(const decl *sys);
 
 static int system_ix_caches(const gen *g, const decl *sys)
 {
-    if (!g->ix_any || !sys || sys->kind != DECL_SYSTEM || sys->is_handler || sys->is_view || sys->is_local) return 0;
+    if (!g->ix_any || !sys || sys->kind != DECL_SYSTEM || sys->is_handler || sys->is_view || sys->is_filter || sys->is_local) return 0;
     return ix_stmt_count(sys->body);
 }
 
@@ -27332,7 +27335,7 @@ static void hoist_find_loops(gen *g, const decl *sys, sys_hoist *sh, const stmt 
 
 static const sys_hoist *find_system_hoist(gen *g, const decl *sys)
 {
-    if (!sys || sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_handler || sys->is_view || sys->is_local
+    if (!sys || sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_handler || sys->is_view || sys->is_filter || sys->is_local
         || sys->extern_system || sys->reaches_extern || sys->calls_c || sys->gathers || sys->starts_tasks
         || sharded(g) || !rows_alone(sys)) return NULL;
     for (int i = 0; i < g->sys_hoists.count; i++) {
@@ -27540,7 +27543,7 @@ static bool system_grid_caches(gen *g, const decl *sys)
 {
     if (g->prog->grids.count == 0 || !sys) return false;
     if (g->grids_asked != sys) {
-        g->grids_said = sys->kind == DECL_SYSTEM && sys->per_entity && !sys->is_handler && !sys->is_view && !sys->is_local
+        g->grids_said = sys->kind == DECL_SYSTEM && sys->per_entity && !sys->is_handler && !sys->is_view && !sys->is_filter && !sys->is_local
             && !sys->extern_system && grid_in_stmt(sys->body);
         g->grids_asked = sys;
     }
@@ -27589,8 +27592,8 @@ static void gen_ix_caches_local(gen *g, const decl *sys)
 static void gen_system_body_variant(gen *g, const decl *sys, const body_variant variant)
 {
     const bool destroying = variant == BODY_DESTROYING, guard = variant == BODY_GUARD, rooted = variant == BODY_ROOT;
-    const bool quick = variant == BODY_QUICK;
-    const bool direct = !guard && !destroying && !rooted && !sys->is_view && !sys->is_handler && system_direct_lanes(g, sys);
+    const bool quick = variant == BODY_QUICK, filter = variant == BODY_FILTER;
+    const bool direct = !filter && !guard && !destroying && !rooted && !sys->is_view && !sys->is_handler && system_direct_lanes(g, sys);
     g->direct_lanes = direct;
     sb *o = &g->c;
     const char *name = decl_cname(sys);
@@ -27607,7 +27610,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         gen_par_heads(g, sys);
         gen_sort_heads(g, sys, NULL, sys->body);
     }
-    sb_printf(o, "// %s " STR_FMT "%s\n", sys->is_view ? "view" : sys->is_handler ? "event handler" : "system",
+    sb_printf(o, "// %s " STR_FMT "%s\n", sys->is_view ? "view" : sys->is_handler ? "event handler" : filter ? "filter" : "system",
               STR_ARG(sys->qualified), guard ? ": the tests it starts with, true for an entity it returns for at once"
               : quick ? ", for the rows whose searches have their indexes"
               : rooted ? ", for the rows whose entities are never under a Transform: position of their own is their localPosition" : "");
@@ -27644,11 +27647,11 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         // (The quick form goes into each of the loops over its rows, which hand it a row's copies: in registers there, and
         // in memory for every row where it's called. With partial prediction, small/medium per-entity systems have both
         // filtered and cached row loops calling them, so keep them inlined into both.)
-        const bool force_inline = quick || (predicts_near(g) && (variant == BODY_SYSTEM || variant == BODY_DESTROYING)
+        const bool force_inline = quick || filter || (predicts_near(g) && (variant == BODY_SYSTEM || variant == BODY_DESTROYING)
             && sys->per_entity && !sys->extern_system && !sys->starts_tasks && stmt_cost(sys->body) <= 2000u);
         sb_printf(o, "%s%s %s purr_%s_%s(%spurr_world *purr_w", code_helper(g), force_inline ? " __attribute__((always_inline))" : "",
-                  destroying || guard ? "bool" : "void",
-                  guard ? "guard" : destroying ? "update" : rooted ? "rooted" : quick ? "quick" : "system", name, guard ? "const " : "");
+                  destroying || guard || filter ? "bool" : "void",
+                  filter ? "filter" : guard ? "guard" : destroying ? "update" : rooted ? "rooted" : quick ? "quick" : "system", name, guard ? "const " : "");
     }
     if (sys->per_entity) sb_put(o, direct ? ", const purr_entity *restrict purr_ent, const uint32_t purr_i" : ", purr_entity purr_this");
     if (sys->is_view && sys->takes_verified && sys->borrows_owner_world) sb_put(o, ", const purr_world *purr_verified");
@@ -27803,7 +27806,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         line(g, o, "purr_random *const purr_dice = &purr_rolled;");
         line(g, o, "(void)purr_dice;");
     }
-    gen_shard_system_entry(g, sys); // A sharded game's: what its shard owns, and what waits on the border
+    if (!filter) gen_shard_system_entry(g, sys); // A sharded game's: what its shard owns, and what waits on the border
     if (has_gc) {
         declare_list_caches(g, &g->c);
         line(g, o, "(void)purr_gc;");
@@ -27880,6 +27883,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         line_directive(g, tail->at);
         line(g, o, "return %s;", condition_text(g, tail->cond));
     }
+    if (filter) line(g, o, "return false;"); // Every path has returned (check.c)
     causal_held(g, sys->body, body_at);
     g->reserved_send = false;
     // (Were one of a gathering system's statements written some other way than as a statement, it would run in

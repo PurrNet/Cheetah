@@ -1,0 +1,5 @@
+// expect: a filter's query can't use 'previous'
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, PlayerID player, query (previous Enemy was) all) { return enemy.target == player; }
