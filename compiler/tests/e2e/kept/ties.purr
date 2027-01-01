@@ -1,0 +1,207 @@
+// Ties between things that drift about, which pull at both. A tie has no place of its own: a client predicts it where it
+// predicts any of what it holds ([Together]), as it does a joint and its bodies (checker.c asks the same by itself). So what
+// is near always has the ties that pull at it, and they're as they should be. They come and go, hold another from time to
+// time, near and far, and one holds a tie
+
+component Bob { [Position] float2 at; float2 way; int number; int pulls; int left; [Native] long tainted; [Native] long touched; }
+component Tie
+{
+    int number;
+    [Together] Entity a;
+    [Together] Entity b;
+    int ticks;
+    int held; // Of what it holds, how many were there
+    float length; // By where what it holds is, of a few: ticks where that's far can't be kept. Nothing else goes by it
+    [Native] long tainted;
+    [Native] long touched;
+    [Native] long unsure; // It was far until a predicted tick, and is as old as it was then, or got what's far
+}
+component Knot { int turns; [Together] Entity of; } // A tie gets one and loses it again: a third it holds
+
+event(EarlySpawned) Fill(with Main)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    mut List<Entity> bobs = [];
+    for (var i = 0; i < 20; i++)
+    {
+        bobs.Add(Spawn(Bob { at = Anywhere(random, 34), way = Anywhere(random, 0.06), number = i, left = 200 + random.NextInt(1200) }));
+    }
+    mut Entity last = default;
+    for (var i = 0; i < 18; i++)
+    {
+        last = Spawn(Tie { number = i, a = bobs[random.NextInt(20)], b = bobs[random.NextInt(20)] });
+    }
+    Spawn(Tie { number = 18 });
+    Spawn(Tie { number = 19, a = last });
+}
+
+// A player has a tie, which holds what its hero took last, and one holds the hero
+[After(Join)]
+event(PlayerJoined joined) Tied(query (Owner owner, with Hero) heroes, query (Bob bob) bobs, Field field)
+{
+    mut Entity bob = default;
+    foreach (var row in bobs) if (row.bob.number == field.joined) bob = row.entity;
+    Spawn(Tie { number = 20 + field.joined * 2 }, Owner { player = joined.player });
+    foreach (var row in heroes) if (row.owner.player == joined.player) Spawn(Tie { number = 21 + field.joined * 2, a = row.entity, b = bob });
+}
+
+bool Holds(Tie tie, Entity e) { return tie.a == e || tie.b == e; }
+
+int NextOf(int number, int ticks) { return ticks % (60 + number * 5) == 0 ? (number * 7 + ticks) % 20 : -1; } // (By its number and age alone)
+
+int ThirdOf(int number, int ticks) { return ticks % (90 + number * 3) == 40 ? (number + ticks) % 20 : -1; }
+
+[Before(Drive)]
+system MarkTies(mut Tie tie, query (Bob b, with Far) away, query (Bob b) bobs, query (Knot k) knots, query (with Hero, with Far) gone, query (Hero h) heroes, Time time)
+{
+    mut Entity third = default;
+    foreach (var row in knots) if (row.entity == this) third = row.k.of;
+    foreach (var row in away)
+    {
+        if (Holds(tie, row.entity) || row.entity == third) tie.tainted = time.tick + 1;
+        // (It may have ended by now)
+        if (tie.number < 18 && (NextOf(tie.number, tie.ticks + 1) == row.b.number || ThirdOf(tie.number, tie.ticks + 1) == row.b.number)) tie.unsure = time.tick + 1;
+    }
+    if (tie.unsure != 0) tie.tainted = time.tick + 1;
+    foreach (var row in bobs) if (row.b.tainted != 0 && Holds(tie, row.entity)) tie.tainted = time.tick + 1;
+    foreach (var row in gone) if (Holds(tie, row.entity)) tie.tainted = time.tick + 1;
+    foreach (var row in heroes) if (row.h.tainted != 0 && Holds(tie, row.entity)) tie.tainted = time.tick + 1;
+}
+
+bool Spins(int number, int tick) { return (tick + number * 13) % 150 == 0; }
+
+int SpinsTo(int number, int tick) { return (number + 1 + tick / 150) % 20; }
+
+// What is near goes by its ties, which are near with it, and by those it would get now, were all near
+[After(MarkTies), Before(Drive)]
+system MarkBobs(mut Bob bob, query (Tie t) ties, query (Tie t, with Far) gone, query (Bob b, with Far) away, Time time)
+{
+    foreach (var row in ties) if (row.t.unsure != 0 && Holds(row.t, this)) bob.tainted = time.tick + 1;
+    foreach (var row in gone)
+        for (var k = 1; k < 45; k++) if (row.t.number < 18 && NextOf(row.t.number, row.t.ticks + k) == bob.number) bob.tainted = time.tick + 1;
+    foreach (var row in away) if (Spins(row.b.number, time.tick) && SpinsTo(row.b.number, time.tick) == bob.number) bob.tainted = time.tick + 1;
+}
+
+[Before(Drive)]
+system Mark(mut Hero hero, query (Bob b, with Far) away, query (Bob b) bobs, Time time)
+{
+    foreach (var row in away) if (Within(row.b.at, hero.at, 3)) hero.tainted = time.tick + 1;
+    foreach (var row in bobs) if (row.b.tainted != 0 && Within(row.b.at, hero.at, 3)) hero.tainted = time.tick + 1;
+}
+
+[After(Drive)]
+system Pull(mut Bob bob, query (Tie t) ties)
+{
+    foreach (var row in ties)
+    {
+        if (!Holds(row.t, this)) continue;
+        bob.pulls += 1;
+        var pull = ((row.t.ticks / 16 + row.t.number) % 2 == 0 ? 0.002 : -0.002) * (row.t.a == this ? 1 : -1);
+        bob.way += row.t.number % 2 == 0 ? float2(pull, 0) : float2(0, pull);
+    }
+    bob.way = Math.Clamp(bob.way, float2(-0.1, -0.1), float2(0.1, 0.1));
+}
+
+[After(Pull)]
+system Drift(mut Bob bob)
+{
+    bob.at += bob.way;
+    if (Math.Abs(bob.at.x) > 36) bob.way.x = -bob.way.x;
+    if (Math.Abs(bob.at.y) > 36) bob.way.y = -bob.way.y;
+    bob.at = Math.Clamp(bob.at, float2(-37, -37), float2(37, 37));
+    bob.left -= 1;
+    if (bob.left <= 0) this.Destroy(); // ...and some ties hold nothing any more
+}
+
+// What a near one holds from now on may be far, and it with that, as old as it is
+[After(Drift)]
+system Hold(mut Tie tie, query (Bob b) bobs, World world, Time time)
+{
+    tie.ticks += 1;
+    if (tie.number == 7 && world.TryGet<Bob>(tie.a, out var a) && world.TryGet<Bob>(tie.b, out var b)) tie.length = Math.Length(a.at - b.at);
+    if (tie.number >= 18) return;
+    var next = NextOf(tie.number, tie.ticks);
+    if (next >= 0)
+    {
+        foreach (var row in bobs) if (row.b.number == next) tie.b = row.entity;
+        tie.touched = time.tick + 1;
+    }
+    var third = ThirdOf(tie.number, tie.ticks);
+    if (third >= 0)
+    {
+        mut var knot = Knot { turns = tie.ticks };
+        foreach (var row in bobs) if (row.b.number == third) knot.of = row.entity;
+        this.Add(knot);
+        tie.touched = time.tick + 1;
+    }
+    if (tie.ticks % (90 + tie.number * 3) == 80) { this.Remove(Knot); tie.touched = time.tick + 1; }
+    if (tie.ticks > 400 + tie.number * 20) this.Destroy();
+}
+
+bool Stays(Entity e, World world) { return world.Exists(e) && !(world.TryGet<Bob>(e, out var bob) && bob.left <= 0); }
+
+[After(Hold)]
+system Count(mut Tie tie, query (Knot k) knots, query (Tie t) ties, World world, Time time)
+{
+    mut var held = (Stays(tie.a, world) ? 1 : 0) + (Stays(tie.b, world) ? 1 : 0);
+    foreach (var row in knots) if (row.entity == this && Stays(row.k.of, world)) held += 1;
+    if (held != tie.held) tie.touched = time.tick + 1;
+    tie.held = held;
+    foreach (var row in ties) if (row.entity == tie.a && row.t.touched == time.tick + 1) tie.touched = time.tick + 1;
+}
+
+// Something near ties itself to another, near or not, or that one alone
+[After(Count)]
+system Spin(Bob bob, query (Bob b) bobs, World world, Time time)
+{
+    if (!Spins(bob.number, time.tick)) return;
+    foreach (var row in bobs)
+    {
+        if (row.b.number != SpinsTo(bob.number, time.tick) || row.entity == this) continue;
+        var first = (time.tick / 150 + bob.number) % 2 == 0 ? this : row.entity;
+        Spawn(Tie { number = bob.number % 18, a = first, b = row.entity, held = (Stays(first, world) ? 1 : 0) + (Stays(row.entity, world) ? 1 : 0), tainted = Math.Max(bob.tainted, row.b.tainted) });
+    }
+}
+
+// A hero takes what's beside it, which its tie holds then, or lets go of it
+[After(Spin)]
+system Take(Controls input, mut Hero hero, Owner owner, query (Bob b, without Owner) free, query (Owner o, with Bob) mine, query (Tie t) ties, query (Knot k) knots, query (Owner o, with Tie) own, mut World world, Time time)
+{
+    if (hero.cooling > 0) { hero.cooling -= 1; return; }
+    if (!input.act) return;
+    hero.cooling = 25;
+    mut Entity best = default;
+    foreach (var row in mine)
+    {
+        if (row.o.player != owner.player) continue;
+        row.entity.Remove(Owner);
+        best = row.entity;
+        hero.hits += 1;
+    }
+    if (best == default)
+    {
+        foreach (var row in free)
+        {
+            if (Math.LengthSq(row.b.at - hero.at) > 9) continue;
+            best = row.entity;
+        }
+        if (best == default) return;
+        best.Add(Owner { player = owner.player });
+        hero.hits += 100;
+    }
+    world.Edit<Bob>(best, bob) { bob.tainted = Math.Max(bob.tainted, hero.tainted); bob.touched = time.tick + 1; }
+    // What it was far from may be near with it now, and as old as it was
+    foreach (var row in ties)
+        if (Holds(row.t, best)) world.Edit<Tie>(row.entity, tie) { tie.unsure = time.tick + 1; tie.touched = time.tick + 1; }
+    foreach (var row in knots)
+        if (row.k.of == best) world.Edit<Tie>(row.entity, tie) { tie.unsure = time.tick + 1; tie.touched = time.tick + 1; }
+    foreach (var row in own)
+        if (row.o.player == owner.player) world.Edit<Tie>(row.entity, tie) { tie.a = best; tie.tainted = Math.Max(tie.tainted, hero.tainted); tie.touched = time.tick + 1; }
+}
+
+view LookBobs(Bob it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+
+#if FILTERS
+// What holds it goes with it
+predict Shown(Bob bob, Time time, PlayerID player) { return (time.tick / 50 + bob.number) % 3 != 0; }
+#endif
