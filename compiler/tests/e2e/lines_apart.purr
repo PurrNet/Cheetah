@@ -83,6 +83,26 @@ view Taken(Seen seen)
     }
 }
 
+component Board
+{
+    local Row mark;
+    local int marks;
+}
+
+int Marks(query (Board board) q)
+{
+    mut int all = 0;
+    foreach (var row in q) all += row.board.marks; // (Names no object, and has the row of one with none made)
+    return all;
+}
+
+event(EarlySpawned) Begin(with Main) { Spawn(Board); }
+
+view Marked(mut Board board, query (Board board) q)
+{
+    board.marks = Marks(q);
+}
+
 [Tick]
 system Run(mut Seen seen)
 {

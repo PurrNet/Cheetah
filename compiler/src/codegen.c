@@ -25821,6 +25821,8 @@ static void gen_query_fresh(gen *g, const param *q, const char *name)
 {
     sb *o = &g->c;
     const decl *row = q->type.decl;
+    const bool active = g->stores_active;
+    g->stores_active = true; // Its objects are this machine's own (and a function that only loops has no name for the stores: names_stores)
     for (int i = 0; i < q->query.count; i++) {
         const param *p = &q->query.items[i];
         if (!has_fields_ptr(p) || p->mode != PARAM_READ) continue;
@@ -25832,6 +25834,7 @@ static void gen_query_fresh(gen *g, const param *q, const char *name)
         sb_put(o, ";\n");
         line(g, o, "(void)purr_query_fresh_%s_%s;", name, field_cname(f));
     }
+    g->stores_active = active;
 }
 
 typedef struct query_lane_read {
