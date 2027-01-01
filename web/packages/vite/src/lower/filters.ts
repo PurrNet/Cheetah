@@ -52,6 +52,17 @@ export function actIn(node: ts.Node, checker: ts.TypeChecker, classes: Classes, 
     return look(node);
 }
 
+/** Whether a place is in what the method made for itself: `const mesh = new Geometry.Mesh(); mesh.vertices = ...`. */
+function isItsOwn(place: ts.Expression, checker: ts.TypeChecker): boolean {
+    let at = place;
+    while (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at) || ts.isParenthesizedExpression(at) || ts.isNonNullExpression(at) || ts.isAsExpression(at)) at = at.expression;
+    const made = at !== place && ts.isIdentifier(at) ? checker.getSymbolAtLocation(at)?.valueDeclaration : undefined;
+    if (!made || !ts.isVariableDeclaration(made) || !made.initializer) return false;
+    if (ts.isNewExpression(made.initializer)) return true;
+    const type = checker.getTypeAtLocation(at).getSymbol()?.declarations?.[0]; // What a method gives of these is a copy
+    return ts.isCallExpression(made.initializer) && !!type && ["Geometry.Mesh", "Navigation.NavMesh"].includes(fullName(type) ?? "");
+}
+
 /** A member's full name, with the object's that holds it: `Match.send`, `Simulated.spawn`. */
 function memberName(declaration: ts.Node | undefined): string | null {
     if (!declaration || fullName(declaration) === null) return null; // One of the game's own
@@ -65,7 +76,8 @@ function memberName(declaration: ts.Node | undefined): string | null {
 }
 
 function actOf(n: ts.Node, checker: ts.TypeChecker, classes: Classes, helpers: Helpers): Act | null {
-    const written = writes(n), changed = written && helpers.matchField(written);
+    const changedOf = (place: ts.Expression): string | null => isItsOwn(place, checker) ? null : helpers.matchField(place);
+    const written = writes(n), changed = written && changedOf(written);
     if (changed) return { node: n, does: `change ${changed}` };
     if (ts.isAwaitExpression(n)) return { node: n, does: "wait", fix: "It's asked again and again, so read how things are now." };
     if (ts.isNewExpression(n)) {
@@ -84,6 +96,6 @@ function actOf(n: ts.Node, checker: ts.TypeChecker, classes: Classes, helpers: H
             : name === "Match.wait" || name === "Match.nextTick" ? { fix: "It's asked again and again, so read how things are now." } : {}) };
     }
     const changes = classes.plainMethod(callee.name) ? classes.plainCallChanges(callee.name) : CHANGES.has(callee.name.text) && !isHarmless(checker, n);
-    const field = changes ? helpers.matchField(on) : null;
+    const field = changes ? changedOf(on) : null;
     return field ? { node: n, does: `change ${field}` } : null;
 }
