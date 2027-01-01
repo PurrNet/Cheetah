@@ -36882,31 +36882,55 @@ static void gen_system_run(gen *g, const decl *sys)
     }
     g->row_runs = scattered;
     const bool direct = !view && system_direct_lanes(g, sys);
-    for (int a = 0; !view && sys->per_entity && a < prog->archetypes.count; a++) {
-        if (!runs_on(g, sys, a) || rows_batched(g, sys, a)) continue;
-        const bool part = rows_part(g, sys, a), every = part && rows_filtered(g, sys, a);
-        rows[a].place = gen_rows(g, sys, a, call.data, clear, false, false, ROWS_FILTERED, &rows_made);
-        rows[a].apart = part && !direct ? gen_rows(g, sys, a, call.data, clear, true, false, ROWS_FILTERED, &rows_made) : -1;
-        rows[a].place_every = every ? gen_rows(g, sys, a, call.data, clear, false, true, ROWS_FILTERED, &rows_made) : -1;
-        rows[a].apart_every = every && !direct ? gen_rows(g, sys, a, call.data, clear, true, true, ROWS_FILTERED, &rows_made) : -1;
-        rows[a].place_selected = rows_selectable(g, sys, a) && !rows_blendable(g, sys, a)
-            && !(predicts_near(g) && rows_cacheable(g, sys, a))
-            ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_SELECTED, &rows_made) : -1;
-        rows[a].place_masked = rows_selectable(g, sys, a) && !scene_filtered(g, sys, a)
-            && !(predicts_near(g) && rows_cacheable(g, sys, a))
-            ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_MASKED, &rows_made) : -1;
-        rows[a].place_cached_cow = rows_cache_cowable(g, sys, a) && (!canonical || (!system_splits_in_order(sys) && !part))
-            ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_CACHED_COW, &rows_made) : -1;
-        rows[a].place_cached = rows_cacheable(g, sys, a)
-            && !(predicts_near(g) && rows[a].place_cached_cow >= 0 && !split && !canonical)
-            ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_CACHED, &rows_made) : -1;
-        fast_task |= rows_task_fastable(g, sys, a);
-        rows[a].live = canonical && rows_live(g, sys, a) ? gen_rows_live(g, sys, a, &live_made) : -1;
+    // When a system mixes far-storing and non-far archetypes under partial prediction, defer
+    // non-far row helpers until build_sys_arch_table decides whether they share the table's rep.
+    const decl *const far_c = prog->predict_far;
+    bool defer_no_far = false;
+    if (!view && sys->per_entity && predicts_near(g) && far_c && comp_sparse(g, far_c->index)
+        && mask_has(sys->without_mask, far_c->index) && !mask_has(sys->need_mask, far_c->index)) {
+        bool any_far = false, any_no_far = false;
+        for (int a = 0; a < prog->archetypes.count; a++) {
+            if (!runs_on(g, sys, a) || rows_batched(g, sys, a)) continue;
+            if (arch_stores(g, a, far_c->index)) any_far = true;
+            else any_no_far = true;
+        }
+        defer_no_far = any_far && any_no_far;
+    }
+    sys_arch_table sat_data;
+    bool has_sat = false;
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass == 1) {
+            g->row_runs = false;
+            has_sat = build_sys_arch_table(g, sys, rows, canonical, &sat_data);
+            if (has_sat || !defer_no_far) break;
+            g->row_runs = scattered;
+        }
+        for (int a = 0; !view && sys->per_entity && a < prog->archetypes.count; a++) {
+            if (!runs_on(g, sys, a) || rows_batched(g, sys, a)) continue;
+            if (pass == 0) fast_task |= rows_task_fastable(g, sys, a);
+            const bool no_far = defer_no_far && !arch_stores(g, a, far_c->index);
+            if (pass == 0 ? no_far : !no_far) continue;
+            const bool part = rows_part(g, sys, a), every = part && rows_filtered(g, sys, a);
+            rows[a].place = gen_rows(g, sys, a, call.data, clear, false, false, ROWS_FILTERED, &rows_made);
+            rows[a].apart = part && !direct ? gen_rows(g, sys, a, call.data, clear, true, false, ROWS_FILTERED, &rows_made) : -1;
+            rows[a].place_every = every ? gen_rows(g, sys, a, call.data, clear, false, true, ROWS_FILTERED, &rows_made) : -1;
+            rows[a].apart_every = every && !direct ? gen_rows(g, sys, a, call.data, clear, true, true, ROWS_FILTERED, &rows_made) : -1;
+            rows[a].place_selected = rows_selectable(g, sys, a) && !rows_blendable(g, sys, a)
+                && !(predicts_near(g) && rows_cacheable(g, sys, a))
+                ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_SELECTED, &rows_made) : -1;
+            rows[a].place_masked = rows_selectable(g, sys, a) && !scene_filtered(g, sys, a)
+                && !(predicts_near(g) && rows_cacheable(g, sys, a))
+                ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_MASKED, &rows_made) : -1;
+            rows[a].place_cached_cow = rows_cache_cowable(g, sys, a) && (!canonical || (!system_splits_in_order(sys) && !part))
+                ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_CACHED_COW, &rows_made) : -1;
+            rows[a].place_cached = rows_cacheable(g, sys, a)
+                && !(predicts_near(g) && rows[a].place_cached_cow >= 0 && !split && !canonical)
+                ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_CACHED, &rows_made) : -1;
+            rows[a].live = canonical && rows_live(g, sys, a) ? gen_rows_live(g, sys, a, &live_made) : -1;
+        }
     }
     g->row_runs = false;
 
-    sys_arch_table sat_data;
-    const bool has_sat = build_sys_arch_table(g, sys, rows, canonical, &sat_data);
     const sys_arch_table *const sat = has_sat ? &sat_data : NULL;
     if (sys->rests) gen_rest_functions(g, sys, sat);
     int task_arch_count = 0;
