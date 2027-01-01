@@ -82,7 +82,7 @@ void UShield_Recharge() given (mut UShield self, Time purrTime)
     }
 }
 
-[After(UnrealStages.Ticks)]
+[After(ATurret_Step, AJammer_Jam)]
 system UShield_purrTimers(mut UShield self, Time purrTime)
 {
     if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
@@ -98,7 +98,6 @@ system UShield_purrTimers(mut UShield self, Time purrTime)
 }
 
 [Tick]
-[Stage(UnrealStages.Ticks)]
 system ATurret_Step(mut ATurret self, Time purrTime)
 {
     Entity purrMe = this;
@@ -185,7 +184,7 @@ void ATurret_Never() given (ATurret self)
     Debug.Log($"{self.Number}: never");
 }
 
-[After(UnrealStages.Ticks)]
+[After(ATurret_Step, AJammer_Jam)]
 system ATurret_purrTimers(mut ATurret self, Time purrTime, without ATwinTurret)
 {
     if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
@@ -212,7 +211,7 @@ system ATurret_purrTimers(mut ATurret self, Time purrTime, without ATwinTurret)
     }
 }
 
-[After(UnrealStages.Ticks)]
+[After(ATurret_Step, AJammer_Jam)]
 system ATwinTurret_purrTimers(mut ATurret self, with ATwinTurret, Time purrTime, without AFlareTurret)
 {
     if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
@@ -239,7 +238,7 @@ system ATwinTurret_purrTimers(mut ATurret self, with ATwinTurret, Time purrTime,
     }
 }
 
-[After(UnrealStages.Ticks)]
+[After(ATurret_Step, AJammer_Jam)]
 system AFlareTurret_purrTimers(mut ATurret self, with AFlareTurret, Time purrTime)
 {
     if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
@@ -289,7 +288,7 @@ void ATwinTurret_FireSecond() given (mut ATwinTurret self, mut ATurret self_ATur
     }
 }
 
-[After(UnrealStages.Ticks)]
+[After(ATurret_Step, AJammer_Jam)]
 system ATwinTurret_purrTimers2(mut ATurret self_ATurret, with ATwinTurret, Time purrTime)
 {
     if (self_ATurret.purrTimers.soonest - 0.001 > purrTime.ticks) return;
@@ -322,7 +321,7 @@ void AFlareTurret_Flare() given (mut ATurret self_ATurret)
     self_ATurret.Tocks++;
 }
 
-[After(UnrealStages.Ticks)]
+[After(ATurret_Step, AJammer_Jam)]
 system AFlareTurret_purrTimers3(mut ATurret self_ATurret, with AFlareTurret, Time purrTime)
 {
     if (self_ATurret.purrTimers.soonest - 0.001 > purrTime.ticks) return;
@@ -338,7 +337,6 @@ system AFlareTurret_purrTimers3(mut ATurret self_ATurret, with AFlareTurret, Tim
 }
 
 [Tick]
-[Stage(UnrealStages.Ticks)]
 system AJammer_Jam(mut AJammer self, Time purrTime, mut World purrWorld)
 {
     self.Age++;
@@ -405,7 +403,7 @@ void ATimeFuse_Burn() given (mut ATimeFuse self, Entity purrMe, Time purrTime)
     }
 }
 
-[After(UnrealStages.Ticks)]
+[After(ATurret_Step, AJammer_Jam)]
 system ATimeFuse_purrTimers(mut ATimeFuse self, Time purrTime)
 {
     if (self.purrTimers.soonest - 0.001 > purrTime.ticks) return;
@@ -575,7 +573,4 @@ UnrealTimer UnrealTimerOf(World world, UnrealTimerHandle handle)
     if (handle.list == 3 && world.Has<ATimeFuse>(handle.on)) return world.Get<ATimeFuse>(handle.on).purrTimers.Of(handle.id);
     return default;
 }
-
-// The simulated methods of a tick, which timers and life spans wait for
-enum UnrealStages { Ticks }
 
