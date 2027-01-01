@@ -3971,6 +3971,14 @@ foreach(mode IN ITEMS RANGE OWNED)
     target_compile_definitions(purrc_e2e_predict_objects_${mode_name} PRIVATE ${mode}=1)
     add_test(NAME purrc_e2e_predict_objects_${mode_name} COMMAND purrc_e2e_predict_objects_${mode_name})
 endforeach()
+# ...and with chunks that a tick leaves alone ([Rests]), of kinds with a position and without
+foreach(mode IN ITEMS RANGE OWNED)
+    string(TOLOWER "${mode}" mode_name)
+    purr_add_game(purrc_e2e_predict_rests_${mode_name} SOURCES e2e/predict_rests.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_rests_test.c)
+    target_include_directories(purrc_e2e_predict_rests_${mode_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_predict_rests_${mode_name} COMMAND purrc_e2e_predict_rests_${mode_name})
+endforeach()
 # ...and shapes that it once wrote wrong C for: what nothing has, what holds others of itself, no position
 foreach(mode IN ITEMS RANGE OWNED)
     foreach(shape IN ITEMS PLACED PLACELESS)
