@@ -1,7 +1,7 @@
 ---
 title: Making your scripts simulated
 features: [editor-integration]
-engines: [unity, godot, godot-csharp]
+engines: [unity, godot, godot-csharp, web]
 ---
 
 :::unity
@@ -369,4 +369,110 @@ public partial class Runner : SimulatedCharacterBody3D
 | `[Rpc]` that tells everyone | Nothing. Change the field, and show it from `_Process` or an [event](events.md) |
 | `ENetMultiplayerPeer` | [Network](network.md) |
 | `[Rpc]` code you haven't moved yet | Keeps working, with a [`CheetahMultiplayerPeer`](godot-multiplayer.md) |
+:::
+
+:::web
+Your page already has its game in classes with an `update(dt)`, called from `requestAnimationFrame`, a Three.js loop or a Phaser
+scene. `purr port` makes those classes part of the match. It shows every change before it writes anything, and lists what it
+left for you.
+
+## Make your classes simulated
+
+In your project's folder, with `@purrnet/vite` installed:
+
+```
+purr port src/player.ts          # shows the changes, writes nothing
+purr port src                    # every class in the folder and under it
+purr port --write src            # writes them
+```
+
+It ends with 0 when there is nothing to do, 3 when it ported everything, 4 when something is left for you, 1 when a file
+couldn't be written, and 2 for a mistake in the command. `--json` gives the same as data.
+
+This class:
+
+```ts web fragment
+export class Ship {
+    fuel = 100;
+    height = 0;
+    speed = 0;
+
+    update(dt: number) {
+        if (this.fuel > 0) {
+            this.fuel -= 10 * dt;
+            this.speed += 4 * dt;
+        }
+        this.speed -= 2 * dt;
+        this.height = Math.max(0, this.height + this.speed * dt);
+    }
+}
+```
+
+becomes this one:
+
+```ts web
+import { Match, simulate, Simulated } from "@purrnet/cheetah";
+
+export class Ship extends Simulated {
+    fuel = 100;
+    height = 0;
+    speed = 0;
+
+    @simulate update() {
+        const dt = Match.deltaTime;
+        if (this.fuel > 0) {
+            this.fuel -= 10 * dt;
+            this.speed += 4 * dt;
+        }
+        this.speed -= 2 * dt;
+        this.height = Math.max(0, this.height + this.speed * dt);
+    }
+}
+```
+
+### What it does
+
+- **The class.** A class with an `update`, `tick` or `fixedUpdate` method extends `Simulated`. Classes that extend one another
+  are changed together.
+- **The tick.** The method is marked `@simulate`, and `dt` is read from the match. Your page's own call says in what unit: a
+  Three.js clock gives seconds, so `dt` is `Match.deltaTime`. Phaser and `requestAnimationFrame` give milliseconds, so it is
+  `Match.deltaTime * 1000`. PixiJS's `deltaTime` counts frames, so it is `Match.deltaTime * 60`. Where nothing says which, the
+  parameter stays and is listed for you.
+- **Types**, where the values say which: `hp: any = 10` becomes `hp: i32 = 10`, and `target!: string` becomes `target?: string`
+  where your code asks whether it's `undefined`.
+
+A file it can't read whole is never changed, and running it again changes nothing.
+
+### What stays as it is
+
+- A class whose `update` another class of the match calls, like a player's weapon. The match holds it as a plain class.
+- In a folder, a class that shows things: one that holds a camera, a renderer or a part of the page, runs the page's frames, or is
+  called `Hud`, `Menu` or the like. Name its file to port it anyway.
+
+### What it leaves for you
+
+- **Your page's calls.** The match runs each tick and creates each object. So take `ship.update(dt)` out of your page, and move
+  `new Ship()` into simulated code: `@on(Events.Started) static open() { new Ship(); }` ([Spawning](spawning.md)).
+- **A class that extends Phaser's or Three.js's object.** Put its game part in a class that extends `Simulated`, and give that
+  class a model with `sim.models`.
+- **Lines with no certain fix**, in the build's own words.
+
+It also lists lines that count frames, like `this.x += 2` with no `dt`. They run once a tick now, so check how fast they go.
+:::
+
+:::web
+## What each thing becomes
+
+| In your page | In the match |
+|---|---|
+| `update(dt)` of a player or an enemy | `@simulate update()`, with `Match.deltaTime` ([Every tick](scripts.md#every-tick)) |
+| The `requestAnimationFrame` loop | Stays, and only draws. It reads the match and changes nothing in it |
+| `new Enemy()` | The same in simulated code, or `Enemy.spawn({ position })` ([Spawning](spawning.md)) |
+| `class Enemy extends Phaser.GameObjects.Sprite` | `class Enemy extends Simulated`, and `sim.models(Enemy, ...)` creates its sprite |
+| `addEventListener("keydown", ...)` that controls a player | A class that extends `Input` ([Input](input.md)) |
+| `setTimeout(..., 500)` | `await Match.wait(0.5)` in an `async` method ([Waiting](coroutines.md)) |
+| `performance.now()`, `Date.now()` | `Match.time`, in seconds |
+| `Math.random()` | The same. Every machine gets the same numbers ([Random](random.md)) |
+| A button that changes the match | A [command](commands.md) |
+| A sound, a particle, a line in the HUD | In a `View(() => ...)` ([Views](views.md)) |
 :::
