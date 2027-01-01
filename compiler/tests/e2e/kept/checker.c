@@ -26,6 +26,11 @@
 //   birth and lineage. In both clients each near thing must be just as the predicted worlds drawn alone have it, and each
 //   far one just as the confirmed ones do: every field, its owner's flags, its parent. Nothing twice, nothing that is in
 //   neither, and nothing missing (check_drawn says which two are). What the games' views saw must be what the packet has.
+// - In the games whose inputs' cameras move (looks, whose match reads none of it, and turns, which reads how one is turned):
+//   a predicted world has, of each other player with something near, the camera the last confirmed tick has, or a later one
+//   that came early, and never an older one, nor one older than run again has; and so has what a view sees. Where the match reads the turn, near_same never says
+//   yes to a tick that had another. (Who is far away has theirs as old as
+//   all that is far, and in a frame as the confirmed world has it that what is far is drawn from.)
 // - What the last predicted tick made is tagged as far where predict_far would tag it, and only there (check_born).
 // - Then what the two draw must be the same, and the events local handlers hear.
 //
@@ -76,7 +81,8 @@
 // shards drawn beside the player's own.
 //
 //     purrc_kept_ticks_<game>_<mode> [--seeds n] [--from seed] [--seed seed] [--frames n] [--seconds n] [--strict]
-//                              [--strict-given] [--spread] [--broken] [--broken-drawn guess|late|frame] [--broken-edge inside|long|astray] [--tell n]
+//                              [--strict-given] [--spread] [--broken] [--broken-drawn guess|late|frame] [--broken-edge inside|long|astray]
+//                              [--broken-camera given|read] [--tell n]
 //
 // --seed plays one and tells every line. --seconds goes on with new seeds until then. --spread has `kept` run its predicted
 // ticks again for their age a few an update (session_anew.h), as a machine they're too much for in one: they may be twice as
@@ -84,7 +90,8 @@
 // keep the predicted ones, and --broken-drawn has `kept` draw all from the predicted worlds, all a tick late, or its frame
 // alone without the confirmed ones: each is then wrong if nothing is found. So with --broken-edge, which has what is just inside
 // the edge, in the tenth of the range before it, wait too, what is farther from its confirmed place than may, or what waits go on
-// with its old values when the predictions run again.
+// with its old values when the predictions run again; and with --broken-camera, where kept ticks aren't given the others' cameras,
+// or stand though one was turned otherwise, which the match reads.
 
 #include <math.h>
 #include <stdio.h>
@@ -118,6 +125,12 @@ extern const purr_layout purr_game_layout;
 
 #ifndef KEPT_ALL
 #define KEPT_ALL 0
+#endif
+#ifndef KEPT_LOOKS
+#define KEPT_LOOKS 0
+#endif
+#ifndef KEPT_TURNS
+#define KEPT_TURNS 0
 #endif
 #if KEPT_ALL
 static bool purr_has_purr_far(const void *world, purr_entity e)
@@ -159,6 +172,7 @@ static bool spreads; // --spread
 static bool strict, strict_given, broken;
 static enum { DRAWS_RIGHT, DRAWS_GUESS, DRAWS_LATE, DRAWS_FRAME } draws; // What --broken-drawn has `kept` draw wrong
 static enum { EDGE_RIGHT, EDGE_INSIDE, EDGE_LONG, EDGE_ASTRAY } edges; // ...and --broken-edge has wait
+static enum { CAMERA_RIGHT, CAMERA_GIVEN, CAMERA_READ } cameras;           // ...and --broken-camera has it miss of the others' cameras
 
 #define MUST(condition) \
     do { \
@@ -401,6 +415,7 @@ typedef struct found {
     uint64_t waited_tenth, waited_half, waited_unit; // ...those off by more than a tenth of a unit, than half a one and than one
     double waited_off, waited_own;               // How far one was drawn from where it is, and how far something of the player's own
     double waited_long, waited_lit;              // For how many seconds, and how many of them confirmed ticks came in
+    uint64_t cameras, cameras_early, cameras_apart;             // Of the others that were looked at, and those later than the confirmed tick's
     uint64_t handed;                             // Another's rows whose inputs the two guess otherwise, in a sharded world
     double waited_near;                          // How near the player's own one was that was off by more than a tenth
     uint64_t waited_seed;
@@ -655,7 +670,7 @@ static bool crossed_by(const seen *s, const uint32_t place, const seen *x, const
 
 // Whether another player's thing is guessed on from other inputs in the two worlds, in a sharded world. What a player far
 // away presses changes no predicted tick, so none looks at it; when their hero is handed over near in the middle of a run,
-// it goes on with what that run last had of them, until the next confirmed tick has their inputs count
+// it goes on with what that run last had of them, until the next confirmed tick has their inputs count (seed 600023)
 static bool guessed_apart(const void *x, const void *y, const purr_player_id of, const purr_player_id other, const purr_player_id me)
 {
 #if KEPT_SHARDS
@@ -727,7 +742,8 @@ static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const see
 #endif
             continue;
         }
-        if (!marked && !far && any) marked = crossed_by(k, i, now ? now[0] : k, now ? now[1] : a);
+        // By either's place for it: one that went after what crossed is still by its way, where the other has it walk off (seed 930140)
+        if (!marked && !far && any) marked = crossed_by(k, i, now ? now[0] : k, now ? now[1] : a) || crossed_by(a, j, now ? now[0] : k, now ? now[1] : a);
         how[i] = marked && !far ? 2 : far ? 3 : 1;
     }
     for (uint32_t j = 0; j < a->count; j++) {
@@ -826,6 +842,29 @@ static uint64_t saying;
 static uint64_t said(void) { return mix(saying += UINT64_C(0x9e3779b97f4a7c15)); }
 #endif
 
+// Where a player looks from: each part of it by itself changes every tick, never, or in some stretches of 16 ticks and not in
+// others. It says how often it has, so of two the older is known
+static void look(const bot *b, const uint32_t tick, Controls *c)
+{
+#if KEPT_LOOKS
+    int32_t changes[3] = {0};
+    for (uint32_t part = 0; part < 3u; part++) {
+        const uint64_t own = mix(b->seed * 7u + part);
+        const uint32_t kind = (uint32_t)(own % (part < 2u ? 4u : 8u));
+        for (uint32_t from = 0; from <= tick; from += 16u) {
+            if (kind == 1u || (kind > 1u && mix(own + from) % (part < 2u ? 2u : 16u))) continue;
+            changes[part] += (int32_t)(tick - from < 16u ? tick - from + 1u : 16u);
+        }
+    }
+    const uint64_t place = mix(b->seed + (uint64_t)changes[0] * 5u), turn = mix(b->seed * 11u + (uint64_t)changes[1]);
+    c->purrCamera.position = (purr_int3){changes[0] * 10000, (int32_t)(place % 100000u), (int32_t)(place >> 40)};
+    c->purrCamera.angles = (purr_int3){(int32_t)(turn % 0xFFFFFFu), changes[1] << 14, 0};
+    c->purrCamera.lens.fieldOfView = changes[2];
+#else
+    (void)b; (void)tick; (void)c;
+#endif
+}
+
 static void press(void *user, const uint32_t tick, void *input)
 {
     const bot *b = user;
@@ -835,6 +874,7 @@ static void press(void *user, const uint32_t tick, void *input)
     if (!b->still) c->move = purr_f2((float)((int)(way % 3u) - 1), (float)((int)(way / 3u % 3u) - 1));
     c->fire = tap % 100u < b->fires;
     c->act = (tap >> 20) % 100u < b->acts;
+    look(b, tick, c);
 }
 
 static void note_odd(watched *w)
@@ -1198,6 +1238,18 @@ static uint8_t *unlike_in(const seen *x, const void *predicted, const seen *y, c
     return how;
 }
 
+// Whether two inputs are the same, but for what no code of the match reads of the camera
+static bool same_input(const Controls *x, const Controls *y)
+{
+    Controls was = *x;
+#if KEPT_LOOKS
+    was.purrCamera.position = y->purrCamera.position;
+    was.purrCamera.lens = y->purrCamera.lens;
+    if (!KEPT_TURNS) was.purrCamera.angles = y->purrCamera.angles;
+#endif
+    return !memcmp(&was, y, sizeof was);
+}
+
 // Two worlds near_same said are the same, or would have, held against each other. What may wait at the edge is noted
 static bool check_said(struct run *of, const void *predicted, const void *sure, const purr_player_set *near, const purr_player_id me, const double deep, const double within, const bool asks)
 {
@@ -1230,7 +1282,7 @@ static bool check_said(struct run *of, const void *predicted, const void *sure, 
             Controls one, other;
             purr_game_api.world_input(predicted, i, &one);
             purr_game_api.world_input(sure, i, &other);
-            if (near && purr_players_has(near, i) && memcmp(&one, &other, sizeof one)) return false;
+            if (near && purr_players_has(near, i) && !same_input(&one, &other)) return false;
         }
         return true;
     }
@@ -1298,6 +1350,71 @@ static bool of_home(const void *world)
 #endif
 }
 
+#if KEPT_LOOKS
+// How often a camera has changed: where it is, how it's turned and its lens, each by itself (look)
+static void changes_of(const purr_world *w, const uint32_t player, int32_t out[3])
+{
+    const PurrCameraSent *const c = &w->inputs[player].purrCamera;
+    out[0] = c->position.x / 10000;
+    out[1] = c->angles.y >> 14;
+    out[2] = c->lens.fieldOfView;
+}
+
+// The others' cameras a predicted world has, or a frame drawn from it (`drawn`), are the ones the last confirmed one has,
+// or later ones that came early. Of who has something near: nobody gives it those of who is far away
+static void check_cameras(const seen *s, const void *world, const void *sure, const int32_t *drawn, const purr_player_id me, const char *what)
+{
+    bool near[PLAYERS] = {0};
+    for (uint32_t i = 0; i < s->count; i++) {
+        const int32_t who = purr_player_index(whose(s, i, world));
+        if (!s->far[i] && who >= 0 && who < (int32_t)PLAYERS) near[who] = true;
+    }
+    for (uint32_t i = 0; i < PLAYERS; i++) {
+        if (!near[i] || (int32_t)i == purr_player_index(me)) continue;
+        int32_t has[3], said[3];
+        changes_of(world, i, has);
+        changes_of(sure, i, said);
+        if (drawn) has[0] = drawn[i];
+        for (int part = 0; part < (drawn ? 1 : 3); part++) {
+            all.cameras++;
+            all.cameras_early += has[part] > said[part];
+            if (has[part] >= said[part]) continue;
+            char more[96];
+            snprintf(more, sizeof more, "player %u: %d changes, and %d confirmed", i, has[part], said[part]);
+            wrong(what, s->tick, part ? part > 1 ? "an old lens" : "an old turn" : "an old camera", more);
+        }
+    }
+}
+#endif
+
+// --broken-camera read: whether near_same would have said yes had the others' turns been the same
+static bool same_but_turned(const void *predicted, const void *confirmed_world, const purr_player_set *near, const purr_player_id player)
+{
+#if KEPT_LOOKS
+    purr_world *const w = copied(predicted);
+    const purr_world *const q = confirmed_world;
+    for (uint32_t i = 0; i < PLAYERS; i++) {
+        w->inputs[i].purrCamera.angles = q->inputs[i].purrCamera.angles;
+        w->previous_inputs[i].purrCamera.angles = q->previous_inputs[i].purrCamera.angles;
+    }
+    const bool same = purr_game_api.near_same(w, confirmed_world, near, player);
+    let_go(w);
+    return same;
+#else
+    (void)predicted; (void)confirmed_world; (void)near; (void)player;
+    return false;
+#endif
+}
+
+#if KEPT_LOOKS
+static void gives_none(void *world, const uint32_t slot, const void *input) // --broken-camera given
+{
+    (void)world;
+    (void)slot;
+    (void)input;
+}
+#endif
+
 // The one place that goes by the arguments of purr_game.near_same. All it says is looked at where things may wait at the
 // edge, as what the predicted ticks do from there on goes by that, and each third time where none may
 static bool said_same(const void *predicted, const void *confirmed_world, const purr_player_set *near, const purr_player_id player)
@@ -1306,9 +1423,16 @@ static bool said_same(const void *predicted, const void *confirmed_world, const 
     struct run *const run = updating ? run_of(started, predicted) : NULL;
     if (!broken && !purr_game_api.near_same(predicted, confirmed_world, near, player)
         && !(edges == EDGE_INSIDE && run && check_said(run, predicted, confirmed_world, near, player, 2.0 * EDGE, WITHIN, true))
-        && !(edges == EDGE_ASTRAY && run && check_said(run, predicted, confirmed_world, near, player, EDGE, RANGE, true))) return false;
+        && !(edges == EDGE_ASTRAY && run && check_said(run, predicted, confirmed_world, near, player, EDGE, RANGE, true))
+        && !(cameras == CAMERA_READ && same_but_turned(predicted, confirmed_world, near, player))) return false;
     if (!run || !of_home(confirmed_world)) return true;
     started->last = run;
+    for (uint32_t i = 0; near && purr_game_api.world_input && i < PLAYERS; i++) {
+        Controls was, is;
+        purr_game_api.world_input(predicted, i, &was);
+        purr_game_api.world_input(confirmed_world, i, &is);
+        if (purr_players_has(near, i) && !same_input(&was, &is)) wrong("kept", (uint32_t)((const purr_world *)confirmed_world)->Time.tick, "the input of a player near", "");
+    }
     if (!KEPT_OWNED || ++times % 3u == 0u) check_said(run, predicted, confirmed_world, near, player, EDGE, WITHIN, false);
     if (edges == EDGE_LONG) {
         if (run->held) let_go(run->held);
@@ -1652,6 +1776,14 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     hear(w, again, c, na, nk, waiting);
     if (!vk.current || !va.current || !vk.previous != !va.previous) return;
 
+#if KEPT_LOOKS
+    for (int n = 0; n < 2 && ahead; n++) {
+        const purr_view_worlds *const v = n ? &va : &vk;
+        check_cameras(n ? na : nk, v->current, sure, NULL, k.player, n ? "run again" : "predicted");
+        if (v->previous && ahead > 1u) check_cameras(n ? ba : bk, v->previous, sure, NULL, k.player, n ? "run again, the tick before" : "the tick before");
+    }
+#endif
+
     // The predicted worlds
     if (k.predicted_tick > k.verified_tick) {
         const seen *const of_a = far_of(w, na, k.verified_tick, k.verified_tick);
@@ -1729,7 +1861,19 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
                 purr_game_api.world_input(va.current, i, &y);
                 all.inputs++;
                 if (given[i]) continue;
-                if (memcmp(&x, &y, sizeof x)) {
+                const bool own = (int32_t)i == purr_player_index(k.player);
+#if KEPT_LOOKS
+                if (!own) { // Kept ticks are given what came of a camera at once: those run again may have it later, and not sooner
+                    int32_t u[3], v[3];
+                    changes_of(vk.current, i, u);
+                    changes_of(va.current, i, v);
+                    for (int part = 0; part < 3; part++) {
+                        all.cameras_apart += u[part] > v[part];
+                        if (u[part] < v[part]) wrong("predicted", nk->tick, "an older camera than run again", "");
+                    }
+                }
+#endif
+                if (own ? memcmp(&x, &y, sizeof x) != 0 : !same_input(&x, &y)) {
                     char name[32];
                     snprintf(name, sizeof name, "player %u", i);
                     // Who came near since has been guessed at since then alone
@@ -1749,6 +1893,13 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     seen *const dk = &kept->drawn[c], *const da = &again->drawn[c];
     draw(kept, c, &vk, k.player, draws);
     draw(again, c, &va, k.player, DRAWS_RIGHT);
+#if KEPT_LOOKS
+    for (int n = 0; n < 2 && ahead; n++) {
+        const Looked *const saw = &(n ? again : kept)->locals[c].Looked;
+        const int32_t moved[PLAYERS] = {saw->camera0, saw->camera1, saw->camera2, saw->camera3};
+        check_cameras(n ? na : nk, n ? va.current : vk.current, sure, moved, k.player, n ? "drawn, run again" : "drawn, kept");
+    }
+#endif
     check_drawn(dk, &vk, k.player, "drawn, kept");
     check_drawn(da, &va, k.player, "drawn, run again");
     if (another) { // Each is right by itself, and they aren't of one moment
@@ -1889,6 +2040,9 @@ static void play(const uint64_t seed)
             s->game.predict_far = n ? marks_from : starts_from;
             s->game.near_same = n ? NULL : said_same;
             if (!n) s->game.near_carry = carries;
+#if KEPT_LOOKS
+            if (!n && cameras == CAMERA_GIVEN) s->game.give_unread = gives_none;
+#endif
         }
         s->net = purr_loopback_create(seed);
         purr_loopback_set_conditions(s->net, (purr_net_conditions){latency, jitter, loss});
@@ -2070,6 +2224,11 @@ int main(const int argc, char **argv)
             MUST(edges != EDGE_RIGHT && !KEPT_OWNED);
             i++;
         }
+        else if (!strcmp(a, "--broken-camera")) {
+            cameras = !strcmp(value, "given") ? CAMERA_GIVEN : !strcmp(value, "read") ? CAMERA_READ : CAMERA_RIGHT;
+            MUST(cameras != CAMERA_RIGHT && KEPT_LOOKS && (KEPT_TURNS || cameras != CAMERA_READ));
+            i++;
+        }
         else if (!strcmp(a, "--seeds")) seeds = strtoull(value, NULL, 10), i++;
         else if (!strcmp(a, "--from")) from = strtoull(value, NULL, 10), i++;
         else if (!strcmp(a, "--seed")) from = strtoull(value, NULL, 10), seeds = 1, verbose = true, i++;
@@ -2087,7 +2246,7 @@ int main(const int argc, char **argv)
     const uint64_t began = purr_time_now_ns();
     for (uint64_t s = from;; s++) {
         if (seconds > 0.0 ? (double)(purr_time_now_ns() - began) * 1e-9 >= seconds : s - from >= seeds) break;
-        if ((broken || draws || edges) && all.wrong) break;
+        if ((broken || draws || edges || cameras) && all.wrong) break;
         play(s);
     }
     printf("%s: %llu seeds, %llu frames; the same: %llu near rows, %llu inputs, %llu views; far: %llu rows, at most %u ticks old\n", KEPT_GAME,
@@ -2105,6 +2264,8 @@ int main(const int argc, char **argv)
                (unsigned long long)all.waited_seed, all.waited_long, all.waited_lit, (unsigned long long)all.waited_tenth, all.waited_near,
                (unsigned long long)all.waited_half, (unsigned long long)all.waited_unit, all.waited_own);
     }
+    if (all.cameras) printf("  %llu cameras of others looked at, %llu later than confirmed, %llu later than run again\n", (unsigned long long)all.cameras,
+                            (unsigned long long)all.cameras_early, (unsigned long long)all.cameras_apart);
     if (all.handed) printf("  %llu of another player whose inputs were guessed otherwise\n", (unsigned long long)all.handed);
     if (all.births) printf("  %llu made by the last predicted tick, %llu of them too far away to be predicted\n",
                            (unsigned long long)all.births, (unsigned long long)all.births_out);
@@ -2120,7 +2281,7 @@ int main(const int argc, char **argv)
     for (int i = 0; i < 32 && all.wrongs[i].count; i++) {
         printf("  WRONG %-52s %8llu, first in seed %llu\n", all.wrongs[i].name, (unsigned long long)all.wrongs[i].count, (unsigned long long)all.wrongs[i].seed);
     }
-    if (broken || draws || edges) {
+    if (broken || draws || edges || cameras) {
         printf(all.wrong ? "ok: it finds what was made wrong\n" : "WRONG: it found nothing of what was made wrong\n");
         return all.wrong ? 0 : 1;
     }

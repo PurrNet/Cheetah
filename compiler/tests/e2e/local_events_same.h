@@ -33,16 +33,16 @@
 // but the sizes of the struct, the raw save and the delta, for the bit of each player who was in the match before
 // (PURR_PLAYER_BEFORE): with it cleared they are what they were
 // On 2026-12-25 by 24 zeros more, for what the table works out of its own rows (external_birth, order_watch_bits,
-// order_watch_all, correction_marks)
+// order_watch_all, correction_marks), and on 2026-12-31 by 8 more (unplaced)
 // On 2026-12-30 what the server sent by 6 bytes, for the inputs it tells before their ticks (earlyInputs)
 #if UINTPTR_MAX > 0xFFFFFFFFu
-#define SAME_WORLD_SIZE 688u
-#define SAME_PACKED_SIZE 1187u
-#define SAME_PACKED UINT64_C(0xAF506029A8B44B0D)
+#define SAME_WORLD_SIZE 696u
+#define SAME_PACKED_SIZE 1195u
+#define SAME_PACKED UINT64_C(0x0BC11783011D76ED)
 #else
-#define SAME_WORLD_SIZE 608u
-#define SAME_PACKED_SIZE 1107u
-#define SAME_PACKED UINT64_C(0x90BF49162E5B29AD)
+#define SAME_WORLD_SIZE 616u
+#define SAME_PACKED_SIZE 1115u
+#define SAME_PACKED UINT64_C(0xEB92C381048CBE0D)
 #endif
 
 static uint64_t same_bytes_hash(const uint8_t *bytes, const uint32_t size)
