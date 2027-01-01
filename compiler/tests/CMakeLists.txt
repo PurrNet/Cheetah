@@ -3650,7 +3650,7 @@ foreach(mode IN ITEMS RANGE OWNED)
     endif()
     add_test(NAME ${live_parity} COMMAND ${live_parity})
 endforeach()
-purr_add_game(purrc_e2e_predict_many_kinds_parity TEST_NEAR_SAME_PARITY SOURCES e2e/predict_many_kinds_parity.purr NAME game
+purr_add_game(purrc_e2e_predict_many_kinds_parity SOURCES e2e/predict_many_kinds_parity.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_many_kinds_parity_test.c)
 target_include_directories(purrc_e2e_predict_many_kinds_parity PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_predict_many_kinds_parity COMMAND purrc_e2e_predict_many_kinds_parity)

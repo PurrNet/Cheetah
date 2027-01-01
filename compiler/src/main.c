@@ -418,8 +418,6 @@ static int compile_main(const int argc, char **argv)
             opts.no_cached = true;
         } else if (strcmp(argv[i], "--keep-transforms") == 0) { // Hidden, the same: another layout, which plays with no other build
             opts.keep_transforms = true;
-        } else if (strcmp(argv[i], "--test-near-same-parity") == 0) { // Hidden: emit written-out near_same for parity tests
-            opts.test_near_same_parity = true;
         } else if (strcmp(argv[i], "--no-line") == 0) {
             opts.line_directives = false;
         } else if (strcmp(argv[i], "--visualizers") == 0) {
