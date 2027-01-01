@@ -16,6 +16,8 @@
 #include "Animation/BlendSpace.h"
 #include "Animation/BlendSpace1D.h"
 #include "K2Node_AnimGetter.h"
+#include "PhysicsEngine/PhysicsAsset.h"
+#include "PhysicsEngine/SkeletalBodySetup.h"
 #include "PurrAnimDrawing.h"
 #include "Scene.h"
 
@@ -119,6 +121,50 @@ namespace
 			Is->bEnableRootMotion = true;
 			return Is;
 		});
+	}
+
+	// One whose hip grows to twice its size and back
+	UAnimSequence* Swells()
+	{
+		return Kept(TEXT("Against_Swells"), []
+		{
+			UAnimSequence* Is = Turning(TEXT("Against_Swells"), Body(), 30, { { TEXT("pelvis"), FRotator::ZeroRotator } });
+			const FReferenceSkeleton& Skeleton = Body()->GetRefSkeleton();
+			const FTransform Rest = Skeleton.GetRefBonePose()[Skeleton.FindBoneIndex(TEXT("pelvis"))];
+			TArray<FVector3f> Places, Scales;
+			TArray<FQuat4f> Turns;
+			for (int32 i = 0; i <= 30; i++)
+			{
+				Places.Add(FVector3f(Rest.GetLocation()));
+				Turns.Add(FQuat4f(Rest.GetRotation()));
+				Scales.Add(FVector3f(1 + FMath::Abs(FMath::Sin(UE_PI * i / 30))));
+			}
+			Is->GetController().SetBoneTrackKeys(TEXT("pelvis"), Places, Turns, Scales, false);
+			return Is;
+		});
+	}
+
+	// A box on its hip, and no other
+	UPhysicsAsset* Hip(const TCHAR* Name, bool bKeeps)
+	{
+		static TMap<FString, UPhysicsAsset*> Had;
+		UPhysicsAsset*& Is = Had.FindOrAdd(Name);
+		if (Is) return Is;
+		Is = DuplicateObject<UPhysicsAsset>(Body()->GetPhysicsAsset(), CreatePackage(*(FString(TEXT("/Temp/")) + Name)), Name);
+		Is->SetFlags(RF_Public | RF_Standalone);
+		Is->AddToRoot();
+		Is->ConstraintSetup.Reset();
+		Is->SkeletalBodySetups.RemoveAll([](const TObjectPtr<USkeletalBodySetup>& One) { return One->BoneName != TEXT("pelvis"); });
+		check(Is->SkeletalBodySetups.Num() == 1);
+		USkeletalBodySetup* Its = Is->SkeletalBodySetups[0];
+		Its->AggGeom.EmptyElements();
+		Its->AggGeom.BoxElems.Add(FKBoxElem(20, 30, 40));
+		Its->bSkipScaleFromAnimation = bKeeps;
+		Its->InvalidatePhysicsData();
+		Its->CreatePhysicsMeshes();
+		Is->UpdateBodySetupIndexMap();
+		Is->UpdateBoundsBodiesArray();
+		return Is;
 	}
 
 	struct FSample
@@ -295,6 +341,27 @@ namespace
 				if (Set) Set(Its);
 			});
 			Watch(TEXT("body"), One, FString(Bones) + TEXT(" ") + Also);
+		});
+	}
+
+	void Grows(const TCHAR* Name, const FString& Says, bool bKeeps, const FVector& Scale)
+	{
+		Scene(Name, 2, Says, [=]
+		{
+			UClass* Class = Of(Name, [](FPlays& On) { On.Gives(On.Plays(Swells(), true)); });
+			AActor* One = PutOf(AGrows::StaticClass(), FTransform(FVector(0, 0, 90)), [&](AActor* Is)
+			{
+				USkeletalMeshComponent* Its = CastChecked<AActs>(Is)->Mesh;
+				Its->SetSkeletalMeshAsset(Body());
+				Its->SetPhysicsAsset(Hip(bKeeps ? TEXT("Against_KeepsHip") : TEXT("Against_Hip"), bKeeps));
+				Its->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+				Its->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+				Its->SetRelativeScale3D(Scale);
+				Its->SetAnimInstanceClass(Class);
+			});
+			Watch(TEXT("body"), One, TEXT("Ahead Beside Above"));
+			Allow(TEXT("number"), 0.5, 2);
+			From(2); // (A trace meets nothing in the match's first)
 		});
 	}
 
@@ -663,6 +730,12 @@ CASES(animation)
 		On.Wire(Picks, TEXT("Pose"), Is, TEXT("BlendPoses_0"));
 		On.Gives(Is);
 	}, FString(), [](AActs&) { Quick(); });
+
+	// How large hit bones are
+	Grows(TEXT("hit_bones/grow"), TEXT("An animation makes its hip twice as large, and the hip's box with it."), false, V(1, 1, 1));
+	Grows(TEXT("hit_bones/keep"), TEXT("The hip's box has Skip Scale from Animation on, and keeps its size."), true, V(1, 1, 1));
+	Grows(TEXT("hit_bones/scaled"), TEXT("The mesh is half as large again, and the hip's box grows from there."), false, V(1.5, 1.5, 1.5));
+	Grows(TEXT("hit_bones/stretched"), TEXT("The mesh is as large in no two ways, and its boxes then never grow."), false, V(1, 1.2, 1.5));
 
 	// Root motion, of a character
 	const auto Strides = [](const TCHAR* Name, const FString& Says, UAnimSequence* (*Which)(), double Up)

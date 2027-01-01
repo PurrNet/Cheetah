@@ -62,6 +62,29 @@ public:
 	ON(Rested) void Rest(const FRested& By) { Rests++; }
 };
 
+// One whose hip has a box that's asked from three sides how large it is
+UCLASS()
+class AGrows : public AActs
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() float Ahead = 0;
+	UPROPERTY() float Beside = 0;
+	UPROPERTY() float Above = 0;
+	SIMULATE() void Measure()
+	{
+		const FVector Hip = Animator->GetSocketLocation(TEXT("pelvis"));
+		Ahead = Out(Hip, FVector(300, 0, 0));
+		Beside = Out(Hip, FVector(0, 300, 0));
+		Above = Out(Hip, FVector(0, 0, 300));
+	}
+	float Out(FVector From, FVector By)
+	{
+		FHitResult Hit;
+		return Match::LineTrace(Hit, From + By, From) ? 300 - Hit.Distance : 0;
+	}
+};
+
 // One that its state's name is asked of
 UCLASS()
 class AActsByName : public AActs

@@ -387,6 +387,9 @@ void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, con
 	const FString Made = bSensor ? Sensor : FString::Printf(TEXT(", density = %s, %s, sensor = false%s"), *Number(!bStops ? 0 : Weighs), *Friction, Off);
 	const FTransform Whole = FTransform(At.GetRotation(), At.GetLocation()).GetRelativeTransform(In);
 	const FVector Scale = At.GetScale3D(), Actors = bRides ? From->GetOwner()->GetActorScale3D() : FVector::OneVector;
+	// Unreal sizes a bone's body by its animation where its setup doesn't skip that, and its mesh is as large along each axis
+	const USkeletalBodySetup* const Boned = bRides ? Cast<USkeletalBodySetup>(Setup) : nullptr;
+	const bool bKeepsSize = Boned && (Boned->bSkipScaleFromAnimation || !From->GetComponentScale().IsUniform());
 	// Size: what its bone's own scale makes larger. Rests: its center before its component's scale
 	auto Add = [&](const TCHAR* Kind, const FString& Fields, const FVector& Center, const FQuat& Rotation, bool bTurns, const FVector& Size, const FVector& Rests)
 	{
@@ -395,7 +398,7 @@ void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, con
 		Shape.Kind = Kind;
 		Shape.Rides = !bRides ? FString() : FString::Printf(TEXT("Animator.OnBone { animated = this, bone = %d, shape = Animator.BoneShape.%s, scale = %s, center = %s, axis = %s, size = %s, rest = %s }"), Bone,
 			!FCString::Strcmp(Kind, TEXT("HullCollider")) ? TEXT("Hull") : Kind, *Vector(Actors), *Vector(Center),
-			*Turn(Rotation), *Vector(Size), *Vector(Scale / Actors.ComponentMax(FVector(UE_SMALL_NUMBER))));
+			*Turn(Rotation), *Vector(Size), *Vector(bKeepsSize ? FVector::ZeroVector : Scale / Actors.ComponentMax(FVector(UE_SMALL_NUMBER))));
 		const bool bMoves = (bRides || bCarried) && !FCString::Strcmp(Kind, TEXT("HullCollider")); // Cooked once, as it is on its bone or its component
 		const FString There = Fields + (bMoves ? TEXT(", moveOffset = ") : TEXT(", offset = ")) + Vector(Whole.TransformPosition(Center))
 			+ (bTurns ? (bMoves ? TEXT(", moveRotation = ") : TEXT(", rotation = ")) + Turn(Whole.GetRotation() * Rotation) : FString());
