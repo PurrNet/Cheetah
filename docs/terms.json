@@ -150,7 +150,8 @@
     "unity": "method marked `[ShouldPredict]`",
     "godot-csharp": "method marked `[ShouldPredict]`",
     "web": "`@shouldPredict` method",
-    "godot": "function with `#@should_predict` above it"
+    "godot": "function with `#@should_predict` above it",
+    "unreal": "`SHOULD_PREDICT()` method"
   },
   "view-call-verified": {
     "unity": "`[ViewCall, Verified]`",

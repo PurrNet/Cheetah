@@ -1227,12 +1227,20 @@ static void read_value(field *f, const tok *after)
 // ---------------------------------------------------------------------------
 // Declarations
 
-// SIMULATE(WithOwner, After = Move), ON(Damage, Local), COMMAND(WithSender), VIEW_CALL(Verified)
+bool cpp_is_mark(const tok *t)
+{
+    static const char *const marks[] = {"SIMULATE", "ON", "ON_CHANGED", "COMMAND", "VIEW_CALL", "SHOULD_PREDICT"};
+    for (size_t i = 0; i < sizeof marks / sizeof *marks; i++)
+        if (tok_is(t, marks[i])) return tok_is(t + 1, "(");
+    return false;
+}
+
+// SIMULATE(WithOwner, After = Move), ON(Damage, Local), COMMAND(WithSender), VIEW_CALL(Verified), SHOULD_PREDICT()
 static void parse_mark(parser *p, method *m)
 {
     m->mark_at = p->t->at;
     m->watches = tok_is(p->t, "ON_CHANGED");
-    m->mark = tok_is(p->t, "SIMULATE") ? M_SIMULATE : m->watches || tok_is(p->t, "ON") ? M_ON : tok_is(p->t, "VIEW_CALL") ? M_VIEW_CALL : M_COMMAND;
+    m->mark = tok_is(p->t, "SIMULATE") ? M_SIMULATE : m->watches || tok_is(p->t, "ON") ? M_ON : tok_is(p->t, "VIEW_CALL") ? M_VIEW_CALL : tok_is(p->t, "SHOULD_PREDICT") ? M_PREDICT : M_COMMAND;
     p->t++;
     need(p, "(");
     if (m->mark == M_ON) {
@@ -1248,6 +1256,10 @@ static void parse_mark(parser *p, method *m)
             p->failed = true;
             diag_error_rule(t->at, "PUE0003: VIEW_CALL doesn't take '" STR_FMT "'", STR_ARG(t->s));
             diag_note("it takes Verified, which plays it once the server confirmed the tick: VIEW_CALL(Verified). VIEW_CALL() plays it as predicted");
+        } else if (m->mark == M_PREDICT) {
+            p->failed = true;
+            diag_error_rule(t->at, "PUE0003: SHOULD_PREDICT takes nothing, and this has '" STR_FMT "'", STR_ARG(t->s));
+            diag_note("write SHOULD_PREDICT() bool ChasesMe(FPlayerID Player) const");
         } else if (tok_is(t, "WithOwner") && m->mark != M_COMMAND) m->with_owner = true;
         else if (tok_is(t, "Local") && (m->mark == M_ON || m->mark == M_COMMAND)) m->local = true;
         else if (tok_is(t, "Verified") && m->mark == M_ON) m->verified = true;
@@ -1797,9 +1809,9 @@ static void parse_decl(program *prog, decl *d)
             p.t += 2;
             continue;
         }
-        if ((tok_is(t, "SIMULATE") || tok_is(t, "ON") || tok_is(t, "ON_CHANGED") || tok_is(t, "COMMAND") || tok_is(t, "VIEW_CALL")) && tok_is(t + 1, "(")) {
+        if (cpp_is_mark(t)) {
             if (next.mark) {
-                diag_error_rule(t->at, "PUE0003: a method has one of SIMULATE, ON, ON_CHANGED, COMMAND and VIEW_CALL");
+                diag_error_rule(t->at, "PUE0003: a method has one of SIMULATE, ON, ON_CHANGED, COMMAND, VIEW_CALL and SHOULD_PREDICT");
                 return;
             }
             parse_mark(&p, &next);
@@ -1971,6 +1983,11 @@ static void parse_decl(program *prog, decl *d)
             }
             if (!whole) add_method(prog, d, m);
         } else if (type && name->kind == T_NAME && !tok_is(name + 1, "(")) for (; name; name = next_name(name)) {
+            if (next.mark) {
+                diag_error_rule(next.mark_at, "PUE0003: " STR_FMT " is a field, and this marks a method", STR_ARG(name->s));
+                diag_note("remove the mark");
+                next.mark = M_NONE;
+            }
             field f = {.name = name->s, .type = type, .at = name->at, .constant = constant || (is_static && fixed), .guess = guess, .guess_at = guess_at, .smooth = smooth, .smooth_at = smooth_at,
                 .replicated = replicated, .purr = purr, .precision = precision};
             if (guess && (d->kind != D_STRUCT || !str_eq_c(d->base, "FMatchInput"))) {
@@ -2283,6 +2300,10 @@ void cpp_scan(program *prog, const tok *toks)
                 after = cpp_past(after);
             }
             t = after;
+        } else if (tok_is(t, "SHOULD_PREDICT") && tok_is(t + 1, "(")) { // On a function of no class, or on a method's body in a .cpp
+            diag_error_rule(t->at, "PUE0003: SHOULD_PREDICT goes on a method in its class");
+            diag_note("write it in the header, in an ASimulatedActor or a USimulatedComponent: SHOULD_PREDICT() bool ChasesMe(FPlayerID Player) const;");
+            t = cpp_past(t + 1);
         } else if (tok_is(t, "{")) t = cpp_past(t);
         else t++;
     }

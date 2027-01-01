@@ -103,6 +103,9 @@ void CheckTypes(class UPurrMatch* Match, class UWorld* World);
 /** ...and a structure as an event and as the player's input. */
 void CheckMadeEvents(class UPurrMatch* Match, class UWorld* World);
 
+/** What the build makes of a Blueprint's Should Predict (PurrFiltersTest.cpp). */
+void CheckFilterGraphs(class UPurrMatch* Match, class UWorld* World);
+
 /** What the match comes to: set and read by nodes and by C++, while it runs and once it's over (PurrResultTest.cpp). Made: one that is a structure made in the editor. */
 void CheckResult(class UPurrMatch* Match, class UWorld* World);
 void CheckMadeResult(class UPurrMatch* Match, class UWorld* World);

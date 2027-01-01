@@ -1,0 +1,64 @@
+Machine.h:16:66: error: PUE0006: simulated code can't reach Shown, which has no UPROPERTY: it's this machine's alone
+   16 | 	SHOULD_PREDICT() bool Unmarked(FPlayerID Player) const { return Shown > 0; }
+      | 	                                                                ^
+      = note: for a field of the match's, the same on every machine, put UPROPERTY() before it
+Machine.h:17:65: error: PUE0006: IsShown is this machine's, as it uses Shown (Machine.h:22): simulated code can't call it
+   17 | 	SHOULD_PREDICT() bool Through(FPlayerID Player) const { return IsShown(); }
+      | 	                                                               ^
+      = note: what one machine has isn't the same on every other: work it out from the match's fields. If Shown is the match's, put UPROPERTY() before it
+Machine.h:18:62: error: PUE0002: simulated code can't call IsOwner
+   18 | 	SHOULD_PREDICT() bool Mine(FPlayerID Player) const { return IsOwner(); }
+      | 	                                                            ^
+      = note: Player is the player whose machine asks: OwnerId == Player is true on the owner's
+Machine.h:19:61: error: PUE0002: simulated code can't call HasAuthority
+   19 | 	SHOULD_PREDICT() bool Server(FPlayerID Who) const { return HasAuthority(); }
+      | 	                                                           ^
+      = note: Who is the player whose machine asks: OwnerId == Who is true on the owner's
+Machine.h:20:63: error: PUE0002: simulated code can't call GetWorld
+   20 | 	SHOULD_PREDICT() bool Frame(FPlayerID Player) const { return GetWorld()->GetDeltaSeconds() > 0.1f; }
+      | 	                                                             ^
+      = note: spawn with Match::Spawn<AClass>(Location), and read time from Match::DeltaTime(), Match::Time() and Match::Tick()
+Wrong.h:16:25: error: PUE0003: a SHOULD_PREDICT method must return bool
+   16 | 	SHOULD_PREDICT() int32 Number(FPlayerID Player) const { return Count; }
+      | 	                       ^
+      = note: write SHOULD_PREDICT() bool Number(FPlayerID Player) const, and return true to have Player's machine predict this
+Wrong.h:17:24: error: PUE0003: a SHOULD_PREDICT method must return bool
+   17 | 	SHOULD_PREDICT() void Nothing(FPlayerID Player) const {}
+      | 	                      ^
+      = note: write SHOULD_PREDICT() bool Nothing(FPlayerID Player) const, and return true to have Player's machine predict this
+Wrong.h:18:30: error: PUE0003: a SHOULD_PREDICT method must return bool
+   18 | 	SHOULD_PREDICT() FMatchTask Later(FPlayerID Player) { co_await Match::NextTick(); Count++; }
+      | 	                            ^
+      = note: write SHOULD_PREDICT() bool Later(FPlayerID Player) const, and return true to have Player's machine predict this
+Wrong.h:19:24: error: PUE0003: a SHOULD_PREDICT method must take an FPlayerID, the player whose machine asks
+   19 | 	SHOULD_PREDICT() bool NoPlayer() const { return Count > 3; }
+      | 	                      ^
+      = note: write SHOULD_PREDICT() bool NoPlayer(FPlayerID Player) const
+Wrong.h:20:53: error: PUE0003: a SHOULD_PREDICT method can only take one FPlayerID
+   20 | 	SHOULD_PREDICT() bool TwoPlayers(FPlayerID Player, FPlayerID Other) const { return Player == Other; }
+      | 	                                                   ^
+      = note: write SHOULD_PREDICT() bool TwoPlayers(FPlayerID Player) const
+Wrong.h:21:47: error: PUE0003: a SHOULD_PREDICT method can only take an FPlayerID
+   21 | 	SHOULD_PREDICT() bool More(FPlayerID Player, int32 Least) const { return Count > Least; }
+      | 	                                             ^
+      = note: write SHOULD_PREDICT() bool More(FPlayerID Player) const, and read what it needs from the match
+Wrong.h:22:30: error: PUE0003: a SHOULD_PREDICT method can only take an FPlayerID
+   22 | 	SHOULD_PREDICT() bool Frame(float DeltaTime, FPlayerID Player) const { return DeltaTime > 0; }
+      | 	                            ^
+      = note: write SHOULD_PREDICT() bool Frame(FPlayerID Player) const, and read what it needs from the match
+Wrong.h:23:35: error: PUE0003: a SHOULD_PREDICT method can only take an FPlayerID
+   23 | 	SHOULD_PREDICT() bool Controller(APlayerController* Player) const { return Player != nullptr; }
+      | 	                                 ^
+      = note: write SHOULD_PREDICT() bool Controller(FPlayerID Player) const, and read what it needs from the match
+Wrong.h:24:32: error: PUE0003: a SHOULD_PREDICT method can't change the FPlayerID it's given
+   24 | 	SHOULD_PREDICT() bool Changed(FPlayerID& Player) const { return Target == Player; }
+      | 	                              ^
+      = note: write SHOULD_PREDICT() bool Changed(FPlayerID Player) const
+Wrong.h:25:31: error: PUE0003: Shared can't be static: it's asked of each Actor, or each component, of its class
+   25 | 	SHOULD_PREDICT() static bool Shared(FPlayerID Player) { return true; }
+      | 	                             ^
+      = note: remove static. For Actors of several classes, write it in a USimulatedComponent that each of them has
+Wrong.h:26:50: error: PUE0023: Waits can't wait: a SHOULD_PREDICT method answers at once
+   26 | 	SHOULD_PREDICT() bool Waits(FPlayerID Player) { co_await Match::NextTick(); return true; }
+      | 	                                                ^
+      = note: wait in an FMatchTask method, and have it keep what this reads in a UPROPERTY

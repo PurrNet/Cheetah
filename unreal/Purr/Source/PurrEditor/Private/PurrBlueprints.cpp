@@ -92,6 +92,8 @@ namespace
 		{ TEXT("OnPlayerLeft"), TEXT("ON"), TEXT("PlayerLeft") },
 	};
 
+	const TCHAR* const FilterMark = TEXT("SHOULD_PREDICT() ");
+
 	// One with nothing wired to it does nothing, and is no one's
 	const UK2Node_Event* FindEvent(const UBlueprint* Blueprint, FName Name)
 	{
@@ -224,6 +226,11 @@ bool FPurrBlueprints::MayCallParent(const UClass* Parent, FName Name)
 	return Purr::IsSimulated(Parent) && !Algo::AnyOf(SimulatedEvents, [Name](const FSimulatedEvent& Is) { return Name == Is.Name; });
 }
 
+bool FPurrBlueprints::IsFilter(const UClass* Class, FName Name)
+{
+	return Name == TEXT("ShouldPredict") && Purr::IsSimulated(Class);
+}
+
 // A Blueprint's own function or event that one of a class above it stands for, and any of an interface's that graphs call
 bool FPurrBlueprints::NeedOverrides()
 {
@@ -283,7 +290,9 @@ void FPurrBlueprints::MarkOverrides()
 		FMethod* Method = Classes[Function.Key].Methods.FindByPredicate([&Function](const FMethod& One) { return One.Name == Function.Value; });
 		if (Method && (bAbove || bUnder))
 		{
-			Method->Lines[0].Text = TEXT("virtual ") + Method->Lines[0].Text + (bAbove ? TEXT(" override") : TEXT(""));
+			FString& Head = Method->Lines[0].Text;
+			Head.InsertAt(Head.StartsWith(FilterMark) ? FCString::Strlen(FilterMark) : 0, TEXT("virtual "));
+			Head += bAbove ? TEXT(" override") : TEXT("");
 		}
 	}
 }
@@ -354,6 +363,27 @@ bool FPurrBlueprints::Say(const FPurrSaid& Said) const
 	{
 		Why.Text = Own;
 		Why.Notes.Reset();
+	}
+	else if (Said.Code == TEXT("PUE0023")) // What Should Predict, or a function it calls, does and may not (compiler/unreal/predicts.inc)
+	{
+		if (Why.Text.RemoveFromStart(TEXT("ShouldPredict ")))
+		{
+			Why.Text = TEXT("Should Predict ") + Why.Text;
+		}
+		Why.Text.ReplaceInline(TEXT("a SHOULD_PREDICT method can"), TEXT("it can"));
+		for (const TPair<FString, FNodes>& File : Written) // A line of what's written here is no one's to look at
+		{
+			if (const int32 From = Why.Text.Find(TEXT(" (") + File.Key + TEXT(":")); From != INDEX_NONE)
+			{
+				const int32 To = Why.Text.Find(TEXT(")"), ESearchCase::CaseSensitive, ESearchDir::FromStart, From);
+				Why.Text.RemoveAt(From, To - From + 1);
+			}
+		}
+		for (FString& Note : Why.Notes)
+		{
+			Note.ReplaceInline(TEXT("in a SIMULATE method"), TEXT("in Simulated Tick"));
+			Note.ReplaceInline(TEXT("have a SIMULATE method keep it in a UPROPERTY"), TEXT("keep it in a variable in Simulated Tick (With Owner)"));
+		}
 	}
 	else if (Said.Code == TEXT("PUR0001") || Said.Code == TEXT("PUR0002")) // One to report (compiler/src/common.c)
 	{
@@ -675,6 +705,16 @@ void FPurrBlueprints::WriteEvents(const UClass* Class)
 	}
 }
 
+void FPurrBlueprints::WriteFilter(const UClass* Class)
+{
+	const FName Name = TEXT("ShouldPredict");
+	if (IsFilter(Class, Name) && FindFunction(Classes[Class].Blueprint, Name) && !Known.Contains({ Class, Name }))
+	{
+		Known.Add({ Class, Name });
+		Functions.Add({ Class, Name, nullptr });
+	}
+}
+
 void FPurrBlueprints::WriteHeard(const UClass* Class)
 {
 	const UBlueprint* Blueprint = Classes[Class].Blueprint;
@@ -779,6 +819,10 @@ void FPurrBlueprints::WriteFunction(const FNeeded& Needed)
 	const FString Tail = !Over ? FString() : Over->HasAnyFunctionFlags(FUNC_Const) ? TEXT(" const override") : TEXT(" override");
 	FMethod Method = { Needed.Function, Graph ? FPurrGraphWriter(*this).Function(Graph, Over)
 		: FPurrGraphWriter(*this).Event(FindEvent(Blueprint, Needed.Function), Over ? TEXT("virtual void ") + Name + TEXT("_Implementation") : TEXT("void ") + Name, Tail) };
+	if (IsFilter(Needed.Class, Needed.Function))
+	{
+		Method.Lines[0].Text.InsertAt(0, FilterMark);
+	}
 	Classes[Needed.Class].Methods.Add(MoveTemp(Method));
 }
 
@@ -975,6 +1019,7 @@ bool FPurrBlueprints::Write(TConstArrayView<UWorld*> Levels, const FString& Fold
 		AddAssets(Class);
 		AddParts(Class);
 		WriteEvents(Class);
+		WriteFilter(Class);
 		WriteHeard(Class);
 		WriteOverrides(Class);
 	}

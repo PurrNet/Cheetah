@@ -230,6 +230,7 @@ const TCHAR* Purr::LibraryForm(FName Function)
 		{ "MatchSend", TEXT("Match::Send({0})") }, { "MatchSendTo", TEXT("({0})->Send({1})") },
 		{ "MatchInputAxis", TEXT("Input::Axis({0})") }, { "MatchInputAxis2D", TEXT("Input::Axis2D({0})") },
 		{ "MatchGetPlayerCamera", TEXT("FPlayerCamera::Of({0})") }, { "MatchGetControlRotation", TEXT("Input::GetControlRotation()") },
+		{ "EqualEqual_PlayerID", TEXT("(({0}) == ({1}))") }, { "NotEqual_PlayerID", TEXT("(({0}) != ({1}))") },
 		{ "AudienceAll", TEXT("FAudience::All()") }, { "AudienceNone", TEXT("FAudience::None()") }, { "AudienceOnly", TEXT("FAudience::Only({0})") },
 		{ "AudienceFrom", TEXT("FAudience::From({0})") }, { "AudienceAdd", TEXT("{0}.Add({1})") }, { "AudienceRemove", TEXT("{0}.Remove({1})") },
 		{ "AudienceContains", TEXT("{0}.Contains({1})") }, { "MatchSetVisibility", TEXT("Visibility::Set({0}, {1})") }, { "MatchSetVisibilityGroup", TEXT("Visibility::Set({0}, {1})") },
