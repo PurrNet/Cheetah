@@ -1,6 +1,6 @@
 // What a `@shouldPredict` method can't do. It says whether a player's machine predicts an object, asked at the start of each run
-// of predicted ticks, so it only reads the match: it changes nothing, sends nothing, rolls nothing and doesn't wait. What is found
-// here is said in the words of the line. What the methods it calls do is looked for in them, each as what it calls
+// of predicted ticks, so it only reads the match: it changes nothing, sends nothing, rolls nothing and doesn't wait. It may log,
+// which changes nothing. What is found here is said in the words of the line. What the methods it calls do is looked for in them, each as what it calls
 // (Writer.filterReach), and purrc checks the Purr of them all again.
 
 import ts from "@typescript/typescript6";
@@ -75,6 +75,20 @@ function memberName(declaration: ts.Node | undefined): string | null {
     return names.join(".");
 }
 
+/** What the match's log has before a console method's text: it has one kind of line. */
+const LOGS: Readonly<Record<string, string>> = { log: "", info: "", debug: "", warn: "Warning: ", error: "Error: " };
+
+/** `console.log(...)` and its like, which a `@shouldPredict` method may call: what goes before its text. Null for any other. */
+export function logOf(n: ts.Node, checker: ts.TypeChecker): string | null {
+    if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression) || !isConsole(n.expression.expression, checker)) return null;
+    return Object.hasOwn(LOGS, n.expression.name.text) ? LOGS[n.expression.name.text]! : null;
+}
+
+/** JavaScript's own console, not something of the game's by that name. */
+export function isConsole(n: ts.Node, checker: ts.TypeChecker): boolean {
+    return ts.isIdentifier(n) && n.text === "console" && !!checker.getSymbolAtLocation(n)?.declarations?.every(d => d.getSourceFile().isDeclarationFile);
+}
+
 function actOf(n: ts.Node, checker: ts.TypeChecker, classes: Classes, helpers: Helpers): Act | null {
     const changedOf = (place: ts.Expression): string | null => isItsOwn(place, checker) ? null : helpers.matchField(place);
     const written = writes(n), changed = written && changedOf(written);
@@ -89,7 +103,6 @@ function actOf(n: ts.Node, checker: ts.TypeChecker, classes: Classes, helpers: H
     if (ts.isIdentifier(callee)) return ownName(checker, checker.getSymbolAtLocation(callee)) === "View" ? { node: n, does, fix: "Show it from a @simulate or @view method." } : null;
     if (!ts.isPropertyAccessExpression(callee)) return null;
     const on = callee.expression;
-    if (ts.isIdentifier(on) && on.text === "console") return { node: n, does, fix: "Log it from a @view method." };
     const name = memberName(checker.getResolvedSignature(n)?.declaration);
     if (name && acting.has(name)) {
         return { node: n, does, ...(name === "Math.random" ? { fix: "Roll in a @simulate method, and keep the number in a field." }

@@ -6,6 +6,7 @@
 import ts from "@typescript/typescript6";
 import { does, doesSo, doIt, wasWritten } from "./accessors.js";
 import { ownName, type Classes } from "./classes.js";
+import { logOf } from "./filters.js";
 import { runsAfter } from "./flow.js";
 import { begunBy, classOfField, partsOf, writtenOf } from "./making.js";
 import { nothing } from "./maybe.js";
@@ -1352,6 +1353,10 @@ export class Helpers {
             if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && ownName(this.checker, this.checker.getSymbolAtLocation(n.expression)) === "View") {
                 changes ??= { node: n, said: "calls View" };
                 n.arguments.forEach(a => visit(a, true));
+                return;
+            }
+            if (logOf(n, this.checker) !== null && this.classes.byNode.get(own.parent as ts.ClassDeclaration)?.filters?.some(f => f.node === own)) {
+                (n as ts.CallExpression).arguments.forEach(a => visit(a, false)); // (a @shouldPredict method's log is the match's)
                 return;
             }
             this.names(n, named);

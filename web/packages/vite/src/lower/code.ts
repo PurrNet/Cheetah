@@ -5,7 +5,7 @@ import ts from "@typescript/typescript6";
 import { NAV_PARTS, navHeld, navNamed, navReferenced, navText, type NavMember } from "./agents.js";
 import type { AnimatorUse } from "./animator.js";
 import { copyOf, ownName, type Classes, type NamedPlace } from "./classes.js";
-import { actIn, type Act } from "./filters.js";
+import { actIn, isConsole, logOf, type Act } from "./filters.js";
 import { isHarmless } from "./harmless.js";
 import { LINK_DATA_FIELDS, LINK_DATA_REFUSED, LINK_ENDS, LINK_PART, LINK_SUPPORT, linkFrom, linkInfo } from "./links.js";
 import { isAll } from "./literals.js";
@@ -4733,7 +4733,8 @@ export class Code {
         if (value.type.k === "text") return value;
         if (isEnum(value.type)) return counted(value);
         if (value.type.k === "player") {
-            throw this.refuse("PTS0002", node, "A PlayerID can't be shown in simulated text. Use a display name, or format the ID in a View or @local handler.");
+            throw this.refuse("PTS0002", node, "A PlayerID can't be shown in simulated text. " + (filterOf(this.method) ? "Show a comparison, like this.target === player."
+                : "Use a display name, or format the ID in a View or @local handler."));
         }
         if (isNumber(value.type) || value.type.k === "bool") return { ...value, code: this.operand(value, value.type, node, value.strength) };
         throw this.refuse("PTS0002", node, `Can't turn ${spoken(value.type)} into text. Use its ` +
@@ -7078,6 +7079,7 @@ export class Code {
                 const own = this.checker.getSymbolAtLocation(callee.name)?.valueDeclaration; // `@simulate send()`, called by its name too
                 if (isMarked(own) && ts.isClassLike(own.parent)) throw this.refuse("PTS0006", callee.name, takenSaid(name, own.parent.name?.text));
             }
+            if (filterOf(this.method) && isConsole(object, this.checker)) return this.logged(node);
             if (ts.isIdentifier(object) && object.text === "Math" && !this.find("Math")) return this.math(name, node, want?.k === "int" ? INT : undefined);
             if (ts.isIdentifier(object) && object.text === "Object" && !this.find("Object") && ["keys", "values", "entries"].includes(name)) return this.namesOf(node, name);
             const own = ts.isIdentifier(object) ? ownName(this.checker, this.checker.getSymbolAtLocation(object)) : undefined;
@@ -7747,6 +7749,28 @@ export class Code {
         }
         const [player] = this.args(node, 1);
         return { code: `PurrPlayerCamera.Of(${this.typed(player!, PLAYER)})`, type: PLAYER_CAMERA };
+    }
+
+    /** `console.log("hp", this.hp)` in a @shouldPredict method, a line of the match's log: each value as a template shows it, with a space between. */
+    private logged(node: ts.CallExpression): Value {
+        const before = logOf(node, this.checker);
+        if (before === null) throw this.refuse("PTS0002", node, `A @shouldPredict method can't call ${node.expression.getText()}. Use console.log.`);
+        const given = this.args(node, [0, Infinity]), parts: string[] = [];
+        if (given.length > 1 && /%[sdifjoOc%]/.test(textOf(given[0]!) ?? "")) {
+            throw this.refuse("PTS0002", given[0]!, "Simulated code can't fill in a % in a text. Use a template, like `hp ${this.hp}`.");
+        }
+        let text = before;
+        for (const [i, value] of given.entries()) {
+            const literal = textOf(value);
+            if (i) text += " ";
+            if (literal !== null) text += literal;
+            else {
+                parts.push(this.textLiteral(text, node).code, `(${this.textShown(value).code})`);
+                text = "";
+            }
+        }
+        if (text || !parts.length) parts.push(this.textLiteral(text, node).code);
+        return { code: `Debug.Log(${parts.join(" + ")})`, type: VOID };
     }
 
     /** Whose a name that simulated code can't use is, as a refusal says it. */
@@ -11033,6 +11057,10 @@ export class Code {
         }
         // (...a method that shows nothing has no View to put it in)
         if (this.method.kind === "shouldPredict" && code === "PTS0003") message = `${message.replace(/ (?:Use|Move|Put|Write|Read|Call|Store) [^.]*View\(\(\) => \.\.\.\).*$/, "")} A @shouldPredict method only reads the match.`;
+        if (this.method.kind === "shouldPredict" && code === "PTS0007") {
+            message = message.replace(/(: it uses console \([^)]*\), which belongs to the page\.) .*$/, `$1 Log in ${this.method.name} itself.`)
+                .replace(/ Write View\(.*$/, " A @shouldPredict method only reads the match.");
+        }
         if (!this.unknown.size || !this.ofUnknown(node)) this.problems.push(problemAt(code, node, message));
         return new Refused(message);
     }

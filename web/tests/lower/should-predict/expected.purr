@@ -175,8 +175,13 @@ predict Enemy_seen(with Enemy, Transform purrTransform, PlayerID player)
     return Math.Length(to) < 40.0 && Math.Dot(Math.Normalize(to), (PurrCameraLookingBack(camera.rotation) * float3(0.0, 0.0, -1.0))) > 0.5;
 }
 
-predict Enemy_hated(Enemy purrSelf, EnemyStatics purrEnemyStatics, World purrWorld, PlayerID player)
+predict Enemy_hated(Enemy purrSelf, Time purrTime, EnemyStatics purrEnemyStatics, World purrWorld, PlayerID player)
 {
+    Debug.Log("asked in tick " + (purrTime.tick) + " " + ("hp " + (purrSelf.hp)));
+    if (purrSelf.hp < 0)
+    {
+        Debug.Log("Warning: hp below nothing");
+    }
     if (purrEnemyStatics.alarm)
     {
         return true;

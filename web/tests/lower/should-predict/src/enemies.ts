@@ -50,6 +50,8 @@ export class Enemy extends Simulated {
     }
 
     @shouldPredict hated(player: PlayerID): boolean {
+        console.log("asked in tick", Match.tick, `hp ${this.hp}`); // A line in the log changes nothing
+        if (this.hp < 0) console.warn("hp below nothing");
         if (Enemy.alarm) return true;
         if (this.hero?.owner === player && this.hero.standing) return true;
         return this.marked.includes(player) || (this.heat.get(player) ?? 0) > 0.5;

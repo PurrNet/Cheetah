@@ -25,6 +25,8 @@ export class Enemy extends Simulated {
     roll(): f32 { return Math.random(); } // expect: PTS0017 includes: so it can't call Math.random. Roll in a @simulate method, and keep the number in a field.
     async burn(): Promise<void> { await Match.wait(1); } // expect: PTS0017 includes: so it can't wait. It's asked again and again, so read how things are now.
     title(): boolean { return document.title === "hard"; }
+    describe(): void { console.log("hp", this.hp); }
+    paint(): void { document.title = "asked"; }
     @viewCall flash(): void { this.glow = 1; }
     @command shoot(sender?: Sender): void { this.hp -= 1; }
     @simulate tick() { this.hp += 1; }
@@ -59,7 +61,14 @@ export class Enemy extends Simulated {
     @shouldPredict ticks(player: PlayerID): boolean { this.tick(); return true; } // expect: PTS0007 includes: Simulated code can't call tick
     @shouldPredict flashes(player: PlayerID): boolean { this.flash(); return true; } // expect: PTS0017 includes: can't call this.flash
     @shouldPredict shows(player: PlayerID): boolean { View(() => { document.title = "asked"; }); return true; } // expect: PTS0017 includes: can't call View. Show it from a @simulate or @view method.
-    @shouldPredict logs(player: PlayerID): boolean { console.log("asked"); return true; } // expect: PTS0017 includes: can't call console.log. Log it from a @view method.
+    @shouldPredict paints(player: PlayerID): boolean { this.paint(); return true; } // expect: PTS0007 includes: which belongs to the page. A @shouldPredict method only reads the match.
+
+    // A line in the log changes nothing: it has what the match can put in a text
+    @shouldPredict logsRoll(player: PlayerID): boolean { console.log(Math.random()); return true; } // expect: PTS0017 includes: can't call Math.random
+    @shouldPredict logsPlayer(player: PlayerID): boolean { console.log("asked", player); return true; } // expect: PTS0002 includes: A PlayerID can't be shown in simulated text. Show a comparison, like this.target === player.
+    @shouldPredict logsFormat(player: PlayerID): boolean { console.log("hp %d", this.hp); return true; } // expect: PTS0002 includes: Simulated code can't fill in a % in a text. Use a template
+    @shouldPredict logsTable(player: PlayerID): boolean { console.table([1]); return true; } // expect: PTS0002 includes: A @shouldPredict method can't call console.table. Use console.log.
+    @shouldPredict logsIn(player: PlayerID): boolean { this.describe(); return true; } // expect: PTS0007 includes: which belongs to the page. Log in logsIn itself.
 
     // What is this machine's alone
     @shouldPredict glows(player: PlayerID): boolean { return this.glow > 0; } // expect: PTS0002 includes: Enemy.glow is @local.

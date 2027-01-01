@@ -302,7 +302,8 @@ export function simulate(_method: Function, _context: ClassMethodDecoratorContex
 
 /**
  * Says whether this player's machine predicts the object, in place of `prediction` and `predictionRange`:
- * `@shouldPredict chasesMe(player: PlayerID): boolean { return this.target === player; }`. It only reads the match.
+ * `@shouldPredict chasesMe(player: PlayerID): boolean { return this.target === player; }`. It only reads the match, and may
+ * call `console.log`.
  */
 export function shouldPredict(_method: Function, _context: ClassMethodDecoratorContext): void {}
 
