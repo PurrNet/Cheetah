@@ -15150,6 +15150,8 @@ static void gen_header(gen *g)
                                           "// Age existing visual errors before each session update, including updates between frames.\n"
                                           "// This changes neither Frame.dt nor local randomness.\n"
                                           "void purr_local_age_views(purr_local *local, float seconds, float half_life);\n");
+    if (program_corrects(prog)) sb_put(o, "// What its last tick made of what views ease (purr_game.note_born)\n"
+                                          "void purr_game_note_born(const void *world, uint32_t ticks, void **born);\n");
     sb_put(o, "uint32_t purr_local_pack(const purr_local *local, uint8_t *out, uint32_t capacity);\n");
     sb_put(o, "bool purr_local_unpack(purr_local *local, const uint8_t *data, uint32_t size);\n");
     sb_put(o, "bool purr_local_intake(const purr_local *local, struct purr_intake_counts *counts);\n\n");
@@ -18024,6 +18026,19 @@ static void gen_correction_still(gen *g)
 
 // Per-entity correction body shared by both the archetype/chunk walk (partial prediction)
 // and the entity-slot walk (full prediction and sharded worlds).
+// An entity that wasn't drawn because the tick that made it only now ran as it should is drawn from where it began, and
+// not from where it has come to since: `born`, and NULL for one there's nothing to ease of
+static void gen_correct_born(gen *g, const decl *d, const char *pad, const char *undrawn)
+{
+    const char *n = type_cname(d);
+    sb_printf(&g->c, "%sconst purr_birth_%s *const born = %s ? purr_born_%s(c, e, snaps) : NULL;\n"
+                     "%sif (born) {\n"
+                     "%s    const uint32_t left = purr_attached_find(a, &purr_columns_correction_%s, e);\n"
+                     "%s    if (left != PURR_ATTACHED_NONE) purr_attached_remove(a, &purr_columns_correction_%s, left);\n"
+                     "%s    old_value = born->value;\n%s}\n",
+              pad, n, undrawn, n, pad, pad, n, pad, n, pad, pad);
+}
+
 static void gen_correct_entity_body(gen *g, const decl *d, const char *pad, const bool rows, const bool from_chunk)
 {
     sb *o = &g->c;
@@ -18068,15 +18083,16 @@ static void gen_correct_entity_body(gen *g, const decl *d, const char *pad, cons
                      "%sif (!purr_load_%s_at(after, (purr_location){arch, row_id}, &new_value)) continue;\n",
                   pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad, pad,
                   pad, pad, pad, n, pad, n, pad, pad, pad, pad, pad, n, pad, pad, pad, n, pad, n);
-        sb_printf(o, "%sif (!was || !purr_load_%s_at(%s, (purr_location){was->archetype, was->row}, &old_value)\n"
-                     "%s    || was->snaps != snaps) {\n"
+        gen_correct_born(g, d, pad, "!was");
+        sb_printf(o, "%sif (!born && (!was || !purr_load_%s_at(%s, (purr_location){was->archetype, was->row}, &old_value)\n"
+                     "%s    || was->snaps != snaps)) {\n"
                      "%s    const uint32_t row = purr_attached_find(a, &purr_columns_correction_%s, e);\n"
                      "%s    if (row != PURR_ATTACHED_NONE) purr_attached_remove(a, &purr_columns_correction_%s, row);\n"
                      "%s    continue;\n%s}\n"
                      "%s%s old_tick = {0}, new_tick = {0};\n"
                      "%sconst %s *old_from = NULL, *new_from = NULL;\n"
                      "%sif (c->alpha < 1.0f) {\n"
-                     "%s    if (before_previous) {\n"
+                     "%s    if (!born && before_previous) {\n"
                      "%s        if (no_snaps && no_prev_snaps && tb1 && was->archetype == arch && was->row < tb1->count\n"
                      "%s            && purr_entity_equal(*(const purr_entity *)purr_table_get(tb1, cols, was->row, 0u), e))\n"
                      "%s            old_from = purr_load_%s_at(before_previous, (purr_location){arch, was->row}, &old_tick) ? &old_tick : NULL;\n"
@@ -18105,8 +18121,9 @@ static void gen_correct_entity_body(gen *g, const decl *d, const char *pad, cons
                      "%sconst uint32_t at = purr_entity_slot_hinted(&%s->entities, e, index);\n"
                      "%sconst purr_entity_slot *const was = purr_entity_slot_of(&%s->entities, at);\n",
                   pad, n, pad, pad, was, pad, was);
-        sb_printf(o, "%sif (at == UINT32_MAX || !purr_load_%s_at(%s, (purr_location){was->archetype, was->row}, &old_value)\n"
-                     "%s    || was->snaps != snaps) {\n"
+        gen_correct_born(g, d, pad, "at == UINT32_MAX");
+        sb_printf(o, "%sif (!born && (at == UINT32_MAX || !purr_load_%s_at(%s, (purr_location){was->archetype, was->row}, &old_value)\n"
+                     "%s    || was->snaps != snaps)) {\n"
                      "%s    const uint32_t row = purr_attached_find(a, &purr_columns_correction_%s, e);\n"
                      "%s    if (row != PURR_ATTACHED_NONE) purr_attached_remove(a, &purr_columns_correction_%s, row);\n"
                      "%s    continue;\n%s}\n"
@@ -18117,16 +18134,16 @@ static void gen_correct_entity_body(gen *g, const decl *d, const char *pad, cons
         if (sharded(g)) {
             sb_printf(o, "%s    const purr_world *purr_is_previous = purr_view_was_before(c, false, after_previous, after, e);\n"
                          "%s    purr_was_previous = purr_view_was_before(c, true, purr_was_previous, purr_was, e);\n"
-                         "%s    if (!purr_was_previous || !purr_is_previous) purr_was_previous = purr_is_previous = NULL;\n",
+                         "%s    if (!born && (!purr_was_previous || !purr_is_previous)) purr_was_previous = purr_is_previous = NULL;\n",
                       pad, pad, pad);
         }
-        sb_printf(o, "%s    if (%s) old_from = purr_prev_in_%s(%s, %s, e, at, &old_tick);\n"
+        sb_printf(o, "%s    if (!born && %s) old_from = purr_prev_in_%s(%s, %s, e, at, &old_tick);\n"
                      "%s    if (%s) new_from = purr_prev_in_%s(%s, after, e, index, &new_tick);\n%s}\n",
                   pad, was_previous, n, was_previous, was, pad, is_previous, n, is_previous, pad);
     }
     if (far_drawn(g, d)) {
         if (from_chunk) {
-            sb_printf(o, "%sconst bool old_far = purr_has_purr_far_at(before, (purr_location){was->archetype, was->row});\n", pad);
+            sb_printf(o, "%sconst bool old_far = !born && purr_has_purr_far_at(before, (purr_location){was->archetype, was->row});\n", pad);
         } else {
             sb_printf(o, "%sconst bool old_far = purr_has_purr_far(%s, e), new_far = purr_has_purr_far(after, e);\n", pad, was);
         }
@@ -18327,6 +18344,84 @@ static void gen_correct_comp_walk(gen *g, const decl *d, const int i, const bool
               n, n);
     gen_correct_entity_body(g, d, "            ", rows, false);
     sb_put(o, "        }\n        }\n    }\n");
+}
+
+static bool births_ease(const gen *g)
+{
+    for (int i = 0; i < g->prog->components.count; i++) {
+        if (decl_corrects(g->prog->components.items[i]) && comp_stored_count(g, i)) return true;
+    }
+    return false;
+}
+
+// What the ticks that run again make of what's eased (purr_game.note_born): each entity as it was at the end of the tick
+// that made it. It costs by how many they make, and nothing where they make none. A repair brings several ticks at once,
+// and what they made as it is by then: that looks through the entities once, as taking the repair did.
+static void gen_births(gen *g)
+{
+    const program *prog = g->prog;
+    if (!births_ease(g)) return;
+    sb *o = &g->c;
+    const bool parents = prog->hierarchy[0] != NULL, far = predicts_near(g) && comp_stored_count(g, prog->predict_far->index);
+    sb fields = {0}, lets_go = {0}, keeps = {0}, asks = {0};
+    for (int i = 0; i < prog->components.count; i++) {
+        const decl *d = prog->components.items[i];
+        if (!decl_corrects(d) || !comp_stored_count(g, i)) continue;
+        const char *n = type_cname(d);
+        sb_printf(o, "typedef struct purr_birth_%s { %s value; uint32_t snaps;%s } purr_birth_%s;\n"
+                     "static const uint32_t purr_sizes_birth_%s[] = {sizeof(purr_entity), sizeof(purr_birth_%s)};\n"
+                     "static const purr_columns purr_columns_birth_%s = {2, 4, purr_sizes_birth_%s};\n",
+                  n, n, parents ? " purr_entity parent;" : "", n, n, n, n, n);
+        sb_printf(&fields, "    purr_attached %s;\n", n);
+        sb_printf(&lets_go, "            purr_attached_free(&births->%s, &purr_columns_birth_%s);\n", n, n);
+        sb_printf(&keeps, "    if (purr_comp_col_%s[s->archetype] != UINT16_MAX) {\n"
+                          "        purr_birth_%s it = {.snaps = s->snaps%s};\n"
+                          "        if (purr_load_%s_at(w, (purr_location){s->archetype, s->row}, &it.value)) {\n"
+                          "            if (!*kept) *kept = calloc(1, sizeof(purr_births));\n"
+                          "            purr_births *const births = *kept;\n"
+                          "            if (!births) return; // Not eased, then\n"
+                          "            uint32_t row = purr_attached_find(&births->%s, &purr_columns_birth_%s, s->entity);\n"
+                          "            const bool had = row != PURR_ATTACHED_NONE;\n"
+                          "            if (!had) row = purr_attached_add(&births->%s, &purr_columns_birth_%s, s->entity);\n"
+                          "            if (!had || over) *(purr_birth_%s *)purr_attached_cell(&births->%s, &purr_columns_birth_%s, row) = it;\n"
+                          "        }\n    }\n",
+                  n, n, parents ? ", .parent = purr_parent_of(w, s->entity)" : "", n, n, n, n, n, n, n, n);
+        // One that jumped since, or as it began, is where it says. Under another parent its place is in another space, and
+        // what's far from the player isn't run here
+        sb_printf(&asks, "PURR_HELPER const purr_birth_%s *purr_born_%s(const purr_view_correction *c, const purr_entity e, const uint32_t snaps)\n{\n"
+                         "    const purr_births *const births = c->born;\n"
+                         "    if (!births || snaps) return NULL;\n"
+                         "    const uint32_t row = purr_attached_find(&births->%s, &purr_columns_birth_%s, e);\n"
+                         "    if (row == PURR_ATTACHED_NONE) return NULL;\n"
+                         "    const purr_birth_%s *const it = purr_attached_get(&births->%s, &purr_columns_birth_%s, row);\n"
+                         "    if (it->snaps) return NULL;\n%s%s"
+                         "    return it;\n}\n\n",
+                  n, n, n, n, n, n, n, parents ? "    if (!purr_entity_equal(it->parent, purr_parent_of(c->after, e))) return NULL;\n" : "",
+                  far ? "    if (purr_has_purr_far(c->after, e)) return NULL;\n" : "");
+    }
+    sb_printf(o, "typedef struct purr_births {\n%s} purr_births;\n\n", fields.data);
+    sb_printf(o, "static void purr_note_birth(const purr_world *w, const purr_entity_slot *s, const bool over, void **kept)\n{\n"
+                 "    if (s->archetype >= PURR_ARCHETYPE_COUNT) return;\n%s}\n\n", keeps.data);
+    sb_printf(o, "void purr_game_note_born(const void *world, const uint32_t ticks, void **kept)\n{\n"
+                 "    if (!world) {\n"
+                 "        purr_births *const births = *kept;\n        if (births) {\n%s        }\n        free(births);\n        *kept = NULL;\n        return;\n    }\n"
+                 "    const purr_world *const w = world;\n"
+                 "    const uint64_t last = w->purr_identity_clock - 1u;\n"
+                 "    if (ticks == 1u) {\n"
+                 "        if (!last || w->entities.key_clock != last) return;\n"
+                 "        purr_born_iter each;\n"
+                 "        purr_entities_born_begin(&each, &w->entities, last);\n"
+                 "        for (uint32_t i = purr_entities_born_next(&each); i != UINT32_MAX; i = purr_entities_born_next(&each))\n"
+                 "            purr_note_birth(w, purr_entity_slot_of(&w->entities, i), true, kept);\n"
+                 "        return;\n    }\n"
+                 "    const uint32_t used = purr_entity_slots_used(&w->entities);\n"
+                 "    for (uint32_t i = 0; i < used; i++) {\n"
+                 "        const purr_entity_slot *const s = purr_entity_slot_of(&w->entities, i);\n"
+                 "        if (s->state == PURR_ENTITY_ALIVE && s->entity.birth <= last && last - s->entity.birth < ticks)\n"
+                 "            purr_note_birth(w, s, false, kept);\n"
+                 "    }\n}\n\n",
+              lets_go.data);
+    sb_put(o, asks.data);
 }
 
 static void gen_correction_state(gen *g)
@@ -18533,7 +18628,9 @@ static void gen_correction_state(gen *g)
         sb_printf(o, "    if (w && l->purr_correction_%s.valid && l->purr_correction_%s.snaps != (uint32_t)w->%s.purr_snaps)\n"
                      "        memset(&l->purr_correction_%s, 0, sizeof l->purr_correction_%s);\n", n, n, n, n, n);
     }
-    sb_put(o, "}\n\nvoid purr_local_correct(purr_local *l, const purr_view_correction *c)\n{\n");
+    sb_put(o, "}\n\n");
+    gen_births(g);
+    sb_put(o, "void purr_local_correct(purr_local *l, const purr_view_correction *c)\n{\n");
     // Another shard's client corrects what its world owns, and never starts the rest over
     if (sharded(g)) sb_put(o, "    if (c && c->beside && (c->reset || !c->before || !c->after)) return;\n");
     sb_put(o, "    if (!c || c->reset || !c->before || !c->after) { purr_corrections_reset(l); return; }\n"
@@ -43355,6 +43452,7 @@ static void gen_game_api(gen *g)
     if (carries_singletons(g)) sb_put(o, "    .near_carry = purr_game_near_carry,\n");
     if (predicts_near(g) && (comp_stored_count(g, prog->predict_far->index) || prediction_plan_of(g)->skips_globals))
         sb_put(o, "    .predict_born = purr_game_predict_born,\n");
+    if (births_ease(g)) sb_put(o, "    .note_born = purr_game_note_born,\n");
     sb_put(o, "    .ended = purr_game_ended,\n");
     if (g->opts->dev) sb_put(o, "    .endless = purr_endless_why,\n");
     if (prog->result_marks.count) sb_put(o, "    .match_result = purr_game_match_result,\n");
