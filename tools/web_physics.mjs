@@ -32,7 +32,7 @@ const SHOWN = {
             Body: {
                 of: "Body", with: { filter: "CollisionFilter", settings: "BodySettings" },
                 set: ["impulse", "angularImpulse", "force", "torque"],
-                lacks: ["automaticCenterOfMass", "centerOfMass", "safetyFactor", "fastRotation", "contactRecycling"],
+                lacks: ["automaticCenterOfMass", "centerOfMass", "safetyFactor", "fastRotation", "contactRecycling", "unheard"],
             },
             BoxCollider: { of: "Box" },
             SphereCollider: { of: "Sphere" },

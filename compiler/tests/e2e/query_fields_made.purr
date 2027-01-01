@@ -1,0 +1,19 @@
+// Other entities' local fields, made where a loop over a query first comes to them: the view's own are still its own after
+component Unit { int id; local int met; local int turns; }
+
+local singleton Seen { int views; int wrong; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { for (int i = 0; i < 40; i++) Spawn(Unit { id = i }); }
+
+// Each unit's view, with its own fields beside the others'
+view Turn(mut Unit unit, mut Seen seen, query (mut Unit unit) all)
+{
+    foreach (var one in all) {
+        one.unit.met++;
+        unit.turns++;
+    }
+    seen.views++;
+    if (unit.turns % 40 != 0) seen.wrong++;
+}

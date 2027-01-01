@@ -63,6 +63,15 @@ static inline void purr_scratch_reset(const uint64_t mark)
 {
     if (mark < purr_scratch_top) purr_scratch_reset_to(mark);
 }
+// Whether a system runs here that makes its objects as its rows' own (purr/store.h, purr_stores_rows): what it makes in the
+// area is there until the row is done
+extern PURR_THREAD_LOCAL bool purr_scratch_rows;
+// ...for the engine's code that calls the game's in between, as a sort does its comparison: `before` is the mark it first
+// called that at. Where that made anything, one of the row's objects can have it, and all stays until the row is done.
+static inline void purr_scratch_reset_called(const uint64_t mark, const uint64_t before)
+{
+    if (!purr_scratch_rows || purr_scratch_top == before) purr_scratch_reset(mark);
+}
 // Frees this thread's scratch area; the next text made allocates it again.
 // For hot reloading, before a game's library is unloaded (purr/host.h).
 void purr_scratch_free(void);

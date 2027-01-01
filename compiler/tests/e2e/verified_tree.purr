@@ -1,0 +1,33 @@
+// A tree in a struct that holds others of itself, drawn from the predicted world and the confirmed one (verified_tree_test.c)
+settings { maxPlayers = 2; }
+
+struct Leaf { int worth; string name; List<Leaf> kids; Map<int, Leaf> named; }
+
+component Tree { Leaf root; }
+local singleton Drawn { int predicted; int confirmed; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Tree { }); }
+
+system Grow(mut Tree tree)
+{
+    mut var middle = Leaf { worth = tree.root.worth + 10, name = "middle" };
+    middle.kids.Add(Leaf { worth = 100, name = $"leaf {middle.worth}" });
+    tree.root.worth += 1;
+    tree.root.named[3] = middle;
+}
+
+int Sum(Leaf root)
+{
+    mut var sum = root.worth;
+    foreach (var it in root.named)
+    {
+        sum += it.value.worth;
+        foreach (var leaf in it.value.kids) if (leaf.name == $"leaf {it.value.worth}") sum += leaf.worth;
+    }
+    return sum;
+}
+
+view Predicted(Tree tree, mut Drawn drawn) { drawn.predicted = Sum(tree.root); }
+view Confirmed(verified Tree tree, mut Drawn drawn) { drawn.confirmed = Sum(tree.root); }

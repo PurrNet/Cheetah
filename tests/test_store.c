@@ -450,9 +450,9 @@ static void node_b_drop(void *ctx_v, const uint32_t id)
 static void cycle_reclaim_all(cycle_ctx *c, const bool rings)
 {
     static const purr_objects_cycle_hooks hooks[3] = {
-        {&node_desc, node_a_visit, node_a_drop, 0},
-        {&node_desc, node_b_visit, node_b_drop, 0},
-        {&slot_desc, NULL, NULL, -1},
+        {&node_desc, node_a_visit, node_a_drop, 0, NULL},
+        {&node_desc, node_b_visit, node_b_drop, 0, NULL},
+        {&slot_desc, NULL, NULL, -1, NULL},
     };
     bool again = true;
     while (again) {

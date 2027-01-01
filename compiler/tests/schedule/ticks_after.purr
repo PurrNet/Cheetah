@@ -1,0 +1,45 @@
+// What a front end puts after every tick, as a game's timers are, or before them: [After(Tick)] and [Before(Tick)]. Each tick
+// stays on the side of the animators' step and the physics' that what it does puts it on (compiler/src/tick_order.inc).
+
+enum AnimatorStages { Step }
+enum PhysicsStages { Step }
+
+[Before(AnimatorStages.Step), After(AnimatorStages.Step)]
+component Animated { int state; }
+[Before(PhysicsStages.Step)]
+component Body { float speed; float at; }
+component Hero { int seen; int due; int counts; }
+
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Hero, Body, Animated); }
+
+// Reads a bone: after the animators' step
+[Tick]
+system Reads(mut Hero hero, Animated animated) { hero.seen = animated.state; }
+
+[Stage(AnimatorStages.Step)]
+system Play(mut Animated animated) { animated.state++; }
+
+[Stage(PhysicsStages.Step)]
+system Move(mut Body body) { body.at += body.speed; }
+
+// The timers: after each tick and the physics, those of a class with no body too. Written before what they wait for
+[After(Tick), After(PhysicsStages.Step)]
+system Rings(mut Hero hero) { if (hero.due > 0) hero.counts++; }
+
+[After(Tick)]
+system Ends(Hero hero) { if (hero.counts > 9) this.Destroy(); }
+
+// ...and what comes before every tick
+[Before(Tick)]
+system Counts(mut Hero hero) { hero.due--; }
+
+// Writes to a body: before the physics'
+[Tick]
+system Pushes(mut Body body) { body.speed = 1; }
+
+[Tick(First)]
+system Plans(mut Animated animated) { animated.state = 0; }
+
+[Tick(Last)]
+system Sums(mut Hero hero) { hero.seen += hero.counts; }

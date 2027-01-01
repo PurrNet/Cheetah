@@ -1,0 +1,35 @@
+// An object that's made as it's put in place of a list's element, in a function that doesn't know whose the list is: a variable's or
+// the match's (objects_put_test.c). One that nothing has any more goes, whichever it was.
+
+shared struct Tag { int count; }
+shared struct Bag { List<int> list; }
+
+component Hold { Tag? tag; Bag? bag; List<Tag> tags; List<Bag> bags; int sum; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { for (int i = 0; i < 10; i++) Spawn(Hold { }); }
+
+void Put(mut List<Tag> tags, mut List<Bag> bags, int n)
+{
+    for (int i = 0; i < 2; i++)
+    {
+        tags[i] = Tag { count = n };
+        bags[i] = Bag { list = [n, i] };
+    }
+}
+
+[Tick]
+system Step(mut Hold hold)
+{
+    mut List<Tag> tags = [Tag { count = 1 }, Tag { count = 2 }];
+    mut List<Bag> bags = [Bag { }, Bag { }];
+    Put(tags, bags, 4);
+    hold.sum += tags[0].count + tags[1].count + bags[0].list[0] + bags[1].list[1];
+    hold.tag = tags[0];
+    hold.bag = bags[0];
+    hold.tags = tags;
+    hold.bags = bags;
+    Put(hold.tags, hold.bags, 5);
+    hold.sum += hold.tags[1].count + tags[1].count + hold.bags[1].list[0];
+}

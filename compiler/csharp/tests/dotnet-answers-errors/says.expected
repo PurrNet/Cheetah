@@ -10,5 +10,6 @@ PCS0155 `items == other` asks whether both are the same list object
 PCS0156 `points.Any(one => one.x == other.x)`
 PCS0156 `points.FindIndex(one => one.x == other.x)`
 PCS0157 Make it a method: `public int TakeNext()`
+PCS0157 `ToString` changes `Tag`
 PCS0402 Store a copy: `new List<int>(held)`
 PCS0149 because `best = 9` may change `best` before `kept` is read

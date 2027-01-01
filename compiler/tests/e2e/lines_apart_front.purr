@@ -1,0 +1,25 @@
+// As a front end writes a game whose lists are objects (its last line): the variables that a line's calls make are there for
+// the lines after it, also where the call is in the code that puts an element back, or makes objects of a list's values
+struct Row
+{
+    int n;
+    mut int Give(out int given) { n++; given = n; return given * 2; }
+}
+
+scene Main { }
+
+singleton Seen { Map<int, Row> rows; Map<int, Row> same; int got0; int got1; }
+
+List<Row> Gave(out Row one, int more) { one = Row { n = 4 + more }; return [Row { n = 1 }, Row { n = more }]; }
+
+[Tick]
+system Run(mut Seen seen)
+{
+    seen.rows = [3: Row { n = 6 }];
+    seen.same = seen.rows;
+    List<int> other = [0, seen.rows[3].Give(out var given)];
+    seen.got0 = other[1] * 100 + given * 10 + seen.same[3].n; // 1477
+    List<Row> rows = Gave(out var one, Gave(out var two, 3)[1].n);
+    seen.got1 = rows[1].n * 100 + one.n * 10 + two.n; // 377
+}
+// plain values: Row

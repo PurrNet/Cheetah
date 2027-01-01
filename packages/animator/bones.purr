@@ -15,7 +15,8 @@ enum BoneShape { Box, Sphere, Capsule, Hull, Body }
 
 // `at`, `turn` and `scale` are the animator's object on the body the shape is on. `center` and `axis` are the shape in
 // the bone's frame, `size` its size where the scene has it (a box's; a sphere's radius; a capsule's radius and height),
-// and `rest` the bone's scale in the model there, which the pose's grows it from. A hull is cooked in the bone's frame
+// and `rest` the bone's scale in the model there, which the pose's grows it from: none of it (0) where the pose's doesn't.
+// A hull is cooked in the bone's frame
 // as it is there, and has none of the three. For a whole body, `at`, `turn` and `scale` are the bones' model on the
 // animator's object, wherever that is, and `center` and `axis` the body in the bone's frame; it grows by nothing.
 component OnBone
@@ -67,6 +68,9 @@ system FollowBonesBody2D(OnBone on, mut Box2D.Body body, World world)
 
 #if PACKAGE_BOX3D
 
+// How much larger the pose has the bone than the scene did
+float3 BoneScaled(OnBone on, BonePose pose) { return on.rest.x != 0 ? pose.scale / on.rest : float3(1); }
+
 // How much a bone's scale grows a shape along each of the shape's own axes (`axis`, its turn in the bone's frame)
 float3 BoneGrown(float3 grow, quaternion axis)
 {
@@ -81,13 +85,13 @@ quaternion BoneFrame(OnBone on, BonePose pose) { return Math.Mul(on.turn, Mirror
 // The shape's center on its body
 float3 BonePlaced(OnBone on, BonePose pose)
 {
-    return on.at + Math.Rotate(on.turn, on.scale * pose.position) + Math.Rotate(BoneFrame(on, pose), pose.scale / on.rest * on.center);
+    return on.at + Math.Rotate(on.turn, on.scale * pose.position) + Math.Rotate(BoneFrame(on, pose), BoneScaled(on, pose) * on.center);
 }
 
 // ...and its turn there
 quaternion BoneTurned(OnBone on, BonePose pose)
 {
-    return Math.Normalize(Math.Mul(BoneFrame(on, pose), Mirrored(pose.scale / on.rest, on.axis)));
+    return Math.Normalize(Math.Mul(BoneFrame(on, pose), Mirrored(BoneScaled(on, pose), on.axis)));
 }
 
 void PutBonesBox(OnBone on, mut Box3D.Box shape, Animated a)
@@ -96,7 +100,7 @@ void PutBonesBox(OnBone on, mut Box3D.Box shape, Animated a)
     var pose = ModelPose(a, on.bone);
     shape.offset = BonePlaced(on, pose);
     shape.rotation = BoneTurned(on, pose);
-    shape.size = on.size * BoneGrown(pose.scale / on.rest, on.axis);
+    shape.size = on.size * BoneGrown(BoneScaled(on, pose), on.axis);
 }
 
 [After(AnimatorStages.Step), Before(AnimatorStages.Taken), Before(Box3D.PhysicsStages.Step)]
@@ -109,7 +113,7 @@ void PutBonesSphere(OnBone on, mut Box3D.Sphere shape, Animated a)
 {
     if (on.shape != BoneShape.Sphere) return;
     var pose = ModelPose(a, on.bone);
-    var grow = Math.Abs(pose.scale / on.rest);
+    var grow = Math.Abs(BoneScaled(on, pose));
     shape.offset = BonePlaced(on, pose);
     shape.radius = on.size.x * Math.Max(grow.x, Math.Max(grow.y, grow.z));
 }
@@ -124,7 +128,7 @@ void PutBonesCapsule(OnBone on, mut Box3D.Capsule shape, Animated a)
 {
     if (on.shape != BoneShape.Capsule) return;
     var pose = ModelPose(a, on.bone);
-    var grow = BoneGrown(pose.scale / on.rest, on.axis);
+    var grow = BoneGrown(BoneScaled(on, pose), on.axis);
     shape.offset = BonePlaced(on, pose);
     shape.rotation = BoneTurned(on, pose);
     shape.radius = on.size.x * Math.Max(grow.x, grow.z);
@@ -144,7 +148,7 @@ void PutBonesHull(OnBone on, mut Box3D.HullCollider shape, Animated a)
     var pose = ModelPose(a, on.bone);
     shape.moveOffset = on.at + Math.Rotate(on.turn, on.scale * pose.position);
     shape.moveRotation = Math.Normalize(BoneFrame(on, pose));
-    shape.moveScale = pose.scale / on.rest;
+    shape.moveScale = BoneScaled(on, pose);
 }
 
 [After(AnimatorStages.Step), Before(AnimatorStages.Taken), Before(Box3D.PhysicsStages.Step)]
