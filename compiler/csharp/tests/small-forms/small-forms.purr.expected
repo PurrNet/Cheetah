@@ -599,6 +599,7 @@ void Pack_Unheard() given (mut Transform transform, mut Pack pack)
     Pack_Handed();
     Pack_Renamed();
     Pack_Hushed(1);
+    Pack_Unheard_Each();
     //purr:read id sum2 any two has i n late later
 }
 
@@ -781,6 +782,16 @@ void Pack_Renamed() given (mut Pack pack)
 
 void Pack_Hushed(int by)
 {
+}
+
+void Pack_Unheard_Each() given (Pack pack)
+{
+    foreach (var x2 in pack.needs)
+    {
+        mut int low = 0;
+        if (x2 > 1) low = x2;
+    }
+    //purr:read low
 }
 
 int Pack_Renamed_Twice(int tall)
