@@ -63,7 +63,8 @@
 //   (crossed_by: the marks leave room for a quarter of a second, and that one moved all predicted ticks), and what was given or taken in one alone, by code that chooses among all there are: the
 //   player's own is never far in a kept tick but where a predicted one took it from them.
 // - In the predicted worlds, a singleton that predicted ticks don't write in either (purr_predicts_<Singleton> in the game's
-//   C says which): it must be as the last confirmed tick has it, and drawn just as confirmed.
+//   C says which): it must be as the last confirmed tick has it, and drawn just as confirmed. One that has objects has those of
+//   an earlier tick in them where no predicted tick ever uses it: views alone are asked for these.
 // - What a predicted tick gave the player while it was far, until that is confirmed: it goes on from as old as it was, or
 //   without it (`--strict-given` has it fail).
 // - With predictionRange, what became far in a predicted tick, when nothing was in the confirmed one: left as that tick had
@@ -638,10 +639,10 @@ static void same_objects(const seen *x, const void *wx, const void *wy, const ui
     }
 }
 
-// What no predicted tick changes: as the last confirmed one has it, in kept ticks too
+// What no predicted tick changes: as the last confirmed one has it, in kept ticks too, but for its object (drawn_as_held)
 static void same_stock(const void *world, const void *sure, const uint32_t tick, const char *what)
 {
-    if (!predicts_named(world, "Stock") && stock_of(world) != stock_of(sure)) wrong(what, tick, "the stock isn't as confirmed", "");
+    if (!predicts_named(world, "Stock") && ((const purr_world *)world)->Stock.count != ((const purr_world *)sure)->Stock.count) wrong(what, tick, "the stock isn't as confirmed", "");
 }
 #else
 static void same_stock(const void *world, const void *sure, const uint32_t tick, const char *what) { (void)world, (void)sure, (void)tick, (void)what; }
