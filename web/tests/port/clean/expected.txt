@@ -1,0 +1,33 @@
+src/walker.ts: ported
+--- src/walker.ts
++++ src/walker.ts (ported)
+@@ -1,4 +1,4 @@
+-import { Simulated } from "@purrnet/cheetah";
++import { Simulated, simulate } from "@purrnet/cheetah";
+ 
+ /** What the page reads of it is here. */
+ export class Place extends Simulated {
+@@ -5,11 +5,11 @@
+   x = 0;
+ }
+ 
+-export class Walker {
++export class Walker extends Simulated {
+   x = 0;
+   speed = 2;
+ 
+-  update(): void {
++  @simulate update(): void {
+     if (this.x > 10) this.speed = -2;
+     this.x += this.speed;
+   }
+
+Done:
+  src/walker.ts:8: simulated: Walker
+  src/walker.ts:12: tick: update
+
+Check these:
+  src/walker.ts:14: These lines run once a tick now. Check their speed.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 3)

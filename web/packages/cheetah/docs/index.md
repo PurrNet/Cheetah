@@ -23,6 +23,10 @@ account, and rooms work in it.
 
 | Page | What it answers |
 |---|---|
+| [Making your scripts simulated](porting.md) | `purr port`: moving the classes of a game you have into the match, and what each thing becomes |
+
+| Page | What it answers |
+|---|---|
 | [Telemetry](telemetry.md) | The anonymous usage data Cheetah sends, and how to turn it off |
 
 ## Simulated code

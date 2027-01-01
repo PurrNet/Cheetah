@@ -1,0 +1,358 @@
+// `purr port` for TypeScript: ordinary scripts made simulated, as texts. Nothing is written here (cli.ts writes): a port is
+// each script as it would be, what was done and why, and what is left.
+//
+// Which classes become the match's is classes.ts's, and their tick ticks.ts's. What they still need is the front end's own answer:
+// the scripts are lowered as they would be, a problem with one certain fix is fixed, and they are lowered again until nothing
+// changes. What has no certain fix is left, in the front end's words. A script that can't be read whole is never touched.
+
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import ts from "@typescript/typescript6";
+import { Frontend, type Problem } from "../lower/index.js";
+import { oneEach } from "../lower/symbols.js";
+import { callsOf } from "./calls.js";
+import { a, choose, linesOf, type Line } from "./classes.js";
+import { Edits } from "./edits.js";
+import { Inputs } from "./inputs.js";
+import type { Loops } from "./loops.js";
+import { Paces, takes } from "./pace.js";
+import { renamed } from "./rename.js";
+import { simulate, ticksOf, type Note } from "./ticks.js";
+import { isSupers, Units } from "./units.js";
+
+export interface PortChange {
+    /** In the script as it would be. */
+    readonly line: number;
+    readonly step: "simulated" | "tick" | "fix";
+    readonly what: string;
+    readonly why: string;
+}
+
+export interface PortFile {
+    /** From the project's folder on. */
+    readonly path: string;
+    readonly before: string;
+    readonly after: string;
+    /** It wasn't chosen, and this is why it's here. */
+    readonly broughtIn?: string;
+    readonly changes: readonly PortChange[];
+}
+
+export interface PortLeft {
+    readonly path: string;
+    /** In the script as it would be. */
+    readonly lines: readonly number[];
+    /** The front end's, or "" for what the porter says itself. */
+    readonly code: string;
+    readonly message: string;
+}
+
+export interface Port {
+    readonly root: string;
+    readonly files: readonly PortFile[];
+    /** The classes that stay as they are. */
+    readonly stays: readonly { readonly path: string; readonly line: number; readonly name: string; readonly why: string }[];
+    /** What does as it's told and is worth a look. */
+    readonly check: readonly PortLeft[];
+    readonly left: readonly PortLeft[];
+    /** TypeScript's own errors of before the port. */
+    readonly typescript: readonly PortLeft[];
+}
+
+/** What the port can't do at all. */
+export class PortError extends Error {}
+
+/** How a page asks for its frames. */
+const ASKS = /requestAnimationFrame|setInterval|setTimeout|setAnimationLoop/;
+const ROUNDS = 40; // More than any script needs: each fixes something, or the port is done
+const TRIES = 8; // Declarations tried one by one where they don't compile together
+
+interface Fixed {
+    readonly file: string;
+    readonly at: number;
+    readonly what: string;
+}
+
+/** A port of the scripts of the project in `root`. `chosen`: each by its whole path, and whether it was named or found in a folder. */
+export function port(root: string, chosen: ReadonlyMap<string, "named" | "found">): Port {
+    root = resolve(root).replace(/\\/g, "/");
+    const frontend = new Frontend(root), read = frontend.read();
+    if ("code" in read) throw new PortError(read.message);
+    const { program } = read, checker = oneEach(program.getTypeChecker()), sources = program.getSourceFiles().filter(f => !f.isDeclarationFile && !/[\\/]node_modules[\\/]/.test(f.fileName));
+    const at = (file: string) => file.startsWith(`${root}/`) ? file.slice(root.length + 1) : file, byName = new Map(sources.map(f => [f.fileName, f]));
+    const left: PortLeft[] = [], stays: Port["stays"][number][] = [], picked = new Map<string, "named" | "found">();
+    for (const [path, how] of chosen) {
+        const file = byName.get(path) ?? byName.get(path.replace(/\\/g, "/"));
+        if (file) picked.set(file.fileName, how);
+        else if (how === "named") left.push({ path: at(path), lines: [1], code: "", message: "TypeScript doesn't read this file for the project. Add it to include in tsconfig.json." });
+    }
+    /** Files that can't be read whole, with TypeScript's word on the first place. */
+    const broken = new Map(sources.flatMap(f => {
+        const wrong = program.getSyntacticDiagnostics(f)[0];
+        return wrong ? [[f, wrong] as const] : [];
+    }));
+    const unread = new Set<ts.SourceFile>(), sayBroken = (file: ts.SourceFile) => {
+        if (unread.has(file)) return;
+        unread.add(file);
+        const wrong = broken.get(file)!;
+        left.push({ path: at(file.fileName), lines: [lineAt(file, wrong.start)], code: "", message: `TypeScript can't read this file: ${ts.flattenDiagnosticMessageText(wrong.messageText, " ")} Fix it, then port again.` });
+    };
+    for (const name of picked.keys()) if (broken.has(byName.get(name)!)) sayBroken(byName.get(name)!);
+    /** What a script has on the disk. Null for one that isn't in UTF-8, which would be written as another. */
+    const onDisk = new Map<ts.SourceFile, string | null>(), textOf = (file: ts.SourceFile): string | null => {
+        if (onDisk.has(file)) return onDisk.get(file) ?? null;
+        const bytes = readFileSync(file.fileName), text = bytes.toString("utf8"), is = Buffer.from(text).equals(bytes) ? text : null;
+        if (is === null) left.push({ path: at(file.fileName), lines: [1], code: "", message: "This file isn't written in UTF-8. Save it as UTF-8, then port again." });
+        onDisk.set(file, is);
+        return is;
+    };
+    const lines = linesOf(checker, sources), calls = callsOf(checker, sources), { ported, already, stays: kept, loops } = choose(checker, lines, calls, picked, at);
+    for (const { made, why, todo } of kept) (todo ? left : stays).push(todo ? { path: at(made.file.fileName), lines: [lineAt(made.file, made.node.name!.getStart(made.file))], code: "", message: why } as never
+        : { path: at(made.file.fileName), line: lineAt(made.file, made.node.name!.getStart(made.file)), name: made.name, why } as never);
+
+    const imports = sources.flatMap(f => f.statements.filter(ts.isImportDeclaration).slice(0, 1)), singles = imports.filter(i => i.moduleSpecifier.getText().startsWith("'")).length;
+    const edits = new Map<ts.SourceFile, Edits>(), editsOf = (file: ts.SourceFile) => edits.get(file) ?? edits.set(file, new Edits(file, file.text, singles * 2 > imports.length ? "'" : '"')).get(file)!;
+    const units = new Units(checker, calls), made = ported.filter(line => {
+        const bad = line.all.find(one => broken.has(one.file));
+        if (bad) sayBroken(bad.file);
+        return !bad && line.all.every(one => textOf(one.file) !== null);
+    }), done = made.map(line => ({ line, ...simulate(line, units, calls, loops, editsOf, checker) }));
+    const before = new Map<string, string>(), why = new Map<string, string>(), names: Note[] = [];
+    for (const { from, to, places } of renamed(program, checker, sources, calls, [...made, ...already].flatMap(line => line.all.map(one => one.node)))) {
+        if (places.some(p => broken.has(p.at.getSourceFile()) || textOf(p.at.getSourceFile()) === null)) continue;
+        for (const { at, by } of places) {
+            const file = at.getSourceFile(), start = at.getStart(file);
+            editsOf(file).put(start, at.end, by);
+            names.push({ file, at: start, message: `${from} to ${to}` });
+            if (!picked.has(file.fileName)) why.set(file.fileName, `it uses ${from}, which is ${to} now`);
+        }
+    }
+    for (const [file, own] of edits) {
+        if (!own.any) continue;
+        before.set(file.fileName, file.text);
+        frontend.instead.set(file.fileName, own.done());
+    }
+    for (const line of made) for (const { file } of line.all) {
+        if (!picked.has(file.fileName)) why.set(file.fileName, `it's in one line of classes with ${line.all.find(one => picked.has(one.file.fileName))!.name}`);
+    }
+
+    // What the front end says of them, and its own fixes
+    const known = new Set(sources.filter(f => before.has(f.fileName)).flatMap(f => program.getSemanticDiagnostics(f)).filter(d => d.category === ts.DiagnosticCategory.Error)
+        .map(d => `${d.file!.fileName}|${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`));
+    const fixes: Fixed[] = [];
+    const say = () => frontend.lower({ title: "Game" }).problems;
+    let problems = made.length || already.length ? say() : [];
+    for (let round = 0; round < ROUNDS; round++) {
+        const next = fix(problems, before, frontend.instead, fixes) ? say() : declare(frontend, problems, before, fixes);
+        if (!next) break;
+        problems = next;
+    }
+    for (const [name, text] of frontend.instead) {
+        const wrong = (ts.createSourceFile(name, text, ts.ScriptTarget.Latest, false) as unknown as { parseDiagnostics: readonly unknown[] }).parseDiagnostics;
+        if (wrong.length) throw new PortError(`the porter broke ${at(name)}, so nothing is written. Please report it, with that script.`);
+    }
+
+    const lineNow = (file: ts.SourceFile, pos: number) => edits.get(file)?.line(pos) ?? lineAt(file, pos);
+    const files: PortFile[] = [...before].filter(([name, text]) => frontend.instead.get(name) !== text).map(([name]) => ({
+        path: at(name), ...disk(textOf(byName.get(name)!)!, frontend.instead.get(name)!), ...why.has(name) ? { broughtIn: why.get(name)! } : {},
+        changes: [...done.flatMap(one => one.changes).filter(c => c.file.fileName === name).map(c => ({ line: lineNow(c.file, c.at), step: c.step, what: c.what, why: c.why })),
+            ...[...new Map(names.filter(n => n.file.fileName === name).sort((x, y) => y.at - x.at).map(n => [n.message, n])).values()].map(n => ({ line: lineNow(n.file, n.at), step: "fix" as const, what: n.message, why: "Simulated has one already" })),
+            ...fixes.filter(f => f.file === name).map(f => ({ line: f.at, step: "fix" as const, what: f.what, why: "" }))].sort((x, y) => x.line - y.line),
+    }));
+    const notes = (all: readonly Note[]) => gathered(all.map(n => ({ path: at(n.file.fileName), lines: [lineNow(n.file, n.at)], code: "", message: n.message })));
+    const asked = done.flatMap(one => one.left);
+    const saidAt = new Set(problems.filter(p => p.code !== "PTS0010").map(p => `${p.file}|${p.line}`));
+    const page = pages([...done.map(({ line, names }) => ({ line, names })), ...already.map(line => ({ line, names: ticksOf(line, calls, loops) }))], calls, loops, new Paces(checker, calls, units))
+        .filter(n => !n.ifUnsaid || !saidAt.has(`${n.file.fileName}|${lineNow(n.file, n.at)}`));
+    const inputs = new Inputs(checker, calls), devices = devicesOf([...made, ...already, ...kept.filter(k => k.isMatchs).map(k => lines.find(line => line.all.includes(k.made))!)], inputs);
+    const frames = framesOf([...done.map(({ line, names }) => ({ line, names })), ...already.map(line => ({ line, names: ticksOf(line, calls, loops) }))], calls, loops), isFrames = new Set(frames.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}`));
+    const handed = handedOf([...done.map(({ line, names }) => ({ line, names })), ...already.map(line => ({ line, names: ticksOf(line, calls, loops) }))], checker, sources);
+    left.push(...notes(asked), ...notes(page), ...notes(devices.map(d => d.note)), ...notes(frames), ...notes(handed));
+    for (const { by } of devices) {
+        const i = by ? stays.findIndex(s => s.path === at(by.getSourceFile().fileName) && s.name === by.name?.text) : -1;
+        if (i >= 0) stays.splice(i, 1); // (Which has to be something else)
+    }
+    /** Whether the front end's word on a place says less than that what's there is a player's input. */
+    const isDevices = (p: Problem) => devices.some(({ note, name, type, by, cls }) => by && p.file === by.getSourceFile().fileName && p.line >= lineAt(by.getSourceFile(), by.getStart()) && p.line <= lineAt(by.getSourceFile(), by.end)
+        || p.file === note.file.fileName && (p.line === lineNow(note.file, note.at) && (p.message.includes(`take ${name}`) || p.message.startsWith(`${type} isn't supported`) || type.startsWith("{") && p.message.startsWith("The match can't have this type."))
+            || p.line >= lineNow(note.file, cls.getStart()) && p.line <= lineNow(note.file, cls.end) && new RegExp(`(?:\\b(?:use|set|hold|read) ${name}\\b|^${name} (?:belongs to the page|is this machine's|changes while the game runs))`).test(p.message)));
+    const isCalls = new Set(page.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}`));
+    const typescript: PortLeft[] = [], ofOurs = new Set([...made, ...already].flatMap(line => line.all.map(one => one.file.fileName)));
+    for (const p of problems) {
+        const said = { path: at(p.file), lines: [p.line], code: p.code, message: p.message };
+        if (!ofOurs.has(p.file) && !before.has(p.file) && made.length === 0) continue;
+        if (p.code === "PTS0004" && asked.some(n => n.file.fileName === p.file && lineNow(n.file, n.at) === p.line && p.message.startsWith(`@simulate can't take ${n.name}:`))) continue; // (Said in the porter's words)
+        if (isDevices(p)) continue;
+        if (isFrames.has(`${p.file}|${p.line}`) && (p.code === "PTS0001" || ASKS.test(p.message))) continue; // (A type that no field of the match has, and how to ask for frames)
+        if (isCalls.has(`${p.file}|${p.line}`) && (p.code === "PTS0007" || ASKS.test(p.message))) continue;
+        if (p.code !== "PTS0010" && frames.some(({ loop, file }) => loop && p.file === file.fileName && p.line >= lineNow(file, loop.getStart(file)) && p.line <= lineNow(file, loop.end))) continue; // (All of it is the page's)
+        if (p.code === "PTS0010" && /^TypeScript says: Expected \d+ arguments?, but got/.test(p.message) && isCalls.has(`${p.file}|${p.line}`)) continue; // (Of a call that goes)
+        (p.code === "PTS0010" && known.has(`${p.file}|${p.message.replace(/^TypeScript says: /, "")}`) ? typescript : left).push(said);
+    }
+    const steps = gathered(done.flatMap(one => one.steps).map(n => ({ path: at(n.file.fileName), lines: [lineNow(n.file, n.at)], code: "", message: "These lines run once a tick now. Check their speed." })));
+    return { root, files, stays, check: steps, left: gathered(left), typescript: gathered(typescript) };
+}
+
+/** What is written, with the mark that some editors start a file with where it had one: TypeScript reads it without. */
+function disk(before: string, after: string): { readonly before: string; readonly after: string } {
+    return { before, after: before.startsWith("\uFEFF") ? `\uFEFF${after}` : after };
+}
+
+/** The page's loop that one of `lines`' classes has in a field, `loop = () => { ...; requestAnimationFrame(this.loop); }`, and where it's started. */
+function framesOf(lines: readonly { readonly line: Line; readonly names: ReadonlySet<string> }[], calls: ReturnType<typeof callsOf>, loops: Loops): readonly (Note & { readonly loop?: ts.Node })[] {
+    return lines.flatMap(({ line, names }) => line.all.flatMap(({ node, name, file }) => node.members.flatMap(m => {
+        const own = ts.isPropertyDeclaration(m) ? m.initializer : ts.isMethodDeclaration(m) && !names.has(m.name.getText(file)) ? m : undefined;
+        if (!own || !ts.isFunctionLike(own) || !loops.isLoop(own)) return [];
+        const message = `${m.name!.getText(file)} asks for the page's frames. Move it out of ${name}.`;
+        const starts = calls.handed(own).filter(use => takes(use) && ts.findAncestor(use, n => n === node) && !ts.findAncestor(use, n => n === own));
+        return [{ file, at: m.name!.getStart(file), message, loop: m }, ...starts.map(at => ({ file, at: at.getStart(file), message }))];
+    })));
+}
+
+/** What a tick of `lines` is handed by the page and gets no more: another of the match's objects, which no object of its own class has in it too (defineEntity). */
+function handedOf(lines: readonly { readonly line: Line; readonly names: ReadonlySet<string> }[], checker: ts.TypeChecker, sources: readonly ts.SourceFile[]): readonly Note[] {
+    const ours = new Map<ts.Node, string>(lines.flatMap(({ line }) => line.all.map(one => [one.node, one.name] as const))), bundles: string[] = [];
+    const look = (n: ts.Node): void => {
+        if (ts.isCallExpression(n) && n.expression.getText() === "defineEntity") bundles.push(n.getText());
+        else ts.forEachChild(n, look);
+    };
+    for (const f of sources) if (f.text.includes("defineEntity")) look(f);
+    const isBeside = (a: string, b: string) => bundles.some(text => [a, b].every(name => new RegExp(`\\b${name}\\b`).test(text)));
+    return lines.flatMap(({ line, names }) => line.ticks.filter(m => names.has(m.name.getText())).flatMap(m => m.parameters.flatMap(p => {
+        const of = checker.getNonNullableType(checker.getTypeAtLocation(p)).symbol?.valueDeclaration, name = of && ours.get(of), cls = (m.parent as ts.ClassDeclaration).name!.text;
+        return !name || isBeside(cls, name) ? [] : [{ file: m.getSourceFile(), at: p.getStart(), message: `The match hands ${m.name.getText()} no ${name}. Loop over ${name}.findAll() instead.` }];
+    })));
+}
+
+/** What is said of a field or a parameter that has a device's, and where: by its name, its type's words and the class it's in. */
+interface DeviceNote {
+    readonly note: Note;
+    readonly name: string;
+    readonly type: string;
+    readonly by: ts.ClassLikeDeclaration | null;
+    readonly cls: ts.ClassDeclaration;
+}
+
+/** What `lines`' classes have of this machine's devices: in a field, handed to their constructor or a tick, or a variable of the page's that they read. */
+function devicesOf(lines: readonly Line[], inputs: Inputs): readonly DeviceNote[] {
+    const ours = new Set<ts.Node>(lines.flatMap(line => line.ticks.length ? line.all.map(one => one.node) : [])), all: DeviceNote[] = [];
+    for (const line of lines) for (const { node, file } of line.all) {
+        const say = (at: ts.Node, name: string, type: string, device: ReturnType<Inputs["of"]>) => {
+            if (!device || device.by && ours.has(device.by)) return;
+            all.push({ name, type, by: device.by, cls: node, note: { file, at: at.getStart(file), message: device.by ? `${device.name} reads this machine's ${device.is}. Make it a class that extends Input.`
+                : `${device.name} holds this machine's ${device.is}. Put it in a class that extends Input.` } });
+        };
+        for (const m of node.members) {
+            const held = ts.isPropertyDeclaration(m) ? [m] : ts.isConstructorDeclaration(m) || ts.isMethodDeclaration(m) && line.ticks.includes(m) ? m.parameters : [];
+            for (const one of held) say(one, one.name.getText(file), one.type?.getText(file) ?? "", inputs.of(one));
+        }
+        for (const { at, device } of inputs.readIn(node)) say(at, at.text, "", device);
+    }
+    return all;
+}
+
+/** What a page does, and whether it's only said where the front end says nothing of the line. */
+interface PageNote extends Note {
+    readonly ifUnsaid?: true;
+}
+
+/** What the page does that the match does now: its calls of a tick, in a loop that one of the match's classes has too, and the objects it makes. */
+function pages(lines: readonly { readonly line: Line; readonly names: ReadonlySet<string> }[], calls: ReturnType<typeof callsOf>, loops: Loops, paces: Paces): readonly PageNote[] {
+    const ours = new Set<ts.Node>(lines.flatMap(({ line }) => line.all.map(one => one.node))), isPage = (n: ts.Node) => !ts.findAncestor(n, p => ours.has(p)) || loops.of(n) === "page", all: PageNote[] = [];
+    // (Once for a call of several, `thing.update(dt)`: by the first that has the tick)
+    const said = new Set<ts.Node>();
+    for (const { line, names } of lines) {
+        const first = line.ticks.filter(m => names.has(m.name.getText())).sort((x, y) => depth(line, x) - depth(line, y));
+        for (const m of first) for (const call of [...calls.of(m), ...calls.handed(m).filter(takes)]) {
+            const isCall = ts.isCallExpression(call), isSure = isCall ? isPage(call) : true;
+            if (said.has(call) || isCall && isSupers(call) || !isSure && loops.of(call)) continue;
+            said.add(call);
+            const name = m.name.getText(), pace = line.ticks.some(t => t.name.getText() === name && isTimed(t)) ? null : isCall ? paces.of(call) : paces.given(call), other = pace && `, not ${pace.ms === null ? "only now and then" : `every ${Math.round(pace.ms)} ms`}`;
+            const on = isCall ? call.expression : call;
+            all.push({ file: call.getSourceFile(), at: ts.isPropertyAccessExpression(on) ? on.name.getStart() : call.getStart(), ...isSure ? {} : { ifUnsaid: true as const },
+                message: `The match calls ${(m.parent as ts.ClassDeclaration).name!.text}.${name} each tick${other ?? ""}. Take this call out${other ? `, and count the time in ${name}` : ""}.` });
+        }
+        for (const { node, name } of line.all) for (const made of calls.made(node)) {
+            if (isPage(made)) all.push({ file: made.getSourceFile(), at: made.getStart(), message: `The page can't make ${a(name)}. Make it in a @simulate, @on or @command method.` });
+        }
+    }
+    return [...new Map(all.map(n => [`${n.file.fileName}|${n.at}|${n.message}`, n])).values()];
+}
+
+/** Whether `tick` reads how long it has been, by a parameter or from the match. */
+function isTimed(tick: ts.MethodDeclaration): boolean {
+    const names = new Set(["deltaTime", ...tick.parameters.map(p => p.name.getText())]), look = (n: ts.Node): boolean => ts.isIdentifier(n) && names.has(n.text) || !!ts.forEachChild(n, look);
+    return !!tick.body && look(tick.body);
+}
+
+/** How many of the project's classes the one of `tick` extends. */
+function depth(line: Line, tick: ts.MethodDeclaration): number {
+    let n = 0;
+    for (let at = line.all.find(one => one.node === tick.parent)?.above; at && n < line.all.length; at = at.above) n++;
+    return n;
+}
+
+/** The same said of several lines of a file, once. */
+function gathered(all: readonly PortLeft[]): PortLeft[] {
+    const by = new Map<string, { path: string; lines: number[]; code: string; message: string }>();
+    for (const one of all) {
+        const key = `${one.path}|${one.code}|${one.message}`, has = by.get(key);
+        if (!has) by.set(key, { ...one, lines: [...one.lines] });
+        else for (const line of one.lines) if (!has.lines.includes(line)) has.lines.push(line);
+    }
+    return [...by.values()].map(one => ({ ...one, lines: one.lines.sort((x, y) => x - y) })).sort((x, y) => x.path < y.path ? -1 : x.path > y.path ? 1 : x.lines[0]! - y.lines[0]!);
+}
+
+/**
+ * Writes what the front end says a declaration has to be, `hp?: i32` for `hp!: i32`, where the scripts still compile with it: a line
+ * that reads `hp` as if it were always there is for the developer. What is said then, or null where nothing was written.
+ */
+function declare(frontend: Frontend, problems: readonly Problem[], ours: ReadonlyMap<string, string>, fixes: Fixed[]): readonly Problem[] | null {
+    type Declare = NonNullable<Problem["declare"]>;
+    const all = [...new Map(problems.flatMap(p => p.declare && ours.has(p.declare.file) ? [[`${p.declare.file}|${p.declare.line}|${p.declare.column}`, p.declare] as const] : [])).values()];
+    const errors = (of: readonly Problem[]) => new Set(of.filter(p => p.code === "PTS0010").map(p => `${p.file}|${p.line}|${p.message}`)), had = errors(problems);
+    const tries = (some: readonly Declare[]): readonly Problem[] | null => {
+        const before = new Map(frontend.instead), mine: Fixed[] = [];
+        if (!fix(some.map(d => ({ code: "", message: "", file: d.file, line: d.line, column: d.column, fix: d })), ours, frontend.instead, mine)) return null;
+        const now = frontend.lower({ title: "Game" }).problems;
+        if (now.length < problems.length && [...errors(now)].every(e => had.has(e))) {
+            fixes.push(...mine);
+            return now;
+        }
+        for (const [name, text] of before) frontend.instead.set(name, text);
+        return null;
+    };
+    if (!all.length) return null;
+    const whole = tries(all);
+    if (whole || all.length === 1) return whole;
+    for (const one of all.slice(0, TRIES)) {
+        const now = tries([one]);
+        if (now) return now;
+    }
+    return null;
+}
+
+/** Writes each fix that the front end is sure of. False where there is none. */
+function fix(problems: readonly Problem[], ours: ReadonlyMap<string, string>, texts: Map<string, string>, fixes: Fixed[]): boolean {
+    let any = false;
+    const places = problems.filter(p => p.fix && ours.has(p.file)).sort((x, y) => y.line - x.line || y.column - x.column), seen = new Set<string>();
+    for (const { file, line, column, fix: { from, to } = { from: "", to: "" } } of places) {
+        if (seen.has(`${file}|${line}|${column}`)) continue;
+        seen.add(`${file}|${line}|${column}`);
+        const text = texts.get(file)!, lines = text.split("\n"), at = lines.slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0) + column - 1;
+        if (!text.startsWith(from, at) || from === to) continue;
+        texts.set(file, text.slice(0, at) + to + text.slice(at + from.length));
+        fixes.push({ file, at: line, what: `${from} to ${to}` });
+        any = true;
+    }
+    for (const name of any ? new Set(places.map(p => p.file)) : []) {
+        const text = texts.get(name)!;
+        if (!/\bi32\b/.test(text)) continue;
+        const file = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true), own = new Edits(file, text);
+        own.type("i32");
+        texts.set(name, own.done());
+    }
+    return any;
+}
+
+const lineAt = (file: ts.SourceFile, pos: number | undefined): number => file.getLineAndCharacterOfPosition(pos ?? 0).line + 1;

@@ -24,9 +24,12 @@
 // The world's hash after each tick, from the compiler as it was before a
 // loop that changes what's around it could go to threads (commit 37b9a0d,
 // where every loop here ran in order), on one thread. The same on the web.
+// (Moved on 2027-01-01: what a loop over a query's rows gives has no place since in
+// the rows of what the query doesn't ask for, and the hash is over the rows. What
+// every entity has after each tick is the same as by the compiler before.)
 static const uint64_t pinned[TICKS] = {
-    UINT64_C(0xfcad705500944d5e), UINT64_C(0xbc17db1f54256224), UINT64_C(0xe4ef6604e0ae7f04), UINT64_C(0xb28ae40650ef4416),
-    UINT64_C(0x04ba588dbe2029f7), UINT64_C(0x4e42d5636d113097), UINT64_C(0x2e7ea383da80939c), UINT64_C(0x1bd13d1fd42174b1),
+    UINT64_C(0x37c205169bac7174), UINT64_C(0x3c7819efb33ed84f), UINT64_C(0xc57c701466b1985d), UINT64_C(0x5eb7bbf1a5fdd21e),
+    UINT64_C(0x503a844760ac5f14), UINT64_C(0x2de0edee647352ef), UINT64_C(0xd4b081c17c5b2c25), UINT64_C(0x2eb02d2e5f758b50),
 };
 
 // A pool that's one thread saying it has more: a round runs its work as

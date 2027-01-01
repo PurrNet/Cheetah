@@ -729,7 +729,7 @@
         },
         "editor-integration": {
           "status": "done",
-          "tests": ["web/tests/app.mjs", "web/tests/ts_plugin.mjs"]
+          "tests": ["web/tests/app.mjs", "web/tests/ts_plugin.mjs", "web/tests/port.mjs", "web/tests/port_play.mjs"]
         },
         "player-export": {
           "status": "done",

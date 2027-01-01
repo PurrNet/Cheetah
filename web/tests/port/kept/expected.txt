@@ -1,0 +1,45 @@
+src/game.ts: ported
+--- src/game.ts
++++ src/game.ts (ported)
+@@ -1,3 +1,4 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
+ import { Rock } from "./rock.js";
+ import { Ship } from "./ship.js";
+ import { Hud } from "./hud.js";
+@@ -4,13 +5,14 @@
+ import { Score } from "./score.js";
+ 
+ // Only this file is named. What it keeps has a tick that it calls, a tick that the page calls, or none
+-export class Game {
++export class Game extends Simulated {
+   readonly ship = new Ship();
+   rocks: Rock[] = [];
+   hud: Hud | null = null;
+   readonly score = new Score();
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     this.ship.update(dt);
+     this.score.points += 1;
+   }
+
+Done:
+  src/game.ts:8: simulated: Game
+  src/game.ts:14: tick: update: dt was in seconds
+
+Stays as it is:
+  src/ship.ts:1: Game calls its update, so Ship stays a plain class.
+  src/hud.ts:1: Hud shows things or runs the page, by its name.
+  src/score.ts:1: Game keeps it, and it has no tick of its own. Score stays a plain class.
+
+Check these:
+  src/game.ts:17: These lines run once a tick now. Check their speed.
+
+Left for you (3 things):
+  src/main.ts:3: The page can't make a Game. Make it in a @simulate, @on or @command method.
+  src/main.ts:8: The match calls Game.update each tick. Take this call out.
+  src/rock.ts:1: Game keeps a Rock, which has a tick of its own. Port src/rock.ts too.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

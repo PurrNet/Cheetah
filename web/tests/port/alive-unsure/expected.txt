@@ -1,0 +1,29 @@
+src/rock.ts: ported
+--- src/rock.ts
++++ src/rock.ts (ported)
+@@ -1,8 +1,11 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
++
+ // What is asked by its name as a text can't be given another
+-export class Rock {
++export class Rock extends Simulated {
+   alive = true;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.time;
+     if (dt > 1) this.alive = false;
+   }
+ }
+
+Done:
+  src/rock.ts:4: simulated: Rock
+  src/rock.ts:7: tick: update: dt was in seconds
+
+Left for you (3 things):
+  src/main.ts:3: The page can't make a Rock. Make it in a @simulate, @on or @command method.
+  src/main.ts:4: The match calls Rock.update each tick. Take this call out.
+  src/rock.ts:5: PTS0006: Simulated has an alive already. Rename Rock's.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

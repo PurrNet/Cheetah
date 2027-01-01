@@ -1591,10 +1591,18 @@ static int physics2d_mixed(const node *n, const owned *o)
          | (physics2d_mix(m.bounce_combine, PHYSICS2D_MAXIMUM) ? (m.bounce_combine + 1) << 3 : 0);
 }
 
+// How a collider mixes, where that isn't Unity's default way; or where code may give it a material that says another, which
+// changes the Mixing it finds (UnityCollider2DSetMaterial) and adds none: an Add in code is one to any entity there is,
+// which has every kind of entity of the game a second time, with it, for each tick to go through
 static void physics2d_mixing(emitter *e, const node *n, const owned *o, const int depth)
 {
-    const int mixed = physics2d_mixed(n, o);
-    if (mixed <= 0) return;
+    const int mixed = o ? physics2d_mixed(n, o) : -1;
+    if (mixed <= 0) {
+        if (!every_collider.mixes_2d || !physics2d_moved(n)) return;
+        indent(&e->out, depth);
+        puts_(&e->out, "Box2D.Mixing;\n");
+        return;
+    }
     mixing_put(e, "Box2D", physics2d_mix((mixed & 7) - 1, PHYSICS2D_MEAN), physics2d_mix((mixed >> 3) - 1, PHYSICS2D_MAXIMUM), depth);
 }
 
@@ -2242,7 +2250,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         physics2d_collider_put(e, n, &all[i], weighs, &w, &frame, true, depth);
         if (!mixes && physics2d_mixed(n, all[i].o) >= 0) mixes = all[i].o;
     }
-    if (mixes) physics2d_mixing(e, n, mixes, depth);
+    if (count > 0) physics2d_mixing(e, n, mixes, depth);
     if (count > 0) physics2d_filter(e, n, depth, physics2d_switch_of(n, &all[0]), all[0].o);
     if (count > 0) physics2d_shape_need_put(e, n, &frame, &all[0], depth);
     bool shaped = false;

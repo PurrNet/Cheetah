@@ -1,0 +1,32 @@
+src/shop.ts: ported
+--- src/shop.ts
++++ src/shop.ts (ported)
+@@ -1,8 +1,11 @@
+-export class Shop {
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
++
++export class Shop extends Simulated {
+   open = 0;
+   sold = 0;
+ 
+-  update(time: number, delta: number): void {
++  @simulate update(): void {
++    const delta = Match.deltaTime * 1000;
+     this.open += delta;
+     if (this.open > 5000) this.sold += 1;
+   }
+
+Done:
+  src/shop.ts:3: simulated: Shop
+  src/shop.ts:7: tick: update: delta was in milliseconds
+
+Stays as it is:
+  src/scene.ts:12: Street is a Phaser Scene, so it stays the page's.
+
+Left for you (3 things):
+  src/scene.ts:4: Coin is a Phaser Image. Put its game part in a class that extends Simulated.
+  src/scene.ts:13: The page can't make a Shop. Make it in a @simulate, @on or @command method.
+  src/scene.ts:20: The match calls Shop.update each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)
