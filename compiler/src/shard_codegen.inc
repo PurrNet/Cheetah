@@ -1053,7 +1053,8 @@ static void gen_shard_records(gen *g)
     // Taking a record into the world: the entity here as another shard has it,
     // a ghost of `source` or this shard's own. False for bytes that aren't one,
     // changing nothing. One this shard owns isn't overwritten by a ghost of it.
-    sb_put(o, "PURR_HELPER bool purr_shard_take_one(purr_world *w, purr_reader *in, const bool ghost, const int32_t source)\n{\n"
+    sb_put(o, "PURR_HELPER void purr_shard_mark_one(purr_world *w, purr_entity e, bool ghost, int32_t source);\n\n"
+              "PURR_HELPER bool purr_shard_take_one(purr_world *w, purr_reader *in, const bool ghost, const int32_t source)\n{\n"
               "    const uint32_t size = purr_read_u32(in);\n"
               "    if (in->failed || size > in->size - in->at) return false;\n"
               "    purr_reader r = {in->data + in->at, size, 0, false};\n    in->at += size;\n"
@@ -1073,6 +1074,7 @@ static void gen_shard_records(gen *g)
         }
         // Read every value first, so bytes that aren't a record change nothing
         sb release = {0};
+        bool predicted = false;
         for (int c = 0; c < prog->components.count; c++) {
             if (!arch_stores(g, a, c) || c == ghost) continue;
             const decl *d = prog->components.items[c];
@@ -1082,7 +1084,11 @@ static void gen_shard_records(gen *g)
             sb_printf(o, "        if (p%d && !r.failed && !purr_client_get%d(&r, &v%d, PURR_IN_MATCH, 0, &budget)) r.failed = true;\n", c, id, c);
             shard_hidden_fields(g, d, false, c);
             // What isn't predicted is this world's to say, whatever the one it came from has
-            if (d == prog->predict_far) sb_printf(o, "        p%d = purr_has_purr_far(w, e);\n", c);
+            if (d == prog->predict_far) {
+                sb_printf(o, "        const bool far = purr_has_purr_far(w, e), stood = p%d && !far && purr_entity_location(&w->entities, e).archetype != PURR_ARCHETYPE_NONE;\n"
+                             "        p%d = far;\n", c, c);
+                predicted = true;
+            }
             for (int k = 0; k < d->fields.count; k++) { // What meant something on the shard it came from alone
                 if (d->fields.items[k].native) sb_printf(o, "        v%d.%s = 0;\n", c, field_cname(&d->fields.items[k]));
             }
@@ -1092,6 +1098,8 @@ static void gen_shard_records(gen *g)
             sb_put(o, "        purr_read_bytes(&r, PURR_SHARD_LINKS); // Its tree's (purr_shard_take_tree)\n");
         }
         sb_printf(o, "        if (r.failed || r.at != r.size) {%s return false; }\n", release.data ? release.data : "");
+        // It stood still in that shard's predicted ticks, and went on in this one's
+        if (predicted) sb_printf(o, "        if (stood) {%s purr_shard_mark_one(w, e, ghost, source); return true; }\n", release.data ? release.data : "");
         // Its slot: this entity here already, or made it (another in it goes first)
         sb_printf(o, "        purr_location loc = purr_entity_location(&w->entities, e);\n"
                      "        if (loc.archetype != PURR_ARCHETYPE_NONE && loc.archetype != %du) {\n"
