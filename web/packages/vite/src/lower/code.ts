@@ -499,8 +499,6 @@ interface SpawnValue {
 /** Thrown where a construct is refused: the problem's been said, and the method goes no further. */
 class Refused extends Error {}
 
-/** The names that the generated Purr's own have. */
-
 const ANOTHER_NAME = "it's another name for what the match already has";
 
 /** The lines of a function the lowering writes by itself. `is`: what the TypeScript calls it, `new Enemy`, and the code that purr's errors in it are said at. */
