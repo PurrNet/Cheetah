@@ -2798,6 +2798,8 @@ if(PURR_NODE)
     purr_e2e_test(objects_arms SOURCES "${objects_arms}")
     add_test(NAME purrc_constants_carried
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/constants_carried_test.mjs" "${PURRC_PATH}" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_constants_carried.purr")
+    add_test(NAME purrc_many_objects # More types of objects than a match can have components
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/many_objects.mjs" "${PURRC_PATH}")
     add_test(NAME purrc_split_code_stable
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/split_code_test.mjs" "${PURRC_PATH}")
     # Every type in every place a game can keep it, with nothing else that uses it: C with no warning, or a refusal
