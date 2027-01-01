@@ -2758,6 +2758,30 @@ if(PURR_NODE)
         add_dependencies(purrc_e2e_${build} purrc_hidden_objects_game)
         add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
     endforeach()
+    # Random programs whose entities each have lists and objects of their own, which every row changes: the same match on one
+    # thread and on several, and what JavaScript says
+    set(threads_objects "${CMAKE_CURRENT_BINARY_DIR}/threads_objects/game.purr")
+    add_custom_command(OUTPUT "${threads_objects}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_threads_random.mjs" "${threads_objects}" "${PURR_DIFFERENTIAL_SEED}"
+        DEPENDS objects_threads_random.mjs VERBATIM)
+    add_custom_target(purrc_threads_objects_game DEPENDS "${threads_objects}")
+    foreach(build IN ITEMS objects_threads_random objects_threads_random_stored)
+        set(stored)
+        if(build MATCHES "stored")
+            set(stored OBJECTS_STORED)
+        endif()
+        purr_add_game(purrc_e2e_${build} ${stored} SOURCES "${threads_objects}" NAME game
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_threads_random_test.c")
+        target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        add_dependencies(purrc_e2e_${build} purrc_threads_objects_game)
+        purr_test_parallel_work(purrc_e2e_${build} 1u)
+        target_compile_definitions(purrc_e2e_${build} PRIVATE PURR_TEST_PIECE_WORK=1u)
+        if(PURR_PLATFORM)
+            target_link_libraries(purrc_e2e_${build} PRIVATE purr_platform)
+            target_compile_definitions(purrc_e2e_${build} PRIVATE PURR_OBJECTS_THREADS=1)
+        endif()
+        add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
+    endforeach()
     # Every two and three values that can meet in one, each its own object or a new one, in every order (objects_arms.mjs)
     set(objects_arms "${CMAKE_CURRENT_BINARY_DIR}/objects_arms.purr")
     add_custom_command(OUTPUT "${objects_arms}"
