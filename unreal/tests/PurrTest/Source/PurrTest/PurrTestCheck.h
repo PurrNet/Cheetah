@@ -149,6 +149,9 @@ void CheckNodes(class UPurrMatch* Match, class UWorld* World);
 /** Every setting Unreal's Details have for what the match plays: it's the match's, or said to do nothing there (PurrSettingsTest.cpp). */
 void CheckSettings(class UWorld* World);
 
+/** ...and for an Animation Blueprint, its animations and the mesh that plays them (PurrAnimSettingsTest.cpp). */
+void CheckAnimSettings(class UWorld* World);
+
 /** What a Blueprint's Event Tick may not do to the match, said on its nodes. */
 void CheckEventGraphs(class UWorld* World);
 void CheckPlainGraphs(class UWorld* World);

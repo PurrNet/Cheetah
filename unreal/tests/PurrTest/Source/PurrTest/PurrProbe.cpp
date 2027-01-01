@@ -74,7 +74,8 @@ namespace
 
 		void Back() const
 		{
-			if (Had) Member->CopyCompleteValue(Member->ContainerPtrToValuePtr<void>(Node), Had);
+			void* const Has = Had ? Member->ContainerPtrToValuePtr<void>(Node) : nullptr;
+			if (Has && !Member->Identical(Has, Had)) Member->CopyCompleteValue(Has, Had); // (Which would put its lists elsewhere)
 			for (const FPin& One : Pins)
 			{
 				UEdGraphPin* Is = Node->FindPin(One.Name, One.Goes);
@@ -84,6 +85,39 @@ namespace
 				{
 					if (!Is->LinkedTo.Contains(To)) Is->MakeLinkTo(To);
 				}
+			}
+		}
+	};
+
+	// What else an object has: Unreal changes some of its settings as another is
+	struct FRest
+	{
+		UObject* Of;
+		TArray<TPair<const FProperty*, void*>> All;
+
+		FRest(UObject* InOf, const FProperty* But) : Of(InOf)
+		{
+			for (TFieldIterator<FProperty> It(Of->IsA<UEdGraphNode>() ? nullptr : Of->GetClass()); It; ++It)
+			{
+				if (*It == But || !It->HasAnyPropertyFlags(CPF_Edit) || It->HasAnyPropertyFlags(CPF_Transient | CPF_InstancedReference | CPF_ContainsInstancedReference) || It->IsA<FArrayProperty>()) continue;
+				All.Emplace(*It, It->AllocateAndInitializeValue());
+				It->CopyCompleteValue(All.Last().Value, It->ContainerPtrToValuePtr<void>(Of));
+			}
+		}
+
+		~FRest()
+		{
+			for (const TPair<const FProperty*, void*>& One : All) One.Key->DestroyAndFreeValue(One.Value);
+		}
+
+		UE_NONCOPYABLE(FRest);
+
+		void Back() const
+		{
+			for (const TPair<const FProperty*, void*>& One : All)
+			{
+				void* const Has = One.Key->ContainerPtrToValuePtr<void>(Of);
+				if (!One.Key->Identical(Has, One.Value)) One.Key->CopyCompleteValue(Has, One.Value);
 			}
 		}
 	};
@@ -127,6 +161,7 @@ TArray<FString> FPurrProbe::FCame::Lost() const
 
 FPurrProbe::FTold FPurrProbe::Ask() const
 {
+	for (TObjectIterator<UEdGraphNode> It; It; ++It) It->ClearCompilerMessage(); // As a build does, which says a thing of a node once
 	const FListens Listens;
 	const FPurrLevelText Text = FPurrBuild::LevelText(World, Fields);
 	FTold Out = { Text.Purr + FString::Join(Text.Lines, TEXT("\n")) };
@@ -221,6 +256,7 @@ void FPurrProbe::One(FProperty* Member, FProperty* Leaf, void* At, const FString
 		if (UEdGraphPin* Pin = PinOf()) Pin->DefaultValue = Value;
 	};
 	const FWires Wires(Of, Member);
+	const FRest Rest(Of, Member);
 	TArray<FString> Was;
 	for (const FNeed& On : Ons) Was.Add(Text(On.Is, On.At));
 	const FString Had = Text(Leaf, At);
@@ -233,7 +269,7 @@ void FPurrProbe::One(FProperty* Member, FProperty* Leaf, void* At, const FString
 	FString Shown;
 	for (const FString& Value : Values)
 	{
-		Change(Of, Member, Leaf, [&] { Put(Value); });
+		Change(Of, Member, Leaf, [&] { Rest.Back(); Put(Value); });
 		const FTold Now = Ask();
 		const bool bSaid = Now.Said != First.Said || (Ons.Num() && First.Said != Base.Said); // (...or its tick box alone is said)
 		(Now.Purr != First.Purr || bSaid ? Its.Something : Its.Nothing).Add(Value);
@@ -242,6 +278,7 @@ void FPurrProbe::One(FProperty* Member, FProperty* Leaf, void* At, const FString
 	}
 	Change(Of, Member, Leaf, [&]
 	{
+		Rest.Back();
 		Leaf->ImportText_Direct(*Had, At, Of, PPF_None);
 		for (int32 i = 0; i < Ons.Num(); i++) Ons[i].Is->ImportText_Direct(*Was[i], Ons[i].At, Of, PPF_None);
 	});
