@@ -923,14 +923,13 @@ PURR_TEST(rows_walk_sparse_filters_match_admits)
     const purr_rows_component comp[] = {{1, 4, -1}};
     const purr_rows_sparse f1[] = {{2, 0}};
     const purr_rows_sparse f2[] = {{2, 0}, {3, 1}};
+    const purr_rows_sparse_slice s1[] = {{0u, 1u}};
+    const purr_rows_sparse_slice s2[] = {{0u, 2u}};
     const purr_rows_place cb_places[2] = {
-        {0, (uint32_t)offsetof(sparse_world, table), &sparse_cols, comp, sparse_admits_1_without, NULL, 0},
-        {0, (uint32_t)offsetof(sparse_world, table), &sparse_cols, comp, sparse_admits_2_mixed, NULL, 0},
+        {0, (uint32_t)offsetof(sparse_world, table), &sparse_cols, comp, sparse_admits_1_without},
+        {0, (uint32_t)offsetof(sparse_world, table), &sparse_cols, comp, sparse_admits_2_mixed},
     };
-    const purr_rows_place tbl_places[2] = {
-        {0, (uint32_t)offsetof(sparse_world, table), &sparse_cols, comp, NULL, f1, 1},
-        {0, (uint32_t)offsetof(sparse_world, table), &sparse_cols, comp, NULL, f2, 2},
-    };
+    const purr_rows_place tbl_place = {0, (uint32_t)offsetof(sparse_world, table), &sparse_cols, comp, NULL};
 
     for (uint32_t mode = 0; mode < 2u; mode++) {
         uint64_t seen_cb[4] = {0}, seen_tbl[4] = {0};
@@ -938,7 +937,12 @@ PURR_TEST(rows_walk_sparse_filters_match_admits)
         for (int pass = 0; pass < 2; pass++) {
             purr_rows_walk walk;
             purr_rows rows;
-            purr_rows_walk_begin(&walk, &w, &entities, pass ? &tbl_places[mode] : &cb_places[mode], 1, 1, NULL, "SparseTest");
+            if (pass) {
+                purr_rows_walk_begin_filtered(&walk, &w, &entities, &tbl_place, 1, 1, NULL, "SparseTest",
+                                              mode ? f2 : f1, mode ? s2 : s1);
+            } else {
+                purr_rows_walk_begin(&walk, &w, &entities, &cb_places[mode], 1, 1, NULL, "SparseTest");
+            }
             while (purr_rows_walk_next(&walk, &rows)) {
                 if (purr_rows_asked(&rows)) {
                     (pass ? as_tbl : as_cb)[rows.chunk] = rows.admitted_as;

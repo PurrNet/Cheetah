@@ -375,6 +375,11 @@ bool purr_rows_span_next(const purr_table *table, const purr_columns *columns, u
 //     while (purr_rows_walk_next(&walk, &rows)) Move(&rows, &w->Physics);
 //
 // purr_rows_walk_next ends the call before, and its last, which says false, what the walk took.
+typedef struct purr_rows_sparse_slice {
+    uint32_t offset;
+    uint32_t count;
+} purr_rows_sparse_slice;
+
 typedef struct purr_rows_place {
     uint32_t archetype;
     uint32_t table; // Where the archetype's table is in the world, in bytes
@@ -382,9 +387,6 @@ typedef struct purr_rows_place {
     const purr_rows_component *components;
     // Sets the bit of each of a chunk's `count` rows that's the system's, where a filter leaves some out; NULL where none does
     void (*admits)(const void *world, uint32_t chunk, uint32_t count, uint64_t *rows);
-    // Data-driven sparse presence filters (used when admits is NULL)
-    const purr_rows_sparse *filters;
-    uint16_t filter_count;
 } purr_rows_place;
 
 typedef struct purr_rows_due_row {
@@ -401,6 +403,8 @@ typedef struct purr_rows_walk {
     void *world;
     const purr_entities *entities;
     const purr_rows_place *places;
+    const purr_rows_sparse *filters;
+    const purr_rows_sparse_slice *filter_slices;
     const char *system;
     purr_page **held;
     uint32_t place_count, component_count;
@@ -421,4 +425,7 @@ typedef struct purr_rows_walk {
 } purr_rows_walk;
 void purr_rows_walk_begin(purr_rows_walk *walk, void *world, const purr_entities *entities, const purr_rows_place *places,
                           uint32_t place_count, uint32_t component_count, purr_page **held, const char *system);
+void purr_rows_walk_begin_filtered(purr_rows_walk *walk, void *world, const purr_entities *entities, const purr_rows_place *places,
+                                   uint32_t place_count, uint32_t component_count, purr_page **held, const char *system,
+                                   const purr_rows_sparse *filters, const purr_rows_sparse_slice *filter_slices);
 bool purr_rows_walk_next(purr_rows_walk *walk, purr_rows *rows);

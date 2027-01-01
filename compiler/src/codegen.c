@@ -36146,7 +36146,7 @@ static void gen_extern_admits(gen *g, const decl *sys, const int a)
 
 // One that's asked by chunk ([ByChunk]; purr/rows.h, By chunk): the archetypes it runs on, and the walk that asks C
 // what it has to do for each of their chunks and hands it those rows in the entities' order.
-static void gen_extern_system_places(gen *g, const decl *sys, const int components, const int *row_slot)
+static bool gen_extern_system_places(gen *g, const decl *sys, const int components, const int *row_slot)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
@@ -36194,6 +36194,13 @@ static void gen_extern_system_places(gen *g, const decl *sys, const int componen
         sb_printf(o, "static const purr_rows_sparse purr_pfilters_%s[%d] = {", name, ftotal);
         for (int i = 0; i < ftuples.count; i++) sb_printf(o, "%s%s", i ? ", " : "", ftuples.items[i]);
         sb_put(o, "};\n");
+        sb_printf(o, "static const purr_rows_sparse_slice purr_pslices_%s[] = {", name);
+        int sn = 0;
+        for (int a = 0; a < prog->archetypes.count; a++) {
+            if (!runs_on(g, sys, a)) continue;
+            sb_printf(o, "%s{%du, %du}", sn++ ? ", " : "", fcnt[a] > 0 ? foff[a] : 0, fcnt[a]);
+        }
+        sb_put(o, "};\n");
     }
     bool any = false;
     for (int a = 0; a < prog->archetypes.count; a++) {
@@ -36203,14 +36210,15 @@ static void gen_extern_system_places(gen *g, const decl *sys, const int componen
         sb_printf(o, "    {%du, (uint32_t)offsetof(purr_world, %s), %s, ", a, arch_name(g, a), arch_columns(g, a));
         if (components) sb_printf(o, "purr_rows_%s[%d], ", name, row_slot[a]);
         else sb_put(o, "NULL, ");
-        if (data_filters && fcnt[a] > 0) sb_printf(o, "NULL, purr_pfilters_%s + %d, %du},\n", name, foff[a], fcnt[a]);
+        if (data_filters && fcnt[a] > 0) sb_put(o, "NULL},\n");
         else if (rows_filtered(g, sys, a)) sb_printf(o, "purr_admits_%s_%d},\n", name, a);
         else sb_put(o, "NULL},\n");
     }
     if (any) sb_put(o, "};\n");
+    return ftotal > 0;
 }
 
-static void gen_extern_system_walk(gen *g, const decl *sys, const int components, const int held)
+static void gen_extern_system_walk(gen *g, const decl *sys, const int components, const int held, const bool has_data_filters)
 {
     sb *o = &g->c;
     const char *name = decl_cname(sys);
@@ -36219,9 +36227,10 @@ static void gen_extern_system_walk(gen *g, const decl *sys, const int components
     if (!places) return; // Nothing it runs on
     if (held) sb_printf(o, "    purr_page *purr_held[%d];\n", held);
     sb_printf(o, "    purr_rows purr_r;\n    purr_rows_walk purr_walk;\n"
-                 "    purr_rows_walk_begin(&purr_walk, purr_w, &purr_w->entities, purr_places_%s, %du, %du, %s, ",
-              name, places, components, held ? "purr_held" : "NULL");
+                 "    purr_rows_walk_begin%s(&purr_walk, purr_w, &purr_w->entities, purr_places_%s, %du, %du, %s, ",
+              has_data_filters ? "_filtered" : "", name, places, components, held ? "purr_held" : "NULL");
     gen_c_literal(o, diagnostic_name(g, tool_name(sys), "system", sys->index), false);
+    if (has_data_filters) sb_printf(o, ", purr_pfilters_%s, purr_pslices_%s", name, name);
     sb_printf(o, ");\n    while (purr_rows_walk_next(&purr_walk, &purr_r)) %s(&purr_r", sys->c_name);
     gen_extern_singletons(g, sys);
     sb_put(o, ");\n");
@@ -36279,7 +36288,7 @@ static void gen_extern_system_run(gen *g, const decl *sys)
         sb_put(o, "};\n");
     }
 
-    if (sys->by_chunk) gen_extern_system_places(g, sys, components, row_slot);
+    const bool has_data_filters = sys->by_chunk && gen_extern_system_places(g, sys, components, row_slot);
 
     if (sys->per_entity && arch_count >= 2) {
         sb_printf(o, "static const uint16_t purr_extern_arches_%s[%d] = {", name, arch_count);
@@ -36325,7 +36334,7 @@ static void gen_extern_system_run(gen *g, const decl *sys)
     if (!sys->per_entity) {
         gen_extern_rows_call(g, sys, -1, "    ", 0, 0, false, NULL, 0);
     } else if (sys->by_chunk) {
-        gen_extern_system_walk(g, sys, components, held);
+        gen_extern_system_walk(g, sys, components, held, has_data_filters);
     } else {
         gen_extern_system_spans(g, sys, components, held, row_slot, row_tuples.count);
     }

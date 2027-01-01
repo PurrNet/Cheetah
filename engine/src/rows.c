@@ -496,6 +496,15 @@ void purr_rows_walk_begin(purr_rows_walk *walk, void *world, const purr_entities
     memset(walk->bits, 0, (size_t)words * sizeof(uint64_t));
 }
 
+void purr_rows_walk_begin_filtered(purr_rows_walk *walk, void *world, const purr_entities *entities, const purr_rows_place *places,
+                                   const uint32_t place_count, const uint32_t component_count, purr_page **held, const char *system,
+                                   const purr_rows_sparse *filters, const purr_rows_sparse_slice *filter_slices)
+{
+    purr_rows_walk_begin(walk, world, entities, places, place_count, component_count, held, system);
+    walk->filters = filters;
+    walk->filter_slices = filter_slices;
+}
+
 static bool sparse_row_match(const uint8_t *const *pres, const uint8_t *need, const uint32_t active, const uint32_t row)
 {
     for (uint32_t f = 0; f < active; f++) {
@@ -593,11 +602,12 @@ static int admit_sparse(const purr_table *t, const purr_columns *cols, const uin
 }
 
 // Which of a chunk's rows are the system's, into walk->admitted: 0, and nothing there, where all of them are
-static uint64_t chunk_admitted(purr_rows_walk *walk, const purr_rows_place *place, const purr_table *t, const uint32_t chunk,
-                               const uint32_t count)
+static uint64_t chunk_admitted(purr_rows_walk *walk, const uint32_t place_index, const purr_rows_place *place, const purr_table *t,
+                               const uint32_t chunk, const uint32_t count)
 {
     const bool whole = purr_table_whole(t, chunk);
-    const bool has_filter = place->admits != NULL || place->filter_count != 0u;
+    const purr_rows_sparse_slice slice = walk->filter_slices ? walk->filter_slices[place_index] : (purr_rows_sparse_slice){0u, 0u};
+    const bool has_filter = place->admits != NULL || slice.count != 0u;
     if (whole && !has_filter) return 0;
     const uint32_t words = (count + 63u) / 64u;
     bool filtered = false;
@@ -605,8 +615,8 @@ static uint64_t chunk_admitted(purr_rows_walk *walk, const purr_rows_place *plac
         memset(walk->admitted, 0, (size_t)words * sizeof(uint64_t));
         place->admits(walk->world, chunk, count, walk->admitted);
         filtered = true;
-    } else if (place->filter_count) {
-        const int fast = admit_sparse(t, place->columns, chunk, count, place->filters, place->filter_count, walk->admitted, words);
+    } else if (slice.count) {
+        const int fast = admit_sparse(t, place->columns, chunk, count, walk->filters + slice.offset, slice.count, walk->admitted, words);
         if (fast == 1) {
             if (whole) return 0;
         } else if (fast == -1) {
@@ -645,7 +655,7 @@ static bool walk_ask(purr_rows_walk *walk, purr_rows *rows)
         if (walk->chunk >= t->chunks) continue;
         const uint32_t chunk = walk->chunk++;
         const uint32_t count = purr_table_rows(t, place->columns->shift, chunk);
-        const uint64_t as = chunk_admitted(walk, place, t, chunk, count);
+        const uint64_t as = chunk_admitted(walk, used->place, place, t, chunk, count);
         purr_rows_begin(rows, t, place->columns, chunk, 0, count, true, place->components, walk->component_count, walk->held, walk->system);
         rows->entities = walk->entities;
         rows->archetype = place->archetype;
