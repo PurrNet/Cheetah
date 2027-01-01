@@ -293,7 +293,7 @@ the start. Entry transitions still count each time the state machine is entered 
 layer under it, both as in Unity.
 
 **The build now warns of every physics and animator setting you changed that does nothing in the match**, such as **Exclude
-Layers** or **IK Pass**. Nothing plays differently.
+Layers** or **IK Pass**, and of a clip that turns a hitbox on and off. Nothing plays differently.
 :::
 
 :::godot godot-csharp
@@ -321,8 +321,8 @@ bone goes where you see the bone, and root motion goes as far.
 **The project's sleep speed**, and with Jolt Physics its **Allow Sleep**, **Bounce Velocity Threshold** and **World Node**, now count.
 With World Node set to **Node B**, a joint to the world has its limits the other way around than before, as in Godot.
 
-**The build now warns of every setting you changed that does nothing in the match** (PGD0092), such as **Collision Priority**.
-Nothing plays differently.
+**The build now warns of every setting you changed that does nothing in the match** (PGD0092), such as **Collision Priority**,
+and of an animation that sets one, such as a hitbox's `disabled`. Nothing plays differently.
 :::
 
 :::unreal
