@@ -701,3 +701,72 @@ PURR_TEST(embed_packet_gather_rows4_matches_scalar_across_tiles_and_tails)
         }
     }
 }
+
+PURR_TEST(embed_packet_far_tags_hashed_lazily_keep_unchanged_chunks)
+{
+    const uint32_t sizes[3] = {sizeof(purr_entity), sizeof(float), 1u};
+    const purr_columns cols = {.count = 3, .shift = 6, .sizes = sizes};
+    purr_entities ent = {0};
+    purr_table conf = {0}, pred = {0};
+    for (uint32_t i = 0; i < 32u; i++) {
+        const purr_entity e = purr_entity_create(&ent);
+        const uint32_t row = purr_table_add(&conf, &cols);
+        *(purr_entity *)purr_table_cell(&conf, &cols, row, 0) = e;
+        *(float *)purr_table_cell(&conf, &cols, row, 1) = (float)i;
+        *(uint8_t *)purr_table_cell(&conf, &cols, row, 2) = 0u;
+        purr_entity_set_location(&ent, e, (purr_location){0, row});
+    }
+    // Confirmed world is hashed, as session confirmation does; predicted copy writes purr_far without hashing.
+    (void)purr_entities_hash(1u, &ent);
+    (void)purr_table_hash(1u, &conf, &cols);
+    purr_table_copy(&pred, &conf, &cols);
+    for (uint32_t i = 0; i < 32u; i++) *(uint8_t *)purr_table_cell(&pred, &cols, i, 2) = 1u;
+    PURR_REQUIRE(pred.pages[2]->hashed == UINT32_MAX);
+
+    purr_packet p = {0};
+    uint32_t *rows = NULL;
+    // Frame 1: hashes purr_far lazily and writes the chunk.
+    purr_packet_begin_kept(&p, 1u);
+    purr_packet_slots_same(&p, &ent, &ent);
+    purr_packet_far(&p, &ent, &ent, &ent);
+    PURR_REQUIRE(p.far_same && p.far_all_same && p.far_entities != 0u);
+    uint8_t *values = purr_packet_section(&p, PURR_PACKET_COMPONENT, 1u, 32u, sizeof(float), &rows);
+    purr_packet_rows r = {.now = &pred, .before = &pred, .columns = &cols, .chunk = 0u, .column = 1u, .lanes = 1u,
+                          .place = 0u, .rows = rows, .values = values, .alpha = 0.5f, .blends = true, .corrects = false,
+                          .named = true, .far_now = &conf, .far_before = &conf, .far_column = 2u};
+    purr_packet_rows_due(&p, &r);
+    PURR_CHECK(r.due == UINT64_MAX && r.far_all);
+    purr_packet_section_said(&p);
+
+    // Frame 2: same far tags and same confirmed chunk -> skipped (due == 0, section_same stays true).
+    const uint64_t h1 = purr_packet_columns_from_hashed(1u, &pred, &cols, 2u, 1u);
+    PURR_CHECK(h1 != 0u);
+    purr_packet_begin_kept(&p, 1u);
+    purr_packet_slots_same(&p, &ent, &ent);
+    purr_packet_far(&p, &ent, &ent, &ent);
+    values = purr_packet_section(&p, PURR_PACKET_COMPONENT, 1u, 32u, sizeof(float), &rows);
+    r.rows = rows;
+    r.values = values;
+    purr_packet_rows_due(&p, &r);
+    PURR_CHECK(p.section_same && r.due == 0u && r.far_all);
+    purr_packet_section_said(&p);
+
+    // Frame 3: flipping one tag byte dirties the purr_far page -> detected immediately (due != 0, hash changes).
+    *(uint8_t *)purr_table_cell(&pred, &cols, 5u, 2) = 0u;
+    PURR_REQUIRE(pred.pages[2]->hashed == UINT32_MAX);
+    const uint64_t h2 = purr_packet_columns_from_hashed(1u, &pred, &cols, 2u, 1u);
+    PURR_CHECK(h2 != 0u && h2 != h1);
+    purr_packet_begin_kept(&p, 1u);
+    purr_packet_slots_same(&p, &ent, &ent);
+    purr_packet_far(&p, &ent, &ent, &ent);
+    values = purr_packet_section(&p, PURR_PACKET_COMPONENT, 1u, 32u, sizeof(float), &rows);
+    r.rows = rows;
+    r.values = values;
+    purr_packet_rows_due(&p, &r);
+    PURR_CHECK(!p.section_same && r.due != 0u && !r.far_all);
+
+    purr_packet_free(&p);
+    purr_table_free(&pred, &cols);
+    purr_table_free(&conf, &cols);
+    purr_entities_free(&ent);
+}

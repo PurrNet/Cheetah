@@ -296,6 +296,7 @@ uint32_t purr_packet_find_local(const purr_packet *p, purr_entity entity);
 // `from` goes on from the number given: 0 where nothing can be named (a page written since the world was hashed).
 uint64_t purr_packet_entities_from(const purr_entities *t);
 uint64_t purr_packet_columns_from(uint64_t from, const purr_table *t, const purr_columns *c, uint32_t column, uint32_t lanes);
+uint64_t purr_packet_columns_from_hashed(uint64_t from, const purr_table *t, const purr_columns *c, uint32_t column, uint32_t lanes);
 uint64_t purr_packet_list_from(purr_list list);
 static inline uint64_t purr_packet_from(uint64_t from, const uint64_t word)
 {

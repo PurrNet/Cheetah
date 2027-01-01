@@ -313,6 +313,14 @@ static uint64_t page_from(const uint64_t from, const purr_page *page)
     return purr_packet_from(purr_packet_from(from, __atomic_load_n(&page->hash, __ATOMIC_RELAXED)), hashed);
 }
 
+// Same for hidden pages (purr_far) that world hashing never visits: hash once on first packet read.
+static uint64_t page_from_hashed(const uint64_t from, purr_page *page, const uint32_t bytes)
+{
+    const uint32_t hashed = __atomic_load_n(&page->hashed, __ATOMIC_ACQUIRE);
+    const uint64_t hash = hashed == bytes ? __atomic_load_n(&page->hash, __ATOMIC_RELAXED) : purr_page_hash(page, bytes);
+    return purr_packet_from(purr_packet_from(from, hash), bytes);
+}
+
 // By the writing of each page, and not by what it holds
 uint64_t purr_packet_entities_from(const purr_entities *t)
 {
@@ -328,6 +336,18 @@ uint64_t purr_packet_columns_from(uint64_t from, const purr_table *t, const purr
     from = purr_packet_from(from, t->count);
     for (uint32_t chunk = 0; from && chunk < t->chunks; chunk++) {
         for (uint32_t k = 0; from && k < lanes; k++) from = page_from(from, t->pages[chunk * c->count + column + k]);
+    }
+    return from;
+}
+
+uint64_t purr_packet_columns_from_hashed(uint64_t from, const purr_table *t, const purr_columns *c, const uint32_t column, const uint32_t lanes)
+{
+    from = purr_packet_from(from, t->count);
+    for (uint32_t chunk = 0; from && chunk < t->chunks; chunk++) {
+        const uint32_t rows = purr_table_rows(t, c->shift, chunk);
+        for (uint32_t k = 0; from && k < lanes; k++) {
+            from = page_from_hashed(from, t->pages[chunk * c->count + column + k], rows * c->sizes[column + k]);
+        }
     }
     return from;
 }
@@ -507,7 +527,7 @@ static uint64_t rows_far(const purr_packet *p, const purr_packet_rows *r, const 
     purr_page *const *const now = &r->now->pages[r->chunk * r->columns->count];
     part->fars = rows_drawn_far(r, all_far);
     if (!part->fars) return had && had->fars ? UINT64_MAX : 0u;
-    part->tags = p->far_entities ? page_from(p->far_entities, now[r->far_column]) : 0u;
+    part->tags = p->far_entities ? page_from_hashed(p->far_entities, now[r->far_column], r->count) : 0u;
     const uint64_t entities = page_from(1u, now[0]);
     part->far_now = far_lanes(r, r->far_now, entities);
     part->far_before = r->far_before ? far_lanes(r, r->far_before, entities) : part->far_now;

@@ -1212,7 +1212,7 @@ static void gen_embed_component_functions(gen *g, const char *fn, const bool mat
                 sb_printf(o, "            if (purr_far_verified) {\n"
                              "                const uint32_t purr_far_col = purr_comp_col_purr_far[purr_a];\n"
                              "                if (!out->far_same) purr_whole = 0;\n"
-                             "                if (purr_far_col != UINT16_MAX) purr_whole = purr_packet_columns_from(purr_whole, purr_t, purr_cols, purr_far_col - 1u, 1u);\n"
+                             "                if (purr_far_col != UINT16_MAX) purr_whole = purr_packet_columns_from_hashed(purr_whole, purr_t, purr_cols, purr_far_col - 1u, 1u);\n"
                              "                purr_whole = purr_packet_columns_from(purr_whole, purr_arch_table_c(purr_far_verified, purr_a), purr_cols, purr_col, %du);\n            }\n",
                           comp_lanes(d));
             }
@@ -1543,7 +1543,7 @@ static void gen_packet_view(gen *g, const char *fn, const bool heard_wanted)
                     sb_printf(o, "        if (purr_far_verified) {\n"
                                  "            const uint32_t purr_far_col = purr_comp_col_purr_far[purr_a];\n"
                                  "            if (!out->far_same) purr_from = 0;\n"
-                                 "            if (purr_far_col != UINT16_MAX) purr_from = purr_packet_columns_from(purr_from, purr_t, purr_cols, purr_far_col - 1u, 1u);\n"
+                                 "            if (purr_far_col != UINT16_MAX) purr_from = purr_packet_columns_from_hashed(purr_from, purr_t, purr_cols, purr_far_col - 1u, 1u);\n"
                                  "            purr_from = purr_packet_columns_from(purr_from, purr_arch_table_c(purr_far_verified, purr_a), purr_cols, purr_col, %du);\n        }\n",
                               comp_lanes(prog->owner));
                 }
