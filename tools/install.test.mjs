@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -201,7 +201,10 @@ test("the packaged CLI builds from a relocated installation and project", {
         const cwd = join(work, name), assets = join(cwd, "Assets");
         mkdirSync(assets, { recursive: true });
         writeFileSync(join(assets, "purr.packages"), "box2d\nbox3d\n");
-        writeFileSync(join(assets, "game.purr"), "scene Main { }\n");
+        // The value of Squares is worked out by a program of its own, which has the engine too
+        writeFileSync(join(assets, "game.purr"), "scene Main { }\nsingleton Count { int n; }\nconst List<int> Squares = Made();\n"
+            + "List<int> Made() { mut List<int> l = []; for (mut int i = 0; i < 4; i++) l.Add(i * i); return l; }\n"
+            + "system Tick(mut Count c) { c.n += Squares[2]; }\n");
         const env = { ...process.env };
         for (const key of ["SDKROOT", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "MACOSX_DEPLOYMENT_TARGET"])
             delete env[key];
@@ -213,7 +216,12 @@ test("the packaged CLI builds from a relocated installation and project", {
             assert.equal(existsSync(join(cache, `editor-${part}.check`)), supplied, `${name}: ${part} validation`);
             assert.equal(existsSync(join(cache, folder)), !supplied, `${name}: ${part} source compilation`);
         }
-        return ["game-hash", "gen/game_identity.c", "schema.json", "schedule.json"].map(f => read(join(cwd, "Library/Purr", f)));
+        // That program runs on this machine at whatever level, so the game's own doesn't matter to it
+        const program = readdirSync(join(assets, ".purr/build-code"));
+        assert.ok(program.includes("results.bin"), `${name}: build code ran`);
+        assert.equal(program.some(f => f.startsWith("engine-")), !existsSync(join(libs, "libengine.a")), `${name}: build code's engine`);
+        return ["game-hash", "gen/game_identity.c", "schema.json", "schedule.json"]
+            .map(f => read(join(cwd, "Library/Purr", f)).replaceAll(name, "")); // The schedule says where the game's lines are
     };
     const expected = editor("Editor fresh", true);
     // Unity's Play Optimized asks for -O3, which the libraries have: it takes them too, and makes the same game.

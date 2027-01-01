@@ -689,8 +689,8 @@ static bool compile_all(const codegen_options *opts, const char *const *common, 
     return compile_finish(&b, failed);
 }
 
-// The engine's objects, compiled once for these flags and these sources, in `folder`: started by engine_start,
-// before the program is generated (they don't depend on it), and finished by engine_finish after
+// The engine's objects: those this purr came with, or else compiled once for these flags and these sources, in `folder`,
+// started by engine_start, before the program is generated (they don't depend on it), and finished by engine_finish after
 typedef struct engine_build {
     engine_files files;
     sb dir, stamp;
@@ -701,6 +701,12 @@ typedef struct engine_build {
 static bool engine_start(const codegen_options *opts, const char *folder, const char *const *common, path_list *objects,
                          engine_build *e)
 {
+    const char *const *made = opts->build_engine_made ? opts->build_engine_made(opts->build_engine_user) : NULL;
+    if (made) {
+        *e = (engine_build){.done = true};
+        for (int i = 0; made[i]; i++) vec_push(*objects, str_to_cstr(str_from(made[i])));
+        return true;
+    }
     purr_sha256 hash;
     purr_sha256_init(&hash);
     for (int i = 0; opts->build_cc[i]; i++) purr_sha256_add(&hash, opts->build_cc[i], strlen(opts->build_cc[i]) + 1);

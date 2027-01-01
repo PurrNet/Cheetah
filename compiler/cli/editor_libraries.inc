@@ -5,14 +5,28 @@ static void key_text(purr_sha256 *h, const char *text);
 static void key_number(purr_sha256 *h, uint64_t n);
 static bool engine_object_has_constructor(const char *path);
 
+// An SDK from outside. setup sets the default one itself, and a build asks again after it.
+static bool sdk_said(void)
+{
+#ifdef __APPLE__
+    if (macos_sdk_found) return false;
+#endif
+    return getenv("SDKROOT") != NULL;
+}
+
 // -O3 is the level the libraries have anyway (debug_levels): Unity's Play Optimized asks for it.
 static bool editor_defaults(const build_options *o)
 {
     return !o->release && !o->distribution && (!o->optimization || !strcmp(o->optimization, debug_levels[C_ENGINE]))
            && !o->server && !o->linux_target
            && o->debug_implied && o->define_count == 1 && !getenv("CPATH") && !getenv("C_INCLUDE_PATH")
-           && !getenv("CPLUS_INCLUDE_PATH") && !getenv("SDKROOT") && !getenv("MACOSX_DEPLOYMENT_TARGET");
+           && !getenv("CPLUS_INCLUDE_PATH") && !sdk_said() && !getenv("MACOSX_DEPLOYMENT_TARGET");
 }
+
+// What the libraries are compiled as: a Unity project's Play, with nothing of its own
+static const char *const editor_symbols[] = {"DEBUG"};
+static const build_options editor_build = {.folder = ".", .unity = true, .embed = true, .dev = true,
+                                           .defines = editor_symbols, .define_count = 1, .debug_implied = true};
 
 static char *editor_source(const build *b, const char *name)
 {
@@ -151,6 +165,33 @@ static bool installed_library(const build *b, const char *name, file_list *objec
     return ok;
 }
 
+// The engine for the program that runs a game's build code (codegen_options.build_engine_made), whatever that game is
+// built for and as: the program is this machine's, and the engine gives the same at any level. `user` is the build.
+static const char *const *engine_of_this_machine(void *user)
+{
+    build *b = user;
+    if (!editor_defaults(&editor_build)) return NULL;
+    build here = *b; // Only read, but for what says what it's for
+    here.opts = &editor_build;
+    here.library = true;
+    here.universal = false;
+    here.cache = format("%s/.purr/build-code", b->folder, NULL); // Where its program is made, for every build of the game
+    const target game = build_target;
+    build_target = (target){0};
+    free_files(&b->build_engine);
+    const bool found = find_target(b->root, &editor_build) && installed_library(&here, "engine", &b->build_engine);
+    free(here.cache);
+    free(build_target.sysroot_dir);
+    free(build_target.sysroot_flag);
+    free(build_target.builtins);
+    build_target = game;
+    const int count = b->build_engine.count;
+    if (!found || count >= (int)(sizeof b->build_engine_files / sizeof b->build_engine_files[0])) return NULL;
+    for (int i = 0; i < count; i++) b->build_engine_files[i] = b->build_engine.items[i];
+    b->build_engine_files[count] = NULL;
+    return b->build_engine_files;
+}
+
 // Preserve the source build's link order and its inclusion of every package
 // and host object. The -Xlinker spelling also handles commas in install paths.
 static void link_object_list(args *a, const file_list *files, bool direct, bool whole)
@@ -179,15 +220,12 @@ static void link_object_list(args *a, const file_list *files, bool direct, bool 
 // directory and an archiver. Compile with the editor's actual job builders.
 int purr_precompile_editor(const char *root, const char *ar)
 {
-    const char *symbols[] = {"DEBUG"};
-    const build_options opts = {.folder = ".", .unity = true, .embed = true, .dev = true,
-                                .defines = symbols, .define_count = 1, .debug_implied = true};
     build b = {0};
-    if (!editor_defaults(&opts) || sys_exists("editor") || sys_exists(".purr")) {
+    if (!editor_defaults(&editor_build) || sys_exists("editor") || sys_exists(".purr")) {
         say_error("package the editor libraries in a fresh directory with default compiler settings");
         return 1;
     }
-    if (!setup(&b, root, &opts, true) || !sys_mkdirs("editor")) return 1;
+    if (!setup(&b, root, &editor_build, true) || !sys_mkdirs("editor")) return 1;
     const char *names[] = {"engine", "box2d", "box3d"};
     const char *packages[] = {NULL, "Box2D", "Box3D"};
     file_list objects[3] = {0};
