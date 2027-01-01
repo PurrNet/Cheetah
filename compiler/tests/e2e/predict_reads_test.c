@@ -1,7 +1,9 @@
 #include "game.h"
+#include "purr/debug.h"
 #include "purr_test.h"
 
 #include <stdio.h>
+#include <string.h>
 
 // Two players on one server: every thing is predicted on the first player's machine, whatever its filter reads to say so,
 // and on the second's none is.
@@ -17,6 +19,18 @@ static void still(void *user, const uint32_t tick, void *input)
     *(Controls *)input = (Controls){0};
 }
 
+static uint32_t logged[2]; // What the filters said in tick 300, for the first player and for the second
+
+static void heard(const int kind, const char *text, const char *file, const int line)
+{
+    char says[2][64];
+    (void)file, (void)line;
+    for (int k = 0; k < 2; k++) {
+        snprintf(says[k], sizeof says[k], "a filter asked for PlayerID(%d) in tick 300", k);
+        logged[k] += kind == PURR_DEBUG_LOG && !strcmp(text, says[k]);
+    }
+}
+
 // How many ticks each thing was simulated, by its id: -1 for one that isn't there
 static void count(const purr_world *w, int32_t ticks[THINGS])
 {
@@ -30,6 +44,7 @@ static void count(const purr_world *w, int32_t ticks[THINGS])
 PURR_TEST(a_filter_reads_all_of_the_match)
 {
     double now = 0.0;
+    purr_debug_log_to(heard);
     purr_loopback *net = purr_loopback_create(41);
     purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.05f});
     const purr_server_desc desc = {.game = &purr_game_api, .tick_rate = 60, .transports = {purr_loopback_endpoint(net, 1)}};
@@ -67,6 +82,9 @@ PURR_TEST(a_filter_reads_all_of_the_match)
         }
     }
     PURR_CHECK(compared > 200);
+    PURR_CHECK(logged[0] == 1u); // Each machine asks for its own player, once a tick
+    PURR_CHECK(logged[1] == 1u);
+    purr_debug_log_to(NULL);
     for (uint32_t k = 0; k < 2u; k++) {
         for (int id = 0; id < THINGS; id++) PURR_CHECK(!wrong[k][id]);
         PURR_CHECK(purr_client_status_of(clients[k]).resyncs == 0u && purr_client_status_of(clients[k]).world_resends == 0u);

@@ -88,7 +88,7 @@ predict Reads(Asks asks, Board board, World world, Time time, PlayerID player)
         }
         case 7: return Task.Count(asks.at, Burn) == 1 && Burns(asks.at) && board.first == player;
         case 8:
-            if (time.tick % 600 == 0) Debug.Log($"a filter asked for {player} in tick {time.tick}"); // Changes nothing
+            if (time.tick % 100 == 0) Debug.Log($"a filter asked for {player} in tick {time.tick}"); // Changes nothing, and is heard at once
             return board.first == player;
         case 9: return TwiceInC(asks.what) == 18 && board.first == player;
         case 10: return IsOf(world, asks.at, player);
