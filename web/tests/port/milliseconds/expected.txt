@@ -1,0 +1,49 @@
+src/snake.ts: ported
+--- src/snake.ts
++++ src/snake.ts (ported)
+@@ -1,11 +1,14 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
+ import { STEP } from "./rules";
+ 
+-export class Snake {
++export class Snake extends Simulated {
+   x = 0;
+   waited = 0;
+   blink = 0;
+ 
+-  update(time: number, delta: number): void {
++  @simulate update(): void {
++    const time = Match.time * 1000;
++    const delta = Match.deltaTime * 1000;
+     this.waited += delta;
+     this.blink = time % 1000;
+     if (this.waited < STEP) return;
+@@ -15,10 +18,11 @@
+ }
+ 
+ /** Its page hands it seconds, from milliseconds. */
+-export class Clock {
++export class Clock extends Simulated {
+   left = 90;
+ 
+-  tick(seconds: number): void {
++  @simulate tick(): void {
++    const seconds = Match.deltaTime;
+     this.left = Math.max(0, this.left - seconds);
+   }
+ }
+
+Done:
+  src/snake.ts:4: simulated: Snake
+  src/snake.ts:9: tick: update: time was in milliseconds, delta was in milliseconds
+  src/snake.ts:21: simulated: Clock
+  src/snake.ts:24: tick: tick: seconds was in seconds
+
+Left for you (4 things):
+  src/main.ts:3: The page can't make a Snake. Make it in a @simulate, @on or @command method.
+  src/main.ts:3: The page can't make a Clock. Make it in a @simulate, @on or @command method.
+  src/main.ts:9: The match calls Snake.update each tick. Take this call out.
+  src/main.ts:10: The match calls Clock.tick each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

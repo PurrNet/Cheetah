@@ -19,7 +19,7 @@ while [ $# -gt 0 ]; do
     *) fronts+=("$1"); shift ;;
   esac
 done
-[ ${#fronts[@]} -gt 0 ] || fronts=(unity godot godot-csharp unreal web)
+[ ${#fronts[@]} -gt 0 ] || fronts=(unity godot godot-csharp unreal web web-marked)
 has() { [[ " ${fronts[*]} " == *" $1 "* ]]; }
 mkdir -p "$at/engines" "$out"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
@@ -88,13 +88,13 @@ unity_editor() {
   fi
 }
 web_packages() {
-  has web || return 0
+  has web || has web-marked || return 0
   cd web
   from https://registry.npmjs.org/typescript npm ci --no-audit --no-fund --loglevel=error || exit $?
   npm run build || exit 1
 }
 # What each front end is run with
-declare -A needs=([unity]="csharp unity_editor" [godot]=godot_engine [godot-csharp]=csharp [web]=web_packages [unreal]=)
+declare -A needs=([unity]="csharp unity_editor" [godot]=godot_engine [godot-csharp]=csharp [web]=web_packages [web-marked]=web_packages [unreal]=)
 
 began=$SECONDS jobs=() away=()
 for part in tools csharp godot_engine unity_editor web_packages; do

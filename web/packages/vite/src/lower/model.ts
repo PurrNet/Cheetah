@@ -536,6 +536,8 @@ export interface SimMethod {
     /** `async` simulated method or `@on(...)` handler (may `await Match.wait(...)` / `await Match.nextTick()`). */
     readonly isAsync: boolean;
     readonly params: readonly SimParam[];
+    /** Its parameters that are refused, where they're declared. The method is read for what else it says, and its calls say nothing. */
+    readonly refused?: readonly ts.ParameterDeclaration[];
     /** A command's `sender: Sender` or `sender?: Sender`. */
     readonly sender: SimParam | null;
     readonly returns: PType;
@@ -691,6 +693,8 @@ export interface Problem {
     readonly message: string;
     /** What an editor can write there: `to` in place of `from`. */
     readonly fix?: { readonly from: string; readonly to: string };
+    /** What to write where the thing it is about is declared, if that compiles: `hp?: i32` for `hp!: i32`. */
+    readonly declare?: { readonly file: string; readonly line: number; readonly column: number; readonly from: string; readonly to: string };
 }
 
 export function problemAt(code: string, node: ts.Node, message: string): Problem {

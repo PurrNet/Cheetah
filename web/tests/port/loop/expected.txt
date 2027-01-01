@@ -1,0 +1,152 @@
+src/clock.ts: ported
+--- src/clock.ts
++++ src/clock.ts (ported)
+@@ -1,5 +1,7 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
++
+ // The loop has a tick's name itself: what it calls is the match's, and it stays the page's
+-export class Clock {
++export class Clock extends Simulated {
+   seconds = 0;
+   private last = performance.now();
+ 
+@@ -10,7 +12,8 @@
+     requestAnimationFrame(() => this.tick());
+   }
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     this.seconds += dt;
+   }
+ }
+src/game.ts: ported
+--- src/game.ts
++++ src/game.ts (ported)
+@@ -1,9 +1,10 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
+ import { Ship } from "./ship.js";
+ 
+ const STEP = 1 / 60;
+ 
+ // The page's loop in the class calls its tick
+-export class Game {
++export class Game extends Simulated {
+   readonly ship = new Ship();
+   score = 0;
+   private last = 0;
+@@ -10,6 +11,7 @@
+   private left = 0;
+ 
+   constructor(private ctx: CanvasRenderingContext2D) {
++    super();
+     requestAnimationFrame(this.loop);
+   }
+ 
+@@ -24,7 +26,8 @@
+     requestAnimationFrame(this.loop);
+   };
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     this.ship.update(dt);
+     this.score += dt;
+   }
+src/own.ts: ported
+--- src/own.ts
++++ src/own.ts (ported)
+@@ -1,8 +1,10 @@
++import { simulate, Simulated } from "@purrnet/cheetah";
++
+ // A tick that asks for itself again, with nothing else to call
+-export class Spinner {
++export class Spinner extends Simulated {
+   angle = 0;
+ 
+-  update(): void {
++  @simulate update(): void {
+     this.angle += 0.1;
+     requestAnimationFrame(this.update.bind(this));
+   }
+src/steps.ts: ported
+--- src/steps.ts
++++ src/steps.ts (ported)
+@@ -1,5 +1,7 @@
++import { simulate, Simulated } from "@purrnet/cheetah";
++
+ // An update that calls a tick is the match's, and so is the function between them. An interval of the page's calls the other one
+-export class Plant {
++export class Plant extends Simulated {
+   height = 0;
+   leaves = 0;
+ 
+@@ -7,7 +9,7 @@
+     setInterval(() => this.grow(), 500);
+   }
+ 
+-  update(dt: number): void {
++  @simulate update(dt: number): void {
+     [1, 2].forEach(() => this.step(dt / 2));
+   }
+ 
+@@ -24,7 +26,7 @@
+   }
+ }
+ 
+-export class Snake {
++export class Snake extends Simulated {
+   x = 0;
+ 
+   start(): void {
+@@ -36,7 +38,7 @@
+     this.update();
+   }
+ 
+-  update(): void {
++  @simulate update(): void {
+     this.x += 1;
+   }
+ }
+
+Done:
+  src/clock.ts:4: simulated: Clock
+  src/clock.ts:15: tick: update: dt was in seconds
+  src/game.ts:7: simulated: Game
+  src/game.ts:29: tick: update: dt was in seconds
+  src/own.ts:4: simulated: Spinner
+  src/own.ts:7: tick: update
+  src/steps.ts:4: simulated: Plant
+  src/steps.ts:12: tick: update
+  src/steps.ts:29: simulated: Snake
+  src/steps.ts:41: tick: update
+
+Stays as it is:
+  src/ship.ts:1: Game calls its update, so Ship stays a plain class.
+
+Check these:
+  src/own.ts:8: These lines run once a tick now. Check their speed.
+  src/steps.ts:42: These lines run once a tick now. Check their speed.
+
+Left for you (18 things):
+  src/clock.ts:6: PTS0003: A constructor can't use performance. Use it in a @view.
+  src/clock.ts:8: tick asks for the page's frames. Move it out of Clock.
+  src/clock.ts:10: The match calls Clock.update each tick. Take this call out.
+  src/game.ts:13: PTS0001: A constructor can't take ctx, it's this machine's. Use it in an @on(Events.Shown) @local method.
+  src/game.ts:15,18: loop asks for the page's frames. Move it out of Game.
+  src/game.ts:22: The match calls Game.update each tick. Take this call out.
+  src/main.ts:6: The page can't make a Game. Make it in a @simulate, @on or @command method.
+  src/main.ts:7: The page can't make a Clock. Make it in a @simulate, @on or @command method.
+  src/main.ts:8: The match calls Spinner.update each tick. Take this call out.
+  src/main.ts:8: The page can't make a Spinner. Make it in a @simulate, @on or @command method.
+  src/main.ts:9: The page can't make a Plant. Make it in a @simulate, @on or @command method.
+  src/main.ts:9: The page can't make a Snake. Make it in a @simulate, @on or @command method.
+  src/main.ts:12: The match calls Plant.update each tick. Take this call out.
+  src/own.ts:9: The match calls Spinner.update each tick. Take this call out.
+  src/steps.ts:9: PTS0007: start, which uses setInterval (steps.ts:9), can't call grow: it changes leaves (steps.ts:25), which only the match can. Call it in a @simulate, @on or @command method.
+  src/steps.ts:12: Nothing says if dt is in seconds or milliseconds. Take it out, and write const dt = Match.deltaTime; for seconds.
+  src/steps.ts:33: The match calls Snake.update each tick, not every 150 ms. Take this call out, and count the time in update.
+  src/steps.ts:38: The match calls Snake.update each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

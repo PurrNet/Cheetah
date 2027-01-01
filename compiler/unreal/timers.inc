@@ -425,21 +425,19 @@ static void put_timers_body(lowering *l, const method *m)
     put(l, (loc){0}, "}");
 }
 
-// Timers are called when the tick's methods and its physics step are done, as Unreal's are. The methods are a stage,
-// where each class's timers once named every one of them: half of the text of a game of many classes
+// Timers are called when the tick's methods and its physics step are done, as Unreal's are
 static void put_timers_order(lowering *l)
 {
-    if (!l->after_ticks) l->after_ticks = l->grew = true;
-    if (l->ticks) put(l, (loc){0}, "[After(UnrealStages.Ticks)]");
+    sb all = {0};
+    for (int i = 0; i < l->prog.decls.count; i++) {
+        const decl *d = l->prog.decls.items[i];
+        for (int k = 0; d->simulated && d->used && k < d->methods.count; k++) {
+            const method *x = d->methods.items[k];
+            if (x->mark == M_SIMULATE && !x->pure && !x->times && !x->ends) put_run_names(l, &all, x);
+        }
+    }
+    if (all.len) put(l, (loc){0}, "[After(%s)]", all.data);
     if (l->physics) put(l, (loc){0}, "[After(Box3D.PhysicsStages.Step)]");
-}
-
-static void put_ticks_stage(lowering *l)
-{
-    if (!l->after_ticks || !l->ticks) return;
-    put(l, (loc){0}, "// The simulated methods of a tick, which timers and life spans wait for");
-    put(l, (loc){0}, "enum UnrealStages { Ticks }");
-    put(l, (loc){0}, "");
 }
 
 static void put_timers(lowering *l)

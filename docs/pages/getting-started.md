@@ -1026,7 +1026,7 @@ free PurrNet project in a packaged game: [Link your PurrNet project](link-projec
 
 ## Next steps
 
-:::godot godot-csharp
+:::godot godot-csharp web
 - [Making your scripts simulated](porting.md): bring a game you already have.
 :::
 :::unity

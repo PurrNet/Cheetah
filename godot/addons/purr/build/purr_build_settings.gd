@@ -115,7 +115,7 @@ static func said_of_project(kind: String) -> String:
 			names.append(called(p.name).replace("2d", "2D").replace("3d", "3D"))
 	if names.is_empty():
 		return ""
-	return "Project Settings has %s changed, which do%s nothing in the match. Reset %s." % [_all(names), "es" if names.size() == 1 else "", "it" if names.size() == 1 else "them"]
+	return "Project Settings has %s changed, which do%s nothing in the match. Reset %s." % [all_of(names), "es" if names.size() == 1 else "", "it" if names.size() == 1 else "them"]
 
 
 ## What to say of `changed`, after the name of what has them: "Bias and Softness set, which do nothing in the match. Set ..."
@@ -126,7 +126,7 @@ static func said(changed: Array) -> String:
 	var parts := []
 	for how: String in by:
 		if not by[how].is_empty():
-			parts.append("%s %s" % [_all(by[how]), how])
+			parts.append("%s %s" % [all_of(by[how]), how])
 	var one := changed.size() == 1
 	var fix: String = changed[0][2]
 	if not one:
@@ -134,7 +134,7 @@ static func said(changed: Array) -> String:
 	elif fix == "":
 		fix = "Turn it on." if not by.off.is_empty() else "Turn it off." if not by.on.is_empty() else "Clear it." if changed[0][0].type == TYPE_OBJECT \
 			else "Set it back to %s." % _shown(changed[0][1], changed[0][0])
-	return "%s, which do%s nothing in the match. %s" % [_all(parts), "es" if one else "", fix]
+	return "%s, which do%s nothing in the match. %s" % [all_of(parts), "es" if one else "", fix]
 
 
 ## A property as the Inspector has it: `angular_limit/bias` is Angular Limit > Bias
@@ -142,7 +142,8 @@ static func called(name: String) -> String:
 	return " > ".join(Array(name.split("/")).map(func(part: String) -> String: return part.capitalize()))
 
 
-static func _all(names: Array) -> String:
+## "a, b and c"
+static func all_of(names: Array) -> String:
 	return names[0] if names.size() == 1 else ", ".join(names.slice(0, -1)) + " and " + names[-1]
 
 

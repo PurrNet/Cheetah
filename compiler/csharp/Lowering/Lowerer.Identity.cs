@@ -351,7 +351,7 @@ namespace PurrNet.Cheetah.CSharp
             // for the class (Identity.Statics).
             var record = new IdentityRecord { Type = symbol, Syntax = syntax };
             var written = new List<FieldRecord>();
-            foreach (var member in symbol.GetMembers())
+            foreach (var member in MembersInOrder(symbol))
             {
                 // What the generated part keeps for the class's shown lines is no field of the game's
                 if (InShownPart(member))
@@ -553,6 +553,8 @@ namespace PurrNet.Cheetah.CSharp
         void EntryMethod(MethodDeclarationSyntax method, bool identity)
         {
             var m = model.GetDeclaredSymbol(method);
+            if (IsHalf(m)) // (the one with the body has its attributes too)
+                return;
             var kinds = Entries.Where(k => Has(m, k)).ToList();
             if (kinds.Contains("Command") && Has(m, "Local"))
             {
@@ -1872,7 +1874,7 @@ namespace PurrNet.Cheetah.CSharp
                 shape.Formerly = new List<List<string>>();
                 shape.Starts = new List<string>();
                 // (code, which Unity saves none of, is the match's alone: Identity.Events.Code)
-                foreach (var field in ((INamedTypeSymbol)type).GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared && !KeptAsCode(f.Type)))
+                foreach (var field in MembersInOrder((INamedTypeSymbol)type).OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared && !KeptAsCode(f.Type)))
                 {
                     shape.Fields.Add(new KeyValuePair<string, int>(field.Name, ShapeOf(field.Type, field, shapes, enums, prefabs.Contains(field) ? field : null)));
                     shape.Keys.Add(field.Name);

@@ -28,7 +28,7 @@ export function runsAfter(n: ts.Node, root: ts.Node, uses: readonly ts.Node[]): 
                 for (const next of up.statements.slice(up.statements.indexOf(at as ts.Statement) + 1)) {
                     found = within(next);
                     if (found) return found;
-                    jumpsOf(next, jumps);
+                    jumps.push(...jumpsOf(next));
                     if (!leaves(next)) continue;
                     for (const jump of jumps) {
                         const past = follow(jump);
@@ -70,8 +70,17 @@ function jumpsIn(s: ts.Node, into: ts.Node[]): void {
     else if (!ts.isIterationStatement(s, false) && !ts.isFunctionLike(s) && !ts.isSwitchStatement(s)) ts.forEachChild(s, c => jumpsIn(c, into));
 }
 
+const jumping = new WeakMap<ts.Node, readonly ts.Node[]>();
+
 /** The jumps in `s`. One whose loop is in it goes nowhere past it. */
-function jumpsOf(s: ts.Node, into: ts.Node[]): void {
-    if (ts.isBreakOrContinueStatement(s)) into.push(s);
-    else if (!ts.isIterationStatement(s, false) && !ts.isFunctionLike(s)) ts.forEachChild(s, c => jumpsOf(c, into));
+function jumpsOf(s: ts.Node): readonly ts.Node[] {
+    const had = jumping.get(s);
+    if (had) return had;
+    const all: ts.Node[] = [], look = (n: ts.Node): void => {
+        if (ts.isBreakOrContinueStatement(n)) all.push(n);
+        else if (!ts.isIterationStatement(n, false) && !ts.isFunctionLike(n)) ts.forEachChild(n, look);
+    };
+    look(s);
+    jumping.set(s, all);
+    return all;
 }

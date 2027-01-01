@@ -1,0 +1,79 @@
+src/thing.ts: ported
+--- src/thing.ts
++++ src/thing.ts (ported)
+@@ -1,9 +1,12 @@
+-export abstract class Thing {
++import { simulate, Simulated } from '@purrnet/cheetah';
++
++export abstract class Thing extends Simulated {
+   age = 0;
+ 
+   constructor(readonly name: string) {
++    super();
+     this.age = 0;
+   }
+ 
+-  abstract update(dt: number, time: number): void;
++  @simulate update() {}
+ }
+src/door.ts: ported
+--- src/door.ts
++++ src/door.ts (ported)
+@@ -1,3 +1,4 @@
++import { Match } from '@purrnet/cheetah'
+ import { Thing } from './thing'
+ 
+ export class Door extends Thing {
+@@ -7,7 +8,8 @@
+     super('door')
+   }
+ 
+-  update(dt: number) {
++  update() {
++    const dt = Match.deltaTime
+     this.open = Math.min(1, this.open + dt)
+   }
+ }
+@@ -15,8 +17,9 @@
+ export class Gate extends Door {
+   rust = 0
+ 
+-  update(dt: number) {
+-    super.update(dt)
++  update() {
++    const dt = Match.deltaTime
++    super.update()
+     this.rust += dt / 60
+   }
+ }
+src/lamp.ts: ported
+--- src/lamp.ts
++++ src/lamp.ts (ported)
+@@ -1,9 +1,11 @@
++import { Match } from '@purrnet/cheetah'
+ import { Thing } from './thing'
+ 
+ export class Lamp extends Thing {
+   lit = false
+ 
+-  update(_dt: number, time: number) {
++  update() {
++    const time = Match.time
+     this.lit = Math.floor(time) % 2 === 0
+   }
+ }
+
+Done:
+  src/thing.ts:3: simulated: Thing
+  src/thing.ts:11: tick: update: It was abstract, and a tick has a body.
+  src/door.ts:11: tick: update: dt was in seconds
+  src/door.ts:20: tick: update: dt was in seconds
+  src/lamp.ts:7: tick: update: time was in seconds
+
+Left for you (3 things):
+  src/main.ts:6: The page can't make a Gate. Make it in a @simulate, @on or @command method.
+  src/main.ts:6: The page can't make a Lamp. Make it in a @simulate, @on or @command method.
+  src/main.ts:10: The match calls Thing.update each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

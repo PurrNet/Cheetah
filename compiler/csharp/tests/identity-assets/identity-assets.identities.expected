@@ -75,5 +75,5 @@
     { "class": "Builder", "method": "Make", "file": "Builder.cs", "line": 53 }
   ],
   "classes": [
-    { "name": "Prices", "class": "Prices", "file": "Blueprints.cs", "line": 82, "methods": [], "commands": [] }
+    { "name": "Prices", "class": "Prices", "file": "Blueprints.cs", "line": 87, "methods": [], "commands": [] }
   ] }

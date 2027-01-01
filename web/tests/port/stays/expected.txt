@@ -1,0 +1,45 @@
+src/game.ts: ported
+--- src/game.ts
++++ src/game.ts (ported)
+@@ -1,3 +1,4 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
+ import { Object3D, PerspectiveCamera } from "three";
+ import { Pool } from "./pool";
+ 
+@@ -14,11 +15,12 @@
+   coins = 0;
+ }
+ 
+-export class Player {
++export class Player extends Simulated {
+   weapon = new Weapon();
+   bag = new Bag();
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     this.weapon.update(dt);
+     this.bag.coins += 1;
+   }
+
+Done:
+  src/game.ts:18: simulated: Player
+  src/game.ts:22: tick: update: dt was in seconds
+
+Stays as it is:
+  src/pool.ts:1: Pool<T> is made for any type, which a simulated class can't be.
+  src/game.ts:5: Player calls its update, so Weapon stays a plain class.
+  src/game.ts:35: Eye holds a camera, so it stays the page's.
+  src/game.ts:43: Hud shows things or runs the page, by its name.
+  src/game.ts:13: Player keeps it, and it has no tick of its own. Bag stays a plain class.
+
+Check these:
+  src/game.ts:25: These lines run once a tick now. Check their speed.
+
+Left for you (3 things):
+  src/game.ts:27: Tree is a Three.js Object3D. Put its game part in a class that extends Simulated.
+  src/main.ts:4: The page can't make a Player. Make it in a @simulate, @on or @command method.
+  src/main.ts:6: The match calls Player.update each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

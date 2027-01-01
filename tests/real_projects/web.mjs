@@ -1,12 +1,16 @@
-// The web's TypeScript. There is no Make Simulated for it and no page on moving a game, so the marks (web/take.mjs) stand in
-// for them: they write what the package's pages tell a developer to write, by the words alone, whatever the code does.
+// The web's TypeScript, made simulated by `purr port` (packages/vite/src/port). It leaves a class that extends Phaser's or
+// three.js's object whole, as its game part has to go in a class of its own. The marks (web/take.mjs) stand in for the developer
+// who does that, by the words alone, whatever the code does:
 //
-//   - A class with an `update`, `tick` or `fixedUpdate` method extends Simulated in place of Phaser's or three.js's object or of
-//     nothing, with the project's classes above and under it. Scenes, managers, cameras, sound, input and the page's own are left,
-//     by their names, bases and folders.
+//   - A class with an `update`, `tick` or `fixedUpdate` method extends Simulated in place of the engine's object, with the
+//     project's classes above and under it. Scenes, managers, cameras, sound, input and the page's own are left, by their names,
+//     bases and folders.
 //   - That method is marked @simulate where it takes nothing but times, which become Match's own. One that another class made
 //     simulated calls itself stays that class's to call.
-//   - `super(...)` passes nothing, or is added. A field of the engine's or the browser's types needs no mark.
+//   - `super(...)` passes nothing. A field of the engine's or the browser's types needs no mark.
+//
+// web_marked.mjs has those marks on every class with a tick, in place of `purr port`: more scripts of the same projects, so it
+// says more of what a change to the lowering refuses.
 //
 // Everything else stays as its author wrote it. Then @purrnet/vite's lowering takes the project, as its plugin does, and
 // `purr schedule` checks the Purr it wrote. The project's packages aren't installed and nothing of it runs: TypeScript has
@@ -61,7 +65,23 @@ async function prepared({ project, source, folder }) {
 export const copy = (from, to) => cpSync(from, to, { recursive: true });
 
 export async function port({ folder, chosen }) {
+    const ran = await run(process.execPath, [join(vite, "bin/purr-port.mjs"), "--write", "--json", "--project", folder, ...chosen.map((path) => join(folder, path))], { what: "purr port", seconds: 300 });
+    let tool;
+    try {
+        tool = JSON.parse(ran.out);
+    } catch {
+        return { faults: [fault(ran.late ? "hang" : "crash", `purr port: ${ran.why ?? "it gave no answer"}\n${ran.out.slice(0, 900)}`)], ported: [], plain: [], changed: [] };
+    }
+    const own = tool.files.map(({ path, broughtIn }) => ({ path, why: broughtIn ?? "chosen" })), has = new Set(own.map(({ path }) => path));
     const { answer, faults } = await take(folder, { do: "mark", chosen });
+    const marked = (answer?.ported ?? []).filter(({ path }) => !has.has(path)).map(({ path, why }) => ({ path, why: `marked, as it extends an engine's object: ${why}` }));
+    const ported = [...own, ...marked], plain = [...tool.stays, ...answer?.plain ?? []].filter(({ path }) => !ported.some((one) => one.path === path));
+    return { faults, ported, plain: plain.map(({ path, why }) => ({ path, why })), changed: [...new Set([...has, ...answer?.changed ?? []])] };
+}
+
+/** The marks alone, on every class with a tick */
+export async function marked({ folder, chosen }) {
+    const { answer, faults } = await take(folder, { do: "mark", chosen, every: true });
     return { faults, ported: answer?.ported ?? [], plain: answer?.plain ?? [], changed: answer?.changed ?? [] };
 }
 

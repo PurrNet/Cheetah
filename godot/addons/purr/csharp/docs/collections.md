@@ -206,6 +206,7 @@ the same element .NET's does among equal ones.
 | `items == other` of two lists or arrays (PCS0155) | in C# it asks whether both are the same object, and a list in the simulation is a value | compare what they hold: `items.SequenceEqual(other)` |
 | `points.Contains(p)`, `IndexOf`, `Remove` of a struct of yours (PCS0156) | the simulation has no comparison of its own for your struct | `points.Any(one => one.id == p.id)`, `FindIndex`, `RemoveAll` |
 | `Restock(new List<int>())` where `Restock` changes it | the change would have nowhere to go | `var made = new List<int>(); Restock(made);` |
+| `rows[0].Others = rows;`, a property with a `set` of its own that can take the array or list its element is in | in C# `value` is that array and shows what the `set` changes; in the simulation it's a copy from before | give it only what it needs, such as `rows.Length`, or, where the element is a struct, set it on a copy: `var row = rows[0]; row.Others = (Row[])rows.Clone(); rows[0] = row;` |
 | a comparer kept in a field or a local, or a collection made with one (`new HashSet<int>(comparer)`, PCS0143) | a comparer is .NET's own object | write it in the call, `list.Sort((a, b) => a.CompareTo(b));` or `list.Sort(new ByHealth())` ([LINQ](linq.md)); keys are compared by their value |
 | `GetEnumerator()` | an enumerator is how `foreach` walks a collection | write the `foreach` |
 | `LinkedList`, `SortedDictionary`, `SortedSet`, `PriorityQueue` | .NET's own | a `List`, `Dictionary` or `HashSet`, sorted where read in order |

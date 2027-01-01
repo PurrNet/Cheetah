@@ -214,7 +214,7 @@ static partial class Program
             // The order a project's files are read in: by path, the same on every machine (OrderTest.cs)
             if (first)
             {
-                var order = OrderTest.Problems();
+                var order = OrderTest.Problems(References());
                 run++;
                 Console.WriteLine((order.Count == 0 ? "ok     " : "FAILED ") + "file-order");
                 foreach (var problem in order)

@@ -2053,6 +2053,10 @@ static int value(flow *f, state *st, expr *e)
         forget_waited(st);
         return number(f);
     case E_STEP: {
+        if (e->object) { // A property's: what its setter does
+            (void)value(f, st, e->object);
+            return number(f);
+        }
         const int at = place(f, st, e->lhs);
         const int id = number(f);
         if (at >= 0) put_at(f, st, at, id);

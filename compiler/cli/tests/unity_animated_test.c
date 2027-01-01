@@ -133,10 +133,17 @@ static char *scratch(const char *name)
 #define KEPT_AT(path, value) A_CURVE(path, A_KEY("0", value) A_KEY("1", value))
 #define TURNED(path, axis) A_CURVE(path, A_KEY("0", "x: 0, y: 0, z: 0, w: 1") A_KEY("1", axis ": 0.70710677, w: 0.70710677"))
 #define ROUND(path, axis) A_CURVE(path, A_KEY("0", "x: 0, y: 0, z: 0") A_KEY("1", axis ": 360"))
+// A curve of anything else: what it's of, by Unity's number of its class and its script, from one value to another
+#define A_SET_KEY(time, value) "      - serializedVersion: 3\n        time: " time "\n        value: " value "\n        inSlope: Infinity\n"
+#define A_SET_OF(path, class_id, script, attribute, from, to)                                                          \
+    "  - serializedVersion: 2\n    curve:\n      serializedVersion: 2\n      m_Curve:\n" A_SET_KEY("0", from) A_SET_KEY("0.5", to) \
+    "      m_PreInfinity: 2\n      m_PostInfinity: 2\n      m_RotationOrder: 4\n    attribute: " attribute "\n    path: " path "\n" \
+    "    classID: " class_id "\n    script: " script "\n    flags: 16\n"
+#define A_SET(path, class_id, attribute, from, to) A_SET_OF(path, class_id, NONE, attribute, from, to)
 
 // A clip's own curves, each sort's or NULL
 typedef struct clip {
-    const char *moves, *turns, *angles, *sizes;
+    const char *moves, *turns, *angles, *sizes, *sets;
     bool legacy; // One an Animation plays, and an Animator doesn't
 } clip;
 
@@ -144,10 +151,10 @@ static void clip_lines(char *out, const size_t size, const char *id, const char 
 {
     snprintf(out, size, "--- !u!74 &%s\nAnimationClip:\n  m_Name: %s\n  serializedVersion: 7\n  m_Legacy: %d\n"
                         "  m_RotationCurves:%s%s  m_CompressedRotationCurves: []\n  m_EulerCurves:%s%s  m_PositionCurves:%s%s  m_ScaleCurves:%s%s"
-                        "  m_FloatCurves:\n  - curve:\n      m_Curve:\n      - time: 0\n        value: 1\n    attribute: m_Intensity\n    path: Lamp\n"
-                        "    classID: 108\n",
+                        "  m_FloatCurves:\n" A_SET("Lamp", "108", "m_Intensity", "0", "1") "%s" A_SET("Lamp", "23", "m_Enabled", "0", "1")
+                        "  m_PPtrCurves: []\n  m_EditorCurves:\n" A_SET("Panel", "1", "m_IsActive", "0", "1"),
              id, name, c.legacy, c.turns ? "\n" : " []\n", c.turns ? c.turns : "", c.angles ? "\n" : " []\n", c.angles ? c.angles : "",
-             c.moves ? "\n" : " []\n", c.moves ? c.moves : "", c.sizes ? "\n" : " []\n", c.sizes ? c.sizes : "");
+             c.moves ? "\n" : " []\n", c.moves ? c.moves : "", c.sizes ? "\n" : " []\n", c.sizes ? c.sizes : "", c.sets ? c.sets : "");
 }
 
 static void meta(const char *root, const char *file, const char *guid)
@@ -160,7 +167,7 @@ static void meta(const char *root, const char *file, const char *guid)
 
 static void clip_file(const char *root, const char *name, const char *guid, const clip c)
 {
-    char lines[4096], text[4300], file[64], path[128];
+    char lines[8192], text[8400], file[64], path[128];
     clip_lines(lines, sizeof lines, "7400000", name, c);
     snprintf(text, sizeof text, "%s%s", YAML_HEAD, lines);
     snprintf(file, sizeof file, "%s.anim", name);
@@ -287,6 +294,64 @@ static void door_class(const char *root, const char *more)
 }
 #define A_DOOR(next) \
     "--- !u!114 &105\nMonoBehaviour:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Script: {fileID: 11500000, guid: " DOOR_GUID ", type: 3}\n  next: " next "\n"
+
+// A clip that turns an object on or off, or a collider, or changes one, is said at the clip, once: none of that is the match's
+PURR_TEST(unity_what_a_clip_sets_is_said_at_the_clip)
+{
+#define PANEL_ACTIVE(from, to) A_SET("Panel", "1", "m_IsActive", from, to)
+#define PANEL_BOX(attribute, from, to) A_SET("Panel", "65", attribute, from, to)
+#define DOOR_SET(attribute, from, to) A_SET_OF("", "114", "{fileID: 11500000, guid: " DOOR_GUID ", type: 3}", attribute, from, to)
+#define UP_SAYS(what, write) "Assets/Up.anim: warning: Up " what ", which does nothing in the match. " write " in a [Simulate] method instead\n"
+    char *root = scratch("sets");
+    controller_file(root, "Plays", PLAYS_GUID, CLIP(UP_GUID), "");
+    door_class(root, "");
+    static const struct {
+        const char *sets;
+        bool off; // Panel is saved off
+        const char *said;
+    } cases[] = {
+        {PANEL_ACTIVE("0", "1"), true, UP_SAYS("turns Panel on and off", "Turn it on and off")},
+        {PANEL_ACTIVE("1", "0"), false, UP_SAYS("turns Panel on and off", "Turn it on and off")},
+        {PANEL_ACTIVE("1", "1"), true, UP_SAYS("turns Panel on", "Turn it on")},
+        {PANEL_ACTIVE("0", "0"), false, UP_SAYS("turns Panel off", "Turn it off")},
+        {PANEL_BOX("m_Enabled", "0", "1"), false, UP_SAYS("turns Panel's BoxCollider on and off", "Turn it on and off")},
+        {PANEL_BOX("m_Size.x", "1", "3"), false, UP_SAYS("changes the Size of Panel's BoxCollider", "Set it")},
+        {PANEL_BOX("m_IsTrigger", "1", "1"), false, UP_SAYS("changes the Is Trigger of Panel's BoxCollider", "Set it")},
+        {PANEL_BOX("m_Size.x", "1", "3") PANEL_BOX("m_Size.y", "1", "3") PANEL_BOX("m_Center.y", "0", "1"), false,
+         UP_SAYS("changes the Size and Center of Panel's BoxCollider", "Set them")},
+        {DOOR_SET("m_Enabled", "0", "1"), false, UP_SAYS("turns Lift's Door on and off", "Turn it on and off")},
+        {DOOR_SET("next", "0", "1"), false, UP_SAYS("changes the Next of Lift's Door", "Set it")},
+        {PANEL_ACTIVE("0", "1") DOOR_SET("m_Enabled", "0", "1"), false, UP_SAYS("turns Panel and 1 more on and off", "Turn them on and off")},
+        {PANEL_BOX("m_Size.x", "1", "3") PANEL_ACTIVE("0", "1"), false, UP_SAYS("turns Panel on and off and changes the Size of Panel's BoxCollider", "Do it")},
+        // Nothing: as they're saved, what the match hasn't, and a field that isn't the class's
+        {PANEL_ACTIVE("1", "1") PANEL_BOX("m_Enabled", "1", "1") PANEL_BOX("m_Size.x", "1", "1") DOOR_SET("m_Enabled", "1", "1"), false, ""},
+        {PANEL_ACTIVE("0", "0"), true, ""},
+        {A_SET("Panel/Lamp", "1", "m_IsActive", "0", "1") A_SET("Panel", "135", "m_Radius", "0", "1") DOOR_SET("glow", "0", "1"), false, ""},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        clip_file(root, "Up", UP_GUID, (clip){.sets = cases[i].sets});
+        lift_prefab(root, (lift){.player = AN_ANIMATOR, .more = A_DOOR(NONE), .panel = A_BOX(203, 200), .panel_off = cases[i].off});
+        PURR_CHECK(bakes_saying(root, cases[i].said));
+    }
+    // An Animation's clip too, and each clip by itself, beside what one moves
+    clip_file(root, "Up", UP_GUID, (clip){.moves = UP("Panel"), .sets = PANEL_ACTIVE("0", "1"), .legacy = true});
+    clip_file(root, "Down", STILL_GUID, (clip){.sets = PANEL_ACTIVE("0", "0"), .legacy = true});
+    lift_prefab(root, (lift){.player = AN_ANIMATION(CLIP(UP_GUID), "\n  - " CLIP(STILL_GUID) "\n  - " CLIP(UP_GUID)), .panel = A_BOX_2D(203, 200)});
+    PURR_CHECK(bakes_saying(root, UP_SAYS("turns Panel on and off", "Turn it on and off")
+                                  LIFT_SAYS("an Animation whose clip Up moves the BoxCollider2D of Panel", "Move it in a [Simulate] method with MovePosition on a kinematic PurrRigidbody2D instead")
+                                  "Assets/Down.anim: warning: Down turns Panel off, which does nothing in the match. Turn it off in a [Simulate] method instead\n"));
+    // Looks alone, which Unity turns on and off on the screen, and Unity's own physics
+    clip_file(root, "Up", UP_GUID, (clip){.sets = PANEL_ACTIVE("0", "1")});
+    lift_prefab(root, (lift){.player = AN_ANIMATOR, .collider = A_BOX(103, 100)});
+    PURR_CHECK(bakes_saying(root, ""));
+    lift_prefab(root, (lift){.player = AN_ANIMATOR, .panel = A_BOX(203, 200), .more = "--- !u!54 &105\nRigidbody:\n  m_GameObject: {fileID: 100}\n  m_IsKinematic: 1\n"});
+    PURR_CHECK(bakes_saying(root, ""));
+#undef PANEL_ACTIVE
+#undef PANEL_BOX
+#undef DOOR_SET
+#undef UP_SAYS
+    free(root);
+}
 
 // A door that opens by a clip, for its looks, and whose class turns its collider off meanwhile: that is how it's opened in
 // the match

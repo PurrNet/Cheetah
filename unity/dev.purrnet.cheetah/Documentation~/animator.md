@@ -61,6 +61,10 @@ the others. It goes with the animation. It can be a part of the character's `Pur
 have one of its own that is kinematic (**Is Kinematic**, or **Body Type: Kinematic** in 2D). A dynamic one is moved by
 physics and not by the bone, and the build says so.
 
+**To turn a hitbox on for part of a swing**, set its collider's `enabled` in the `[On<T>]` method of a
+[clip event](#clip-events). A curve of the clip that turns an object or a collider on and off does nothing in the match, and
+the build warns you of it.
+
 A 2D character works the same way, with a Generic avatar. The match plays what clips do to Transforms. It doesn't play
 curves that swap sprites.
 

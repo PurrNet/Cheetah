@@ -35,3 +35,28 @@ public class Gun : MonoBehaviour
         var made = Instantiate(puck, Vector3.zero, Quaternion.identity);
     }
 }
+
+public struct Row
+{
+    int stored;
+    public int Worth { set => stored = value; }
+    public Row[] From { set => stored = 100 + value[0].stored; }
+    public Shelf Whole { set => stored = 100 + value.rows[0].stored; }
+}
+
+public struct Shelf : IEvent
+{
+    public Row[] rows;
+}
+
+public class Rack : MonoBehaviour
+{
+    void SimulateTick()
+    {
+        var rows = new[] { new Row() };
+        rows[0].Worth = 3;
+        rows[0].From = rows;
+        rows[0].Whole = new Shelf { rows = rows };
+        GetComponent<Ball>().x = rows[0].stored;
+    }
+}

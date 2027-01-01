@@ -1135,8 +1135,13 @@ namespace PurrNet.Cheetah.CSharp
             if (!baseCall && entry)
                 return null; // Said where calls of what Purr runs are
             var callee = Known(target);
-            if (callee == null)
+            if (callee == null && !IsHalf(target))
                 return RefuseAt(call, "PCS0513", $"`{original.Name}` has no code the simulation can run.");
+            if (callee == null)
+            {
+                Reach(target); // (Its body is in another place, which is said there: Lowerer.Parts.cs)
+                return "default";
+            }
             if (entry && (callee.Filters.Count > 0 || callee.Candidates.Values.Any(c => c.Leading) || callee.Heard))
                 return RefuseAt(call, "PCS0501", $"`base.{original.Name}()` can't run `{original.ContainingType.Name}.{original.Name}`, because it chooses which entities it runs for, or loops over FindAll. Move its code into a method that both `{original.Name}`s call.");
             return Called(OwnBody(target, entry), callee, CallArguments(call, target), call);

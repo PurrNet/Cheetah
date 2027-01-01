@@ -98,6 +98,10 @@ run("an animator's clips, sampled for purr (tests/animator_clips.mjs)", process.
 run('a dev server started again (tests/restart.mjs)', process.execPath, [join(web, 'tests', 'restart.mjs'), '--purr', resolve(purr)]);
 run('what the match reads of a constant, which the page can\'t change (tests/locks.mjs)', process.execPath, [join(web, 'tests', 'locks.mjs'), '--purr', resolve(purr)]);
 run('TypeScript language-service plugin (tests/ts_plugin.mjs)', process.execPath, [join(web, 'tests', 'ts_plugin.mjs')]);
+run('purr port of TypeScript classes (tests/port.mjs)', process.execPath, [join(web, 'tests', 'port.mjs'), '--purr', resolve(purr)]);
+if (browser) run('a game ported by purr port, played beside itself before it was (tests/port_play.mjs)', process.execPath, [
+    join(web, 'tests', 'port_play.mjs'), '--purr', resolve(purr), '--browser', browser,
+]);
 run('live hot reload & checkpoint migration (tests/hot_reload.mjs)', process.execPath, [join(web, 'tests', 'hot_reload.mjs')]);
 run("the wheels of a car's model (tests/wheel_meshes.mjs)", process.execPath, [join(web, 'tests', 'wheel_meshes.mjs')]);
 run("a class's workers on the page (tests/workers.mjs)", process.execPath, [join(web, 'tests', 'workers.mjs')]);
@@ -194,7 +198,7 @@ if (option('--part')) {
     for (let i = 1; i <= parts; i++) steps.push({ ...whole, what: `${whole.what}, ${i}/${parts}`, commandArgs: [...whole.commandArgs, '--shard', `${i}/${parts}`] });
     // Seconds on GitHub's Linux machines, of those that take more than some 10; every step is some machine's, timed or not
     const seconds = { 'lower.mjs': 750 / parts, 'shared_play.mjs': 135, 'app_renderers.mjs': 91, 'auth.mjs': 77, 'wheels.mjs': 63, 'dedicated_server.mjs': 59, 'app.mjs': 57,
-        'consensus.mjs': 51, 'docs_game.mjs': 51, 'animator.mjs': 49, 'shared.mjs': 39, 'camera.mjs': 30, 'physics3d.mjs': 29, 'pixi.mjs': 24, 'typescript.mjs': 20, 'physics2d.mjs': 23 };
+        'consensus.mjs': 51, 'docs_game.mjs': 51, 'animator.mjs': 49, 'shared.mjs': 39, 'camera.mjs': 30, 'physics3d.mjs': 29, 'pixi.mjs': 24, 'typescript.mjs': 20, 'physics2d.mjs': 23, 'port_play.mjs': 15 };
     const cost = step => seconds[step.commandArgs.filter(Boolean).map(word => basename(String(word))).find(word => word in seconds)] ?? 3;
     const machines = Array.from({ length: parts }, () => ({ cost: 0, steps: new Set() }));
     const taking = (step, into) => {

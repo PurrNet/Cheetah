@@ -39,7 +39,6 @@ bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorl
 }
 
 [Tick]
-[Stage(UnrealStages.Ticks)]
 system ACrane_Work(mut ACrane self, Transform purrPlace, Time purrTime, mut World purrWorld)
 {
     Entity purrMe = this;
@@ -100,7 +99,7 @@ void ACrane_LetGo() given (ACrane self, Time purrTime, mut World purrWorld)
     Debug.Log($"{self.Which} lets go at tick {purrTime.tick}: broken {(Broken ? 1 : 0)}, and then {(UnrealIsBroken(purrWorld, self.Hold) ? 1 : 0)}");
 }
 
-[After(UnrealStages.Ticks)]
+[After(ACrane_Work, ADoor_Wait)]
 [After(Box3D.PhysicsStages.Step)]
 system ACrane_purrTimers(mut ACrane self, Time purrTime)
 {
@@ -117,7 +116,6 @@ system ACrane_purrTimers(mut ACrane self, Time purrTime)
 }
 
 [Tick]
-[Stage(UnrealStages.Ticks)]
 system ADoor_Wait(with ADoor, Time purrTime)
 {
     if (purrTime.tick == 5)
@@ -798,9 +796,6 @@ struct UnrealTimers
         return true;
     }
 }
-
-// The simulated methods of a tick, which timers and life spans wait for
-enum UnrealStages { Ticks }
 
 [After(Box3D.PhysicsStages.Step)]
 system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
