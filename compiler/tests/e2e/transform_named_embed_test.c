@@ -1,7 +1,7 @@
 // transform_named.purr built for another program (EMBED). Its debugger writes the match's fields
 // (purr_embed_game.write_match_field, an Inspector's change in Play): a reference the code asks the place of, which no
 // code writes, takes the entities that have one and refuses one the build made without its Transform, whose place
-// would read as none.
+// would read as none. Built again with its lists and arrays as objects (PURR_TRANSFORM_NAMED_STORED), whose fields keep numbers.
 
 #include <stddef.h>
 #include <string.h>
@@ -73,12 +73,16 @@ PURR_TEST(transform_named_a_debugger_puts_no_entity_without_a_place_where_one_is
     const purr_entity good[3] = {placed, none, yard}, bad[3] = {placed, bare, yard};
     PURR_CHECK(put("Patrol", offsetof(Patrol, posts), guard, good, sizeof good));
     PURR_CHECK(!put("Patrol", offsetof(Patrol, posts), guard, bad, sizeof bad));
+#ifndef PURR_TRANSFORM_NAMED_STORED
     PURR_CHECK(purr_entity_is_null(purr_get_Patrol(&w, guard).posts.at[1]));
+#endif
 
     PURR_CHECK(put_points(yard, good, 3));
     PURR_CHECK(!put_points(yard, bad, 3));
+#ifndef PURR_TRANSFORM_NAMED_STORED
     purr_text_use(&w.heap, NULL);
     PURR_CHECK(purr_list_count(purr_get_Spawner(&w, yard).points) == 3);
+#endif
     purr_world_tick(&w);
     purr_world_free(&w);
 }

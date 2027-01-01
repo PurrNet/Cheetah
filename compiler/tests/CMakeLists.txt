@@ -531,6 +531,11 @@ purr_add_game(purrc_e2e_transform_named_embed EMBED SOURCES e2e/transform_named.
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/transform_named_embed_test.c")
 target_include_directories(purrc_e2e_transform_named_embed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_transform_named_embed COMMAND purrc_e2e_transform_named_embed)
+purr_add_game(purrc_e2e_transform_named_embed_stored EMBED OBJECTS_STORED SOURCES e2e/transform_named.purr e2e/transform_named.tprefab NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/transform_named_embed_test.c")
+target_include_directories(purrc_e2e_transform_named_embed_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_transform_named_embed_stored PRIVATE PURR_TRANSFORM_NAMED_STORED=1)
+add_test(NAME purrc_e2e_transform_named_embed_stored COMMAND purrc_e2e_transform_named_embed_stored)
 # ...where any code that writes the field makes it name any entity, and keeps every one
 add_test(NAME purrc_transform_kept_written
     COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/transform_kept_written"
@@ -2822,6 +2827,8 @@ if(PURR_NODE)
     purr_e2e_test(objects_arms SOURCES "${objects_arms}")
     add_test(NAME purrc_constants_carried
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/constants_carried_test.mjs" "${PURRC_PATH}" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_constants_carried.purr")
+    add_test(NAME purrc_many_objects # More types of objects than a match can have components
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/many_objects.mjs" "${PURRC_PATH}")
     add_test(NAME purrc_split_code_stable
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/split_code_test.mjs" "${PURRC_PATH}")
     # Every type in every place a game can keep it, with nothing else that uses it: C with no warning, or a refusal
@@ -3269,6 +3276,7 @@ purr_e2e_test(objects_back_hidden) # ...also where the match hid it for a while
 purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its worlds have no heap
 purr_e2e_test(objects_local_heap) # ...and only what a machine keeps of the match's state has some
 purr_e2e_test(objects_same)    # ...and which of all of them are one
+purr_e2e_test(objects_new_same) # ...and that a new one is none of them
 purr_e2e_test(objects_sorted)  # ...and lists of them put in order by what is in them, in each kind of code
 purr_e2e_test(objects_last_shown) # ...and what Hidden tells of one that has changed or gone since the last frame
 purr_e2e_test(objects_glide)   # What a frame shows of one a field holds, and of the same one in a list

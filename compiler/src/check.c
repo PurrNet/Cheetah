@@ -3874,6 +3874,7 @@ static bool unity_authored(const loc at)
 // none. Such a value names nothing that isn't in the text (field.code_writes)
 static bool authored_value(const expr *e)
 {
+    e = unboxed(e);
     if (e->prefab_reference || e->kind == E_DEFAULT || e->kind == E_NULL) return true;
     if (e->kind != E_LIST || e->entries || e->sized) return false;
     for (int i = 0; i < e->args.count; i++) {
@@ -3891,6 +3892,9 @@ static bool gives_entities(const type t)
     return false;
 }
 
+// The struct as it's written, of a class that is kept as an object: what either's field has, the other's has (tick_places.inc)
+static const decl *written_struct(const decl *d) { return d && d->is_object && !d->is_box ? d->value_of : d; }
+
 static void note_give(const checker *c, const void *to, const str field, const expr *value, const expr *under)
 {
     const entity_give give = {to, field, value, under, reading_code(c)};
@@ -3903,9 +3907,9 @@ static void note_give_at(const checker *c, const expr *target, const expr *value
     if (!gives_entities(value->type)) return;
     const bool into = target->kind == E_INDEX || target->type.kind == TY_LIST || target->type.kind == TY_SET;
     while (target->kind == E_INDEX) target = target->object;
-    if (target->kind == E_MEMBER && target->field && target->object) note_give(c, target->object->type.decl, target->field->name, value, NULL);
+    if (target->kind == E_MEMBER && target->field && target->object) note_give(c, written_struct(target->object->type.decl), target->field->name, value, NULL);
     if (target->kind != E_NAME) return;
-    if (target->bind == BIND_FIELD && target->field && c->method) note_give(c, c->method->owner, target->field->name, value, NULL);
+    if (target->bind == BIND_FIELD && target->field && c->method) note_give(c, written_struct(c->method->owner), target->field->name, value, NULL);
     if (target->bind == BIND_LOCAL && into) note_give(c, target->local, (str){0}, value, NULL);
 }
 
@@ -4010,7 +4014,7 @@ static type check_literal(checker *c, expr *e)
         }
         if (!authored_value(init->value)) {
             init->field->code_writes = true;
-            if (gives_entities(value)) note_give(c, d, init->name, init->value, NULL);
+            if (gives_entities(value)) note_give(c, written_struct(d), init->name, init->value, NULL);
         }
         for (int j = 0; j < i; j++) {
             if (str_eq(e->inits.items[j].name, init->name)) {

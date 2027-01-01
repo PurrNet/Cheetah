@@ -9,6 +9,7 @@
 // Components and archetypes a game can have. Components are bits of a mask,
 // which spawn sites, filters and archetypes are made of.
 #define MAX_COMPONENTS 1024
+#define MAX_OBJECT_TYPES 16384 // Classes, and each type of list, map, set, grid and array of a game whose those are objects
 #define MAX_ARCHETYPES 1024
 // Parameters of one system, view, handler or query. Generated functions take up to three each (rows_parameters in
 // codegen.c), and WebAssembly allows a function 1000.
@@ -58,7 +59,11 @@ static inline comp_mask mask_bit(const int i)
 {
     comp_mask m = {.words = i / 64 + 1};
     if (m.words <= MASK_NEAR) m.near_words[i / 64] = (uint64_t)1 << (i % 64);
-    else m.far_words = &mask_bits[i % 64][MAX_COMPONENTS / 64 - m.words];
+    else if (i >= MAX_COMPONENTS) { // (A type of objects, of more than there can be components)
+        uint64_t *const far = arena_alloc(sizeof(uint64_t) * (size_t)m.words);
+        far[m.words - 1] = (uint64_t)1 << (i % 64);
+        m.far_words = far;
+    } else m.far_words = &mask_bits[i % 64][MAX_COMPONENTS / 64 - m.words];
     return m;
 }
 
@@ -110,7 +115,7 @@ static inline comp_mask mask_or(const comp_mask a, const comp_mask b)
     if (mask_subset(a, b)) return b;
     const uint64_t *x = mask_words(&a), *y = mask_words(&b);
     const int words = a.words > b.words ? a.words : b.words;
-    uint64_t w[MAX_COMPONENTS / 64];
+    uint64_t w[MAX_OBJECT_TYPES / 64];
     for (int i = 0; i < words; i++) w[i] = (i < a.words ? x[i] : 0) | (i < b.words ? y[i] : 0);
     return mask_of(w, words);
 }
@@ -121,7 +126,7 @@ static inline comp_mask mask_and(const comp_mask a, const comp_mask b)
     if (mask_subset(b, a)) return b;
     const uint64_t *x = mask_words(&a), *y = mask_words(&b);
     const int words = a.words < b.words ? a.words : b.words;
-    uint64_t w[MAX_COMPONENTS / 64];
+    uint64_t w[MAX_OBJECT_TYPES / 64];
     for (int i = 0; i < words; i++) w[i] = x[i] & y[i];
     return mask_of(w, words);
 }
@@ -131,7 +136,7 @@ static inline comp_mask mask_andnot(const comp_mask a, const comp_mask b)
 {
     if (!mask_intersects(a, b)) return a;
     const uint64_t *x = mask_words(&a), *y = mask_words(&b);
-    uint64_t w[MAX_COMPONENTS / 64];
+    uint64_t w[MAX_OBJECT_TYPES / 64];
     for (int i = 0; i < a.words; i++) w[i] = x[i] & ~(i < b.words ? y[i] : 0);
     return mask_of(w, a.words);
 }
