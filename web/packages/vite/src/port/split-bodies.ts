@@ -11,6 +11,7 @@ import type { Constants, Value } from "./constants.js";
 import { bare } from "./draws.js";
 import type { Edits } from "./edits.js";
 import type { Pictures, Size } from "./pictures.js";
+import type { Whole } from "./split.js";
 import { factor, isPath, isPure, term, type Into } from "./split-lines.js";
 import { engineBase } from "./units.js";
 
@@ -111,14 +112,16 @@ const outer = (e: ts.Node): ts.Expression => {
 
 /** What moves it, or takes it out of the physics for a while, by the body's methods and the sprite's own. */
 const LINES = /^(?:setVelocity[XY]?|stop|reset|setEnable|disableBody|enableBody)$/;
-/** What sets it up, where the constructor does. */
-const SETUPS = /^(?:setSize|setBodySize|setOffset|setCircle|setImmovable|setBounce)$/;
+/** What sets it up, where the constructor does. `refreshBody` puts a static one where its picture is, as its entity has it. */
+const SETUPS = /^(?:setSize|setBodySize|setOffset|setCircle|setImmovable|setBounce|refreshBody|updateFromGameObject)$/;
 /** What is the same in no match, and has something else for it. */
 const WORLDS = /^(?:setCollideWorldBounds|collideWorldBounds|onWorldBounds)$/, TOUCHES = /^(?:touching|blocked|wasTouching)\.\w+$|^on(?:Floor|Wall|Ceiling)\(\)$/, SIDES = /^(?:x|y|left|right|top|bottom|width|height|halfWidth|halfHeight|radius|(?:center|position)(?:\.[xy])?)$/;
 /** How the page's physics sends a body to a place. */
 const WAYS = /\bphysics\.((?:moveTo|accelerateTo)(?:Object)?)$/;
-/** What is done to its speed as a whole. */
-const SPEEDS = /^(?:set|setTo|scale|normalize|negate|reset|setLength)$/;
+/** What is done to its speed as a whole, and by another: `velocity.copy(way)`. */
+const SPEEDS = /^(?:set|setTo|scale|normalize|negate|reset|setLength)$/, BY_OTHERS = /^(?:copy|add|subtract)$/;
+/** What to do each tick in place of what the match's body hasn't, by its name. */
+const INSTEAD: readonly (readonly [RegExp, string])[] = [[/angular/i, "Add to this.rotation each tick."], [/max(?:Velocity|Speed)/i, "Limit body.velocity each tick."], [/acceler|gravity/i, "Add to body.velocity each tick."], [/drag|damping/i, "Slow body.velocity down each tick."]];
 /** What Phaser draws as wide and as high as its constructor is told. */
 const DRAWN = /^(?:Zone|Rectangle|Ellipse|TileSprite)$/;
 /** What a scene's layer of tiles is called, in Phaser 3 and 4. */
@@ -272,40 +275,83 @@ export class Bodies {
         return { path, links, at, does: isLine ? "line" : "read", isOwn, member };
     }
 
-    private sort({ path, links, does }: Use, isInit: boolean): Sort {
-        if (/^moveTo/.test(path) && does === "line") return "line";
+    private sort({ path, links, at, does }: Use, isInit: boolean): Sort {
+        if (/^(?:move|accelerate)To/.test(path)) return path.startsWith("move") && does === "line" ? "line" : null;
         if (does === "read") return /^(?:|velocity(?:\.(?:[xy]|length\(\)|lengthSq\(\)|angle\(\)))?|speed|enable)$/.test(path) ? "read" : TOUCHES.test(path) || SIDES.test(path) ? "note" : null;
         if (path === "velocity<-") return "line";
         if (does === "set") {
             if (/^(?:velocity\.[xy]|enable|checkCollision\.none)$/.test(path)) return "line";
+            if (path === "velocity") return ts.isBinaryExpression(at) && at.operatorToken.kind === A.EqualsToken && this.sides(at.right) ? "line" : null;
             return path === "allowGravity" ? isInit ? "setup" : "line" : isInit && /^(?:immovable|onCollide|onOverlap)$/.test(path) ? "setup" : WORLDS.test(path) ? "note" : null;
         }
-        if (links[0]?.name === "velocity" && !links[0].call) return links.length > 1 && links.slice(1).every(l => l.call && SPEEDS.test(l.name)) ? "line" : null;
+        if (links[0]?.name === "velocity" && !links[0].call) return links.length > 1 && links.slice(1).every(l => this.isSpeeds(l)) ? "line" : null;
         // (`disableBody(true, isGone)`: what it does is known from what it's handed)
-        if (links.some(l => /^(?:disable|enable)Body$/.test(l.name) && l.call?.arguments.some((x, i) => l.name === "enableBody" && (i === 1 || i === 2) ? !isPure(this.checker, x) : typeof this.constants.of(x) !== "boolean"))) return null;
+        if (links.some(l => this.isOpen(l))) return null;
         const sorts = links.map(({ name, call }): Sort => !call ? null : LINES.test(name) ? "line" : name === "setAllowGravity" ? isInit ? "setup" : "line" : SETUPS.test(name) ? isInit ? "setup" : null : WORLDS.test(name) ? "note" : null);
         return sorts.includes(null) ? null : sorts.find(s => s === "line") ?? sorts.find(s => s === "note") ?? "setup";
     }
 
-    /** What `line` does with its body. A class of it where that has something which no body of the match's does. */
-    plan(line: Line): BodyPlan | Made {
+    private isSpeeds({ name, call }: Link): boolean {
+        return !!call && (SPEEDS.test(name) || BY_OTHERS.test(name) && !!call.arguments[0] && !!this.sides(call.arguments[0]));
+    }
+
+    /** Whether nothing says what `disableBody(true, isGone)` does. */
+    private isOpen({ name, call }: Link): boolean {
+        return /^(?:disable|enable)Body$/.test(name) && !!call?.arguments.some((x, i) => name === "enableBody" && (i === 1 || i === 2) ? !isPure(this.checker, x) : typeof this.constants.of(x) !== "boolean");
+    }
+
+    /** The two numbers of `e`, which a speed is put to: `new Phaser.Math.Vector2(1, 2)`, `this.way`. Null where asking for them twice isn't the same. */
+    private sides(e: ts.Expression): readonly [ts.Expression | null, ts.Expression | null] | "path" | null {
+        const of = bare(e);
+        if (ts.isNewExpression(of) && /\bVector2$/.test(of.expression.getText()) && !of.arguments?.some(ts.isSpreadElement)) {
+            const [x, y] = of.arguments ?? [];
+            return !x || y ? [x ?? null, y ?? null] : null; // (Of one: a number for both, or another of these)
+        }
+        return isPath(of) && ["x", "y"].every(name => this.checker.getPropertyOfType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(of)), name)) ? "path" : null;
+    }
+
+    /** ...as the match's. */
+    private pair(e: ts.Expression, into: Into | null): string {
+        const sides = this.sides(e), text = (x: ts.Expression | null) => x ? this.given.text(x, into) : "0";
+        if (sides !== "path") return this.vec(e, text(sides![0]), text(sides![1]));
+        const cls = this.checker.getNonNullableType(this.checker.getTypeAtLocation(e)).getSymbol()?.declarations?.find(ts.isClassLike), on = `${text(bare(e))}${cls && (this.plans.has(cls) || this.given.isMatchs(cls)) ? ".position" : ""}`;
+        return this.vec(e, `${on}.x`, `${on}.y`);
+    }
+
+    /** Why `use` keeps `one` whole, and what to write there. */
+    private lacks(one: Made, use: Use, isInit: boolean): Whole {
+        const { links, does } = use, path = use.path.replace(/\(\)/g, ""), isSpeed = links[0]?.name === "velocity", stays = `so ${one.name} stays whole.`, stop = (why: string, l?: Link): Whole => ({ one, at: l?.call ? (bare(l.call.expression) as ts.PropertyAccessExpression).name : use.at, why });
+        if (isSpeed && does === "set") return stop(`This line sets body.velocity as a whole, ${stays} Set its x and its y.`);
+        if (isSpeed) {
+            const wrong = links.slice(1).find(l => does === "read" || !this.isSpeeds(l)) ?? links[1]!;
+            return stop(`The match's body has no velocity.${wrong.name}, ${stays} ${does === "read" ? "Read velocity.x and velocity.y." : "Set body.velocity in one line."}`, wrong);
+        }
+        const sortOf = (l: Link) => this.sort({ ...use, links: [l], path: `${l.name}()`, does: "line" }, isInit), wrong = does === "set" ? undefined : links.find(l => l.call && !sortOf(l)), name = wrong?.name ?? path;
+        if (wrong && this.isOpen(wrong)) return stop(`Nothing says what ${name} does here, ${stays} Hand it true or false.`, wrong);
+        if (!isInit && (does === "set" ? /^(?:immovable|onCollide|onOverlap)$/.test(name) : SETUPS.test(name))) return stop(`${name} is ${does === "set" ? "set" : "called"} outside the constructor, ${stays} ${does === "set" ? "Set" : "Call"} it in the constructor.`, wrong);
+        if (does === "read" && (/^moveTo/.test(name) || links.length && !wrong && links.every(l => l.call))) return stop(`${name} gives nothing back in the match, ${stays} Call it in a line of its own.`);
+        return stop(`The match's body has no ${name}, ${stays} ${does === "read" ? "Work it out from this.x, this.y and body.velocity." : INSTEAD.find(([is]) => is.test(name))?.[1] ?? "Take this line out."}`, wrong);
+    }
+
+    /** What `line` does with its body, or the first line of it that does what no body of the match's can. */
+    plan(line: Line): BodyPlan | Whole {
         const handed = new Set<string>();
         for (const one of line.all) for (const use of this.uses(one)) {
             const isInit = this.given.initOf(one).has(use.member), sort = this.sort(use, isInit);
-            if (!sort) return one;
+            if (!sort) return this.lacks(one, use, isInit);
             if (isInit || sort !== "line" && (sort !== "read" || !use.path)) continue;
             // (A getter, or a field's own function, is handed nothing)
-            if (!ts.isMethodDeclaration(use.member) || !ts.isIdentifier(use.member.name) || ts.getCombinedModifierFlags(use.member) & ts.ModifierFlags.Static) return one;
+            if (!ts.isMethodDeclaration(use.member) || !ts.isIdentifier(use.member.name) || ts.getCombinedModifierFlags(use.member) & ts.ModifierFlags.Static) return { one, at: use.at, why: `${one.name} uses its body outside a method, so it stays whole. Use it in a method.` };
             handed.add(use.member.name.text);
         }
         const nodes = new Map<ts.Node, Made>(line.all.map(one => [one.node, one]));
         for (const name of handed) for (const one of line.all) for (const m of one.node.members) {
             if (m.name?.getText() !== name) continue;
-            if (!ts.isMethodDeclaration(m)) return one;
+            if (!ts.isMethodDeclaration(m)) return { one, at: m.name, why: `${name} is no method in ${one.name}, so ${one.name} stays whole. Write it as one.` };
             for (const call of this.calls.of(m)) {
                 const by = this.inside(call, nodes);
                 if (!by || this.given.initOf(by.one).has(by.member)) continue;
-                if (!ts.isMethodDeclaration(by.member) || !ts.isIdentifier(by.member.name)) return by.one;
+                if (!ts.isMethodDeclaration(by.member) || !ts.isIdentifier(by.member.name)) return { one: by.one, at: call, why: `${by.one.name} calls ${name} outside a method, so it stays whole. Call it in a method.` };
                 handed.add(by.member.name.text); // (Which the loop over them goes on with)
             }
         }
@@ -326,15 +372,21 @@ export class Bodies {
         return one && !ts.findAncestor(call, n => n !== member && !!ts.findAncestor(n, m => m === member) && ts.isFunctionLike(n) && !ts.isArrowFunction(n)) ? { one, member } : null;
     }
 
-    /** The first class of `line` whose constructor does something with its body that can't wait until there is one. */
-    unfit(line: Line): Made | null {
-        return line.all.find(one => [...this.given.initOf(one)].some(f => ((f as ts.MethodDeclaration).body?.statements ?? []).some(s => {
-            const uses = this.uses(one).filter(u => u.at.pos >= s.pos && u.at.end <= s.end), own = uses.filter(u => u.isOwn), rest = uses.filter(u => !u.isOwn);
-            // (A line of the sprite's own, which its look may be in too)
-            if (own.length) return !!rest.length || !ts.isExpressionStatement(s) || own.some(u => bare(u.at) !== bare(s.expression) || this.sort(u, true) === "line" && !u.links[0]!.call!.arguments.every(x => this.isThere(one, x, s)));
-            if (rest.every(u => ["setup", "note"].includes(this.sort(u, true)!) && u.does !== "read") && !this.hands(one, s)) return rest.some(u => !ts.isExpressionStatement(s) || bare(s.expression) !== bare(u.at));
-            return !this.isNamings(s) && !this.isStarted(one, s);
-        }))) ?? null;
+    /** The first line of a constructor of `line` that does something with the body and can't wait until there is one. */
+    unfit(line: Line): Whole | null {
+        for (const one of line.all) for (const f of this.given.initOf(one)) {
+            const at = (f as ts.MethodDeclaration).body?.statements.find(s => this.isEarly(one, s));
+            if (at) return { one, at, why: `The match makes the body after the constructor, so ${one.name} stays whole. Do this in its first update.` };
+        }
+        return null;
+    }
+
+    private isEarly(one: Made, s: ts.Statement): boolean {
+        const uses = this.uses(one).filter(u => u.at.pos >= s.pos && u.at.end <= s.end), own = uses.filter(u => u.isOwn), rest = uses.filter(u => !u.isOwn);
+        // (A line of the sprite's own, which its look may be in too)
+        if (own.length) return !!rest.length || !ts.isExpressionStatement(s) || own.some(u => bare(u.at) !== bare(s.expression) || this.sort(u, true) === "line" && !u.links[0]!.call!.arguments.every(x => this.isThere(one, x, s)));
+        if (rest.every(u => ["setup", "note"].includes(this.sort(u, true)!) && u.does !== "read") && !this.hands(one, s)) return rest.some(u => !ts.isExpressionStatement(s) || bare(s.expression) !== bare(u.at));
+        return !this.isNamings(s) && !this.isStarted(one, s);
     }
 
     private isNamings(s: ts.Statement): boolean {
@@ -437,6 +489,7 @@ export class Bodies {
         if (ts.isBinaryExpression(e)) {
             if (/^velocity\.[xy]$/.test(use.path)) return this.one(b, use.path.at(-1) as "x" | "y", e.operatorToken.kind, e.right, into, e);
             if (e.operatorToken.kind !== A.EqualsToken) return null;
+            if (use.path === "velocity") return [`${b}.velocity = ${this.pair(e.right, into)}`];
             return [use.path === "enable" ? `${b}.paused = ${this.not(e.right, into)}` : use.path === "allowGravity" ? `${b}.gravityScale = ${this.picked(e.right, "1", "0", into)}` : `${b}.mask = ${this.picked(e.right, "0", this.passes.get(of.one)?.mask ?? "-1", into)}`];
         }
         if (ts.isPrefixUnaryExpression(e) || ts.isPostfixUnaryExpression(e)) return /^velocity\.[xy]$/.test(use.path) ? this.one(b, use.path.at(-1) as "x" | "y", e.operator === A.PlusPlusToken ? A.PlusEqualsToken : A.MinusEqualsToken, null, into, e) : null;
@@ -447,6 +500,11 @@ export class Bodies {
         // this.body.velocity.normalize().scale(this.speed)
         let is = `${b}.velocity`;
         for (const { name, call } of use.links.slice(1)) {
+            if (BY_OTHERS.test(name)) {
+                const by = this.pair(call!.arguments[0]!, into);
+                is = name === "copy" ? by : `${is}.${name === "add" ? "add" : "sub"}(${by})`;
+                continue;
+            }
             const [x, y] = call!.arguments.map(arg => this.given.text(arg, into));
             is = name === "set" || name === "setTo" ? this.vec(e, x ?? "0", y ?? x ?? "0") : name === "scale" ? `${is}.scale(${x})` : name === "normalize" ? `${is}.normalized()` : name === "setLength" ? `${is}.normalized().scale(${x})` : name === "negate" ? `${is}.neg()` : `${this.word(e, "Vec2")}.zero`;
         }
@@ -891,17 +949,38 @@ export class Bodies {
         return this.pairs.filter(p => p.of.some(g => [...g.made].some(m => own.has(m))));
     }
 
-    /** Each `physics.add.collider(...)`, `physics.add.overlap(...)` and the like of the page's, of which one is split. */
-    private get pairs(): readonly Pair[] {
-        return this.hasPairs ??= ["collider", "overlap", "collide"].flatMap(name => this.called(name).flatMap(call => {
+    /** Each `physics.add.collider(...)`, `physics.add.overlap(...)` and the like of the page's. */
+    private get everyPair(): readonly Pair[] {
+        return this.hasEvery ??= ["collider", "overlap", "collide"].flatMap(name => this.called(name).flatMap(call => {
             const [first, second, heard] = call.arguments;
             if (!first) return [];
             const one = this.group(first), two = second && !/^(?:null|undefined)$/.test(second.getText()) ? this.group(second) : one;
             return [{ call, of: [one, two] as const, isBump: name !== "overlap", isHeard: !!heard && !/^(?:null|undefined)$/.test(heard.getText()) }];
-        })).filter(p => p.of.some(g => [...g.made].some(m => this.plans.has(m))));
+        }));
+    }
+
+    private hasEvery: readonly Pair[] | undefined;
+
+    /** ...of which one is split. */
+    private get pairs(): readonly Pair[] {
+        return this.hasPairs ??= this.everyPair.filter(p => p.of.some(g => [...g.made].some(m => this.plans.has(m))));
     }
 
     private hasPairs: readonly Pair[] | undefined;
+
+    /** The classes that the scene pairs with one of `line`. */
+    beside(line: Line): ReadonlySet<ts.Node> {
+        if (!this.withs) {
+            this.withs = new Map();
+            for (const { of: [one, two] } of this.everyPair) for (const [g, other] of [[one, two], [two, one]] as const) for (const m of g.made) {
+                const all = this.withs.get(m) ?? this.withs.set(m, new Set()).get(m)!;
+                if (!all.has(other)) all.add(other);
+            }
+        }
+        return new Set(line.all.flatMap(one => [...this.withs!.get(one.node) ?? []].flatMap(g => [...g.made])));
+    }
+
+    private withs: Map<ts.Node, Set<Group>> | undefined;
 
     /** What is in `e`: one of the game's objects, a list of them, a group, or a layer of tiles. */
     private group(e: ts.Expression, deep = 6): Group {
@@ -1006,19 +1085,22 @@ export class Bodies {
 
     /** What is left to do for the scene's own: what it hears goes to the match, and so does its gravity. */
     scenes(): void {
-        const name = (g: Group) => [...g.made].map(m => this.plans.get(m)?.one.name).filter(Boolean)[0];
+        const all = (g: Group) => [...g.made] as ts.ClassDeclaration[], name = (g: Group) => (all(g).find(m => this.plans.has(m)) ?? all(g).find(m => this.given.isMatchs(m)))?.name?.text;
         for (const { call, of: [one, two], isHeard, isBump } of this.pairs) {
             const [x, y] = [name(one), name(two)], first = x ?? y!, other = x ? two : one, ours = x && y ? x === y ? `another ${x}` : y : null, named = bare(call.arguments[x ? 1 : 0] ?? call);
             /** One of the project's that is still Phaser's. */
-            const stays = [...other.made].map(m => (m as ts.ClassDeclaration).name?.text).filter(Boolean)[0], word = ts.isPropertyAccessExpression(named) ? named.name.text : ts.isIdentifier(named) ? named.text : "something";
-            const isDeaf = !isBump && x && y && [one, two].every(g => [...g.made].some(m => this.triggers.has(m)));
-            if (isDeaf) this.given.say(call, `${x === y ? `No ${x} hears another` : `Neither ${x} nor ${y} hears the other`}, as both are triggers. Ask Physics2D.overlap in ${x}'s update.`);
-            else if (isHeard || !isBump) this.given.say(call, `Phaser no longer tells when ${first} meets ${ours ?? stays ?? (other.hasTiles ? "a tile" : word)}. Hear it in ${first} with @on(Physics2D.Touched).`);
-            if (isBump && !(isHeard && ours)) this.given.say(call, ours ? `${first} bumps into ${ours} by its own body. Take this line out.`
-                : stays ? `${first} doesn't bump into ${stays}, which is still Phaser's. Give ${stays} a Physics2D.Body.`
-                : other.hasTiles ? `${first} bumps into none of Phaser's tiles. Give the match a Physics2D.TilemapCollider.`
-                : other.hasOthers ? `${first} bumps into none of Phaser's pictures. Give those a static Physics2D.Body.`
-                : `${first} doesn't bump into ${word}, which is still Phaser's. Give the match a collider for it.`);
+            const stays = all(other).map(m => m.name?.text).filter(Boolean)[0], word = ts.isPropertyAccessExpression(named) ? named.name.text : ts.isIdentifier(named) ? named.text : "something";
+            const made = [one, two].map(g => all(g).map(m => this.plans.get(m)).find(Boolean)), [p, q] = made, isTrigger = (g: Group) => all(g).some(m => this.triggers.has(m)), isBoth = isTrigger(one) && isTrigger(two);
+            // (Two that each bump into something else can't be triggers: they're on layers that don't meet)
+            const isDeaf = !isBump && !!p && !!q && (isBoth || !isTrigger(one) && !isTrigger(two) && !!this.passes.get(p.one)?.of.includes(q.one.name));
+            if (isDeaf) this.given.say(call, `${x === y ? `No ${x} hears another` : `Neither ${x} nor ${y} hears the other`}, as ${isBoth ? "both are triggers" : "they pass through each other"}. Ask Physics2D.overlap in ${(made.find(of => of!.line.ticks.length) ?? p!)!.one.name}'s update.`);
+            // (First what it has to have: one that is still Phaser's is heard of nowhere)
+            if (!ours) this.given.say(call, stays ? `${first} ${isBump ? "doesn't bump into" : "can't meet"} ${stays}, which is still Phaser's. Give ${stays} a Physics2D.Body.`
+                : other.hasTiles ? `${first} ${isBump ? "bumps into" : "meets"} none of Phaser's tiles. Give the match a Physics2D.TilemapCollider.`
+                : other.hasOthers ? `${first} ${isBump ? "bumps into" : "meets"} none of Phaser's pictures. Give those a static Physics2D.Body.`
+                : `${first} ${isBump ? "doesn't bump into" : "can't meet"} ${word}, which is still Phaser's. Give the match a collider for it.`);
+            else if (isBump && !isHeard) this.given.say(call, `${first} bumps into ${ours} by its own body. Take this line out.`);
+            if (!isDeaf && (isHeard || !isBump) && (ours || !stays)) this.given.say(call, `Phaser no longer tells when ${first} meets ${ours ?? (other.hasTiles ? "a tile" : word)}. Hear it in ${first} with @on(Physics2D.Touched).`);
         }
         for (const { one } of this.plans.values()) this.hears(one);
         for (const at of ["setScale", "scale", "scaleX", "scaleY"].flatMap(name => this.calls.named(name))) this.scaled(at);

@@ -135,8 +135,6 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
         const file = program.getSourceFile(of.file.fileName)!, line = parting!.edits.get(of.file)?.line(pos) ?? lineAt(of.file, pos), start = file.getPositionOfLineAndCharacter(line - 1, 0);
         return { ...of, file, at: start + /^[ \t]*/.exec(file.text.slice(start))![0].length };
     };
-    for (const { made, why, todo } of kept) (todo ? left : stays).push(todo ? { path: at(made.file.fileName), lines: [lineAt(made.file, made.node.name!.getStart(made.file))], code: "", message: why } as never
-        : { path: at(made.file.fileName), line: lineAt(made.file, made.node.name!.getStart(made.file)), name: made.name, why } as never);
 
     const units = new Units(checker, calls), made = ported.filter(line => {
         const bad = line.all.find(one => broken.has(one.file.fileName));
@@ -213,6 +211,11 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     }
 
     const lineNow = (file: ts.SourceFile, pos: number) => edits.get(file)?.line(pos) ?? lineAt(file, pos);
+    for (const { made, why, todo, at: where } of kept) {
+        const of = where ? there({ file: where.getSourceFile(), at: where.getStart() }) : { file: made.file, at: made.node.name!.getStart(made.file) }, path = at(of.file.fileName), line = lineNow(of.file, of.at);
+        if (todo) left.push({ path, lines: [line], code: "", message: why });
+        else stays.push({ path, line, name: made.name, why });
+    }
     const splitsIn = listed(parting?.changes ?? [], c => c.file.fileName), changesIn = listed(done.flatMap(one => one.changes), c => c.file.fileName), namesIn = listed(names, n => n.file.fileName), viewsIn = listed(views, v => v.file.fileName), fixesIn = listed(fixes, f => f.file);
     const files: PortFile[] = [...before].filter(([name, text]) => frontend.instead.get(name) !== text).map(([name]) => ({
         path: at(name), ...disk(textOf(byName.get(name)!)!, frontend.instead.get(name)!), ...why.has(name) ? { broughtIn: why.get(name)! } : {},
@@ -288,7 +291,7 @@ interface Parting extends Omit<Split, "why" | "whole" | "sprites"> {
 /** Parts each of `chose`'s things that can be. */
 function part(chose: ReturnType<typeof choose>, lines: readonly Line[], given: { readonly root: string; readonly checker: ts.TypeChecker; readonly calls: ReturnType<typeof callsOf>; readonly isWhole: (file: ts.SourceFile) => boolean; readonly edits: ReadonlyMap<ts.SourceFile, Edits>; readonly editsOf: (file: ts.SourceFile) => Edits }): Parting {
     const isMatchs = new Set(chose.stays.filter(s => s.isMatchs).map(s => s.made)), others = [...chose.ported, ...chose.already, ...lines.filter(line => line.all.some(one => isMatchs.has(one)))].flatMap(line => [...line.all]).filter(one => given.isWhole(one.file));
-    const made = split(chose.things, { ...given, others });
+    const made = split(chose.things, { ...given, others, beside: chose.beside });
     return { ...made, edits: given.edits, parted: { done: new Set(made.done.map(line => keyOf(line.top))), whole: new Map([...made.whole].map(([top, why]) => [keyOf(top), why])), sprites: new Map([...made.sprites].map(([top, name]) => [keyOf(top), name])) },
         why: new Map([...given.edits].filter(([, own]) => own.any).map(([file]) => [file.fileName, made.why.get(file) ?? `it uses ${made.done.map(line => line.top.name).join(", ")}`])) };
 }

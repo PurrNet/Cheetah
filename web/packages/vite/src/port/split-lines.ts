@@ -22,7 +22,7 @@ export interface Plan {
     readonly turn: string;
     readonly turnTo: string;
     readonly active: string;
-    /** Whether it's shown, where a line of the match's says so, and the method that shows it: who joins later sees it so too. */
+    /** Whether it's shown, where a line of the match's says so, and the method that shows it, with the turn of what has a body: who joins later sees it so too. */
     readonly visible: string;
     readonly show: string;
     /** Which of `turn`, `active` and `visible` a line needs, and whether one reads the turn for itself: Phaser's is within half a turn. */
@@ -300,10 +300,7 @@ export class Lines {
             const all = bare(by), sum = ts.isBinaryExpression(all) && (all.operatorToken.kind === A.PlusToken || all.operatorToken.kind === A.MinusToken) ? all : null, left = sum && bare(sum.left);
             if (left && ts.isPropertyAccessExpression(left) && left.name.text === "angle" && this.planOf(left.expression) && this.on(left.expression, into) === on) return this.place(name, on, plan, sum!.operatorToken.kind === A.PlusToken ? A.PlusEqualsToken : A.MinusEqualsToken, sum!.right, into, at);
         }
-        const isTurn = name === "angle" || name === "rotation";
-        if (isTurn) this.turning++;
         const v = by ? this.text(by, into) : "1", times = by ? factor(by, v) : v, plus = by ? term(by, v) : v, sign = { [A.PlusEqualsToken]: "+", [A.MinusEqualsToken]: "-", [A.AsteriskEqualsToken]: "*", [A.SlashEqualsToken]: "/" }[op as number];
-        if (isTurn) this.turning--;
         if (op !== A.EqualsToken && !sign) return null;
         const pure = !by || isPure(this.checker, by), after = (was: string, more: string) => !sign ? more : sign === "+" ? `${was} + ${more}` : sign === "-" ? `${was} - ${plus}` : `${was} ${sign} ${times}`;
         const vec = (x: string, y: string, z: string) => `new ${this.use(at, "Vec3")}(${x}, ${y}, ${z})`;
@@ -315,12 +312,11 @@ export class Lines {
                 // (What it calls may move the thing along: that is worked out first, as it was)
                 return !pure ? sign ? null : `${place} = ${vec("0", v, "0")}.add(${vec(`${place}.x`, "0", "0")})` : `${place} = ${vec(`${place}.x`, after(`${place}.y`, v), "0")}`;
             }
-            case "rotation":
-                plan.needs.add("turn");
-                return `${on}.${plan.turnTo}(${after(`${on}.${plan.turn}`, v)})`;
-            case "angle":
-                plan.needs.add("turn");
-                return sign && sign !== "+" && sign !== "-" ? null : `${on}.${plan.turnTo}(${sign ? `${on}.${plan.turn} ${sign} ` : ""}${times === "1" ? "" : `${times} * `}Math.PI / 180)`;
+            case "rotation": return this.turned(plan, on, sign ?? "", v, after(`${on}.${plan.turn}`, v));
+            case "angle": {
+                const radians = `${times === "1" ? "" : `${times} * `}Math.PI / 180`;
+                return sign && sign !== "+" && sign !== "-" ? null : this.turned(plan, on, sign ?? "", radians, `${sign ? `${on}.${plan.turn} ${sign} ` : ""}${radians}`);
+            }
             case "scale":
                 return !sign && v === "1" ? `${on}.localScale = ${this.use(at, "Vec3")}.one` : `${on}.localScale = ${this.use(at, "Vec3")}.one.scale(${after(`${on}.localScale.x`, v)})`;
             case "scaleX": return `${on}.localScale = ${vec(after(`${on}.localScale.x`, v), `${on}.localScale.y`, "1")}`;
@@ -331,6 +327,12 @@ export class Lines {
             case "visible": return sign ? null : `${on}.${plan.visible} = ${v}`;
             default: return null;
         }
+    }
+
+    /** `on` with another turn: `by` more of it, or `all`. Only the picture of what has a body turns, so that's a number alone where no line needs it within half a turn. */
+    private turned(plan: Plan, on: string, sign: string, by: string, all: string): string {
+        plan.needs.add("turn");
+        return plan.body && !plan.needs.has("half") ? `${on}.${plan.turn} ${sign}= ${by}` : `${on}.${plan.turnTo}(${all})`;
     }
 
     /** Each method that `e` calls one after the other, the first first. */
@@ -414,8 +416,7 @@ export class Lines {
         const of = { setX: "x", setY: "y", setRotation: "rotation", setAngle: "angle", setActive: "active", setVisible: "visible" }[name]!;
         if (a) return this.place(of, on, plan, A.EqualsToken, a, into, a);
         if (of !== "rotation" && of !== "angle") return null;
-        plan.needs.add("turn");
-        return `${on}.${plan.turnTo}(0)`;
+        return this.turned(plan, on, "", "0", "0");
     }
 
     /** `of.name` where it's read, or where a line that stays starts. */
@@ -453,7 +454,6 @@ export class Lines {
             case "destroy": return write("destroy");
             case "rotation": case "angle":
                 plan.needs.add("turn");
-                if (!this.turning && !this.isRound(e)) plan.needs.add("half");
                 return name.text === "rotation" ? write(plan.turn) : degrees();
             case "active":
                 plan.needs.add("active");
@@ -469,13 +469,17 @@ export class Lines {
         own.put(e.expression.getStart(), e.expression.end, into.sprite);
     }
 
-    /** How deep in what a turn is set to, where a whole turn more is the same. */
-    private turning = 0;
-
-    /** Whether `e`, an angle, is asked for its sine or the like, which are the same a whole turn further. */
-    private isRound(e: ts.Expression): boolean {
-        for (let n: ts.Node = e.parent; ts.isExpression(n); n = n.parent) if (ts.isCallExpression(n)) return /^Math\.(?:sin|cos|tan)$|\bvelocityFrom(?:Rotation|Angle)$/.test(n.expression.getText());
-        return false;
+    /** Whether the line with `e`, an angle, needs it within half a turn: it does more than to set one by it, or to ask for its sine or the like, which are the same a whole turn further. */
+    isHalf(e: ts.PropertyAccessExpression): boolean {
+        const isTurn = (n: ts.Expression) => ts.isPropertyAccessExpression(n) && /^(?:rotation|angle|setRotation|setAngle)$/.test(n.name.text) && !!this.asked(n);
+        for (let n: ts.Node = e, call = false; ts.isExpression(n.parent); n = n.parent) {
+            const by = n.parent;
+            if (ts.isBinaryExpression(by) && isSet(by.operatorToken.kind) && isTurn(bare(by.left)) || (ts.isPrefixUnaryExpression(by) || ts.isPostfixUnaryExpression(by)) && /^(?:\+\+|--)$/.test(ts.tokenToString(by.operator)!)) return false;
+            if (!ts.isCallExpression(by)) continue;
+            if (isTurn(bare(by.expression)) || !call && /^Math\.(?:sin|cos|tan)$|\bvelocityFrom(?:Rotation|Angle)$/.test(by.expression.getText())) return false;
+            call = true;
+        }
+        return true;
     }
 
     /** What only this machine has of what `e` asks for, each with what to do instead. */

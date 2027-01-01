@@ -29,7 +29,7 @@ export class Edits {
     readonly semicolon: boolean;
     /** What the file's own text is in. */
     private own: string | undefined;
-    /** Every name that the file has or uses, but for what is asked of something: `.update`. */
+    /** Every name that the file has or uses, but for what is asked of something, `.update`, or in it, `{ rotation: 1 }`. */
     private readonly taken = new Set<string>();
 
     /** `quote`: the project's, for a file that has no text of its own. */
@@ -37,7 +37,7 @@ export class Edits {
         this.newline = text.includes("\r\n") ? "\r\n" : "\n";
         const ends = file.statements.filter(s => ts.isImportDeclaration(s) || ts.isVariableStatement(s) || ts.isExpressionStatement(s)).slice(0, 20);
         const look = (n: ts.Node): void => {
-            if (ts.isIdentifier(n) && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n || (ts.isClassElement(n.parent) || ts.isTypeElement(n.parent)) && n.parent.name === n)) this.taken.add(n.text);
+            if (ts.isIdentifier(n) && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n || (ts.isClassElement(n.parent) || ts.isTypeElement(n.parent) || ts.isPropertyAssignment(n.parent)) && n.parent.name === n)) this.taken.add(n.text);
             if (ts.isStringLiteral(n) && !ts.isJsxAttribute(n.parent)) this.own ??= text[n.getStart(file)];
             ts.forEachChild(n, look);
         };

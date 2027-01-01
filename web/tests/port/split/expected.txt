@@ -2,7 +2,7 @@ src/buoy.ts: ported
 --- src/buoy.ts
 +++ src/buoy.ts (ported)
 @@ -1,17 +1,20 @@
-+import { defineEntity, Physics2D, Quat, simulate, Simulated, Vec2, Vec3, View } from "@purrnet/cheetah";
++import { defineEntity, Physics2D, rotation, simulate, Simulated, Vec2, Vec3, view, View } from "@purrnet/cheetah";
  import Phaser from "phaser";
  
  export interface BuoyConfig {
@@ -21,12 +21,12 @@ src/buoy.ts: ported
 +  // Its body is in BuoyEntity. Boxes bump into each other a little differently than in Phaser.
 +  sprite: Phaser.GameObjects.Image | null = null;
 +  texture: string;
-+  turn = 0;
++  @rotation turn = 0;
 +  active = true;
  
    // what it does
    private speed: number;
-@@ -18,43 +21,62 @@
+@@ -18,43 +21,61 @@
    private life = 1;
  
    // what it looks like
@@ -64,7 +64,7 @@ src/buoy.ts: ported
 +  @simulate update(): void {
 +    this.position = this.position.add(new Vec3(this.speed, 0, 0));
 +    this.position = this.position.add(new Vec3(0, Math.sin(this.position.x / 20), 0));
-+    this.turnTo(this.turn + 3 * Math.PI / 180);
++    this.turn += 3 * Math.PI / 180;
 +    if (this.position.x > 180 || this.position.x < 20) this.speed = -this.speed;
 +    View(() => {
 +      this.sprite?.setFlipX(this.speed < 0);
@@ -89,10 +89,9 @@ src/buoy.ts: ported
 +    this.bar.fillRect(-this.sprite!.width / 2, 4, this.sprite!.width * life, 3);
    }
 +
-+  /** Turns it to `turn`, in radians. */
-+  turnTo(turn: number) {
-+    this.turn = turn;
-+    this.rotation = Quat.axisAngle(Vec3.forward, turn);
++  /** Only the picture turns. The body stays upright, as in Phaser. */
++  @view show() {
++    this.sprite?.setRotation(this.turn);
 +  }
 +}
 +
@@ -376,6 +375,9 @@ Done:
 Stays as it is:
   src/scene.ts:7: Harbor is a Phaser Scene, so it stays the page's.
 
+Check these:
+  src/buoy.ts:38: These lines run once a tick now. Check their speed.
+
 TypeScript's own errors, from before:
   src/crate.ts:35: PTS0010: TypeScript says: Property 'body' will overwrite the base property in 'Image'. If this is intentional, add an initializer. Otherwise, add a 'declare' modifier or remove the redundant declaration.
 
@@ -386,7 +388,6 @@ Left for you (29 things):
   src/buoy.ts:50: A player who joins later doesn't see this. Keep it in a field and show it in a @view.
   src/crate.ts:4: Nothing says how large Crate's picture is. Give its box in CrateEntity a size.
   src/crate.ts:4: The page shows no Crate yet. Add sim.models(Crate, crate => crateSprite(this, crate)) to its scene.
-  src/crate.ts:34: Barrel moves by its Arcade body. Put its game part in a class that extends Simulated.
   src/ghost.ts:4: The page shows no Ghost yet. Add sim.models(Ghost, ghost => ghostSprite(this, ghost)) to its scene.
   src/ghost.ts:10: points is a Phaser group, which is this machine's. Make it a list.
   src/ghost.ts:18: A timer of the scene runs on this machine alone. Count the time down in update.
@@ -405,6 +406,7 @@ Left for you (29 things):
   src/scene.ts:14: The page can't make a Boss. Make it in a @simulate, @on or @command method.
   src/scene.ts:15: The page can't make a Lamp. Make it in a @simulate, @on or @command method.
   src/scene.ts:16: The page can't make a Crate. Make it in a @simulate, @on or @command method.
+  src/scene.ts:18: Only Barrel's own code moves its body in the match, so Barrel stays whole. Do this in a method of Barrel.
   src/scene.ts:23: The match calls Buoy.update each tick. Take this call out.
   src/scene.ts:25: The match calls Ghost.update each tick. Take this call out.
   src/scene.ts:26: Buoy isn't a Phaser object any more. Use its sprite or its position.

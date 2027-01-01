@@ -241,7 +241,7 @@ Left for you (15 things):
   src/things.ts:68: The page shows no Sign yet. Add sim.models(Sign, sign => signSprite(this, sign)) to its scene.
   src/things.ts:94: The page shows no Cart yet. Add sim.models(Cart, cart => cartSprite(this, cart)) to its scene.
   src/things.ts:101,102: There is no sprite yet when a Cart is made. Draw this in cartSprite.
-  src/things.ts:117: Tile is a Phaser Image. Put its game part in a class that extends Simulated.
+  src/things.ts:119: Tile is a Phaser Image. Put its game part in a class that extends Simulated.
   src/things.ts:124: The page shows no Early yet. Add sim.models(Early, early => earlySprite(this, early)) to its scene.
   src/things.ts:129: PTS0003: A constructor can't use console. Use it in a @view.
   src/things.ts:137: PTS0002: Can't set a field of this.position (a Vec3). Assign a whole new value.

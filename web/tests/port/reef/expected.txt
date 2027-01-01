@@ -1,7 +1,7 @@
 src/crab.ts: ported
 --- src/crab.ts
 +++ src/crab.ts (ported)
-@@ -1,24 +1,38 @@
+@@ -1,19 +1,20 @@
 +import { defineEntity, Physics2D, simulate, Simulated, Vec2, Vec3, View } from "@purrnet/cheetah";
  import Phaser from "phaser";
  
@@ -31,10 +31,16 @@ src/crab.ts: ported
      }
  
      turn(): void {
-         this.speed = -this.speed;
+@@ -21,11 +22,38 @@
      }
-+}
-+
+ }
+ 
+-export class Rock extends Phaser.Physics.Arcade.Image {
+-    constructor(scene: Phaser.Scene, x = 0, y = 0) {
+-        super(scene, x, y, "rock");
+-        scene.add.existing(this);
+-        scene.physics.add.existing(this, true);
+-        this.setSize(20, 40);
 +/** A Crab with its body. */
 +export const CrabEntity = defineEntity({
 +    crab: Crab,
@@ -46,9 +52,30 @@ src/crab.ts: ported
 +export function crabSprite(scene: Phaser.Scene, crab: Crab) {
 +    crab.sprite = scene.add.image(0, 0, "crab");
 +    return crab.sprite;
++}
++
++export class Rock extends Simulated {
++    // Its body is in RockEntity. Boxes bump into each other a little differently than in Phaser.
++    sprite: Phaser.GameObjects.Image | null = null;
++
++    constructor(x = 0, y = 0) {
++        super();
++        this.position = new Vec3(x, y, 0);
+     }
++}
++
++/** A Rock with its body. */
++export const RockEntity = defineEntity({
++    rock: Rock,
++    body: new Physics2D.Body({ type: "static" }),
++    box: new Physics2D.BoxCollider({ size: new Vec2(20, 40) }),
++});
++
++/** Makes what shows a Rock. */
++export function rockSprite(scene: Phaser.Scene, rock: Rock) {
++    rock.sprite = scene.add.image(0, 0, "rock");
++    return rock.sprite;
  }
- 
- export class Rock extends Phaser.Physics.Arcade.Image {
 src/eel.ts: ported
 --- src/eel.ts
 +++ src/eel.ts (ported)
@@ -238,6 +265,7 @@ Done:
   src/crab.ts:5: split: Crab: its picture is in sprite, which crabSprite makes, and its body in CrabEntity
   src/crab.ts:15: tick: update
   src/crab.ts:17: wrapped: `this.sprite?.setFlipX(this.speed < 0)` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
+  src/crab.ts:38: split: Rock: its picture is in sprite, which rockSprite makes, and its body in RockEntity
   src/eel.ts:5: split: Eel: its picture is in sprite, which eelSprite makes
   src/eel.ts:16: tick: update
   src/eel.ts:23: wrapped: `this.tail.rotation = Math.sin(this.age / 6) * 0.5` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
@@ -255,9 +283,10 @@ Stays as it is:
 Check these:
   src/eel.ts:17: These lines run once a tick now. Check their speed.
 
-Left for you (21 things):
+Left for you (22 things):
   src/crab.ts:5: The match counts in meters, with y up. Write purr({ pixels: true }) in your Vite config.
   src/crab.ts:5: The page shows no Crab yet. Add sim.models(Crab, crab => crabSprite(this, crab)) to its scene.
+  src/crab.ts:38: The page shows no Rock yet. Add sim.models(Rock, rock => rockSprite(this, rock)) to its scene.
   src/eel.ts:5: The page shows no Eel yet. Add sim.models(Eel, eel => eelSprite(this, eel)) to its scene.
   src/fish.ts:5: The page shows no Fish yet. Add sim.models(Fish, fish => fishSprite(this, fish)) to its scene.
   src/fish.ts:11: Keys reads this machine's keyboard. Make it a class that extends Input.
@@ -268,7 +297,7 @@ Left for you (21 things):
   src/reef.ts:28: The page can't make an Eel. Make it in a @simulate, @on or @command method.
   src/reef.ts:29: The page can't make a Crab. Make it in a @simulate, @on or @command method.
   src/reef.ts:30: Phaser no longer tells when Crab meets Rock. Hear it in Crab with @on(Physics2D.Touched).
-  src/reef.ts:30: Crab doesn't bump into Rock, which is still Phaser's. Give Rock a Physics2D.Body.
+  src/reef.ts:30: The page can't make a Rock. Make it in a @simulate, @on or @command method.
   src/reef.ts:36: The match calls Fish.update each tick. Take this call out.
   src/reef.ts:38: The match calls Pearl.update each tick. Take this call out.
   src/reef.ts:39,45: Fish isn't a Phaser object any more. Use its sprite or its position.

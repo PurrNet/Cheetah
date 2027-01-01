@@ -189,7 +189,7 @@ Left for you (26 things):
   src/main.ts:67,68: The match calls Mixed.update each tick. Take this call out.
   src/main.ts:69: The match calls Started.update each tick. Take this call out.
   src/things.ts:52,60,95: Nothing says if dt is in seconds or milliseconds. Take it out, and write const dt = Match.deltaTime; for seconds.
-  src/things.ts:98: Arrow's update is a field. Write it as a method: update() { ... }.
+  src/things.ts:109: Arrow's update is a field. Write it as a method: update() { ... }.
 
 Nothing was written. Run it again with `--write` to write these changes.
 (code 4)

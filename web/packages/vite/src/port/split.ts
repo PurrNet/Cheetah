@@ -58,9 +58,10 @@ export interface Split {
     readonly why: ReadonlyMap<ts.SourceFile, string>;
 }
 
-/** Why a line of classes stays whole, and the class that it's for. */
+/** Why a line of classes stays whole, the class that it's for, and where that is. */
 export interface Whole {
     readonly one: Made;
+    readonly at: ts.Node;
     readonly why: string;
 }
 
@@ -93,6 +94,8 @@ interface With {
     /** The other classes of the match, whose lines name what is split. */
     readonly others: readonly Made[];
     readonly isWhole: (file: ts.SourceFile) => boolean;
+    /** Those that have nothing but what they are: one is split where the scene pairs it with one that is. */
+    readonly beside: readonly Line[];
 }
 
 const lower = (name: string) => name[0]!.toLowerCase() + name.slice(1);
@@ -121,31 +124,19 @@ class Splitter {
         this.checker = given.checker;
         this.lines = new Lines(given.checker, this.plans, this.gone, given.editsOf, s => this.isDropped(s), (at, message, isDrawn) => this.say(at, message, isDrawn), () => this.bodies);
         this.draws = new Draws(given.checker);
-        const constants = new Constants(given.checker, given.calls);
+        const constants = new Constants(given.checker, given.calls), others = new Set<ts.Node>(given.others.map(one => one.node));
         this.bodies = new Bodies({ checker: given.checker, calls: given.calls, constants, editsOf: given.editsOf, pictures: new Pictures(given.checker, given.calls, constants, given.root), initOf: one => this.initOf(one), isFree: (one, n, whole) => this.isFree(this.partsOf(this.plans.get(one.node)!, one), n, whole),
-            isConstant: e => isConstant(given.checker, e), isMatchs: cls => given.others.some(one => one.node === cls), text: (n, into) => this.lines.text(n, into), say: (at, message) => this.say(at, message) });
+            isConstant: e => isConstant(given.checker, e), isMatchs: cls => others.has(cls), text: (n, into) => this.lines.text(n, into), say: (at, message) => this.say(at, message) });
     }
 
     split(lines: readonly Line[]): Split {
-        let done = lines.filter(line => {
-            const plan = this.plan(line);
-            if (plan) for (const one of line.all) this.plans.set(one.node, plan);
-            return !!plan;
-        });
-        for (let bad = done; bad.length;) {
-            this.gone.clear();
-            this.goneOf.clear();
-            for (const line of done) for (const one of line.all) this.goes(this.plans.get(one.node)!, one);
-            bad = done.filter(line => {
-                const one = this.plans.get(line.top.node)!.body && this.bodies.unfit(line);
-                if (one) this.stays(line, one);
-                return !!one;
-            });
-            for (const line of bad) {
-                this.bodies.forget(line);
-                for (const one of line.all) this.plans.delete(one.node);
-            }
-            done = done.filter(line => !bad.includes(line));
+        const beside = new Map(this.given.beside.flatMap(line => line.all.map(one => [one.node as ts.Node, line] as const))), done: Line[] = [];
+        // (What the scene pairs with one that is split is split with it, and so on)
+        for (let next = lines; next.length;) {
+            const now = this.fit(next);
+            done.push(...now);
+            next = [...new Set(now.flatMap(line => this.plans.get(line.top.node)!.body ? [...this.bodies.beside(line)].flatMap(m => beside.get(m) ?? []) : []))].filter(line => this.bodies.has(line));
+            for (const line of next) for (const one of line.all) beside.delete(one.node);
         }
         this.showing(done);
         for (const line of done) this.types(this.plans.get(line.top.node)!);
@@ -161,12 +152,41 @@ class Splitter {
         return { changes: this.changes, left: this.left, covered, hidden: this.hidden, whole: this.whole, done, sprites: new Map(done.map(line => [line.top, this.plans.get(line.top.node)!.sprite])), why: this.why };
     }
 
-    /** Which of them a line of the match's hides or shows, but for what their constructors do: the match has that in a field then. */
+    /** Those of `lines` that can be parted, each with its plan. */
+    private fit(lines: readonly Line[]): readonly Line[] {
+        const fits = new Set(lines.filter(line => {
+            const plan = this.plan(line);
+            if (plan) for (const one of line.all) this.plans.set(one.node, plan);
+            return !!plan;
+        }));
+        for (let some = true; some;) {
+            some = false;
+            this.gone.clear();
+            this.goneOf.clear();
+            for (const plan of new Set(this.plans.values())) for (const one of plan.line.all) this.goes(plan, one);
+            for (const line of fits) {
+                const whole = this.plans.get(line.top.node)!.body && this.bodies.unfit(line);
+                if (!whole) continue;
+                this.whole.set(line.top, whole);
+                fits.delete(line);
+                this.bodies.forget(line);
+                for (const one of line.all) this.plans.delete(one.node);
+                some = true;
+            }
+        }
+        return [...fits];
+    }
+
+    /** Which of them a line of the match's hides or shows, but for what their constructors do: the match has that in a field then. And whose turn one reads for itself. */
     private showing(done: readonly Line[]): void {
         const ours = new Map([...done.flatMap(line => line.all), ...this.given.others].map(one => [one.node as ts.Node, one]));
         for (const at of ["setVisible", "visible", "disableBody", "enableBody"].flatMap(name => this.given.calls.named(name))) {
             const on = at.parent, one = ts.isPropertyAccessExpression(on) && on.name === at ? ours.get(ts.findAncestor(on, ts.isClassDeclaration)!) : undefined, plan = one && this.lines.asked(on as ts.PropertyAccessExpression);
             if (plan && !ts.findAncestor(on, n => this.initOf(one).has(n)) && (!/Body$/.test(at.text) || ts.isCallExpression(on.parent) && on.parent.arguments[at.text === "disableBody" ? 1 : 4]?.kind === ts.SyntaxKind.TrueKeyword)) plan.needs.add("visible");
+        }
+        for (const at of ["rotation", "angle"].flatMap(name => this.given.calls.named(name))) {
+            const on = at.parent, plan = ts.isPropertyAccessExpression(on) && on.name === at && ours.has(ts.findAncestor(on, ts.isClassDeclaration)!) ? this.lines.asked(on) : undefined;
+            if (plan && this.lines.isHalf(on as ts.PropertyAccessExpression)) plan.needs.add("half");
         }
     }
 
@@ -200,8 +220,11 @@ class Splitter {
         const { top } = line, full = engineBase(this.checker, top.node) ?? "", kind = full.split(".").at(-1)!;
         const maker = /^Phaser\.(?:GameObjects|Physics\.Arcade)\.\w+$/.test(full) && /[\\/]phaser[\\/]/i.test(engineClass(this.checker, top.node)?.getSourceFile().fileName ?? "") ? MAKERS[kind] : undefined;
         if (!maker || top.node.typeParameters || !line.all.every(one => this.given.isWhole(one.file))) return null;
-        const driven = line.all.find(one => this.isDriven(one)), body = driven ?? (this.bodies.has(line) ? this.bodies.plan(line) : null);
-        if (body && "node" in body) return this.stays(line, body);
+        const driven = line.all.flatMap(one => this.driverOf(one) ?? [])[0], body = driven ?? (this.bodies.has(line) ? this.bodies.plan(line) : null);
+        if (body && "why" in body) {
+            this.whole.set(line.top, body);
+            return null;
+        }
         if (line.all.some(one => one.node.members.some(m => ts.isConstructorDeclaration(m) && m.body && !superOf(m)))) {
             this.bodies.forget(line);
             return null;
@@ -215,11 +238,6 @@ class Splitter {
         };
         const type = () => `${this.phasers(top.file, "GameObjects")}.${kind}`;
         return { line, maker, body, get type() { return type(); }, sprite: free("sprite"), turn: free("turn"), turnTo: free("turnTo"), active: free("active"), visible: free("visible"), show: free("show"), needs: new Set() };
-    }
-
-    private stays(line: Line, one: Made): null {
-        this.whole.set(line.top, { one, why: `${one.name} moves by its Arcade body. Put its game part in a class that extends Simulated.` });
-        return null;
     }
 
     /** What `file` calls `name` of Phaser's: `Phaser.Scene`, or `Scene` where it imports them one by one. */
@@ -237,27 +255,28 @@ class Splitter {
 
     private readonly asks = new Map<ts.SourceFile, Set<string>>();
 
-    /** Whether a line of another class, or of the page, drives the body of `one`: `this.coin.body.setVelocity(30, -50)`. */
-    private isDriven(one: Made): boolean {
+    /** The line of another class, or of the page, that drives the body of `one`: `this.coin.body.setVelocity(30, -50)`. */
+    private driverOf(one: Made): Whole | null {
         if (!this.driven) {
-            this.driven = new Set();
+            this.driven = new Map();
             for (const at of this.given.calls.named("body")) {
                 const body = at.parent, by = body.parent;
                 if (!ts.isPropertyAccessExpression(body) || body.name !== at || body.expression.kind === ts.SyntaxKind.ThisKeyword) continue;
                 let asked: ts.Node = by;
                 while (ts.isParenthesizedExpression(asked) || ts.isNonNullExpression(asked) || ts.isAsExpression(asked)) asked = asked.parent;
                 const of = ts.isPropertyAccessExpression(asked) && DRIVEN.test(asked.name.text) ? this.checker.getNonNullableType(this.checker.getTypeAtLocation(body.expression)).getSymbol()?.valueDeclaration : undefined;
-                if (of) this.driven.add(of);
+                if (of && !this.driven.has(of)) this.driven.set(of, body);
             }
             for (const at of DRIVES.flatMap(name => this.given.calls.named(name))) { // this.player.setVelocityX(-160)
                 const on = at.parent, of = ts.isPropertyAccessExpression(on) && on.name === at && bare(on.expression).kind !== ts.SyntaxKind.ThisKeyword && !ts.isCallExpression(bare(on.expression)) ? this.checker.getNonNullableType(this.checker.getTypeAtLocation(on.expression)).getSymbol()?.valueDeclaration : undefined;
-                if (of) this.driven.add(of);
+                if (of && !this.driven.has(of)) this.driven.set(of, on);
             }
         }
-        return this.driven.has(one.node);
+        const at = this.driven.get(one.node);
+        return at ? { one, at, why: `Only ${one.name}'s own code moves its body in the match, so ${one.name} stays whole. Do this in a method of ${one.name}.` } : null;
     }
 
-    private driven: Set<ts.Node> | undefined;
+    private driven: Map<ts.Node, ts.Node> | undefined;
 
     /** The constructor of `one`, and each method that nothing but those calls. */
     private initOf(one: Made): ReadonlySet<ts.Node> {
@@ -925,8 +944,10 @@ class Splitter {
     /** What `one` gets: its sprite, what its constructor keeps for that, and its turn. */
     private fields(plan: Plan, one: Made): void {
         const own = this.own(one.node), { members } = one.node, end = own.semicolon ? ";" : "", nl = own.newline, isTop = one === plan.line.top, parts = this.parts.get(one)!;
-        const indent = members[0] ? own.indentOf(members[0].getStart()) : "    ", unit = indent || "    ", block = (rows: readonly string[]) => rows.map(row => row && `${nl}${indent}${row}` || nl).join("");
-        const keeps = [...parts.keeps.values()].map(k => `${k.name}${k.isOptional ? "?" : ""}: ${k.type}${end}`), rows = isTop ? [`${plan.sprite}: ${plan.type} | null = null${end}`, ...keeps, ...plan.needs.has("turn") ? [`${plan.turn} = 0${end}`] : [], ...plan.needs.has("active") ? [`${plan.active} = true${end}`] : [], ...plan.needs.has("visible") ? [`${plan.visible} = true${end}`] : []] : keeps;
+        // (A class on one line, `class Coin extends Pickup { points = 10; }`, gets lines of its own)
+        const isShort = !!members[0] && !/^[ \t]*(?:\/\/[^\n]*|\/\*[^\n]*\*\/[ \t]*)?\r?\n/.test(own.text.slice(members.pos)), outer = own.indentOf(one.node.getStart());
+        const indent = isShort ? outer + own.unit : members[0] ? own.indentOf(members[0].getStart()) : "    ", unit = indent || "    ", block = (rows: readonly string[]) => rows.map(row => row && `${nl}${indent}${row}` || nl).join("");
+        const keeps = [...parts.keeps.values()].map(k => `${k.name}${k.isOptional ? "?" : ""}: ${k.type}${end}`), rows = isTop ? [`${plan.sprite}: ${plan.type} | null = null${end}`, ...keeps, ...plan.needs.has("turn") ? [`${plan.body ? `@${own.use("rotation")} ` : ""}${plan.turn} = 0${end}`] : [], ...plan.needs.has("active") ? [`${plan.active} = true${end}`] : [], ...plan.needs.has("visible") ? [`${plan.visible} = true${end}`] : []] : keeps;
         if (plan.body && this.bodies.isMade(one)) rows.unshift(this.bodies.remark(one));
         const given = ["x: number", "y: number", ...[...parts.keeps.values()].map(k => `${k.by}: ${k.type}`)];
         const maker = isTop && !parts.maker ? [`constructor(${given.join(", ")}) {`, `${unit}super()${end}`, `${unit}this.position = new ${own.use("Vec3")}(x, y, 0)${end}`, ...[...parts.keeps.values()].map(k => `${unit}this.${k.name} = ${k.by}${end}`), "}"] : [];
@@ -936,16 +957,21 @@ class Splitter {
         // (Its constructor under its fields, where it had none)
         const fields = members.filter(ts.isPropertyDeclaration).filter(m => !this.isHolder(m)), under = maker.length ? fields.at(-1) : undefined;
         if (maker.length && !under) rows.push("", ...maker);
-        if (rows.length) own.put(members.pos, members.pos, block(rows) + (isApart ? "" : nl));
-        if (under) own.put(under.end, under.end, block(["", ...maker]));
+        if (rows.length && isShort) own.put(members.pos, members[0]!.getStart(), `${block(rows)}${isApart ? "" : nl}${nl}${indent}`);
+        else if (rows.length) own.put(members.pos, members.pos, block(rows) + (isApart ? "" : nl));
+        const next = under && isShort ? members[members.indexOf(under) + 1] : undefined;
+        if (under) own.put(under.end, next?.getStart() ?? under.end, block(["", ...maker]) + (next ? `${nl}${nl}${indent}` : ""));
+        if (isShort && rows.length) own.put(members.at(-1)!.end, one.node.end - 1, `${nl}${outer}`);
         if (!isTop || !plan.needs.has("turn") && !plan.needs.has("visible")) return;
         const last = own.text.lastIndexOf("\n", one.node.end - 1) + 1, at = own.text.slice(last, one.node.end - 1).trim() ? one.node.end - 1 : last;
         // (Where a line reads it, it's within half a turn, as Phaser has it)
         const says = plan.needs.has("half") ? [`/** Turns it to \`${plan.turn}\`, in radians, and keeps that within half a turn. */`, `${plan.turnTo}(${plan.turn}: number) {`, `${unit}this.${plan.turn} = ${plan.turn} - Math.round(${plan.turn} / (2 * Math.PI)) * 2 * Math.PI${end}`]
             : [`/** Turns it to \`${plan.turn}\`, in radians. */`, `${plan.turnTo}(${plan.turn}: number) {`, `${unit}this.${plan.turn} = ${plan.turn}${end}`];
-        const turns = plan.needs.has("turn") ? ["", ...says, `${unit}this.rotation = ${own.use("Quat")}.axisAngle(${own.use("Vec3")}.forward, ${plan.turn})${end}`, "}"] : [];
-        const shows = plan.needs.has("visible") ? ["", `@${own.use("view")} ${plan.show}() {`, `${unit}this.${plan.sprite}?.setVisible(this.${plan.visible})${end}`, "}"] : [];
-        own.put(at, at, `${block([...turns, ...shows]).slice(nl.length)}${nl}`);
+        const turns = plan.needs.has("turn") && (!plan.body || plan.needs.has("half")) ? ["", ...says, ...plan.body ? [] : [`${unit}this.rotation = ${own.use("Quat")}.axisAngle(${own.use("Vec3")}.forward, ${plan.turn})${end}`], "}"] : [];
+        const shown = [...plan.needs.has("visible") ? [`setVisible(this.${plan.visible})`] : [], ...plan.body && plan.needs.has("turn") ? [`setRotation(this.${plan.turn})`] : []].map(is => `${unit}this.${plan.sprite}?.${is}${end}`);
+        const shows = shown.length ? ["", ...plan.body && plan.needs.has("turn") ? ["/** Only the picture turns. The body stays upright, as in Phaser. */"] : [], `@${own.use("view")} ${plan.show}() {`, ...shown, "}"] : [];
+        if (isShort) own.put(members.at(-1)!.end, members.at(-1)!.end, block([...turns, ...shows]));
+        else own.put(at, at, `${block([...turns, ...shows]).slice(nl.length)}${nl}`);
     }
 }
 

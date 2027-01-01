@@ -513,15 +513,20 @@ export const CrabEntity = defineEntity({
 
 - **Its constructor stays as it is**, and `new Crab(1200, 60)` in simulated code creates it with its body
   ([A class with a body](spawning.md#a-class-with-a-body)).
+- **Only the picture turns**, as in Phaser. `this.rotation += 0.1` is `this.turn += 0.1`, which a `@view` method shows. The body stays
+  upright.
 - **Boxes bump into each other a little differently** than in Phaser. Play it once.
-- **What it bumps into needs a body too.** A tile layer becomes a `Physics2D.TilemapCollider`, and a picture that stays Phaser's
-  gets a static `Physics2D.Body`.
+- **What it bumps into needs a body too.** A class that your scene's `collider` or `overlap` names beside it, like a star to collect,
+  gets one the same way, even with no `update`. A tile layer becomes a `Physics2D.TilemapCollider`, and a picture that stays
+  Phaser's gets a static `Physics2D.Body`.
 - **What touches what** is heard in the class, not in the scene: `@on(Physics2D.Touched)` in place of the function you gave
   `collider` or `overlap` ([Touches](physics2d.md#touches)).
-- **What no `collider` of your scene names** goes through each other, as before: the two bodies get a `layer` and a `mask`.
+- **What no `collider` of your scene names** goes through each other, as before: the two bodies get a `layer` and a `mask`. Two
+  that go through each other don't hear `Physics2D.Touched`. Ask [`Physics2D.overlap`](physics2d.md#queries) instead.
 - **`blocked` and `touching`** are not in the match. At the next `update`, `body.velocity.x` is 0 when a wall stopped it.
 
-A class whose body has drag, acceleration or another setting the match's body doesn't have stays whole.
+A class whose body has drag, acceleration or another setting the match's body doesn't have stays whole. The list names its first
+such line and what to write instead. Change it and run `purr port` again.
 
 ### What stays as it is
 
