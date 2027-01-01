@@ -798,6 +798,9 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	var problem := PurrBuildAnimator.write(animated, scene_purr_path.get_base_dir(), "godot-csharp", players, idents_root.get("animator", []), idents_root.get("clipEvents", []))
 	if problem != "":
 		diagnostics.append({"file": "", "line": 0, "col": 0, "severity": "error", "code": "", "message": problem, "notes": []})
+	var looks := PurrBuildAnimator.looks_of(animated)
+	if not looks.is_empty():
+		godot_json["looks"] = looks
 
 	_turns = PurrLowerOff.asked(game_text) or PurrLowerOff.any(scene_nodes + fixed_nodes) \
 		or resolved_scenes.any(func(s: Dictionary) -> bool: return PurrLowerOff.any([s.root] + s.nodes + s.fixed)) \
@@ -1031,7 +1034,9 @@ func _made_scene(path: String, by_path: Dictionary, by_name: Dictionary, shapes:
 				"position": sroot.position, "angle": sroot.rotation}, true)
 		elif sroot is Node3D:
 			sdesc.merge({"body": _build()._body(sroot), "scale": sroot.scale, "position": sroot.position, "rotation": sroot.quaternion}, true)
-		sdesc["animator_desc"] = PurrBuildAnimator.apart(PurrBuildAnimator.describe(sroot, path), _animators)
+		var animator := PurrBuildAnimator.describe(sroot, path)
+		_walker(by_path, by_name).look(animator, _simulated(sroot, by_path, by_name))
+		sdesc["animator_desc"] = PurrBuildAnimator.apart(animator, _animators)
 		_read_scene(sroot, by_path, by_name, shapes, sdesc.nodes, sdesc.fixed, sdesc.joints)
 		_scenes_held(sroot, sdesc.nodes, levels, made, holds)
 		_check_unresolved_links(sp, sdesc.nodes)
