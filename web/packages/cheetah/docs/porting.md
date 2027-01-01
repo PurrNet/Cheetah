@@ -105,13 +105,48 @@ export function buoySprite(scene: Phaser.Scene, buoy: Buoy) {
 ```
 
 - **Where it is, its turn and its size** are the match's. **How it looks** stays Phaser's: `this.setTint(0xff0000)` is
-  `this.sprite?.setTint(0xff0000)`, in a View.
+  `this.sprite?.setTint(0xff0000)`, in a View. Whether it shows (`this.setVisible(false)`) is a field called `visible`, which a
+  `@view` method shows, so a player who joins later sees it too.
 - **Show it in your scene**: `sim.models(Buoy, buoy => buoySprite(this, buoy))`.
 - **Places stay in pixels** with `purr({ pixels: true })` in `vite.config.ts` ([Count in pixels](physics2d.md#count-in-pixels)).
 - **What only one machine has** is listed for you with what to write instead, like the picture's size, the canvas's size, a
   timer of the scene, a tween that moves the object, or a group.
 
-A class that moves by its Arcade body (`setVelocity`) stays whole, and so does one that extends a Three.js object.
+A class that extends a Three.js object stays whole.
+
+### Classes with an Arcade body
+
+A class that moves by its Arcade body, like `this.setVelocityX(120)`, gets a body of the match and a collider. They are in a
+`defineEntity` under the class:
+
+```ts
+export class Crab extends Simulated {
+    sprite: Phaser.GameObjects.Image | null = null;
+    private speed = 120;
+
+    @simulate update(body: Physics2D.Body) {
+        body.velocity = new Vec2(this.speed, body.velocity.y); // was this.setVelocityX(this.speed)
+    }
+}
+
+/** A Crab with its body. */
+export const CrabEntity = defineEntity({
+    crab: Crab,
+    body: new Physics2D.Body({ gravityScale: 0, fixedRotation: true }),
+    box: new Physics2D.BoxCollider({ size: new Vec2(24, 14), friction: 0 }),
+});
+```
+
+- **Create it with its body**: `CrabEntity.spawn({ position: new Vec2(1200, 60) })`. Values its constructor takes need a default.
+- **Boxes bump into each other a little differently** than in Phaser. Play it once.
+- **What it bumps into needs a body too.** A tile layer becomes a `Physics2D.TilemapCollider`, and a picture that stays Phaser's
+  gets a static `Physics2D.Body`.
+- **What touches what** is heard in the class, not in the scene: `@on(Physics2D.Touched)` in place of the function you gave
+  `collider` or `overlap` ([Touches](physics2d.md#touches)).
+- **What no `collider` of your scene names** goes through each other, as before: the two bodies get a `layer` and a `mask`.
+- **`blocked` and `touching`** are not in the match. At the next `update`, `body.velocity.x` is 0 when a wall stopped it.
+
+A class whose body has drag, acceleration or another setting the match's body doesn't have stays whole.
 
 ### What stays as it is
 
@@ -128,7 +163,7 @@ A class that moves by its Arcade body (`setVelocity`) stays whole, and so does o
 - **What your page handed the tick**, like the car in `coin.update(dt, car)`. Loop over `Car.findAll()` in the tick instead.
 - **A method your page calls less often**, like `setInterval(() => snake.tick(), 150)`. The match calls it every tick, so count
   the time in it: `this.waited += Match.deltaTime; if (this.waited < 0.15) return; this.waited -= 0.15;`.
-- **A class that extends a Three.js object, or moves by an Arcade body.** Put its game part in a class that extends `Simulated`,
+- **A class that stays whole**, like one that extends a Three.js object. Put its game part in a class that extends `Simulated`,
   and give that class a model with `sim.models`.
 - **Lines with no certain fix**, in the build's own words.
 
@@ -142,6 +177,8 @@ It also lists lines that count frames, like `this.x += 2` with no `dt`. They run
 | The `requestAnimationFrame` loop | Stays, and only draws. It reads the match and changes nothing in it |
 | `new Enemy()` | The same in simulated code, or `Enemy.spawn({ position })` ([Spawning](spawning.md)) |
 | `class Enemy extends Phaser.GameObjects.Sprite` | `class Enemy extends Simulated`, and `sim.models(Enemy, ...)` creates its sprite |
+| `this.setVelocity(120, 0)`, with an Arcade body | `body.velocity = new Vec2(120, 0)`, with a `Physics2D.Body` ([2D physics](physics2d.md)) |
+| `this.physics.add.overlap(player, coins, ...)` | `@on(Physics2D.Touched)` in the coin's class ([Touches](physics2d.md#touches)) |
 | `addEventListener("keydown", ...)` that controls a player | A class that extends `Input` ([Input](input.md)) |
 | Places and speeds in pixels, y down | The same, with `purr({ pixels: true })` ([Count in pixels](physics2d.md#count-in-pixels)) |
 | `setTimeout(..., 500)` | `await Match.wait(0.5)` in an `async` method ([Waiting](coroutines.md)) |

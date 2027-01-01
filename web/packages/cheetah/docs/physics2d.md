@@ -79,6 +79,9 @@ impulse) given in this tick's step, `gravityScale`, `linearDamping`, `angularDam
 rounding `radius`), `SegmentCollider` (`a`, `b`), `ChainCollider` (`points`, `loop`) and `TilemapCollider`, each with
 `density`, `friction`, `bounce` and `trigger` (a segment, a chain and a tilemap have no density).
 
+In a class on that entity, `this.position` and `this.rotation` are the body's. Set `this.position` to put the body there. A
+method takes the body as a parameter, and can give it to another: `push(body: Physics2D.Body) { body.velocity = new Vec2(5, 0); }`.
+
 `Physics2D.gravity`, `substeps`, `hitSpeed`, `bounceSpeed`, `sleeping` and `maxSpin` set the world, read and written in
 simulated code. A body turns up to 45 degrees a tick unless `Physics2D.maxSpin` says how fast bodies may spin, in radians a
 second: `Physics2D.maxSpin = 40;`. With a higher limit than 45 degrees a tick, they turn that far, up to 90. It's one limit
