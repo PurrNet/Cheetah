@@ -1928,6 +1928,7 @@ void b2Body_Disable( b2BodyId bodyId )
 		if ( world->holding && set->setIndex != b2_staticSet && joint->setIndex >= b2_firstSleepingSet && joint->setIndex != set->setIndex )
 		{
 			b2WakeSolverSet( world, joint->setIndex );
+			set = b2Array_Get( world->solverSets, body->setIndex ); // It may have been asleep, and wakes with it
 		}
 
 		B2_ASSERT( joint->setIndex == set->setIndex || set->setIndex == b2_staticSet || joint->setIndex == b2_staticSet );

@@ -2389,6 +2389,7 @@ void b3Body_Disable( b3BodyId bodyId )
 		if ( world->holding && set->setIndex != b3_staticSet && joint->setIndex >= b3_firstSleepingSet && joint->setIndex != set->setIndex )
 		{
 			b3WakeSolverSet( world, joint->setIndex );
+			set = b3Array_Get( world->solverSets, body->setIndex ); // It may have been asleep, and wakes with it
 		}
 
 		B3_ASSERT( joint->setIndex == set->setIndex || set->setIndex == b3_staticSet || joint->setIndex == b3_staticSet );

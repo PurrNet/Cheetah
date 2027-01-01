@@ -254,22 +254,25 @@ TEST(a_held_body_that_wakes_goes_with_what_it_is_joined_to)
     B(DestroyWorld)(world);
 }
 
-// ...and what the near one held up wakes as it's turned off, as what lies on one does
+// ...and what the near one held up wakes as it's turned off, as what lies on one does, also where the near one is asleep by then
 TEST(a_held_body_wakes_when_what_it_is_joined_to_is_turned_off)
 {
-    const B(WorldId) world = world_new();
-    const B(BodyId) lift = ball(world, 0, 0, 0), far[2] = {ball(world, 1.5f, 0, 0), ball(world, 30, 0, 0)};
-    B(Body_SetType)(lift, B(_kinematicBody));
-    join(world, lift, far[0]);
-    steps(world, 1);
-    B(World_HoldBodies)(world, far, 2);
-    B(Body_Disable)(lift);
-    PURR_CHECK(B(Body_IsAwake)(far[0]) && !B(Body_IsAwake)(far[1]));
-    PURR_CHECK(!B(World_IsHolding)(world)); // To be held again
-    B(World_HoldBodies)(world, far, 2);
-    steps(world, 2);
-    PURR_CHECK(B(World_IsHolding)(world) && B(World_GetAwakeBodyCount)(world) == 0);
-    B(DestroyWorld)(world);
+    for (int asleep = 0; asleep < 2; asleep++) {
+        const B(WorldId) world = world_new();
+        const B(BodyId) lift = ball(world, 0, 0, 0), far[2] = {ball(world, 1.5f, 0, 0), ball(world, 30, 0, 0)};
+        B(Body_SetType)(lift, B(_kinematicBody));
+        join(world, lift, far[0]);
+        steps(world, 1);
+        B(World_HoldBodies)(world, far, 2);
+        if (asleep) B(Body_SetAwake)(lift, false);
+        B(Body_Disable)(lift);
+        PURR_CHECK(!B(Body_IsEnabled)(lift) && B(Body_IsAwake)(far[0]) && !B(Body_IsAwake)(far[1]));
+        PURR_CHECK(!B(World_IsHolding)(world)); // To be held again
+        B(World_HoldBodies)(world, far, 2);
+        steps(world, 2);
+        PURR_CHECK(B(World_IsHolding)(world) && B(World_GetAwakeBodyCount)(world) == 0);
+        B(DestroyWorld)(world);
+    }
 }
 
 // A near body asleep that's joined to held ones isn't one of them: what pushes it moves it.
