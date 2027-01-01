@@ -275,6 +275,10 @@ data Controller
     // show waits. Else as Unity's: what was interrupted is held where it was, and every layer goes on
     bool goesOn;
     bool startsInDefault; // whether a layer begins in its machine's default state, its Entry's transitions unasked until Exit
+    // Whether states are as Unity's: one whose animations have no length is a second long, StateInfo.length is by the speed a
+    // state plays at, and the first layer's blend from or to one with no motion is all the other's. Else a state with no length
+    // is through in one step, and such a blend goes from or to the bones' rest
+    bool unityStates;
     int groups; // ...and how many sync groups its states are in
     List<int> syncedMotions; // -1 where a synced layer has no motion for a state
     List<Bone> bones; // parents before children
@@ -700,6 +704,12 @@ void Start(mut Animated a)
 
 float ClipLength(Clip clip) { return Math.Max(clip.length, 0); }
 
+// Whether it's a blend with nothing in it
+bool IsEmpty(Controller c, int motion)
+{
+    return motion >= 0 && c.motions[motion].kind != MotionKind.Clip && c.motions[motion].children == 0;
+}
+
 // A motion's length: a tree's is its children's, each by its weight, or that of their paces, each by its weight
 float MotionLength(Controller c, List<float> values, int motion, int depth)
 {
@@ -731,7 +741,7 @@ float MotionLength(Controller c, List<float> values, int motion, int depth)
     {
         var child = c.children[m.firstChild + i];
         var scale = Math.Abs(child.timeScale);
-        if (w[i] <= 0 || scale <= 0) continue;
+        if (w[i] <= 0 || scale <= 0 || (c.unityStates && IsEmpty(c, child.motion))) continue;
         length += w[i] * MotionLength(c, values, child.motion, depth + 1) / scale;
         total += w[i];
     }
@@ -1127,7 +1137,7 @@ float StateLength(Controller c, Animated a, int layer, int state)
         if (other < 0) continue;
         length = Math.Lerp(length, MotionLength(c, a.values, other, 0), Math.Saturate(a.weights[i]));
     }
-    return length;
+    return c.unityStates && length <= 0 ? 1 : length;
 }
 
 // Where a state's Motion Time puts it. One that goes on stops at its ends, in a loop too
@@ -2190,6 +2200,9 @@ void LayerLeaves(Controller c, Animated a, int index, mut Playing p)
     }
     p.left = p.leaves.count;
     if (l.next >= 0) StateLeaves(c, a, index, l.next, w, l.nextTime, l.nextLast, l.nextPacer, l.nextFresh, p);
+    if (!c.unityStates || index > 0 || p.shows <= 0 || p.shows >= 1) return;
+    for (var i = 0; i < p.leaves.count; i++) p.leaves[i].weight /= p.shows;
+    p.shows = 1;
 }
 
 // How much a layer is in the place of those under it, on every bone
@@ -3455,6 +3468,7 @@ StateInfo Info(Animated a, int layer, bool next)
 #if PACKAGE_NAMED_blendClocks
     var seen = Seen(c, a.values, Timed(s));
 #endif
+    var pace = c.unityStates ? Math.Abs(a.speed * StateSpeed(c, a.values, state)) : 1;
     return StateInfo {
         state = state,
         fullPathHash = s.pathHash,
@@ -3462,9 +3476,9 @@ StateInfo Info(Animated a, int layer, bool next)
         tagHash = s.tagHash,
         normalizedTime = next ? Through(c, l.nextTime, l.nextPacer) : Through(c, l.time, l.pacer),
 #if PACKAGE_NAMED_blendClocks
-        length = seen != Timed(s) ? MotionLength(c, a.values, seen, 0) : StateLength(c, a, source, state),
+        length = seen != Timed(s) ? MotionLength(c, a.values, seen, 0) : StateLength(c, a, source, state) / pace,
 #else
-        length = StateLength(c, a, source, state),
+        length = StateLength(c, a, source, state) / pace,
 #endif
         speed = s.speed,
         speedMultiplier = s.speedParameter >= 0 ? a.values[s.speedParameter] : 1,

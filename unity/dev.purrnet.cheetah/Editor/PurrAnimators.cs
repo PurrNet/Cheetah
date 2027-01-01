@@ -404,7 +404,7 @@ namespace PurrNet.Cheetah.Editor
             foreach (var (state, machine, _, path) in n.stateList)
             {
                 states.Add(Row(("name", Text(state.name)), ("path", Text(path)), ("tag", Text(state.tag)), ("machine", Int(machine)),
-                    ("motion", Int(MotionIndex(state.motion, skeleton.humanoid && state.iKOnFeet, n))), ("speed", Num(state.speed)),
+                    ("motion", Int(StateMotion(state.motion, skeleton.humanoid && state.iKOnFeet, n))), ("speed", Num(state.speed)),
                     ("speedParameter", Parameter(state.speedParameterActive, state.speedParameter, n)),
                     ("cycleOffset", Num(state.cycleOffset)),
                     ("cycleOffsetParameter", Parameter(state.cycleOffsetParameterActive, state.cycleOffsetParameter, n)),
@@ -428,7 +428,7 @@ namespace PurrNet.Cheetah.Editor
                     if (synced < 0 && layer == i) anys.AddRange(Transitions(sm.anyStateTransitions, n));
                 }
                 foreach (var (state, _, layer, _) in n.stateList)
-                    motions?.Add(Int(layer == synced ? MotionIndex(l.GetOverrideMotion(state), skeleton.humanoid && state.iKOnFeet, n) : -1));
+                    motions?.Add(Int(layer == synced ? StateMotion(l.GetOverrideMotion(state), skeleton.humanoid && state.iKOnFeet, n) : -1));
                 layerRows.Add(Row(("name", Text(l.name)), ("weight", Num(i == 0 ? 1f : l.defaultWeight)), ("blending", Text(l.blendingMode.ToString())),
                     ("machine", Int(machine)), ("anys", List(anys)), ("mask", l.avatarMask != null ? List(skeleton.Mask(l.avatarMask)) : null),
                     ("synced", Int(synced)), ("syncedTiming", Bool(synced >= 0 && l.syncedLayerAffectsTiming)),
@@ -456,7 +456,7 @@ namespace PurrNet.Cheetah.Editor
             return "{\n  \"name\": " + Text("K_" + pair) + ",\n  \"called\": " + Text(AssetDatabase.GetAssetPath(runtime)) +
                    ",\n  \"parameters\": " + Rows(parameters) + ",\n  \"machines\": " + Rows(machines) + ",\n  \"layers\": " + Rows(layerRows) +
                    ",\n  \"states\": " + Rows(states) + ",\n  \"motions\": " + Rows(n.motionRows) + ",\n  \"bones\": " + Rows(skeleton.Bones()) +
-                   ",\n  \"human\": " + List(skeleton.Human()) + (inDefault ? ",\n  \"startsInDefault\": true" : "") + "\n}\n";
+                   ",\n  \"human\": " + List(skeleton.Human()) + (inDefault ? ",\n  \"startsInDefault\": true" : "") + ",\n  \"unityStates\": true\n}\n";
         }
 
         // What the controller has that the match makes nothing of, a line each, which the bake says at the controller's file:
@@ -727,6 +727,10 @@ namespace PurrNet.Cheetah.Editor
             return kept;
         }
 
+        // A state's motion: one whose tree has nothing in it plays as one with none
+        static int StateMotion(Motion motion, bool feet, Numbers n) =>
+            motion is BlendTree tree && tree.children.All(k => k.motion == null) ? -1 : MotionIndex(motion, feet, n);
+
         // A motion's place in the list, written the first time it's met: a clip (an override's in its place), or a tree
         // and its children after it. -1 for none. `feet`: of a state with Foot IK, which a humanoid's clip is sampled with
         static int MotionIndex(Motion motion, bool feet, Numbers n)
@@ -750,8 +754,10 @@ namespace PurrNet.Cheetah.Editor
             var children = new List<string>();
             foreach (var k in tree.children)
             {
+                // (Unity leaves out a child with no motion, and takes a speed of 0 as a hundredth)
+                if (k.motion == null) continue;
                 children.Add(Row(("motion", Int(MotionIndex(k.motion, feet, n))), ("position", V2(one ? new Vector2(k.threshold, 0) : k.position)),
-                    ("timeScale", Num(k.timeScale)), ("cycleOffset", Num(k.cycleOffset)),
+                    ("timeScale", Num(k.timeScale == 0 ? 0.01f : k.timeScale)), ("cycleOffset", Num(k.cycleOffset)),
                     ("directParameter", Parameter(direct, k.directBlendParameter, n)), ("mirror", Bool(k.mirror))));
             }
             var normalized = new SerializedObject(tree).FindProperty("m_NormalizedBlendValues")?.boolValue ?? false;
@@ -964,11 +970,14 @@ namespace PurrNet.Cheetah.Editor
 
         static bool Same(Quaternion a, Quaternion b) => BitsOf(a.x) == BitsOf(b.x) && BitsOf(a.y) == BitsOf(b.y) && BitsOf(a.z) == BitsOf(b.z) && BitsOf(a.w) == BitsOf(b.w);
 
+        // How long it plays: one with nothing in it is a second long by its `length`, and nothing in a blend
+        static float Length(AnimationClip clip) => clip.empty ? 0 : clip.length;
+
         // How many samples a clip has and how many a second: the last at its length, at least LeastRate a second
         internal static void Frames(AnimationClip clip, out int frames, out float rate)
         {
             var least = Mathf.Max(LeastRate, clip.frameRate);
-            var length = clip.length;
+            var length = Length(clip);
             if (!(length > 0))
             {
                 frames = 1;
@@ -1044,7 +1053,7 @@ namespace PurrNet.Cheetah.Editor
                 playable.SetTime(0);
                 var at = Vector3.zero;
                 var turned = Quaternion.identity;
-                var step = clip.length > 0 ? clip.length / (double)(frames - 1) : 0;
+                var step = frames > 1 ? clip.length / (double)(frames - 1) : 0;
                 for (var f = 0; f < frames; f++)
                 {
                     graph.Evaluate(f == 0 ? 0 : (float)step);
@@ -1053,6 +1062,12 @@ namespace PurrNet.Cheetah.Editor
                     {
                         at += turned * animator.deltaPosition;
                         turned = Normalized(turned * animator.deltaRotation);
+                    }
+                    // (A loop's very end plays as its start: the pose it comes to is the one just before)
+                    if (f > 0 && f == frames - 1 && clip.isLooping)
+                    {
+                        playable.SetTime(clip.length * (1 - 1e-6));
+                        graph.Evaluate(0);
                     }
                     instance.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
                     roots[f] = (at, turned);
@@ -1129,7 +1144,7 @@ namespace PurrNet.Cheetah.Editor
                 Debug.LogFormat(LogType.Warning, LogOption.NoStacktrace, clip, "{0}",
                     $"purr: event \"{objectOn}\" of the clip {clip.name} ({AssetDatabase.GetAssetPath(clip)}) has an Object parameter, which isn't supported. Only its Float, Int and String are sent. Clear the Object, or pass its name or path as a String.");
             File.WriteAllText(Path.Combine(Folder, name + ".json"), Row(("name", Text("C_" + name)), ("called", Text(ObjectName(clip))), // (its hash finds its copy, PurrLooks)
-                ("file", Text($"animators/{name}.clip")), ("length", Num(clip.length)), ("loop", Bool(clip.isLooping)), ("frames", Int(frames)),
+                ("file", Text($"animators/{name}.clip")), ("length", Num(Length(clip))), ("loop", Bool(clip.isLooping)), ("frames", Int(frames)),
                 ("tracks", Int(tracks)), ("trackOf", List(Array.ConvertAll(trackOf, Int))), ("rooted", Bool(rooted)), ("events", List(events))) + "\n");
         }
 

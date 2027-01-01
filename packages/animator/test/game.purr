@@ -746,6 +746,35 @@ data Controller StartsInDefault
     startsInDefault = true
 }
 
+component Lasting { }
+
+data Clip StillClip { frames = 1, rate = 4 }
+
+// Pause has no animation, Still's is one pose, and Mixed is half an animation of a quarter second and half a blend with nothing in it
+data Controller Lasts
+{
+    parameters = [Parameter { kind = ParameterKind.Float, value = 0.5 }],
+    parameterNames = ["Half"],
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [
+        State { motion = -1, transitions = 1 }, State { motion = 0, firstTransition = 1, transitions = 1 },
+        State { motion = 2, speed = -0.5 }, State { motion = 4 }
+    ],
+    stateNames = ["Pause", "Still", "Mixed", "Wave"],
+    transitions = [
+        Transition { destination = 1, hasExitTime = true, exitTime = 0.5 },
+        Transition { destination = 2, hasExitTime = true, exitTime = 1.5 }
+    ],
+    motions = [
+        MotionNode { clip = Clip.StillClip }, MotionNode { clip = Clip.HitClip },
+        MotionNode { kind = MotionKind.Blend1D, children = 2 }, MotionNode { kind = MotionKind.Blend1D },
+        MotionNode { clip = Clip.WalkClip }
+    ],
+    children = [Child { motion = 1 }, Child { motion = 3, position = float2(1, 0) }],
+    unityStates = true
+}
+
 component Gaiter { }
 
 // A blend space as Unreal's Third Person template has it: Nod stands still and has no marks, Stride has a foot down four
@@ -935,6 +964,8 @@ singleton GoProbe
     int under;
 }
 
+singleton LastProbe { StateInfo now; int fade = -1; float3 moved; }
+
 // The state each of the two Starters is in
 singleton StartProbe
 {
@@ -1123,6 +1154,7 @@ event(EarlySpawned) Setup(with Main)
     Spawn(Spinner, Animated { controller = Controller.Spinning });
     Spawn(Starter, Animated { controller = Controller.Starts });
     Spawn(Starter, Animated { controller = Controller.StartsInDefault });
+    Spawn(Lasting, Animated { controller = Controller.Lasts });
 }
 
 [Before(AnimatorStages.Step)]
@@ -1250,6 +1282,20 @@ system WatchStarts(mut StartProbe p, Animated a, with Starter)
 {
     if (a.controller == Controller.Starts) p.byEntry = Info(a, 0, false).state;
     else p.inDefault = Info(a, 0, false).state;
+}
+
+[After(AnimatorStages.Step)]
+system WatchLasting(mut LastProbe p, Animated a, with Lasting)
+{
+    p.now = Info(a, 0, false);
+    p.moved = a.rootPosition;
+}
+
+[Before(AnimatorStages.Step)]
+system FadeLasting(mut LastProbe p, mut Animated a, with Lasting)
+{
+    if (p.fade >= 0) CrossFade(a, p.fade, 0.5, true, 0, 0);
+    p.fade = -1;
 }
 
 [Before(AnimatorStages.Step)]

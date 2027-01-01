@@ -71,6 +71,9 @@ the second `Animator` or the script that played them.
 **A clip that turns a hitbox on and off**, changes a collider or sets a field of your simulated class now does so in the match
 too. Take out the code that made up for it.
 
+**An Animator state with no clip** now lasts one second, as in Unity, where a transition with an **Exit Time** left it a tick
+later. A state's `length` now counts its speed, as in Unity.
+
 ## From 0.58 and older
 
 Players now hear each other's inputs a little before the tick they're for. A changed client could see an input early and

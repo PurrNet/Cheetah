@@ -386,7 +386,7 @@ namespace Yard.EditorTests
             var turned = model.transform.Find("Hips/Hand").localRotation; // As the prefab keeps it
             Has("  \"bones\": [\n    { \"name\": \"Hips\", \"parent\": -1, \"position\": [0, 1, 0], \"rotation\": [0, 0, 0, 1], \"scale\": [1, 1, 1], \"mirror\": -1, \"mirrorFix\": [0, 0, 0, 1] },\n" +
                 $"    {{ \"name\": \"Hips/Hand\", \"parent\": 0, \"position\": [0.5, 0, 0], \"rotation\": [0, 0, {PurrAnimators.Num(turned.z)}, {PurrAnimators.Num(turned.w)}], \"scale\": [1, 1, 1], \"mirror\": -1, \"mirrorFix\": [0, 0, 0, 1] }}\n  ],\n");
-            Has("  \"human\": []\n}\n");
+            Has("  \"human\": [],\n  \"unityStates\": true\n}\n");
             StringAssert.StartsWith("PURRANIM 7 ", beside[0]);
             StringAssert.StartsWith("clips ", beside[1]);
             Assert.AreEqual($"in {Folder}/Fighter.controller", beside[2]);
