@@ -8189,7 +8189,13 @@ const _VIEW_GLOBALS := ["str", "print", "prints", "printt", "printerr", "push_wa
 	"pingpong", "snapped", "snappedf", "snappedi", "inverse_lerp", "remap", "angle_difference", "lerp_angle", "rotate_toward",
 	"is_equal_approx", "is_zero_approx", "hash", "ease", "cubic_interpolate", "bezier_interpolate",
 	"deg_to_rad", "rad_to_deg", "smoothstep", "is_instance_valid", "typeof", "int", "float", "bool",
-	"range", "len", "load", "preload", "randf", "randi", "randf_range", "randi_range", "weakref"]
+	"range", "len", "load", "preload", "randf", "randi", "randf_range", "randi_range", "weakref",
+	"linear_to_db", "db_to_linear", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "is_nan", "is_inf", "is_finite", "is_same", "wrap",
+	"cubic_interpolate_angle", "cubic_interpolate_in_time", "cubic_interpolate_angle_in_time", "bezier_derivative", "nearest_po2", "step_decimals",
+	"randfn", "randomize", "seed", "rand_from_seed", "print_rich", "print_verbose", "print_debug", "print_stack", "printraw", "get_stack", "assert",
+	"char", "ord", "convert", "type_convert", "type_string", "type_exists", "error_string", "str_to_var", "var_to_str", "var_to_bytes",
+	"var_to_bytes_with_objects", "bytes_to_var", "bytes_to_var_with_objects", "inst_to_dict", "dict_to_inst", "instance_from_id",
+	"is_instance_id_valid", "is_instance_of", "rid_allocate_id", "rid_from_int64"]
 
 const _VIEW_ASSIGN_OPS := ["=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="]
 
@@ -8205,6 +8211,14 @@ func _has_const(cls: String, id: String) -> bool:
 func _shown_by(id: String, cls: String) -> String:
 	var of: Dictionary = lower._classes.get(lower.declaring(cls, "consts", id), lower._systems.get(cls, {}))
 	if of.is_empty() or not of.consts.has(id) or not lower.shown_const(of.consts[id], of.name):
+		return ""
+	return of.name if of.named else "preload(\"%s\")" % of.file
+
+
+# What a view finds the classes in the script of `cls` by, "" for a type in one without a `class_name`, which has no name there
+func _class_by(cls: String, as_type: bool) -> String:
+	var of: Dictionary = lower._classes.get(cls, lower._systems.get(cls, {}))
+	if of.is_empty() or as_type and not of.named:
 		return ""
 	return of.name if of.named else "preload(\"%s\")" % of.file
 
@@ -8288,6 +8302,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 			lam_locals[toks[k + 1].text] = true
 	if not _view_keeps(toks, lam_locals, fn_label):
 		return ["", ""]
+	var names := PurrLowerViews.new(toks, raw, body_start)
 	var captures := []       # [{key, param, expr_text, purr}]
 	var cap_by_key := {}     # key -> param
 	var replacements := []   # [{start, end, text}]
@@ -8295,6 +8310,11 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 	var n := toks.size()
 	while i < n:
 		var t: Dictionary = toks[i]
+		var node := names.node_at(i)   # `$Label`, `%Bar`
+		if not node.is_empty():
+			replacements.append({"start": t.pos - body_start, "end": toks[node[1] - 1].end - body_start, "text": node[0]})
+			i = node[1]
+			continue
 		# A scene change in a view would change the scene on this machine alone
 		if t.k == "ident" and t.text in SCENE_CHANGES and i > 0 and toks[i - 1].text == ".":
 			err(t, "PGD0112", "`%s` in `Simulated.%s` would change the scene on this machine alone, and the match would go on in the old one. Change it outside the view, where simulated code changes it for the whole match." % [t.text, fn_label])
@@ -8311,6 +8331,23 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 		if i > 0 and toks[i - 1].k == "op" and toks[i - 1].text == ".":
 			i += 1
 			continue
+		if t.text in PurrLowerViews.ITS_OWN or names.is_of_lambda(i) or names.is_key(i):
+			i += 1
+			continue
+		if t.k == "ident" and not lam_locals.has(t.text) and not locals.has(t.text):
+			var listed := lower.resolve_enum(t.text, const_class)
+			if lower._enums.get(listed, {}).has("owner"):
+				var found := names.enum_at(i, lower._enums[listed].members)
+				replacements.append({"start": t.pos - body_start, "end": toks[found[1] - 1].end - body_start, "text": found[0]})
+				i = found[1]
+				continue
+			var as_type := names.is_type(i)
+			if as_type and t.text.begins_with("_") or lower.data.types.has(lower.data._canon(t.text, const_class)):
+				var by := _class_by(const_class, as_type)
+				if by != "":
+					replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": by + "." + t.text})
+				i += 1
+				continue
 		var shown := _shown_by(t.text, const_class) if not lam_locals.has(t.text) and not locals.has(t.text) else ""
 		# Skip declarations / type annotations, but `_Popup` of `const _Popup := preload("res://popup.gd")`
 		if i > 0 and toks[i - 1].text in ["var", "for", "as", "is", "->"] and shown == "":
@@ -8444,7 +8481,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 			var run := lower.nearest_run(info.get("name", ""), id)
 			if not run.is_empty() and not planning:
 				side.viewed.append({"key": "%s.%s" % [run[0], id], "line": t.line, "col": t.col})
-			if not upper and not id in _VIEW_GLOBALS:
+			if not upper and (not id in _VIEW_GLOBALS or lower.functions_named(id).any(func(of: Array) -> bool: return of[0] in info.get("chain", []))):
 				replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": "_self." + id})
 			i += 1
 			continue
@@ -8462,13 +8499,31 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 			i += 1
 			continue
 		var is_upper: bool = id.length() > 0 and id[0] >= "A" and id[0] <= "Z"
-		if shown != "" or (not is_upper and not id in ["PI", "TAU", "INF", "NAN"]):
+		if shown != "" or (not is_upper and not id in ["PI", "TAU", "INF", "NAN"]) or lower.declaring(info.get("name", ""), "signals", id) != "":
 			# Node property, `_` local field or constant (e.g. `is_owner`, `visible`, `_sprite`, `_SPARKS`)
 			replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": (shown if shown != "" else "_self") + "." + id})
 		i += 1
 	var self_expr := "default" if is_global_sys else me()
 	if not _emitting():
 		return ["", "void"]
+	# What has no type in the view can't give one to a variable: a `:=` of it is a `=`. Where one of the match's values gives it, the
+	# view's parameters are declared
+	var types := {}
+	for cap in captures:
+		if PurrLowerViews.type_of(cap.type) != "":
+			types[cap.param] = PurrLowerViews.type_of(cap.type)
+	var lost := {}
+	var bare := {}
+	for rep in replacements:
+		if rep.text.begins_with("_self") or rep.text in cap_by_key.values():
+			bare[rep.start + body_start] = true
+			if not types.has(rep.text):
+				lost[rep.start + body_start] = true
+	var untyped := names.untyped(lost)
+	if untyped == names.untyped(bare):
+		types.clear()
+	for at: int in untyped:
+		replacements.append({"start": toks[at].pos - body_start, "end": toks[at].end - body_start, "text": "="})
 	# Rewrite source from back to front so offsets stay exact
 	replacements.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.start > b.start)
 	var rewritten := raw
@@ -8490,7 +8545,10 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 		lower.nobody.shown("Godot.Views." + ev_name, cap.param, cap.type, cap.players)
 		send_parts.append("%s = %s" % [cap.param, cap.expr_text])
 	lower._view_events.append({"name": ev_name, "fields": ev_fields, "file": lower._file, "line": e.line})
-	lower.views["Godot.Views." + ev_name] = {"fn": "v%d" % idx, "params": param_names, "body": body, "verified": verified}
+	lower.views["Godot.Views." + ev_name] = {"fn": "v%d" % idx, "params": param_names, "body": body, "verified": verified,
+		"at": "%s:%d" % [lower._file, e.line]}
+	if not types.is_empty():
+		lower.views["Godot.Views." + ev_name].types = types
 	if not held_data.is_empty():
 		lower.views["Godot.Views." + ev_name].held = held_data
 	return ["Send(Godot.Views.%s { %s })" % [ev_name, ", ".join(send_parts)], "void"]

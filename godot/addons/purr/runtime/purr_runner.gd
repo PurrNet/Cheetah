@@ -550,6 +550,7 @@ var _packed_fields := false
 ## Compiled view lambdas from godot.json (`Simulated.view` / `Simulated.view_verified`)
 var _views_meta := {}
 var _views_script: GDScript
+var _views_alone := {}   # where one of them doesn't compile, the script of each of the others
 ## The C# Views' events with a line no node played, each said once
 var _shown_unplayed := {}
 ## Extra event names from godot.json (e.g. C# [On<T>, Local] events) that view_want should deliver
@@ -725,6 +726,7 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_node_components = {}
 	_views_meta.clear()
 	_views_script = null
+	_views_alone.clear()
 	for ev in data.get("events", []):
 		_hear_also(ev)
 	for space: String in SharedEvents.made():
@@ -1050,29 +1052,45 @@ func _bind_system_views(slot: int, node: Node, cls: String) -> void:
 
 func _load_views(views: Dictionary) -> void:
 	_views_meta = views
-	_views_script = null
-	if views.is_empty():
+	_views_script = null if views.is_empty() else _compiled(views_source(views), "views.gd")
+	_views_alone.clear()
+	if _views_script != null:
 		return
+	# One that doesn't compile shows nothing, and all the others do
+	for ename in views:
+		var alone := _compiled(views_source({ename: views[ename]}), "views.gd")
+		if alone != null:
+			_views_alone[ename] = alone
+		else:
+			push_error("Purr: the `Simulated.view` at %s can't be compiled, so it shows nothing. Move its code to a function whose name starts with `_`, and call that in it." % views[ename].get("at", ename))
+
+
+# A script the build wrote, null if it doesn't compile. It's the addon's `file`: a project can have GDScript's warnings as errors,
+# and leaves an addon's out
+static func _compiled(source: String, file: String) -> GDScript:
+	var gd := GDScript.new()
+	gd.take_over_path("res://addons/purr/runtime/" + file)
+	gd.source_code = source
+	return gd if gd.reload() == OK else null
+
+
+## The script the views of a game are compiled in, a function for each
+static func views_source(views: Dictionary) -> String:
 	var src := PackedStringArray(["extends Object"])
 	for ename in views:
 		var info: Dictionary = views[ename]
 		var fn_name: String = info.get("fn", "")
-		var params: Array = info.get("params", [])
 		var body: String = info.get("body", "pass")
 		if fn_name == "":
 			continue
+		var types: Dictionary = info.get("types", {})
 		var sig := PackedStringArray(["_self"])
-		for p in params:
-			sig.append(str(p))
+		for p: String in info.get("params", []):
+			sig.append("%s: %s" % [p, types[p]] if types.has(p) else p)
 		src.append("static func %s(%s) -> void:" % [fn_name, ", ".join(sig)])
 		for line in body.split("\n"):
 			src.append("\t" + line)
-	var gd := GDScript.new()
-	gd.source_code = "\n".join(src) + "\n"
-	if gd.reload() == OK:
-		_views_script = gd
-	else:
-		push_error("Purr: can't compile the view lambdas in godot.json. Build the game again.")
+	return "\n".join(src) + "\n"
 
 
 func _load_screen(screen: Dictionary) -> void:
@@ -1080,9 +1098,8 @@ func _load_screen(screen: Dictionary) -> void:
 	_screen_singleton = ""
 	if screen.is_empty():
 		return
-	var gd := GDScript.new()
-	gd.source_code = str(screen.get("source", ""))
-	if gd.reload() != OK:
+	var gd := _compiled(str(screen.get("source", "")), "screen.gd")
+	if gd == null:
 		push_error("Purr: can't compile the camera's sampler in godot.json. Build the game again.")
 		return
 	_screen_script = gd
@@ -3710,7 +3727,8 @@ func _sync_csharp_statics(singletons: Dictionary) -> void:
 
 
 func _run_view(ename: String, fields: Dictionary, predicted: bool, verified: bool) -> void:
-	if _views_script == null or not _views_meta.has(ename):
+	var script: GDScript = _views_alone.get(ename, _views_script)
+	if script == null or not _views_meta.has(ename):
 		return
 	var info: Dictionary = _views_meta[ename]
 	var want_verified: bool = bool(info.get("verified", false))
@@ -3727,7 +3745,7 @@ func _run_view(ename: String, fields: Dictionary, predicted: bool, verified: boo
 	var held: Dictionary = info.get("held", {})
 	for p: String in info.get("params", []):
 		args.append(_data.made(held[p], fields.get(p)) if held.has(p) else _convert_val(fields.get(p)))
-	_views_script.callv(info.fn, args)
+	script.callv(info.fn, args)
 
 
 func _convert_val(v):
