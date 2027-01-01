@@ -1,0 +1,55 @@
+// A player gets onto what their own tick has just spawned, and ends what something else lies on. What's near is drawn with
+// what it's under, and what lay there where it was left, never at a place under what isn't drawn (predict_drawn_under_test.c).
+
+settings
+{
+    maxPlayers = 2;
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+
+component Hero { int age; }
+component Board { }
+component Box { }
+singleton Things { Entity hero; Entity cart; Entity box; Entity lid; }
+local singleton Seen { float hero; float box; float lid; int boards; }
+
+scene Main { }
+
+event(PlayerJoined joined) Setup(mut Things things)
+{
+    things.hero = Spawn(Hero { }, Transform { localPosition = float3(1, 0, 0) }, Owner { player = joined.player });
+    things.cart = Spawn(Transform { localPosition = float3(5, 0, 0) }, Owner { player = joined.player });
+    things.box = Spawn(Box { }, Transform { localPosition = float3(2, 0, 0) });
+    things.box.SetParent(things.cart, false);
+    things.lid = Spawn(Transform { localPosition = float3(0.5, 0, 0) });
+    things.lid.SetParent(things.box, false);
+}
+
+system Go(mut Hero hero, Things things)
+{
+    hero.age += 1;
+    if (hero.age == 5)
+    {
+        var board = Spawn(Board { }, Transform { localPosition = float3(40, 0, 0) }); // (Far from the player, and nobody's)
+        this.SetParent(board);
+    }
+    if (hero.age == 9) this.SetParent(default);
+    if (hero.age == 12)
+    {
+        things.box.SetParent(default);
+        things.cart.Destroy();
+    }
+}
+
+view Look(mut Seen seen, Things things, query (with Board) boards, World world)
+{
+    seen.hero = world.Get<Transform>(things.hero).position.x;
+    seen.box = world.Get<Transform>(things.box).position.x;
+    seen.lid = world.Get<Transform>(things.lid).position.x;
+    seen.boards = 0;
+    foreach (var row in boards) seen.boards += 1;
+}
