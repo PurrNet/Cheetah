@@ -1,0 +1,165 @@
+src/door.ts: ported
+--- src/door.ts
++++ src/door.ts (ported)
+@@ -1,7 +1,8 @@
++import { simulate, Simulated, View } from "@purrnet/cheetah";
+ import type { Light, Mesh, MeshStandardMaterial, Object3D } from "three";
+ import { creak, scoreOf } from "./page";
+ 
+-export class Door {
++export class Door extends Simulated {
+     isOpen = false;
+     hp = 3;
+     private shake = 0;
+@@ -13,35 +14,39 @@
+     declare hint?: HTMLElement;
+     holder?: { name: string };
+ 
+-    update(dt: number) {
++    @simulate update(dt: number) {
+         // Where the door is may be where the match has it
+         this.body.rotation.y = this.isOpen ? 1.5 : 0;
+ 
+         // One line, and some
+-        this.lamp.intensity = this.isOpen ? 1 : 0;
++        View(() => { this.lamp.intensity = this.isOpen ? 1 : 0; });
+ 
+         this.shake = Math.max(0, this.shake - dt);
+-        (this.handle.material as MeshStandardMaterial).emissive.set(0xff0000);
+-        this.handle.rotation.z = this.shake * 3; // a part of the door
+-        this.label.textContent = `${this.hp} of 3
++        View(() => {
++            (this.handle.material as MeshStandardMaterial).emissive.set(0xff0000);
++            this.handle.rotation.z = this.shake * 3; // a part of the door
++            this.label.textContent = `${this.hp} of 3
+   lives`;
+-        this.label.style.width = `${this.hp * 10}px`; /* wide */
++            this.label.style.width = `${this.hp * 10}px`; /* wide */
+ 
+-        if (this.hp === 0) this.body.visible = false;
++            if (this.hp === 0) this.body.visible = false;
++        });
+         if (this.isOpen) {
+-            this.label.hidden = true;
++            View(() => { this.label.hidden = true; });
+         } else {
+-            this.label.hidden = false;
++            View(() => { this.label.hidden = false; });
+             this.hp = Math.min(this.hp, 3);
+         }
+ 
+         // What an if asks of the page is asked there, and so is what may be missing
+-        if (this.hint) this.hint.textContent = "Open";
+-        if (this.holder) this.label.title = this.holder.name;
++        View(() => {
++            if (this.hint) this.hint.textContent = "Open";
++            if (this.holder) this.label.title = this.holder.name;
+ 
+-        for (const part of this.parts) part.castShadow = this.isOpen;
+-        this.parts.forEach(part => {
+-            part.receiveShadow = this.isOpen;
++            for (const part of this.parts) part.castShadow = this.isOpen;
++            this.parts.forEach(part => {
++                part.receiveShadow = this.isOpen;
++            });
+         });
+         for (let i = 0; i < 3; i++) this.shake += 0.1;
+     }
+@@ -48,12 +53,16 @@
+ 
+     hit(by: number) {
+         this.hp -= by;
+-        void creak.play();
+-        this.flash();
++        View(() => {
++            void creak.play();
++            this.flash();
++        });
+         if (this.hp > 0) return;
+-        const score = document.getElementById("score")!;
+-        score.textContent = `${scoreOf(this.hp)}`;
+-        console.log("broken");
++        View(() => {
++            const score = document.getElementById("score")!;
++            score.textContent = `${scoreOf(this.hp)}`;
++            console.log("broken");
++        });
+     }
+ 
+     /** What only draws is in the View of each line that calls it. */
+src/left.ts: ported
+--- src/left.ts
++++ src/left.ts (ported)
+@@ -1,8 +1,9 @@
++import { simulate, Simulated } from "@purrnet/cheetah"
+ import type { Mesh, Object3D, Scene } from "three"
+ import { nextAsked } from "./page"
+ 
+ // None of these only draw, or the match reads what they draw
+-export class Lamp {
++export class Lamp extends Simulated {
+     isOn = false
+     private count = 0
+     declare mesh: Mesh
+@@ -11,7 +12,7 @@
+     declare label: HTMLElement
+     declare target: Object3D
+ 
+-    update(dt: number) {
++    @simulate update(dt: number) {
+         this.mesh.visible = this.isOn
+         if (this.mesh.visible) this.count += dt
+ 
+src/gate.ts: ported
+--- src/gate.ts
++++ src/gate.ts (ported)
+@@ -1,4 +1,4 @@
+-import { Match, Simulated, simulate, type i32 } from "@purrnet/cheetah";
++import { Match, Simulated, simulate, type i32, View as PurrView } from "@purrnet/cheetah";
+ 
+ interface View {
+ 	readonly wide: i32;
+@@ -12,8 +12,10 @@
+ 
+ 	@simulate fall() {
+ 		this.hp -= Match.tick % 2;
+-		this.label.textContent = `${this.hp}`;
+-		this.label.className = "gate";
++		PurrView(() => {
++			this.label.textContent = `${this.hp}`;
++			this.label.className = "gate";
++		});
+ 	}
+ 
+ 	update() {
+
+Done:
+  src/door.ts:5: simulated: Door
+  src/door.ts:17: tick: update
+  src/door.ts:22: wrapped: `this.lamp.intensity = this.isOpen ? 1 : 0` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
+  src/door.ts:25: wrapped: `(this.handle.material as MeshStandardMaterial).emissive.s...` and the 4 lines after it in `View(() => { ... })`: It runs every tick. A @view method shows it every frame.
+  src/door.ts:35: wrapped: `this.label.hidden = true` in `View(() => ...)`: It only draws.
+  src/door.ts:37: wrapped: `this.label.hidden = false` in `View(() => ...)`: It only draws.
+  src/door.ts:42: wrapped: `if (this.hint) this.hint.textContent = "Open"` and the 3 lines after it in `View(() => { ... })`: It runs every tick. A @view method shows it every frame.
+  src/door.ts:56: wrapped: `void creak.play()` and the line after it in `View(() => { ... })`: It only draws.
+  src/door.ts:61: wrapped: `const score = document.getElementById("score")!` and the 2 lines after it in `View(() => { ... })`: It only draws.
+  src/left.ts:6: simulated: Lamp
+  src/left.ts:15: tick: update
+  src/gate.ts:15: wrapped: `this.label.textContent = `${this.hp}`` and the line after it in `PurrView(() => { ... })`: It runs every tick. A @view method shows it every frame.
+
+Left for you (12 things):
+  src/door.ts:17: Nothing says if dt is in seconds or milliseconds. Take it out, and write const dt = Match.deltaTime; for seconds.
+  src/door.ts:19: PTS0002: update can't use body, it's this machine's. Use it in a @view.
+  src/left.ts:15: Nothing says if dt is in seconds or milliseconds. Take it out, and write const dt = Match.deltaTime; for seconds.
+  src/left.ts:16: Lamp.update reads mesh.visible. Keep it in a field of the match's.
+  src/left.ts:17,24: PTS0002: update can't use mesh, it's this machine's. Use it in a @view.
+  src/left.ts:19,20: PTS0002: update can't use label, it's this machine's. Use it in a @view.
+  src/left.ts:22: PTS0002: update can't use scene, it's this machine's. Use it in a @view.
+  src/left.ts:23: PTS0002: update can't use target, it's this machine's. Use it in a @view.
+  src/left.ts:26: PTS0003: document belongs to the page. Use it in View(() => ...).
+  src/left.ts:31: PTS0002: update can't use glow, it's this machine's. Use it in a @view.
+  src/left.ts:35: PTS0003: dim uses glow, which belongs to the page, and it also changes count (left.ts:36). Put the page's part in View(() => ...), or in a method of its own.
+  src/page.ts:17: The match calls Door.update each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

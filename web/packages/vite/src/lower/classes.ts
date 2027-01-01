@@ -948,10 +948,10 @@ export class Classes {
         }
         if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression)) return null;
         const plain = this.plainRuns(n.expression.name);
+        // (One of the match's objects may have a method called pop or clear: that is its own, and no list's)
         return (plain ? plain.cases.some(c => plainly(c.body)) : methods(n.expression.name.text) && !this.isVector(n.expression.expression) && !this.isReference(n.expression.expression)) ? n.expression.expression : null;
     }
 
-    // (A class of the match's may have a method called pop or clear: that is its own, and no list's)
     /** Whether TypeScript has `node` as a vector or a rotation, whose methods all give another: a Vec3's add() isn't a Set's. */
     private isVector(node: ts.Expression): boolean {
         const type = this.checker.getNonNullableType(this.checker.getTypeAtLocation(node));

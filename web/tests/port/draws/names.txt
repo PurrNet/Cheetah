@@ -1,0 +1,1 @@
+src/door.ts src/left.ts src/gate.ts
