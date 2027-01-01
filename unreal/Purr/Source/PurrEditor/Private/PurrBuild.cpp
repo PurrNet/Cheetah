@@ -1369,6 +1369,10 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		{
 			Bodies.Changed.Add(Words[1]);
 		}
+		if (Count == 2 && Words[0] == TEXT("hears"))
+		{
+			Bodies.Hears.Add(Words[1]);
+		}
 		if (Count == 2 && Words[0] == TEXT("centers"))
 		{
 			Bodies.Centers.Add(Words[1]);
@@ -1535,6 +1539,7 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		Actions.Take(Class->GetDefaultObject());
 		Declared.Add(Writer.Declare(Class));
 		SayReplicated(Class, Text);
+		FPurrIgnored::OfClass(*Class, Bodies.Ignored);
 		Text.Lines.Add(FString::Printf(TEXT("prefab\t%s\t%s"), *Writer.Prefab(Class), *Class->GetPathName()));
 	}
 	for (const FString& Why : Writer.Errors)
@@ -1585,6 +1590,7 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 		}
 		Writer.Warnings.Append(Links->Warnings);
 	}
+	Bodies.SayIgnored(Writer.Warnings);
 	Text.Needs = MoveTemp(Writer.Ships);
 	Text.Errors.Append(Writer.Warnings);
 	Text.Purr = Out + FString::Join(Declared, TEXT("")) + Bodies.Assets() + Bodies.Parts() + Curves.Text() + Actions.Text();
@@ -1904,7 +1910,7 @@ FString Fill(FLevelWriter& Writer, UWorld* Level, const FString& Head, const TCH
 		Writer.Links->Check(*Level);
 	}
 	SayTagged(Writer.Tags, Level, Names);
-	const FString On = Attachments(Writer, Spawns), Joints = Writer.bPhysics ? PurrJoints::Write(Level, Names, Writer.Pointed, Writer.Bodies.bConstraints, Writer.Bodies.Own) : FString();
+	const FString On = Attachments(Writer, Spawns), Joints = Writer.bPhysics ? PurrJoints::Write(Level, Names, Writer.Pointed, Writer.Bodies.bConstraints, Writer.Bodies.Own, Writer.Bodies.Ignored) : FString();
 	for (const TPair<const AActor*, FString>& Spawn : Spawns)
 	{
 		Out += TEXT("    ") + (Writer.Pointed.Contains(Spawn.Key) ? TEXT("Entity ") + Names[Spawn.Key] + TEXT(" = ") : FString()) + Spawn.Value + TEXT(";\n");

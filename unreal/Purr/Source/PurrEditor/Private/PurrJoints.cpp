@@ -387,7 +387,7 @@ bool PurrJoints::Holds(const AActor& Actor)
 	return Sorted(&Actor).ContainsByPredicate([](const UPhysicsConstraintComponent* One) { return End(One, 0) || End(One, 1); });
 }
 
-void PurrJoints::Hold(const AActor* Actor, TArray<FPurrBodies::FChild>& Out)
+void PurrJoints::Hold(const AActor* Actor, bool bSample, TArray<FPurrBodies::FChild>& Out, TArray<FPurrIgnored::FOne>& Ignored)
 {
 	const TArray<const UPhysicsConstraintComponent*> Its = Sorted(Actor);
 	for (int32 i = 0; i < Its.Num(); i++)
@@ -403,6 +403,10 @@ void PurrJoints::Hold(const AActor* Actor, TArray<FPurrBodies::FChild>& Out)
 		if (!Why.IsEmpty())
 		{
 			LeaveOut(One, Why);
+		}
+		else
+		{
+			FPurrIgnored::OfConstraint(*One, bSample, Ignored);
 		}
 		FString Made = FString::Printf(TEXT("Which = %llu, Offset = %s, Turn = %s, Moves = int3(%d, %d, %d), Reach = %s, Turns = int3(%d, %d, %d), Angles = float3(%s, %s, %s)"), Purr::ComponentKey(*One),
 			*Vector(On.InverseTransformPosition(One->GetComponentLocation())), *Turn(On.GetRotation().Inverse() * One->GetComponentQuat()), int32(Along(Is, 0)), int32(Along(Is, 1)),
@@ -431,7 +435,7 @@ void PurrJoints::Hold(const AActor* Actor, TArray<FPurrBodies::FChild>& Out)
 	}
 }
 
-FString PurrJoints::Write(UWorld* Level, const TMap<const AActor*, FString>& Names, TSet<const AActor*>& Named, bool bCoded, const TSet<const AActor*>& Own)
+FString PurrJoints::Write(UWorld* Level, const TMap<const AActor*, FString>& Names, TSet<const AActor*>& Named, bool bCoded, const TSet<const AActor*>& Own, TArray<FPurrIgnored::FOne>& Ignored)
 {
 	const TGuardValue<const TSet<const AActor*>*> Known(Plain, &Own);
 	TArray<const UPhysicsConstraintComponent*> All;
@@ -473,6 +477,7 @@ FString PurrJoints::Write(UWorld* Level, const TMap<const AActor*, FString>& Nam
 			continue;
 		}
 		Say(One);
+		FPurrIgnored::OfConstraint(*One, false, Ignored);
 		FVector At = One->GetComponentLocation();
 		if (Is.GetAngularTwistMotion() == ACM_Locked && Is.GetAngularSwing1Motion() == ACM_Locked && Is.GetAngularSwing2Motion() == ACM_Locked && !Is.IsAngularBreakable())
 		{

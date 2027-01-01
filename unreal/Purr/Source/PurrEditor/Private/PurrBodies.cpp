@@ -31,6 +31,7 @@
 #include "PurrJoints.h"
 #include "PurrModule.h"
 #include "PurrNames.h"
+#include "PurrSaid.h"
 #include "PurrSettings.h"
 #include "PurrText.h"
 #include "PurrWheel.h"
@@ -613,6 +614,12 @@ TArray<FString> FPurrBodies::Of(const AActor* Actor, TArray<FChild>& Children)
 	bWalks = Actor->FindComponentByClass<UPurrCharacterMovement>() != nullptr;
 	const FTransform In(Actor->GetActorQuat(), Actor->GetActorLocation());
 	TArray<FShape> Found;
+	struct FOwn
+	{
+		const UPrimitiveComponent* Is;
+		int32 First, Count;
+	};
+	TArray<FOwn> Each; // Which of Found are whose
 	TInlineComponentArray<UPrimitiveComponent*> Components(Actor);
 	for (const UPrimitiveComponent* One : Components)
 	{
@@ -620,6 +627,7 @@ TArray<FString> FPurrBodies::Of(const AActor* Actor, TArray<FChild>& Children)
 		{
 			const int32 Had = Found.Num();
 			Shapes(One, One->GetComponentTransform(), In, Found, false);
+			Each.Add({ One, Had, Found.Num() - Had });
 			const UStaticMeshComponent* Mesh = Cast<UStaticMeshComponent>(One);
 			if (Named.Contains(One) && !Carried.Contains(One) && Found.Num() == Had && !(Mesh && Mesh->GetStaticMesh())) // Which Shapes said of a mesh
 			{
@@ -629,6 +637,14 @@ TArray<FString> FPurrBodies::Of(const AActor* Actor, TArray<FChild>& Children)
 		}
 	}
 	bStill = false;
+	bWalked |= bWalks;
+	const bool bListens = bTouches && IsOf(Actor, Hears);
+	for (const FOwn& One : Each)
+	{
+		const TConstArrayView<FShape> Its = MakeArrayView(Found).Slice(One.First, One.Count);
+		LookAt(One.Is, Is, Its);
+		Listen(One.Is, Its, Found, bListens);
+	}
 	TArray<FString> Out;
 	const bool bBody = Is || Found.Num() || Actor->FindComponentByClass<UPurrCharacterMovement>();
 	const FShape* First = Found.FindByPredicate([](const FShape& Shape) { return Shape.Rides.IsEmpty(); });
@@ -636,7 +652,7 @@ TArray<FString> FPurrBodies::Of(const AActor* Actor, TArray<FChild>& Children)
 	Roll(Actor, bBody, First ? First->Category & MAX_uint32 : int64(1) << ECC_WorldDynamic, Children);
 	if (bConstraints)
 	{
-		PurrJoints::Hold(Actor, Children);
+		PurrJoints::Hold(Actor, bMaking, Children, Ignored);
 	}
 	if (!bBody)
 	{
@@ -707,6 +723,90 @@ TArray<FString> FPurrBodies::Of(const AActor* Actor, TArray<FChild>& Children)
 	}
 	bOpen = false;
 	return Out;
+}
+
+void FPurrBodies::LookAt(const UPrimitiveComponent* One, const UPurrBodyComponent* Body, TConstArrayView<FShape> Found)
+{
+	const ECollisionEnabled::Type Works = One->GetCollisionEnabled();
+	if (Found.IsEmpty() && Works != ECollisionEnabled::ProbeOnly)
+	{
+		return;
+	}
+	TArray<FPurrIgnored::FOne>& Out = Reading ? Reading->Ignored : Ignored;
+	FPurrIgnored::OfShape(*One, Body, bWalks && !Reading, Reading != nullptr, bMaking && !Reading, Out);
+	const USkeletalMeshComponent* Skin = Cast<USkeletalMeshComponent>(One);
+	TArray<const UBodySetup*> Setups;
+	if (!Skin)
+	{
+		Setups.Add(const_cast<UPrimitiveComponent*>(One)->GetBodySetup());
+	}
+	else if (const UPhysicsAsset* Asset = Skin->GetPhysicsAsset())
+	{
+		Setups.Append(Asset->SkeletalBodySetups);
+	}
+	if (One->IsA<UStaticMeshComponent>())
+	{
+		FPurrIgnored::OfMesh(Setups[0], Found.ContainsByPredicate([](const FShape& Shape) { return !FCString::Strcmp(Shape.Kind, TEXT("MeshCollider")); }), Out);
+	}
+	if (Found.ContainsByPredicate([](const FShape& Shape) { return !Shape.IsSensor(); }))
+	{
+		const bool bFalls = Body && Body->Type == EPurrBodyType::Dynamic && !bWalks;
+		for (const UBodySetup* Setup : Setups)
+		{
+			FPurrIgnored::OfMaterial(FBodyInstance::GetSimplePhysicalMaterial(&One->BodyInstance, const_cast<UPrimitiveComponent*>(One), const_cast<UBodySetup*>(Setup)), bFalls, bFalls && Body->Mass <= 0, Out);
+		}
+	}
+}
+
+// Unreal tells two of each other where both have Generate Overlap Events on, which a mesh of a skeleton doesn't as it's made,
+// nor a Static Mesh Actor's
+void FPurrBodies::Listen(const UPrimitiveComponent* One, TConstArrayView<FShape> Found, TConstArrayView<FShape> All, bool bListens)
+{
+	if (!bTouches)
+	{
+		return;
+	}
+	for (const FShape& Shape : Found)
+	{
+		if (Shape.IsSensor() && !Shape.bUnheard)
+		{
+			Ears.AddUnique({ Shape.Category & MAX_uint32, Shape.Mask & Objects(), bListens });
+		}
+	}
+	if (One->GetGenerateOverlapEvents() || !CollisionEnabledHasQuery(One->GetCollisionEnabled()))
+	{
+		return;
+	}
+	const bool bOfClass = bMaking || !CastChecked<UPrimitiveComponent>(One->GetArchetype())->GetGenerateOverlapEvents();
+	const int64 Blocks = Answers(One, ECR_Block), Overlaps = Answers(One, ECR_Overlap) & Objects();
+	const bool bStops = CollisionEnabledHasPhysics(One->GetCollisionEnabled()) && (Blocks & Objects());
+	if (const USkeletalMeshComponent* Skin = Cast<USkeletalMeshComponent>(One))
+	{
+		// (One whose capsule is heard has its hit bones for shots)
+		if (Skin->GetPhysicsAsset() && !All.ContainsByPredicate([](const FShape& Shape) { return !Shape.bUnheard; }))
+		{
+			Deaf.Add({ { int64(1) << One->GetCollisionObjectType(), (Blocks & Objects()) | Overlaps, bListens },
+				{ FPurrIgnored::NameOf(*One, bOfClass), {}, TEXT("Generate Overlap Events off, so no trigger hears its hit bones. Turn it on.") } });
+		}
+	}
+	// A trigger whose own code listens. One that stops a trace beside others may be there for that
+	else if (bListens && Overlaps && !bStops && (!(Blocks & ~Objects()) || Found.Num() == All.Num()))
+	{
+		Ignored.Add({ FPurrIgnored::NameOf(*One, bOfClass), {}, TEXT("Generate Overlap Events off, so it hears nothing. Turn it on.") });
+	}
+}
+
+void FPurrBodies::SayIgnored(TArray<FPurrSaid>& Out) const
+{
+	TArray<FPurrIgnored::FOne> Its = Ignored;
+	for (const FDeaf& One : Deaf)
+	{
+		if (Ears.ContainsByPredicate([&One](const FEar& Ear) { return (Ear.bListens || One.Is.bListens) && (Ear.Sees & One.Is.Kind) && (One.Is.Sees & Ear.Kind); }))
+		{
+			Its.Add(One.Says);
+		}
+	}
+	FPurrIgnored::Say(Its, bWalked, Out);
 }
 
 const AActor* FPurrBodies::Make(const UClass* Class)
@@ -909,6 +1009,10 @@ void FPurrBodies::Read(AActor* Actor, FScenery& Out)
 		{
 			FScenery::FBody Body = { One->GetPathName(), Actor->GetActorNameOrLabel() + TEXT("/") + One->GetName(), FTransform(Place.GetRotation(), Place.GetLocation()) };
 			Shapes(One, Place, Body.At, Body.Shapes, true);
+			if (&Place == &Places[0])
+			{
+				LookAt(One, nullptr, Body.Shapes);
+			}
 			if (Body.Shapes.Num())
 			{
 				Out.Bodies.Add(MoveTemp(Body));
@@ -958,6 +1062,7 @@ FString FPurrBodies::Scenery(UWorld* Level, const FPurrWhole& Whole)
 		{
 			UE_LOG(LogPurr, Warning, TEXT("%s"), *What);
 		}
+		Ignored.Append(One->Ignored);
 	}
 	// The same level is the same text
 	Stand.StableSort([](const FScenery::FBody& A, const FScenery::FBody& B) { return A.Path < B.Path; });

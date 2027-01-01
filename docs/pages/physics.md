@@ -471,7 +471,10 @@ limit is put on a dynamic body as the tick's physics starts, so a hit can spin i
 | **Kill Z** (World Settings), and **Enable World Bounds Checks** | what falls below it is [destroyed](spawning.md#removing-it-when-they-leave) |
 
 The build says what would be fallen through: a mesh that blocks and has no simple collision (Static Mesh Editor >
-Collision > Add Box Simplified Collision), and a Purr Body with no collision.
+Collision > Add Box Simplified Collision), and a Purr Body with no collision. It also warns of each setting you changed
+that does nothing in the match, such as a component's **Inertia Tensor Scale** or a constraint's **Projection**.
+
+Sub-stepping and the solver's options in Project Settings > Physics are for Unreal's own physics alone.
 
 In simulated code the Purr Body has Unreal's names: `AddImpulse`, `AddAngularImpulseInRadians` (both with `bVelChange`),
 `AddForce` and `AddTorqueInRadians` (for this tick: call them each tick they push; with `bAccelChange`, whatever it
@@ -2676,8 +2679,10 @@ two that meet faster than 1 m a second, where they met fastest. `ON(Touched, Loc
 machine alone, for a sound or a spark.
 
 A component that blocks some kinds of object and overlaps others does both. Two triggers don't sense each other: one of
-the two has to block something. **Generate Overlap Events** must be on for a component that also blocks to hear what it
-overlaps.
+the two has to block something.
+
+A trigger and what comes into it both need **Generate Overlap Events** on, as in Unreal. A Skeletal Mesh has it off until you
+turn it on, and so has a Static Mesh Actor. What two components block is told either way.
 
 In a Blueprint: **On Touched (Simulated)**, **On Parted (Simulated)** and **On Hit (Simulated)**. Unreal's own Begin
 Overlap and Event Hit are this machine's.

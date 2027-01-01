@@ -146,6 +146,9 @@ void CheckOldSave(class UPurrMatch* Match, class UWorld* World);
 /** Every math node a simulated graph may have, held to Unreal's own function. */
 void CheckNodes(class UPurrMatch* Match, class UWorld* World);
 
+/** Every setting Unreal's Details have for what the match plays: it's the match's, or said to do nothing there (PurrSettingsTest.cpp). */
+void CheckSettings(class UWorld* World);
+
 /** What a Blueprint's Event Tick may not do to the match, said on its nodes. */
 void CheckEventGraphs(class UWorld* World);
 void CheckPlainGraphs(class UWorld* World);
