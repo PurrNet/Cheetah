@@ -11,7 +11,7 @@ export class Edits {
     /** How the file ends a line. */
     readonly newline: string;
     /** What ends a statement where the next line can't be read as more of it. */
-    private readonly semicolon: boolean;
+    readonly semicolon: boolean;
     /** What the file's own text is in. */
     private own: string | undefined;
     /** Every name that the file has or uses, but for what is asked of something: `.update`. */

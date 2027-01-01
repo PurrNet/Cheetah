@@ -589,7 +589,7 @@ namespace PurrNet.Cheetah.CSharp
             }
 
             // `var items = bag.items;` in C# is bag's own list: Purr names bag.items wherever items is read.
-            if (!SayCopies && allowMut && v.Initializer != null && IsShared(type) && IsLastingPlace(v.Initializer.Value))
+            if (!SaysNames(type) && allowMut && v.Initializer != null && IsShared(type) && IsLastingPlace(v.Initializer.Value))
             {
                 if (Reassigned(local))
                 {
@@ -622,7 +622,7 @@ namespace PurrNet.Cheetah.CSharp
                 return SaysNoType(v.Initializer.Value) ? TypedAndLeft(v.Initializer.Value, v.Identifier.ValueText) : "_ = " + Expression(v.Initializer.Value);
             }
             // `var pick = c ? xs : ys;` changed after: one of two lists in C# (Lowerer.Collections.Methods.cs)
-            if (!SayCopies && ChosenCollection(v.Initializer?.Value, local, v))
+            if (!SaysNames(type) && ChosenCollection(v.Initializer?.Value, local, v))
                 return null;
             CopyChanged(v, local);
             if (type is INamedTypeSymbol func && func.ContainingNamespace?.ToDisplayString() == "System" && (func.Name == "Func" || func.Name == "Action") && IsMatchCode() && CodeOfPlace(local) == null)

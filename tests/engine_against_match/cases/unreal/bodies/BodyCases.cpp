@@ -107,6 +107,21 @@ CASES(bodies)
 		Watch(TEXT("box"), Put<ACrate>(V(0, 0, 0), [](ACrate& One) { One.Body->LinearDamping = 2; }), TEXT("place"));
 		InTheAir();
 	});
+	Scene(TEXT("falls/asleep"), 1, TEXT("Boxes in the air with Start Awake off: one is left alone, one is pushed and one is hit by a ball."), []
+	{
+		const auto Hangs = [](const TCHAR* Name, double X)
+		{
+			ACrate* One = Put<ACrate>(V(X, 0, 0), [](ACrate& Is) { Is.Body->bStartAwake = false; });
+			Watch(Name, One, TEXT("place"));
+			return One;
+		};
+		Hangs(TEXT("alone"), 0);
+		ACrate* Pushed = Hangs(TEXT("pushed"), 400);
+		Put<AShover>(V(0, 0, 0), [Pushed](AShover& One) { One.On = Pushed; });
+		Hangs(TEXT("hit"), -400);
+		Watch(TEXT("ball"), Put<ABall>(V(-400, 0, 200)), TEXT("place"));
+		Soft();
+	});
 	Scene(TEXT("falls/no_gravity"), 1, TEXT("A box without gravity goes straight on."), []
 	{
 		Watch(TEXT("box"), Put<APushed>(V(0, 0, 0), [](APushed& One) { One.Body->GravityScale = 0; One.Speed = V(300, 100, 50); }), TEXT("place Goes"));

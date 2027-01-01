@@ -44,6 +44,7 @@ public:
 		Ticks++;
 		Animator->SetFloat(TEXT("Speed"), Ticks < 20 ? 0.0f : Ticks < 70 ? 150.0f : Ticks < 120 ? 300.0f : Ticks < 126 ? 0.0f : Ticks < 150 ? 220.0f : 0.0f);
 		Animator->SetFloat(TEXT("Lean"), Ticks < 40 ? 0.0f : Ticks < 100 ? 0.5f : 1.0f);
+		Animator->SetFloat(TEXT("Along"), (Ticks % 90) / 100.0f); // To 0.89 and back to 0
 		Animator->SetInteger(TEXT("Stance"), Ticks < 30 ? 0 : Ticks < 80 ? 1 : Ticks < 130 ? 2 : 0);
 		Animator->SetBool(TEXT("Strike"), Ticks == 50 || (Ticks >= 90 && Ticks < 95));
 		if (bTurns) AddActorWorldRotation(FRotator(0, 2, 0));
@@ -59,6 +60,29 @@ public:
 	ON(Struck) void Hits(const FStruck& By) { Strikes++; }
 	ON(Stepped) void Steps1(const FStepped& By) { Steps++; }
 	ON(Rested) void Rest(const FRested& By) { Rests++; }
+};
+
+// One whose hip has a box that's asked from three sides how large it is
+UCLASS()
+class AGrows : public AActs
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() float Ahead = 0;
+	UPROPERTY() float Beside = 0;
+	UPROPERTY() float Above = 0;
+	SIMULATE() void Measure()
+	{
+		const FVector Hip = Animator->GetSocketLocation(TEXT("pelvis"));
+		Ahead = Out(Hip, FVector(300, 0, 0));
+		Beside = Out(Hip, FVector(0, 300, 0));
+		Above = Out(Hip, FVector(0, 0, 300));
+	}
+	float Out(FVector From, FVector By)
+	{
+		FHitResult Hit;
+		return Match::LineTrace(Hit, From + By, From) ? 300 - Hit.Distance : 0;
+	}
 };
 
 // One that its state's name is asked of

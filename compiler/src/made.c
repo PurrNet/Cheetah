@@ -528,12 +528,17 @@ typedef struct wrong {
     decl *comp;
     const expr *at;
     const char *what;
+    bool looked; // Only what it can't do because something looks: each look would roll others, and none says what the last did
 } wrong;
 
 static void wrong_expr(const expr *e, void *with)
 {
     wrong *w = with;
     if (w->at) return;
+    if (w->looked) {
+        if (e->call == CALL_ROLL) w->at = e, w->what = "roll random numbers";
+        return;
+    }
     // Where the root it goes by is in a [Made] function's hands too: a look inside a look, which may come round to the first
     if (takes_value(e) && e->type_decl->made_by) w->comp->made_again = true;
     if (e->call == CALL_SPAWN || e->call == CALL_LOAD || e->call == CALL_SEND || e->call == CALL_ADD || e->call == CALL_REMOVE || e->call == CALL_DESTROY) {
@@ -542,7 +547,7 @@ static void wrong_expr(const expr *e, void *with)
     w->at = e;
 }
 
-static void check_made_by(pieces *all, decl *comp)
+static void check_made_by(pieces *all, decl *comp, const bool looked)
 {
     flow f = {0};
     const int number = ++all->runs;
@@ -550,7 +555,7 @@ static void check_made_by(pieces *all, decl *comp)
     own->run = number;
     vec_push(f.reach, own);
     (void)reach_all(&f, number);
-    wrong w = {comp, NULL, NULL};
+    wrong w = {comp, NULL, NULL, looked};
     for (int i = 0; i < f.reach.count && !w.at; i++) each_in_stmt(f.reach.items[i]->code->body, &(each_in){wrong_expr, nothing, &w});
     if (!w.at) return;
     diag_error_rule(w.at->at, "a [Made] function can't %s", w.what);
@@ -632,7 +637,11 @@ void find_made(program *prog)
         for (int k = 0; p && k < p->entities.count; k++) each_in_expr(p->entities.items[k].spawn, &(each_in){part_fields, nothing, NULL});
     }
     pieces all = {0};
-    for (int i = 0; i < prog->components.count; i++) if (prog->components.items[i]->made_by) check_made_by(&all, prog->components.items[i]);
+    for (int i = 0; i < prog->components.count; i++) if (prog->components.items[i]->made_by) check_made_by(&all, prog->components.items[i], false);
     each_run(prog, &all, run);
+    for (int i = 0; i < prog->components.count; i++) {
+        decl *const d = prog->components.items[i];
+        if (d->made_by && d->made_looked && d->made_by->rolls) check_made_by(&all, d, true);
+    }
     find_added(prog, &all);
 }

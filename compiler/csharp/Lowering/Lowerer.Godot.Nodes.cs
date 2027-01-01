@@ -888,7 +888,7 @@ namespace PurrNet.Cheetah.CSharp
             string held = KeptOf(node, at);
             if (HasBody2D(type)) return GodotAngles(name, BodyHere + ".angle", true, true, held);
             if (flat && world) return GodotAngles(name, "Godot.GlobalAngle(" + TheWorld(at) + ".ParentToWorld(" + OwnEntity(at) + "), " + code.TransformName + ")", true, true, null);
-            return GodotAngles(name, IsGodot3DBody(type) ? BodyHere + ".rotation" : world ? GodotWorldRotationExpr(null, at) : GodotOwnPlace(node, at, "localRotation"), false, flat, held);
+            return GodotAngles(name, IsGodot3DBody(type) ? BodyHere + ".rotation" : world ? GodotWorldRotationExpr(node, at) : GodotOwnPlace(node, at, "localRotation"), false, flat, held);
         }
 
         string GodotOwnProperty(SyntaxNode at, string name)

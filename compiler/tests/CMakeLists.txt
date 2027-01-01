@@ -2336,6 +2336,8 @@ purr_e2e_test(given_fails) # ...and one there of a function that fails
 purr_e2e_test(given_maybe) # ...and one at a Maybe, which does nothing at all where there's nobody
 purr_e2e_test(given_loops) # ...and in a loop's condition, whose rounds each make their own
 purr_e2e_test(query_local_fields) # Current attached local fields through read-only and mutable query bindings
+purr_e2e_test(query_fields_made) # A view's own local fields, held while its loop makes other entities'
+purr_e2e_test(query_fields_nested) # ...and a row's, held by the loop around
 purr_e2e_test(event_containers) # Selectively retained container values in local event journals
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_queries PRIVATE purr_platform)
@@ -2758,6 +2760,30 @@ if(PURR_NODE)
             HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_hidden_places_test.c")
         target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
         add_dependencies(purrc_e2e_${build} purrc_hidden_objects_game)
+        add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
+    endforeach()
+    # Random programs whose entities each have lists and objects of their own, which every row changes: the same match on one
+    # thread and on several, and what JavaScript says
+    set(threads_objects "${CMAKE_CURRENT_BINARY_DIR}/threads_objects/game.purr")
+    add_custom_command(OUTPUT "${threads_objects}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_threads_random.mjs" "${threads_objects}" "${PURR_DIFFERENTIAL_SEED}"
+        DEPENDS objects_threads_random.mjs VERBATIM)
+    add_custom_target(purrc_threads_objects_game DEPENDS "${threads_objects}")
+    foreach(build IN ITEMS objects_threads_random objects_threads_random_stored)
+        set(stored)
+        if(build MATCHES "stored")
+            set(stored OBJECTS_STORED)
+        endif()
+        purr_add_game(purrc_e2e_${build} ${stored} SOURCES "${threads_objects}" NAME game
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_threads_random_test.c")
+        target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        add_dependencies(purrc_e2e_${build} purrc_threads_objects_game)
+        purr_test_parallel_work(purrc_e2e_${build} 1u)
+        target_compile_definitions(purrc_e2e_${build} PRIVATE PURR_TEST_PIECE_WORK=1u)
+        if(PURR_PLATFORM)
+            target_link_libraries(purrc_e2e_${build} PRIVATE purr_platform)
+            target_compile_definitions(purrc_e2e_${build} PRIVATE PURR_OBJECTS_THREADS=1)
+        endif()
         add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
     endforeach()
     # Every two and three values that can meet in one, each its own object or a new one, in every order (objects_arms.mjs)
@@ -3199,6 +3225,13 @@ purr_e2e_test(objects_prefabs) # ...and a constant a prefab gives to more than o
 purr_e2e_test(objects_helpers) # The match's functions, called by this machine's own code
 purr_e2e_test(objects_parted) # `x = x.Copy();`: another list for one of two names
 purr_e2e_test(objects_compared) # Which of two objects one is, and a loop through a copy of a list
+purr_e2e_test(lines_apart) # Lines that take more than one of C's, each of which once gave C that doesn't compile
+purr_add_game(purrc_e2e_lines_apart_stored OBJECTS_STORED SOURCES e2e/lines_apart.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/lines_apart_test.c")
+target_include_directories(purrc_e2e_lines_apart_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_lines_apart_stored COMMAND purrc_e2e_lines_apart_stored)
+purr_e2e_test(lines_apart_front) # ...and as a front end writes them
+purr_e2e_test(made_objects) # What a [Made] function makes where a look runs it
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_kept_loops) # ...and one the match has no more is said where a loop reads it, and nowhere else
@@ -3255,6 +3288,8 @@ purr_add_game(purrc_e2e_objects_hidden_places_stored OBJECTS_STORED SOURCES e2e/
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_hidden_places_test.c")
 target_include_directories(purrc_e2e_objects_hidden_places_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_objects_hidden_places_stored COMMAND purrc_e2e_objects_hidden_places_stored)
+purr_e2e_test(objects_index) # A place in an object by an index that makes another, which can move the first
+purr_e2e_test(objects_hidden_fails) # ...also those a function that fails leaves its `out`s with
 purr_e2e_test(objects_hidden_input) # ...nor what the hidden player sends, of an input that has objects and makes some
 purr_e2e_test(objects_placed)  # A prefab with objects of the match's placed on this machine alone, and tasks that wait with one
 # ...as another program, an engine's, reads and writes them: each place a value of its own
@@ -3288,6 +3323,8 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_objects_threads PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_objects_threads PRIVATE PURR_OBJECTS_THREADS=1)
 endif()
+purr_e2e_test(objects_put) # An object put in place of an element, of a variable's list or the match's
+purr_e2e_test(objects_rows) # What a row makes, kept, let go of, and carried out of the system
 # A view's loop on threads, which reads fields that have another object than the tick before
 purr_e2e_test(objects_glide_threads)
 purr_test_parallel_work(purrc_e2e_objects_glide_threads 100000u)

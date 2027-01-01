@@ -1,0 +1,87 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "given-as";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Ship
+{
+    float x;
+    int y;
+    float r = 2.0;
+    int hp = 3;
+    Shot shot = Shot { x = 1.0, y = 2.0, hp = 3 };
+}
+
+event(EarlySpawned) Ship_start(with Main)
+{
+    Spawn(Ship, Transform);
+    Spawn(Ship { x = 4.0 }, Transform);
+}
+
+bool Ship_near(Spot a, float by) given (Ship purrSelf)
+{
+    return ship_far(Spot { x = purrSelf.x, y = purrSelf.y }, a) < by;
+}
+
+[Tick]
+system Ship_tick(mut Ship purrSelf, Transform purrTransform, query (Ship purrShip) purrAllShip)
+{
+    foreach (var purrRow1 in purrAllShip)
+    {
+        if (purrRow1.entity != this && ship_touches(Sized { x = purrSelf.x, y = purrSelf.y, r = purrSelf.r }, Sized { x = purrRow1.purrShip.x, y = purrRow1.purrShip.y, r = purrRow1.purrShip.r }))
+        {
+            purrSelf.hp -= 1;
+        }
+        if (Ship_near(Spot { x = purrRow1.purrShip.x, y = purrRow1.purrShip.y }, 3.0) || (Ship_near(Spot { x = 1.0, y = 2.0 }, 2.0) at purrRow1.entity))
+        {
+            purrSelf.hp -= 1;
+        }
+    }
+    if (ship_touches(Sized { x = purrSelf.shot.x, y = purrSelf.shot.y }, Sized { x = purrSelf.x, y = purrSelf.y, r = purrSelf.r }))
+    {
+        purrSelf.hp -= 1;
+    }
+    if (ship_far(Spot { x = purrTransform.localPosition.x, y = purrTransform.localPosition.y }, Spot { x = (purrTransform.localPosition + float3(1.0, 0.0, 0.0)).x, y = (purrTransform.localPosition + float3(1.0, 0.0, 0.0)).y }) > 3.0)
+    {
+        purrSelf.hp = 0;
+    }
+}
+
+float ship_far(Spot a, Spot b)
+{
+    return purrHypot2(a.x - b.x, a.y - b.y);
+}
+
+bool ship_touches(Sized a, Sized b)
+{
+    float x = a.x;
+    float y = a.y;
+    return ship_far(Spot { x = a.x, y = a.y }, Spot { x = b.x, y = b.y }) < ((a.r ?? 1.0)) + ((b.r ?? 1.0)) && x + y > 0.0;
+}
+
+float purrHypot2(float s0, float s1) { return Math.Sqrt(s0 * s0 + s1 * s1); }
+
+struct Shot
+{
+    float x;
+    float y;
+    int hp;
+}
+
+struct Spot
+{
+    float x;
+    float y;
+}
+
+struct Sized
+{
+    float x;
+    float y;
+    float? r;
+}

@@ -1,0 +1,38 @@
+// What a [Made] function is handed where a look at a new entity runs it: what tells its objects apart, the match's seed.
+// Each look runs it again, and the entity's own run comes last, so each has the objects of its own.
+shared struct Pack { int n; List<int> items; }
+
+component Body { Pack first; Pack second; int seed; int n; }
+
+scene Main { }
+
+singleton Seen { int first; int second; int items; int alike; int seeds; int apart; }
+
+[Made] void Start(mut Body body)
+{
+    body.first = Pack { n = body.n, items = [body.n] };
+    body.second = Pack { n = body.n + 1 };
+    body.seed = Random.seed;
+}
+
+event(EarlySpawned) Early(mut Body body) { Start(body); }
+
+event(EarlySpawned) Setup(World world, mut Seen seen, with Main)
+{
+    foreach (var i in [1, 2, 3]) {
+        var made = Spawn(Body { n = i * 10 });
+        seen.first += world.Get<Body>(made).first.n;                   // 10 + 20 + 30
+        seen.second += world.Get<Body>(made).second.n;                 // 11 + 21 + 31
+        seen.items += world.Get<Body>(made).first.items[0];            // 10 + 20 + 30
+        seen.seeds += world.Get<Body>(made).seed == Random.seed ? 1 : 0;
+    }
+}
+
+[Tick]
+system Count(mut Seen seen, query (Body body) all)
+{
+    foreach (var a in all) {
+        seen.alike += a.body.first.n + 1 == a.body.second.n && a.body.seed == Random.seed ? 1 : 0;
+        foreach (var b in all) seen.apart += a.body.first != b.body.first && a.body.first != b.body.second ? 1 : 0; // 3 * 2
+    }
+}

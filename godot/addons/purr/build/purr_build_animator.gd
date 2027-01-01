@@ -1222,8 +1222,12 @@ static func _tree_of(node: Node) -> AnimationTree:
 
 ## Whether a PurrAnimator of a scene plays `player`, whose Call Method keys are the match's then
 static func plays(root: Node, player: AnimationPlayer) -> bool:
-	return ([root] + root.find_children("*", "", true, false)).any(func(node: Node) -> bool:
-		return _find_purr_animator(node) != null and _find_animation_player(node, _tree_of(node)) == player)
+	return ([root] + root.find_children("*", "", true, false)).any(func(node: Node) -> bool: return played_by(node) == player)
+
+
+## The AnimationPlayer that a node's PurrAnimator plays, null for none
+static func played_by(node: Node) -> AnimationPlayer:
+	return _find_animation_player(node, _tree_of(node)) if _find_purr_animator(node) != null else null
 
 
 static func _find_animation_tree(node: Node, purr_anim: Node) -> AnimationTree:

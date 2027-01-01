@@ -1076,6 +1076,10 @@ static void gen_objects_twice(gen *g, const decl *sys);
 static void gen_objects_lanes(gen *g, const decl *sys, bool done);
 static void gen_shared_assign(gen *g, sb *o, const stmt *s, expr *left, const expr *sm);
 static bool shared_can_free_now(const decl *code, const stmt *s, const decl *d);
+static bool rows_own_met(const gen *g, const decl *d);
+static void settle_row_objects(gen *g, program *prog);
+static void gen_row_objects(gen *g, const decl *sys);
+static const char *row_objects_land(const decl *sys);
 static bool shared_cg_expr_equal(const expr *a, const expr *b);
 static void gen_shared_gather_types(gen *g, const decl *sys);
 static bool gen_shared_gather_stmt(gen *g, const stmt *s);
@@ -2023,11 +2027,16 @@ static const char *decl_where(const decl *d)
 }
 
 // Where an object of the shared type `d` keeps its text and lists: as a component does, or with this machine's own where it's
-// one of those, by `id`, C of its handle
-static const char *shared_where(const program *prog, const decl *d, const char *id)
+// one of those, by `id`, C of its handle. Or in the scratch area while it's its row's own: `st` is C of its store, or NULL
+// where none can be
+static const char *shared_where(const program *prog, const decl *d, const char *st, const char *id)
 {
-    if (!prog->local_objects) return decl_where(d);
+    if (!prog->local_objects && !(st && d->starts_rows)) return decl_where(d);
     sb b = {0};
+    if (st && d->starts_rows) {
+        sb_printf(&b, "purr_swhere_%s(%s, %s)", type_cname(d), st, id);
+        return b.data;
+    }
     if (d->heap_id) sb_printf(&b, "((%s) & PURR_STORE_LOCAL ? PURR_IN_LOCAL : %s)", id, decl_where(d));
     else sb_printf(&b, "purr_objects_where(%s)", id);
     return b.data;
@@ -2178,6 +2187,24 @@ static bool query_reaches(const program *prog, const decl *part)
             if (mask_has(d->methods.items[k]->query_fields, part->part_of->index)) return true;
     }
     return false;
+}
+
+// Whether a component's local fields are changed through a query: a row of them is made inside code that holds others
+static bool query_changes(const program *prog, const decl *part)
+{
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        if (mask_has(d->query_mut_fields, part->part_of->index)) return true;
+        for (int k = 0; k < d->methods.count; k++)
+            if (mask_has(d->methods.items[k]->query_mut_fields, part->part_of->index)) return true;
+    }
+    return false;
+}
+
+// What makes such a row: where code holds others, one that leaves them where they are
+static const char *fields_add(const program *prog, const decl *part)
+{
+    return query_changes(prog, part) ? "purr_attached_add_still" : "purr_attached_add";
 }
 
 static bool correction_snap(const field *f)
@@ -4917,7 +4944,8 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
         if (data) {
             sb_printf(o, "(purr_shared_data_%s){", type_cname(d));
         } else {
-            sb_printf(o, "purr_snew_%s%s(", owned ? "owned_" : "", type_cname(d));
+            // (What `purr_of` has is another's too: in the scratch area two would change one list)
+            sb_printf(o, "purr_snew_%s%s(", owned ? "owned_" : !whole && rows_own_met(g, d) ? "row_" : "", type_cname(d));
             gen_store_ptr(g, o, d->shared_index);
             sb_printf(o, ", (purr_shared_data_%s){", type_cname(d));
         }
@@ -5371,13 +5399,15 @@ static bool task_grid_local(const gen *g, const expr *e)
 static const char *object_where(gen *g, const expr *e)
 {
     const decl *const d = e->kind == E_NAME ? g->routine->owner : e->object->type.decl;
-    sb b = {0};
-    if (g->prog->local_objects) {
+    sb b = {0}, st = {0};
+    const bool rows = rows_own_met(g, d);
+    if (rows) gen_store_ptr(g, &st, d->shared_index);
+    if (g->prog->local_objects || rows) {
         sb_put(&b, "(");
         gen_shared_handle_of(g, &b, e);
         sb_put(&b, ").id");
     }
-    return shared_where(g->prog, d, b.data);
+    return shared_where(g->prog, d, st.data, b.data);
 }
 
 // Where a place's memory is, as C, for its text and lists (see purr/text.h):
@@ -7207,13 +7237,20 @@ static bool in_object(const expr *e)
     return true;
 }
 
+static bool is_count(const expr *e) // `rows.count`
+{
+    if (e->kind != E_MEMBER || e->field) return false;
+    const type_kind of = e->object->type.kind;
+    return of == TY_LIST || of == TY_MAP || of == TY_SET || of == TY_ARRAY || of == TY_STRING || of == TY_GRID || of == TY_QUERY;
+}
+
 // Whether what goes to a front end's other name of a place (refs.h) is no place, or one of another type: a copy does
 static bool takes_copy(const param *p, const expr *arg)
 {
     const expr *of = arg;
     while (of->kind == E_MEMBER || of->kind == E_INDEX) of = of->object;
     return p->ref && p->mode == PARAM_MUT
-        && (of->kind == E_METHOD || of->kind == E_CALL || (!addressable(arg) && !is_slot(arg) && !in_object(arg)) || arg->kept || arg->type.kind != p->type.kind || arg->type.decl != p->type.decl);
+        && (is_count(arg) || of->kind == E_METHOD || of->kind == E_CALL || (!addressable(arg) && !is_slot(arg) && !in_object(arg)) || arg->kept || arg->type.kind != p->type.kind || arg->type.decl != p->type.decl);
 }
 
 static void gen_routine_call(gen *g, sb *o, const expr *e)
@@ -10368,6 +10405,14 @@ static bool moves_objects(const expr *e)
     return false;
 }
 
+// ...as an index of the place `e` in an object is worked out: `bag.rows[Of(Bag { })].ores`, whose slot is reached by the address
+// of bag's list
+static bool index_moves(const expr *e)
+{
+    for (; !stored_field(e); e = e->object) if (e->kind == E_INDEX && moves_objects(e->lhs)) return true;
+    return false;
+}
+
 static void operand_push(operand_list *ops, expr *e, const operand_role role)
 {
     const operand op = {e, role};
@@ -10500,6 +10545,7 @@ static void collect_operands(ordering *out, const operand_list *ops, const bool 
             if ((ops->items[i].role == USED || in_slot(e)) && first >= 0 && (first != i || last != i)) out->forced = true;
             // (bag.items.Add(Item { }): the new item is made before bag's list is reached)
             if (ops->items[i].role == PLACE && in_object(e)) {
+                out->forced |= index_moves(e);
                 for (int k = 0; k < ops->count; k++) if (k != i && moves_objects(ops->items[k].e)) out->forced = true;
             }
             continue;
@@ -10879,6 +10925,7 @@ static void hoist_block(gen *g, const expr *e, const char *name)
     for (int i = 0; i < e->block->stmts.count; i++) gen_stmt(g, e->block->stmts.items[i]);
     memcpy(g->qrow_known, known, sizeof known);
     if (gives) {
+        hoist_spawns(g, e->lhs); // (Last in the block, as it's of what the lines before made)
         indent(g, &g->c);
         sb_printf(&g->c, "%s = ", name);
         gen_expr(g, &g->c, e->lhs);
@@ -10963,7 +11010,7 @@ static void hoist_assign(gen *g, const stmt *s)
     if (target_writes && !waits && !settled(s->value)) ordered.forced = true;
     // rows[0].x = Grow(rows): the target's slot is found once the value's calls have run
     if (value_writes && (s->target->kind == E_MEMBER || s->target->kind == E_INDEX) && in_slot(s->target->object)) ordered.forced = true;
-    if (in_object(s->target) && moves_objects(s->value)) ordered.forced = true; // bag.items[0] = Item { }
+    if (in_object(s->target) && (moves_objects(s->value) || index_moves(s->target))) ordered.forced = true; // bag.items[0] = Item { }
     hoist_ordered(g, &ordered);
 }
 
@@ -12290,6 +12337,41 @@ static void gen_world_edit(gen *g, const expr *e)
     line(g, o, "}");
 }
 
+// `name`, a `mut` parameter of a function written into its caller (gen_inline), for an argument that's an element of a
+// list, a map or an array or in one, `Fill(rows[0]) { ... }`, or for a copy of one that has no place (takes_copy): as a
+// call takes them (gen_routine_call)
+static void gen_inline_slot(gen *g, sb *o, gen_frame *frame, const param *p, expr *arg, const type want, const bool copied, const char *name)
+{
+    const bool words = p->type.kind == TY_STRING;
+    const char *const at = made_up(g, "at"), *const none = made_up(g, "none"), *const where = made_up(g, "where");
+    indent(g, o);
+    if (copied) {
+        sb_printf(o, "%s %s = ", c_type(want), none);
+        gen_value_of(g, o, arg, want);
+        sb_put(o, ";\n");
+        line(g, o, "const uint32_t %s = PURR_IN_SCRATCH;", where);
+        if (words) line(g, o, "const purr_textref %s = {NULL, &%s, %s};", name, none, where);
+        else line(g, o, "%s *const %s = (%s *)&%s;", c_type(p->type), name, c_type(p->type), none);
+    } else {
+        sb_printf(o, "%s *const %s = ", elem_ctype(p->type), at);
+        gen_slot(g, o, arg);
+        sb_put(o, ";\n");
+        line(g, o, "%s %s;", elem_ctype(p->type), none);
+        line(g, o, "if (!%s) memset(&%s, 0, sizeof %s);", at, none, none);
+        line(g, o, "const uint32_t %s = %s ? %s : PURR_IN_SCRATCH;", where, at, place_where(g, arg));
+        if (words) line(g, o, "const purr_textref %s = {%s ? %s : &%s, NULL, %s};", name, at, at, none, where);
+        else line(g, o, "%s *const %s = %s ? %s : &%s;", c_type(p->type), name, at, at, none);
+    }
+    line(g, o, "(void)%s;", where);
+    if (!takes_where(p)) return;
+    gen_frame *const caller = g->frame;
+    g->frame = frame;
+    const char *const own = where_name(g, p->name);
+    g->frame = caller;
+    line(g, o, "const uint32_t %s = %s;", own, where);
+    line(g, o, "(void)%s;", own);
+}
+
 // Foldout("Audio", menu.audioOpen) { ... }: a function that takes an Action is
 // copied into the call. Its parameters are locals, a mut one pointing at the
 // caller's variable, and its body runs the block where it calls `content()`.
@@ -12360,8 +12442,18 @@ static void gen_inline(gen *g, const expr *e)
             line(g, o, "(void)%s; (void)%s;", names[i], previous);
             continue;
         }
-        indent(g, o);
-        if (p->mode == PARAM_MUT && p->type.kind == TY_STRING) {
+        const bool copied = takes_copy(p, e->args.items[i]);
+        stored_places places = {0};
+        if (p->mode == PARAM_MUT && !copied) { // In an object of a store: what the block does may make more of any type
+            sb taken = {0};
+            const comp_mask makes = every_store(g);
+            if (stored_place(g, &taken, e->args.items[i], &places, &makes)) line(g, o, "%s", taken.data);
+        }
+        const bool in_slot = p->mode == PARAM_MUT && (copied || is_slot(e->args.items[i]));
+        if (!in_slot) indent(g, o);
+        if (in_slot) {
+            gen_inline_slot(g, o, &frame, p, e->args.items[i], e->arg_want.items[i], copied, names[i]);
+        } else if (p->mode == PARAM_MUT && p->type.kind == TY_STRING) {
             sb_printf(o, "const purr_textref %s = ", names[i]);
             gen_text_ref(g, o, e->args.items[i]);
             sb_put(o, ";\n");
@@ -12390,6 +12482,7 @@ static void gen_inline(gen *g, const expr *e)
             else gen_value_of(g, o, e->args.items[i], e->arg_want.items[i]);
             sb_put(o, ";\n");
         }
+        stored_place_done(&places);
         line(g, o, "(void)%s;", names[i]);
         if (has_fields_ptr(p)) { // Its local fields, where the caller's are
             gen_frame *caller_frame = g->frame;
@@ -14303,6 +14396,17 @@ static void untyped_entry(gen *g, const decl *entry, const size_t from, const si
     }
 }
 
+// What a foreach over a map gives, its key and its value: once (`done`, by the map's index)
+static void gen_entry_type(gen *g, sb *o, const int map, bool *done)
+{
+    decl *const entry = g->prog->maps.items[map]->entry;
+    if (!entry || done[map]) return;
+    done[map] = true;
+    const size_t at = o->len;
+    gen_type(g, o, entry);
+    untyped_entry(g, entry, at, o->len);
+}
+
 static void gen_header_type(gen *g, sb *o, const decl *d)
 {
     const size_t from = o->len;
@@ -14450,8 +14554,15 @@ static void gen_header(gen *g)
     bool *struct_done = arena_alloc(sizeof(bool) * (size_t)(prog->structs.count + 1));
     memset(struct_done, 0, sizeof(bool) * (size_t)(prog->structs.count + 1));
     gen_array_types(g, o, array_done, struct_done); // Of built-in types and enums
+    bool *const entry_done = arena_alloc(sizeof(bool) * (size_t)(prog->maps.count + 1));
+    memset(entry_done, 0, sizeof(bool) * (size_t)(prog->maps.count + 1));
     if (prog->structs.count > 0) sb_put(o, "// Structs, each after the ones it contains\n\n");
     for (int i = 0; i < prog->structs.count; i++) {
+        for (int k = 0; k < prog->structs.items[i]->fields.count; k++) { // A map's entry, which a lambda took
+            const type held = prog->structs.items[i]->fields.items[k].type;
+            if (held.kind != TY_STRUCT || !held.decl->map_entry) continue;
+            for (int m = 0; m < prog->maps.count; m++) if (prog->maps.items[m]->entry == held.decl) gen_entry_type(g, o, m, entry_done);
+        }
         const size_t struct_at = o->len;
         // Random is purr/random.h's, and some are in generated C only for a game that names them
         if (prog->structs.items[i] != prog->random && prog->structs.items[i]->skin_kind != SKIN_TRANSFORM
@@ -14473,12 +14584,10 @@ static void gen_header(gen *g)
     }
     for (int i = 0; i < prog->maps.count; i++) { // What a foreach over a map gives: its key and its value
         if (!prog->maps.items[i]->entry) continue;
-        size_t at = o->len;
+        const size_t at = o->len;
         if (i == 0 || !prog->maps.items[i - 1]->entry) sb_put(o, "// Maps' entries\n\n");
         if (o->len > at) vec_push(g->untyped, ((header_span){at, o->len}));
-        at = o->len;
-        gen_type(g, o, prog->maps.items[i]->entry);
-        untyped_entry(g, prog->maps.items[i]->entry, at, o->len);
+        gen_entry_type(g, o, i, entry_done);
     }
 
     sb_put(o, "// Events: what Send sends and handlers receive\n\n");
@@ -16527,12 +16636,13 @@ static void gen_show_part(gen *g, sb *o, const type t, const char *v)
 }
 
 // The i-th value type text might show: the program's, its maps' entries,
-// then the engine's skinned values (Bone, Pose...), which aren't its decls.
+// then the engine's skinned values (Bone, Pose...) and Task, which aren't its decls.
 static const decl *shown_decl(const program *prog, const int i)
 {
     if (i < prog->decls.count) return prog->decls.items[i];
     if (i < prog->decls.count + prog->maps.count) return prog->maps.items[i - prog->decls.count]->entry;
-    return prog->skinned_types.items[i - prog->decls.count - prog->maps.count];
+    const int rest = i - prog->decls.count - prog->maps.count;
+    return rest < prog->skinned_types.count ? prog->skinned_types.items[rest] : prog->task_handles.items[rest - prog->skinned_types.count];
 }
 
 // Text for what text shows by what's in it (decl.shown): values with fields
@@ -16544,7 +16654,7 @@ static void gen_show_helpers(gen *g)
     const program *prog = g->prog;
     sb *o = &g->c;
     bool any = false, rings = false;
-    const int shown_count = prog->decls.count + prog->maps.count + prog->skinned_types.count;
+    const int shown_count = prog->decls.count + prog->maps.count + prog->skinned_types.count + prog->task_handles.count;
     for (int i = 0; i < shown_count; i++) { // Value types, then the maps' entries and the engine's skinned values
         const decl *d = shown_decl(prog, i);
         if (!d || !d->shown) continue;
@@ -18957,7 +19067,7 @@ static void gen_local_fields(gen *g)
 
         sb_printf(o, "// A row for an entity that has none, with the defaults, its own\n");
         sb_printf(o, "PURR_HELPER uint32_t purr_attach_%s(purr_local *l, const purr_entity e)\n{\n", type);
-        sb_printf(o, "    const uint32_t row = purr_attached_add(&l->%s, %s, e);\n", table, columns);
+        sb_printf(o, "    const uint32_t row = %s(&l->%s, %s, e);\n", fields_add(prog, part), table, columns);
         path_list generators = {0};
         random_paths(prog, part, "", &generators);
         if (has_defaults(part) || generators.count) {
@@ -18995,7 +19105,7 @@ static void gen_local_fields(gen *g)
         sb_printf(o, "    else purr_fresh_%s(&v);\n    return v;\n}\n\n", type);
         sb_printf(o, "void purr_set_%s(purr_local *local, purr_entity e, %s value)\n{\n", type, type);
         sb_printf(o, "    uint32_t row = purr_attached_find(&local->%s, %s, e);\n", table, columns);
-        sb_printf(o, "    if (row == PURR_ATTACHED_NONE) row = purr_attached_add(&local->%s, %s, e);\n", table, columns);
+        sb_printf(o, "    if (row == PURR_ATTACHED_NONE) row = %s(&local->%s, %s, e);\n", fields_add(prog, part), table, columns);
         sb_printf(o, "    memcpy(purr_attached_cell(&local->%s, %s, row), &value, sizeof value);\n}\n\n", table, columns);
     }
 }
@@ -25756,6 +25866,8 @@ static void gen_query_fresh(gen *g, const param *q, const char *name)
 {
     sb *o = &g->c;
     const decl *row = q->type.decl;
+    const bool active = g->stores_active;
+    g->stores_active = true; // Its objects are this machine's own (and a function that only loops has no name for the stores: names_stores)
     for (int i = 0; i < q->query.count; i++) {
         const param *p = &q->query.items[i];
         if (!has_fields_ptr(p) || p->mode != PARAM_READ) continue;
@@ -25767,6 +25879,7 @@ static void gen_query_fresh(gen *g, const param *q, const char *name)
         sb_put(o, ";\n");
         line(g, o, "(void)purr_query_fresh_%s_%s;", name, field_cname(f));
     }
+    g->stores_active = active;
 }
 
 typedef struct query_lane_read {
@@ -28400,8 +28513,9 @@ static void gen_row_field_puts(gen *g, const decl *sys, const char *pad)
         const decl *part = local_part_of(p->type);
         sb_printf(&g->c, "%sif (purr_lr%d == PURR_ATTACHED_NONE && memcmp(&purr_ln%d, &purr_%s%d, sizeof purr_ln%d) != 0) {\n", pad, i,
                   i, seeds_fields(g, part) ? "lz" : "fresh", i, i);
-        sb_printf(&g->c, "%s    *(%s *)purr_attached_cell(&purr_l->%s, %s, purr_attached_add(&purr_l->%s, %s, purr_ent[purr_i])) = purr_ln%d;\n%s}\n",
-                  pad, type_cname(part), fields_table(part), fields_columns(part), fields_table(part), fields_columns(part), i, pad);
+        sb_printf(&g->c, "%s    *(%s *)purr_attached_cell(&purr_l->%s, %s, %s(&purr_l->%s, %s, purr_ent[purr_i])) = purr_ln%d;\n%s}\n",
+                  pad, type_cname(part), fields_table(part), fields_columns(part), fields_add(g->prog, part), fields_table(part), fields_columns(part),
+                  i, pad);
     }
 }
 
@@ -28759,6 +28873,9 @@ static void gen_dispatch_each_entity(const gen *g, const decl *event, const decl
     sb_printf(o, "            purr_dispatch_to_%s(purr_w, purr_each[purr_k], purr_at, purr_event%s);\n        }\n    }\n", decl_cname(h), mark);
 }
 
+// Whether handler `h` may leave something in the scratch area, or in what the heap frees as it's done
+static bool handler_text(const decl *h) { return touches_text(h) || mask_any(h->row_objects); }
+
 // Puts a handler's cases, `o`'s text from `begin` on, in a function of its own, which goes into `apart`, and calls it
 // where they were. It's named after the handler, so an edit elsewhere leaves it in its part.
 static void put_handler_apart(const gen *g, const decl *event, const decl *h, const bool local, sb *o, const size_t begin, sb *apart)
@@ -28768,7 +28885,7 @@ static void put_handler_apart(const gen *g, const decl *event, const decl *h, co
     if (!runs || (!h->each && (!cuts_functions(g) || o->len - begin < DISPATCH_APART))) return;
     const char *p = world_prefix(local);
     const char *w = local ? "purr_l" : "purr_w";
-    const bool marked = g->prog->uses_text && touches_text(h);
+    const bool marked = g->prog->uses_text && handler_text(h);
     // An [Each] one's loop has it in it where it's short: read alone, 10,000 entities take 25 us and not 33
     const bool within = h->each && o->len - begin < DISPATCH_APART;
     sb_printf(apart, "// " STR_FMT ", for the entity it's sent to, where it is\n"
@@ -28820,15 +28937,18 @@ static void gen_dispatch_handlers(gen *g, const decl *event, const bool local, s
             skipped = i;
             sb_printf(o, "    if (purr_waits) goto purr_joined_%d; // It waits on the border\n", i);
         }
-        sb call = {0};
+        sb call = {0}, clear_text = {0};
+        if (mask_any(h->row_objects)) {
+            sb_printf(&call, "purr_own_objects_%s(purr_w, true); ", decl_cname(h));
+            sb_printf(&clear_text, "%s purr_own_objects_%s(purr_w, false);", row_objects_land(h), decl_cname(h));
+        }
         sb_printf(&call, "purr_handler_%s(%s, purr_event", decl_cname(h), world);
         sb_printf(o, "    // " STR_FMT "\n", STR_ARG(h->qualified));
         if (event->inspect_set && !local) { // A dev build's inspector's change (purr/inspect.h): its body is ours
             sb_put(o, "    (void)purr_sender; // Any player of a dev build may\n    purr_inspect_apply(purr_w, purr_target, purr_event);\n");
             continue;
         }
-        sb clear_text = {0};
-        const bool its_text = touches_text(h);
+        const bool its_text = handler_text(h);
         if (prog->uses_text && its_text) sb_put(&clear_text, " purr_scratch_reset(purr_mark);");
         if (world_heap(prog, local) && its_text) sb_printf(&clear_text, " purr_heaps_flush(&%s->heap);", world);
         const char *clear = clear_text.data ? clear_text.data : "";
@@ -28943,7 +29063,7 @@ static void gen_dispatcher(gen *g, const decl *event, const bool local)
     const char *world = local ? "purr_l" : "purr_w";
     bool text = false; // A handler of it makes text or changes the heap
     for (int i = 0; i < event->handlers.count; i++) {
-        if (event->handlers.items[i]->is_local == local) text |= touches_text(event->handlers.items[i]);
+        if (event->handlers.items[i]->is_local == local) text |= handler_text(event->handlers.items[i]);
     }
     const char *mark = prog->uses_text && text ? "    const uint64_t purr_mark = purr_scratch_mark();\n    (void)purr_mark;\n" : "";
     const bool split = !local && event_runs(prog, event);
@@ -29738,7 +29858,11 @@ static void gen_routine(gen *g, const decl *m)
                        .spawn_archetype = -1};
         expr value = {.kind = E_DEFAULT, .type = p->type, .spawn_archetype = -1};
         const stmt set = {.kind = S_ASSIGN, .at = p->name_at, .target = &target, .op = T_ASSIGN, .value = &value};
+        sb by = {0};
+        sb_printf(&by, "purr_causal_mix(purr_cause_path, ~UINT64_C(%d))", i); // (From the top: no place in its code is one)
+        const made_by was = gen_by_given(g, by.data);
         gen_stmt(g, &set);
+        g->by = was;
     }
     if (!gen_whole_body(g, m)) gen_run(g, m->body->stmts.items, m->body->stmts.count);
     close_list_caches(g);
@@ -35903,7 +36027,13 @@ static void gen_system_run(gen *g, const decl *sys)
     // Text the code made goes once it's done: after each entity. Released heap
     // blocks only come from systems that change text.
     sb clear_text = {0};
-    const bool text = view || touches_text(sys);
+    const bool row_objects = !view && mask_any(sys->row_objects);
+    const bool text = view || row_objects || touches_text(sys);
+    // (What's kept of the row's own objects is taken in while the scratch area has it still)
+    if (row_objects) {
+        gen_row_objects(g, sys);
+        sb_put(&clear_text, row_objects_land(sys));
+    }
     if (prog->uses_text && text) sb_put(&clear_text, " purr_scratch_reset(purr_mark);");
     if (world_heap(prog, view) && text && view) sb_put(&clear_text, " purr_heaps_flush(&purr_l->heap);");
     // A system's blocks go back to the heaps of the owners it changes, which
@@ -36235,6 +36365,7 @@ static void gen_system_run(gen *g, const decl *sys)
     if (prog->uses_text) {
         sb_printf(o, "    %suint64_t purr_mark = purr_scratch_mark();\n    (void)purr_mark;\n", queries ? "" : "const ");
     }
+    if (row_objects) sb_printf(o, "    purr_own_objects_%s(purr_w, true);\n", name);
     if (!sys->per_entity) {
         if (queries && g->row_queries) sb_printf(o, "    %s\n", g->row_queries);
         sb_printf(o, "    %s", call.data);
@@ -36616,6 +36747,7 @@ static void gen_system_run(gen *g, const decl *sys)
     if (queries) sb_put(o, "    purr_scratch_reset(purr_qmark);\n");
     if (fresh_mark) sb_put(o, "    purr_scratch_reset(purr_fresh_mark);\n");
     if (confirmed_mark) sb_put(o, "    purr_scratch_reset(purr_confirmed_mark);\n");
+    if (row_objects) sb_printf(o, "    purr_own_objects_%s(purr_w, false);\n", name);
     if (!view && (mask_any(sys->shared_allocs) || mask_any(sys->shared_rcs))) {
         if (ordered && sys->gathers_shared_alloc) gen_objects_go(g, sys, "    if (purr_pieces == 1u) ");
         else if (!ordered && !split) gen_objects_go(g, sys, "    ");
@@ -40456,6 +40588,9 @@ static void gen_world_bytes(gen *g, const bool local)
     // as it's freed (a native reload carrying it over), or another program's table's (the web's)
     for (int i = 0; i < fields.count; i++) {
         sb_printf(o, "    ok = ok && purr_attached_unpack(&w->%s, %s, &bytes);\n", fields_table(fields.items[i]), fields_columns(fields.items[i]));
+        if (query_changes(prog, fields.items[i])) {
+            sb_printf(o, "    if (ok) purr_table_stay(&w->%s.rows, %s);\n", fields_table(fields.items[i]), fields_columns(fields.items[i]));
+        }
     }
     for (int i = 0; i < resident_count; i++) {
         sb_printf(o, "    ok = ok && purr_resident_unpack(&w->%s.%s, &bytes);\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
@@ -43658,6 +43793,7 @@ bool codegen(program *prog, const codegen_options *opts)
     }
     sites_now = SITES_MATCH;
     select_indirect_params(prog);
+    settle_row_objects(&g, prog);
     find_held_rows(&g);
     collect_borrows(&g);
     VEC(mesh_identity) identities = {0};
@@ -43885,7 +44021,9 @@ bool codegen(program *prog, const codegen_options *opts)
     }
     for (int i = 0; i < prog->views.count; i++) gen_system_body(&g, prog->views.items[i]);
     for (int i = 0; i < prog->handlers.count; i++) {
-        if (!prog->handlers.items[i]->is_async) gen_system_body(&g, prog->handlers.items[i]); // Those are tasks
+        if (prog->handlers.items[i]->is_async) continue; // Those are tasks
+        gen_system_body(&g, prog->handlers.items[i]);
+        gen_row_objects(&g, prog->handlers.items[i]);
     }
     diag_step("routines and bodies");
     gen_plain_types(&g);

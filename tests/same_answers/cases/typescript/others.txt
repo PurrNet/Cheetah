@@ -145,3 +145,29 @@ export class It extends Simulated { out: string[] = []; @on(Events.Spawned) run(
 ### OwnAlive
 export class ItUnit extends Simulated { hp: i32 = 2; hurt(): boolean { if (!this.alive) return false; this.hp--; return this.alive && this.hp > 0; } }
 export class It extends Simulated { out: string[] = []; @on(Events.Spawned) run() { const a = ItUnit.spawn(); this.out.push(`${this.alive} ${a.alive} ${a.hurt()} ${a.hurt()} ${a.hp}`); } }
+
+### NamedAsLists
+export class It extends Simulated {
+    out: string[] = []; others: It[] = []; by: Map<i32, It> = new Map(); all: i32[] = [1, 2, 3]; hp: i32 = 5; best: It | null = null;
+    pop() { this.hp--; return this.hp; }
+    add(v: i32) { this.all.push(v); }
+    set(i: i32, v: i32) { this.all[i] = v; }
+    clear() { this.all.length = 0; }
+    reverse() { this.hp = -this.hp; }
+    @on(Events.Spawned) run() {
+        this.others.push(this, this); this.by.set(4, this); this.best = this;
+        for (const c of this.others) c.pop();
+        this.others.forEach(c => c.pop());
+        this.others.forEach(c => { this.out.push(`a ${c.pop()}`); });
+        for (const c of this.others) { c.add(7); c.set(0, 9); }
+        for (const [k, c] of this.by) c.add(k);
+        for (const c of this.by.values()) c.pop();
+        for (const c of this.others.filter(c => c.hp > 0)) c.reverse();
+        const first = this.others[0]!, last = first.all[1]!;
+        first.set(1, 40);
+        this.out.push(`b ${last} ${first.all[1]} ${this.hp} ${this.all.join(" ")}`);
+        for (const x of first.all) { if (x === 9) first.add(70); if (x === 40) first.set(2, 41); this.out.push(`c ${x}`); }
+        const n = this.all.length; this.best?.clear();
+        this.out.push(`d ${n} ${this.all.length} ${this.best?.pop() ?? 0}`);
+    }
+}

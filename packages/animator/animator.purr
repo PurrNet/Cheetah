@@ -75,6 +75,7 @@ struct Transition
     Takes takes; // how long it is where its destination shows already
     bool early; // it's done when its first condition's time is, however late it was taken
     bool stops; // it stays as far as it was once it's interrupted
+    bool again; // it's taken to the state it's from too, which is entered once more
 }
 
 // How long a transition is by what's left of its destination to show: that part of its time, all of it, or what Unreal
@@ -121,7 +122,13 @@ struct State
     bool joinsLate; // out of its group until it's wholly entered
     bool startsOver; // where the controller goes on: entered from its start even where it shows still
     bool waits; // ...and one that's left for good is entered where it was
+    Way way;
+    float startsFrom = -1; // where its Motion Time goes from as it's entered: none is where it's put
 }
+
+// How a state gets to where its Motion Time is put, for its events and root motion where a controller goes on: straight,
+// with none of either, by the end of its loop where that's nearer, or forwards, by that end wherever the time goes back
+enum Way { Straight, None, Nearest, Forwards }
 
 // Which state of a sync group the others follow, its events alone fired: the one shown most, before it one that Always
 // leads, after it one that Never does. One Alone leads too, and where another does, goes on by itself
@@ -156,6 +163,10 @@ struct Layer
     int hides = -1; // the first of the layers under it that wait while it shows whole
 }
 
+// Which of a tree's clips fire their events: each by how much it shows, or by how much the tree does all of them, the one
+// shown most, or none
+enum Tells { Each, All, Most, None }
+
 enum MotionKind { Clip, Blend1D, SimpleDirectional2D, FreeformDirectional2D, FreeformCartesian2D, Direct, Triangles2D }
 
 struct MotionNode
@@ -173,6 +184,7 @@ struct MotionNode
     int round; // which round they're of: clips of two aren't in step by them
     bool led; // a tree that goes at the pace of its clip shown most of those with marks, not at its length's
     bool paces; // a tree whose length is what its children's paces blend to, and not their lengths
+    Tells tells;
 }
 
 // Where a clip is (its normalized time) as what it's in step with is somewhere: both evenly between two marks
@@ -264,6 +276,8 @@ struct ClipEvent
     int kind; // which of the game's events it is: the hash of its Function
     float floatParameter;
     int intParameter;
+    float least; // it's fired where its clip shows this much or more
+    bool follows; // ...and by a state that follows another of its sync group too
 }
 
 // A clip as the editor sampled it on the model: `frames` samples, `rate` a
@@ -494,6 +508,8 @@ struct Leaf
     float last;
     bool fresh;
     bool mirror;
+    bool quiet; // its events aren't fired
+    float told = -1; // how much its tree shows, where its events go by that
 }
 
 // What a layer plays: its states' clips, those they put on their pose, and how much of the layer each kind is
@@ -918,6 +934,16 @@ void Follow(Controller c, List<float> values, int state, mut float time, mut flo
     pacer = now;
 }
 
+// A tree's clips from the first on, which fire their events by how much it shows, or none
+void Tell(mut List<Leaf> leaves, int first, bool quiet, float shows)
+{
+    for (var i = first; i < leaves.count; i++)
+    {
+        leaves[i].quiet |= quiet;
+        leaves[i].told = shows;
+    }
+}
+
 // Every clip a motion plays, at a weight, with a normalized time a tree's children share, or one that goes by the marks of
 // `pacer`: a clip that isn't in step with it by its own is as far through as it is
 void Leaves(Controller c, List<float> values, int motion, float weight, float normalized, float lastNormalized, int pacer, bool fresh,
@@ -936,8 +962,12 @@ void Leaves(Controller c, List<float> values, int motion, float weight, float no
     }
     mut List<float> w = [];
     ChildWeights(c, values, m, w);
+    mut var most = -1;
+    if (m.tells == Tells.Most)
+        for (var i = 0; i < m.children; i++) if (w[i] > (most < 0 ? 0 : w[most])) most = i;
     for (var i = 0; i < m.children; i++)
     {
+        var first = leaves.count;
         var child = c.children[m.firstChild + i];
         var alone = pacer >= 0 && child.motion >= 0 && c.motions[child.motion].kind == MotionKind.Clip && !InStep(c, child.motion, pacer);
         var by = alone ? pacer : -1;
@@ -949,6 +979,7 @@ void Leaves(Controller c, List<float> values, int motion, float weight, float no
             n0 = 1 - n0;
         }
         Leaves(c, values, child.motion, weight * w[i], n, n0, alone ? -1 : pacer, fresh, mirror != child.mirror, depth + 1, leaves);
+        if (m.tells != Tells.Each) Tell(leaves, first, m.tells == Tells.None || (m.tells == Tells.Most && i != most), weight);
     }
 }
 
@@ -1000,13 +1031,20 @@ float StateLength(Controller c, Animated a, int layer, int state)
     return length;
 }
 
+// Where a state's Motion Time puts it. One that goes on stops at its ends, in a loop too
+float PutAt(Controller c, List<float> values, State s)
+{
+    var at = values[s.timeParameter] * s.timeScale;
+    return c.goesOn ? Math.Saturate(at) : at;
+}
+
 LayerPlay Entered(Controller c, Animated a, int state, float normalizedOffset)
 {
     mut var play = LayerPlay { state = state, fresh = true };
     if (state >= 0)
     {
         var s = c.states[state];
-        if (s.timeParameter >= 0) play.time = a.values[s.timeParameter] * s.timeScale;
+        if (s.timeParameter >= 0) play.time = s.startsFrom >= 0 ? s.startsFrom : PutAt(c, a.values, s);
         else play.time = normalizedOffset + s.cycleOffset + (s.cycleOffsetParameter >= 0 ? a.values[s.cycleOffsetParameter] : 0);
         if (s.timeParameter < 0)
         {
@@ -1048,7 +1086,7 @@ float Played(Controller c, List<float> values, Measure what, int state, Passed b
     var now = Through(c, by.now, pacer);
     var last = Through(c, by.last, pacer);
     var loops = MotionLoops(c, Timed(s));
-    var part = loops ? now - Math.Floor(now) : Math.Saturate(now);
+    var part = loops && !(c.goesOn && s.timeParameter >= 0) ? now - Math.Floor(now) : Math.Saturate(now);
     switch (what)
     {
         case Measure.Seconds: return part * length;
@@ -1379,7 +1417,7 @@ float Advanced(Controller c, Animated a, int layer, int state, float time, float
     if (s.timeParameter >= 0)
     {
         error = 0;
-        return a.values[s.timeParameter] * s.timeScale;
+        return PutAt(c, a.values, s);
     }
     mut float rate = 1;
     var paced = Paced(c, a.values, Timed(s), rate);
@@ -1479,16 +1517,46 @@ float ShowsOf(Controller c, Animated a, int source, LayerPlay l, int which, int 
 {
     mut float shows = 0;
     mut float part = 1; // of the one over it, by the transition that goes there
-    foreach (var u in a.under)
+    for (var i = 0; i < a.under.count; i++)
     {
+        var u = a.under[i];
         if (u.layer != source) continue;
-        shows = shows * (1 - part) + (IsIn(c, u.state, which, machine) ? part : 0);
+        shows = shows * (1 - part) + (IsIn(c, u.state, which, machine) && (which < 0 || !IsLeft(c, a, i, l)) ? part : 0);
         part = PartOf(c, u);
     }
-    shows = shows * (1 - part) + (IsIn(c, l.state, which, machine) ? part : 0);
+    shows = shows * (1 - part) + (IsIn(c, l.state, which, machine) && (which < 0 || !IsLeft(c, l)) ? part : 0);
     if (l.next < 0) return shows;
     part = PartOf(c, l);
     return shows * (1 - part) + (IsIn(c, l.next, which, machine) ? part : 0);
+}
+
+// Whether what's over a state that's under, or the one a layer is in, is that state begun again from itself: what it was
+// is there by the pose it was left in alone
+bool IsLeft(Controller c, Animated a, int at, LayerPlay l)
+{
+    var u = a.under[at];
+    if (!c.states[u.state].startsOver) return false;
+    for (var i = at + 1; i < a.under.count; i++)
+        if (a.under[i].layer == u.layer) return a.under[i].state == u.state;
+    return l.state == u.state;
+}
+
+bool IsLeft(Controller c, LayerPlay l) { return c.goesOn && l.state >= 0 && l.state == l.next && c.states[l.state].startsOver; }
+
+// How much of such a one shows: the one under at a place, or past them all the one the layer is in
+float LeftShows(Controller c, Animated a, int source, LayerPlay l, int at)
+{
+    mut float shows = 0;
+    mut float part = 1;
+    for (var i = 0; i < a.under.count; i++)
+    {
+        var u = a.under[i];
+        if (u.layer != source) continue;
+        shows = shows * (1 - part) + (i == at ? part : 0);
+        part = PartOf(c, u);
+    }
+    shows = shows * (1 - part) + (at == a.under.count ? part : 0);
+    return shows * (1 - PartOf(c, l));
 }
 
 // Whether a state that's under is there again over it, where it's told of
@@ -1531,7 +1599,7 @@ void PutAll(mut Animated a, int layer, mut LayerPlay l, int state, LayerPlay at)
     }
     for (var i = 0; i < a.under.count; i++)
     {
-        if (a.under[i].layer != layer || a.under[i].state != state) continue;
+        if (a.under[i].layer != layer || a.under[i].state != state || IsLeft(a.controller, a, i, l)) continue;
         a.under[i].time = at.time;
         a.under[i].last = at.last;
         a.under[i].timeError = at.timeError;
@@ -1586,7 +1654,7 @@ void GoTo(Controller c, mut Animated a, int layer, mut LayerPlay l, int state, f
         l.fresh = l.nextFresh;
         l.since = l.elapsed;
     }
-    PutAll(a, layer, l, state, from);
+    if (state != left || !from.fresh) PutAll(a, layer, l, state, from); // (Begun again from itself, it stays as it was while that blends in)
     l.next = state;
     l.nextTime = from.time;
     l.nextLast = from.last;
@@ -1616,7 +1684,8 @@ bool Take(Controller c, mut Animated a, int index, mut LayerPlay l, bool jumps)
     ConsumeTriggers(c, values, t);
     var still = t.destinationMachine >= 0 ? StillIn(c, a, index, l, t.destinationMachine) : -1;
     var destination = still >= 0 ? still : Target(c, values, t, s.machine, 0);
-    if (destination < 0 || destination == at) return false;
+    if (destination < 0) return false;
+    if (destination == at && (!t.again || s.motion < 0 || (l.next == at && l.elapsed == 0))) return false; // (Once a step)
     var shows = t.destinationMachine >= 0 ? ShowsOf(c, a, index, l, -1, t.destinationMachine) : ShowsOf(c, a, index, l, destination, -1);
     mut var duration = t.fixedDuration ? t.duration : t.duration * StateLength(c, a, index, at);
     if (t.early && t.conditions > 0)
@@ -1722,7 +1791,7 @@ void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float sc
         if (!Take(c, a, index, l, first && layer.jumps)) break;
     Follow(c, a.values, l.state, l.time, l.timeError, l.pacer);
     l.last = l.time;
-    l.time = Advanced(c, a, index, l.state, l.time, scale, l.timeError);
+    if (!IsLeft(c, l)) l.time = Advanced(c, a, index, l.state, l.time, scale, l.timeError);
     l.since += scale;
     if (l.next >= 0)
     {
@@ -1737,7 +1806,7 @@ void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float sc
         if (u.layer != index) continue;
         Follow(c, a.values, u.state, u.time, u.timeError, u.pacer);
         u.last = u.time;
-        u.time = Advanced(c, a, index, u.state, u.time, scale, u.timeError);
+        if (!IsLeft(c, a, i, l)) u.time = Advanced(c, a, index, u.state, u.time, scale, u.timeError);
         if (u.transition < 0 || !c.transitions[u.transition].stops) u.elapsed = AdvanceClock(u.elapsed, scale, u.elapsedError);
         a.under[i] = u;
     }
@@ -1770,9 +1839,12 @@ void LeavesOver(Controller c, Animated a, int index, int source, LayerPlay l, mu
     for (var i = 0; i < a.under.count; i++)
     {
         var u = a.under[i];
-        if (u.layer == source && !IsOver(a, i, l)) StateLeaves(c, a, index, u.state, ShowsOf(c, a, source, l, u.state, -1), u.time, u.last, u.pacer, false, p);
+        if (u.layer != source) continue;
+        if (IsLeft(c, a, i, l)) StateLeaves(c, a, index, u.state, LeftShows(c, a, source, l, i), u.time, u.time, u.pacer, false, p);
+        else if (!IsOver(a, i, l)) StateLeaves(c, a, index, u.state, ShowsOf(c, a, source, l, u.state, -1), u.time, u.last, u.pacer, false, p);
     }
-    if (l.state != l.next) StateLeaves(c, a, index, l.state, ShowsOf(c, a, source, l, l.state, -1), l.time, l.last, l.pacer, l.fresh, p);
+    if (IsLeft(c, l)) StateLeaves(c, a, index, l.state, LeftShows(c, a, source, l, a.under.count), l.time, l.time, l.pacer, false, p);
+    else if (l.state != l.next) StateLeaves(c, a, index, l.state, ShowsOf(c, a, source, l, l.state, -1), l.time, l.last, l.pacer, l.fresh, p);
     if (l.next >= 0) StateLeaves(c, a, index, l.next, ShowsOf(c, a, source, l, l.next, -1), l.nextTime, l.nextLast, l.nextPacer, l.nextFresh, p);
 }
 
@@ -1799,6 +1871,7 @@ InGroup OfGroup(Controller c, Animated a, int at, int group)
     var l = a.layers[index];
     var enters = at < a.layers.count * 2 && at % 2 == 1;
     if (at < a.layers.count * 2) state = enters ? l.next : l.state;
+    if (at < a.layers.count * 2 && !enters && l.state == l.next) return none; // (It's entered again)
     var shows = index == 0 ? 1 : Math.Saturate(a.weights[index]);
     if (state < 0 || shows <= 0) return none;
     var s = c.states[state];
@@ -1886,11 +1959,29 @@ void Synchronize(Controller c, mut Animated a, mut List<bool> led)
     }
 }
 
+// The end of a loop that's put there, and not its start
+const float END = 0.9999999;
+
+// The way a state goes to where its Motion Time is, from where it was
+void GoAlong(State s, mut float time, mut float last, mut bool fresh)
+{
+    if (s.way == Way.None) fresh = false;
+    if (s.timeParameter < 0) return;
+    time = Math.Min(time, END);
+    last = s.way == Way.None ? time : Math.Min(last, END);
+    if (s.way == Way.Nearest && Math.Abs(time - last) > 0.5) last += time > last ? 1 : -1;
+    if (s.way == Way.Forwards && last > time) last -= 1;
+}
+
 // What a state plays, at a weight and normalized times, or those that go by a clip's marks. What it puts on its pose goes on
 // as long as the state has
-void StateLeaves(Controller c, Animated a, int layer, int state, float weight, float time, float last, int pacer, bool fresh, mut Playing p)
+void StateLeaves(Controller c, Animated a, int layer, int state, float weight, float at, float before, int pacer, bool enters, mut Playing p)
 {
     if (state < 0) return;
+    mut var time = at;
+    mut var last = before;
+    mut var fresh = enters;
+    if (c.goesOn) GoAlong(c.states[state], time, last, fresh);
     var motion = MotionOf(c, layer, state);
     var mirror = StateMirror(c, a.values, state);
     if (motion < 0) p.shows -= weight;
@@ -1941,7 +2032,7 @@ void LayerLeaves(Controller c, Animated a, int index, mut Playing p)
     Silence(p);
     var layer = c.layers[index];
     var l = a.layers[layer.synced >= 0 ? layer.synced : index];
-    if (a.under.count > 0 && AnyUnder(a, SourceLayer(c, index)))
+    if ((a.under.count > 0 && AnyUnder(a, SourceLayer(c, index))) || (c.goesOn && l.state == l.next))
     {
         LeavesOver(c, a, index, SourceLayer(c, index), l, p);
         return;
@@ -2023,28 +2114,38 @@ bool PassedEvent(Clip clip, float eventTime, float last, float now, bool fresh)
     return Math.Floor((now - eventTime) / length) > before;
 }
 
-void Fire(mut Animated a, int layer, List<Leaf> leaves, float part)
+// Whether an event that's passed is fired: its clip, or its tree, shows enough of the pose, and a state that follows may
+bool IsHeard(Animated a, int layer, Leaf leaf, ClipEvent e, float part, bool follows)
+{
+    if (follows && !e.follows) return false;
+    var shows = (leaf.told < 0 ? leaf.weight : leaf.told) * part;
+    return (layer > 0 && a.controller.stacked ? shows * Math.Saturate(a.weights[layer]) : shows) >= e.least;
+}
+
+// The events of clips as they're passed. `follows`: of a state that follows another, which fires those alone that say so
+void Fire(mut Animated a, int layer, List<Leaf> leaves, float part, bool follows)
 {
     foreach (var leaf in leaves)
     {
+        if (leaf.quiet) continue;
         for (var i = 0; i < leaf.clip.events.count; i++)
         {
             var e = leaf.clip.events[i];
-            if (PassedEvent(leaf.clip, e.time, leaf.last, leaf.time, leaf.fresh))
+            if (PassedEvent(leaf.clip, e.time, leaf.last, leaf.time, leaf.fresh) && ((e.least <= 0 && !follows) || IsHeard(a, layer, leaf, e, part, follows)))
                 a.fired.Add(Fired { clip = leaf.clip, index = i, kind = e.kind, layer = layer, weight = leaf.weight * part,
                     floatParameter = e.floatParameter, intParameter = e.intParameter });
         }
     }
 }
 
-void Fire(mut Animated a, int layer, Playing p, float part)
+void Fire(mut Animated a, int layer, Playing p, float part, bool follows = false)
 {
-    Fire(a, layer, p.leaves, part);
-    if (p.adds > 0) Fire(a, layer, p.added, part);
-    if (p.addsOnMesh > 0) Fire(a, layer, p.addedOnMesh, part);
+    Fire(a, layer, p.leaves, part, follows);
+    if (p.adds > 0) Fire(a, layer, p.added, part, follows);
+    if (p.addsOnMesh > 0) Fire(a, layer, p.addedOnMesh, part, follows);
 }
 
-// What a layer's states fire where some may follow others of their sync group, which fire nothing
+// What a layer's states fire where some may follow others of their sync group: those fire their events that say so alone
 void FireLeading(mut Animated a, int index, List<bool> led, float part)
 {
     var c = a.controller;
@@ -2060,16 +2161,20 @@ void FireLeading(mut Animated a, int index, List<bool> led, float part)
         return;
     }
     mut var p = Playing { };
-    Silence(p);
-    for (var i = 0; i < a.under.count; i++)
+    for (var which = 0; which < 2; which++)
     {
-        var u = a.under[i];
-        if (u.layer != at || led[a.layers.count * 2 + i] || IsOver(a, i, l)) continue;
-        StateLeaves(c, a, index, u.state, ShowsOf(c, a, at, l, u.state, -1), u.time, u.last, u.pacer, false, p);
+        var those = which == 1;
+        Silence(p);
+        for (var i = 0; i < a.under.count; i++)
+        {
+            var u = a.under[i];
+            if (u.layer != at || led[a.layers.count * 2 + i] != those || IsOver(a, i, l)) continue;
+            StateLeaves(c, a, index, u.state, ShowsOf(c, a, at, l, u.state, -1), u.time, u.last, u.pacer, false, p);
+        }
+        if (l.state != l.next && led[at * 2] == those) StateLeaves(c, a, index, l.state, ShowsOf(c, a, at, l, l.state, -1), l.time, l.last, l.pacer, l.fresh, p);
+        if (l.next >= 0 && led[at * 2 + 1] == those) StateLeaves(c, a, index, l.next, ShowsOf(c, a, at, l, l.next, -1), l.nextTime, l.nextLast, l.nextPacer, l.nextFresh, p);
+        Fire(a, index, p, part, those);
     }
-    if (l.state != l.next && !led[at * 2]) StateLeaves(c, a, index, l.state, ShowsOf(c, a, at, l, l.state, -1), l.time, l.last, l.pacer, l.fresh, p);
-    if (l.next >= 0 && !led[at * 2 + 1]) StateLeaves(c, a, index, l.next, ShowsOf(c, a, at, l, l.next, -1), l.nextTime, l.nextLast, l.nextPacer, l.nextFresh, p);
-    Fire(a, index, p, part);
 }
 
 // A layer's weight, from its parameter
@@ -2090,6 +2195,7 @@ void Step(mut Animated a, float dt)
     if (c.goesOn) StepGoingOn(c, a, dt * a.speed, led);
     else for (var i = 0; i < a.layers.count; i++) StepLayer(c, a, i, dt, exits);
     mut var p = Playing { };
+    mut var turns = float4(0);
     for (var i = 0; i < a.layers.count; i++)
     {
         if (i > 0 && Math.Saturate(a.weights[i]) <= 0) continue;
@@ -2106,8 +2212,8 @@ void Step(mut Animated a, float dt)
         LayerLeaves(c, a, i, p);
         if (fires && led.count > 0) FireLeading(a, i, led, part);
         else if (fires) Fire(a, i, p, part);
-        if (i == 0) RootMotion(a, p.leaves, 0);
-        else if (c.stacked && Covers(c, a, i) > 0) RootMotion(a, p.leaves, Math.Saturate(a.weights[i]));
+        if (i == 0) RootMotion(a, p.leaves, 0, turns);
+        else if (c.stacked && Covers(c, a, i) > 0) RootMotion(a, p.leaves, Math.Saturate(a.weights[i]), turns);
         if (!fires) continue;
         // A blend starting at zero has no destination leaves yet. Visit its entry point
         // for events alone, with the destination tree's own child weights.
@@ -3092,9 +3198,21 @@ BonePose RootDelta(Clip clip, float from, float to, bool mirror)
     return BonePose { position = position, rotation = rotation };
 }
 
+// ...where what turns in a blend with what doesn't move turns whole, as in Unreal
+void TurnWhole(mut Animated a, List<Leaf> leaves, float over, float3 position, float4 rotation, mut float4 turns)
+{
+    mut float shows = 0;
+    if (over > 0) foreach (var leaf in leaves) shows += leaf.weight;
+    var under = Math.Max(1 - over * shows, 0);
+    var by = over > 0 ? over : 1.0;
+    a.rootPosition = a.rootPosition * under + position * by;
+    turns = turns * under + rotation * by;
+    a.rootRotation = Math.Dot(turns, turns) > LEAST * LEAST ? Math.Normalize(quaternion(turns.x, turns.y, turns.z, turns.w)) : quaternion.identity;
+}
+
 // A layer's root motion this step: its clips', each by its weight. `over` is how much the layer weighs over those under
-// it, 0 for the first
-void RootMotion(mut Animated a, List<Leaf> leaves, float over)
+// it, 0 for the first. `turns`: how all of them turn, by their weights
+void RootMotion(mut Animated a, List<Leaf> leaves, float over, mut float4 turns)
 {
     mut float3 position = float3(0);
     mut float4 rotation = float4(0);
@@ -3108,6 +3226,11 @@ void RootMotion(mut Animated a, List<Leaf> leaves, float over)
         position += d.position * leaf.weight;
         rotation += q * leaf.weight;
         total += leaf.weight;
+    }
+    if (a.controller.goesOn)
+    {
+        TurnWhole(a, leaves, over, position, rotation, turns);
+        return;
     }
     if (over > 0)
     {

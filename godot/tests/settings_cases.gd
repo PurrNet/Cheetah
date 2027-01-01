@@ -692,15 +692,24 @@ func _texts_of_tracks(says: Callable) -> void:
 		["The animation attack sets Monitoring of Sword1 and 2 more, which does nothing in the match. Set them in a tick instead."], {}, 3)
 	says_of.call("looks, what stays as the scene has it, and RESET", {"glow": [["Light:energy", [0.0, 1.0]], [".:modulate", [Color.RED, Color.BLUE]], [".:visible", [false, true]]],
 		"stay": [[".:monitoring", [true, true]], [".:hp", [3]]], "RESET": [[".:monitoring", [false]]]}, [])
-	# One the match plays hears its Call Method keys
-	var hero := func() -> Array:
+	# One the match plays hears its Call Method keys, and nothing that it sets plays
+	var hero := func(tracks: Array) -> Array:
 		var its := _animated()
-		var t: int = its.walk.add_track(Animation.TYPE_VALUE)
-		its.walk.track_set_path(t, ^"Rig/Held/Blade:collision_layer")
-		its.walk.track_insert_key(t, 0.0, 2)
+		var lamp := OmniLight3D.new()
+		its.root.find_child("Rig", true, false).add_child(_node(lamp, "Lamp", {}, []))
+		for track: Array in tracks:
+			var t: int = its.walk.add_track(Animation.TYPE_VALUE)
+			its.walk.track_set_path(t, NodePath(track[0]))
+			for i in track[1].size():
+				its.walk.track_insert_key(t, 0.1 * i, track[1][i])
 		return [its.root, null, its.scripts]
-	says.call("an animation that the match plays", hero.call(),
+	says.call("an animation that the match plays", hero.call([["Rig/Held/Blade:collision_layer", [2]]]),
 		["The animation Walk sets Collision Layer of Hero/Rig/Held/Blade, which does nothing in the match. Set it in a tick or on a Call Method key's signal."])
+	says.call("...and that only changes looks", hero.call([["Rig/Lamp:visible", [true, false]], ["Rig/Lamp:light_energy", [1.0, 4.0]]]),
+		["The animation Walk sets Visible and Light Energy of Hero/Rig/Lamp, which a PurrAnimator doesn't play. Play them with an AnimationPlayer of its own."])
+	says.call("...and both", hero.call([["Rig/Lamp:visible", [true, false]], ["Rig/Held/Blade:collision_layer", [2]]]),
+		["The animation Walk sets Collision Layer of Hero/Rig/Held/Blade and 1 more, which does nothing in the match. Set them in a tick or on a Call Method key's signal."])
+	says.call("...and looks that stay as they are", hero.call([["Rig/Lamp:visible", [true]]]), [])
 
 
 func _library(animations: Dictionary) -> AnimationLibrary:

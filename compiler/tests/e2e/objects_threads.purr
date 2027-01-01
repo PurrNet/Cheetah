@@ -38,6 +38,15 @@ void Note(mut Stats stats, int what)
     if (stats.log.count > 12) stats.log.RemoveAt(0);
 }
 
+// ...and one that's handed the component itself, as a method of a class is
+void Wear(mut Unit unit, int by)
+{
+    unit.kit.stats.hp += by;
+    unit.kit.marks.Add(unit.kit.stats.hp);
+    if (unit.kit.marks.count > 5) unit.kit.marks.Clear();
+    unit.kit.worn += unit.kit.marks.count;
+}
+
 // Its entity's objects through names, a function that changes them, an object in an object, and lists that grow and shrink
 [Tick]
 system Grow(mut Unit unit)
@@ -45,10 +54,7 @@ system Grow(mut Unit unit)
     mut Stats stats = unit.stats;
     stats.regen = Work(unit.id) % 3;
     Note(stats, stats.regen);
-    unit.kit.stats.hp += stats.regen;
-    unit.kit.marks.Add(unit.kit.stats.hp);
-    if (unit.kit.marks.count > 5) unit.kit.marks.Clear();
-    unit.kit.worn += unit.kit.marks.count;
+    Wear(unit, stats.regen);
 }
 
 // What it asks first has to be so when its own row runs: the one before it may have the same object

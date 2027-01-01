@@ -5,6 +5,7 @@ import ts from "@typescript/typescript6";
 import { listed } from "./literals.js";
 import { returnsOf } from "./sharing.js";
 import { countOf } from "./loops.js";
+import { THREE_MATHS, threeMath } from "./three-math.js";
 
 const KEPT: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.EqualsToken, ts.SyntaxKind.PlusEqualsToken, ts.SyntaxKind.MinusEqualsToken, ts.SyntaxKind.AsteriskEqualsToken]);
 /** A list's methods that give their function an item and its place. */
@@ -122,6 +123,8 @@ export class Whole {
             const on = ts.isPropertyAccessExpression(e.expression) ? e.expression : null;
             if (on && ts.isIdentifier(on.expression) && on.expression.text === "Math" && ROUNDS.has(on.name.text)) return true;
             if (on && ts.isIdentifier(on.expression) && on.expression.text === "Math" && KEEPS.has(on.name.text)) return e.arguments.length > 0 && e.arguments.every(a => ts.isSpreadElement(a) ? this.list(a.expression, self) : this.number(a, self));
+            const three = THREE_MATHS.get(threeMath(this.checker, e.expression) ?? "");
+            if (three) return !!three.keeps && e.arguments.every(a => this.number(a, self));
             const kind = on && this.kindOf(on.expression), runs = this.checker.getResolvedSignature(e)?.declaration;
             if (kind) {
                 const { text } = on.name, sum = kind === "list" && text === "reduce" ? this.sum(e) : null;

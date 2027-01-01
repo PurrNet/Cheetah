@@ -586,6 +586,12 @@ static void beside_part(code *c, const expr *e, param *given, const expr *own)
     }
 }
 
+static bool by_index(const expr *place)
+{
+    for (; is_part(place); place = place->object) if (place->kind == E_INDEX) return true;
+    return false;
+}
+
 // Generated code hands a place in an element over by its slot (gen_slot in codegen.c), which needs their helpers
 static void reaches(program *prog, const expr *place)
 {
@@ -698,6 +704,7 @@ static void put(code *c, stmts *out, const stmts *in, const int at)
             const renamed r = {.local = s, .place = fixed(c, out, s->value, NULL)};
             for (int i = at + 1; i < in->count; i++) renames(&r, in->items[i]);
             c->more = true;
+            if (by_index(s->value)) c->prog->element_fields = true;
             return;
         }
     } else if (!s->query && (s->value->type.kind == TY_LIST || s->value->type.kind == TY_MAP)) {
@@ -715,7 +722,7 @@ static void put(code *c, stmts *out, const stmts *in, const int at)
                 r.place = item;
             } else r.map = s->value;
             renames(&r, s->then_stmt);
-            c->more = true;
+            c->more = c->prog->element_fields = true; // (`x.count` is `list[at].count` by now)
         }
     }
     vec_push(*out, s);
