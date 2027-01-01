@@ -100,10 +100,11 @@ app ID and version are its Player Settings, the match starts in the first simula
 When a client guessed wrong, it runs the last few ticks again, with everything in the world. In a big world that's mostly
 work for things this player can't see. Two settings make a wrong guess cheaper:
 
-- **Predict only what's near**: `predictionRange = 40`. What's within 40 units of this player's objects reacts to them
-  right away. Everything farther away is shown as the host last confirmed it.
-- **Predict only what's yours**: `prediction = Prediction.Owned`. Everything else is shown slightly in the past, also right
-  beside you.
+- **Predict only what's near**: set **Prediction range** to `40` in Project Settings (`predictionRange = 40` in C#). What's
+  within 40 units of this player's objects reacts to them right away. Everything farther away is shown as the host last
+  confirmed it.
+- **Predict only what's yours**: set **Prediction** to **Owned** (`prediction = Prediction.Owned` in C#). Everything else is
+  shown slightly in the past, also right beside you.
 
 Which one to use:
 
