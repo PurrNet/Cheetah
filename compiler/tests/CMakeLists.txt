@@ -3981,6 +3981,13 @@ foreach(mode IN ITEMS RANGE OWNED) # What's far is drawn under what the confirme
     target_include_directories(purrc_e2e_predict_drawn_parents_${mode_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     add_test(NAME purrc_e2e_predict_drawn_parents_${mode_name} COMMAND purrc_e2e_predict_drawn_parents_${mode_name})
 endforeach()
+foreach(mode IN ITEMS RANGE OWNED) # ...and nothing asks what a hole among the rows held
+    string(TOLOWER "${mode}" mode_name)
+    purr_add_game(purrc_e2e_predict_gone_rows_${mode_name} SOURCES e2e/predict_gone_rows.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_gone_rows_test.c)
+    target_include_directories(purrc_e2e_predict_gone_rows_${mode_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_predict_gone_rows_${mode_name} COMMAND purrc_e2e_predict_gone_rows_${mode_name})
+endforeach()
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
 purr_e2e_test(predict_kept_objects) # ...and not one that left an object it has otherwise
 # ...whichever number it has, in lists, maps, sets and others, near, far and at the edge

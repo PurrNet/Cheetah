@@ -611,7 +611,7 @@ static void gen_same_live(gen *g, const client_codec *types)
                      "                    const uint32_t lim = near_idx ? near_n : n;\n"
                      "                    for (uint32_t k = 0u; k < lim; k++) {\n"
                      "                        const uint32_t r = near_idx ? (uint32_t)near_idx[k] : k;\n"
-                     "                        if (!near_idx && ((!whole && purr_row_gone(&ent[r])) || (tags && tags[r]))) continue;\n"
+                     "                        if ((!whole && purr_row_gone(&ent[r])) || (!near_idx && tags && tags[r])) continue;\n"
                      "                        %s of;\n"
                      "                        if (purr_load_%s_at(p, (purr_location){a, (c << cols->shift) + r}, &of)) {\n"
                      "                            const int32_t who = purr_player_index(of.%s);\n"
@@ -626,7 +626,7 @@ static void gen_same_live(gen *g, const client_codec *types)
               "                        const uint32_t lim = (filtered_ok && near_idx) ? near_n : n;\n"
               "                        for (uint32_t k = 0u; k < lim; k++) {\n"
               "                            const uint32_t r = (filtered_ok && near_idx) ? (uint32_t)near_idx[k] : k;\n"
-              "                            if (!(filtered_ok && near_idx) && ((!whole && purr_row_gone(&ent[r])) || (tags && tags[r]))) continue;\n"
+              "                            if ((!whole && purr_row_gone(&ent[r])) || (!(filtered_ok && near_idx) && tags && tags[r])) continue; // (What's cached has holes)\n"
               "                            if (!same_ent && (r >= n2 || !purr_entity_equal(ent[r], ent2[r]))) continue;\n"
               "                            const purr_entity_slot st = {.archetype = a, .row = (c << cols->shift) + r};\n"
               "                            if (!purr_same_row(p, q, &st, &st)");
