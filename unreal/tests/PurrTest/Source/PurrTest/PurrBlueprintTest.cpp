@@ -4572,10 +4572,10 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("NextLevels"), [&] { CheckNextLevels(Match, World); } },
 		{ TEXT("StartAgain"), [&] { CheckStartAgain(Match, World); } },
 		{ TEXT("Shortcuts"), [&] { CheckShortcuts(Match, World); } },
+		{ TEXT("Filters"), [&] { CheckFilterGraphs(Match, World); } },
 		{ TEXT("Packets"), [&] { CheckPackets(Match, World); } },
 		{ TEXT("Killed"), [&] { CheckKilled(World); } },
 		{ TEXT("Glides"), [&] { CheckGlides(Match, World); } },
-		{ TEXT("Filters"), [&] { CheckFilterGraphs(Match, World); } },
 	};
 	TArray<FString> Names;
 	Only.ParseIntoArray(Names, TEXT(","));

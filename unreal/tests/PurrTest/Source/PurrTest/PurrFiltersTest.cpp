@@ -1,5 +1,7 @@
 #include "PurrFiltersTest.h"
 
+#include "Engine/SCS_Node.h"
+#include "Engine/SimpleConstructionScript.h"
 #include "Engine/World.h"
 #include "Internationalization/Regex.h"
 #include "K2Node_CallParentFunction.h"

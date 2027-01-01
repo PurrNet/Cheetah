@@ -165,6 +165,7 @@ async function lower(name) {
         // ...and channels, collision-enabled, collision-sizes, joints, constraints, rescale, resize and tick-order by the name or the place each says first
         const of = { channels: /^\w+/, "collision-enabled": /^\w+/, "collision-sizes": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, resize: /^.*/, "tick-order": /^(the dancer)?/ }[name];
         if (of) said.sort((a, b) => (!a - !b) || (of.exec(a) ?? [""])[0].localeCompare((of.exec(b) ?? [""])[0], "en"));
+        if (name === "should-predict") said.sort((a, b) => (!a - !b) || parseInt(a) - parseInt(b)); // ...and by where its Actor is
         const logged = said.join("\n");
         if (!logged.trim()) return fail(name, `  it logged nothing\n${played.said}`);
         if (!same(log, logged)) return;
