@@ -1048,6 +1048,7 @@ static void gen_shard_between(gen *g, const decl *view, const char *pad, bool be
 static bool shard_between(const gen *g, const decl *view);
 static void gen_between_helpers(gen *g);
 static void gen_confirm_value(sb *o, type t, const char *place, const char *pad, int depth);
+static void gen_confirm_functions(gen *g);
 static void gen_glide_value(sb *o, type t, const char *place, bool glide, const char *pad);
 
 // The fields of objects in a store that a statement or a call changes, each by its address (stored_place)
@@ -16440,6 +16441,7 @@ static void gen_text_helpers(gen *g)
     gen_list_helpers(g, false);
     gen_map_helpers(g, false);
     gen_grid_helpers(g);
+    gen_confirm_functions(g);
     gen_array_heap_helpers(g, false);
     gen_result_copies(g, false);
     if (prog->animation) {
@@ -22516,6 +22518,7 @@ static void gen_hear_availability_phase(gen *g, const decl *event, const bool hi
     const char *name = type_cname(event);
     sb_printf(o, "    if (%s) { // %s reads only the state previously permitted to this machine\n", hidden ? "hide && had" : "w", name);
     sb_printf(o, "        const purr_world *const from = %s, *const other = %s;\n", hidden ? "had" : "w", hidden ? "w" : "had");
+    if (g->heard_objects) sb_put(o, "        purr_stores_use((purr_store *)(uintptr_t)from->purr_stores); // What's said of an object is what it was there\n");
     sb_put(o, "        const uint32_t purr_from = events->build == PURR_HEARD_BUILD ? events->size : 0u;\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (!heard_for(prog, event, a)) continue;
@@ -22625,8 +22628,10 @@ static void gen_hear_arrived(gen *g)
               "    if (destroyed_count > 1u) qsort(ordered, destroyed_count, sizeof *ordered, purr_available_entity_compare);\n"
               "    destroyed = ordered;\n"
               "    purr_listening = events;\n");
+    if (g->heard_objects) sb_put(o, "    purr_store *const purr_stores_were = purr_active_stores;\n");
     gen_hear_availability_phase(g, prog->hidden, true);
     gen_hear_availability_phase(g, prog->shown, false);
+    if (g->heard_objects) sb_put(o, "    purr_stores_use(purr_stores_were);\n");
     sb_put(o, "    purr_listening = NULL;\n    free(ordered);\n}\n\n");
     if (hears_arrivals(prog)) {
         sb_put(o, "static void purr_world_hear_arrived(const purr_world *w, const purr_world *had, purr_event_log *events)\n{\n"
@@ -27763,6 +27768,7 @@ static bool confirmed_copies(const decl *d)
 }
 
 static void gen_confirm_decl(sb *o, const decl *d, const char *value, const char *pad, int depth);
+static bool holds_itself(const decl *d);
 
 // `place` (C, a stored value of type `t`) copied from the confirmed world:
 // its text, lists, maps, sets and grids are places in that world's heap,
@@ -27793,6 +27799,10 @@ static void gen_confirm_value(sb *o, const type t, const char *place, const char
     }
     if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) { // An object, read in that world's stores (purr_sfar_*)
         sb_printf(o, "%s%s.id = purr_objects_confirmed(%s.id);\n", pad, place, place);
+        return;
+    }
+    if (t.kind == TY_STRUCT && holds_itself(t.decl)) {
+        sb_printf(o, "%spurr_confirm_%s(&%s);\n", pad, type_cname(t.decl), place);
         return;
     }
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) {
@@ -27849,6 +27859,22 @@ static void gen_confirm_decl(sb *o, const decl *d, const char *value, const char
                         : hp->array ? (type){TY_ARRAY, (decl *)hp->array}
                                    : (type){TY_STRING, NULL};
         gen_confirm_value(o, part, hp->path, pad, depth);
+    }
+}
+
+// The same as functions, for the structs that hold others of themselves
+static void gen_confirm_functions(gen *g)
+{
+    sb *o = &g->c;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < g->prog->structs.count; i++) {
+            const decl *d = g->prog->structs.items[i];
+            if (d->is_shared || !holds_itself(d)) continue;
+            sb_printf(o, "PURR_HELPER void purr_confirm_%s(%s *v)%s\n", type_cname(d), type_cname(d), pass ? "\n{" : ";");
+            if (!pass) continue;
+            gen_confirm_decl(o, d, "(*v)", "    ", 0);
+            sb_put(o, "}\n\n");
+        }
     }
 }
 
@@ -38769,6 +38795,7 @@ static void gen_api(gen *g)
     }
     // What each thread does before its first task: text finds the match's heap, and the pack its slots.
     sb_put(o, "static void purr_prepare(void *w)\n{\n");
+    if (sharded(g)) sb_put(o, "    purr_shard_use(w, purr_shard_owns_world, purr_shard_moves_world);\n");
     if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
     if (prog->uses_heap) sb_put(o, "    purr_text_use(&((purr_world *)w)->heap, NULL);\n");
     if (prog->uses_shared) sb_put(o, "    purr_stores_use(((purr_world *)w)->purr_stores);\n");

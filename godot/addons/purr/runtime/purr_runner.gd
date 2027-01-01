@@ -305,9 +305,9 @@ func _open_match() -> void:
 			return
 	# An autoload enters before the scene. A standalone menu owns startup, while Play Scene
 	# in a gameplay level still uses the project's testing flags.
-	var map_file := folder.path_join("godot.json")
-	if FileAccess.file_exists(map_file):
-		var data = JSON.parse_string(FileAccess.get_file_as_string(map_file))
+	var map := map_file(folder)
+	if FileAccess.file_exists(map):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(map))
 		if data is Dictionary:
 			_initial_map = data
 			_built_scene_path = str(data.get("scene", ""))
@@ -465,7 +465,7 @@ var _built_scene_path: Variant = null
 # The main scene the game was built for (godot.json's), "" for none
 func _built_scene() -> String:
 	if _built_scene_path == null:
-		var path := _folder.path_join("godot.json")
+		var path := map_file(_folder)
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 		_built_scene_path = str(data.get("scene", "")) if data is Dictionary else ""
 	return _built_scene_path
@@ -491,16 +491,26 @@ static func default_game_folder() -> String:
 	if not OS.has_feature("editor"):
 		if OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("web"):
 			return "res://.purr-export"
-		var beside := OS.get_executable_path().get_base_dir()
-		if OS.get_name() == "macOS":
-			beside = beside.get_base_dir().path_join("Resources")   # a .app's Contents/Resources (PurrExport.MAC_TARGET)
-		var target := beside.path_join("purr")   # PurrExport.TARGET: that class is the editor's, and isn't in an export
-		if DirAccess.dir_exists_absolute(target):
-			return target
-		if DirAccess.dir_exists_absolute("res://.purr-export") or FileAccess.file_exists("res://.purr-export/godot.json"):
-			return "res://.purr-export"
-		return target
+		return _beside_player()
 	return ProjectSettings.globalize_path(DEFAULT_FOLDER)
+
+
+# The folder a desktop player's libraries are in (PurrExport.TARGET and MAC_TARGET: that class is the editor's, and isn't in an export)
+static func _beside_player() -> String:
+	var beside := OS.get_executable_path().get_base_dir()
+	if OS.get_name() == "macOS":
+		beside = beside.get_base_dir().path_join("Resources")   # a .app's Contents/Resources
+	return beside.path_join("purr")
+
+
+## Where the godot.json of the game in `folder` is: in there, but an exported game's is in its pack (PurrExport.BUNDLED), where
+## no player comes across it. One beside a player is of an export before this one, which wrote it there
+static func map_file(folder: String) -> String:
+	var there := folder.path_join("godot.json")
+	var packed := "res://.purr-export/godot.json"
+	if OS.has_feature("editor") or (folder != _beside_player() and FileAccess.file_exists(there)):
+		return there
+	return packed if FileAccess.file_exists(packed) else there
 
 
 ## The main scene's simulated nodes, by GodotSource.node: what the build wrote in godot.json, found in this scene
@@ -680,7 +690,7 @@ const CORE_WANTED := ["GodotSource", "GodotScene", "Godot.ScenePart", "GodotPart
 
 
 func _find_nodes(folder: String, changing_level := false) -> void:
-	var path := folder.path_join("godot.json")
+	var path := map_file(folder)
 	var data: Variant = _initial_map
 	_initial_map = {}
 	if data.is_empty():
@@ -4645,7 +4655,7 @@ func _frame_before(delta: float) -> Array:
 # A newer build taken in while the match plays has other numbers for its scenes where a scene file came or went before
 # them, and the match's own were changed with it: what is shown is still of the same scene, so it stays the node it is
 func _renumber() -> void:
-	var data = JSON.parse_string(FileAccess.get_file_as_string(game_folder().path_join("godot.json")))
+	var data = JSON.parse_string(FileAccess.get_file_as_string(map_file(game_folder())))
 	if typeof(data) != TYPE_DICTIONARY:
 		return   # (_find_nodes says so)
 	var scenes := PackedInt32Array()
