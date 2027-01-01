@@ -2398,7 +2398,8 @@ static bool queue_game(build *b, compiles *list, const char *gen, const char *ga
                 ok = stamps[at].ok;
                 if (ok) queue_unless_stamped(b, list, source, object, gen, stamps[at].stamp, main, plumbing, thin, stamps[at].lean);
             }
-            if (ok && plumbing && strncmp(name, "game_plumbing_code", 18) != 0) { // (The game's own code writes no schema)
+            if (ok && plumbing && strncmp(name, "game_plumbing_code", 18) != 0 // (The game's own code and its packages' write no schema)
+                && strncmp(name, "game_plumbing_package", 21) != 0) {
                 plumbing_count++;
                 plumbing_hash = (plumbing_hash ^ stamps[at].stamp) * 0x100000001B3ull;
             }

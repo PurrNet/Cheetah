@@ -44412,8 +44412,8 @@ static void write_cut_file(void *context, const uint32_t i)
 
 // Writes the generated C as the files `cut` cuts it into, each with its line in `manifest`: whether it's compiled as the
 // plumbing, whether it's of a side in parts, and its name. The code's are <name>.c, then <name>_part1.c on and last
-// <name>_data.c, its large constants; the plumbing's are <name>_plumbing.c and so on, and the game's source files'
-// <name>_plumbing_code1.c on. A file that comes out the same is left alone (folder_output), and a file's name says what's
+// <name>_data.c, its large constants; the plumbing's are <name>_plumbing.c and so on, the game's source files'
+// <name>_plumbing_code1.c on and its packages' <name>_plumbing_package1.c on. A file that comes out the same is left alone (folder_output), and a file's name says what's
 // in it whatever the build, so an edit's build compiles the files it changed. With `views`, writes the debugger's too.
 static bool write_cut(const split_cut *cut, const codegen_options *opts, const char *original, gen *views, sb *manifest)
 {
@@ -44429,6 +44429,7 @@ static bool write_cut(const split_cut *cut, const codegen_options *opts, const c
         const size_t name = path.len;
         sb_printf(&path, "%s%s", opts->name, f->plumbing && cut->sided ? "_plumbing" : "");
         if (f->source) sb_printf(&path, "_code%d", f->source);
+        else if (f->package) sb_printf(&path, "_package%d", f->package);
         else if (f->part < 0) sb_put(&path, "_data");
         else if (f->part > 0) sb_printf(&path, "_part%d", f->part);
         sb_put(&path, ".c");
@@ -44445,6 +44446,31 @@ static bool write_cut(const split_cut *cut, const codegen_options *opts, const c
         if (paths[i] && !cut->files[i].plumbing) compile_written(paths[i]);
     }
     return true;
+}
+
+static int by_source_hash(const void *a, const void *b)
+{
+    const uint64_t x = ((const split_package *)a)->source, y = ((const split_package *)b)->source;
+    return (x > y) - (x < y);
+}
+
+// The files nobody of the game edits, whose code gets parts of its own (split_packages): a package's, and the Purr an
+// engine's build writes of its scenes. Only where the build asks how many parts there may be, as others know their files'
+// names before they're written (purr_add_game), and only where the code is the plumbing's.
+static split_package_list package_files(const gen *g)
+{
+    split_package_list files = {0};
+    for (int i = 0; g->opts->code_optimized && g->opts->split_code_parts > 0 && i < diag_source_count(); i++) {
+        const source *src = diag_source(i);
+        if (!src->package && src->authored) continue;
+        const char *name = g->paths[i];
+        for (const char *p = name; *p; p++) {
+            if (*p == '/' || *p == '\\') name = p + 1;
+        }
+        if (*g->paths[i] != '<') vec_push(files, ((split_package){.source = split_hash(name, strlen(name)) | 1u}));
+    }
+    if (files.count) qsort(files.items, (size_t)files.count, sizeof *files.items, by_source_hash);
+    return files;
 }
 
 typedef struct codegen_sides {
@@ -44926,7 +44952,7 @@ bool codegen(program *prog, const codegen_options *opts)
     if (ok && (opts->split_plumbing || (opts->split_code && g.c.len >= opts->split_code_min_bytes))) {
         split_cut *cut = arena_alloc(sizeof *cut);
         const bool sided = opts->split_plumbing;
-        if ((!sided || opts->line_directives) && split_text(cut, &g.c, g.c_path, opts, g.code_at.items, g.code_at.count)) {
+        if ((!sided || opts->line_directives) && split_text(cut, &g.c, g.c_path, opts, g.code_at.items, g.code_at.count, package_files(&g))) {
             diag_step("the C's cut");
             views_written = opts->visualizers;
             ok = write_cut(cut, opts, g.c_path, views_written ? &g : NULL, &parts_manifest);
