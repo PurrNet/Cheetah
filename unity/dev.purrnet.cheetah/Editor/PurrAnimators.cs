@@ -25,7 +25,7 @@ namespace PurrNet.Cheetah.Editor
     // Nothing is said of it: the Console is for what needs fixing.
     static class PurrAnimators
     {
-        const uint Version = 3; // Of the exports: purr reads this one alone (unity_animators.inc)
+        const uint Version = 4; // Of the exports: purr reads this one alone (unity_animators.inc)
         const uint SamplesVersion = 1; // ...and of a .clip's samples (animator_bridge.c)
         const string AvatarFix = "In the model's Rig tab select Generic or Humanoid, choose Create From This Model and Apply. " +
             "Assign the Avatar under that model to PurrAnimator, keeping the model separate from the gameplay prefab.";
@@ -444,6 +444,7 @@ namespace PurrNet.Cheetah.Editor
                 done.Add(name);
             }
             ignored = Ignored(controller, layers, n);
+            foreach (var clip in n.clips.Select(c => c.Item1).Distinct()) Curves(clip, ignored);
             // Unity before 6.4, and a controller with Evaluate Transitions On Start off, begins in the default state
 #if UNITY_6000_4_OR_NEWER
             var asks = controller.evaluateEntryTransitionsOnStart;
@@ -508,6 +509,23 @@ namespace PurrNet.Cheetah.Editor
                 below.UnionWith(all);
             }
             return lines;
+        }
+
+        // The clip's curves that turn an object on or off, or set something of a collider or a script, a line each: purr knows
+        // which of them are the match's, and says so at the clip (unity_clip_sets.inc)
+        static void Curves(AnimationClip clip, List<string> lines)
+        {
+            foreach (var b in AnimationUtility.GetCurveBindings(clip))
+            {
+                var on = b.type == typeof(GameObject) ? b.propertyName == "m_IsActive"
+                    : typeof(MonoBehaviour).IsAssignableFrom(b.type) || b.type.Name.Contains("Collider") || b.type.Name == "CharacterController";
+                var keys = on ? AnimationUtility.GetEditorCurve(clip, b)?.keys : null;
+                if (keys == null || keys.Length == 0) continue;
+                var ours = b.type.Namespace == null || (b.type.Namespace != "UnityEngine" && !b.type.Namespace.StartsWith("PurrNet.Cheetah", StringComparison.Ordinal));
+                var parts = new[] { "curve", clip.name, AssetDatabase.GetAssetPath(clip), ours ? b.type.FullName : b.type.Name, b.propertyName,
+                    Num(keys.Min(k => k.value)), Num(keys.Max(k => k.value)), b.path };
+                lines.Add(string.Join("\t", parts.Select(p => p.Replace('\t', ' ').Replace('\n', ' '))));
+            }
         }
 
         static void Referred(Motion motion, Numbers n, Action<string> say)
