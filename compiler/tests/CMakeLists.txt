@@ -4027,6 +4027,7 @@ foreach(filter_game predict_filter predict_turns)
         add_test(NAME ${target} COMMAND ${target})
     endforeach()
 endforeach()
+purr_e2e_test(predict_reads) # ...and what they may read: everything the match has
 purr_e2e_test(predict_owned)
 purr_e2e_test(verified_tree) # ...and a struct that holds others of itself
 purr_e2e_test(predict_owned_retag)

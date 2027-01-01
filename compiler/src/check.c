@@ -9274,7 +9274,7 @@ static type check_task_owner_call(checker *c, expr *e)
         return T_ERR;
     }
     if (e->args.count == 2 && !task_named(c, e, e->args.items[1])) return T_ERR;
-    const char *does = count ? "counts an entity's tasks" : "ends an entity's tasks";
+    const char *does = count ? COUNTS_TASKS : "ends an entity's tasks";
     decl *from = reading_code(c);
     if (c->in_input || !from || (in_routine(c) && !inherits(c))) {
         diag_error_rule(e->at, "%s can't call Task." STR_FMT ", which is for match code",
@@ -9302,7 +9302,7 @@ static type check_task_owner_call(checker *c, expr *e)
     }
     // In the tasks' order: its system runs on one thread, after the systems before it that start tasks, and a frame
     // it ends goes back to the heap
-    if (!c->method && from->kind == DECL_SYSTEM) {
+    if (!c->method && from->kind == DECL_SYSTEM && !(from->is_filter && count)) {
         if (!from->starts_tasks) from->starts_at = e->at;
         from->starts_tasks = true;
         note_text_write(c, true, e->at, NULL, false);
@@ -28930,6 +28930,10 @@ static void check_acts(checker *c)
             else diag_note("call it from a view or a local handler");
             continue;
         }
+        if (from->is_filter && tasks && to->starts_what && strcmp(to->starts_what, COUNTS_TASKS) == 0) {
+            from->asks_tasks |= to->asks_tasks; // It only looks (check_filters)
+            continue;
+        }
         from->spawns |= to->acts_spawn[0] || to->acts_spawn[1];
         for (int k = 0; to->acts_text && k < to->heap_owners.count; k++) note_heap_writer(from, at, to->heap_owners.items[k]);
         if (to->acts_text && to->heap_owners.count == 0) note_heap_writer(from, at, NULL);
@@ -30345,7 +30349,7 @@ bool check(program *prog)
         copy_objects(&c, d->body, errors);
         check_body_assigned(&c, NULL, d->body, outs, errors);
         if (d->is_filter && diag_error_count() == errors && !always_returns(d->body)) {
-            diag_error_purr(d->at, "filter '" STR_FMT "' doesn't return on every path", STR_ARG(d->name));
+            diag_error_rule(d->at, "filter '" STR_FMT "' doesn't return on every path", STR_ARG(d->name));
             diag_note("end it with a return, like 'return false;'");
         }
         if (diag_error_count() == errors) vec_push(c.access_warnings, d); // Transitive Set can write a mutable binding

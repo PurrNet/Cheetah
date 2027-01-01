@@ -1,9 +1,13 @@
 // The game's own filters (`predict ChasesMe(Enemy enemy, PlayerID player) { ... }`): whether a client predicts an entity,
 // asked of a world of the match. Included by predict_far_codegen.inc.
 
+static bool match_asks(const gen *g); // task_wait_codegen.inc
+
 // Each filter's code, as purr_filter_<Name>: a system's for one row, which answers with a bool.
 static void gen_filter_bodies(gen *g)
 {
+    if (match_asks(g)) // Task.Count is asked of the world it's given: nothing of what has its code is needed before it
+        sb_put(&g->c, "PURR_HELPER int32_t purr_tasks_count(purr_world *w, purr_entity owner, const uint32_t *kinds, uint32_t count);\n\n");
     for (int i = 0; i < g->prog->filters.count; i++) gen_system_body_variant(g, g->prog->filters.items[i], BODY_FILTER);
 }
 
