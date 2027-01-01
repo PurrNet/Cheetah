@@ -684,6 +684,17 @@ if(MODE MATCHES "_csharp$")
     }
     [Export]]=] hud "${hud}")
         file(WRITE "${project}/Hud.cs" "${hud}")
+        # What [ShouldPredict] is asked of (tests/csharp/Hunter.cs, Banner.cs), on this copy of the arena alone
+        file(READ "${project}/arena.tscn" arena)
+        string(REPLACE "format=3]" "format=3]\n[ext_resource type=\"Script\" path=\"res://tests/csharp/Hunter.cs\" id=\"hunter\"]\n[ext_resource type=\"Script\" path=\"res://tests/csharp/Banner.cs\" id=\"banner\"]" arena "${arena}")
+        foreach(node "HostsHunter|hunter|Seat = 0" "GuestsHunter|hunter|Seat = 1" "HostsBanner|banner|Side = -1.0" "GuestsBanner|banner|Side = 1.0")
+            string(REPLACE "|" ";" node "${node}")
+            list(GET node 0 called)
+            list(GET node 1 script)
+            list(GET node 2 set)
+            string(APPEND arena "\n[node name=\"${called}\" type=\"Node3D\" parent=\".\"]\nscript = ExtResource(\"${script}\")\n${set}\n")
+        endforeach()
+        file(WRITE "${project}/arena.tscn" "${arena}")
     endif()
     if(MODE MATCHES "^(demo|panel)_csharp$")
         # A fresh checkout names a helper in C# before the generated bindings or .NET assembly exist.

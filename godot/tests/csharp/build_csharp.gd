@@ -33,10 +33,10 @@ func _initialize() -> void:
 		return
 	var nodes: Array = data.get("nodes", [])
 	var scenes: Array = data.get("scenes", [])
-	# Local contacts bind scriptless scenery after the six gameplay nodes.
+	# Local contacts bind scriptless scenery after the six gameplay nodes and the four run.cmake adds.
 	var paths := nodes.map(func(n): return n.path)
 	if paths != ["Arena", "Target1", "Target2", "Target3", "Crate1", "Crate2",
-			"Floor", "WallNorth", "WallSouth", "WallWest", "WallEast"]:
+			"HostsHunter", "GuestsHunter", "HostsBanner", "GuestsBanner", "Floor", "WallNorth", "WallSouth", "WallWest", "WallEast"]:
 		printerr("FAIL: unexpected gameplay or contact bindings in arena.tscn: ", paths)
 		quit(1)
 		return
