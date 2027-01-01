@@ -216,9 +216,9 @@ static func _six_dof(lower, j: Dictionary, ends: Array) -> Array:
 			lower._error(0, 0, "PGD0075", "%s has a spring but joins no moving body. Connect it to a RigidBody3D." % j.path)
 			return []
 		settings.append("%s = %s" % ["targetTranslation" if lin else "targetAngle", lower._float(a.rest if lin else -a.rest)])
-		drive.append("Box3D.JointDrive { stiffness = %s, damping = %s }" % [lower._float(a.stiffness), lower._float(a.damping)])
+		drive.append("Box3D.JointDrive { stiffness = %s, damping = %s%s }" % [lower._float(a.stiffness), lower._float(a.damping), ", maxForce = " + lower._float(a.most) if a.most >= 0.0 else ""])
 	if a.motor:
-		settings.append("enableMotor = true, motorSpeed = %s, %s = %s" % [lower._float(a.speed if lin else -a.speed), "maxMotorForce" if lin else "maxMotorTorque", lower._float(a.force)])
+		settings.append("enableMotor = true, motorSpeed = %s, %s = %s" % [lower._float(a.speed if lin else -a.speed), "maxMotorForce" if lin else "maxMotorTorque", lower._float(a.most if a.most >= 0.0 else a.force)])
 	return ["PrismaticJoint" if lin else "RevoluteJoint", (AXIS_TO_X if lin else AXIS_TO_Z)[axis], settings, drive]
 
 
