@@ -67,10 +67,12 @@ physics and not by the bone, and the build says so.
 [clip event](#clip-events). A curve of the clip that turns an object or a collider on and off does nothing in the match, and
 the build warns you of it.
 
-A 2D character works the same way, with a Generic avatar. The match plays what clips do to Transforms. It doesn't play
-other curves, such as those that swap sprites or turn a renderer off, and the build warns you of them.
+**What else a clip changes** shows on every machine as Unity's Animator shows it: sprites, colours, materials, lights, blend
+shapes, a renderer that goes off. Simulated code can't read it.
 
-The match ignores **Write Defaults** turned off, **IK Pass**, a state's behaviours and a clip's
+A 2D character works the same way, with a Generic avatar.
+
+The match ignores **Write Defaults** turned off for what moves bones, **IK Pass**, a state's behaviours and a clip's
 **Additive Reference Pose**. The build warns you where a controller has one.
 :::
 
@@ -96,6 +98,10 @@ Godot's own playback is turned off for these nodes, and the bones follow the mat
 with Godot's **Sync Mode: Cyclic Mutable**. Where their lengths differ, set it to that, so the
 editor's preview plays them the same way: the build warns until you do.
 
+**What else an animation changes** shows on every machine as Godot's `AnimationTree` shows it: a sprite's frame, a colour, a
+light, a blend shape. Simulated code can't read it. Sounds don't play this way: start them on a
+[Call Method key](#clip-events).
+
 **To move the node by its animation**, choose the root bone's track in the `AnimationTree`'s **Root Motion > Track**, and
 turn on the `PurrAnimator`'s **Apply Root Motion**. A plain node and a body move as the bone does, and a
 `CharacterBody3D` walks: floors and walls still stop it.
@@ -107,8 +113,7 @@ turn on the `PurrAnimator`'s **Apply Root Motion**. A plain node and a body move
 sets `disabled` or an area's `monitoring` does nothing in the match, and the build warns you of it.
 
 **In 2D**, the steps are the same, and the bones are the nodes your animations move: the `Bone2D`s of a `Skeleton2D`, or
-plain `Node2D`s and `Sprite2D`s for a cutout character. Keep them under the simulated node. Tracks of `position`,
-`rotation` and `scale` play. Others, such as a sprite's frame, don't, and the build warns you of them. A hitbox is an
+plain `Node2D`s and `Sprite2D`s for a cutout character. Keep them under the simulated node. A hitbox is an
 `AnimatableBody2D` with its shape, put under the limb. **Apply Root Motion** is for 3D, as Godot's own is.
 :::
 
@@ -818,8 +823,8 @@ public partial class Climber : SimulatedIdentity
 
 ## Bones and time
 
-- **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
-  match's hitboxes saw, rollbacks included.
+- **Bones**: every frame shows the match's pose, on its way from the last tick to this one as the body is. Hitboxes have the
+  tick's own pose.
 - **What you read of a bone** in simulated code is this tick's pose, with what your code moved ([Where a bone is](#where-a-bone-is)).
 - **Time**: the {{purr-animator}} advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).
