@@ -184,7 +184,7 @@ index 0000000..56d04ce
 +++ b/src/rules.ts
 @@ -0,0 +1,33 @@
 +import { Events, on, simulate, Simulated, Vec2, type i32 } from "@purrnet/cheetah";
-+import { CrabEntity, RockEntity } from "./crab";
++import { Crab, RockEntity } from "./crab";
 +import { Eel } from "./eel";
 +import { Fish } from "./fish";
 +import { Pearl } from "./pearl";
@@ -199,7 +199,7 @@ index 0000000..56d04ce
 +            for (const x of [400, 700, 1000]) new Pearl(x, 300);
 +            new Eel(600, 300, 100);
 +            new Eel(2000, 300, 100);
-+            CrabEntity.spawn({ position: new Vec2(1200, 60) });
++            new Crab(1200, 60);
 +            for (const x of [1100, 1300]) RockEntity.spawn({ position: new Vec2(x, 60) });
 +        }
 +        Rules.players++;

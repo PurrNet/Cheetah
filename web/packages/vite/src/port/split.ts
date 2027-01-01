@@ -372,7 +372,7 @@ class Splitter {
         this.pictured(parts, made);
     }
 
-    /** The entity of `parts`' class with its body, and the method that does what the constructor can't: there is no body yet when it runs. */
+    /** The entity of `parts`' class with its body, and the method that does to the body what the constructor did, which can't ask for it. */
     private embody(parts: Parts): void {
         const { one, plan, maker, started } = parts, own = this.own(one.node), end = own.semicolon ? ";" : "", nl = own.newline;
         const made = this.bodies.isMade(one) ? this.bodies.entity(one, e => this.later(parts, e)) : null, lines = [...(made?.sets ?? []).map(s => `${s}${end}`), ...started];

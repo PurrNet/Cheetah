@@ -137,7 +137,8 @@ export const CrabEntity = defineEntity({
 });
 ```
 
-- **Create it with its body**: `CrabEntity.spawn({ position: new Vec2(1200, 60) })`. Values its constructor takes need a default.
+- **Its constructor stays as it is**, and `new Crab(1200, 60)` in simulated code creates it with its body
+  ([A class with a body](spawning.md#a-class-with-a-body)).
 - **Boxes bump into each other a little differently** than in Phaser. Play it once.
 - **What it bumps into needs a body too.** A tile layer becomes a `Physics2D.TilemapCollider`, and a picture that stays Phaser's
   gets a static `Physics2D.Body`.
