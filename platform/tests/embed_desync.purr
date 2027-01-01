@@ -3,8 +3,11 @@
 
 scene Main { }
 
+struct Part { int at; List<int> marks; }
+
 component Drift
 {
+    Part part;
     int leaked;
     int steady;
     float speed;
@@ -16,6 +19,7 @@ extern int Leak();
 system Wander(mut Drift d)
 {
     d.steady += 1;
+    d.part.at = d.steady;
     d.speed = d.speed + 0.5f;
     d.leaked += Leak();
 }

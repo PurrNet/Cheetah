@@ -2012,8 +2012,8 @@ static void say_desync(const char *head, const uint32_t tick, const void *a, con
 {
     char text[4400];
     const char *more = desync_found == DESYNC_SAID ? " (Turn the check off and on to see more ticks.)" : "";
-    const purr_layout *layout = purr_run_layout();
     const purr_embed_game *embed = purr_run_game->embed;
+    const purr_layout *layout = embed ? embed->layout : NULL; // What's compared is packets
     if (!a || !b || !layout || !embed || !embed->view) {
         snprintf(text, sizeof text, "%s%s Can't show where the worlds differ: %s.", head, more,
                  !a || !b ? gone : "this build has no description of its data");
