@@ -1,5 +1,6 @@
 // Animators: clips, transitions, blends, layers, root motion and events, and platforms Unity's own animator moves
 using System;
+using System.Linq;
 using EngineAgainstMatch;
 using UnityEditor;
 using UnityEditor.Animations;
@@ -60,6 +61,7 @@ public class Animators : CasesGame
         One("two_bones", "Curves of the arm and the hand.", (c, a) => { }, () => Clip("Two", true, ("Arm", "localEulerAnglesRaw.z", Line(0, 90, 1)), ("Arm/Hand", "m_LocalPosition.x", Line(0, 1, 0.5f))));
         One("odd_length", "A clip of 0.37 s.", (c, a) => { }, () => Lifts(0.37f));
         One("no_clip", "A state with no clip.", (c, a) => a.motion = null);
+        One("loop_pose", "Loop Pose on: the clip's end goes over into its beginning.", (c, a) => LoopsPose(a));
         foreach (var kind in new[] { "tilted", "mirrored", "uneven", "turned_uneven" })
         {
             Scenario($"clips/under_{kind}", 1.2f, $"An animated object under a plain parent that is {kind.Replace('_', ' ')}.", Place(0.12f), Turn(5));
@@ -116,6 +118,24 @@ public class Animators : CasesGame
         Way("any_state_self", "From Any State, itself too.", (c, a, b) => To(c.layers[0].stateMachine.AddAnyStateTransition(b), 0.2f).canTransitionToSelf = true, new object[] { "goAt", 20, "againAt", 45 });
         Way("self", "From A to itself.", (c, a, b) => To(a.AddTransition(a), 0.2f), go);
         Way("exit", "To Exit: back to the entry.", (c, a, b) => { To(a.AddTransition(b)); To(b.AddExitTransition(), 0.1f, true, 0, 1, null); }, go, 3);
+        // Entry has a way to B, whose bool is on from the start. Unity 6.4 has a setting for what it did before: to begin in A
+        foreach (var asked in new[] { false, true })
+        {
+#if !UNITY_6000_4_OR_NEWER
+            if (asked) continue;
+#endif
+            Way(asked ? "entry_at_start" : "entry_later", asked ? "Evaluate Transitions On Start: Entry's way to B goes at the start." : "Entry's way to B goes as A goes to Exit, and not at the start.", (c, a, b) =>
+            {
+                var all = c.parameters;
+                foreach (var p in all) p.defaultBool = p.name == "on";
+                c.parameters = all;
+                c.layers[0].stateMachine.AddEntryTransition(b).AddCondition(AnimatorConditionMode.If, 0, "on");
+                To(a.AddExitTransition(), 0.2f);
+#if UNITY_6000_4_OR_NEWER
+                c.evaluateEntryTransitionsOnStart = asked;
+#endif
+            }, go);
+        }
         Way("machine", "Into a state machine under this one, and out of it.", (c, a, b) =>
         {
             var under = c.layers[0].stateMachine.AddStateMachine("Under");
@@ -125,7 +145,14 @@ public class Animators : CasesGame
             To(inner.AddExitTransition(), 0.1f, true, 0, 1, null);
             c.layers[0].stateMachine.AddStateMachineTransition(under, b);
         }, go, 2.5f);
-        Way("no_write_defaults", "Write Defaults off: what B doesn't animate stays as A left it.", (c, a, b) => { a.writeDefaultValues = b.writeDefaultValues = false; To(a.AddTransition(b)); }, go);
+        Way("no_write_defaults", "Write Defaults off, of two states that move the same arm.", (c, a, b) => { a.writeDefaultValues = b.writeDefaultValues = false; To(a.AddTransition(b)); }, go);
+        foreach (var on in new[] { true, false })
+            Way(on ? "write_defaults_hand" : "no_write_defaults_hand", on ? "To a state that moves the hand alone: the arm goes back." : "...with Write Defaults off: the arm stays as A left it.", (c, a, b) =>
+            {
+                b.motion = Clip("Grabs", true, ("Arm/Hand", "m_LocalPosition.z", Line(0, 1, 1)));
+                a.writeDefaultValues = b.writeDefaultValues = on;
+                To(a.AddTransition(b));
+            }, go);
         Way("play", "Play(B) from its quarter at tick 20.", (c, a, b) => { }, new object[0], 0.9f, true, new object[] { "playAt", 20 });
         Way("cross_fade", "CrossFade(B) of 0.3 of A at tick 20.", (c, a, b) => { }, new object[0], 1.1f, true, new object[] { "fadeAt", 20 });
         Way("trigger_twice", "The trigger is set twice before it's used: once is left.", (c, a, b) => { To(a.AddTransition(b), 0.4f); To(b.AddTransition(a), 0.2f); }, new object[] { "goAt", 20, "againAt", 25 });
@@ -387,7 +414,18 @@ public class Animators : CasesGame
         return made;
     }
 
-    void Person(string name, string says, Action<AnimatorState> set, bool rootMotion = false, params (string, string, AnimationCurve)[] curves)
+    static void LoopsPose(AnimatorState of)
+    {
+        var clip = (AnimationClip)of.motion;
+        var settings = AnimationUtility.GetAnimationClipSettings(clip);
+        settings.loopBlend = true;
+        AnimationUtility.SetAnimationClipSettings(clip, settings);
+        EditorUtility.SetDirty(clip);
+    }
+
+    void Person(string name, string says, Action<AnimatorState> set, bool rootMotion = false, params (string, string, AnimationCurve)[] curves) => Person(name, says, (c, a) => set(a), rootMotion, curves);
+
+    void Person(string name, string says, Action<AnimatorController, AnimatorState> set, bool rootMotion, params (string, string, AnimationCurve)[] curves)
     {
         Scenario("people/" + name, 1.5f, says, Place(0.07f), Turn(5));
         var model = Human("PersonModel");
@@ -405,7 +443,7 @@ public class Animators : CasesGame
         Rigged(model, avatar, path);
         var it = Controller();
         var a = State(it, "A", Clip("Waves", true, curves));
-        set(a);
+        set(it, a);
         var person = Played(Human("Person"), path, it, default, rootMotion, null);
         Watch(person, "place turn");
         foreach (var t in person.GetComponentsInChildren<Transform>()) if (t != person.transform) Watch(t.gameObject, "place");
@@ -417,11 +455,31 @@ public class Animators : CasesGame
         Person("waves", "A humanoid lifts its left arm and right leg.", a => { }, false, waves);
         Person("mirrored", "The same state with Mirror on.", a => a.mirror = true, false, waves);
         Person("cycle_offset", "...with a Cycle Offset of 0.4.", a => a.cycleOffset = 0.4f, false, waves);
+        Person("loop_pose", "...whose clip has Loop Pose on.", LoopsPose, false, waves);
+        var steps = waves.Concat(new[] { ("", "LeftFootT.x", Line(-0.1f, -0.1f, 1)), ("", "LeftFootT.y", Line(-0.8f, -0.6f, 1)), ("", "LeftFootT.z", Line(0.1f, 0.4f, 1)), ("", "LeftFootQ.x", Line(0, 0, 1)), ("", "LeftFootQ.y", Line(0, 0, 1)), ("", "LeftFootQ.z", Line(0, 0, 1)), ("", "LeftFootQ.w", Line(1, 1, 1)) }).ToArray();
+        Person("foot_goals", "...whose clip says where its left foot goes, which nothing asks for.", a => { }, false, steps);
+        Person("foot_ik", "...with Foot IK on: the foot goes there.", a => a.iKOnFeet = true, false, steps);
         var walks = (( string, string, AnimationCurve)[])waves.Clone();
         walks[3] = ("", "RootT.x", Line(0, 0.5f, 1));
         walks[5] = ("", "RootT.z", Line(0, 2, 1));
         Person("walks", "...whose root goes ahead and to a side, Apply Root Motion on.", a => { }, true, walks);
         Person("walks_mirrored", "...with Mirror on.", a => a.mirror = true, true, walks);
+        foreach (var root in new[] { false, true })
+        {
+            Person(root ? "upper_body_and_root" : "upper_body", root ? "...whose mask has the root too: the legs turn with it." : "A layer over the legs' bends the spine, by a mask without legs or root.", (c, a) =>
+            {
+                var mask = new AvatarMask();
+                for (var part = AvatarMaskBodyPart.Root; part < AvatarMaskBodyPart.LastBodyPart; part++)
+                    mask.SetHumanoidBodyPartActive(part, part == AvatarMaskBodyPart.Root ? root : part != AvatarMaskBodyPart.LeftLeg && part != AvatarMaskBodyPart.RightLeg);
+                c.AddLayer("Upper");
+                var layers = c.layers;
+                layers[1].defaultWeight = 1;
+                layers[1].avatarMask = Saved(mask, "Mask", "mask");
+                c.layers = layers;
+                State(c, "Bends", Clip("Bends", true, ("", "Spine Left-Right", Line(0, 0.8f, 1)), ("", "Right Arm Down-Up", Line(-0.5f, 0.5f, 1)), ("", "RootT.x", Line(0, 0, 1)), ("", "RootT.y", Line(1, 0.8f, 1)), ("", "RootT.z", Line(0, 0, 1)),
+                    ("", "RootQ.x", Line(0.2f, 0.2f, 1)), ("", "RootQ.y", Line(0, 0, 1)), ("", "RootQ.z", Line(0, 0, 1)), ("", "RootQ.w", Line(0.98f, 0.98f, 1))), 1);
+            }, false, waves);
+        }
     }
 
     // Unity's own Animator, on an object no simulated code knows of

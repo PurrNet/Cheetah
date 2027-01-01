@@ -1,6 +1,6 @@
 using Box2D;
 
-// How fast bodies may spin, as the game's code or an engine's project says (spin_limits_test.c)
+// How fast bodies may spin, as the game's code or an engine's project says, and how fast they may go (spin_limits_test.c)
 scene Main { }
 
 // A body that spins where it is
@@ -10,15 +10,25 @@ component Spun
     float before; // How it was turned before the last step
 }
 
+// ...and one that goes, far from all else
+component Thrown
+{
+    float told;
+    float before; // Where it was before the last step
+}
+
 // A box that falls on others, and never spins fast
 component Fallen { }
 
 const float[4] TOLD = [5, 39, 60, 400];
+const float[4] THROWN = [5, 90, 300, 9000];
 
 event(EarlySpawned) Setup(with Main, mut Physics physics)
 {
     physics.sleeping = false;
     for (int i = 0; i < TOLD.count; i++) Spawn(Body { position = float2(i * 4, 100), spin = TOLD[i], gravityScale = 0 }, Circle, Spun { told = TOLD[i] });
+    for (int i = 0; i < THROWN.count; i++)
+        Spawn(Body { position = float2(0, 1000 + i * 4), velocity = float2(THROWN[i], 0), gravityScale = 0 }, Circle, Thrown { told = THROWN[i] });
     Spawn(Body { type = BodyType.Static, position = float2(0, -0.5) }, Box { size = float2(400, 1) });
     for (int i = 0; i < 20; i++) Spawn(Body { position = float2(i % 3 * 0.4 + 50, i + 1) }, Box, Fallen);
 }
@@ -29,11 +39,18 @@ system Look(mut Spun spun, Body body)
     spun.before = body.angle;
 }
 
+[Before(PhysicsStages.Step)]
+system LookAt(mut Thrown thrown, Body body)
+{
+    thrown.before = body.position.x;
+}
+
 // Its limit is the match's, which code can write
 [Before(PhysicsStages.Step)]
 system Known(mut Physics physics, Time time)
 {
     if (time.tick >= 0) return;
     physics.engineTurnLimit = 0;
+    physics.engineSpeedLimit = 0;
     physics.maxSpin = 0;
 }

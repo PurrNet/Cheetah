@@ -1746,12 +1746,21 @@ static uint32_t ways_good(const uint32_t friction, const uint32_t bounce)
 
 #include "belts.inc"
 
+static float speed_asked; // The fastest a body goes in the step to come, in meters a second; 0 for Box2D's own
+
+void b2t_limit_speed(const float limit)
+{
+    speed_asked = isfinite(limit) && limit > 0 ? limit : 0;
+}
+
 int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2 asked_gravity, const float stiffness, const float damping,
                  const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping, const bool damp_first,
                  const float spin_limit, const int32_t friction_mix, const int32_t bounce_mix)
 {
     world *w = active;
     lost_count = 0;
+    const float fastest = speed_asked;
+    speed_asked = 0;
     const int32_t aimed = aims_taken();
     const int32_t laid = belts_taken();
     tune(w, stiffness, damping, push_speed, bounce_speed, hit_speed, sleeping);
@@ -1781,6 +1790,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     note('s', &gravity, sizeof gravity);
     if (damp_first) note('D', &damp_first, sizeof damp_first);
     if (spin_limit >= 0) note('l', &spin_limit, sizeof spin_limit);
+    if (fastest > 0) note('v', &fastest, sizeof fastest);
     if (remixed) note('m', &mixing, sizeof mixing);
     push_old(w, damp_first ? dt : 0);
     push_new(w, damp_first ? dt : 0);
@@ -1812,6 +1822,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     const uint64_t began = measuring ? purr_time_now_ns() : 0;
     if (damp_first) b2World_DampFirst(w->id);
     if (spin_limit >= 0) b2World_LimitSpin(w->id, spin_limit);
+    if (fastest > 0) b2World_SetMaximumLinearSpeed(w->id, fastest);
     move_belts(w, laid);
     b2World_Step(w->id, dt, substeps);
     ignored_count = 0; // The pairs were this step's (ignored.inc)

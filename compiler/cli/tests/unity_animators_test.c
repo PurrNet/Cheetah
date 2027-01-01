@@ -50,7 +50,7 @@
 #define AGED_PAIR AGED "_9100000_" AVATAR "_9000000"
 #define JAB_CLIP JAB "_7400000_" AVATAR "_9000000"
 #define WALK_CLIP WALK "_7400000_" AVATAR "_9000000"
-#define EXPORTED "PURRANIM 2 0123456789abcdef0123456789abcdef\n" // The first line of a pair's .txt
+#define EXPORTED "PURRANIM 3 0123456789abcdef0123456789abcdef\n" // The first line of a pair's .txt
 #define TO(id, guid, type) "{fileID: " #id ", guid: " guid ", type: " #type "}"
 
 // A root GameObject of the scene, `id` its number (its documents id00, id01, ...); its PurrAnimator, and a script
@@ -380,6 +380,37 @@ PURR_TEST(unity_animators_leave_out_events_the_game_has_no_struct_for)
     const char *declared = text_of(&s, UNITY_ANIMATORS_PATH);
     PURR_CHECK(has(declared, "case 377071061: this.Send(Game.HitboxOn {"));
     PURR_CHECK(lacks(declared, "Stepped") && lacks(declared, "Waved"));
+    unity_sources_free(&s);
+}
+
+// What a controller has that the match makes nothing of, as its export lists it: a warning of each kind at its file, once for
+// the avatars it's played on
+PURR_TEST(unity_animators_say_what_a_controller_has_that_does_nothing)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX));
+#define IGNORED "in Assets/Fighter.controller\nadditiveReference Flinch\nikPass Upper Body\nwriteDefaults Jab\nbehaviour Combo on Jab\nwriteDefaults Big Walk\n" \
+                "behaviour Steps on Big Walk\nbehaviour Steps on Base Layer\n"
+    write_export(PAIR, ".txt", EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\n" IGNORED);
+    write_export(AGED_PAIR, ".txt", EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\n" IGNORED);
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, false));
+    PURR_CHECK(has(said, "Assets/Fighter.controller: warning: Fighter has Write Defaults off in the state Jab and 1 more, which does "
+                         "nothing in the match. Turn it on\n"));
+    PURR_CHECK(has(said, "Assets/Fighter.controller: warning: Fighter has IK Pass on in the layer Upper Body, which does nothing in the "
+                         "match. Turn it off, and set IK goals in a [Simulate] method\n"));
+    PURR_CHECK(has(said, "Assets/Fighter.controller: warning: Fighter has the behaviour Combo on Jab and 2 more, which never run. Check "
+                         "the state in a [Simulate] method instead\n"));
+    PURR_CHECK(has(said, "Assets/Fighter.controller: warning: Fighter has an Additive Reference Pose on the clip Flinch, which does "
+                         "nothing in the match. Make that pose the clip's first frame\n"));
+    PURR_CHECK(times(said, "Fighter.controller: warning: ") == 4);
+    unity_sources_free(&s);
+    // None of one that's in no PurrAnimator the match plays, or that has nothing of it
+    write_export(PAIR, ".txt", EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\nin Assets/Fighter.controller\n");
+    write_export(AGED_PAIR, ".txt", EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\n");
+    PURR_CHECK(bake_saying(&s, said, sizeof said, false));
+    PURR_CHECK(lacks(said, "Fighter.controller: warning: "));
     unity_sources_free(&s);
 }
 
