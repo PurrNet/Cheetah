@@ -834,7 +834,10 @@ static void gen_embed_rows(gen *g, const int c, const char *body, const int from
             }
         }
         if (far) {
-            sb_printf(o, "            const bool purr_all_far = %s;\n            (void)purr_all_far;\n",
+            sb_printf(o, "            const bool purr_all_far = %s;\n"
+                         "            const bool purr_far_all_same = out->far_all_same;\n"
+                         "            const float purr_falpha = purr_far_valpha;\n"
+                         "            (void)purr_all_far;\n            (void)purr_far_all_same;\n            (void)purr_falpha;\n",
                       kept != EMBED_KEEPS_NONE ? "purr_part.far_all" : "false");
         }
         sb_put(o, "        for (uint32_t purr_r = purr_r0; purr_r < purr_r1; purr_r++) {\n");
@@ -870,7 +873,7 @@ static void gen_embed_rows(gen *g, const int c, const char *body, const int from
         // PURR_EMBED_FAR_SAME: the entity is in this row of both confirmed worlds too (purr_packet.far_page_same). A
         // sparse component it may have there or not, so that one is always looked up
         if (far && !sparse) {
-            sb_put(o, "#define PURR_EMBED_FAR_SAME(slot) (purr_r < purr_far_n && (out->far_all_same || ((slot) != UINT32_MAX && ((slot) >> PURR_ENTITY_PAGE_SHIFT) < out->far_page_count && out->far_page_same[(slot) >> PURR_ENTITY_PAGE_SHIFT])))\n");
+            sb_put(o, "#define PURR_EMBED_FAR_SAME(slot) (purr_r < purr_far_n && (purr_far_all_same || ((slot) != UINT32_MAX && ((slot) >> PURR_ENTITY_PAGE_SHIFT) < out->far_page_count && out->far_page_same[(slot) >> PURR_ENTITY_PAGE_SHIFT])))\n");
         }
         sb_put(o, body);
         if (far) sb_put(o, "#undef PURR_EMBED_FAR\n");
@@ -1103,7 +1106,7 @@ static void gen_embed_component_functions(gen *g, const char *fn, const bool mat
                     if (far_blends) {
                         sb_printf(&body, "                if (purr_r < purr_far_bn) {\n"
                                          "                    const %s far_before = purr_lanes_%s(purr_far_was, purr_r);\n"
-                                         "                    %s(&value, &far_before, purr_far_valpha%s);\n                }\n",
+                                         "                    %s(&value, &far_before, purr_falpha%s);\n                }\n",
                                   name, name, view_blender(d), blend_reads_heap(d) ? ", purr_far_vprev, purr_far_verified" : "");
                     }
                     gen_confirmed_copy(&body, d, "value", "                ");

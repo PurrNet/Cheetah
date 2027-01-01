@@ -512,6 +512,8 @@ static uint64_t rows_far(const purr_packet *p, const purr_packet_rows *r, const 
     part->far_now = far_lanes(r, r->far_now, entities);
     part->far_before = r->far_before ? far_lanes(r, r->far_before, entities) : part->far_now;
     const bool named = part->far_now && part->far_before;
+    const bool same_tags = had && part->tags && had->tags == part->tags && named;
+    if (!r->blends && same_tags && had->far_now == part->far_now) return 0u;
     if (!named) part->far_changed = UINT64_MAX;
     else if (part->far_now == part->far_before) part->far_changed = 0;
     else if (had && had->far_now == part->far_now && had->far_before == part->far_before) part->far_changed = had->far_changed;
@@ -520,9 +522,9 @@ static uint64_t rows_far(const purr_packet *p, const purr_packet_rows *r, const 
         part->far_changed = rows_changed(r->far_now->pages + at, r->far_before->pages + at, &r->columns->sizes[r->column], r->lanes, r->count,
                                          r->shift);
     }
-    if (!had || !part->tags || had->tags != part->tags || !named) return UINT64_MAX;
+    if (!same_tags || (r->blends && !p->far_all_same)) return UINT64_MAX;
     const uint64_t others = had->far_now == part->far_now ? 0u : had->far_now == part->far_before ? part->far_changed : UINT64_MAX;
-    return part->fars & (others | part->far_changed | had->far_changed);
+    return part->fars & (others | (r->blends ? part->far_changed | had->far_changed : 0u));
 }
 
 void purr_packet_eased(purr_packet *p, const purr_attached *corrections, const purr_columns *columns, const purr_entities *t)
@@ -609,15 +611,20 @@ void purr_packet_rows_due(purr_packet *p, purr_packet_rows *r)
     const uint64_t far_due = rows_far(p, r, had.shape == shape ? &had : NULL, &far, &all_far);
     r->far_none = r->far_now == NULL || far.fars == 0u;
     r->far_all = all_far && p->far_all_same && far.far_now != 0u && (!r->blends || !r->far_before || far.far_before != 0u);
-    if (blended) r->apart = blended_apart(p, r, now, before, first, entities, eased | far.fars);
-    const uint64_t moving = blended ? changed | r->apart : eased;
+    const uint64_t apart_near = blended ? blended_apart(p, r, now, before, first, entities, eased) : 0u;
+    if (blended) r->apart = apart_near | far.fars;
+    const uint64_t moving = blended ? changed | apart_near : eased;
     *part = (struct purr_packet_part){.shape = shape, .now = from, .before = was, .changed = changed, .moving = moving, .eased = eased, .alpha = alpha,
                                       .tags = far.tags, .far_now = far.far_now, .far_before = far.far_before, .fars = far.fars, .far_changed = far.far_changed};
     if (had.shape == shape) {
-        const uint64_t others = had.now == from ? 0u : next_tick ? changed : UINT64_MAX;
-        // (What's written though nothing moves is written again: only a correction's row, or one by itself, goes on so)
-        const bool again = same_ticks && had.alpha == alpha && p->slots_same && p->slots_were_same;
-        r->due = others | far_due | (again ? eased | had.eased : moving | had.moving);
+        if (all_far && far.tags && had.tags == far.tags) {
+            r->due = far_due | eased | had.eased;
+        } else {
+            const uint64_t others = had.now == from ? 0u : next_tick ? changed : UINT64_MAX;
+            // (What's written though nothing moves is written again: only a correction's row, or one by itself, goes on so)
+            const bool again = same_ticks && had.alpha == alpha && p->slots_same && p->slots_were_same;
+            r->due = others | far_due | (again ? eased | had.eased : moving | had.moving);
+        }
     }
     p->section_same &= !r->due;
 }
