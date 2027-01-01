@@ -2148,7 +2148,9 @@ func _lambda(t: Dictionary) -> Dictionary:
 	var d := 0
 	while _peek().k != "eof":
 		var cur: Dictionary = _peek()
-		if d == 0 and (_is(cur, ")") or _is(cur, "]") or _is(cur, ",") or cur.k == "newline"):
+		if d == 0 and (_is(cur, ")") or _is(cur, "]") or cur.k == "newline"):
+			break
+		if d == 0 and _is(cur, ",") and not PurrLowerViews.new(body_toks + [cur], _source.substr(body_start, cur.end - body_start), body_start).is_pattern(body_toks.size()):
 			break
 		if _is(cur, "(") or _is(cur, "[") or _is(cur, "{"):
 			d += 1

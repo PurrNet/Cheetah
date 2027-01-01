@@ -1033,6 +1033,16 @@ static bool has_order_attribute(const decl *sys, const decl *other, const char *
     return false;
 }
 
+// ...or every [Tick] system, where `other` is one
+static bool orders_ticks(const decl *sys, const decl *other, const char *name)
+{
+    for (int i = 0; other->tick && i < sys->attributes.count; i++) {
+        const attribute *a = &sys->attributes.items[i];
+        for (int k = 0; str_eq_c(a->name, name) && k < a->args.count; k++) if (a->args.items[k].ticks) return true;
+    }
+    return false;
+}
+
 // What a wait is over: "Party", or where the two meet in only some of its
 // fields, "Party.money" and how many more of them
 static void put_conflict_data(sb *out, const conflict *c, const char *quote, const decl *from)
@@ -1333,6 +1343,8 @@ void describe_wait(const decl *sys, const system_wait *w, const char *quote, sb 
             sb_put(out, after ? "[After(" : "[Before(");
             put_decl_name(out, after ? w->on : sys, "", after ? sys : w->on);
             sb_printf(out, ")]%s", quote);
+        } else if (orders_ticks(sys, w->on, "After") || orders_ticks(w->on, sys, "Before")) {
+            sb_printf(out, orders_ticks(sys, w->on, "After") ? "this has %s[After(Tick)]%s" : "it has %s[Before(Tick)]%s", quote, quote);
         } else {
             sb_put(out, "the stage order requires this to run after ");
             put_decl_name(out, w->on, quote, sys);

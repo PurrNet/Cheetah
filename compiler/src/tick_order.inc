@@ -16,6 +16,10 @@
 //                                                       (tick_places.inc). Taken takes what they moved, so one that moves
 //                                                       it, or says itself that it's after Step, runs before Taken
 //
+// [After(Tick)] on a system that is no tick itself puts it after every one, whichever side of a step that is on, as a game's
+// timers are: naming each in every class's timers was half of the text of a game of many classes. A [Stage] of the ticks' own
+// would say it too, but a tick with one is where that says it is, and on no side of a step.
+//
 // What the developer ordered comes first: a tick their orders put on a step's other side stays there. Everything below
 // is an edge added only where the orders so far allow it, so none of it can make a loop: a loop is always of the
 // developer's own orders, and schedule() says it.
@@ -250,7 +254,7 @@ static void place_ticks(const checker *c)
             if (!str_eq_c(attr->name, "Before")) continue;
             for (int k = 0; k < attr->args.count; k++) {
                 const qname *q = &attr->args.items[k];
-                const int to = q->enum_member ? phase_begin(&o.next, q->decl, q->enum_member, NULL)
+                const int to = q->ticks ? ticks_begin(&o.next) : q->enum_member ? phase_begin(&o.next, q->decl, q->enum_member, NULL)
                     : q->decl && q->decl->index >= 0 && q->decl->index < o.count && systems[q->decl->index] == q->decl ? q->decl->index : -1;
                 if (to >= 0) vec_push(o.said.items[i].next, to);
             }
@@ -302,6 +306,20 @@ static void place_ticks(const checker *c)
             tick_link(&o, k, i);
         }
     }
+}
+
+// Whether `q`, in an After or a Before of `d`, is 'Tick': every system that has it (ticks_begin)
+static bool names_ticks(const decl *d, qname *q, const bool before)
+{
+    if (!str_eq_c(q->text, "Tick") || q->has_signature || d->is_view || d->is_handler) return false;
+    q->ticks = true;
+    for (int a = 0; a < d->attributes.count; a++) {
+        if (!str_eq_c(d->attributes.items[a].name, "Tick")) continue;
+        diag_error_rule(q->name_at, "a system with Tick can't run %s every one that has it: it's one itself", before ? "before" : "after");
+        diag_note("write '[Tick(%s)]', which puts it %s the others", before ? "First" : "Last", before ? "before" : "after");
+        break;
+    }
+    return true;
 }
 
 // [Tick], [Tick(First)], [Tick(Last)] and [Tick(PhysicsStages.Step)], which a front end writes on the systems it makes

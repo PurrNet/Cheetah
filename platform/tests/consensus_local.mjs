@@ -121,7 +121,10 @@ export async function createConsensus(options = {}) {
             if (room || lay.taken-- > 0) return answer(409, { error: 'Room already exists.' });
             if (match?.over) return answer(410, { error: 'This match is over.' });
             if (!lay.regions.includes(h.region) || lay.without.includes(h.region)) return answer(503, { error: 'Unavailable.' });
-            if (!unlinked && lay.registered && !lay.registered.includes(h.build)) return answer(428, { code: 'build_required' });
+            if (!unlinked && lay.registered && !lay.registered.includes(h.build)) {
+                lay.refused?.(h.build);
+                return answer(428, { code: 'build_required' });
+            }
             makeRoom(name, { ...h, name: match ? name : h.name }, match);
         } else {
             if (!room) return answer(404, { error: 'Room not found.' });

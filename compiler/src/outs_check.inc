@@ -72,6 +72,10 @@ static type keep_outs(checker *c, expr *e)
     *e = *whole;
     e->end = end;
     e->block = lb_block(at, &all);
+    for (int i = 0; i < call->args.count; i++) { // (Those of the calls in its arguments: the code after the line names them)
+        if (!str_starts_with_c(call->args.items[i]->name, "purr_made_")) given_take_outs(call->args.items[i], e->block);
+    }
+    given_take_outs(call->object, e->block);
     e->prechecked = e->keeps_outs = true;
     return e->type = diag_error_count() == errors ? gives : T_ERR;
 }

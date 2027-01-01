@@ -135,8 +135,10 @@ namespace PurrNet.Cheetah.CSharp
                 return at?.Parent is Microsoft.CodeAnalysis.CSharp.Syntax.ParameterSyntax || at is Microsoft.CodeAnalysis.CSharp.Syntax.ParameterSyntax
                     ? TypeRefused(type, at, "A StringBuilder parameter is a copy here. Return a `string` and append it in the caller.")
                     : "string";
+            // (Purr's Action takes nothing: one with a value is a Func there, which gives none)
             if (named.ContainingNamespace?.ToDisplayString() == "System" && (named.Name == "Action" || named.Name == "Func"))
-                return named.Name + (named.TypeArguments.Length == 0 ? "" : "<" + string.Join(", ", named.TypeArguments.Select(t => TypeName(t, at))) + ">");
+                return named.TypeArguments.Length == 0 ? named.Name
+                    : "Func<" + string.Join(", ", named.TypeArguments.Select(t => TypeName(t, at)).Concat(named.Name == "Action" ? new[] { "void" } : new string[0])) + ">";
             // A delegate of the game's (one with a `ref` parameter, which C#'s Func can't say): Purr's Func, `mut` there
             if (named.TypeKind == TypeKind.Delegate && named.DelegateInvokeMethod is IMethodSymbol invoke)
                 return "Func<" + string.Join(", ", invoke.Parameters.Select(p => (p.RefKind == RefKind.Ref ? "mut " : "") + TypeName(p.Type, at))

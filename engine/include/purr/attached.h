@@ -72,6 +72,15 @@ static inline void *purr_attached_cell(purr_attached *a, const purr_columns *c, 
 // A new row for `e`, which has none, its value zeroed: its number.
 uint32_t purr_attached_add(purr_attached *a, const purr_columns *c, purr_entity e);
 
+// The same where code holds a cell while it adds rows (purr_table_stay): a view goes on with its own local fields, or
+// with a row's, while a loop inside makes those of entities that have none yet.
+static inline uint32_t purr_attached_add_still(purr_attached *a, const purr_columns *c, const purr_entity e)
+{
+    const uint32_t row = purr_attached_add(a, c, e);
+    purr_table_stay(&a->rows, c);
+    return row;
+}
+
 // Whether each of `count` rows of a view's query (at `rows`, `stride` bytes
 // apart, the entity at `entity_at` in each) has a row here, so that none need
 // be made: asked on the frame's threads (purr_parallel_for, purr/jobs.h).

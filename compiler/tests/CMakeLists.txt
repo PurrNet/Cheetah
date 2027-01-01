@@ -2242,6 +2242,8 @@ if(PURR_PLATFORM)
         PURR_CLIENT_PART_PIECES=1u PURR_CLIENT_CHECK_DIGEST PURR_VISIBILITY_WALKS_POOL)
     add_test(NAME purrc_e2e_visibility_walks_pool COMMAND purrc_e2e_visibility_walks_pool)
 endif()
+purr_e2e_test(shards_workers)
+purr_test_parallel_work(purrc_e2e_shards_workers 1u)
 purr_e2e_test(shards) # One world split across shards: moving, ghosts, waiting on borders, checkpoints and splits
 # ...and the same with its C in several files, as a large game's is
 purr_add_game(purrc_e2e_shards_split SPLIT_PLUMBING SPLIT_CODE SOURCES e2e/shards.purr NAME game
@@ -2334,6 +2336,8 @@ purr_e2e_test(given_fails) # ...and one there of a function that fails
 purr_e2e_test(given_maybe) # ...and one at a Maybe, which does nothing at all where there's nobody
 purr_e2e_test(given_loops) # ...and in a loop's condition, whose rounds each make their own
 purr_e2e_test(query_local_fields) # Current attached local fields through read-only and mutable query bindings
+purr_e2e_test(query_fields_made) # A view's own local fields, held while its loop makes other entities'
+purr_e2e_test(query_fields_nested) # ...and a row's, held by the loop around
 purr_e2e_test(event_containers) # Selectively retained container values in local event journals
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_queries PRIVATE purr_platform)
@@ -3229,6 +3233,13 @@ purr_e2e_test(objects_prefabs) # ...and a constant a prefab gives to more than o
 purr_e2e_test(objects_helpers) # The match's functions, called by this machine's own code
 purr_e2e_test(objects_parted) # `x = x.Copy();`: another list for one of two names
 purr_e2e_test(objects_compared) # Which of two objects one is, and a loop through a copy of a list
+purr_e2e_test(lines_apart) # Lines that take more than one of C's, each of which once gave C that doesn't compile
+purr_add_game(purrc_e2e_lines_apart_stored OBJECTS_STORED SOURCES e2e/lines_apart.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/lines_apart_test.c")
+target_include_directories(purrc_e2e_lines_apart_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_lines_apart_stored COMMAND purrc_e2e_lines_apart_stored)
+purr_e2e_test(lines_apart_front) # ...and as a front end writes them
+purr_e2e_test(made_objects) # What a [Made] function makes where a look runs it
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_kept_loops) # ...and one the match has no more is said where a loop reads it, and nowhere else
@@ -3238,6 +3249,7 @@ purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its wor
 purr_e2e_test(objects_local_heap) # ...and only what a machine keeps of the match's state has some
 purr_e2e_test(objects_same)    # ...and which of all of them are one
 purr_e2e_test(objects_sorted)  # ...and lists of them put in order by what is in them, in each kind of code
+purr_e2e_test(objects_last_shown) # ...and what Hidden tells of one that has changed or gone since the last frame
 purr_e2e_test(objects_glide)   # What a frame shows of one a field holds, and of the same one in a list
 purr_test_parallel_work(purrc_e2e_objects_glide 20000000u) # (As objects_parallel's)
 purr_e2e_test(objects_glide_alike) # ...as of a class that stays a plain value, whatever becomes of the fields
@@ -3284,6 +3296,8 @@ purr_add_game(purrc_e2e_objects_hidden_places_stored OBJECTS_STORED SOURCES e2e/
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_hidden_places_test.c")
 target_include_directories(purrc_e2e_objects_hidden_places_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_objects_hidden_places_stored COMMAND purrc_e2e_objects_hidden_places_stored)
+purr_e2e_test(objects_index) # A place in an object by an index that makes another, which can move the first
+purr_e2e_test(objects_hidden_fails) # ...also those a function that fails leaves its `out`s with
 purr_e2e_test(objects_hidden_input) # ...nor what the hidden player sends, of an input that has objects and makes some
 purr_e2e_test(objects_placed)  # A prefab with objects of the match's placed on this machine alone, and tasks that wait with one
 # ...as another program, an engine's, reads and writes them: each place a value of its own
@@ -3875,7 +3889,9 @@ purr_add_game(purrc_e2e_predict_near_split SPLIT_CODE SOURCES e2e/predict_near.p
 target_include_directories(purrc_e2e_predict_near_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_predict_near_split COMMAND purrc_e2e_predict_near_split)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
+purr_e2e_test(predict_kept_objects) # ...and not one that left an object it has otherwise
 purr_e2e_test(predict_owned)
+purr_e2e_test(verified_tree) # ...and a struct that holds others of itself
 purr_e2e_test(owned_dependencies)
 # A dense cyclic producer graph must stay data, rather than thousands of C
 # branches that exhaust embedded Clang's stack under release optimization.

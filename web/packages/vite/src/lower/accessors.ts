@@ -6,6 +6,7 @@
 import ts from "@typescript/typescript6";
 import { ownName } from "./classes.js";
 import { writesIn } from "./effects.js";
+import { callsThreeMath } from "./three-math.js";
 
 /** Before a name that was a getter's, a setter's or a `#` one: the name the page has it by. */
 const MARK = /\/\*purr:(get|set|#) ([\w$]+)\*\/\s*$/;
@@ -377,6 +378,7 @@ export class Accessors {
     private worksOut(n: ts.CallExpression | ts.NewExpression): boolean {
         const on = n.expression;
         if (ts.isNewExpression(n)) return /^(Vec2|Vec3|Quat)$/.test(ownName(this.checker, this.symbolOf(on)) ?? "");
+        if (callsThreeMath(this.checker, n as ts.CallExpression)) return true;
         if (!ts.isPropertyAccessExpression(on)) return false;
         const of = this.checker.getSymbolAtLocation(on.name), above = (of as { parent?: ts.Symbol } | undefined)?.parent, file = of?.valueDeclaration?.getSourceFile();
         if (!of || !above || !file?.isDeclarationFile) return false;

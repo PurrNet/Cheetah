@@ -305,9 +305,9 @@ func _open_match() -> void:
 			return
 	# An autoload enters before the scene. A standalone menu owns startup, while Play Scene
 	# in a gameplay level still uses the project's testing flags.
-	var map_file := folder.path_join("godot.json")
-	if FileAccess.file_exists(map_file):
-		var data = JSON.parse_string(FileAccess.get_file_as_string(map_file))
+	var map := map_file(folder)
+	if FileAccess.file_exists(map):
+		var data = JSON.parse_string(FileAccess.get_file_as_string(map))
 		if data is Dictionary:
 			_initial_map = data
 			_built_scene_path = str(data.get("scene", ""))
@@ -465,7 +465,7 @@ var _built_scene_path: Variant = null
 # The main scene the game was built for (godot.json's), "" for none
 func _built_scene() -> String:
 	if _built_scene_path == null:
-		var path := _folder.path_join("godot.json")
+		var path := map_file(_folder)
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 		_built_scene_path = str(data.get("scene", "")) if data is Dictionary else ""
 	return _built_scene_path
@@ -491,16 +491,26 @@ static func default_game_folder() -> String:
 	if not OS.has_feature("editor"):
 		if OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("web"):
 			return "res://.purr-export"
-		var beside := OS.get_executable_path().get_base_dir()
-		if OS.get_name() == "macOS":
-			beside = beside.get_base_dir().path_join("Resources")   # a .app's Contents/Resources (PurrExport.MAC_TARGET)
-		var target := beside.path_join("purr")   # PurrExport.TARGET: that class is the editor's, and isn't in an export
-		if DirAccess.dir_exists_absolute(target):
-			return target
-		if DirAccess.dir_exists_absolute("res://.purr-export") or FileAccess.file_exists("res://.purr-export/godot.json"):
-			return "res://.purr-export"
-		return target
+		return _beside_player()
 	return ProjectSettings.globalize_path(DEFAULT_FOLDER)
+
+
+# The folder a desktop player's libraries are in (PurrExport.TARGET and MAC_TARGET: that class is the editor's, and isn't in an export)
+static func _beside_player() -> String:
+	var beside := OS.get_executable_path().get_base_dir()
+	if OS.get_name() == "macOS":
+		beside = beside.get_base_dir().path_join("Resources")   # a .app's Contents/Resources
+	return beside.path_join("purr")
+
+
+## Where the godot.json of the game in `folder` is: in there, but an exported game's is in its pack (PurrExport.BUNDLED), where
+## no player comes across it. One beside a player is of an export before this one, which wrote it there
+static func map_file(folder: String) -> String:
+	var there := folder.path_join("godot.json")
+	var packed := "res://.purr-export/godot.json"
+	if OS.has_feature("editor") or (folder != _beside_player() and FileAccess.file_exists(there)):
+		return there
+	return packed if FileAccess.file_exists(packed) else there
 
 
 ## The main scene's simulated nodes, by GodotSource.node: what the build wrote in godot.json, found in this scene
@@ -550,6 +560,7 @@ var _packed_fields := false
 ## Compiled view lambdas from godot.json (`Simulated.view` / `Simulated.view_verified`)
 var _views_meta := {}
 var _views_script: GDScript
+var _views_alone := {}   # where one of them doesn't compile, the script of each of the others
 ## The C# Views' events with a line no node played, each said once
 var _shown_unplayed := {}
 ## Extra event names from godot.json (e.g. C# [On<T>, Local] events) that view_want should deliver
@@ -679,7 +690,7 @@ const CORE_WANTED := ["GodotSource", "GodotScene", "Godot.ScenePart", "GodotPart
 
 
 func _find_nodes(folder: String, changing_level := false) -> void:
-	var path := folder.path_join("godot.json")
+	var path := map_file(folder)
 	var data: Variant = _initial_map
 	_initial_map = {}
 	if data.is_empty():
@@ -725,6 +736,7 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_node_components = {}
 	_views_meta.clear()
 	_views_script = null
+	_views_alone.clear()
 	for ev in data.get("events", []):
 		_hear_also(ev)
 	for space: String in SharedEvents.made():
@@ -1050,29 +1062,50 @@ func _bind_system_views(slot: int, node: Node, cls: String) -> void:
 
 func _load_views(views: Dictionary) -> void:
 	_views_meta = views
-	_views_script = null
-	if views.is_empty():
+	_views_script = null if views.is_empty() else _compiled(views_source(views), "views.gd")
+	_views_alone.clear()
+	if _views_script != null:
 		return
+	# One that doesn't compile shows nothing, and all the others do
+	for ename in views:
+		var alone := _compiled(views_source({ename: views[ename]}), "views.gd")
+		if alone != null:
+			_views_alone[ename] = alone
+		else:
+			push_error("Purr: the `Simulated.view` at %s can't be compiled, so it shows nothing. Move its code to a function whose name starts with `_`, and call that in it." % views[ename].get("at", ename))
+
+
+# A script the build wrote, null if it doesn't compile. It's the addon's `file`: a project can have GDScript's warnings as errors,
+# and leaves an addon's out
+static func _compiled(source: String, file: String) -> GDScript:
+	var gd := GDScript.new()
+	gd.take_over_path("res://addons/purr/runtime/" + file)
+	gd.source_code = source
+	return gd if gd.reload() == OK else null
+
+
+## The script the views of a game are compiled in, a function for each
+static func views_source(views: Dictionary) -> String:
 	var src := PackedStringArray(["extends Object"])
+	var scripts := {}   # those without a `class_name`, by what the views call them
+	for ename in views:
+		scripts.merge(views[ename].get("scripts", {}))
+	for id: String in scripts:
+		src.append("const %s := preload(\"%s\")" % [id, scripts[id]])
 	for ename in views:
 		var info: Dictionary = views[ename]
 		var fn_name: String = info.get("fn", "")
-		var params: Array = info.get("params", [])
 		var body: String = info.get("body", "pass")
 		if fn_name == "":
 			continue
-		var sig := PackedStringArray(["_self"])
-		for p in params:
-			sig.append(str(p))
+		var types: Dictionary = info.get("types", {})
+		var sig := PackedStringArray()
+		for p: String in ["_self"] + info.get("params", []):
+			sig.append("%s: %s" % [p, types[p]] if types.has(p) else p)
 		src.append("static func %s(%s) -> void:" % [fn_name, ", ".join(sig)])
 		for line in body.split("\n"):
 			src.append("\t" + line)
-	var gd := GDScript.new()
-	gd.source_code = "\n".join(src) + "\n"
-	if gd.reload() == OK:
-		_views_script = gd
-	else:
-		push_error("Purr: can't compile the view lambdas in godot.json. Build the game again.")
+	return "\n".join(src) + "\n"
 
 
 func _load_screen(screen: Dictionary) -> void:
@@ -1080,9 +1113,8 @@ func _load_screen(screen: Dictionary) -> void:
 	_screen_singleton = ""
 	if screen.is_empty():
 		return
-	var gd := GDScript.new()
-	gd.source_code = str(screen.get("source", ""))
-	if gd.reload() != OK:
+	var gd := _compiled(str(screen.get("source", "")), "screen.gd")
+	if gd == null:
 		push_error("Purr: can't compile the camera's sampler in godot.json. Build the game again.")
 		return
 	_screen_script = gd
@@ -3710,7 +3742,8 @@ func _sync_csharp_statics(singletons: Dictionary) -> void:
 
 
 func _run_view(ename: String, fields: Dictionary, predicted: bool, verified: bool) -> void:
-	if _views_script == null or not _views_meta.has(ename):
+	var script: GDScript = _views_alone.get(ename, _views_script)
+	if script == null or not _views_meta.has(ename):
 		return
 	var info: Dictionary = _views_meta[ename]
 	var want_verified: bool = bool(info.get("verified", false))
@@ -3720,14 +3753,26 @@ func _run_view(ename: String, fields: Dictionary, predicted: bool, verified: boo
 		return
 	var self_ent = fields.get("self", {})
 	var has_self: bool = typeof(self_ent) == TYPE_DICTIONARY and (int(self_ent.get("birth", 0)) != 0 or int(self_ent.get("lineage", 0)) != 0)
-	var node := _node_of(self_ent) if has_self else null
+	var node: Node = null if not has_self else _component_of(self_ent, info.component) if info.has("component") else _node_of(self_ent)
 	if has_self and node == null:
 		return
 	var args := [node]
 	var held: Dictionary = info.get("held", {})
+	var lists: Dictionary = info.get("lists", {})
 	for p: String in info.get("params", []):
 		args.append(_data.made(held[p], fields.get(p)) if held.has(p) else _convert_val(fields.get(p)))
-	_views_script.callv(info.fn, args)
+		if lists.has(p):
+			args[-1] = _typed_as(node, lists[p], args[-1])
+	script.callv(info.fn, args)
+
+
+# A list or a dictionary with the type `on`'s variable `named` has: an `Array[int]` takes no plain one
+static func _typed_as(on: Object, named: String, value: Variant) -> Variant:
+	if typeof(on.get(named)) != typeof(value):
+		return value
+	var out = on.get(named).duplicate()
+	out.assign(value)
+	return out
 
 
 func _convert_val(v):
@@ -4610,7 +4655,7 @@ func _frame_before(delta: float) -> Array:
 # A newer build taken in while the match plays has other numbers for its scenes where a scene file came or went before
 # them, and the match's own were changed with it: what is shown is still of the same scene, so it stays the node it is
 func _renumber() -> void:
-	var data = JSON.parse_string(FileAccess.get_file_as_string(game_folder().path_join("godot.json")))
+	var data = JSON.parse_string(FileAccess.get_file_as_string(map_file(game_folder())))
 	if typeof(data) != TYPE_DICTIONARY:
 		return   # (_find_nodes says so)
 	var scenes := PackedInt32Array()

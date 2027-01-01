@@ -1128,6 +1128,13 @@ void purr_objects_copy(purr_store *to, const purr_store *from, const purr_object
     const uint32_t tc = desc->total_cols;
     const uint32_t old_chunks = to->chunks;
     const uint32_t new_chunks = from->chunks;
+    to->collect_at = from->collect_at;
+    to->now = from->now;
+    to->twice = from->twice;
+    if (!(old_chunks | new_chunks | from->zct_count)) { // No object in either, as most types' stores are between two ticks
+        to->zct_count = 0u;
+        return;
+    }
     if (old_chunks > new_chunks) {
         purr_page_release_many(to->pages + (size_t)new_chunks * tc, (old_chunks - new_chunks) * tc);
         for (uint32_t c = new_chunks; c < old_chunks; c++) {
@@ -1143,6 +1150,7 @@ void purr_objects_copy(purr_store *to, const purr_store *from, const purr_object
     const uint32_t shared = old_chunks < new_chunks ? old_chunks : new_chunks;
     purr_page *drop[64];
     uint32_t dropped = 0u;
+    bool lives = old_chunks != new_chunks; // Whether any was made or died: the free slots are what the alive bits say
     for (uint32_t c = 0; c < shared; c++) {
         purr_page *const *const has = from->pages + (size_t)c * tc, **const at = to->pages + (size_t)c * tc;
         for (uint32_t k = 0; k < tc; k++) {
@@ -1155,6 +1163,7 @@ void purr_objects_copy(purr_store *to, const purr_store *from, const purr_object
             }
             drop[dropped++] = at[k];
             at[k] = p;
+            lives |= k == desc->data_cols;
             to->rcols[k][c] = (uint8_t *)purr_page_data(p);
             to->wcols[k][c] = NULL;
             if (from->wcols[k][c]) from->wcols[k][c] = NULL;
@@ -1171,22 +1180,19 @@ void purr_objects_copy(purr_store *to, const purr_store *from, const purr_object
             if (from->wcols[k][c]) from->wcols[k][c] = NULL;
         }
     }
-    if (new_chunks) {
+    if (lives && new_chunks) {
         memcpy(to->chunk_free_mask, from->chunk_free_mask, new_chunks * sizeof *to->chunk_free_mask);
         const uint32_t words = (new_chunks + 63u) >> 6;
         memcpy(to->has_free, from->has_free, words * sizeof *to->has_free);
         const uint32_t to_words = (to->room + 63u) >> 6;
         if (to_words > words) memset(to->has_free + words, 0, (to_words - words) * sizeof *to->has_free);
-    } else if (to->has_free) {
+    } else if (lives && to->has_free) {
         memset(to->has_free, 0, ((to->room + 63u) >> 6) * sizeof *to->has_free);
     }
     to->count = from->count;
     to->chunks = new_chunks;
     to->last_room = from->last_room;
     to->live_count = from->live_count;
-    to->twice = from->twice;
-    to->collect_at = from->collect_at;
-    to->now = from->now;
     to->first_free_chunk = from->first_free_chunk;
     if (from->zct_count) {
         if (to->zct_room < from->zct_count) {

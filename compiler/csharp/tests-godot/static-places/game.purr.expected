@@ -1,0 +1,59 @@
+settings
+{
+    title = "Static ticks that move";
+    tickRate = 60;
+}
+
+component Crate
+{
+    float Seen;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    Spawn(Sign);
+    Spawn(Crate, Box3D.Body);
+    Spawn(Walker, Box3D.Body, Godot.Character3D);
+}
+
+[Tick]
+system Rules_MoveSign(mut Transform transform, mut Sign sign, World world)
+{
+    sign.Seen = transform.position.x + Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(this), transform)).y;
+    transform.position = float3(1, 2, 3);
+    transform.localPosition += float3(0, 1, 0);
+    transform.localRotation = quaternion.Euler(float3(0, Godot.Euler(transform.localRotation).y + 0.5, 0));
+    transform.localRotation = Godot.TurnUnder(world.ParentToWorld(this), quaternion.Euler(float3(0, 0, 0)));
+}
+
+[Tick]
+system Rules_MoveCrate(mut Box3D.Body body, mut Crate crate)
+{
+    crate.Seen = body.position.x + Godot.Euler(body.rotation).y;
+    body.position = float3(1, 2, 3);
+    body.position += float3(0, 1, 0);
+    body.rotation = quaternion.Euler(float3(0, Godot.Euler(body.rotation).y + 0.5, 0));
+    body.rotation = quaternion.Euler(float3(0, 0, 0));
+}
+
+[Tick]
+system Rules_MoveWalker(mut Box3D.Body body, mut Walker walker)
+{
+    walker.Seen = body.position.x + Godot.Euler(body.rotation).y;
+    body.position = float3(1, 2, 3);
+    body.position += float3(0, 1, 0);
+    body.rotation = quaternion.Euler(float3(0, Godot.Euler(body.rotation).y + 0.5, 0));
+    body.rotation = quaternion.Euler(float3(0, 0, 0));
+}
+
+component Sign
+{
+    float Seen;
+}
+
+component Walker
+{
+    float Seen;
+}

@@ -111,7 +111,7 @@ func _process(_delta: float) -> bool:
 			left_match = true
 			if not runner.request(PurrRunner.Request.LEAVE):
 				return _finish(["C# host could not leave match"])
-		if FileAccess.file_exists(RESULT):
+		if FileAccess.file_exists(RESULT) and FileAccess.get_file_as_string(RESULT).ends_with("}"):   # (else it is being written)
 			var r = JSON.parse_string(FileAccess.get_file_as_string(RESULT))
 			if typeof(r) == TYPE_DICTIONARY and r.get("done", false):
 				var failures := []
@@ -125,7 +125,7 @@ func _process(_delta: float) -> bool:
 			return _finish(["C# migrate client timed out after %d ms (left=%s)" % [LIMIT_MS, str(left_match)]])
 		return false
 
-	if FileAccess.file_exists(RESULT):
+	if FileAccess.file_exists(RESULT) and FileAccess.get_file_as_string(RESULT).ends_with("}"):   # (else it is being written)
 		var r = JSON.parse_string(FileAccess.get_file_as_string(RESULT))
 		if typeof(r) == TYPE_DICTIONARY and r.get("done", false):
 			var failures := []

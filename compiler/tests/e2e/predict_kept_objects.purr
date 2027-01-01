@@ -1,0 +1,58 @@
+// What an object holds is part of whatever keeps it: a near walker and a far one have the same bag, which the far one's
+// system adds to. A confirmed tick in which the bag came out otherwise isn't as predicted (predict_kept_objects_test.c).
+
+settings
+{
+    predictionRange = 10;
+}
+
+shared struct Bag { int coins; }
+
+component Body
+{
+    [Position] float2 position;
+    int ran;
+}
+
+component Walker
+{
+    int id;
+    Bag bag;
+}
+
+component Payer { int paid; }
+
+input Controls
+{
+    float2 move;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Bag bag = Bag { coins = 0 };
+    Spawn(Body { position = float2(4, 0) }, Walker { id = 1, bag = bag });             // Near the players
+    Spawn(Body { position = float2(100, 0) }, Walker { id = 2, bag = bag }, Payer { }); // Far from them
+}
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Body { position = float2(0, 0) }, Owner { player = joined.player });
+}
+
+system Drive(Controls input, mut Body body, with Owner)
+{
+    body.position += input.move;
+}
+
+system Walk(mut Body body, with Walker)
+{
+    body.ran += 1;
+}
+
+system Pay(mut Payer payer, Walker walker)
+{
+    payer.paid += 1;
+    if (payer.paid % 10 == 0) walker.bag.coins += 1;
+}

@@ -75,7 +75,6 @@ characters/pushes/a_crate_of_500: differs: it shoves a crate of 10 or of 500 kg 
 characters/pushes/lands_on_another: differs: it stands on another's head, which Unreal throws it off
 
 # Collisions
-collisions/shapes/compound_as_it_begins: differs: GetMass and GetCenterOfMass give 0 in the first tick
 collisions/profiles/OverlapAll: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
 collisions/profiles/OverlapAllDynamic: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
 collisions/profiles/OverlapOnlyPawn: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
@@ -92,7 +91,6 @@ collisions/changed/actor_off_and_on: differs: the page says so: SetActorEnableCo
 collisions/changed/destroy: differs: the page says so: Other is null for one that's gone, and it's told a tick later
 collisions/zones/is_destroyed: differs: the page says so: Other is null for one that's gone, and it's told a tick later
 collisions/zones/starts_inside: differs: Unreal's own: it says nothing of what is in a trigger as the level begins
-collisions/zones/over_scenery: differs: hears scenery whose Generate Overlap Events is off
 collisions/hits/slides: differs: a sliding box catches on the seam of two floor tiles, and is thrown 16 cm up
 
 # Constraints
@@ -129,6 +127,7 @@ animation/states/inertialized: differs: inertialized transitions are other than 
 animation/states/long_blends: differs: a transition that begins before the last one is over is mixed otherwise
 animation/states/notify_in_a_blend: differs: a transition that begins before the last one is over is mixed otherwise
 animation/notifies/backwards: differs: a notify isn't told of an animation that plays backwards
+animation/timed/once: differs: a notify isn't told of an animation that plays backwards
 animation/notifies/several: differs: of an animation at ten times its speed, some notifies are left out
 
 # Blueprints

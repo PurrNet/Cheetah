@@ -370,7 +370,7 @@ void FPurrObstacles::Read(const AActor* Actor, bool bSpawned, FPurrBodies& Bodie
 		{
 			// What the match has no shape of is said with its collision, but a mesh of triangles, which that may have
 			const UBodySetup* Setup = const_cast<UPrimitiveComponent*>(Part)->GetBodySetup();
-			if (Cut.bCuts && Setup && (!bPhysics || Setup->CollisionTraceFlag == CTF_UseComplexAsSimple))
+			if (Cut.bCuts && Setup && (!bPhysics || Setup->GetCollisionTraceFlag() == CTF_UseComplexAsSimple))
 			{
 				Say(TEXT("triangles ") + Class + Part->GetName(), FString::Printf(TEXT("%s's %s collides by its triangles alone, and the match's NavMeshes are cut by simple collision, so paths lead through it. Give its mesh that in the Static Mesh Editor (Collision > Add Box Simplified Collision), or the Actor a Nav Modifier."), *Whose, *Part->GetName()));
 			}

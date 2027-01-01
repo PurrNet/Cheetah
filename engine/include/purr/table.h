@@ -314,6 +314,8 @@ uint32_t purr_table_add(purr_table *t, const purr_columns *c);
 // Like purr_table_add, without zeroing the row's columns; the caller must
 // write every column of the returned row before the table is read or hashed.
 uint32_t purr_table_add_raw(purr_table *t, const purr_columns *c);
+// Gives a small table's first chunk all its room, so that its cells stay where they are however many rows are added.
+void purr_table_stay(purr_table *t, const purr_columns *c);
 
 // Takes a row out, leaving a hole where it was (the last row just goes,
 // with the holes before it). Release its text and lists first: the rest of a

@@ -317,6 +317,7 @@ typedef struct qname {
     loc name_at; // The last part: the name itself
     struct decl *decl; // What it names, once checked
     const struct enum_member *enum_member; // Ordering attributes: a phase in this enum
+    bool ticks; // ...and 'Tick' in an After or a Before of a game with no system of that name: every [Tick] system
     bool has_signature;  // Written with its parameters, `Move(Position, with Player)`: which of the declarations that share the name
     sig_items signature;
 } qname;
@@ -1077,6 +1078,7 @@ typedef struct decl {
     bool paths;           // Lists and maps: code reaches into an element's fields (`rows[i].x`), so generated C has the helpers that point at one
     bool is_set;          // Maps: a Set<K>, with no values
     struct decl *entry;   // Maps: the struct a foreach over the map gives, `Entry<K, V>`: fields key and value
+    bool map_entry;       // That struct
     struct decl *optional; // Maps: the V? that Get gives, once something calls it
     struct decl *optional_of; // Structs: the T? this one keeps for a field, `int? target;`: its fields are the value and whether there is one
     struct decl *stored;      // A T?: the struct a field of it is kept as (optional_of), once a field is one

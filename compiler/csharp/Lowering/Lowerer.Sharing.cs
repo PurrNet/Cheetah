@@ -20,6 +20,10 @@ namespace PurrNet.Cheetah.CSharp
 #else
         public static bool SayCopies;
 #endif
+        // Whether two names of one of `type` are two of one object in the Purr. A StringBuilder is text there, so whose each name is
+        // is worked out here, as in today's form
+        static bool SaysNames(ITypeSymbol type) => SayCopies && !IsBuilder(type);
+
         // The structs of this game that are values in C# too, by the whole names Purr has for them
         readonly HashSet<string> plainValues = new HashSet<string>(System.StringComparer.Ordinal);
 
@@ -82,7 +86,7 @@ namespace PurrNet.Cheetah.CSharp
         // False for any other loop
         bool NamedLoop(ForEachStatementSyntax loop, int depth)
         {
-            if (!SayCopies || !(model.GetDeclaredSymbol(loop) is ILocalSymbol each) || !mutableLocals.Contains(each) || !IsShared(each.Type) && !IsDataClass(each.Type))
+            if (!(model.GetDeclaredSymbol(loop) is ILocalSymbol each) || !SaysNames(each.Type) || !mutableLocals.Contains(each) || !IsShared(each.Type) && !IsDataClass(each.Type))
                 return false;
             var source = Strip(loop.Expression);
             if (!IsPlace(source) || !IsCollection(model.GetTypeInfo(source).Type, "List") && !IsArray(source))

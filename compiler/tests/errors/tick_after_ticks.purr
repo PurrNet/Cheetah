@@ -1,0 +1,7 @@
+// expect: a system with Tick can't run after every one that has it: it's one itself
+// A system that is a tick can't be after them all: [Tick(Last)] says that
+component Hero { int seen; }
+scene Main { }
+
+[Tick, After(Tick)]
+system Sums(mut Hero hero) { hero.seen++; }

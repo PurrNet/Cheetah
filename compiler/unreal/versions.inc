@@ -202,12 +202,6 @@ static runs_for runs_of(const lowering *l, const method *marked)
 // AUnit_Work, and AElite_Work for the one AElite runs
 static char *run_name(const method *m, const decl *of) { return text(STR_FMT "_" STR_FMT, STR_ARG(of->name), STR_ARG(m->name)); }
 
-static void put_run_names(const lowering *l, sb *out, const method *m)
-{
-    const runs_for all = runs_of(l, m);
-    for (int i = 0; i < all.count; i++) sb_printf(out, "%s%s", out->len ? ", " : "", run_name(m, all.items[i].of));
-}
-
 // ---------------------------------------------------------------------------
 // Calls
 
