@@ -11,7 +11,6 @@ extends RefCounted
 ## `given`. What the functions it calls name is theirs to say, and purrc's to carry
 class _Needs:
 	extends RefCounted
-	var local_sites := {}   # declaration locations, checked once generated parameters are known
 	var comp := 0        # the class's component: 0 none, 1 read, 2 written
 	var parents := {}    # an ancestor's component (`extends Enemy`): class: 1 read, 2 written
 	var statics := {}    # a class's simulated static singleton (<Class>Statics): class: 1 read, 2 written
@@ -365,8 +364,6 @@ func _block(stmts: Array, depth: int) -> Array:
 					var value: Dictionary = lower.resources.wanted(s.value, lower._ctx_type(s.type, _ctx_cls()) if s.type.contains("[") else s.type)
 					if not is_same(value, s.value):
 						s = s.merged({"value": value}, true)
-				if _emitting():
-					needs.local_sites[s.name] = s
 				if _spawns.has(s.name):   # (another block's)
 					renamed.erase(s.name)
 				if s.type == "" and not s.has("inferred"):
@@ -645,8 +642,6 @@ func _block(stmts: Array, depth: int) -> Array:
 				out.append({"text": pad + "}", "line": s.line})
 			"for":
 				lower.check_name(s)
-				if _emitting():
-					needs.local_sites[s.name] = s
 				var it := PurrLowerLists.written(s.iter)
 				_from_zero.erase(s.name)
 				_nobody_as.erase(s.name)
@@ -2643,7 +2638,6 @@ func _worker_reach(next: Dictionary) -> void:
 			else:
 				err(_worker_at, "PGD0109", "`%s` is a worker, so it has only what it is passed, and this line %s. %s" % [fname, reached, fix])
 		needs = _Needs.new()
-		needs.local_sites = n.local_sites
 	_worker_said = false
 	_worker_at = next
 
@@ -8454,12 +8448,11 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 				replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": "_self." + id})
 			i += 1
 			continue
-		var held := PurrLower.word(id)   # a local that's one of Purr's words
-		if renamed.has(id) or locals.has(id) or locals.has(held) or _is_sim_member(id):
+		if renamed.has(id) or locals.has(id) or _is_sim_member(id):
 			if i + 1 < n and toks[i + 1].k == "op" and toks[i + 1].text in _VIEW_ASSIGN_OPS:
 				err(t, "PGD0099", "`Simulated.%s` can't change simulated state `%s`. Make the change before the view." % [fn_label, id])
 				return ["", ""]
-			var r := expr({"k": "name", "id": held if locals.has(held) else id, "line": t.line, "col": t.col})
+			var r := expr({"k": "name", "id": id, "line": t.line, "col": t.col})
 			if r[0] == "":
 				return ["", ""]
 			var pname := _add_view_capture(captures, cap_by_key, "var:" + id, r, t)
@@ -9020,7 +9013,7 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 				return ["%s(%s, %s)" % [PurrLowerLists._need(self, "Resize", elem_ctx), recv, texts[0]], "void"]
 			return ["%s.Resize(%s)" % [recv, texts[0]], "void"]
 		"sort":
-			var a := "a" if not locals.has("a") and not locals.has("b") else "a__%d_%d" % [e.line, e.col]
+			var a := "a" if not ["a", "b"].any(func(name: String) -> bool: return locals.has(name) or lower.local_name(name) != name) else "a__%d_%d" % [e.line, e.col]
 			var b := "b" + a.substr(1)
 			if elem_ctx == "String":
 				return ["%s.Sort(%s, %s) { return %s.CompareTo(%s) < 0; }" % [recv, a, b, a, b], "void"]
