@@ -781,15 +781,17 @@ static bool missed(purr_arena *first, const purr_arena *into, const purr_residen
 // were copied out of it have pointers into it. One that's still used after that stops the program, there and then
 static void let_go(purr_arena *a)
 {
+    const size_t held = a->committed;
     const uint32_t end = reached(a);
     for (uint32_t i = 0; i < end; i++) set_live(a, i, NULL);
     memset(a->touched, 0, end);
 #if defined(_WIN32)
     if (VirtualFree(a->base, a->committed, MEM_DECOMMIT)) a->committed = 0;
 #elif !defined(__wasm__)
-    if (mmap(a->base, a->bytes, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) != MAP_FAILED) {
+    if (mmap(a->base, held, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) != MAP_FAILED) {
         a->committed = 0;
     }
+    if (mprotect(a->base, a->bytes, PROT_NONE)) purr_out_of_memory();
     if (mprotect(a->base, PURR_ARENA_PAGE, PROT_READ | PROT_WRITE)) purr_out_of_memory();
 #endif
     fresh(a);
@@ -797,7 +799,8 @@ static void let_go(purr_arena *a)
     // (It commits more than the page at a time)
     if (VirtualFree(a->base + PURR_ARENA_PAGE, a->committed - PURR_ARENA_PAGE, MEM_DECOMMIT)) a->committed = PURR_ARENA_PAGE;
 #endif
-    ASAN_POISON_MEMORY_REGION(a->base + a->committed, a->bytes - a->committed);
+    // (What's past `held` is as arena_new left it: marking a whole arena takes the sanitizer longer than a tick)
+    if (held > a->committed) ASAN_POISON_MEMORY_REGION(a->base + a->committed, held - a->committed);
     a->touched[0] = 0;
     a->stamp = 0;
     a->idle = true;
