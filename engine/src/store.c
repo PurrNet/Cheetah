@@ -419,9 +419,12 @@ static void view_tables(purr_store *view, const purr_objects_desc *desc, const u
     view->room = room;
 }
 
+// (Who waits only looks, as heap.c's does: with every thread writing the lock, the one that has it comes to let go of it last)
 static void runs_lock(struct purr_store_runs *all)
 {
-    for (uint32_t spins = 1u; __atomic_exchange_n(&all->lock, 1u, __ATOMIC_ACQUIRE); spins++) if (!(spins % 64u)) purr_yield();
+    for (uint32_t spins = 1u; __atomic_exchange_n(&all->lock, 1u, __ATOMIC_ACQUIRE);) {
+        while (__atomic_load_n(&all->lock, __ATOMIC_RELAXED)) if (!(spins++ % 64u)) purr_yield();
+    }
 }
 
 static void runs_unlock(struct purr_store_runs *all) { __atomic_store_n(&all->lock, 0u, __ATOMIC_RELEASE); }
