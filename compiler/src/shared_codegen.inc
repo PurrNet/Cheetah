@@ -79,9 +79,10 @@ static void gen_store_keeps(sb *o, const decl *d)
                  "    purr_objects_assign_now(st, &purr_objects_desc_%s, &to->id, value.id);\n}\n\n",
               name, name, name, name);
     sb_printf(o, "PURR_INLINE_HELPER void purr_take_owned_%s(purr_store *st, %s *to, const %s value, const uint32_t where, const bool immediate)\n{\n"
-                 "    if (where == PURR_IN_SCRATCH) { *to = value; return; }\n"
+                 "    if (where == PURR_IN_SCRATCH) { // Nothing holds it by that\n        *to = value;\n"
+                 "        purr_objects_release(st, &purr_objects_desc_%s, value.id);\n        return;\n    }\n"
                  "    purr_objects_take_owned(st, &purr_objects_desc_%s, &to->id, value.id, immediate);\n}\n\n",
-              name, name, name, name);
+              name, name, name, name, name);
 }
 
 // ...and where it has: a place counts the objects of its own world, which is where each is counted (purr_objects_holds). Those
@@ -132,9 +133,10 @@ static void gen_store_holds(sb *o, const decl *d)
     if (decl_needs_own(d)) return;
     sb_printf(o, "PURR_INLINE_HELPER void purr_take_owned_%s(purr_store *st, %s *to, const %s value, const uint32_t where, const bool immediate)\n{\n"
                  "    const uint32_t was = to->id;\n    to->id = value.id;\n    (void)st;\n"
+                 "    if (where == PURR_IN_SCRATCH) purr_id_release_%s(value.id); // Nothing holds it by that\n"
                  "    if (purr_objects_holds(where, was)) {\n"
                  "        if (immediate) purr_id_release_now_%s(was);\n        else purr_id_release_%s(was);\n    }\n%s}\n\n",
-              name, name, name, name, name, lent[3].data);
+              name, name, name, name, name, name, lent[3].data);
 }
 
 // Emits store descriptors, get/mut/set/new/own/release/assign/drop/reclaim helpers for all `shared struct`s.
