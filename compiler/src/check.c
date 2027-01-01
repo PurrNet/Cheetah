@@ -7734,13 +7734,9 @@ static void settle_cameras(const checker *c)
 #define MATCH_RUNS(code) (!is_local_code(code) && ((code)->match_runs || !run_by_calls(code)))
     for (bool changed = true; changed;) {
         changed = false;
-        for (int i = 0; i < c->calls.count; i++) {
+        for (int i = 0; i < c->calls.count; i++) { // (Of async functions too)
             const call_site *site = &c->calls.items[i];
             if (!site->to->match_runs && MATCH_RUNS(site->from)) site->to->match_runs = changed = true;
-        }
-        for (int i = 0; i < c->task_calls.count; i++) {
-            const task_call *t = &c->task_calls.items[i];
-            if (!t->to->match_runs && MATCH_RUNS(t->from)) t->to->match_runs = changed = true;
         }
     }
     for (int i = 0; i < prog->camera_reads.count; i++) {
