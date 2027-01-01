@@ -70,7 +70,7 @@ PGD0089); a game with 2D bodies and 3D ones (PGD0091; PGC0002 in C#).
 
 **Left out, each with a warning** (PGD0092): an `Area2D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves
 a `SimulatedArea2D` in a list, and push each from its tick. A `PinJoint2D`'s **Softness**: a pin is stiff in the match, so use a `DampedSpringJoint2D` for a soft one.
-A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does those, set its Gravity
+Any other setting you changed that does nothing in the match, such as **Collision Priority** or a joint's **Bias**. A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does those, set its Gravity
 Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene has it: move it from
 its own script's tick. A plain script, its own or that of a node it's under, doesn't move it either: make that script
 simulated.

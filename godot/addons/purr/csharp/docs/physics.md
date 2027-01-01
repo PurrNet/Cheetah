@@ -79,6 +79,7 @@ Or move a simulated node the deck is under, and [the deck goes with it](#a-body-
 | A frozen `RigidBody3D` | A static or kinematic body by its **Freeze Mode** |
 | The project's **Default Gravity** and **Default Gravity Vector** | The match's gravity |
 | With Jolt Physics, the project's **Max Angular Velocity** (**Jolt Physics 3D > Limits**) | How fast a body spins, up to a quarter of a turn a tick |
+| The project's **Sleep Threshold Linear**, or with Jolt Physics its **Allow Sleep**, **Sleep Velocity Threshold**, **Bounce Velocity Threshold** and **World Node** | The same |
 | `CollisionShape3D` children: `BoxShape3D`, `SphereShape3D`, `CapsuleShape3D` | A box, a sphere, a capsule |
 | `ConvexPolygonShape3D`; `CylinderShape3D` | A convex hull; a cylinder as a hull of its two rims, 16 points each |
 | `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field. Solid from the front only: what comes from behind goes through |
@@ -103,8 +104,8 @@ PGC0002 in C#).
 
 **Left out, each with a warning** (PGD0092): an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves
 a `SimulatedArea3D` in a list, and push each from its tick. A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does
-those, set its Gravity Scale to 0 and both its Damp Modes to Replace. A mesh's **Backface Collision**: make a
-thin wall a box. A body an `AnimationPlayer` moves stays where the scene
+those, set its Gravity Scale to 0 and both its Damp Modes to Replace. Any other setting you changed that does nothing in the match,
+such as **Collision Priority**, or a mesh's **Backface Collision** (make a thin wall a box). A body an `AnimationPlayer` moves stays where the scene
 has it: move it from its own script's tick. A plain script, its own or that of a node it's under, doesn't move it either:
 make that script simulated.
 

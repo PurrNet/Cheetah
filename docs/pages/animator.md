@@ -85,7 +85,9 @@ curves that swap sprites.
    **Triggers** lists the parameters that reset once a transition uses them (those your code sets with a trigger call
    are added for you).
 
-Godot's own playback is turned off for these nodes, and the bones follow the match.
+Godot's own playback is turned off for these nodes, and the bones follow the match. A blend space's animations go in step, as
+with Godot's **Sync Mode: Cyclic Mutable**. Where their lengths differ, set it to that, so the
+editor's preview plays them the same way: the build warns until you do.
 
 **To move the node by its animation**, choose the root bone's track in the `AnimationTree`'s **Root Motion > Track**, and
 turn on the `PurrAnimator`'s **Apply Root Motion**. A plain node and a body move as the bone does, and a

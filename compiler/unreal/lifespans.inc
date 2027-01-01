@@ -61,7 +61,7 @@ static void find_own_endings(lowering *l, const char *name, const char *by, cons
         method *calls = NEW(method);
         *calls = (method){.name = str_from(by), .at = own->at, .owner = d, .returns = &t_void, .mark = M_SIMULATE, .mark_at = own->at, .from = &none,
             .parsed = true, .reached = true, .ends = ends};
-        vec_push(d->methods, calls);
+        cpp_add_method(&l->prog, d, calls);
     }
 }
 

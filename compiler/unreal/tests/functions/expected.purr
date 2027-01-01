@@ -374,6 +374,11 @@ List<float> ATrader_Prices(purr_ref List<FGood> Goods)
     return All;
 }
 
+int ATrader_Far(Entity Of) given (World purrWorld)
+{
+    return purrWorld.Get<ATrader>(Of).Coins;
+}
+
 void ATrader_Structs()
 {
     FGood None = FGood { };
@@ -487,6 +492,9 @@ void ATrader_Others() given (mut ATrader self, Entity purrMe, mut World purrWorl
     Entity purrAt3 = self.Other;
     purrFn_Swap(self.Coins, purrWorld.Get<ATrader>(purrAt3).Coins);
     ATrader_Say($"after {self.Coins} {purrWorld.Get<ATrader>(self.Other).Coins}");
+    self.Coins += ATrader_Far(self.Other);
+    purrWorld.Edit<ATrader>(self.Other, purrOther) { purrOther.Coins += ATrader_Far(self.Other); }
+    ATrader_Say($"far {self.Coins} {purrWorld.Get<ATrader>(self.Other).Coins}");
 }
 
 void ATrader_Named()

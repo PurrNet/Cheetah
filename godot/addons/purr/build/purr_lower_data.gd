@@ -40,6 +40,8 @@ var _out: Array = []    # the statements being written
 var _there := {}
 var _gone: Array = []   # everything the function has changed so far: a name, "[" for any element, "#" for any array's size
 var _sets := {}         # function: the same for what it runs, for who calls it
+var _chains := {}       # _chain of each class
+var _all := {}          # _of_all's
 
 
 # ---------------------------------------------------------------------------
@@ -384,13 +386,32 @@ func _canon(t: String, cls: String) -> String:
 	return t
 
 
-# A class and those it extends, nearest first
+# A class and those it extends, nearest first. (All scripts are known before the first is asked for)
 func _chain(cls: String) -> Array:
-	var out := []
-	while _scripts.has(cls) and not out.has(cls):
-		out.append(cls)
-		cls = _scripts[cls].extends
-	return out
+	if not _chains.has(cls):
+		var out := []
+		var at := cls
+		while _scripts.has(at) and not out.has(at):
+			out.append(at)
+			at = _scripts[at].extends
+		_chains[cls] = out
+	return _chains[cls]
+
+
+# The functions of each name, [[class, function], ...], and what extends each class, both in the scripts' order: what a call asks
+# of all of them. Made as the first call is looked at, after `_declare` added the last function
+func _of_all() -> Dictionary:
+	if _all.is_empty():
+		_all = {"named": {}, "under": {}, "runs": {}}
+		for c in _scripts:
+			for f in _scripts[c].funcs:
+				_all.named.get_or_add(f.name, []).append([c, f])
+				if f.get("shown", f.name) != f.name:
+					_all.named.get_or_add(f.shown, []).append([c, f])
+			for of in _chain(c):
+				if of != c:
+					_all.under.get_or_add(of, []).append(c)
+	return _all
 
 
 # The data classes a type holds
@@ -1151,10 +1172,8 @@ func _call(e: Dictionary) -> Dictionary:
 		if not found.is_empty():
 			return _given(e, callee.merged({"obj": o.n}, true), found, [], e.args)
 	var run := []   # (its type isn't known: any function of that name)
-	for c: String in _scripts:
-		for f: Dictionary in _scripts[c].funcs:
-			if f.name == callee.name or f.get("shown", "") == callee.name:
-				run.append("%s.%s" % [c, f.name])
+	for one: Array in _of_all().named.get(callee.name, []):
+		run.append("%s.%s" % [one[0], one[1].name])
 	var got := _builtin(e, callee.merged({"obj": o.n}, true))
 	_ran(run)
 	return got
@@ -1162,18 +1181,21 @@ func _call(e: Dictionary) -> Dictionary:
 
 # Every function a call of `name` on a node of `cls` may run: its class's or the nearest it inherits, then its children's
 func _functions(cls: String, name: String) -> Array:
-	var out := []
-	for c in _chain(cls):
-		for f in _scripts[c].funcs:
-			if f.name == name and out.is_empty():
-				out.append([c, f])
-	if not out.is_empty():
-		for c in _scripts:
-			if c != cls and cls in _chain(c):
+	var runs: Dictionary = _of_all().runs
+	var key := "%s.%s" % [cls, name]
+	if not runs.has(key):
+		var out := []
+		for c in _chain(cls):
+			for f in _scripts[c].funcs:
+				if f.name == name and out.is_empty():
+					out.append([c, f])
+		if not out.is_empty():
+			for c in _all.under.get(cls, []):
 				for f in _scripts[c].funcs:
 					if f.name == name:
 						out.append([c, f])
-	return out
+		runs[key] = out
+	return runs[key]
 
 
 # A call of Godot's or of a node's: what it's handed is plain
