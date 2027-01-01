@@ -2,6 +2,7 @@
 
 #include "Engine/StaticMeshActor.h"
 #include "Held.h"
+#include "PhysicsEngine/PhysicsConstraintActor.h"
 #include "Scene.h"
 
 using namespace Against;
@@ -59,6 +60,16 @@ CASES(constraints)
 			});
 		}
 	}
+	for (const double Side : { 1, -1 })
+	{
+		Held(FString(TEXT("limited/offset_")) + (Side > 0 ? TEXT("up") : TEXT("down")), 2, TEXT("A hinge of 45 degrees whose Angular Rotation Offset turns its middle by 30 is spun against its end."), [=](AHeld& Is, FJoint* By)
+		{
+			Swings(By, ACM_Locked, ACM_Limited, ACM_Locked);
+			By->ConstraintInstance.AngularRotationOffset = FRotator(0, 30, 0);
+			Is.Spin = V(0, 0, 90 * Side);
+			Is.Body->GravityScale = 0;
+		});
+	}
 	Held(TEXT("free/all"), 1, TEXT("A ball joint at its middle spins on all axes."), [](AHeld& Is, FJoint* By) { Is.Spin = V(90, 60, 120); });
 	Held(TEXT("limited/cone"), 1.5, TEXT("A ball joint limited to a cone is spun against its rim."), [](AHeld& Is, FJoint* By) { Swings(By, ACM_Limited, ACM_Limited, ACM_Limited, 30); Is.Spin = V(0, 90, 90); Is.Body->GravityScale = 0; });
 
@@ -100,6 +111,15 @@ CASES(constraints)
 		By->ConstraintInstance.ProfileInstance.LinearLimit.Stiffness = 200;
 		By->ConstraintInstance.ProfileInstance.LinearLimit.Damping = 5;
 	});
+	for (const bool bScales : { true, false })
+	{
+		Held(FString(TEXT("slides/limited_scaled")) + (bScales ? TEXT("") : TEXT("_apart")), 1.5, FString::Printf(TEXT("A box twice as large that may go 1 m along Z, which %s with it."), bScales ? TEXT("grows") : TEXT("doesn't grow")), [=](AHeld& Is, FJoint* By)
+		{
+			Rail(By, LCM_Limited, 100);
+			By->ConstraintInstance.bScaleLinearLimits = bScales;
+			Is.SetActorScale3D(V(2, 2, 2));
+		});
+	}
 	Held(TEXT("slides/rope"), 2, TEXT("A box on a rope of 1 m, limited on all three axes, is thrown."), [](AHeld& Is, FJoint* By)
 	{
 		By->SetLinearXLimit(LCM_Limited, 100);
@@ -265,6 +285,35 @@ CASES(constraints)
 		Watch(TEXT("light"), Light, TEXT("place"));
 		Watch(TEXT("heavy"), Heavy, TEXT("place"));
 		Soft();
+	});
+
+	// One that is an Actor of the level's own, which holds a box to the world
+	const auto Placed = [](const TCHAR* Name, double Seconds, const TCHAR* Says, TFunction<void(APhysicsConstraintActor&, FJoint*)> Set)
+	{
+		Scene(Name, Seconds, Says, [=]
+		{
+			ACrate* Box = Put<ACrate>(V(0, 0, 0));
+			Put<APhysicsConstraintActor>(V(100, 0, 0), [&](APhysicsConstraintActor& Is)
+			{
+				FJoint* By = Is.GetConstraintComp();
+				By->ConstraintActor1 = Box;
+				By->SetConstrainedComponents(Box->Shape, NAME_None, nullptr, NAME_None);
+				Swings(By, ACM_Locked, ACM_Locked, ACM_Locked);
+				Set(Is, By);
+			});
+			Watch(TEXT("box"), Box, TEXT("place turn"));
+			Soft();
+		});
+	};
+	Placed(TEXT("placed/fixed"), 1, TEXT("A box is held fast by a constraint to its side."), [](APhysicsConstraintActor& Is, FJoint* By) {});
+	Placed(TEXT("placed/fixed_offset"), 1, TEXT("The same, whose Angular Rotation Offset turns it by 30 degrees about the constraint."), [](APhysicsConstraintActor& Is, FJoint* By)
+	{
+		By->ConstraintInstance.AngularRotationOffset = FRotator(0, 30, 0);
+	});
+	Placed(TEXT("placed/slides_scaled"), 1.5, TEXT("A box falls 1 m along a constraint that is an Actor twice as large."), [](APhysicsConstraintActor& Is, FJoint* By)
+	{
+		By->SetLinearZLimit(LCM_Limited, 100);
+		Is.SetActorScale3D(V(2, 2, 2));
 	});
 
 	// Code changes one, and breaks it

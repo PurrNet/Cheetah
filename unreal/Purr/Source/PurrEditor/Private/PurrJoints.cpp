@@ -174,6 +174,12 @@ namespace
 			|| ((Of.ConeLimit.Swing1Motion == ACM_Limited || Of.ConeLimit.Swing2Motion == ACM_Limited) && Gives(Of.ConeLimit));
 	}
 
+	// What its Linear Limit grows by: how large its component is, while Scale Linear Limits is on
+	double Grown(const UPhysicsConstraintComponent* One)
+	{
+		return One->ConstraintInstance.bScaleLinearLimits ? One->GetComponentScale().GetAbsMin() : 1;
+	}
+
 	FString Made(const TCHAR* Kind, TArray<FString> With, const FString& Target)
 	{
 		if (!Target.IsEmpty())
@@ -185,10 +191,11 @@ namespace
 
 	// Which of Box3D's joints it is, with its settings and its motors, and how its frames turn from the constraint's: Box3D
 	// turns about their z and slides along their x, where Unreal names its axes. `Why`: what to change, where it's none
-	FString Kind(const FConstraintInstance& Is, FQuat& Frame, FString& Why)
+	FString Kind(const UPhysicsConstraintComponent* One, FQuat& Frame, FString& Why)
 	{
+		const FConstraintInstance& Is = One->ConstraintInstance;
 		const FVector Axes[] = { FVector::ForwardVector, FVector::RightVector, FVector::UpVector };
-		const float Reach = Is.GetLinearLimit();
+		const double Reach = Is.GetLinearLimit() * Grown(One);
 		const ELinearConstraintMotion Moves[] = { Is.GetLinearXMotion(), Is.GetLinearYMotion(), Is.GetLinearZMotion() };
 		// Twist is about x, Swing 2 about y and Swing 1 about z
 		const EAngularConstraintMotion Turns[] = { Is.GetAngularTwistMotion(), Is.GetAngularSwing2Motion(), Is.GetAngularSwing1Motion() };
@@ -346,7 +353,7 @@ bool PurrJoints::Takes(const UPhysicsConstraintComponent* Joint, TArray<FString>
 	const AActor* Two[2];
 	FQuat Frame;
 	FString Why;
-	if (!Ends(Joint, Two, Why) || Kind(Joint->ConstraintInstance, Frame, Why).IsEmpty())
+	if (!Ends(Joint, Two, Why) || Kind(Joint, Frame, Why).IsEmpty())
 	{
 		if (!Why.IsEmpty())
 		{
@@ -401,6 +408,9 @@ void PurrJoints::Hold(const AActor* Actor, TArray<FPurrBodies::FChild>& Out)
 			Said(!Is.IsCollisionDisabled()));
 		Made += (Is.IsLinearBreakable() ? TEXT(", BreakForce = ") + Number(Is.GetLinearBreakThreshold()) : FString()) + (Is.IsAngularBreakable() ? TEXT(", BreakTorque = ") + Number(Is.GetAngularBreakThreshold()) : FString());
 		Made += Wrong ? FString::Printf(TEXT(", Wrong = %d"), Wrong) : FString();
+		Made += Is.AngularRotationOffset.IsZero() ? FString() : TEXT(", Tilt = ") + Turn(Is.AngularRotationOffset.Quaternion());
+		const FVector Size = Is.bScaleLinearLimits ? One->GetComponentScale() / Actor->GetActorScale3D().GetAbs().ComponentMax(FVector(UE_SMALL_NUMBER)) : FVector::ZeroVector;
+		Made += Size.Equals(FVector::OneVector, 1e-6) ? FString() : TEXT(", Grows = ") + Vector(Size);
 		if (bHolds && (!Two[0] || Two[0] == Actor) && (!Two[1] || Two[1] == Actor))
 		{
 			Made += Two[1] ? TEXT(", First = this.root, Holds = true") : TEXT(", Second = this.root, Holds = true");
@@ -444,7 +454,7 @@ FString PurrJoints::Write(UWorld* Level, const TMap<const AActor*, FString>& Nam
 		const AActor* Ends[2];
 		FQuat Frame = FQuat::Identity;
 		FString Why;
-		const FString Joint = ::Ends(One, Ends, Why) ? Kind(Is, Frame, Why) : FString();
+		const FString Joint = ::Ends(One, Ends, Why) ? Kind(One, Frame, Why) : FString();
 		if (Joint.IsEmpty())
 		{
 			if (!Why.IsEmpty())
@@ -462,12 +472,15 @@ FString PurrJoints::Write(UWorld* Level, const TMap<const AActor*, FString>& Nam
 			const bool bFrom[2] = { Ends[0] && (!Ends[1] || FPurrBodies::Simulates(Ends[0])), Ends[1] && (!Ends[0] || FPurrBodies::Simulates(Ends[1])) };
 			At = bFrom[0] == bFrom[1] ? (Ends[0]->GetActorLocation() + Ends[1]->GetActorLocation()) / 2 : Ends[bFrom[1]]->GetActorLocation();
 		}
-		const FQuat Whole = One->GetComponentQuat() * Frame;
+		// Its Angular Rotation Offset turns its second Actor's frame (UpdateConstraintFrames), and with that what is at At there
+		const FQuat Whole = One->GetComponentQuat(), Tilt = Is.AngularRotationOffset.Quaternion();
+		const FVector From = One->GetComponentLocation(), Places[] = { From + Whole * (Tilt * Whole.UnrotateVector(At - From)), At };
+		const FQuat Turns[] = { Whole * Tilt * Frame, Whole * Frame };
 		FString Body, Frames;
 		for (int32 k = 0; k < 2; k++)
 		{
 			FString Name = TEXT("world");
-			FTransform In(FQuat::Identity, At);
+			FTransform In(FQuat::Identity, Places[k]);
 			if (Ends[k])
 			{
 				Name = Names[Ends[k]];
@@ -476,10 +489,10 @@ FString PurrJoints::Write(UWorld* Level, const TMap<const AActor*, FString>& Nam
 			}
 			else
 			{
-				Body = FString::Printf(TEXT("        Entity world = Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = %s });\n"), *Vector(At));
+				Body = FString::Printf(TEXT("        Entity world = Spawn(Box3D.Body { type = Box3D.BodyType.Static, position = %s });\n"), *Vector(Places[k]));
 			}
-			Frames += FString::Printf(TEXT("%s = %s, anchor%s = %s, rotation%s = %s, "), k ? TEXT("b") : TEXT("a"), *Name, Nth(k), *Vector(In.InverseTransformPosition(At)), Nth(k),
-				*Turn(In.GetRotation().Inverse() * Whole));
+			Frames += FString::Printf(TEXT("%s = %s, anchor%s = %s, rotation%s = %s, "), k ? TEXT("b") : TEXT("a"), *Name, Nth(k), *Vector(In.InverseTransformPosition(Places[k])), Nth(k),
+				*Turn(In.GetRotation().Inverse() * Turns[k]));
 		}
 		FString Breaks;
 		if (Is.IsLinearBreakable())

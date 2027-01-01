@@ -220,8 +220,11 @@ component UPhysicsConstraintComponent
     long Which;
     float3 Offset;
     quaternion Turn = quaternion.identity;
+    quaternion Tilt = quaternion.identity; // Of its frame on the second of its two (Angular Rotation Offset)
     int3 Moves = int3(2, 2, 2);
     float Reach;
+    float3 Grows = float3(1, 1, 1); // How large it is on its Actor, which its Reach grows with. 0 is for one that doesn't
+    float Grown = 1;
     int3 Turns = int3(2, 2, 2);
     float3 Angles;
     UnrealMotor AlongX;
@@ -321,6 +324,7 @@ void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Enti
     if (!world.Exists(a)) a = default;
     float3 at = UnrealConstraintAt(world, e, self);
     quaternion turn = UnrealConstraintTurn(world, e, self);
+    float3 size = Math.Abs(UnrealStandsAt(world, world.Parent(e), self).scale * was.Grows);
     var onFirst = UnrealStandsAt(world, b, self);
     var onSecond = UnrealStandsAt(world, a, self);
     if (was.Joint != default) was.Joint.Destroy(); // One made in this very tick too
@@ -331,7 +335,8 @@ void UnrealHold(mut World world, Entity e, UnrealStands self, Entity first, Enti
         its.OnFirst = Box3D.PointOn(onFirst.at, onFirst.turn, at);
         its.OnSecond = Box3D.PointOn(onSecond.at, onSecond.turn, at);
         its.TurnFirst = Math.Normalize(Math.Mul(Math.Inverse(onFirst.turn), turn));
-        its.TurnSecond = Math.Normalize(Math.Mul(Math.Inverse(onSecond.turn), turn));
+        its.TurnSecond = Math.Normalize(Math.Mul(Math.Inverse(onSecond.turn), Math.Mul(turn, was.Tilt)));
+        its.Grown = was.Grows == float3(0, 0, 0) ? 1 : Math.Min(size.x, Math.Min(size.y, size.z));
         its.Joint = default;
         its.Holds = true;
         its.Tied = true;
@@ -472,7 +477,7 @@ UnrealMotor UnrealSlides(UPhysicsConstraintComponent its, int axis) { return axi
 
 Box3D.PrismaticJoint UnrealSlider(UPhysicsConstraintComponent its, int axis)
 {
-    float reach = UnrealJointNumber(its.Reach);
+    float reach = UnrealJointNumber(its.Reach * its.Grown);
     return Box3D.PrismaticJoint { enableLimit = UnrealWay(its.Moves, axis) == 1, lowerTranslation = -reach, upperTranslation = reach,
         targetTranslation = UnrealSlides(its, axis).Position ? UnrealJointNumber(UnrealAxis(its.PositionTarget, axis)) : 0 };
 }

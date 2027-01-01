@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "PhysicsEngine/ShapeElem.h"
 #include "PurrGround.h"
 
 class FPreviewScene;
@@ -187,6 +188,17 @@ private:
 	void Shapes(const UPrimitiveComponent* From, const FTransform& At, const FTransform& In, TArray<FShape>& Out, bool bStatic) const;
 	/** Of a body of it. Bone: the match's number of the one it goes with, where an animator plays that. */
 	void Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, const FTransform& At, const FTransform& In, int32 Bone, TArray<FShape>& Out, bool bStatic) const;
+	/** What a mesh has of one shape by itself: its Collision Enabled and its Contribute To Mass. */
+	struct FAlike
+	{
+		ECollisionEnabled::Type Enabled = ECollisionEnabled::QueryAndPhysics;
+		bool bWeighs = true;
+		FAlike() = default;
+		explicit FAlike(const FKShapeElem& Of) : Enabled(Of.GetCollisionEnabled()), bWeighs(Of.GetContributeToMass()) {}
+		bool operator==(const FAlike&) const = default;
+	};
+	/** Those of it that are alike. */
+	void Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, const FTransform& At, const FTransform& In, int32 Bone, TArray<FShape>& Out, bool bStatic, const FAlike& Alike) const;
 	void Put(const TArray<FShape>& Shapes, TArray<FString>& Out);
 	/** Of its components that the match has, each a child, in the order of their names. */
 	void Placed(const AActor* Actor, bool bPhysics, TArray<FChild>& Out) const;

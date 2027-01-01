@@ -3,6 +3,7 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "Meeting.h"
 #include "Scene.h"
 
@@ -31,6 +32,24 @@ namespace
 		AHammer* Made = Put<AHammer>(At, Turn, Size);
 		UPrimitiveComponent* const All[] = { Made->Shaft, Made->Head, Made->Knob };
 		for (UPrimitiveComponent* One : All) One->SetPhysMaterialOverride(Material(0.7f, 0, -1, -1, 1, 1));
+		return Made;
+	}
+
+	// Two boxes side by side along X, the second as a scene sets it
+	UStaticMesh* Two(const TCHAR* Name, TFunctionRef<void(FKBoxElem&)> Set)
+	{
+		UStaticMesh* Made = Mesh(Name, { V(-100, -50, -50), V(100, -50, -50), V(100, 50, -50), V(-100, 50, 50) }, { 0, 2, 1, 0, 3, 2, 0, 1, 3, 1, 2, 3 }, false);
+		FKAggregateGeom& Is = Made->GetBodySetup()->AggGeom;
+		Is.EmptyElements();
+		for (const double X : { -50, 50 })
+		{
+			FKBoxElem One(100, 100, 100);
+			One.Center = V(X, 0, 0);
+			if (X > 0) Set(One);
+			Is.BoxElems.Add(One);
+		}
+		Made->GetBodySetup()->InvalidatePhysicsData();
+		Made->GetBodySetup()->CreatePhysicsMeshes();
 		return Made;
 	}
 
@@ -114,6 +133,27 @@ CASES(collisions)
 		Soft();
 		From(2);
 	});
+
+	Scene(TEXT("shapes/part_without_mass"), 0.2, TEXT("What a mesh of two boxes weighs, one of which has Contribute To Mass off, and where its middle is."), []
+	{
+		Watch(TEXT("mesh"), Put<ANotedMesh>(V(0, 0, 200), [](ANotedMesh& Is)
+		{
+			Is.Shape->SetStaticMesh(Two(TEXT("PartWithoutMass"), [](FKBoxElem& One) { One.SetContributeToMass(false); }));
+			Is.Shape->SetPhysMaterialOverride(Material(0.7f, 0, -1, -1, 1, 1));
+		}), TEXT("Weighs Middle*"));
+	});
+	for (const ECollisionEnabled::Type Has : { ECollisionEnabled::QueryOnly, ECollisionEnabled::PhysicsOnly })
+	{
+		const bool bAsked = Has == ECollisionEnabled::QueryOnly;
+		Scene(FString(TEXT("shapes/part_")) + (bAsked ? TEXT("asked_only") : TEXT("solid_only")), 1, TEXT("Two boxes fall on a mesh of two, the second of which is for queries or for physics alone."), [=]
+		{
+			Hears(Block(Two(bAsked ? TEXT("PartAskedOnly") : TEXT("PartSolidOnly"), [Has](FKBoxElem& One) { One.SetCollisionEnabled(Has); }), V(0, 0, 0)));
+			Watch(TEXT("first"), Falls(V(-60, 0, 150), 1), TEXT("place bHit"));
+			Watch(TEXT("second"), Falls(V(60, 0, 150), 2), TEXT("place bHit"));
+			Allow(TEXT("place"), 15, 3);
+			Allow(TEXT("flag"), 1, 3);
+		});
+	}
 
 	// Every collision profile of Unreal's own
 	for (const TCHAR* Profile : { TEXT("NoCollision"), TEXT("BlockAll"), TEXT("OverlapAll"), TEXT("BlockAllDynamic"), TEXT("OverlapAllDynamic"), TEXT("IgnoreOnlyPawn"), TEXT("OverlapOnlyPawn"), TEXT("Pawn"), TEXT("Spectator"), TEXT("CharacterMesh"),

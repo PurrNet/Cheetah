@@ -84,27 +84,36 @@ namespace
 		return Mask;
 	}
 
+	// Whether queries ask of a component and whether it stops what it blocks. Of one shape of it, whose mesh has it for one of
+	// the two alone, both must say so. A probe is neither in the match
+	ECollisionEnabled::Type Works(const UPrimitiveComponent* Of, ECollisionEnabled::Type Own = ECollisionEnabled::QueryAndPhysics)
+	{
+		const ECollisionEnabled::Type Is = Of->GetCollisionEnabled();
+		const bool bAsked = CollisionEnabledHasQuery(Is) && CollisionEnabledHasQuery(Own), bStops = CollisionEnabledHasPhysics(Is) && CollisionEnabledHasPhysics(Own);
+		return bAsked ? bStops ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::QueryOnly : bStops ? ECollisionEnabled::PhysicsOnly : ECollisionEnabled::NoCollision;
+	}
+
 	// What stops at it, or for one that stops no kind of object, a sensor, what comes into it
-	int64 Stops(const UPrimitiveComponent* Of)
+	int64 Stops(const UPrimitiveComponent* Of, ECollisionEnabled::Type How)
 	{
 		const int64 Objects = FPurrBodies::Objects(), Blocks = Answers(Of, ECR_Block);
-		return !(Blocks & Objects) ? (Answers(Of, ECR_Overlap) & Objects) | (Blocks & ~Objects) : Of->GetCollisionEnabled() == ECollisionEnabled::QueryOnly ? Blocks & ~Objects : Blocks;
+		return !(Blocks & Objects) ? (Answers(Of, ECR_Overlap) & Objects) | (Blocks & ~Objects) : How == ECollisionEnabled::QueryOnly ? Blocks & ~Objects : Blocks;
 	}
 
 	// The kinds of object one that is Query Only blocks, whose channels a trace may ask on. None of another
-	int64 Kinds(const UPrimitiveComponent* Of)
+	int64 Kinds(const UPrimitiveComponent* Of, ECollisionEnabled::Type How)
 	{
-		return Of->GetCollisionEnabled() == ECollisionEnabled::QueryOnly ? Answers(Of, ECR_Block) & FPurrBodies::Objects() : 0;
+		return How == ECollisionEnabled::QueryOnly ? Answers(Of, ECR_Block) & FPurrBodies::Objects() : 0;
 	}
 
-	int64 MaskOf(const UPrimitiveComponent* Of)
+	int64 MaskOf(const UPrimitiveComponent* Of, ECollisionEnabled::Type How)
 	{
-		if (Of->GetCollisionEnabled() == ECollisionEnabled::PhysicsOnly) // No trace finds it, and nothing hears what comes into it
+		if (How == ECollisionEnabled::PhysicsOnly) // No trace finds it, and nothing hears what comes into it
 		{
 			return Answers(Of, ECR_Block) & FPurrBodies::Objects();
 		}
-		const int64 Low = Stops(Of), Sees = Answers(Of, ECR_Overlap);
-		return Low || Sees || Kinds(Of) ? Low | Sees << 32 | Asked | (Kinds(Of) ? AskedByKinds : 0) : 0;
+		const int64 Low = Stops(Of, How), Sees = Answers(Of, ECR_Overlap);
+		return Low || Sees || Kinds(Of, How) ? Low | Sees << 32 | Asked | (Kinds(Of, How) ? AskedByKinds : 0) : 0;
 	}
 
 	TArray<FString> Both(TArray<FString> One, const TArray<FString>& Other)
@@ -262,7 +271,7 @@ bool FPurrBodies::Any(UWorld* Level)
 // `At`: where its geometry is. `In`: where the body is, with no scale. `bStatic`: the body is scenery's
 void FPurrBodies::Shapes(const UPrimitiveComponent* From, const FTransform& At, const FTransform& In, TArray<FShape>& Out, bool bStatic) const
 {
-	if (!Named.Contains(From) && (From->GetCollisionEnabled() == ECollisionEnabled::NoCollision || !(bOpen || MaskOf(From))))
+	if (!Named.Contains(From) && (Works(From) == ECollisionEnabled::NoCollision || !(bOpen || MaskOf(From, Works(From)))))
 	{
 		return;
 	}
@@ -296,31 +305,58 @@ void FPurrBodies::Shapes(const UPrimitiveComponent* From, const FTransform& At, 
 
 void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, const FTransform& At, const FTransform& In, int32 Bone, TArray<FShape>& Out, bool bStatic) const
 {
+	// Those of a mesh that are for queries or for physics alone, or that weigh nothing, each in turn with all that are like it
+	TArray<FAlike, TInlineAllocator<4>> Alikes;
+	const bool bTriangles = Setup->GetCollisionTraceFlag() == CTF_UseComplexAsSimple && From->IsA<UStaticMeshComponent>();
+	for (int32 i = 0; i < (bTriangles ? 0 : Setup->AggGeom.GetElementCount()); i++)
+	{
+		Alikes.AddUnique(FAlike(*Setup->AggGeom.GetElement(i)));
+	}
+	for (const FAlike& One : Alikes)
+	{
+		if (One.Enabled != ECollisionEnabled::NoCollision)
+		{
+			Shapes(From, Setup, At, In, Bone, Out, bStatic, One);
+		}
+	}
+	if (Alikes.IsEmpty())
+	{
+		Shapes(From, Setup, At, In, Bone, Out, bStatic, FAlike());
+	}
+}
+
+void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, const FTransform& At, const FTransform& In, int32 Bone, TArray<FShape>& Out, bool bStatic, const FAlike& Alike) const
+{
 	// One whose component is turned off and on by itself (UnrealFitPiece) has all it may be ready, as one whose answers change
-	const bool bNamed = Named.Contains(From), bReady = bOpen || bNamed, bAsked = CollisionEnabledHasQuery(From->GetCollisionEnabled());
+	const ECollisionEnabled::Type How = Works(From, Alike.Enabled);
+	const bool bNamed = Named.Contains(From), bReady = bOpen || bNamed, bAsked = CollisionEnabledHasQuery(How);
+	if (!bNamed && (How == ECollisionEnabled::NoCollision || !(bOpen || MaskOf(From, How))))
+	{
+		return;
+	}
 	const int64 Sees = bAsked ? Answers(From, ECR_Overlap) & Objects() : 0;
-	const bool bSensor = !bReady && !(Answers(From, ECR_Block) & Objects()), bRides = Bone != INDEX_NONE, bStops = CollisionEnabledHasPhysics(From->GetCollisionEnabled());
+	const bool bSensor = !bReady && !(Answers(From, ECR_Block) & Objects()), bRides = Bone != INDEX_NONE, bStops = CollisionEnabledHasPhysics(How);
 	FShape Shape;
 	Shape.Category = int64(1) << From->GetCollisionObjectType();
 	// One that stops some kinds of object and lets others come into it is two shapes: itself, and a sensor for those. So is
 	// each whose answers change (UnrealAnswer), which has both ready
 	const bool bTwin = bTouches && !bStatic && !bSensor && (Sees || (bReady && (bAsked || bNamed))) && From->GetGenerateOverlapEvents();
 	Shape.Category |= bSensor ? Shape.Category << 32 : 0;
-	Shape.Mask = MaskOf(From);
+	Shape.Mask = MaskOf(From, How);
 	if (bReady)
 	{
 		const int64 Blocks = Answers(From, ECR_Block) & (bStops ? -1 : ~Objects()) & (bAsked ? -1 : Objects()), All = Blocks | (bAsked ? Answers(From, ECR_Overlap) << 32 : 0);
-		Shape.Mask = All || Kinds(From) ? All | (bAsked ? Asked : 0) | (Kinds(From) ? AskedByKinds : 0) : 0;
+		Shape.Mask = All || Kinds(From, How) ? All | (bAsked ? Asked : 0) | (Kinds(From, How) ? AskedByKinds : 0) : 0;
 	}
-	Shape.Asks = bReady ? 0 : Kinds(From);
+	Shape.Asks = bReady ? 0 : Kinds(From, How);
 	if (bOpen && !bNamed && bStops != bAsked) // What it never does, whatever it answers from now on
 	{
-		Shape.Beside.Add(bStops ? FString(TEXT("UnrealStops { }")) : AsksOf(Kinds(From)));
+		Shape.Beside.Add(bStops ? FString(TEXT("UnrealStops { }")) : AsksOf(Kinds(From, How)));
 	}
 	const UPhysicalMaterial* Is = FBodyInstance::GetSimplePhysicalMaterial(&From->BodyInstance, const_cast<UPrimitiveComponent*>(From), Setup);
 	// Unreal's density is in grams a cubic centimeter, and the match's units are centimeters and kilograms
 	const FString Friction = FString::Printf(TEXT("friction = %s, bounce = %s"), *Number(Is ? Is->Friction : 0.7), *Number(Is ? Is->Restitution : 0.3));
-	const double Weighs = bRides ? 0 : (Is ? Is->Density : 1) * 0.001;
+	const double Weighs = bRides || !Alike.bWeighs ? 0 : (Is ? Is->Density : 1) * 0.001;
 	Shape.bNamed = bNamed;
 	if (!bSensor)
 	{
@@ -331,7 +367,10 @@ void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, con
 	const bool bCarried = bNamed && bShifts;
 	const auto PieceAt = [&](const FVector& Center, const FQuat& Rotation)
 	{
-		const FString Which = FString::Printf(TEXT("UnrealPiece { Which = %llu, enabled = %d, mask = %lld, density = %s"), Purr::ComponentKey(*From), int32(bAsked) + int32(bStops) * 2,
+		const ECollisionEnabled::Type Now = Works(From);
+		const int32 Never = (CollisionEnabledHasQuery(Alike.Enabled) ? 0 : 1) + (CollisionEnabledHasPhysics(Alike.Enabled) ? 0 : 2); // Whatever its component is
+		const FString Which = FString::Printf(TEXT("UnrealPiece { Which = %llu, enabled = %d, mask = %lld, density = %s"), Purr::ComponentKey(*From),
+			int32(CollisionEnabledHasQuery(Now)) + int32(CollisionEnabledHasPhysics(Now)) * 2 + Never * 4,
 			Answers(From, ECR_Block) | Answers(From, ECR_Overlap) << 32, *Number(Weighs));
 		return !bNamed ? TArray<FString>() : TArray<FString>{ Which + (bCarried ? FString::Printf(TEXT(", at = %s, turn = %s, scale = %s"), *Vector(Center), *Turn(Rotation), *Vector(ScaleOnActor(From))) : FString()) + TEXT(" }") };
 	};
@@ -363,13 +402,13 @@ void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, con
 	// A mesh whose collision is its triangles (Use Complex Collision As Simple): a MeshCollider of them, on scenery and what
 	// has no Purr Body, as Box3D has meshes on static bodies only. Its winding is Unreal's, which is Box3D's (as Unity's is)
 	UStaticMesh* Model = Cast<UStaticMeshComponent>(From) ? Cast<UStaticMeshComponent>(From)->GetStaticMesh() : nullptr;
-	if (Setup->CollisionTraceFlag == CTF_UseComplexAsSimple && Model)
+	if (Setup->GetCollisionTraceFlag() == CTF_UseComplexAsSimple && Model)
 	{
 		const FString Baked = bSensor || !(bStatic || bStill) ? FString() : Notes ? FString(TEXT("read")) : Triangles(Model); // (Which takes a while)
 		if (Baked.IsEmpty())
 		{
 			bPassed = true;
-			Passes(From, FString::Printf(TEXT("its mesh, %s, collides by its triangles, which the match has %s. Give it simple collision in the Static Mesh Editor (Collision > Add Box Simplified Collision), and set its Collision Complexity to Project Default"),
+			Passes(From, FString::Printf(TEXT("its mesh, %s, collides by its triangles, which the match has %s. Give it simple collision in the Static Mesh Editor (Collision > Add Box Simplified Collision), and set its Collision Complexity to Simple And Complex"),
 				*Model->GetName(), !bStatic && !bStill ? TEXT("only on scenery and Actors with no Purr Body") : bSensor ? TEXT("only for what blocks") : TEXT("only of at least one triangle")));
 			return;
 		}
@@ -381,7 +420,7 @@ void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, con
 		return;
 	}
 	const FKAggregateGeom& All = Setup->AggGeom;
-	const auto Meets = [](const FKShapeElem& One) { return One.GetCollisionEnabled() != ECollisionEnabled::NoCollision; };
+	const auto Meets = [&Alike](const FKShapeElem& One) { return FAlike(One) == Alike; };
 	for (const FKBoxElem& One : All.BoxElems)
 	{
 		if (!Meets(One)) continue;
@@ -828,8 +867,8 @@ void FPurrBodies::Read(AActor* Actor, FScenery& Out)
 			FPurrGroundPart Part;
 			FString Said;
 			if (FPurrGroundPart::Read(Land, FString::Printf(TEXT("friction = %s, bounce = %s }, Box3D.CollisionFilter { category = %lld, mask = %lld }%s"), *Number(Is ? Is->Friction : 0.7),
-				*Number(Is ? Is->Restitution : 0.3), int64(1) << Land->GetCollisionObjectType(), MaskOf(Land),
-				*FString::Join(Both(Both({ FString() }, MixingOf(Is)), Kinds(Land) ? TArray<FString>{ AsksOf(Kinds(Land)) } : TArray<FString>()), TEXT(", "))), Part, Said))
+				*Number(Is ? Is->Restitution : 0.3), int64(1) << Land->GetCollisionObjectType(), MaskOf(Land, Works(Land)),
+				*FString::Join(Both(Both({ FString() }, MixingOf(Is)), Kinds(Land, Works(Land)) ? TArray<FString>{ AsksOf(Kinds(Land, Works(Land))) } : TArray<FString>()), TEXT(", "))), Part, Said))
 			{
 				Out.Grounds.Add(MoveTemp(Part));
 			}
