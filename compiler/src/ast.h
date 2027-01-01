@@ -317,6 +317,7 @@ typedef struct qname {
     loc name_at; // The last part: the name itself
     struct decl *decl; // What it names, once checked
     const struct enum_member *enum_member; // Ordering attributes: a phase in this enum
+    bool ticks; // ...and 'Tick' in an After or a Before of a game with no system of that name: every [Tick] system
     bool has_signature;  // Written with its parameters, `Move(Position, with Player)`: which of the declarations that share the name
     sig_items signature;
 } qname;

@@ -1,0 +1,64 @@
+ticks_after: 9 systems each tick, 7 stages deep; 5 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Counts  (per entity)
+         writes Hero
+         alongside nothing
+
+stage 2  Plans  (per entity)
+         writes Animated
+         after Counts: it has [Before(Tick)]
+         alongside nothing
+
+stage 3  Play  (per entity)
+         writes Animated
+         after Plans: both write Animated
+         alongside Pushes, Move
+stage 3  Pushes  (per entity)
+         writes Body
+         after Counts: it has [Before(Tick)] (and through Plans)
+         after Plans: the stage order requires this to run after Plans
+         alongside Play, Reads
+
+stage 4  Reads  (per entity)
+         reads Animated
+         writes Hero
+         after Counts: it has [Before(Tick)] (and through Plans)
+         after Plans: it writes Animated, which this reads (and through Play)
+         after Play: it writes Animated, which this reads
+         alongside Pushes, Move
+stage 4  Move  (per entity)
+         writes Body
+         after Pushes: it writes Body.speed, which this reads
+         alongside Play, Reads, Sums
+
+stage 5  Sums  (per entity)
+         writes Hero
+         after Counts: it has [Before(Tick)] (and through Plans)
+         after Plans: the stage order requires this to run after Plans (and through Reads)
+         after Reads: both write Hero.seen
+         after Pushes: the stage order requires this to run after Pushes
+         alongside Move
+
+stage 6  Rings  (per entity)
+         writes Hero
+         after Counts: it writes Hero.due, which this reads (and through Plans)
+         after Plans: this has [After(Tick)] (and through Reads)
+         after Reads: this has [After(Tick)] (and through Sums)
+         after Pushes: this has [After(Tick)] (and through Move)
+         after Move: the stage order requires this to run after Move
+         after Sums: it reads Hero.counts, which this writes
+         alongside nothing
+
+stage 7  Ends  (per entity)
+         reads Hero
+         after Counts: the stage order requires this to run after Counts (and through Plans)
+         after Plans: this has [After(Tick)] (and through Reads)
+         after Reads: this has [After(Tick)] (and through Sums)
+         after Pushes: this has [After(Tick)] (and through Sums)
+         after Sums: this has [After(Tick)] (and through Rings)
+         after Rings: it writes Hero.counts, which this reads
+         alongside nothing
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Setup

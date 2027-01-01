@@ -162,8 +162,8 @@ async function lower(name) {
         const crate = (line) => / has a crate /.test(line);
         const whose = (line) => (/^\d/.test(line) ? parseInt(line) : Infinity); // What the engine says is nobody's
         if (["walks", "rides", "rides-attached", "rides-jumps", "planes", "paths", "avoids", "timers", "lifespans", "made", "forces", "constraints-kept", "damping", "nav-links", "top-spin"].includes(name)) said.sort((a, b) => (!a - !b) || whose(a) - whose(b) || crate(a) - crate(b) || (whose(a) === Infinity ? a.localeCompare(b, "en") : 0));
-        // ...and channels, collision-enabled, collision-sizes, joints, constraints, rescale, resize and tick-order by the name or the place each says first
-        const of = { channels: /^\w+/, "collision-enabled": /^\w+/, "collision-sizes": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, resize: /^.*/, "tick-order": /^(the dancer)?/ }[name];
+        // ...and channels, collision-enabled, collision-sizes, joints, constraints, rescale, resize and the two tick-orders by the name or the place each says first
+        const of = { channels: /^\w+/, "collision-enabled": /^\w+/, "collision-sizes": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, resize: /^.*/, "tick-order": /^(the dancer)?/, "tick-order-timers": /^the \w+/ }[name];
         if (of) said.sort((a, b) => (!a - !b) || (of.exec(a) ?? [""])[0].localeCompare((of.exec(b) ?? [""])[0], "en"));
         const logged = said.join("\n");
         if (!logged.trim()) return fail(name, `  it logged nothing\n${played.said}`);

@@ -99,7 +99,7 @@ void ACrane_LetGo() given (ACrane self, Time purrTime, mut World purrWorld)
     Debug.Log($"{self.Which} lets go at tick {purrTime.tick}: broken {(Broken ? 1 : 0)}, and then {(UnrealIsBroken(purrWorld, self.Hold) ? 1 : 0)}");
 }
 
-[After(ACrane_Work, ADoor_Wait)]
+[After(Tick)]
 [After(Box3D.PhysicsStages.Step)]
 system ACrane_purrTimers(mut ACrane self, Time purrTime)
 {
