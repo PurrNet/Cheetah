@@ -3623,7 +3623,7 @@ endif()
 add_test(NAME purrc_many_kinds_codegen
     COMMAND "${CMAKE_COMMAND}" "-DRELEASE=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_many_kinds"
         "-DPLAY=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_many_kinds_play"
-        "-DPURRC=$<TARGET_FILE:purrc>"
+        "-DPURRC=${PURRC_PATH}"
         "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/e2e/many_kinds.purr"
         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purr/many_kinds_predict"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/many_kinds_codegen.cmake")
