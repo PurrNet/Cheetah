@@ -377,8 +377,26 @@ static void gains(lowering *l)
     l->prog.gained++;
 }
 
+// The line being written does what one of a method marked SHOULD_PREDICT can't (predicts.inc)
+static void acts(lowering *l, const char *what)
+{
+    method *const m = l->m;
+    if (!m || m->acts) return;
+    m->acts = what;
+    m->acts_at = l->reading.line ? l->reading : l->statement ? l->statement->at : m->at;
+}
+
 static void reach(lowering *l, const unsigned bits)
 {
+    enum {
+        SETS = N_PLACE_SET | N_WORLD_SET | N_BODY_SET | N_SCALE_SET | N_CHUNKS_SET | N_ANIMATOR_SET | N_RESULT_SET | N_JUMP,
+        PLAYER = N_DEVICES | N_ACTIONS | N_INPUT
+    };
+    if (bits & SETS) acts(l, "changes the match");
+    if (l->m && bits & PLAYER && !l->m->acts) {
+        acts(l, "reads a player's input");
+        l->m->reads_player = true;
+    }
     if (!l->m || (l->m->needs.bits & bits) == bits) return;
     l->m->needs.bits |= bits;
     gains(l);
@@ -387,6 +405,7 @@ static void reach(lowering *l, const unsigned bits)
 static void reach_class(lowering *l, const decl *d, const bool writes)
 {
     if (!l->m) return;
+    if (writes) acts(l, "changes the match");
     needs *n = &l->m->needs;
     if (writes ? !has(n->sets.items, n->sets.count, d) : !has(n->reads.items, n->reads.count, d)) {
         if (writes) vec_push(n->sets, (decl *)(uintptr_t)d);
@@ -1609,6 +1628,15 @@ static const char *unreal_only(const str name)
     for (size_t i = 0; i < sizeof known / sizeof *known; i++)
         if (str_eq_c(name, known[i].name)) return known[i].instead;
     return links_instead(name) ? links_instead(name) : avoids_instead(name);
+}
+
+// ...of the method being written. One marked SHOULD_PREDICT is told whose machine asks
+static const char *instead_here(const lowering *l, const str name)
+{
+    static const char *const mine[] = {"IsOwner", "IsLocallyControlled", "HasAuthority", "GetLocalRole", "GetNetMode", "GetController", "GetPlayerController", "GetFirstPlayerController"};
+    for (size_t i = 0; l->m && l->m->mark == M_PREDICT && l->m->params.count && i < sizeof mine / sizeof *mine; i++)
+        if (str_eq_c(name, mine[i])) return text(STR_FMT " is the player whose machine asks: OwnerId == " STR_FMT " is true on the owner's", STR_ARG(l->m->params.items[0].name), STR_ARG(l->m->params.items[0].name));
+    return unreal_only(name);
 }
 
 static bool plain(const type *t);
@@ -3087,6 +3115,7 @@ static void tell_spawns(lowering *l, const decl *d);
 static char *spawn_text(lowering *l, const spawn *s)
 {
     sb out = {0};
+    acts(l, "spawns an Actor");
     if (!s->chosen) tell_spawns(l, s->of); // One that's chosen is named where it's set
     sb_printf(&out, "Spawn(%s", s->chosen ? s->chosen : prefab_of(l, s->of));
     put_parts(&out, s->of, s);
@@ -3187,6 +3216,7 @@ static value keep_call(lowering *l, const expr *call)
         SAY(l, call->args.items[0]->at, "PUE0005: Match::Keep keeps an Actor: Match::Keep(this)");
         return lost(l);
     }
+    acts(l, "changes the match");
     if (l->attaches) put(l, call->at, "Scene.Keep(%s, \"Match::Keep was given an Actor that's attached to another, and goes with it: keep the one it's attached to, or DetachFromActor first\");", who);
     else put(l, call->at, "Scene.Keep(%s);", who);
     put(l, call->at, "UnrealKeepShapes();");
@@ -3328,9 +3358,11 @@ static value match_call(lowering *l, const expr *call, const str n)
     if (str_eq_c(n, "Result")) return result_call(l, call);
     if (str_eq_c(n, "Finish")) {
         if (!takes(l, call, 0, 0)) return lost(l);
+        acts(l, "ends the match");
         put(l, call->at, "Scene.Finish();");
         return made("", &t_void);
     }
+    if (str_eq_c(n, "RandRange") || str_eq_c(n, "FRandRange") || str_eq_c(n, "FRand") || str_eq_c(n, "VRand")) acts(l, "takes a random number");
     if (str_eq_c(n, "RandRange") && takes(l, call, 2, 2))
         return made(text("Random.NextInt(%s, %s + 1)", arg(l, call, 0, &t_int), wrap((value){.s = arg(l, call, 1, &t_int), .compound = call->args.items[1]->kind != E_NUMBER})), &t_int);
     if (str_eq_c(n, "FRandRange") && takes(l, call, 2, 2))
@@ -3347,6 +3379,7 @@ static value match_call(lowering *l, const expr *call, const str n)
         if (!v.type->of->sent_to_match) l->grew = true;
         v.type->of->sent_to_match = true;
         v.type->of->sent_at = call->at;
+        acts(l, "sends an event");
         put(l, call->at, "Send(%s);", v.s);
         return made("", &t_void);
     }
@@ -3493,6 +3526,7 @@ static void send_shown(lowering *l, const loc at, method *m, const char *on, con
     sb sent = {0};
     sb_printf(&sent, "Send(PurrShown_" STR_FMT "_" STR_FMT " { self = %s, line = %d", STR_ARG(m->owner->name), STR_ARG(m->name), m->is_static ? "default" : on ? on : me(l), line);
     for (int i = 0; i < m->params.count; i++) sb_printf(&sent, ", a%d = %s", i, view_call_carries(m->params.items[i].type) ? given->items[i] : "default");
+    acts(l, text("plays " STR_FMT ", a VIEW_CALL", STR_ARG(m->name)));
     put(l, at, "%s });", sent.data);
 }
 
@@ -4471,6 +4505,7 @@ static value read_call(lowering *l, const expr *e, receiver *of)
                 }
                 if (!sent.type->of->sent_to_entity) l->grew = true;
                 sent.type->of->sent_to_entity = true;
+                acts(l, "sends an event");
                 put(l, e->at, "%s.Send(%s);", wrap(on), sent.s);
                 return made("", &t_void);
             }
@@ -4493,7 +4528,7 @@ static value read_call(lowering *l, const expr *e, receiver *of)
         value asked;
         if (t->kind == K_OBJECT && t->of && asks_field(l, e, t->of, &asked)) return asked;
         if (t->kind == K_OBJECT && t->of && says_unshared(l, t->of, n, e->at)) return lost(l);
-        const char *instead = unreal_only(n);
+        const char *instead = instead_here(l, n);
         if (!instead && shows(l, e->at, n, false)) return lost(l);
         SAY(l, e->at, "PUE0002: simulated code can't call " STR_FMT " here", STR_ARG(n));
         if (!instead && note_proxy(l, t, n)) return lost(l);
@@ -4509,6 +4544,7 @@ static value read_call(lowering *l, const expr *e, receiver *of)
     value letters;
     if (lex_call(l, e, n, &letters)) return letters;
     if (str_eq_c(n, "UE_LOG") && e->args.count >= 3) {
+        acts(l, "writes to the log");
         put(l, e->at, "Debug.Log(%s);", format(l, e, 2));
         return made("", &t_void);
     }
@@ -4586,6 +4622,7 @@ static value read_call(lowering *l, const expr *e, receiver *of)
             if (sent.type->kind == K_STRUCT && sent.type->of->is_event) {
                 if (!sent.type->of->sent_to_entity) l->grew = true;
                 sent.type->of->sent_to_entity = true;
+                acts(l, "sends an event");
                 put(l, e->at, "%s.Send(%s);", me(l), sent.s);
                 return made("", &t_void);
             }
@@ -4623,7 +4660,7 @@ static value read_call(lowering *l, const expr *e, receiver *of)
         NOTE(l, "write a function for each type it's called with");
         return lost(l);
     }
-    const char *instead = unreal_only(n);
+    const char *instead = instead_here(l, n);
     if (!instead && shows(l, e->at, n, false)) return lost(l);
     SAY(l, e->at, "PUE0002: simulated code can't call " STR_FMT, STR_ARG(n));
     if (instead) NOTE(l, "%s", instead);
@@ -5646,7 +5683,10 @@ static void lower_wait(lowering *l, const expr *e)
         return;
     }
     if (!l->m || !waits(l->m)) {
-        if (l->m && l->m->returns->kind == K_VOID) SAY(l, e->at, "PUE0003: a method that waits returns its task: FMatchTask " STR_FMT "(...)", STR_ARG(l->m->name));
+        if (l->m && l->m->mark == M_PREDICT) {
+            SAY(l, e->at, "PUE0023: " STR_FMT " can't wait: a SHOULD_PREDICT method answers at once", STR_ARG(l->m->name));
+            NOTE(l, "wait in an FMatchTask method, and have it keep what this reads in a UPROPERTY");
+        } else if (l->m && l->m->returns->kind == K_VOID) SAY(l, e->at, "PUE0003: a method that waits returns its task: FMatchTask " STR_FMT "(...)", STR_ARG(l->m->name));
         else SAY(l, e->at, "PUE0003: a method that waits returns its task, an FMatchTask, and nothing else");
         return;
     }
@@ -6853,6 +6893,8 @@ static void lower_function(lowering *l, method *m)
 #include "changed.inc"
 #include "trees.inc"
 
+#include "predicts.inc"
+
 #define JOINED_TAKES "ON(PlayerJoined) hears who, and whether they were in this match before: write FPlayerID Player, or FPlayerID Player, bool bRejoined"
 
 // The system, handler or command a marked method is for the Actors of `one`
@@ -6864,7 +6906,8 @@ static void lower_run(lowering *l, method *m, const run_for *one)
     sb head = {0};
     const str c = m->owner->name, n = m->name;
     say_method(l, m, name);
-    if (m->returns->kind != K_VOID && !waits(m)) SAY(l, m->at, "PUE0003: a method the match calls returns nothing: make it void");
+    if (m->mark == M_PREDICT && !predicts_well(l, m)) return;
+    if (m->returns->kind != K_VOID && !waits(m) && m->mark != M_PREDICT) SAY(l, m->at, "PUE0003: a method the match calls returns nothing: make it void");
     if (m->is_static) SAY(l, m->at, "PUE0003: a method the match calls is an Actor's: it can't be static");
     const char *copies[64] = {NULL};
     int copied = 0;
@@ -6941,6 +6984,8 @@ static void lower_run(lowering *l, method *m, const run_for *one)
         sb_printf(&head, ") %s(", name);
         if (sender) sb_printf(&head, "PlayerID %s", sender->out);
         put_takes(l, &head, m, one, sender != NULL);
+    } else if (m->mark == M_PREDICT) {
+        put_predicts(l, &head, m, one, name, copies, &copied);
     } else if (m->watches) {
         if (!changed_head(l, m, name, &head, &takes, copies, &copied)) return;
         put_takes(l, &head, m, one, false);
@@ -7018,7 +7063,7 @@ static void lower_run(lowering *l, method *m, const run_for *one)
     l->depth++;
     for (int i = 0; copies[i]; i++) put(l, (loc){0}, "%s", copies[i]);
     sb call = {0};
-    sb_printf(&call, "%s(", m->mark == M_COMMAND ? any_name(l, m, m->owner) : version(l, m, one->of));
+    sb_printf(&call, "%s%s(", m->mark == M_PREDICT ? "return " : "", m->mark == M_COMMAND ? any_name(l, m, m->owner) : version(l, m, one->of));
     // In the order it takes them. A local's name may be none, so the input is told by its type
     for (int i = 0; i < m->params.count; i++)
         sb_printf(&call, "%s%s", i ? ", " : "", is_input(m->params.items[i].type) ? input_param(l, m->params.items[i].type->of) : find_local(l, m->params.items[i].name)->out);
@@ -7031,6 +7076,8 @@ static void lower_run(lowering *l, method *m, const run_for *one)
 static void lower_method(lowering *l, method *m)
 {
     cpp_parse_body(&l->prog, m);
+    m->acts = NULL;
+    m->reads_player = false;
     l->m = m;
     l->within = loose(m) ? m->owner : NULL;
     l->written = m->root ? m->root->owner : NULL;
@@ -8793,7 +8840,7 @@ static void check_shown_method(const lowering *l, const method *m, const loc at,
         return;
     }
     if (called->local) showed(at, called->name, false, NULL);
-    if (called->mark && !called->local) {
+    if (called->mark && !called->local && called->mark != M_PREDICT) {
         say_undone(at, m, STR_FMT " is", called->name);
         return;
     }
@@ -9252,7 +9299,7 @@ static void say_marked(const decl *d)
     if (!d->body || d->simulated || d->face || d->unreals || (d->kind != D_CLASS && d->kind != D_STRUCT)) return;
     const tok *const end = cpp_past(d->body - 1);
     for (const tok *t = d->body; t < end; t = tok_is(t, "{") ? cpp_past(t) : t + 1) {
-        if ((!tok_is(t, "SIMULATE") && !tok_is(t, "ON") && !tok_is(t, "ON_CHANGED") && !tok_is(t, "COMMAND") && !tok_is(t, "VIEW_CALL")) || !tok_is(t + 1, "(")) continue;
+        if (!cpp_is_mark(t)) continue;
         bool local = false; // COMMAND(Dev, Local) is this machine's console's, of any class (local_commands)
         for (const tok *q = t + 2; tok_is(t, "COMMAND") && q < cpp_past(t + 1); q++) local |= tok_is(q, "Local");
         if (local && d->kind == D_CLASS) continue;
@@ -9423,6 +9470,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
             method *m = d->methods.items[k];
             if (m->mark == M_NONE) continue;
             if (m->local || m->mark == M_VIEW_CALL) continue; // Unreal's to run (put_heard, put_view_call)
+            if (m->mark == M_PREDICT && says_unasked(m, game->prediction)) continue;
             if (m->verified) diag_error_rule(m->mark_at, "PUE0003: Verified is for what this machine hears: %s(" STR_FMT ", Local, Verified)", m->watches ? "ON_CHANGED" : "ON", STR_ARG(m->event));
             else if (m->is_virtual && m->mark == M_COMMAND) {
                 diag_error_rule(m->at, "PUE0002: a COMMAND can't be virtual: " STR_FMT " is sent by the class that has it", STR_ARG(m->name));
@@ -9460,6 +9508,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
     }
     if (diag_error_count() == had) say_result_unset(&l);
     if (diag_error_count() == had) {
+        check_predicts(&l);
         check_machines(&l);
         check_outsides(&l, game->own < count ? sources[game->own].file : INT_MAX);
     }

@@ -1,0 +1,210 @@
+// Generated from the project's simulated C++ by purr. Do not edit: edit the C++.
+settings { title = "should-predict"; tickRate = 60; maxPlayers = 16; zUp = true; meter = 100; }
+scene Main { }
+
+component ASimulatedActor
+{
+}
+
+component USimulatedComponent
+{
+}
+
+enum ETemper { Calm, Angry }
+struct FGrudge
+{
+    PlayerID Against;
+    int Since = 0;
+}
+
+component AQuarry
+{
+    int Hp = 3;
+}
+
+component UChases
+{
+    PlayerID Target;
+    bool bOn = true;
+}
+
+component AEnemy
+{
+    PlayerID Target;
+    ETemper Mood = ETemper.Calm;
+    List<FGrudge> Grudges;
+    Map<PlayerID, int> Hits;
+    Entity Prey;
+    float Sight = 800;
+    int Predicted = 0;
+}
+
+component AAlpha
+{
+    bool bEveryones = true;
+}
+
+component AMinion
+{
+}
+
+bool AQuarry_IsAlive() given (AQuarry self)
+{
+    return self.Hp > 0;
+}
+
+predict UChases_ChasesMe(PlayerID Player, UChases self)
+{
+    return self.bOn && (self.Target == Player);
+}
+
+bool AEnemy_ChasesMe_Each(PlayerID Player) given (AEnemy self)
+{
+    return self.Target == Player;
+}
+
+predict AEnemy_ChasesMe(PlayerID Player, with AEnemy, without AAlpha)
+{
+    return AEnemy_ChasesMe_Each(Player);
+}
+
+bool AEnemy_HoldsAGrudge_Each(purr_ref PlayerID Who) given (AEnemy self)
+{
+    if (self.Mood == ETemper.Calm)
+    {
+        return false;
+    }
+    return AEnemy_Hates(Who) || self.Hits.Has(Who);
+}
+
+predict AEnemy_HoldsAGrudge(PlayerID Who, with AEnemy)
+{
+    return AEnemy_HoldsAGrudge_Each(Who);
+}
+
+bool AEnemy_IsNear_Each(PlayerID Player) given (AEnemy self, Time purrTime, World purrWorld, query (with AQuarry, with Transform) everyAQuarry)
+{
+    if (purrWorld.Has<AQuarry>(self.Prey) && (UnrealOwnerOf(purrWorld, self.Prey) == Player))
+    {
+        return true;
+    }
+    foreach (var purrRow1 in everyAQuarry)
+    {
+        if ((UnrealOwnerOf(purrWorld, purrRow1.entity) != Player) || !(AQuarry_IsAlive() at purrRow1.entity))
+        {
+            continue;
+        }
+        float Far = AEnemy_HowFar(purrRow1.entity);
+        if (Far < self.Sight)
+        {
+            return true;
+        }
+    }
+    PlayerID purrAt2 = Player;
+    bool Times = self.Hits.Has(purrAt2);
+    return (Times) && (self.Hits[purrAt2] > 2) && (purrTime.now > 3.0);
+}
+
+predict AEnemy_IsNear(PlayerID Player, with AEnemy)
+{
+    return AEnemy_IsNear_Each(Player);
+}
+
+[Tick]
+system AEnemy_Count(mut AEnemy self, without AAlpha)
+{
+    if (AEnemy_ChasesMe_Each(self.Target))
+    {
+        self.Predicted++;
+    }
+}
+
+[Tick]
+system AAlpha_Count(mut AEnemy self, with AAlpha)
+{
+    if (AAlpha_ChasesMe_Each(self.Target))
+    {
+        self.Predicted++;
+    }
+}
+
+[Tick]
+[After(AEnemy_Count)]
+[After(AAlpha_Count)]
+system AEnemy_Tell(AEnemy self, Transform purrPlace, Time purrTime, without AAlpha)
+{
+    if (purrTime.tick != 2)
+    {
+        return;
+    }
+    PlayerID Nobody = default;
+    Debug.Log($"{double(purrPlace.position.x):F0}: counted {self.Predicted}, chases {(AEnemy_ChasesMe_Each(Nobody) ? 1 : 0)}, a grudge {(AEnemy_HoldsAGrudge_Each(Nobody) ? 1 : 0)}, near {(AEnemy_IsNear_Each(Nobody) ? 1 : 0)}");
+}
+
+[Tick]
+[After(AEnemy_Count)]
+[After(AAlpha_Count)]
+system AAlpha_Tell(AEnemy self, with AAlpha, Transform purrPlace, Time purrTime)
+{
+    if (purrTime.tick != 2)
+    {
+        return;
+    }
+    PlayerID Nobody = default;
+    Debug.Log($"{double(purrPlace.position.x):F0}: counted {self.Predicted}, chases {(AAlpha_ChasesMe_Each(Nobody) ? 1 : 0)}, a grudge {(AEnemy_HoldsAGrudge_Each(Nobody) ? 1 : 0)}, near {(AEnemy_IsNear_Each(Nobody) ? 1 : 0)}");
+}
+
+bool AEnemy_Hates(PlayerID Player) given (AEnemy self)
+{
+    foreach (purr_ref var One in self.Grudges)
+    {
+        if (One.Against == Player)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+float AEnemy_HowFar(Entity Quarry) given (Transform purrPlace, World purrWorld)
+{
+    return Math.Distance(purrPlace.localPosition, purrWorld.LocalToWorld(Quarry).c3.xyz);
+}
+
+bool AAlpha_ChasesMe_Each(PlayerID Player) given (AAlpha self)
+{
+    return self.bEveryones ? Player != default : AEnemy_ChasesMe_Each(Player);
+}
+
+predict AAlpha_ChasesMe(PlayerID Player, with AAlpha)
+{
+    return AAlpha_ChasesMe_Each(Player);
+}
+
+predict AAlpha_SeenBy(PlayerID Player, with AAlpha, Transform purrPlace)
+{
+    PurrPlayerCamera Cam = PurrPlayerCamera.Of(Player);
+    float3 To = purrPlace.position - Cam.position;
+    return Math.Dot(Math.Rotate(Math.Mul(Cam.rotation, quaternion(-0.5, -0.5, -0.5, 0.5)), float3(1, 0, 0)), UnrealSafeNormal(To, 0.00000001)) > 0.7;
+}
+
+PlayerID UnrealOwnerOf(World world, Entity e)
+{
+    Expected(e);
+    if (world.TryGet<Owner>(e, out var o)) return o.player;
+    return default;
+}
+float3 UnrealSafeNormal(float3 way, float least) { return Math.LengthSq(way) < least && Math.LengthSq(way) != 1 ? float3(0) : Math.Normalize(way); }
+float UnrealUnwindDegrees(float a) { return a >= -180.0 && a <= 180.0 ? a : a - 360.0 * Math.Round(a / 360.0); }
+float3 UnrealDegrees(quaternion turn) // FQuat::Rotator: its pitch, yaw and roll
+{
+    float4 q = turn.value;
+    float up = q.z * q.x - q.w * q.y;
+    if (Math.Abs(up) > 0.4999995)
+    {
+        float side = up < 0.0 ? -1.0 : 1.0;
+        return float3(90.0 * side, UnrealUnwindDegrees(side * 2.0 * Math.Degrees(Math.Atan2(q.x, q.w))), 0.0);
+    }
+    return float3(Math.Degrees(Math.Asin(2.0 * up)), Math.Degrees(Math.Atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))),
+        Math.Degrees(Math.Atan2(-2.0 * (q.w * q.x + q.y * q.z), 1.0 - 2.0 * (q.x * q.x + q.y * q.y))));
+}

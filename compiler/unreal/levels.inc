@@ -81,6 +81,7 @@ static value open_level(lowering *l, const expr *call)
     }
     if (!l->levels_open) l->levels_open = l->grew = true;
     in_world(l, call->args.items[0]);
+    acts(l, "opens a level");
     if (again) put(l, call->at, "SceneLoads.Again();");
     else put(l, call->at, "SceneLoads.To(%d); // " STR_FMT, level_number(&l->levels, e->name), STR_ARG(e->name));
     return made("", &t_void);
@@ -100,6 +101,7 @@ static value stream_level(lowering *l, const expr *call, const bool load)
         return lost(l);
     }
     in_world(l, call->args.items[0]);
+    acts(l, load ? "loads a level" : "unloads a level");
     put(l, call->at, "Unreal.Streams.%s(%d); // " STR_FMT, load ? "Load" : "Unload", level_number(&l->streams, e->name), STR_ARG(e->name));
     return made("", &t_void);
 }

@@ -1,0 +1,11 @@
+// With nobody in the match every Actor is nobody's, so a runner near is one of theirs
+event(EarlySpawned) Rig(with Main)
+{
+    Entity runner = Spawn(ASimulatedActor, AQuarry, Transform { localPosition = float3(100, 0, 0) });
+    Spawn(ASimulatedActor, AEnemy { Mood = ETemper.Angry, Grudges = [FGrudge { Since = 1 }] }, Transform { localPosition = float3(300, 0, 0) });
+    Spawn(ASimulatedActor, AEnemy { Mood = ETemper.Calm, Grudges = [FGrudge { Since = 1 }] }, Transform { localPosition = float3(2000, 0, 0) });
+    Spawn(ASimulatedActor, AEnemy { Prey = runner }, Transform { localPosition = float3(3000, 0, 0) });
+    Spawn(ASimulatedActor, AEnemy, AAlpha, Transform { localPosition = float3(4000, 0, 0) });
+    Spawn(ASimulatedActor, AEnemy, AAlpha { bEveryones = false }, Transform { localPosition = float3(5000, 0, 0) });
+    Spawn(ASimulatedActor, AEnemy, AMinion, Transform { localPosition = float3(6000, 0, 0) });
+}

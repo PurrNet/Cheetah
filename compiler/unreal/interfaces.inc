@@ -369,7 +369,8 @@ static void take_defaults(lowering *l)
             method *const m = face->methods.items[k];
             if (m->mark) {
                 diag_error_rule(m->mark_at, "PUE0003: " STR_FMT " is an interface, which runs nothing itself: mark the method of a class that implements it", STR_ARG(face->name));
-                diag_note("write virtual void " STR_FMT "() = 0; here, and the mark in the class", STR_ARG(m->name));
+                if (m->mark == M_PREDICT) diag_note("write virtual bool " STR_FMT "(FPlayerID Player) const = 0; here, and the mark in the class", STR_ARG(m->name));
+                else diag_note("write virtual void " STR_FMT "() = 0; here, and the mark in the class", STR_ARG(m->name));
                 m->mark = M_NONE;
             }
             if (m->is_static || m->hidden) continue;

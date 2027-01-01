@@ -270,6 +270,7 @@ static void put_let_stand(lowering *l, const loc at, const char *e)
 
 static void put_destroy(lowering *l, const loc at, const char *who)
 {
+    acts(l, "destroys an Actor");
     if (l->attaches) {
         if (l->level_parents) put_let_stand(l, at, strcmp(who, me(l)) == 0 ? NULL : who);
         put(l, at, "%s.DestroyAlone<ASimulatedActor>();", who); // As Unreal: what's attached to it stays where it is
@@ -391,6 +392,7 @@ static value attach_call(lowering *l, const expr *call, const value on, const de
     }
     const bool leaves = level_parent(l, on.own ? NULL : who) && !on.fresh;
     if (moves || (leaves && all_of(rules, RULE_RELATIVE))) put_rules(l, call->at, on.own ? NULL : who, in, rules);
+    acts(l, "changes the match");
     put(l, call->at, "%s.SetParent(%s%s);", typed(of, who), typed(to.type->of, in), all_of(rules, RULE_WORLD) ? "" : ", false");
     if (leaves) put(l, call->at, "PlainParents.Leave(%s, %s);", world(l, true), who);
     if (!on.fresh && !all_of(rules, RULE_WORLD)) put_jump(l, call->at, on.own ? NULL : who, true, in);
@@ -413,6 +415,7 @@ static value detach_call(lowering *l, const expr *call, const char *e, const dec
         if (too_late(l, call->at, e, call->a->name, true)) return lost(l);
         put_rules(l, call->at, e, NULL, rules);
     } else if (leaves && all_of(rules, RULE_RELATIVE)) put_rules(l, call->at, e, NULL, rules);
+    acts(l, "changes the match");
     put(l, call->at, "%s.SetParent(default%s);", typed(of, e ? e : me(l)), all_of(rules, RULE_WORLD) ? "" : ", false");
     if (leaves) put(l, call->at, "PlainParents.Leave(%s, %s);", world(l, true), e ? e : me(l));
     if (!all_of(rules, RULE_WORLD)) put_jump(l, call->at, e, true, NULL);

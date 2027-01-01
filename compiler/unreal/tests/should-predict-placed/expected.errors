@@ -1,0 +1,21 @@
+Placed.h:66:1: error: PUE0003: SHOULD_PREDICT goes on a method in its class
+   66 | SHOULD_PREDICT() inline bool Loose(FPlayerID Player) { return true; }
+      | ^
+      = note: write it in the header, in an ASimulatedActor or a USimulatedComponent: SHOULD_PREDICT() bool ChasesMe(FPlayerID Player) const;
+Placed.h:56:2: error: PUE0003: UPlainThing isn't simulated, so SHOULD_PREDICT does nothing in it. Derive it from ASimulatedActor or USimulatedComponent
+   56 | 	SHOULD_PREDICT() bool Asks(FPlayerID Player) const { return true; }
+      | 	^
+Placed.h:63:2: error: PUE0003: FPlain is a struct, so SHOULD_PREDICT does nothing in it. Move the method to the Actor or component that has the struct
+   63 | 	SHOULD_PREDICT() bool Asks(FPlayerID Player) const { return true; }
+      | 	^
+Placed.h:39:2: error: PUE0003: IStalks is an interface, which runs nothing itself: mark the method of a class that implements it
+   39 | 	SHOULD_PREDICT() virtual bool Follows(FPlayerID Player) const = 0;
+      | 	^
+      = note: write virtual bool Follows(FPlayerID Player) const = 0; here, and the mark in the class
+Placed.h:24:2: error: PUE0003: APlaced::Renamed is marked otherwise, and this overrides it. Take its mark off: it runs as its base's does
+   24 | 	SIMULATE() virtual bool Renamed(FPlayerID Player) const override { return true; } // Its base's is asked
+      | 	^
+Placed.h:25:24: error: PUE0003: Hidden doesn't replace APlaced's, which isn't virtual
+   25 | 	SHOULD_PREDICT() bool Hidden(FPlayerID Player) const { return true; }
+      | 	                      ^
+      = note: write SHOULD_PREDICT() virtual bool Hidden in APlaced, or give this one its own name
