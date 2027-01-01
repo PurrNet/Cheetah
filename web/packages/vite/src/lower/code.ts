@@ -44,7 +44,8 @@ import { isConstant, type Helpers, type Use } from "./helpers.js";
 import { instead, madeIn, notInMatch } from "./page-types.js";
 import { emptyUntilMade, makerOf, makersOf, setsPose, writerOf, writtenOf } from "./making.js";
 import { CARVING_OPTIONS, OBSTACLE_SIZES, OBSTACLE_SUPPORT } from "./obstacles.js";
-import { partsOf, pickOf, REORDERS, sourcesOf, type Part, type Picks } from "./picks.js";
+import { bare } from "./changes.js";
+import { EACH, givesOne, isNothing, orNothing, partsOf, pickedBy, pickOf, REORDERS, sourcesOf, type Part, type Picks } from "./picks.js";
 import { isReplaced, returnsOf, type Halved, type Sharing } from "./sharing.js";
 import type { Dispatch, Picked, Tree, Variant } from "./tree.js";
 import { functionOf, LocalFunctions } from "./lifted.js";
@@ -403,6 +404,8 @@ interface Local {
     readonly had?: string;
     /** Named an object in a place until a line took that out (takeOut). */
     readonly taken?: boolean;
+    /** Where in its list the object is that it has, for one that names one and then another of those (NamedPlace.gets). Under 0: it has none. */
+    readonly at?: string;
     /** A sibling / ECS component parameter on @simulate, @on or @command. */
     readonly componentParam?: ComponentParam;
 }
@@ -1377,7 +1380,9 @@ export class Code {
             named(d.name);
             throw refused;
         }
+        const place = this.named(d.name);
         if (!d.initializer) {
+            if (place?.gets && this.nameObject(d.name, indent, d)) return;
             // `let best: number | undefined;` is undefined, and one TypeScript has set before it's read starts as its zero
             const type = d.type && this.classes.typeOfNode(d.type, d.name);
             if (type === null) throw new Refused();
@@ -1402,6 +1407,7 @@ export class Code {
             else if (isEmptyList(d.initializer)) type = this.putIn(d.name);
         }
         const init = skipOuter(d.initializer);
+        if (place && pickedBy(place.of) && this.nameObject(d.name, indent, d)) return; // (`[...this.ps].sort(...).pop()!` takes none of this.ps out)
         if (ts.isCallExpression(init) && ts.isPropertyAccessExpression(init.expression)
             && (init.expression.name.text === "pop" || init.expression.name.text === "shift")
             && this.isList(init.expression.expression)) {
@@ -1426,7 +1432,7 @@ export class Code {
         }
         let value: Value;
         let code: string;
-        const sorted = this.sortOfCopy(init), named = !!this.named(d.name);
+        const sorted = this.sortOfCopy(init), named = !!place && (!!this.classes.heldAt(init) || this.ctx.helpers.naming.plan(d.name).how !== "copy");
         try {
             if (this.nameObject(d.name, indent, d)) return;
             const from = !type && this.asksOf(d.name) ? unsaid(d.initializer) : d.initializer;
@@ -1706,7 +1712,7 @@ export class Code {
             const name = ts.isVariableDeclarationList(node.initializer) ? node.initializer.declarations[0]?.name : undefined;
             if (!name || !ts.isIdentifier(name)) throw this.refuse("PTS0002", node.initializer, name ? this.notApart(name, iterated) : `for ... of makes its own variable. Write for (const ${node.initializer.getText()} of ${iterated.getText()}).`);
             if (saysCopies && !this.named(name) && this.assigned(name) && this.forOfNamed(node, name, indent)) return;
-            if (this.named(name) && (this.ctx.helpers.naming.plan(name).how !== "copy" || this.ctx.helpers.naming.looksUp(name) || this.turnsStale(node, name))) {
+            if (this.named(name) && (this.ctx.helpers.naming.plan(name).how !== "copy" || this.ctx.helpers.naming.looksUp(name) || this.ctx.helpers.naming.givesPlace(name) || this.turnsStale(node, name))) {
                 const parts = this.named(name)!.copied ? null : partsOf(iterated, e => this.classes.heldAt(e));
                 if (parts) this.forOfListed(node, name, parts, indent);
                 else this.forOfPlace(node, name, indent);
@@ -1804,12 +1810,12 @@ export class Code {
             return (by ? helpers.changesIn(node.statement, by, 0).length || helpers.changesIn(node.statement, by, 1).length || helpers.naming.movesIn(node.statement, place) || helpers.naming.shifts(node.statement, place) : !helpers.steady(node.statement)) ? hold() : value;
         }
         const kept = this.placeName(from);
-        const given = kept && (this.ctx.helpers.changesIn(node.statement, kept, 0)[0] ?? this.ctx.helpers.naming.movesIn(node.statement, from));
+        const given = (kept && this.ctx.helpers.changesIn(node.statement, kept, 0)[0]) ?? (kept || this.keeps(from) ? this.ctx.helpers.naming.movesIn(node.statement, from) : undefined);
         if (!given) return value;
         if (saysCopies) return hold();
-        const also = this.ctx.helpers.changesIn(node.statement, kept, 1)[0];
+        const also = kept ? this.ctx.helpers.changesIn(node.statement, kept, 1)[0] : this.ctx.helpers.naming.regroupsIn(node.statement, from);
         if (also) {
-            const by = (n: ts.Node, least: number) => fileLine(ts.isAwaitExpression(n) ? this.ctx.helpers.whileWaiting(kept, least)! : n);
+            const by = (n: ts.Node, least: number) => fileLine(ts.isAwaitExpression(n) ? kept && this.ctx.helpers.whileWaiting(kept, least) || n : n);
             throw this.refuse("PTS0002", also, `This loop is over ${from.getText()}, which ${by(given, 0)} gives another and ${by(also, 1)} changes in place, so which one the loop goes on over ` +
                 `can't be told apart in the match. Loop over a copy, for (const x of [...${from.getText()}]), or do one of the two after the loop.`);
         }
@@ -1872,7 +1878,8 @@ export class Code {
         const regrouped = picks && (naming.movesIn(node.expression, over) ?? naming.regrouped(node, { of: over, each: true }));
         if (regrouped) throw this.refuse("PTS0002", regrouped, `This may move what ${text} has while the loop goes over it. Do it after the loop.`);
         // (JavaScript's loop goes on over the one it began with)
-        const moved = naming.movesIn(node.statement, over);
+        const lines = naming.linesOut(made), leaves = lines.length > 0 && lines.every(l => ts.isExpressionStatement(l) && ts.isBinaryExpression(skipOuter(l.expression))); // this.ps = this.ps.filter(q => q !== p);
+        const asCopy = copied || leaves && naming.oneByOne(made), moved = naming.movesIn(node.statement, over, asCopy ? lines : []);
         if (moved) {
             throw this.refuse("PTS0002", moved, `This loop changes the ${each} of ${text}, so it can't give ${text} another list. ` +
                 `Loop over their places: for (let i = ${text}.length - 1; i >= 0; i--) { ${text}[i]!... }`);
@@ -1888,7 +1895,7 @@ export class Code {
             this.checkName(name.text, name);
             const code = `${list.code}[${at}]`, type = (list.type as PType & { k: "list" }).of, whole = this.staysWhole(name, type, over);
             this.indexes.set(made, { at, there: "true" });
-            if (copied) for (const line of naming.linesOut(made)) {
+            if (asCopy) for (const line of lines) {
                 if (places) this.support.add("purrShut");
                 this.stepsBack.set(line, places ? `purrShut(${places}, ${at});` : `${at}--;`);
             }
@@ -2698,6 +2705,11 @@ export class Code {
         if (!["=", "+=", "-=", "*=", "/=", "%=", "**=", "&=", "|=", "^=", "<<=", ">>="].includes(operator)) {
             throw this.refuse("PTS0002", node, `${operator} isn't supported in simulated code`);
         }
+        const named = bare(left), names = ts.isIdentifier(named) ? this.find(named.text) : undefined;
+        if (names?.at) { // best = p;
+            this.out.line(indent, `${names.at} = ${this.placeOf(right, this.receiver(names.element!))};`, node);
+            return;
+        }
         // Match.timeScale = ... (and compound assignments on it)
         const cleanLeft = skipOuter(left);
         if (ts.isPropertyAccessExpression(cleanLeft) && ts.isIdentifier(cleanLeft.expression)
@@ -3345,6 +3357,7 @@ export class Code {
         e = skipOuter(e);
         while (ts.isAsExpression(e) || ts.isSatisfiesExpression(e)) e = skipOuter(e.expression);
         if (ts.isCallExpression(e)) return this.foundPlace(e);
+        if (pickedBy(e)) return this.pickedPlace(e as ts.ElementAccessExpression);
         this.holdStill(e);
         const value = this.asItIs(e), element = this.elementOf(e), there = value.optional && this.isNone(value, false).code;
         return { code: there ? found(value).code : value.code, target: this.target(e), ...(there ? { there } : {}), ...(element ? { element } : {}) };
@@ -3375,6 +3388,78 @@ export class Code {
         this.places.set(node, kept);
         this.done.set(node, { code, type });
         return kept;
+    }
+
+    /** The place of what `[...this.ps].sort(...)[0]` picks (pickedBy): which one of the list's it is is worked out on a line before. */
+    private pickedPlace(place: ts.ElementAccessExpression): Kept {
+        const known = this.places.get(place);
+        if (known) return known;
+        const on = place.expression, by = pickedBy(place)!;
+        this.holdStill(on);
+        const list = this.receiver(on), target = this.target(on);
+        if (list.type.k !== "list") throw this.refuse("PTS0002", on, `${spoken(list.type)} isn't a list`);
+        const at = this.placeBy(by, target.kind === "plain" ? { ...list, code: target.code } : list, on), more = { type: list.type.of, element: "is" as const };
+        const kept: Kept = { code: `${target.kind === "plain" ? target.code : list.code}[${at}]`, there: `${at} >= 0`, element: on, at, target: target.kind === "plain" ? { ...target, code: `${target.code}[${at}]`, ...more } : { ...target, field: `${target.field}[${at}]`, ...more } };
+        this.places.set(place, kept);
+        return kept;
+    }
+
+    /** The variable with which one of `list`, which is what `on` has, `by` picks (listPicked), worked out on the lines before. Under 0 where it picks none. */
+    private placeBy(by: ts.Expression, list: Value, on: ts.Expression, picks?: Picks): string {
+        const from = ts.isElementAccessExpression(by) ? by.expression : ((by as ts.CallExpression).expression as ts.PropertyAccessExpression).expression;
+        const places = this.placesPicked(picks ?? pickOf(from) ?? { of: on, steps: [] }, list, on), { of: type } = list.type as PType & { k: "list" }, whole = this.whole.list(on), at = `purrAt${++this.temps}`;
+        const inIt = (place: string) => `${/^\d+$/.test(place) ? "" : `${place} >= 0 && `}${place} < ${places}.count ? ${places}[${place}] : -1`;
+        if (ts.isElementAccessExpression(by)) {
+            let place = this.index(by.argumentExpression);
+            if (!/^\w+$/.test(place)) {
+                this.ahead(`int purrPlace${this.temps} = ${place};`);
+                place = `purrPlace${this.temps}`;
+            }
+            this.ahead(`int ${at} = ${inIt(place)};`);
+            return at;
+        }
+        const call = by as ts.CallExpression, { text } = (call.expression as ts.PropertyAccessExpression).name, item = { type, rounded: whole, list: list.code };
+        this.effects?.wrote(call);
+        if (text === "pop" || text === "shift") this.ahead(`int ${at} = ${places}.count > 0 ? ${places}[${text === "pop" ? `${places}.count - 1` : "0"}] : -1;`);
+        else if (text === "find") {
+            this.ahead(`int purrPlace${at.slice(6)} = ${places}.FindIndex${this.listBlock(this.args(call, 1)[0]!, text, [{ ...item, given: true }], e => this.condition(e).code)};`);
+            this.ahead(`int ${at} = ${inIt(`purrPlace${at.slice(6)}`)};`);
+        } else {
+            const [f, start] = this.args(call, [1, 2]), first = start && this.placeOf(start, list);
+            this.ahead(`int ${at} = ${places}.${first ? "Fold<int>" : "Reduce"}${this.listBlock(f!, text, [{ ...item, given: true, ...(start && this.absentToo(start) ? { none: true } : {}) }, { ...item, given: true }], e => this.placeOf(e, list), first ?? "")};`);
+        }
+        return at;
+    }
+
+    /** Which one of `list`, which `e` gives one of, that is: `e` is given to a variable that keeps the place of what it has (NamedPlace.gets). Under 0 where it gives none. */
+    private placeOf(e: ts.Expression, list: Value): string {
+        e = bare(orNothing(e));
+        if (isNothing(e)) return "-1";
+        if (ts.isConditionalExpression(e)) return `(${this.condition(e.condition).code} ? ${this.placeOf(e.whenTrue, list)} : ${this.placeOf(e.whenFalse, list)})`;
+        if (ts.isBinaryExpression(e)) {
+            const first = this.placeOf(e.left, list);
+            return `(${first} >= 0 ? ${first} : ${this.placeOf(e.right, list)})`;
+        }
+        if (ts.isIdentifier(e)) {
+            const known = this.indexes.get(this.ctx.helpers.naming.madeBy(e) ?? this.checker.getSymbolAtLocation(e)!.valueDeclaration!);
+            if (!known) throw new Refused(); // (What is wrong with it was said where it's made)
+            return known.at;
+        }
+        if (!ts.isElementAccessExpression(e) || pickOf(e.expression)) {
+            const held = this.classes.pickAt(e);
+            return this.keepPlace(held).at!;
+        }
+        return this.inListAt(this.index(e.argumentExpression), list);
+    }
+
+    /** `at`, or -1 where `list` has none there. */
+    private inListAt(at: string, list: Value): string {
+        if (!/^\w+$/.test(at)) {
+            const n = ++this.temps;
+            this.ahead(`int purrPlace${n} = ${at};`);
+            at = `purrPlace${n}`;
+        }
+        return `(${/^\d+$/.test(at) ? "" : `${at} >= 0 && `}${at} < ${list.code}.count ? ${at} : -1)`;
     }
 
     /** The key `key` of a Map, of the type `type`, worked out on a line before where it may be another later. */
@@ -3477,6 +3562,7 @@ export class Code {
                 (key ? `Put one there first, and name it after: if (!${key[1]}.has(${key[2]})) ${key[1]}.set(${key[2]}, ...); const ${name.text} = ${named.of.getText()}!;` : `Keep its place in the list in a variable instead, and change it there: let at = 0; ... list[at]!${plan.use.getText().slice(name.text.length)};`));
         }
         if (plan.how === "moved") throw this.movedOn(name.text, one, named.of, plan.by, plan.use);
+        if (named.gets) return this.nameGiven(name, named, plan, indent, node);
         const changes = this.ctx.helpers.naming.changes(name);
         if (!changes && plan.how === "place" && this.rootLocal(named.of)?.local.given) {
             // const items = bag.items; of a parameter's, which only reads it: a copy only where it has to be looked for
@@ -3492,7 +3578,7 @@ export class Code {
         // (const best = sorted[0]!; that only reads the list is right for as long as nothing changes what `sorted` is of)
         if (!struct && !changes && this.rootLocal(named.of)?.local.shares) this.unchangedFrom(name, this.holdersOf(named.of), blockOf(name));
         else if (!struct || changes) this.ownRoot(named.of, named.of, struct);
-        const kept = this.keepPlace(named.of), optional = !!kept.there && (this.absentToo(name) || this.asksOf(name)), { target: { type: of } } = kept;
+        const kept = this.keepPlace(named.of), optional = !!kept.there && (this.absentToo(name) || this.asksOf(name)) && (noneIn(type) ?? true), { target: { type: of } } = kept;
         const whole = this.staysWhole(name, of, named.of);
         if (plan.how === "own" || plan.how === "copy") {
             const purr = this.declare(name.text, of, name, whole, false, undefined, optional);
@@ -3514,6 +3600,25 @@ export class Code {
             ...(kept.element ? { element: kept.element } : {}), ...(optional ? { optional, there: kept.there! } : {}),
         });
         this.because(node, ANOTHER_NAME);
+        return true;
+    }
+
+    /** `let best = this.ps[0]!;`, which names one of a list's objects and then another (NamedPlace.gets), by a variable with the place of the one it has. */
+    private nameGiven(name: ts.Identifier, named: NamedPlace, plan: Plan, indent: number, node: ts.Node): boolean {
+        const { expression: on } = named.of as ts.ElementAccessExpression, { initializer } = name.parent as ts.VariableDeclaration, at = `purrAt${++this.temps}`;
+        this.ownRoot(named.of, on, undefined);
+        this.holdStill(on);
+        const list = this.receiver(on), target = this.target(on);
+        if (list.type.k !== "list") throw this.refuse("PTS0002", on, `${spoken(list.type)} isn't a list`);
+        this.out.line(indent, `mut int ${at} = ${initializer ? this.placeOf(initializer, list) : "-1"};`, node);
+        this.checkName(name.text, name);
+        this.takenBy(name, plan);
+        const { of: type } = list.type, code = `${target.kind === "plain" ? target.code : list.code}[${at}]`, more = { type, element: "is" as const };
+        this.scopes[this.scopes.length - 1]!.set(name.text, {
+            purr: code, type, element: on, at, target: target.kind === "plain" ? { ...target, code: `${target.code}[${at}]`, ...more } : { ...target, field: `${target.field}[${at}]`, ...more },
+            ...(this.absentToo(name) || this.asksOf(name) ? { optional: noneIn(this.checker.getTypeAtLocation(name)) ?? "undefined", there: `${at} >= 0` } : {}),
+        });
+        this.indexes.set(name.parent, { at, there: `${at} >= 0` });
         return true;
     }
 
@@ -3550,16 +3655,32 @@ export class Code {
 
     /** Keeps where in its list the object is that `name` names, for the lines that look it up: `this.bag.indexOf(slot)`. True where that is what a `find` gives. */
     private lookedUp(name: ts.Identifier): boolean {
-        const sought = this.ctx.helpers.naming.looksUp(name);
-        if (!sought) return false;
-        if (ts.isCallExpression(sought.of)) {
-            const { at, there } = this.foundPlace(sought.of);
+        const sought = this.ctx.helpers.naming.looksUp(name) ?? this.ctx.helpers.naming.givesPlace(name);
+        if (!sought || this.classes.named(name)!.gets) return false;
+        if (ts.isCallExpression(sought.of) || pickedBy(sought.of)) {
+            const { at, there } = this.keepPlace(sought.of);
             this.indexes.set(sought.made, { at: at!, there: there! });
             return true;
         }
         this.holdStill(sought.of);
-        this.indexes.set(sought.made, { at: this.index((sought.of as ts.ElementAccessExpression).argumentExpression), there: "true" });
+        const { expression: on, argumentExpression } = sought.of as ts.ElementAccessExpression, index = this.index(argumentExpression);
+        if (this.ctx.helpers.naming.looksUp(name) || !this.absentToo(name) && !this.asksOf(name)) this.indexes.set(sought.made, { at: index, there: "true" });
+        else {
+            const at = `purrAt${++this.temps}`;
+            this.ahead(`int ${at} = ${this.inListAt(index, this.receiver(on))};`);
+            this.indexes.set(sought.made, { at, there: `${at} >= 0` });
+        }
         return false;
+    }
+
+    /** `p !== best` of two of one list's objects (Names.same), by where each is there. Null for any other two. */
+    private samePlace(node: ts.BinaryExpression, equal: boolean): Value | null {
+        const two = this.ctx.helpers.naming.same(node);
+        if (!two) return null;
+        const nones = [node.left, node.right].map(e => noneIn(this.checker.getTypeAtLocation(e)));
+        if (nones[0] && nones[1] && (nones[0] !== nones[1] || nones[0] === "either")) return null; // (null is never undefined)
+        const at = two.map(({ list, made, index }) => made ? this.indexes.get(made)?.at : this.inListAt(this.index(index!), this.receiver(list)));
+        return at[0] && at[1] ? beside({ code: at[0], type: INT }, equal ? "==" : "!=", at[1]) : null;
     }
 
     /** What a variable that names an object is refused with where its place may have another before it's last used. */
@@ -5291,6 +5412,17 @@ export class Code {
             let of = start ? said ? this.classes.typeOfNode(said, said) : want ?? null : type.of;
             if (said && !of) throw new Refused();
             let from = "", whole = false;
+            if (start && of?.k === "maybe") { // reduce((best, x) => best === null || x > best ? x : best, null), by the place of the one it has
+                if (!isNothing(start) || !givesOne(written!)) throw this.refuse("PTS0002", start, `reduce can't keep a value that may be ${of.none === "undefined" ? "undefined" : "null"}. Start from one that's always there, like 0.`);
+                if (!this.first(node)) throw this.inConstFirst(node);
+                if (!/^[\w.]+$/.test(list.code)) {
+                    const all = `purrFrom${++this.temps}`;
+                    this.ahead(`${purrType(type)} ${all} = ${list.code};`);
+                    list = { ...list, code: all, strength: undefined };
+                }
+                const at = this.placeBy(node, list, (node.expression as ts.PropertyAccessExpression).expression, { of: node, steps: [] });
+                return { code: `${list.code}[${at}]`, type: type.of, optional: of.none, there: `${at} >= 0`, ...(list.rounded ? { rounded: true } : {}) };
+            }
             if (start) {
                 const first = this.expression(start, of ?? undefined);
                 if (!of) of = first.whole !== undefined ? FLOAT : first.type;
@@ -5323,7 +5455,7 @@ export class Code {
      * The function a list's method is given, `(x, i) => ...`, as Purr's names and block: `(x, i) { return ...; }`. `gives`
      * writes what it returns. `before`: what goes ahead of the names (reduce's start). `list`: the one that an item is in by its place, which the block is given.
      */
-    private listBlock(written: ts.Expression, name: string, takes: readonly { type: PType; given: boolean; rounded?: boolean; list?: string }[],
+    private listBlock(written: ts.Expression, name: string, takes: readonly { type: PType; given: boolean; rounded?: boolean; list?: string; none?: boolean }[],
                       gives: (value: ts.Expression) => string, before = ""): string {
         const f = skipOuter(written);
         const example = LIST_BLOCKS[name]!;
@@ -5339,17 +5471,20 @@ export class Code {
         const names: string[] = [];
         const { block: outer, out, nested } = this, inner = new Out();
         this.scoped(() => {
-            [...takes, { type: INT, given: true, rounded: false, list: undefined }].forEach((one, i) => {
+            const [first] = f.parameters, byPlace = first && ts.isIdentifier(first.name) && !takes[0]!.list && EACH.has(name) && this.ctx.helpers.naming.isCompared(first);
+            [...takes, { type: INT, given: true, rounded: false, list: undefined, none: false }].forEach((one, i) => {
                 const p = f.parameters[i];
                 if (!p) {
-                    if (i < takes.length) names.push(`purrUnused${++this.temps}`);
+                    if (i < takes.length || byPlace) names.push(byPlace ? `purrAt${++this.temps}` : `purrUnused${++this.temps}`);
+                    if (byPlace && i === takes.length) this.indexes.set(first, { at: names[i]!, there: "true" });
                     return;
                 }
                 if (!ts.isIdentifier(p.name) || p.initializer || p.dotDotDotToken) {
                     throw this.refuse("PTS0002", p, `${name}'s function takes plain names, like ${example}`);
                 }
                 if (one.given && this.assigned(p.name)) throw this.refuse("PTS0002", p.name, `${p.name.text} can't be changed. Copy it to a new variable first.`);
-                names.push(one.list ? this.itemAt(p.name, one.type, one.list, one.rounded) : this.declare(p.name.text, one.type, p.name, one.rounded, one.given));
+                names.push(one.list ? this.itemAt(p.name, one.type, one.list, one.rounded, one.none) : this.declare(p.name.text, one.type, p.name, one.rounded, one.given));
+                if (byPlace && i === takes.length) this.indexes.set(first, { at: names[i]!, there: "true" });
             });
             this.block = { gives };
             this.out = inner;
@@ -5367,10 +5502,11 @@ export class Code {
     }
 
     /** Names `name` what `list` has at a place that Purr's block is given, and gives the name of that. */
-    private itemAt(name: ts.Identifier, type: PType, list: string, rounded = false): string {
+    private itemAt(name: ts.Identifier, type: PType, list: string, rounded = false, none = false): string {
         const at = `purrAt${++this.temps}`;
         this.checkName(name.text, name);
-        this.scopes[this.scopes.length - 1]!.set(name.text, { purr: `${list}[${at}]`, type, given: true, ...(rounded ? { rounded } : {}) });
+        this.scopes[this.scopes.length - 1]!.set(name.text, { purr: `${list}[${at}]`, type, given: true, ...(rounded ? { rounded } : {}), ...(none ? { optional: noneIn(this.checker.getTypeAtLocation(name)) ?? "null", there: `${at} >= 0` } : {}) });
+        this.indexes.set(name.parent, { at, there: none ? `${at} >= 0` : "true" });
         return at;
     }
 
@@ -6279,7 +6415,7 @@ export class Code {
             if (local.optional) {
                 // TypeScript narrowed it past a check (`if (p)`, `!== undefined`): its value
                 const may = this.unsure.has(node) || this.absentToo(node), rounded = local.rounded ? { rounded: true } : {};
-                if (local.there) return { code: local.purr, type: local.type, ...rounded, ...(may ? { optional: true, there: local.there } : {}) };
+                if (local.there) return { code: local.purr, type: local.type, ...rounded, ...(may ? { optional: local.optional, there: local.there } : {}) };
                 if (!may) return { code: `${local.purr}!`, type: local.type, ...rounded };
                 return { code: local.purr, type: local.type, ...rounded, optional: local.optional };
             }
@@ -10330,6 +10466,8 @@ export class Code {
         }
         // Literals beside each other are whole numbers where only those will do: 5 % 3, 1 << 2 | 1
         const whole = want?.k === "int" && !equality && !isComparison(op) || op === ts.SyntaxKind.PercentToken || isBitwise(op) ? INT : undefined;
+        const alike = equality && this.samePlace(node, op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.EqualsEqualsToken);
+        if (alike) return alike;
         if (equality) for (const side of [node.left, node.right]) this.ask(side);
         // "best: " + (this.best ?? "none")
         const joins = op === ts.SyntaxKind.PlusToken && (this.checker.getTypeAtLocation(node).flags & ts.TypeFlags.StringLike) !== 0;

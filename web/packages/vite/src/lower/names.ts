@@ -10,6 +10,8 @@ import type { Classes, NamedPlace } from "./classes.js";
 import { runsAfter } from "./flow.js";
 import { onlyAsked, type Helpers } from "./helpers.js";
 import { classOfField } from "./making.js";
+import { bare as unsaid } from "./changes.js";
+import { EACH, pickedBy, pickOf } from "./picks.js";
 import { apart, bare, counted, whereOf, written } from "./sharing.js";
 
 /** Where an object is, from the field or the variable `kept`: each step a field's name, or "[]" for an element. */
@@ -33,6 +35,13 @@ export interface TakenOut extends Sought {
     readonly whole: ts.Statement;
 }
 
+/** One of a list's objects in a line that compares two: by the variable that names it, or by its index. */
+export interface Spot {
+    readonly list: ts.Expression;
+    readonly made?: ts.Declaration;
+    readonly index?: ts.Expression;
+}
+
 export type Plan = { readonly how: "copy" | "own" | "place" }
     /** A name for the place, and its own from each of `out` on, which takes the object out of it. */
     | { readonly how: "taken"; readonly out: readonly ts.Statement[] }
@@ -53,7 +62,10 @@ export class Names {
     plan(name: ts.Identifier): Plan {
         const symbol = this.checker.getSymbolAtLocation(name)!;
         let plan = this.plans.get(symbol);
-        if (!plan) this.plans.set(symbol, plan = this.planned(symbol, this.classes.named(name)!));
+        if (!plan) {
+            this.plans.set(symbol, { how: "copy" }); // (`second = best; best = p;`: one may ask of the other)
+            this.plans.set(symbol, plan = this.planned(symbol, this.classes.named(name)!));
+        }
         return plan;
     }
 
@@ -113,9 +125,10 @@ export class Names {
 
     private planned(symbol: ts.Symbol, named: NamedPlace): Plan {
         const made = symbol.valueDeclaration!, root = rootOf(made), holders = this.holders(named);
-        const uses: ts.Node[] = [], through: ts.Node[] = [], given: ts.Node[] = [];
+        const uses: ts.Node[] = [], through: ts.Node[] = [], given: ts.Node[] = [], all: ts.Node[] = [], { gets } = named;
         visitAll(root, n => {
-            if (ts.isIdentifier(n) && n.parent !== made && this.symbolOf(n) === symbol && !onlyAsked(n)) uses.push(n);
+            if (ts.isIdentifier(n) && n.parent !== made && this.symbolOf(n) === symbol && !isGivenTo(n)) all.push(n);
+            if (ts.isIdentifier(n) && n.parent !== made && this.symbolOf(n) === symbol && !onlyAsked(n) && !(gets && isGivenTo(n))) uses.push(n);
             const at = this.helpers.changedAt(n, symbol);
             if (at) (at.length ? through : this.putNext(made, n, named, symbol) ? [] : given).push(n);
         });
@@ -125,18 +138,99 @@ export class Names {
         const changing = this.helpers.doing(root, n => this.does(n, holders).changes, kept).filter(later);
         const stale = (by: ts.Node) => !this.takenBefore(made, by) && !!after(by);
         const isList = !named.each && !this.classes.structOfType(this.checker.getTypeAtLocation(made));
-        const copy = !through.length && !changing.some(stale);
+        const copy = !through.length && !changing.some(stale) && !(gets && (this.looksUp(nameOf(made)) || this.givesPlace(nameOf(made))));
         // (A list is copied only where its place can't be named, as it may be long: one of a list that a line made has none)
         if (copy && (!isList || this.isOfMade(named.of))) return { how: "copy" };
-        if (given.length) return copy ? { how: "copy" } : { how: "renamed", by: given[0]!, use: through[0] ?? uses[uses.length - 1]! };
-        if (!named.each && through.length && through.every(n => this.takenBefore(made, n) || this.takenAfter(made as ts.VariableDeclaration, n))
+        const gone = copy ? undefined : gets?.flatMap(e => namesIn(e)).find(n => this.symbolOf(n) !== symbol && !this.hasStill(n));
+        if (gone || given.length && !gets) return copy ? { how: "copy" } : { how: "renamed", by: gone ?? given[0]!, use: through[0] ?? uses[uses.length - 1]! };
+        if (!named.each && !gets && through.length && through.every(n => this.takenBefore(made, n) || this.takenAfter(made as ts.VariableDeclaration, n))
             && !changing.some(n => !through.includes(n) && stale(n))) return { how: "own" };
-        const out = copy ? [] : this.outs(made, named, holders).filter(o => ownsAfter(o, uses).length), owned = new Set(out.flatMap(o => ownsAfter(o, uses)));
+        const out = copy ? [] : this.outs(made, named, holders).filter(o => ownsAfter(o, uses).length && !given.some(g => runsAfter(o, root, [g]))), owned = new Set(out.flatMap(o => ownsAfter(o, uses)));
         for (const by of this.helpers.doing(root, n => this.does(n, holders).moves, kept)) {
             const use = later(by) && !this.putsBack(made, by, named, symbol) ? usedAfter(by, root, uses.filter(u => !owned.has(u))) : undefined;
             if (use) return copy ? { how: "copy" } : { how: "moved", by, use };
         }
-        return out.length ? { how: "taken", out } : { how: "place" };
+        const still = out.filter(o => ownsAfter(o, all).some(n => n.pos >= o.end || !asksWhich(n))); // (One that no line has after it's out needs no keeping)
+        return still.length ? { how: "taken", out: still } : { how: "place" };
+    }
+
+    /** Whether the variable `n` names one of a list's objects that is where it was when `n` is read, so its place can be told. */
+    private hasStill(n: ts.Identifier): boolean {
+        const first = this.first(n), made = first?.made;
+        if (!first || !made) return false;
+        const holders = this.holders(first), root = rootOf(made);
+        return !this.helpers.doing(root, c => this.does(c, holders).moves, holders.map(h => h.kept)).some(c => c.pos >= made.end && runsAfter(c, root, [n]));
+    }
+
+    /** The two that `a === b` compares where both are one list's objects, so the same one is the one at the same place. Null where the match can't tell. */
+    same(node: ts.BinaryExpression): readonly [Spot, Spot] | null {
+        const a = this.spotOf(node.left), b = a && this.spotOf(node.right);
+        return a && b && (a.made || b.made) && written(a.list) === written(b.list) ? [a, b] : null;
+    }
+
+    private spotOf(side: ts.Expression): Spot | null {
+        const e = unsaid(side);
+        if (ts.isElementAccessExpression(e)) return !e.questionDotToken && this.isListKept(e.expression) && this.helpers.steady(e) ? { list: e.expression, index: e.argumentExpression } : null;
+        if (!ts.isIdentifier(e)) return null;
+        const param = this.symbolOf(e)?.valueDeclaration, f = param?.parent, of = param && f && ts.isParameter(param) && ts.isArrowFunction(f) && f.parameters[0] === param && ts.isCallExpression(f.parent) && ts.isPropertyAccessExpression(f.parent.expression)
+            && f.parent.arguments[0] === f && EACH.has(f.parent.expression.name.text) ? f.parent.expression.expression : null;
+        if (of) return this.isListKept(of) ? { list: of, made: param! } : null; // this.ps.filter(q => q !== p)
+        const first = this.first(e), list = first && listOf(first);
+        return first && this.hasStill(e) && !this.other(first.made, list!, e) ? { list: list!, made: first.made } : null;
+    }
+
+    /** Whether the function that has the object `made` of a list compares it with another of that list's: `this.ps.filter(q => q !== p)`. */
+    isCompared(made: ts.ParameterDeclaration): boolean {
+        const symbol = this.checker.getSymbolAtLocation(made.name);
+        let found = false;
+        visitAll(made.parent, n => {
+            found ||= ts.isBinaryExpression(n) && /^[!=]==?$/.test(n.operatorToken.getText()) && [n.left, n.right].some(e => ts.isIdentifier(unsaid(e)) && this.symbolOf(unsaid(e) as ts.Identifier) === symbol) && !!this.same(n);
+        });
+        return found;
+    }
+
+    private isListKept(e: ts.Expression): boolean {
+        return !!this.classes.heldAt(e) && this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(e)));
+    }
+
+    /** What the variable `name` names, where it's given to one that keeps the place of what it has (NamedPlace.gets), or compared with another of its list's (`same`). */
+    givesPlace(name: ts.Identifier): Pick<Sought, "made" | "of" | "each"> | null {
+        const symbol = this.checker.getSymbolAtLocation(name)!, made = symbol.valueDeclaration!;
+        let found = false;
+        visitAll(rootOf(made), n => {
+            if (found || !ts.isIdentifier(n)) return;
+            if (this.symbolOf(n) !== symbol) { // const same = slot;
+                const named = this.classes.named(n);
+                if (!named || named.each || !ts.isIdentifier(unsaid(named.of)) || this.madeBy(n) !== made) return;
+            }
+            let up: ts.Node = n;
+            while (ts.isParenthesizedExpression(up.parent) || ts.isNonNullExpression(up.parent)) up = up.parent;
+            if (ts.isBinaryExpression(up.parent) && /^[!=]==?$/.test(up.parent.operatorToken.getText()) && this.same(up.parent)) {
+                found = true;
+                return;
+            }
+            while (ts.isExpression(up.parent) && !isAssigning(up.parent)) up = up.parent;
+            const to = isAssigning(up.parent) ? unsaid(up.parent.left) : ts.isVariableDeclaration(up.parent) ? up.parent.name : null;
+            if (!to || !ts.isIdentifier(to) || this.symbolOf(to) === symbol) return;
+            const named = this.classes.named(to);
+            found = !!named?.gets?.some(e => namesIn(e).includes(n)) && this.plan(to).how !== "copy";
+        });
+        const first = found ? this.first(name) : null;
+        return first?.made === made ? first : null;
+    }
+
+    /** The variable that named what `n` names first: `slot` of `const same = slot;`. */
+    madeBy(n: ts.Identifier): ts.Declaration | undefined {
+        return this.first(n)?.made;
+    }
+
+    /** What in `n` changes which objects the list `place` has, and leaves it that list: `this.rows[i]!.push(1)`. */
+    regroupsIn(n: ts.Node, place: ts.Expression): ts.Node | undefined {
+        const holders = this.holders({ of: place, each: true });
+        return this.helpers.doing(n, c => holders.some(({ kept, path }) => {
+            const at = this.helpers.changedAt(c, kept);
+            return at?.length === path.length && path.slice(0, -1).every((step, i) => at[i] === step) && ["()", "[]", "length"].includes(at[at.length - 1]!);
+        }), holders.map(h => h.kept))[0];
     }
 
     /** The statements that take the object the variable `made` names out of its place, once, with nothing before that in them that could look there. */
@@ -167,6 +261,11 @@ export class Names {
         const found: Holder[] = [];
         let path: readonly string[] = named.each ? ["[]"] : [];
         for (let at = bare(named.of); ;) {
+            const picked = path[0] === "[]" ? pickOf(at) : null;
+            if (picked) {
+                at = bare(picked.of);
+                continue;
+            }
             // for (const slot of [this.top, ...this.bag])
             if (ts.isArrayLiteralExpression(at)) {
                 const [first, ...rest] = path;
@@ -215,10 +314,10 @@ export class Names {
         return { changes, moves };
     }
 
-    /** What in `n` may put another object where `place` is (`this.bag[0]`), or take that away. */
-    movesIn(n: ts.Node, place: ts.Expression): ts.Node | undefined {
+    /** What in `n` may put another object where `place` is (`this.bag[0]`), or take that away. `but`: lines that aren't asked. */
+    movesIn(n: ts.Node, place: ts.Expression, but: readonly ts.Statement[] = []): ts.Node | undefined {
         const holders = this.holders({ of: place, each: false });
-        return this.helpers.doing(n, c => this.does(c, holders).moves, holders.map(h => h.kept))[0];
+        return this.helpers.doing(n, c => this.does(c, holders).moves, holders.map(h => h.kept)).find(c => !but.some(l => c.pos >= l.pos && c.end <= l.end));
     }
 
     // ---- What a line looks up ----
@@ -266,11 +365,23 @@ export class Names {
             }
             return null;
         }
-        const line = ts.isExpressionStatement(n) ? bare(n.expression) : null;
+        const line = ts.isExpressionStatement(n) ? bare(n.expression) : null, left = line && this.leavesOut(line, n);
+        if (left) return { ...left, line: n, whole: n };
         if (!line || !ts.isCallExpression(line) || !ts.isPropertyAccessExpression(line.expression) || line.expression.name.text !== "splice"
             || line.arguments.length !== 2 || written(line.arguments[1]!) !== "1") return null;
         const sought = this.sought(line.arguments[0], n);
         return sought?.by === "indexOf" && written(line.expression.expression) === written(sought.list) ? { ...sought, line: n, whole: n } : null;
+    }
+
+    /** What `this.ps = this.ps.filter(q => q !== p)` leaves out of its list, `e` in the statement `at`. */
+    private leavesOut(e: ts.Expression, at: ts.Statement): Sought | null {
+        const call = ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsToken ? bare(e.right) : null;
+        if (!call || !ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression) || call.expression.name.text !== "filter" || call.arguments.length !== 1) return null;
+        const f = bare(call.arguments[0]!), list = call.expression.expression, asks = ts.isArrowFunction(f) && f.parameters.length === 1 && !ts.isBlock(f.body) ? bare(f.body) : null;
+        if (!asks || !ts.isBinaryExpression(asks) || !/^!==?$/.test(asks.operatorToken.getText()) || written((e as ts.BinaryExpression).left) !== written(list)) return null;
+        const item = this.checker.getSymbolAtLocation((f as ts.ArrowFunction).parameters[0]!.name), isItem = (side: ts.Expression) => this.checker.getSymbolAtLocation(unsaid(side)) === item;
+        const other = isItem(asks.left) ? asks.right : isItem(asks.right) ? asks.left : null, first = other && this.first(other);
+        return first && written(listOf(first)) === written(list) && this.isThere(first, listOf(first), at) ? { ...first, list, by: "indexOf" } : null;
     }
 
     /** Whether `e` asks whether what it looks up is there, which it is: `at >= 0`, `this.bag.includes(slot)`. */
@@ -287,7 +398,7 @@ export class Names {
             const named = this.classes.named(at), symbol = this.symbolOf(at), made = symbol?.valueDeclaration;
             if (!named || !made || !ts.isVariableDeclaration(made)) return null;
             let given = false;
-            visitAll(rootOf(made), n => { given ||= this.helpers.changedAt(n, symbol)?.length === 0; });
+            if (!named.gets) visitAll(rootOf(made), n => { given ||= this.helpers.changedAt(n, symbol)?.length === 0; });
             if (given) return null;
             const of = bare(named.of);
             if (named.each) return this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(of))) ? { made, of, each: true } : null;
@@ -306,7 +417,7 @@ export class Names {
     /** Whether the element of `list` that `made` names is still where it was when `at` runs, which runs once for each `made`. What is in it may have changed. */
     private isThere({ made, of, each }: Pick<Sought, "made" | "of" | "each">, list: ts.Expression, at: ts.Node): boolean {
         const holders = this.holders({ of, each });
-        return at.pos >= made.end && this.helpers.steady(of) && once(made, at) && !this.other(made, list, at) && !this.between(made, at, n => this.does(n, holders).moves, holders.map(h => h.kept));
+        return at.pos >= made.end && (!!pickedBy(of) || this.helpers.steady(of)) && once(made, at) && !this.other(made, list, at) && !this.between(made, at, n => this.does(n, holders).moves, holders.map(h => h.kept));
     }
 
     /** Whether another list or element may be what `place` says when `at` runs, by another number or key in it. */
@@ -452,8 +563,8 @@ export class Names {
     /** Whether `place` is the same place still when `at` runs as where `made` named it. */
     private stays(made: ts.Node, place: ts.Expression, at: ts.Node): boolean {
         const holders = this.holders({ of: place, each: false }), find = isFind(place);
-        // (Another may be what a `find` finds by then)
-        return !this.other(made, place, at) && !this.between(made, at, n => {
+        // (Another may be what a `find` finds by then. One whose place was worked out as the variable was made stays there)
+        return (!!pickedBy(place) || !this.other(made, place, at)) && !this.between(made, at, n => {
             const { changes, moves } = this.does(n, holders);
             return moves || find && changes;
         }, holders.map(h => h.kept));
@@ -532,14 +643,14 @@ export class Names {
         const isConst = (n: ts.Node) => (ts.getCombinedNodeFlags(n as ts.Declaration) & ts.NodeFlags.Const) !== 0;
         const all = [this.checker.getSymbolAtLocation(value)?.valueDeclaration, made].map(n => n && ts.isVariableDeclaration(n) && isConst(n) ? { n, named: this.classes.named(n.name) } : null);
         const [a, b] = all.sort((p, q) => (p?.n.pos ?? 0) - (q?.n.pos ?? 0));
-        if (!a?.named || !b?.named || a.named.each || b.named.each || written(a.named.of) === written(b.named.of)) return false;
+        if (!a?.named || !b?.named || a.named.each || b.named.each || pickedBy(a.named.of) || pickedBy(b.named.of) || written(a.named.of) === written(b.named.of)) return false;
         return [a, b].every(p => !ts.isIdentifier(bare(p.named!.of)) && this.stays(a.n, p.named!.of, b.n));
     }
 
     /** The line by which the statement `n` takes what is in one of `places` out, by another variable that names it (`takesOut`). */
     takesOutOf(n: ts.Statement, places: readonly string[]): ts.Statement | null {
         const out = this.takesOut(n);
-        return out && !out.each && places.includes(written(out.of)) && this.stays(out.made, out.of, out.line) ? out.line : null;
+        return out && !out.each && !pickedBy(out.of) && places.includes(written(out.of)) && this.stays(out.made, out.of, out.line) ? out.line : null;
     }
 
     private symbolOf(n: ts.Identifier): ts.Symbol | undefined {
@@ -569,6 +680,35 @@ function listOf({ of, each }: Pick<Sought, "of" | "each">): ts.Expression {
 function ownsAfter(out: ts.Statement, uses: readonly ts.Node[]): ts.Node[] {
     const block = linesOf(out.parent) ? out.parent : out;
     return uses.filter(u => u.pos >= out.pos && u.end <= block.end);
+}
+
+function nameOf(made: ts.Node): ts.Identifier {
+    return (made as ts.VariableDeclaration).name as ts.Identifier;
+}
+
+/** Whether `n` is only looked for, or compared with another: `this.bag.indexOf(slot)`, `p !== slot`. */
+function asksWhich(n: ts.Node): boolean {
+    while (ts.isParenthesizedExpression(n.parent) || ts.isNonNullExpression(n.parent)) n = n.parent;
+    const at = n.parent;
+    return ts.isBinaryExpression(at) && /^[!=]==?$/.test(at.operatorToken.getText())
+        || ts.isCallExpression(at) && at.arguments[0] === n && ts.isPropertyAccessExpression(at.expression) && ["indexOf", "lastIndexOf", "includes"].includes(at.expression.name.text);
+}
+
+/** Whether `n` is the variable that an assignment gives another. */
+function isGivenTo(n: ts.Node): boolean {
+    while (ts.isParenthesizedExpression(n.parent) || ts.isNonNullExpression(n.parent)) n = n.parent;
+    return isAssigning(n.parent) && n.parent.left === n;
+}
+
+function isAssigning(n: ts.Node): n is ts.BinaryExpression {
+    return ts.isBinaryExpression(n) && (n.operatorToken.kind === ts.SyntaxKind.EqualsToken || n.operatorToken.kind === ts.SyntaxKind.QuestionQuestionEqualsToken);
+}
+
+/** The variables whose object a variable has that is given `e`: `a` and `b` of `a.hp > b.hp ? a : b`. */
+function namesIn(e: ts.Expression): ts.Identifier[] {
+    e = unsaid(e);
+    return ts.isConditionalExpression(e) ? [...namesIn(e.whenTrue), ...namesIn(e.whenFalse)] : ts.isBinaryExpression(e) ? [...namesIn(e.left), ...namesIn(e.right)]
+        : ts.isIdentifier(e) && e.text !== "undefined" ? [e] : [];
 }
 
 function isFind(e: ts.Expression): e is ts.CallExpression {

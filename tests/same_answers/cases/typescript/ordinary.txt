@@ -107,7 +107,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { this.last = this.hand; this.hand = []; this.hand.push(5); this.out.push(`${this.last.length} ${this.hand.length}`); }
 }
 
-### PSameThing: refused PTS0002
+### PSameThing
 type ItSlot = { item: i32 };
 export class It extends Simulated {
     out: string[] = []; bag: ItSlot[] = [{ item: 1 }, { item: 1 }];
@@ -206,7 +206,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { const it: ItItem = new ItItem(3, 1); this.items.push(it); this.byId.set(3, it); this.byId.get(3)!.count += 1; this.out.push(`${this.items[0]!.count}`); }
 }
 
-### PSameThingClass: refused PTS0002
+### PSameThingClass
 class ItSlot { item: i32; constructor(item: i32) { this.item = item; } }
 export class It extends Simulated {
     out: string[] = []; bag: ItSlot[] = [new ItSlot(1), new ItSlot(1)];

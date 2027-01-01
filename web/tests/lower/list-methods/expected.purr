@@ -178,6 +178,24 @@ system Squad_tick(mut Squad purrSelf, World purrWorld)
         purrSelf.slots.RemoveAt((purrAt19 < 0 ? Math.Max(purrSelf.slots.count + purrAt19, 0) : purrAt19));
         purrShut(purrPicks17, purrAt19);
     }
+    mut List<int> purrPicks21 = purrPlaces(purrSelf.slots.count);
+    purrPicks21.Sort(purrAt22, purrAt23) { return purrSelf.slots[purrAt23].weight - purrSelf.slots[purrAt22].weight < 0; }
+    int purrAt24 = 0 < purrPicks21.count ? purrPicks21[0] : -1;
+    if (purrAt24 >= 0)
+    {
+        purrSelf.slots[purrAt24].weight -= 1.0;
+    }
+    mut int purrAt25 = (0 < purrSelf.slots.count ? 0 : -1);
+    for (mut int purrAt26 = 0; purrAt26 < purrSelf.slots.count; purrAt26++)
+    {
+        Slot s = purrSelf.slots[purrAt26];
+        if (s.weight < purrSelf.slots[purrAt25].weight)
+        {
+            purrAt25 = purrAt26;
+        }
+    }
+    purrSelf.slots[purrAt25].weight += 1.0;
+    purrSelf.slots = purrSelf.slots.Where(s, purrAt27) { return purrAt27 != purrAt25; };
     purrSelf.any = purrSelf.scores.Any(s) { return purrSelf.slots.Any(one) { return one.id == s; }; };
 }
 

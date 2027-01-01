@@ -213,7 +213,7 @@ export class It extends Simulated {
     }
 }
 
-### PickedGivenAnother: refused PTS0002
+### PickedGivenAnother
 type ItP = { hp: i32; x: i32; tags: i32[] };
 class ItBox { id: i32; items: ItP[] = []; constructor(id: i32) { this.id = id; } hurt(n: i32) { for (const p of this.items.filter(p => p.hp > n)) p.hp -= n; } top(): i32 { let at: i32 = 0; this.items.slice(-2).forEach(p => { at = at * 10 + p.hp; p.hp++; }); return at; } low: ItP = { hp: 3, x: 3, tags: [] }; both() { for (const p of [this.low, ...this.items]) p.hp += 1; } }
 export class It extends Simulated {
@@ -225,6 +225,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() {
         this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
         for (const p of this.ps.filter(p => p.hp > 1)) { p.hp--; this.ps = this.ps.filter(q => q !== p); }
+        this.say("a", this.ps);
     }
 }
 

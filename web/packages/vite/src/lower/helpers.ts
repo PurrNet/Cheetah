@@ -13,7 +13,7 @@ import { nothing } from "./maybe.js";
 import type { Holds } from "./page-types.js";
 import { Havings } from "./having.js";
 import { Names } from "./names.js";
-import { sourcesOf } from "./picks.js";
+import { pickOf, sourcesOf } from "./picks.js";
 import { isAll } from "./literals.js";
 import { isAssignment } from "./lost.js";
 import { problemAt, type Problem, type PType, type SimMethod, type SimStruct } from "./model.js";
@@ -441,6 +441,12 @@ export class Helpers {
     /** ...from `place`, which has what `n` changes at `path`. */
     private changedFrom(place: ts.Expression, n: ts.Node, path: readonly string[], by: readonly ts.Node[], found: Changing[]): void {
         for (let at = place; ;) {
+            const picked = path.length ? pickOf(at) : null;
+            if (picked) { // [...this.ps].sort(...)[0]!.hp = 1; this.ps.filter(...).pop();
+                if (path[0] !== "[]" || path.length < 2) return; // (Only the new list)
+                at = picked.of;
+                continue;
+            }
             const symbol = ts.isPropertyAccessExpression(at) ? this.checker.getSymbolAtLocation(at.name) : ts.isIdentifier(at) ? this.checker.getSymbolAtLocation(at) : undefined;
             if (symbol) found.push({ kept: symbol, path, by });
             if (!path.length && ts.isIdentifier(at)) return; // slot = other: the variable names another

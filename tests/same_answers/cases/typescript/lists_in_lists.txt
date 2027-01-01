@@ -947,7 +947,7 @@ export class It extends Simulated {
         this.say(); }
 }
 
-### RowNamed17: refused PTS0002
+### RowNamed17
 type ItS = { hp: i32; name: string }; type ItR = { cells: i32[]; rows: i32[][] };
 export class It extends Simulated {
     n: i32 = 0; out: string[] = []; g: i32[][] = [[1, 2], [3], []]; ss: ItS[][] = [[{ hp: 1, name: "a" }], []]; ws: string[][] = [["x"], ["y", "z"]]; l: i32[] = [4, 5, 6]; fs: number[][] = [[0.5]]; e: i32[][] = []; r: ItR = { cells: [1], rows: [[1], [2]] };

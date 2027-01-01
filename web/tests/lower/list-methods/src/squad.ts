@@ -105,6 +105,14 @@ export class Squad extends Simulated {
         for (const s of [...this.slots].sort((a, b) => b.weight - a.weight).slice(0, 3)) s.id = this.total++;
         this.slots.filter(s => s.weight < 0).forEach(s => { this.slots.splice(this.slots.indexOf(s), 1); });
 
+        // One of the list's own that a line picks, or that a let has after a loop, changed and then taken out
+        const top = [...this.slots].sort((a, b) => b.weight - a.weight)[0];
+        if (top) top.weight -= 1;
+        let light = this.slots[0]!;
+        for (const s of this.slots) if (s.weight < light.weight) light = s;
+        light.weight += 1;
+        this.slots = this.slots.filter(s => s !== light);
+
         // One in another's
         this.any = this.scores.some(s => this.slots.some(one => one.id === s));
     }

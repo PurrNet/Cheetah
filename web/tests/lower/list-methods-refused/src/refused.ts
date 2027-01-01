@@ -54,6 +54,7 @@ export class Squad extends Simulated {
         const b = this.scores.some(this.big); // expect: PTS0002 includes: some(x => this.big(x))
         const d = this.scores.map((s, i, all) => all.length); // expect: PTS0002 includes: Name the list itself instead
         const e = this.scores.map(s => new Map([[s, s]])); // expect: PTS0001 includes: A Map key can't be a number
+        const both = this.scores.reduce<i32 | null>((x, y) => x === null ? y : x + y, null); // expect: PTS0002 includes: reduce can't keep a value that may be null. Start from one that's always there, like 0.
         const f = this.slots.map(s => s); // expect: PTS0002 includes: Say the copy with { ...s }
 
         // The list's own struct: read or changed where it is, or a copy written as one
