@@ -1,6 +1,7 @@
 #include "purr/rows.h"
 
 #include "purr/list.h"
+#include "purr/predict_rows.h"
 #include "purr/text.h"
 
 #include <stdarg.h>
@@ -495,22 +496,136 @@ void purr_rows_walk_begin(purr_rows_walk *walk, void *world, const purr_entities
     memset(walk->bits, 0, (size_t)words * sizeof(uint64_t));
 }
 
+static bool sparse_row_match(const uint8_t *const *pres, const uint8_t *need, const uint32_t active, const uint32_t row)
+{
+    for (uint32_t f = 0; f < active; f++) {
+        if ((pres[f][row] != 0u) != (need[f] != 0u)) return false;
+    }
+    return true;
+}
+
+bool purr_rows_span_next(const purr_table *table, const purr_columns *columns, const uint32_t chunk,
+                         const purr_rows_sparse *filters, const uint32_t filter_count,
+                         uint32_t *scan, const uint32_t to, uint32_t *run_from, uint32_t *run_to)
+{
+    uint32_t i = *scan;
+    if (i >= to) return false;
+    if (filter_count == 1u) {
+        if (filters[0].column == UINT16_MAX) {
+            *run_from = i;
+            *run_to = to;
+            *scan = to;
+            return true;
+        }
+        const uint8_t *const p = purr_table_column(table, columns, chunk, filters[0].column);
+        const bool need = filters[0].need != 0u;
+        const uint32_t left = to - i;
+        if (!need) {
+            if (purr_bytes_all_zero(p + i, left)) { *run_from = i; *run_to = to; *scan = to; return true; }
+            if (purr_bytes_all_nonzero(p + i, left)) { *scan = to; return false; }
+            while (i < to && p[i]) i++;
+            if (i >= to) { *scan = to; return false; }
+            *run_from = i;
+            while (i < to && !p[i]) i++;
+            *run_to = *scan = i;
+            return true;
+        }
+        if (purr_bytes_all_nonzero(p + i, left)) { *run_from = i; *run_to = to; *scan = to; return true; }
+        if (purr_bytes_all_zero(p + i, left)) { *scan = to; return false; }
+        while (i < to && !p[i]) i++;
+        if (i >= to) { *scan = to; return false; }
+        *run_from = i;
+        while (i < to && p[i]) i++;
+        *run_to = *scan = i;
+        return true;
+    }
+    const uint8_t *pres[16];
+    uint8_t need[16];
+    uint32_t active = 0u;
+    for (uint32_t f = 0u; f < filter_count; f++) {
+        if (filters[f].column == UINT16_MAX) continue;
+        pres[active] = purr_table_column(table, columns, chunk, filters[f].column);
+        need[active] = filters[f].need;
+        active++;
+    }
+    if (!active) { *run_from = i; *run_to = to; *scan = to; return true; }
+    while (i < to && !sparse_row_match(pres, need, active, i)) i++;
+    if (i >= to) { *scan = to; return false; }
+    *run_from = i;
+    while (i < to && sparse_row_match(pres, need, active, i)) i++;
+    *run_to = *scan = i;
+    return true;
+}
+
+// Evaluates sparse presence filters into `bits`: returns 1 if all rows pass (bits untouched),
+// -1 if no row passes (bits zeroed), or 0 if `bits` holds the exact per-row mask.
+static int admit_sparse(const purr_table *t, const purr_columns *cols, const uint32_t chunk, const uint32_t count,
+                        const purr_rows_sparse *filters, const uint32_t filter_count, uint64_t *bits, const uint32_t words)
+{
+    if (filter_count == 1u) {
+        const uint8_t *const p = purr_table_column(t, cols, chunk, filters[0].column);
+        const bool need = filters[0].need != 0u;
+        if (!need ? purr_bytes_all_zero(p, count) : purr_bytes_all_nonzero(p, count)) return 1;
+        memset(bits, 0, (size_t)words * sizeof(uint64_t));
+        if (!need ? purr_bytes_all_nonzero(p, count) : purr_bytes_all_zero(p, count)) return -1;
+        if (!need) {
+            for (uint32_t i = 0u; i < count; i++) {
+                if (!p[i]) bits[i >> 6] |= UINT64_C(1) << (i & 63u);
+            }
+        } else {
+            for (uint32_t i = 0u; i < count; i++) {
+                if (p[i]) bits[i >> 6] |= UINT64_C(1) << (i & 63u);
+            }
+        }
+        return 0;
+    }
+    const uint8_t *pres[16];
+    uint8_t need[16];
+    for (uint32_t f = 0u; f < filter_count; f++) {
+        pres[f] = purr_table_column(t, cols, chunk, filters[f].column);
+        need[f] = filters[f].need;
+    }
+    memset(bits, 0, (size_t)words * sizeof(uint64_t));
+    for (uint32_t i = 0u; i < count; i++) {
+        if (sparse_row_match(pres, need, filter_count, i)) bits[i >> 6] |= UINT64_C(1) << (i & 63u);
+    }
+    return 0;
+}
+
 // Which of a chunk's rows are the system's, into walk->admitted: 0, and nothing there, where all of them are
 static uint64_t chunk_admitted(purr_rows_walk *walk, const purr_rows_place *place, const purr_table *t, const uint32_t chunk,
                                const uint32_t count)
 {
     const bool whole = purr_table_whole(t, chunk);
-    if (whole && !place->admits) return 0;
+    const bool has_filter = place->admits != NULL || place->filter_count != 0u;
+    if (whole && !has_filter) return 0;
     const uint32_t words = (count + 63u) / 64u;
-    memset(walk->admitted, 0, (size_t)words * sizeof(uint64_t));
-    if (place->admits) place->admits(walk->world, chunk, count, walk->admitted);
+    bool filtered = false;
+    if (place->admits) {
+        memset(walk->admitted, 0, (size_t)words * sizeof(uint64_t));
+        place->admits(walk->world, chunk, count, walk->admitted);
+        filtered = true;
+    } else if (place->filter_count) {
+        const int fast = admit_sparse(t, place->columns, chunk, count, place->filters, place->filter_count, walk->admitted, words);
+        if (fast == 1) {
+            if (whole) return 0;
+        } else if (fast == -1) {
+            uint64_t as = PURR_HASH_START;
+            for (uint32_t w = 0; w < words; w++) as = mixed(as, 0u);
+            return as ? as : 1u;
+        } else {
+            filtered = true;
+        }
+    } else {
+        memset(walk->admitted, 0, (size_t)words * sizeof(uint64_t));
+    }
     const purr_entity *entities = purr_table_column(t, place->columns, chunk, 0);
     uint64_t as = PURR_HASH_START;
     bool all = true;
     for (uint32_t w = 0; w < words; w++) {
         const uint32_t n = count - w * 64u < 64u ? count - w * 64u : 64u;
         const uint64_t every = n == 64u ? UINT64_MAX : (UINT64_C(1) << n) - 1u;
-        uint64_t live = place->admits ? walk->admitted[w] : every;
+        uint64_t live = filtered ? walk->admitted[w] : every;
         for (uint32_t k = 0; !whole && k < n; k++) {
             if (purr_row_gone(&entities[w * 64u + k])) live &= ~(UINT64_C(1) << k);
         }

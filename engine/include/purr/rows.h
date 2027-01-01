@@ -358,6 +358,17 @@ void purr_rows_begin(purr_rows *rows, purr_table *table, const purr_columns *col
                      const char *system);
 void purr_rows_end(purr_rows *rows);
 
+// A sparse presence filter for extern systems: column is the sparse presence column (or UINT16_MAX if not stored).
+typedef struct purr_rows_sparse {
+    uint16_t column;
+    uint8_t need; // 0 = without (pres[i] == 0), 1 = with (pres[i] != 0)
+} purr_rows_sparse;
+
+// Next contiguous run [*run_from, *run_to) of rows in [*scan, to) matching all sparse filters.
+bool purr_rows_span_next(const purr_table *table, const purr_columns *columns, uint32_t chunk,
+                         const purr_rows_sparse *filters, uint32_t filter_count,
+                         uint32_t *scan, uint32_t to, uint32_t *run_from, uint32_t *run_to);
+
 // ...and around one that's asked by chunk: the archetypes it runs on, their numbers ascending, and then
 //
 //     purr_rows_walk_begin(&walk, ...);
@@ -371,6 +382,9 @@ typedef struct purr_rows_place {
     const purr_rows_component *components;
     // Sets the bit of each of a chunk's `count` rows that's the system's, where a filter leaves some out; NULL where none does
     void (*admits)(const void *world, uint32_t chunk, uint32_t count, uint64_t *rows);
+    // Data-driven sparse presence filters (used when admits is NULL)
+    const purr_rows_sparse *filters;
+    uint16_t filter_count;
 } purr_rows_place;
 
 typedef struct purr_rows_due_row {

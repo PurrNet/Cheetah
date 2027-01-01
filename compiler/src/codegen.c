@@ -36004,12 +36004,20 @@ static void gen_extern_system_spans(gen *g, const decl *sys, const int component
     sb *o = &g->c;
     int count = 0;
     bool filtered = false;
+    bool scene_any = false;
+    int max_f = 0;
     int first = -1;
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (!runs_on(g, sys, a)) continue;
         if (!count) first = a;
         count++;
         filtered |= rows_filtered(g, sys, a);
+        scene_any |= scene_filtered(g, sys, a);
+        int fc = 0;
+        for (int c = 0; c < prog->components.count; c++) {
+            if (comp_sparse(g, c) && arch_stores(g, a, c) && (mask_has(sys->need_mask, c) || mask_has(sys->without_mask, c))) fc++;
+        }
+        if (fc > max_f) max_f = fc;
     }
     if (!count) return; // Nothing it runs on
     sb_put(o, "    static const uint32_t purr_system_arches[] = {");
@@ -36022,12 +36030,42 @@ static void gen_extern_system_spans(gen *g, const decl *sys, const int component
                  "        const purr_entity_span purr_span = purr_spans[purr_span_at];\n", count);
     // The span list contains only admitted layouts. One chunk walk can hand C
     // the same ordered runs and the same per-layout bindings, without hundreds
-    // of copies of the loop. Presence and scene filters keep specialized walks.
-    if (count >= 16 && !filtered) {
+    // of copies of the loop. Under partial prediction, sparse filters are also
+    // driven from a deduplicated filter table; scene filters keep specialized walks.
+    if (count >= 16 && (!filtered || (predicts_near(g) && !scene_any && max_f > 0 && max_f <= 16))) {
         if (components && unique_rows > 1) {
             sb_put(o, "        static const uint16_t purr_bindings[PURR_ARCHETYPE_COUNT] = {");
             for (int a = 0, n = 0; a < prog->archetypes.count; a++) {
                 if (runs_on(g, sys, a)) sb_printf(o, "%s[%d] = %du", n++ ? ", " : "", a, row_slot[a]);
+            }
+            sb_put(o, "};\n");
+        }
+        if (filtered) {
+            int *fslot = arena_alloc(sizeof(int) * (size_t)(prog->archetypes.count + 1));
+            VEC(const char *) ftuples = {0};
+            for (int a = 0; a < prog->archetypes.count; a++) {
+                fslot[a] = 0;
+                if (!runs_on(g, sys, a)) continue;
+                sb tup = {0};
+                int k = 0;
+                for (int c = 0; c < prog->components.count; c++) {
+                    if (!comp_sparse(g, c) || !arch_stores(g, a, c)) continue;
+                    if (!mask_has(sys->need_mask, c) && !mask_has(sys->without_mask, c)) continue;
+                    sb_printf(&tup, "%s{%du, %du}", k++ ? ", " : "", arch_presence(g, a, c), mask_has(sys->need_mask, c) ? 1u : 0u);
+                }
+                while (k < max_f) sb_printf(&tup, "%s{UINT16_MAX, 0u}", k++ ? ", " : "");
+                int found = -1;
+                for (int i = 0; i < ftuples.count; i++) {
+                    if (strcmp(ftuples.items[i], tup.data) == 0) { found = i; break; }
+                }
+                if (found < 0) { found = ftuples.count; vec_push(ftuples, tup.data); }
+                fslot[a] = found;
+            }
+            sb_printf(o, "        static const purr_rows_sparse purr_efilters[%d][%d] = {\n", ftuples.count, max_f);
+            for (int i = 0; i < ftuples.count; i++) sb_printf(o, "            {%s},\n", ftuples.items[i]);
+            sb_put(o, "        };\n        static const uint16_t purr_efslot[PURR_ARCHETYPE_COUNT] = {");
+            for (int a = 0, n = 0; a < prog->archetypes.count; a++) {
+                if (runs_on(g, sys, a)) sb_printf(o, "%s[%d] = %du", n++ ? ", " : "", a, fslot[a]);
             }
             sb_put(o, "};\n");
         }
@@ -36040,7 +36078,15 @@ static void gen_extern_system_spans(gen *g, const decl *sys, const int component
                   "            const uint32_t purr_to = purr_left < purr_room - purr_from ? purr_from + purr_left : purr_room;\n"
                   "            purr_row += purr_to - purr_from;\n"
                   "            purr_left -= purr_to - purr_from;\n");
-        gen_extern_rows_call(g, sys, first, "            ", components, held, true, row_slot, unique_rows);
+        if (filtered) {
+            sb_printf(o, "            uint32_t purr_scan = purr_from, purr_rfrom, purr_rto;\n"
+                         "            while (purr_rows_span_next(purr_t, purr_cols, purr_c, purr_efilters[purr_efslot[purr_span.archetype]], %du, &purr_scan, purr_to, &purr_rfrom, &purr_rto)) {\n"
+                         "                const uint32_t purr_from = purr_rfrom, purr_to = purr_rto;\n", max_f);
+            gen_extern_rows_call(g, sys, first, "                ", components, held, true, row_slot, unique_rows);
+            sb_put(o, "            }\n");
+        } else {
+            gen_extern_rows_call(g, sys, first, "            ", components, held, true, row_slot, unique_rows);
+        }
         sb_put(o, "        }\n    }\n");
         return;
     }
@@ -36084,8 +36130,49 @@ static void gen_extern_system_places(gen *g, const decl *sys, const int componen
     const program *prog = g->prog;
     sb *o = &g->c;
     const char *name = decl_cname(sys);
+    const bool data_filters = predicts_near(g);
+    int *foff = data_filters ? arena_alloc(sizeof(int) * (size_t)(prog->archetypes.count + 1)) : NULL;
+    int *fcnt = data_filters ? arena_alloc(sizeof(int) * (size_t)(prog->archetypes.count + 1)) : NULL;
+    VEC(const char *) ftuples = {0};
+    VEC(int) foffsets = {0};
+    int ftotal = 0;
     for (int a = 0; a < prog->archetypes.count; a++) {
-        if (runs_on(g, sys, a) && rows_filtered(g, sys, a)) gen_extern_admits(g, sys, a);
+        if (data_filters) { foff[a] = 0; fcnt[a] = 0; }
+        if (!runs_on(g, sys, a) || !rows_filtered(g, sys, a)) continue;
+        int fc = 0;
+        if (data_filters && !scene_filtered(g, sys, a)) {
+            for (int c = 0; c < prog->components.count; c++) {
+                if (comp_sparse(g, c) && arch_stores(g, a, c) && (mask_has(sys->need_mask, c) || mask_has(sys->without_mask, c))) fc++;
+            }
+        }
+        if (fc > 0 && fc <= 16) {
+            sb tup = {0};
+            int k = 0;
+            for (int c = 0; c < prog->components.count; c++) {
+                if (!comp_sparse(g, c) || !arch_stores(g, a, c)) continue;
+                if (!mask_has(sys->need_mask, c) && !mask_has(sys->without_mask, c)) continue;
+                sb_printf(&tup, "%s{%du, %du}", k++ ? ", " : "", arch_presence(g, a, c), mask_has(sys->need_mask, c) ? 1u : 0u);
+            }
+            int found = -1;
+            for (int i = 0; i < ftuples.count; i++) {
+                if (strcmp(ftuples.items[i], tup.data) == 0) { found = i; break; }
+            }
+            if (found < 0) {
+                found = ftuples.count;
+                vec_push(ftuples, tup.data);
+                vec_push(foffsets, ftotal);
+                ftotal += fc;
+            }
+            foff[a] = foffsets.items[found];
+            fcnt[a] = fc;
+        } else {
+            gen_extern_admits(g, sys, a);
+        }
+    }
+    if (ftotal > 0) {
+        sb_printf(o, "static const purr_rows_sparse purr_pfilters_%s[%d] = {", name, ftotal);
+        for (int i = 0; i < ftuples.count; i++) sb_printf(o, "%s%s", i ? ", " : "", ftuples.items[i]);
+        sb_put(o, "};\n");
     }
     bool any = false;
     for (int a = 0; a < prog->archetypes.count; a++) {
@@ -36095,7 +36182,8 @@ static void gen_extern_system_places(gen *g, const decl *sys, const int componen
         sb_printf(o, "    {%du, (uint32_t)offsetof(purr_world, %s), %s, ", a, arch_name(g, a), arch_columns(g, a));
         if (components) sb_printf(o, "purr_rows_%s[%d], ", name, row_slot[a]);
         else sb_put(o, "NULL, ");
-        if (rows_filtered(g, sys, a)) sb_printf(o, "purr_admits_%s_%d},\n", name, a);
+        if (data_filters && fcnt[a] > 0) sb_printf(o, "NULL, purr_pfilters_%s + %d, %du},\n", name, foff[a], fcnt[a]);
+        else if (rows_filtered(g, sys, a)) sb_printf(o, "purr_admits_%s_%d},\n", name, a);
         else sb_put(o, "NULL},\n");
     }
     if (any) sb_put(o, "};\n");
