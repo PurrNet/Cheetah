@@ -659,6 +659,63 @@ func _project() -> void:
 	_held("...and are said", unsaid.is_empty(), unsaid)
 
 
+# What's said of the animations that set something of the match's which isn't where it is, each once
+func _texts_of_tracks(says: Callable) -> void:
+	# A sword: an Area with a shape and `hp`, a light beside it, and an AnimationPlayer whose animations have `tracks`, {an
+	# animation: [a path, its keys' values]...}. `with`: what the AnimationPlayer is under, and the scripts
+	var script := _once("extends SimulatedArea2D\n\nvar hp := 3\nvar _glow := 1.0\n\n\n#@on(body_entered)\nfunc _in(_body: Node2D) -> void:\n\thp -= 1\n")
+	var sword := func(animations: Dictionary, settings := {}, count := 1) -> Array:
+		var library := _library(animations)
+		var all := []
+		for i in count:
+			var it := _node(_body("Area2D"), "Sword%s" % (i + 1 if count > 1 else ""), script, [_node(PointLight2D.new(), "Light", {}, [])])
+			var player := AnimationPlayer.new()
+			player.add_animation_library("", library)
+			it.add_child(_node(player, "AnimationPlayer", {}, []))
+			for name: String in settings:
+				it.set_indexed(name, settings[name])
+			all.append(it)
+		return [_root(all, true), null, [script]]
+	var shape := str((sword.call({})[0].get_node("Sword").get_children().filter(PurrBuild._is_shape)[0] as Node).name)
+	var says_of := func(what: String, animations: Dictionary, want: Array, settings := {}, count := 1) -> void:
+		says.call("an animation that sets " + what, sword.call(animations, settings, count), want.map(func(text: String) -> String: return text.replace("SHAPE", "Sword/" + shape)))
+	says_of.call("an area's Monitoring", {"attack": [[".:monitoring", [false, true, false]]]},
+		["The animation attack sets Monitoring of Sword, which does nothing in the match. Set it in a tick instead."])
+	says_of.call("...and Monitorable, and its shape", {"attack": [[".:monitoring", [false, true]], [".:monitorable", [false, true]], [shape + ":disabled", [true, false]]]},
+		["The animation attack sets Monitoring and Monitorable of Sword and 1 more, which does nothing in the match. Set them in a tick instead."])
+	says_of.call("a shape's Disabled and its size", {"attack": [[shape + ":disabled", [true, false]]], "grow": [[shape + ":shape:size", [Vector2(1, 1), Vector2(2, 2)]]]},
+		["The animation attack sets Disabled of SHAPE, which does nothing in the match. Set it in a tick instead.",
+		"The animation grow sets Shape > Size of SHAPE, which does nothing in the match. Set it in a tick instead."])
+	says_of.call("a simulated field", {"heal": [[".:hp", [1, 2]], [".:_glow", [1.0, 2.0]]]},
+		["The animation heal sets `hp` of Sword, which does nothing in the match. Set it in a tick instead."])
+	says_of.call("the Monitoring of three", {"attack": [[".:monitoring", [false, true]]]},
+		["The animation attack sets Monitoring of Sword1 and 2 more, which does nothing in the match. Set them in a tick instead."], {}, 3)
+	says_of.call("looks, what stays as the scene has it, and RESET", {"glow": [["Light:energy", [0.0, 1.0]], [".:modulate", [Color.RED, Color.BLUE]], [".:visible", [false, true]]],
+		"stay": [[".:monitoring", [true, true]], [".:hp", [3]]], "RESET": [[".:monitoring", [false]]]}, [])
+	# One the match plays hears its Call Method keys
+	var hero := func() -> Array:
+		var its := _animated()
+		var t: int = its.walk.add_track(Animation.TYPE_VALUE)
+		its.walk.track_set_path(t, ^"Rig/Held/Blade:collision_layer")
+		its.walk.track_insert_key(t, 0.0, 2)
+		return [its.root, null, its.scripts]
+	says.call("an animation that the match plays", hero.call(),
+		["The animation Walk sets Collision Layer of Hero/Rig/Held/Blade, which does nothing in the match. Set it in a tick or on a Call Method key's signal."])
+
+
+func _library(animations: Dictionary) -> AnimationLibrary:
+	var library := AnimationLibrary.new()
+	for name: String in animations:
+		var animation := Animation.new()
+		for track: Array in animations[name]:
+			var t := animation.add_track(Animation.TYPE_VALUE)
+			animation.track_set_path(t, track[0])
+			for i in track[1].size():
+				animation.track_insert_key(t, 0.25 * i, track[1][i])
+		library.add_animation(name, animation)
+	return library
+
+
 # What's said, as it's read: once for a thing with all it has, and once a scene for things alike
 func _texts() -> void:
 	var says := func(what: String, made: Array, want: Array) -> void:
@@ -702,6 +759,7 @@ func _texts() -> void:
 		says.call("...or by a length of its own", spaces.call({"sync_mode": 3, "cyclic_length": 4.0}),
 			["Hero's state Move and 1 more have Cyclic Length set, which does nothing in the match. Set Sync Mode to Cyclic Mutable."])
 		says.call("...that is theirs", spaces.call({"sync_mode": 3, "cyclic_length": 1.0}), [])
+	_texts_of_tracks(says)
 	var sleep := "physics/2d/time_before_sleep"
 	var was: Variant = ProjectSettings.get_setting(sleep)
 	ProjectSettings.set_setting(sleep, 2.0)
