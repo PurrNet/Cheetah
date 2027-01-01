@@ -685,7 +685,7 @@ static void strip_assets(program *prog, const bool server)
     for (int i = 0; i < prog->decls.count; i++) {
         const decl *d = prog->decls.items[i];
         if (server) {
-            if (!d->is_local && !d->is_view && (d->kind == DECL_SYSTEM || (d->kind == DECL_COMPONENT && d->is_scene)
+            if (!d->is_local && !d->is_view && !d->is_filter && (d->kind == DECL_SYSTEM || (d->kind == DECL_COMPONENT && d->is_scene)
                 || d->kind == DECL_SINGLETON || d->kind == DECL_INPUT
                 || d->kind == DECL_EVENT)) queue(&w, USAGE_DECL, d);
         } else if (d->kind != DECL_ASSET && !d->is_build) queue(&w, USAGE_DECL, d); // Build code isn't the game's
@@ -799,7 +799,7 @@ bool program_simulation_digests(const program *prog, uint8_t out[32], const bool
     // extern code can use them; component and command declaration order is wire ABI.
     for (int i = 0; i < prog->decls.count; i++) {
         const decl *d = prog->decls.items[i];
-        if (!d->is_local && !d->is_view && (d->kind == DECL_COMPONENT || d->kind == DECL_SYSTEM
+        if (!d->is_local && !d->is_view && !d->is_filter && (d->kind == DECL_COMPONENT || d->kind == DECL_SYSTEM
             || d->kind == DECL_SINGLETON || d->kind == DECL_INPUT || d->kind == DECL_EVENT))
             queue(&w, USAGE_DECL, d);
     }

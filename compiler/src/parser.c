@@ -1456,6 +1456,14 @@ static bool at_replace_word(const parser *p, const bool in_type)
     return at_operator_from(p, 1) || at_method_from(p, 1, true);
 }
 
+// `predict ChasesMe(`, where a declaration starts: a name like any other everywhere else
+static bool at_filter(const parser *p)
+{
+    const token *t = peek(p);
+    return t->kind == T_IDENT && word_is(t, "predict") && peek_at(p, 1)->kind == T_IDENT
+        && (peek_at(p, 2)->kind == T_LPAREN || peek_at(p, 2)->kind == T_DOT);
+}
+
 // Where recovery can pick up again: a declaration's start. `Type Name(` at
 // column 1 starts a function, except in a type's body (`functions` false),
 // where it's a method. Column 1 is a file's: inside a namespace block it's the
@@ -1475,6 +1483,7 @@ static bool at_decl_start_or_function(const parser *p, const bool functions)
     if (t->kind == T_IDENT && t->at.col == col && peek_at(p, 1)->kind == T_LPAREN
         && (word_is(t, "event") || word_is(t, "command"))) return true;
     if (t->kind == T_IDENT && t->at.col == col && peek_at(p, 1)->kind == T_LBRACE && word_is(t, "settings")) return true;
+    if (t->at.col == col && at_filter(p)) return true;
     // `virtual system ...`, `override float Combat.Damage(...)`. In a type's body a method can be virtual,
     // so there only a declaration's own word after it starts one
     if (t->kind == T_IDENT && t->at.col == col && is_replace_word(t) && at_replace_word(p, false)) {
@@ -2305,9 +2314,10 @@ static decl *parse_extern(parser *p)
     // `extern view Name(...)` and `extern event(Hit hit) Name(...)`: C can be a system, and nothing else the engine runs
     const bool view = word_is(peek(p), "view") && peek_at(p, 1)->kind == T_IDENT && peek_at(p, 2)->kind == T_LPAREN;
     const bool handler = (word_is(peek(p), "event") || word_is(peek(p), "command")) && peek_at(p, 1)->kind == T_LPAREN;
-    if (view || handler) {
+    const bool filter = at_filter(p);
+    if (view || handler || filter) {
         diag_error_purr(peek(p)->at, "%s can't be written in C yet, only a system can: 'extern system Name(...);'", view ?
-                   "a view" : "an event handler");
+                   "a view" : filter ? "a filter" : "an event handler");
         diag_note("write it in Purr, and call an 'extern' function from it");
         longjmp(p->fail, 1);
     }
@@ -3147,6 +3157,20 @@ static decl *parse_system(parser *p, const bool is_view)
     return d;
 }
 
+// predict Name(Enemy enemy, PlayerID player, without Dead) { return enemy.target == player; }
+// Whether the machine `player` plays on predicts the entity.
+static decl *parse_filter(parser *p)
+{
+    decl *d = new_named_decl(p, DECL_SYSTEM, "filter name");
+    d->is_filter = true;
+    parse_query_rest(p, d);
+    for (int i = 0; i < d->params.count; i++) {
+        param *prm = &d->params.items[i];
+        if (prm->mode == PARAM_READ && str_eq_c(prm->type_name, "PlayerID")) prm->mode = PARAM_SENDER;
+    }
+    return d;
+}
+
 // extern system Move(mut Position position, Velocity velocity, Time time);: a
 // system written in C, which the game's C files or libraries define. It's
 // declared as a system is, with no body: C gets its rows' components as arrays
@@ -3725,7 +3749,8 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
         }
         decl *d;
         decl *command_payload = NULL; // A command's type, which is declared with it
-        const bool function = !tweak && at_method_from(&p, 0, p.overriding);
+        const bool filter = !tweak && at_filter(&p);
+        const bool function = !tweak && !filter && at_method_from(&p, 0, p.overriding);
         if (!function && !tweak) advance(&p);
         if (tweak) {
             d = parse_const(&p); // Read as a constant is: its type, its name and its value in the code
@@ -3733,6 +3758,7 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
             d->tweak_at = tweak->at;
         }
         else if (alias) d = parse_alias(&p);
+        else if (filter) d = parse_filter(&p);
         else if (function) d = parse_method(&p, NULL);
         else if (t->kind == T_COMPONENT || t->kind == T_SINGLETON) {
             d = parse_data_decl(&p, t->kind == T_COMPONENT ? DECL_COMPONENT : DECL_SINGLETON, false);
@@ -3839,7 +3865,7 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
             diag_error_purr(async->at, "'async' must come before a function or an event handler, like 'async void "
                        "Countdown() { ... }'");
             if (d->kind == DECL_SYSTEM) diag_note("%s can't wait, but it can start a task by calling an async function",
-                                                  d->is_view ? "a view" : "a system");
+                                                  d->is_view ? "a view" : d->is_filter ? "a filter" : "a system");
         }
         if (command_payload) {
             // Declared before its code, as a type is before what uses it. How it's delivered is the type's

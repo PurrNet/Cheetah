@@ -1,0 +1,6 @@
+// expect: filter 'All' matches no entity: it takes no component
+// expect: take one, or require one: 'predict All(PlayerID player, with Enemy)'
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict All(PlayerID player) { return true; }

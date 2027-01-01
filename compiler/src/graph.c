@@ -2126,7 +2126,7 @@ static void decl(lw *w, const graph_json *d)
         put_routine(w, d);
         return;
     }
-    if (str_eq_c(k, "system") || str_eq_c(k, "view")) {
+    if (str_eq_c(k, "system") || str_eq_c(k, "view") || str_eq_c(k, "predict")) {
         put_modifiers(w, d);
         const bool external = jbool(d, "extern");
         if (external) put(w, "extern ");

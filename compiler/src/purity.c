@@ -38,6 +38,7 @@ typedef struct pctx {
     bool rows;   // Finding what a `cached` function can keep (decl.keeps): going through a query's rows is let
     bool rests;  // Finding what a [Rests] system's rows go by (decl.rests_still): what is above its entity is let
     unsigned above; // ...and what of it they ask, as ABOVE_ bits
+    bool filter; // Checking a filter's code (check_filters): everything the match has is its to read
     VEC(called) calls; // The functions and methods the code calls, where it first calls each
 } pctx;
 
@@ -194,6 +195,7 @@ static void walk_expr(pctx *c, const expr *e)
         }
     }
     const char *outside = outside_type(e->type);
+    if (c->filter && (e->type.kind == TY_WORLD || e->type.kind == TY_QUERY)) outside = NULL;
     if (outside && !(c->looks && e->type.kind == TY_WORLD) && !(c->rows && e->type.kind == TY_QUERY && e->kind == E_NAME)) {
         impure(c, e->at, outside);
         return;
@@ -213,7 +215,7 @@ static void walk_expr(pctx *c, const expr *e)
         else if (e->bind == BIND_FIELD) impure(c, e->at, "reads the input's fields");
         return;
     case E_MEMBER:
-        if (e->object && e->object->type.kind == TY_STRUCT && e->object->type.decl && e->object->type.decl->is_shared) {
+        if (!c->filter && e->object && e->object->type.kind == TY_STRUCT && e->object->type.decl && e->object->type.decl->is_shared) {
             impure(c, e->at, "uses a shared struct");
             return;
         }
@@ -370,10 +372,14 @@ static void walk_expr(pctx *c, const expr *e)
         impure(c, e->at, "changes entities");
         return;
     case CALL_WORLD: case CALL_TRANSFORM: case CALL_EXISTS:
-        if (c->looks && !str_eq_c(e->name, "Set") && !str_eq_c(e->name, "Edit")) break; // (A TryGet's variable is a local's place)
+        if ((c->looks || c->filter) && !str_eq_c(e->name, "Set") && !str_eq_c(e->name, "Edit")) break; // (A TryGet's variable is a local's place)
         impure(c, e->at, "reads the World");
         return;
-    case CALL_IS_PREPARED: case CALL_SCENE_OF: case CALL_PLAYER_CAMERA: impure(c, e->at, "reads the World"); return;
+    case CALL_SCENE_OF: case CALL_PLAYER_CAMERA:
+        if (c->filter) break;
+        impure(c, e->at, "reads the World");
+        return;
+    case CALL_IS_PREPARED: impure(c, e->at, c->filter ? "asks whether a scene is prepared" : "reads the World"); return;
     case CALL_SESSION: impure(c, e->at, "uses the Session"); return;
     case CALL_ACTION: impure(c, e->at, "runs an Action"); return;
     case CALL_WAIT: case CALL_TASK: impure(c, e->at, "waits"); return;
@@ -394,7 +400,7 @@ static void walk_stmt(pctx *c, const stmt *s)
         impure(c, s->at, "runs a parallel loop");
         return;
     }
-    if (s->query && !(c->rows && s->kind == S_FOREACH)) {
+    if (s->query && !c->filter && !(c->rows && s->kind == S_FOREACH)) {
         impure(c, s->at, "reads a query's entities");
         return;
     }
@@ -430,7 +436,7 @@ static void check_signature(pctx *c)
     else if (d->is_worker) impure(c, d->worker_at, "is a worker");
     else if (d->is_mut_method) impure(c, d->at, "is a 'mut' method, so it changes the value it's called on");
     else if (d->takes_action) impure(c, d->at, "runs an Action");
-    else if (d->borrows_queries && !c->rows) impure(c, d->at, "reads a query's entities");
+    else if (d->borrows_queries && !c->rows && !c->filter) impure(c, d->at, "reads a query's entities");
     for (int i = 0; i < d->params.count && d->pure; i++) {
         const param *p = &d->params.items[i];
         if (c->rows) { // Its queries alone: what it keeps is found by where their rows are, and by nothing else
@@ -628,6 +634,66 @@ void infer_rests(program *prog)
         d->rests_above = copy->pure ? c.above : 0;
         d->rests_why = copy->impure_why;
         d->rests_why_at = copy->impure_at;
+    }
+}
+
+// What a filter, or what it calls, takes and says of itself. Its reads are its own affair; what it can't read, the
+// checker has refused or the walk says
+static void check_filter_code(pctx *c)
+{
+    decl *d = c->code;
+    if (d->is_async) impure(c, d->async_at, "runs as a task ('async')");
+    else if (d->is_worker) impure(c, d->worker_at, "is a worker");
+    else if (d->takes_action) impure(c, d->at, "runs an Action");
+    for (int i = 0; i < d->params.count && d->pure; i++) {
+        const param *p = &d->params.items[i];
+        if (p->mode == PARAM_MUT && p->type.kind == TY_WORLD) impure(c, p->at, "can change the World");
+        else if (p->type.kind == TY_RECORD) impure(c, p->at, "reads Devices");
+        else if (p->type.kind == TY_ACTION) impure(c, p->at, "runs an Action");
+    }
+    walk_stmt(c, d->body);
+    if (d->acts[0] || d->acts[1]) {
+        const int side = d->acts[0] ? 0 : 1;
+        impure(c, d->acts_at[side], d->acts_what[side] ? d->acts_what[side] : "sends, spawns or changes entities");
+    }
+    if (d->rolls) impure(c, d->rolls_at, "rolls with Random");
+    if (d->reads_seed) impure(c, d->reads_seed_at, "reads Random.seed");
+    if (d->frame_time) impure(c, d->frame_time_at, "reads Frame.dt");
+    if (d->view_context) impure(c, d->view_context_at, "reads Devices");
+    if (d->uses_io) impure(c, d->io_at, d->io_network ? "reaches the network" : "reads or writes files");
+    if (d->render_resources) impure(c, d->render_resources_at, "uses this machine's rendering resources");
+    if (d->starts_tasks) impure(c, d->starts_at, d->starts_what ? d->starts_what : "starts a task");
+    if (d->uses_workers) impure(c, d->worker_at, "awaits a worker");
+    if (d->reaches_extern) impure(c, d->at, "calls a function written in C");
+    if (d->calls_c) impure(c, d->at, "writes to the log or calls the engine");
+    if (d->world_sets) impure(c, d->at, "changes the World");
+    if (d->world_local || d->uses_owner_world) impure(c, d->at, "reads this machine's own state");
+    if (d->loads_scenes || d->preparation_reads) impure(c, d->at, "loads scenes");
+    if (mask_any(d->shared_writes) || mask_any(d->shared_allocs)) impure(c, d->at, "changes an object");
+}
+
+void check_filters(const program *prog)
+{
+    for (int i = 0; i < prog->filters.count; i++) {
+        decl *const f = prog->filters.items[i];
+        pctx c = {.prog = prog, .filter = true};
+        calls(&c, f, f->at);
+        for (int k = 0; k < c.calls.count; k++) {
+            decl *const to = c.calls.items[k].to;
+            decl copy = *to;
+            copy.pure = true;
+            copy.impure_why = NULL;
+            copy.impure_at = to->at;
+            c.code = &copy;
+            if (to == f || has_code(to)) check_filter_code(&c);
+            else impure(&c, c.calls.items[k].at, to->is_extern ? "calls a function written in C" : "calls the engine");
+            if (copy.pure) continue;
+            if (to == f) diag_error_rule(copy.impure_at, "filter '" STR_FMT "' %s, and a filter can only read the match", STR_ARG(f->name), copy.impure_why);
+            else diag_error_rule(copy.impure_at, "filter '" STR_FMT "' calls '" STR_FMT "', which %s, and a filter can only read the match",
+                                 STR_ARG(f->name), STR_ARG(to->name), copy.impure_why);
+            diag_note("do it in a system: a filter says what this player's machine predicts");
+            break;
+        }
     }
 }
 

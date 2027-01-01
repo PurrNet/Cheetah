@@ -1,0 +1,6 @@
+// expect: a filter can't ask for 'with ownership'
+// expect: take 'Owner owner', and compare 'owner.player' with the player
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Mine(Enemy enemy, PlayerID player, with ownership) { return true; }
