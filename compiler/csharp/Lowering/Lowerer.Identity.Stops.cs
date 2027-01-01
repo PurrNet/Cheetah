@@ -87,7 +87,7 @@ namespace PurrNet.Cheetah.CSharp
             if (stoppings.TryGetValue(type, out var known))
                 return known;
             var s = stoppings[type] = new Stopping { TurnedOff = turnsOff };
-            foreach (var member in type.GetMembers().OfType<IMethodSymbol>())
+            foreach (var member in MembersInOrder(type).OfType<IMethodSymbol>())
                 if ((IsStoppable(member) || IsHeardCoroutine(member)) && !s.Coroutines.Contains(member.Name))
                 {
                     s.Coroutines.Add(member.Name);

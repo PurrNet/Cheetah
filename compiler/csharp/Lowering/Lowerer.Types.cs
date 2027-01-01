@@ -171,6 +171,7 @@ namespace PurrNet.Cheetah.CSharp
                 if (IsRow(named))
                     return TypeRefused(type, at, $"`{named.Name}` is a query row. Use `Query<{named.Name}>` as a parameter and loop over it with `foreach`.");
                 Reach(named);
+                ReachCompared(named.TypeParameters, named.TypeArguments); // (Lowerer.Parts.cs)
                 return Reference(named) + Generic(named, at);
             }
             // A ScriptableObject of the game's names one of its assets, a row of the build's data (ScriptableObjects)

@@ -367,11 +367,16 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             // A statement written with an element out of its list is a block of its own, and so is one written with
-            // the loop of its search
+            // the loop of its search. Not one that declares a name, which is a few lines
             if (DataTakes(body) || ArrayMakes(body) || SearchKept(body, out _) != null || LastSiblingCall(body) != null)
             {
+                bool one = !NamesOut(body) && TakenIn(body)?.Under<SingleVariableDesignationSyntax>().Any() != true;
                 Line(depth, head);
-                Statement(body, depth);
+                if (!one)
+                    Line(depth, "{");
+                Statement(body, one ? depth : depth + 1);
+                if (!one)
+                    Line(depth, "}");
                 return;
             }
             if (GodotWrites(body))

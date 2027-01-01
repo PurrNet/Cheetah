@@ -45,7 +45,7 @@ public static class Game
     }
 }
 
-public class Pilot : SimulatedIdentity
+public partial class Pilot : SimulatedIdentity
 {
     public Vector2 at;
     public float yaw;
@@ -83,4 +83,14 @@ public class Pilot : SimulatedIdentity
     }
 
     static bool Pressed(bool held) => held;
+
+    partial void Steered(int jumps, bool jump);
+
+    // One that only a call which C# leaves out reads
+    [Simulate, With<Owner>]
+    void Steer(MovementInput movement)
+    {
+        Steered(jumps++, movement.jump);
+        yaw += 1;
+    }
 }
