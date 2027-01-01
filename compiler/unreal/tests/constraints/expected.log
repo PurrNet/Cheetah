@@ -17,10 +17,10 @@ door: and at 90 at its limit, which is whole
 door: a spring has it at 30
 door: a new limit at 10
 door: taken off its hinge 1, at 0
-head: the head looks 20 up, 40 round and 0 over
-head: the head looks 0 up, -60 round and 10 over
-lift: the lift is at 0 2000 649
-lift: and at the end of its rail at 0 2000 300
+head: the head looks 20 up, 50 round and 0 over
+head: the head looks 0 up, -50 round and 10 over
+lift: the lift is at 0 2000 601
+lift: and at the end of its rail at 0 2000 398
 lift: and locked where it was made at 0 2000 500
 rope: its crate is at 1000
 rope: its crate is at 1000

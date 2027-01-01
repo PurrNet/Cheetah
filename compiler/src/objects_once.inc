@@ -117,6 +117,13 @@ static void once_expr(const gen *g, once_scan *s, const expr *e)
     if (e->kind == E_BLOCK) once_stmt(g, s, e->block);
 }
 
+// What `st`, a local or a `foreach`, makes: its name, and where a loop by names is in its list (refs.h)
+static void once_loop_names(once_scan *s, const stmt *st)
+{
+    vec_push(s->declared, st->name);
+    if (st->ref_at) vec_push(s->declared, st->ref_at->name);
+}
+
 static void once_stmt(const gen *g, once_scan *s, const stmt *st)
 {
     if (!st || s->stop) return;
@@ -125,8 +132,7 @@ static void once_stmt(const gen *g, once_scan *s, const stmt *st)
         return;
     }
     if (st->kind == S_VAR || st->kind == S_FOREACH) {
-        vec_push(s->declared, st->name);
-        if (st->ref_at) vec_push(s->declared, st->ref_at->name); // (Where in its list it is: refs.h)
+        once_loop_names(s, st);
         if (st->is_mut && st->kind == S_FOREACH && st->value && is_place(st->value)) once_writes(g, s, st->value);
     }
     if (st->kind == S_ASSIGN) once_writes(g, s, st->target);
@@ -232,10 +238,8 @@ static bool once_look(const gen *g, once_scan *s, const stmt *loop)
     s->moved = mask_or(s->found.shared_allocs, s->found.shared_rcs);
     once_called(s, &s->found);
     for (int i = 0; i < s->calls.count; i++) once_called(s, s->calls.items[i]);
-    if (loop->kind == S_FOREACH) {
-        vec_push(s->declared, loop->name);
-        if (loop->ref_at) vec_push(s->declared, loop->ref_at->name);
-    } else {
+    if (loop->kind == S_FOREACH) once_loop_names(s, loop);
+    else {
         once_expr(g, s, loop->cond);
         once_stmt(g, s, loop->step);
     }

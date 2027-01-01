@@ -317,6 +317,7 @@ typedef struct qname {
     loc name_at; // The last part: the name itself
     struct decl *decl; // What it names, once checked
     const struct enum_member *enum_member; // Ordering attributes: a phase in this enum
+    bool ticks; // ...and 'Tick' in an After or a Before of a game with no system of that name: every [Tick] system
     bool has_signature;  // Written with its parameters, `Move(Position, with Player)`: which of the declarations that share the name
     sig_items signature;
 } qname;
@@ -891,6 +892,10 @@ typedef struct decl {
     // (objects_alone.inc)
     bool objects_alone;
     comp_mask objects_apart;
+    // A system that goes through its rows on one thread makes some objects as their row's own (purr/store.h, PURR_STORE_FRESH):
+    // of these stores, and `starts_rows` says so of their types (settle_row_objects)
+    comp_mask row_objects;
+    bool starts_rows;
     // ...and why it isn't one, for a system that changes objects: `objects_kept` (its words: what its code does, or gets one
     // from) with a type of theirs, and where
     const char *objects_kept;

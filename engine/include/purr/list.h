@@ -623,7 +623,9 @@ static inline __attribute__((always_inline)) void *purr_list_cached_add(purr_lis
         const uint32_t i = b->a - c->first;
         if (__builtin_expect(i < c->count, 1)) {
             b->a++;
-            return (uint8_t *)(uintptr_t)c->elements + (size_t)i * size;
+            uint8_t *const to = (uint8_t *)(uintptr_t)c->elements + (size_t)i * size;
+            if (!c->heap) __builtin_memset(to, 0, size);
+            return to;
         }
     }
     return purr_list_cache_add(c, l, size, where);

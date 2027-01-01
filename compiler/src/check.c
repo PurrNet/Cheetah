@@ -27281,6 +27281,7 @@ static void check_made_attribute(const program *prog, decl *d, const attribute *
 }
 
 static void check_tick_attribute(checker *c, decl *d, attribute *attr);
+static bool names_ticks(const decl *d, qname *q, bool before);
 static void check_step_attribute(checker *c, decl *d, attribute *attr, bool before);
 
 // [Before(X)] and [After(X)] order declarations or whole enum phases.
@@ -27545,6 +27546,7 @@ static void check_attributes(checker *c)
                 decl *target = lookup(c->prog, home, q->text, NAME_SYSTEM, &other);
                 if (!target) {
                     if (resolve_order_member(c, d, q, false)) continue;
+                    if (names_ticks(d, q, before)) continue;
                     diag_error_purr(q->name_at, "unknown %s '" STR_FMT "'", kind, STR_ARG(q->text));
                     suggestion s = suggest_start(q->text);
                     for (int j = 0; j < c->prog->decls.count; j++) {
@@ -27594,7 +27596,7 @@ static bool has_phase_order(const decl *d)
     for (int a = 0; a < d->attributes.count; a++) {
         const attribute *attr = &d->attributes.items[a];
         for (int k = 0; k < attr->args.count; k++) {
-            if (attr->args.items[k].enum_member) return true;
+            if (attr->args.items[k].enum_member || attr->args.items[k].ticks) return true;
         }
     }
     return false;
@@ -27605,7 +27607,7 @@ typedef struct order_node {
 } order_node;
 
 typedef struct order_phase {
-    const decl *enumeration;
+    const decl *enumeration; // NULL: the ticks (ticks_begin)
     const decl *event; // Handlers of different events have independent phases.
     int first;        // Two boundary nodes per member, in declaration order.
 } order_phase;
@@ -27645,10 +27647,28 @@ static int phase_begin(order_graph *g, const decl *enumeration, const enum_membe
     return first + 2 * index;
 }
 
+// ...and of every [Tick] system, which an order names as 'Tick': its two boundary nodes, and no order of their own
+static int ticks_begin(order_graph *g)
+{
+    for (int i = 0; i < g->phases.count; i++) if (!g->phases.items[i].enumeration) return g->phases.items[i].first;
+    const order_phase phase = {NULL, NULL, g->nodes.count};
+    const order_node node = {0};
+    vec_push(g->phases, phase);
+    vec_push(g->nodes, node);
+    vec_push(g->nodes, node);
+    order_edge(g, phase.first, phase.first + 1);
+    return phase.first;
+}
+
 // What a declaration's Stage, Before and After say of the phases, and where place_ticks put it: `node` is its own
 static void phase_edges(order_graph *g, const decl *d, const int node)
 {
     const decl *event = d->is_handler ? d->event : NULL;
+    if (d->tick) {
+        const int begin = ticks_begin(g);
+        order_edge(g, begin, node);
+        order_edge(g, node, begin + 1);
+    }
     if (d->order_enum) {
         const int begin = phase_begin(g, d->order_enum, d->order_member, event);
         order_edge(g, begin, node);
@@ -27660,8 +27680,8 @@ static void phase_edges(order_graph *g, const decl *d, const int node)
         if (!before && !str_eq_c(attr->name, "After")) continue;
         for (int k = 0; k < attr->args.count; k++) {
             const qname *q = &attr->args.items[k];
-            if (!q->enum_member) continue;
-            const int begin = phase_begin(g, q->decl, q->enum_member, event);
+            if (!q->enum_member && !q->ticks) continue;
+            const int begin = q->ticks ? ticks_begin(g) : phase_begin(g, q->decl, q->enum_member, event);
             order_edge(g, before ? node : begin + 1, before ? begin : node);
         }
     }

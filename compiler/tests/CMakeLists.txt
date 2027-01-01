@@ -2247,6 +2247,8 @@ if(PURR_PLATFORM)
         PURR_CLIENT_PART_PIECES=1u PURR_CLIENT_CHECK_DIGEST PURR_VISIBILITY_WALKS_POOL)
     add_test(NAME purrc_e2e_visibility_walks_pool COMMAND purrc_e2e_visibility_walks_pool)
 endif()
+purr_e2e_test(shards_workers)
+purr_test_parallel_work(purrc_e2e_shards_workers 1u)
 purr_e2e_test(shards) # One world split across shards: moving, ghosts, waiting on borders, checkpoints and splits
 # ...and the same with its C in several files, as a large game's is
 purr_add_game(purrc_e2e_shards_split SPLIT_PLUMBING SPLIT_CODE SOURCES e2e/shards.purr NAME game
@@ -2765,6 +2767,30 @@ if(PURR_NODE)
         add_dependencies(purrc_e2e_${build} purrc_hidden_objects_game)
         add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
     endforeach()
+    # Random programs whose entities each have lists and objects of their own, which every row changes: the same match on one
+    # thread and on several, and what JavaScript says
+    set(threads_objects "${CMAKE_CURRENT_BINARY_DIR}/threads_objects/game.purr")
+    add_custom_command(OUTPUT "${threads_objects}"
+        COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/objects_threads_random.mjs" "${threads_objects}" "${PURR_DIFFERENTIAL_SEED}"
+        DEPENDS objects_threads_random.mjs VERBATIM)
+    add_custom_target(purrc_threads_objects_game DEPENDS "${threads_objects}")
+    foreach(build IN ITEMS objects_threads_random objects_threads_random_stored)
+        set(stored)
+        if(build MATCHES "stored")
+            set(stored OBJECTS_STORED)
+        endif()
+        purr_add_game(purrc_e2e_${build} ${stored} SOURCES "${threads_objects}" NAME game
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_threads_random_test.c")
+        target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        add_dependencies(purrc_e2e_${build} purrc_threads_objects_game)
+        purr_test_parallel_work(purrc_e2e_${build} 1u)
+        target_compile_definitions(purrc_e2e_${build} PRIVATE PURR_TEST_PIECE_WORK=1u)
+        if(PURR_PLATFORM)
+            target_link_libraries(purrc_e2e_${build} PRIVATE purr_platform)
+            target_compile_definitions(purrc_e2e_${build} PRIVATE PURR_OBJECTS_THREADS=1)
+        endif()
+        add_test(NAME purrc_e2e_${build} COMMAND purrc_e2e_${build})
+    endforeach()
     # Every two and three values that can meet in one, each its own object or a new one, in every order (objects_arms.mjs)
     set(objects_arms "${CMAKE_CURRENT_BINARY_DIR}/objects_arms.purr")
     add_custom_command(OUTPUT "${objects_arms}"
@@ -3220,6 +3246,7 @@ purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its wor
 purr_e2e_test(objects_local_heap) # ...and only what a machine keeps of the match's state has some
 purr_e2e_test(objects_same)    # ...and which of all of them are one
 purr_e2e_test(objects_sorted)  # ...and lists of them put in order by what is in them, in each kind of code
+purr_e2e_test(objects_last_shown) # ...and what Hidden tells of one that has changed or gone since the last frame
 purr_e2e_test(objects_glide)   # What a frame shows of one a field holds, and of the same one in a list
 purr_test_parallel_work(purrc_e2e_objects_glide 20000000u) # (As objects_parallel's)
 purr_e2e_test(objects_glide_alike) # ...as of a class that stays a plain value, whatever becomes of the fields
@@ -3301,6 +3328,8 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_objects_threads PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_objects_threads PRIVATE PURR_OBJECTS_THREADS=1)
 endif()
+purr_e2e_test(objects_put) # An object put in place of an element, of a variable's list or the match's
+purr_e2e_test(objects_rows) # What a row makes, kept, let go of, and carried out of the system
 # A view's loop on threads, which reads fields that have another object than the tick before
 purr_e2e_test(objects_glide_threads)
 purr_test_parallel_work(purrc_e2e_objects_glide_threads 100000u)
@@ -3857,7 +3886,9 @@ purr_add_game(purrc_e2e_predict_near_split SPLIT_CODE SOURCES e2e/predict_near.p
 target_include_directories(purrc_e2e_predict_near_split PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_predict_near_split COMMAND purrc_e2e_predict_near_split)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
+purr_e2e_test(predict_kept_objects) # ...and not one that left an object it has otherwise
 purr_e2e_test(predict_owned)
+purr_e2e_test(verified_tree) # ...and a struct that holds others of itself
 purr_e2e_test(owned_dependencies)
 # A dense cyclic producer graph must stay data, rather than thousands of C
 # branches that exhaust embedded Clang's stack under release optimization.

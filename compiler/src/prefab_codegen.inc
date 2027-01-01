@@ -680,10 +680,7 @@ static void gen_prefab_recorders(gen *g)
         sb_printf(o, ")\n{\n    (void)scene;\n%s", prefab_world(g, local));
         for (int j = 0; j < p->overrides.count; j++) sb_printf(o, "    (void)override%d;\n", j);
         const bool large = count > 128;
-        if (large) {
-            sb_printf(o, "    const uint64_t mark = purr_scratch_mark();\n"
-                         "    purr_entity *purr_nodes = purr_scratch_memory(%du * sizeof(purr_entity));\n", count);
-        } else sb_printf(o, "    purr_entity purr_nodes[%d];\n", count);
+        if (large) sb_printf(o, "    purr_entity *purr_nodes = purr_alloc(%du * sizeof(purr_entity));\n", count); else sb_printf(o, "    purr_entity purr_nodes[%d];\n", count);
         if (local) sb_printf(o, "    for (int i = 0; i < %d; i++) purr_nodes[i] = purr_entity_create(&w->entities);\n", count);
         else sb_printf(o, "    for (int i = 0; i < %d; i++) purr_nodes[i] = purr_new_entity_key(&w->entities, (purr_entity){w->purr_identity_clock, purr_causal_mix(cause, (uint64_t)i)});\n", count);
         if (p->load) sb_put(o, "    scene = purr_nodes[0];\n");
@@ -693,7 +690,7 @@ static void gen_prefab_recorders(gen *g)
         const int a = p->entities.items[0].spawn->spawn_archetype;
         if (count > 1) sb_printf(o, "    %s_rows(w, scene, purr_nodes, %d);\n", below.data, a);
         else sb_printf(o, "    %scmd_push(w, PURR_CMD_PREFAB_READY, %d, purr_nodes[0], PURR_COMMAND_HEAD);\n", world_prefix(local), a);
-        if (large) sb_put(o, "    const purr_entity root = purr_nodes[0];\n    purr_scratch_reset(mark);\n    return root;\n}\n\n");
+        if (large) sb_put(o, "    const purr_entity root = purr_nodes[0];\n    free(purr_nodes);\n    return root;\n}\n\n");
         else sb_put(o, "    return purr_nodes[0];\n}\n\n");
         g->stores_active = active;
     }

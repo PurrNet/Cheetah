@@ -287,11 +287,13 @@ namespace Yard.EditorTests
             var step = Clip("Step", false, 0.5f, "", Vector3.zero, new Vector3(0, 0, 1));
             var jab = Clip("Jab", false, 0.5f, "Hips/Hand", new Vector3(0.5f, 0, 0), new Vector3(1, 0, 0));
             AnimationUtility.SetAnimationEvents(jab, new[] { new AnimationEvent { time = 0.25f, functionName = "HitboxOn", floatParameter = 0.25f, intParameter = 3, stringParameter = "Hand" } });
-            // Jab turns a hitbox on for its middle too, and sizes it, makes a body heavier and a lamp brighter
+            // Jab turns a hitbox on for its middle too, and sizes it, makes a body heavier, a lamp brighter and swaps a sprite
             AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.DiscreteCurve("Hips/Hand/Hitbox", typeof(GameObject), "m_IsActive"), Steps(0, 1, 0));
             AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("Hips/Hand/Hitbox", typeof(BoxCollider), "m_Size.x"), Steps(1, 2.5f, 1));
             AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("", typeof(PurrRigidbody), "m_Mass"), Steps(3, 3, 3));
             AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("", typeof(Light), "m_Intensity"), Steps(0, 1, 0));
+            AnimationUtility.SetObjectReferenceCurve(jab, EditorCurveBinding.PPtrCurve("Hips", typeof(SpriteRenderer), "m_Sprite"),
+                new[] { new ObjectReferenceKeyframe { time = 0 }, new ObjectReferenceKeyframe { time = 0.25f } });
             // and Step's event names an Object, which the match doesn't carry: said, once
             AnimationUtility.SetAnimationEvents(step, new[] { new AnimationEvent { time = 0.25f, functionName = "Dust", objectReferenceParameter = idle } });
             AssetDatabase.SaveAssets();
@@ -385,15 +387,17 @@ namespace Yard.EditorTests
             Has("  \"bones\": [\n    { \"name\": \"Hips\", \"parent\": -1, \"position\": [0, 1, 0], \"rotation\": [0, 0, 0, 1], \"scale\": [1, 1, 1], \"mirror\": -1, \"mirrorFix\": [0, 0, 0, 1] },\n" +
                 $"    {{ \"name\": \"Hips/Hand\", \"parent\": 0, \"position\": [0.5, 0, 0], \"rotation\": [0, 0, {PurrAnimators.Num(turned.z)}, {PurrAnimators.Num(turned.w)}], \"scale\": [1, 1, 1], \"mirror\": -1, \"mirrorFix\": [0, 0, 0, 1] }}\n  ],\n");
             Has("  \"human\": []\n}\n");
-            StringAssert.StartsWith("PURRANIM 4 ", beside[0]);
+            StringAssert.StartsWith("PURRANIM 5 ", beside[0]);
             StringAssert.StartsWith("clips ", beside[1]);
             Assert.AreEqual($"in {Folder}/Fighter.controller", beside[2]);
-            // What Jab sets that may be the match's, each with the least and the most of its keys, and nothing of the controller's
+            // What Jab sets that isn't a pose, each with the least and the most of its keys, and nothing of the controller's
             CollectionAssert.AreEquivalent(new[]
             {
                 $"curve\tJab\t{Folder}/Jab.anim\tGameObject\tm_IsActive\t0\t1\tHips/Hand/Hitbox",
                 $"curve\tJab\t{Folder}/Jab.anim\tBoxCollider\tm_Size.x\t1\t2.5\tHips/Hand/Hitbox",
                 $"curve\tJab\t{Folder}/Jab.anim\tPurrRigidbody\tm_Mass\t3\t3\t",
+                $"curve\tJab\t{Folder}/Jab.anim\tLight\tm_Intensity\t0\t1\t",
+                $"curve\tJab\t{Folder}/Jab.anim\tSpriteRenderer\tm_Sprite\t0\t1\tHips",
             }, beside.Skip(3));
             Assert.AreEqual(4, beside[1].Split(' ').Length, "three clips: " + beside[1]);
 

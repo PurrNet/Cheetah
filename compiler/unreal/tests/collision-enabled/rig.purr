@@ -1,6 +1,7 @@
 // What the editor writes of these (PurrBuild.cpp, PurrBodies.cpp): each component the code names is an entity under its Actor's,
 // and each shape of one says whose it is. A bridge whose left half is on its body and whose right half and eye are its Parts,
-// a crate that has two boxes, one of them named by nothing, and a hatch whose lid goes as it spawns
+// a crate that has two boxes, one of them named by nothing, and a hatch whose lid goes as it spawns. The left half has a shape
+// beside it that its mesh has for queries alone (8 of its enabled), which stops nobody however the component is switched
 prefab PurrWheels0
 {
     ABridge { Left = PurrShape0, Rights = [PurrShape1], Eye = PurrShape2 };
@@ -22,6 +23,7 @@ event(EarlySpawned) Rig(with Main)
     Spawn(ASimulatedActor, ASwitchman { Bridge = bridge });
     Crate("left", float3(0, 0, 561));
     Crate("right", float3(300, 0, 561));
+    Crate("beside", float3(-300, 0, 561));
     Spawn(PurrWheels1, ASimulatedActor, Transform { localPosition = float3(2000, 0, 500) }, Box3D.Body { type = Box3D.BodyType.Kinematic }, Box3D.Target,
         Box3D.Box { size = float3(40, 200, 20), density = 0.001 }, Box3D.CollisionFilter { category = 2, mask = 0x400000003FFFFFFF }, UnrealShapes, PurrParts { Which = 1 });
     Crate("under", float3(2200, 0, 561));
@@ -45,7 +47,9 @@ event(EarlySpawned) PurrAddParts(PurrParts parts, mut World world)
             UnrealPiece { Which = 3, enabled = 1, mask = 0x4000003F00000000, density = 0.001 });
         Entity part2 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 100), offset = float3(0, 0, 60), density = 0, sensor = true }, Box3D.CollisionFilter { category = 0x200000002, mask = 63 },
             UnrealTwin, UnrealPiece { Which = 3, enabled = 1, mask = 0x4000003F00000000 });
-        world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); its.all.Add(part1); its.all.Add(part2); }
+        Entity part3 = Spawn(Box3D.Part { of = this }, Box3D.Box { size = float3(200, 200, 20), offset = float3(-300, 0, 0), density = 0 }, Box3D.CollisionFilter { category = 2, mask = 0x400000007FFFFFC0 },
+            UnrealPiece { Which = 1, enabled = 11, mask = 0x400000003FFFFFFF, density = 0.001 });
+        world.Edit<UnrealShapes>(this, its) { its.all.Add(part0); its.all.Add(part1); its.all.Add(part2); its.all.Add(part3); }
     }
     if (parts.Which == 1)
     {

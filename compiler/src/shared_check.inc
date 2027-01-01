@@ -28,7 +28,7 @@ static comp_mask shared_type_mask(const type t)
     return shared_type_mask_of(t, &been);
 }
 
-static comp_mask shared_decl_fields_mask(const decl *d)
+comp_mask shared_decl_fields_mask(const decl *d)
 {
     comp_mask m = mask_none();
     if (!d) return m;
@@ -149,13 +149,21 @@ static comp_mask shared_mask_from(comp_mask m)
 // The stores of the objects that may go once `code` is done: those it made, or may have let go of, and those they have
 static comp_mask shared_goes(const decl *code) { return shared_mask_from(mask_or(code->shared_rcs, code->shared_allocs)); }
 
-// `fn` hands a place to code that changes it: where that is an object's text or list, the match's heap is written
-static void shared_hands_out(decl *fn, const expr *place)
+// Whether the code of `to` is gone through here, and says itself which places it puts another object in (shared_take_calls):
+// what it's handed may be the caller's own component, which a method of a class is for each field it sets
+static bool shared_says_itself(const decl *to)
+{
+    return to && to->body && !to->is_extern && !to->is_worker && !to->is_virtual && !to->is_override && !to->replaced_by;
+}
+
+// `fn` hands a place to code that changes it, `to`'s or NULL for the language's own: where that is an object's text or list,
+// the match's heap is written
+static void shared_hands_out(decl *fn, const expr *place, const decl *to)
 {
     if (place->kind == E_THIS || !is_world_stored_place(place)) return;
     const decl *const owner = shared_member_owner(fn, place);
     if (owner && type_in_heap(place->type)) shared_add_heap(fn, owner);
-    fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask(place->type));
+    if (!shared_says_itself(to)) fn->shared_rcs = mask_or(fn->shared_rcs, shared_type_mask(place->type));
 }
 
 // `fn` runs code that isn't followed: it may do anything to any object
@@ -342,14 +350,14 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
                            : e->call == CALL_RANDOM || e->call == CALL_SKINNED || e->call == CALL_VISIBILITY
                              || ((held == TY_LIST || held == TY_MAP || held == TY_SET || held == TY_GRID || held == TY_ARRAY) && !shared_leaves(e));
         if (e->kind == E_METHOD && e->object) {
-            if (changes) shared_hands_out(fn, e->object);
+            if (changes) shared_hands_out(fn, e->object, e->method);
             shared_walk_expr(fn, e->object, changes, changes);
             if (held == TY_LIST && str_eq_c(e->name, "Resize")) shared_note_default(fn, e->object->type.decl->fields.items[0].type);
         }
         for (int i = 0; i < e->args.count; i++) {
             const param *p = e->method && i < e->method->params.count ? &e->method->params.items[i] : NULL;
             const bool changed = e->args.items[i]->is_out || (p ? p->mode == PARAM_MUT : ((e->arg_mut | e->arg_out) >> (i < 31 ? i : 31) & 1u) != 0);
-            if (changed) shared_hands_out(fn, e->args.items[i]);
+            if (changed) shared_hands_out(fn, e->args.items[i], e->method);
             shared_walk_expr(fn, e->args.items[i], changed, changed);
         }
     } else {
@@ -383,7 +391,7 @@ static void shared_walk_stmt(decl *fn, const stmt *s)
         shared_walk_expr(fn, s->target, true, s->op != T_ASSIGN || s->property_set);
         const decl *owner = shared_member_owner(fn, s->target);
         if (owner && type_in_heap(s->target->type)) shared_add_heap(fn, owner);
-        if (is_world_stored_place(s->target)) shared_hands_out(fn, s->target);
+        if (is_world_stored_place(s->target)) shared_hands_out(fn, s->target, NULL);
     } else {
         shared_walk_expr(fn, s->target, false, false);
     }

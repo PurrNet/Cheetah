@@ -252,20 +252,23 @@ namespace Identities.Tests
             Assert.AreEqual(1f, plain[count - 1].localPosition.y, "the job wrote them");
             var burst = "";
 #if PURR_TEST_BURST
-            // ...and by the same job compiled by Burst, where the project has it (PurrNet brings it)
-            var compiled = new List<double>();
-            UnityEngine.Jobs.IJobParallelForTransformExtensions.Schedule(new PlainWriteCompiled { places = places }, access).Complete();
-            for (var frame = 0; frame < Frames; frame++)
+            // ...and by the same job compiled by Burst, where the project has it (PurrNet brings it) and it is on. run.mjs has it off
+            if (Unity.Burst.BurstCompiler.Options.IsEnabled)
             {
-                watch.Restart();
-                for (var i = 0; i < count; i++) places[i] = new Vector3(i % 100 * 2, 2, 20 + i / 100 * 2 + frame * 0.01f);
+                var compiled = new List<double>();
                 UnityEngine.Jobs.IJobParallelForTransformExtensions.Schedule(new PlainWriteCompiled { places = places }, access).Complete();
-                watch.Stop();
-                compiled.Add(watch.Elapsed.TotalMilliseconds * 1000.0);
-                yield return null;
+                for (var frame = 0; frame < Frames; frame++)
+                {
+                    watch.Restart();
+                    for (var i = 0; i < count; i++) places[i] = new Vector3(i % 100 * 2, 2, 20 + i / 100 * 2 + frame * 0.01f);
+                    UnityEngine.Jobs.IJobParallelForTransformExtensions.Schedule(new PlainWriteCompiled { places = places }, access).Complete();
+                    watch.Stop();
+                    compiled.Add(watch.Elapsed.TotalMilliseconds * 1000.0);
+                    yield return null;
+                }
+                Assert.AreEqual(2f, plain[count - 1].localPosition.y, "the compiled job wrote them");
+                burst = $", by the job compiled by Burst {Median(compiled):F0}";
             }
-            Assert.AreEqual(2f, plain[count - 1].localPosition.y, "the compiled job wrote them");
-            burst = $", by the job compiled by Burst {Median(compiled):F0}";
 #endif
             // What a job over them costs when nearly none is to be written (each looked at, one in a hundred written),
             // which is what says from how many moved objects a job is worth scheduling

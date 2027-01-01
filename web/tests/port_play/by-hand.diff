@@ -56,11 +56,11 @@ index 762f6e0..6f4ab79 100644
  
      hit() {
 diff --git a/src/coin.ts b/src/coin.ts
-index a0621d6..c55556b 100644
+index 279c477..c55556b 100644
 --- a/src/coin.ts
 +++ b/src/coin.ts
 @@ -1,40 +1,48 @@
--import { Match, simulate, Simulated } from "@purrnet/cheetah";
+-import { Match, simulate, Simulated, View } from "@purrnet/cheetah";
 -import * as THREE from "three";
 -import type { Car } from "./car";
 +import { Events, Match, on, Quat, simulate, Simulated, Vec3, view } from "@purrnet/cheetah";
@@ -100,7 +100,7 @@ index a0621d6..c55556b 100644
              this.wait -= delta;
              if (this.wait <= 0) {
                  this.taken = false;
--                this.mesh.visible = true;
+-                View(() => { this.mesh.visible = true; });
              }
              return;
          }
@@ -109,7 +109,7 @@ index a0621d6..c55556b 100644
 -        if (dx * dx + dz * dz < 2) {
 -            this.taken = true;
 -            this.wait = 2.01;
--            this.mesh.visible = false;
+-            View(() => { this.mesh.visible = false; });
 -            car.score++;
 +        for (const car of Car.findAll()) {
 +            const dx = car.position.x - this.x;

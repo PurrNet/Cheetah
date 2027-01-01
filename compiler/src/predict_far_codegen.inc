@@ -153,6 +153,11 @@ static void gen_near_same(gen *g)
         sb_put(o, "    if (memcmp(p->inputs, q->inputs, sizeof p->inputs) != 0) return false;\n"
                   "    if (memcmp(p->previous_inputs, q->previous_inputs, sizeof p->previous_inputs) != 0) return false;\n");
     }
+    if (prog->uses_shared) { // What an object holds is part of whatever keeps it, which has its number alone
+        sb_printf(o, "    for (uint32_t i = 0; i < %du; i++) {\n"
+                     "        if (purr_objects_hash(PURR_HASH_START, &p->purr_stores[i], purr_objects_descs[i])\n"
+                     "            != purr_objects_hash(PURR_HASH_START, &q->purr_stores[i], purr_objects_descs[i])) return false;\n    }\n", prog->shared_structs.count);
+    }
     if (prog->uses_heap) sb_put(o, "    if (purr_heaps_hash(PURR_HASH_START, &p->heap) != purr_heaps_hash(PURR_HASH_START, &q->heap)) return false;\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
