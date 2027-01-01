@@ -777,8 +777,9 @@ static void gen_shard_pull_border(gen *g)
               "                    } else if (purr_shard_pull(w, w, s, e, source) > 0) changed = true;\n"
               "                    continue;\n                }\n"
               "                if (!placed || !inside) continue;\n"
-              "                if (!ready) { range = purr_far_bounds_of(w, player); ready = true; }\n"
-              "                if (purr_beyond(s, e, &range)) continue;\n"
+              "                if (!ready) { range = purr_far_bounds_of(w, player); ready = true; }\n");
+    if (filters_on(g)) sb_put(o, "                range.tagged = true; // The neighbour's has its tags, or nothing is far there\n");
+    sb_put(o, "                if (purr_beyond(s, e, &range)) continue;\n"
               "                purr_writer tree = {.grows = true};\n"
               "                purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&s->heap;\n"
               "                purr_shard_put_tree(&tree, s, e);\n"
@@ -804,9 +805,10 @@ static void gen_shard_tag_arrivals(gen *g)
     const program *p = g->prog;
     sb *o = &g->c;
     sb_put(o, "PURR_SHARD_FN void purr_shard_tag_arrivals(void *world, const void *previous, purr_player_id player, purr_player_set *near)\n{\n"
-              "    purr_world *w = world;\n    const purr_world *p = previous;\n    (void)near;\n"
-              "    const purr_far_bounds box = purr_far_bounds_of(w, player);\n"
-              "    for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {\n"
+              "    purr_world *w = world;\n    const purr_world *p = previous;\n    (void)near;\n");
+    sb_printf(o, "    %spurr_far_bounds box = purr_far_bounds_of(w, player);\n%s", filters_on(g) ? "" : "const ",
+              filters_on(g) ? "    box.tagged = false; // Their tags say nothing yet\n" : "");
+    sb_put(o, "    for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {\n"
               "        const purr_entity_slot *s = purr_entity_slot_of(&w->entities, i);\n"
               "        if (s->state != PURR_ENTITY_ALIVE || s->archetype >= PURR_ARCHETYPE_COUNT) continue;\n"
               "        if (purr_has_purr_ghost(w, s->entity)) continue;\n"

@@ -1620,6 +1620,20 @@ static bool predicts_near(const gen *g)
     return g->prog->predict_far != NULL;
 }
 
+static int comp_stored_count(const gen *g, int c);
+
+// Whether the game's own filters can leave something out of a client's predicted ticks (filter_codegen.inc)
+static bool filters_on(const gen *g)
+{
+    return g->prog->filters.count && g->prog->predict_far && comp_stored_count(g, g->prog->predict_far->index) > 0;
+}
+
+// The first of the world's fields past what a snapshot has, or NULL where that's all of them
+static const char *world_unpacked(const gen *g)
+{
+    return predicts_near(g) && !g->prog->owned_prediction ? "purr_predicting" : filters_on(g) ? "purr_filtered" : NULL;
+}
+
 // Whether a component is sparse: a presence byte and its lanes in every
 // archetype whose entities can have it, rather than part of the archetype.
 static bool comp_sparse(const gen *g, const int component)
@@ -14762,6 +14776,7 @@ static void gen_header(gen *g)
     // Keep both existing snapshot headers intact. Range's new fields follow its old header.
     if (predicts_near(g) && !prog->owned_prediction)
         sb_printf(o, "    _Alignas(uint64_t) bool purr_predicting;\n    bool purr_selected[%d];\n", prog->systems.count ? prog->systems.count : 1);
+    if (filters_on(g)) sb_put(o, "    _Alignas(uint64_t) struct purr_filtered *purr_filtered; // What the game's filters say of a client's confirmed world: never copied, hashed or packed\n");
     sb_put(o, "} purr_world;\n\n");
     if (g->ix_any) sb_put(o, "// Lets go of the indexes indexed loops keep outside the worlds, before the game's library is unloaded\n"
                              "#define PURR_HAS_LOOP_INDEXES 1\nvoid purr_loop_indexes_free(void);\n\n");
@@ -18538,6 +18553,7 @@ static void gen_prelude(gen *g)
     sb_put(o, "#include <stddef.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n");
     if (g->ix_any) sb_put(o, "#include \"purr/index.h\" // Indexed loops\n");
     if (predicts_near(g)) sb_put(o, "#include \"purr/predict_rows.h\"\n");
+    if (filters_on(g)) sb_put(o, "#include \"purr/filtered.h\"\n");
     sb_put(o, "#include \"purr/shard.h\" // Shards.Owns and Shards.delay, which any game can read\n\n");
     sb_printf(o, "#define PURR_SHARDS_ON %s // Shards.on\n\n", g->prog->shards ? "true" : "false");
     sb_put(o, "// Determinism: never fuse a*b + c, whatever flags this file is built with.\n");
@@ -41124,6 +41140,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (memo) sb_put(o, "    purr_client_memo_forget(w);\n");
     if (!local && world_freezes(g)) sb_put(o, "    purr_world_thaw(w);\n");
     if (!local && rows_cache_count(g)) sb_put(o, "    purr_rows_cache_free(w->purr_rows_cache);\n    w->purr_rows_cache = NULL;\n");
+    if (!local && filters_on(g)) sb_put(o, "    purr_filtered_share(&w->purr_filtered, NULL);\n");
     if (g->ix_any) sb_put(o, "    purr_index_cache_free(w->purr_index_cache);\n    w->purr_index_cache = NULL;\n");
     if (!local && g->prog->keeps_previous) sb_put(o, "    purr_previous_release(w, true);\n");
     if (local && far_reads(g)) sb_put(o, "    for (size_t i = 0; i < sizeof w->purr_draw / sizeof *w->purr_draw; i++) purr_drop_reads(w->purr_draw[i]);\n");
@@ -41180,8 +41197,10 @@ static void gen_world_bytes(gen *g, const bool local)
     sb_put(o, "}\n\n");
 
     sb_printf(o, "uint32_t %spack(const %s *w, uint8_t *out, const uint32_t capacity)\n{\n", prefix, world);
-    const bool tail = !local && predicts_near(g) && !prog->owned_prediction;
-    const char *packed = tail ? "offsetof(purr_world, purr_predicting)" : "sizeof *w";
+    const char *from_here = local ? NULL : world_unpacked(g);
+    const bool tail = from_here != NULL;
+    char packed[64] = "sizeof *w";
+    if (tail) snprintf(packed, sizeof packed, "offsetof(purr_world, %s)", from_here);
     sb_printf(o, "    uint64_t size = %s + purr_entities_packed_size(&w->entities);\n", packed);
     if (side_arches > 0) {
         sb_printf(o, "    for (uint32_t purr_ai = 0u; purr_ai < %s; purr_ai++) {\n"
@@ -41340,6 +41359,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (local && far_reads(g)) sb_put(o, "    memset(w->purr_draw, 0, sizeof w->purr_draw);\n");
     if (!local && rows_cache_count(g)) sb_put(o, "    w->purr_rows_cache = NULL; // Never trust a pointer from a raw header, including rejected input\n");
     if (!local && predicts_near(g)) sb_put(o, "    w->purr_predicting = false;\n    memset(w->purr_selected, 0, sizeof w->purr_selected);\n");
+    if (!local && filters_on(g)) sb_put(o, "    w->purr_filtered = NULL;\n");
     if (g->ix_any) sb_put(o, "    w->purr_index_cache = NULL; // ...nor this one\n");
     if (!local && prog->keeps_previous) sb_put(o, "    w->purr_previous = NULL;\n");
     if (!local && scattered_count(prog)) sb_put(o, "    w->purr_run_keys = NULL;\n");
@@ -41696,6 +41716,7 @@ static void gen_world_copy(gen *g)
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps_copy(&to->heap, &from->heap);\n");
     if (predicts_near(g) && rows_cache_count(g)) sb_put(o, "    purr_rows_cache_share(&to->purr_rows_cache, from->purr_rows_cache);\n");
+    if (filters_on(g)) sb_put(o, "    purr_filtered_share(&to->purr_filtered, NULL); // A client's alone, of the one it asked about\n");
     if (prog->uses_shared) {
         sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_copy(&to->purr_stores[purr_si], &from->purr_stores[purr_si], purr_objects_descs[purr_si]);\n",
                   prog->shared_structs.count);
@@ -43161,9 +43182,10 @@ static void gen_game_api(gen *g)
         if (input_predicts(prog)) sb_put(o, "    .predict_inputs = purr_game_predict_inputs,\n");
     }
     if (predicts_near(g)) sb_put(o, "    .predict_far = purr_game_predict_far,\n    .near_same = purr_game_near_same,\n");
-    if (predicts_near(g) && !prog->owned_prediction && comp_stored_count(g, prog->predict_far->index))
+    if (predicts_near(g) && (!prog->owned_prediction || filters_on(g)) && comp_stored_count(g, prog->predict_far->index))
         sb_put(o, "    .predict_ahead = purr_game_predict_ahead,\n");
     if (carries_singletons(g)) sb_put(o, "    .near_carry = purr_game_near_carry,\n");
+    if (filters_on(g)) sb_put(o, "    .ask_filters = purr_game_ask_filters,\n    .share_filters = purr_game_share_filters,\n");
     if (predicts_near(g) && (comp_stored_count(g, prog->predict_far->index) || prediction_plan_of(g)->skips_globals))
         sb_put(o, "    .predict_born = purr_game_predict_born,\n");
     sb_put(o, "    .ended = purr_game_ended,\n");
@@ -43695,7 +43717,7 @@ static void gen_layout_world(gen *g, const layout_refs *refs, const bool local)
     if (stores) sb_printf(o, "#define PURR_LAYOUT_%s PURR_LAYOUT_%s_OF(%d, purr_layout_%s)\n", local ? "LOCAL" : "MATCH", local ? "LOCAL" : "MATCH",
                           local ? attached : prog->shared_structs.count, local ? "local_attached" : "match_stores");
     sb_printf(o, "#define PURR_LAYOUT_%s%s {", local ? "LOCAL" : "MATCH", stores ? "_OF(kept, places)" : "");
-    if (!local && predicts_near(g) && !prog->owned_prediction) sb_printf(o, "offsetof(purr_world, purr_predicting), %d, ", singletons);
+    if (!local && world_unpacked(g)) sb_printf(o, "offsetof(purr_world, %s), %d, ", world_unpacked(g), singletons);
     else sb_printf(o, "sizeof(%s), %d, ", world, singletons);
     if (singletons) sb_printf(o, "purr_layout_%s_singletons, ", side);
     else sb_put(o, "NULL, ");
