@@ -23360,6 +23360,8 @@ static void gen_sort_functions(gen *g, const decl *code, const decl *routine)
                 const char *var = local_cname(g, sort->compare[k]->name);
                 if (element.kind == TY_STRING) {
                     line(g, o, "const purr_str %s = purr_text_view(*(const purr_text *)%s);", var, k ? "purr_pb" : "purr_pa");
+                } else if (typed_list_local(g, sort->compare[k])) { // rows.Sort(a, b) { return a.count < b.count; }
+                    line(g, o, "const %s %s = {*(const purr_list *)%s};", typed_list_cname(sort->compare[k]->type), var, k ? "purr_pb" : "purr_pa");
                 } else {
                     line(g, o, "const %s %s = *(const %s *)%s;", c_type(element), var, c_type(element), k ? "purr_pb" : "purr_pa");
                 }

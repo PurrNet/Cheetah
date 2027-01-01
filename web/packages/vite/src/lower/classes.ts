@@ -6,6 +6,8 @@ import ts from "@typescript/typescript6";
 import { extended, wasWritten } from "./accessors.js";
 import { fieldAbove, isNarrower, typeAbove } from "./again.js";
 import { Anys } from "./anys.js";
+import { bare } from "./changes.js";
+import { pairsOf } from "./filled.js";
 import { skipOuter } from "./lost.js";
 import {
     animatedClasses,
@@ -2476,12 +2478,34 @@ export class Classes {
         return this.typeOfType(this.checker.getTypeAtLocation(node.initializer), node.name);
     }
 
+    /** ...null, with no word, for anything else and where the match has no such type. */
+    containerQuietly(init: ts.Expression): PType | null {
+        const before = this.problems.length;
+        return this.tried(() => {
+            const got = this.containerFromInit(init, init, false);
+            return got && this.problems.length === before ? got : null;
+        }, got => !!got);
+    }
+
+    /** `new Map([["low", 1]])`, `new Set(["a", "b"])`: the type that what they start with gives. Undefined for an empty one and a copy. */
+    private filledWith(e: ts.NewExpression, text: string): PType | null | undefined {
+        const [of, more] = e.arguments ?? [], list = of && !more ? bare(of) : undefined;
+        if (!/^(?:Map|Set)$/.test(text) || !list || !ts.isArrayLiteralExpression(list) || !list.elements.length || list.elements.some(ts.isSpreadElement)) return undefined;
+        const pairs = pairsOf(e), keys = pairs ? pairs.map(([key]) => key) : list.elements;
+        if (text === "Map" && !pairs) return undefined;
+        const [one, held] = this.checker.getTypeArguments(this.checker.getTypeAtLocation(e) as ts.TypeReference).map(t => this.checker.getBaseTypeOfLiteralType(t));
+        const key = one && keys.every(k => Number.isInteger(this.outside.value(k))) && one.flags & ts.TypeFlags.Number ? INT : one ? this.typeOfType(one, e) : null;
+        return text === "Set" ? this.setOf(key, e) : this.mapOf(key, held ? this.typeOfType(held, e) : null, e);
+    }
+
     /** Reads explicit type arguments on `new Map<K, V>()` / `new Set<T>()` so `i32` is preserved instead of erasing to `number`. */
     containerFromInit(init: ts.Expression, at: ts.Node, requireTypeArgs = true): PType | null | undefined {
         let e = init;
         while (ts.isParenthesizedExpression(e)) e = e.expression;
         if (!ts.isNewExpression(e) || !ts.isIdentifier(e.expression)) return undefined;
         const text = e.expression.text;
+        const filled = e.typeArguments ? undefined : this.filledWith(e, text);
+        if (filled !== undefined) return filled;
         if (text === "Map") {
             const ta = e.typeArguments;
             if (!ta || ta.length !== 2) {
@@ -2759,12 +2783,12 @@ export class Classes {
         return own === "PurrNavMeshObstacleOptions" ? OBSTACLE_SETTINGS : own === "PurrNavMeshLinkOptions" ? LINK_SETTINGS : null;
     }
 
-    /** A list of `element`: of a value, not of another list. */
+    /** A list of `element`: of a value, or of lists. */
     listOf(element: PType | null, node: ts.Node, at: ts.Node): PType | null {
         if (!element) return null;
-        if (element.k === "list" || element.k === "map" || element.k === "set" || element.k === "event" || element.k === "input" || element.k === "devices"
+        if (element.k === "map" || element.k === "set" || element.k === "event" || element.k === "input" || element.k === "devices"
             || element.k === "void" || element.k === "physicsComp" || element.k === "obstacleSettings" || element.k === "maybe") {
-            this.problems.push(problemAt("PTS0001", node, element.k === "maybe" ? noneInside("A list", element) : element.k === "list" ? "Nested lists aren't supported. Store one list per entity." : `Lists can't hold ${spoken(element)}. Store values or entity references.`));
+            this.problems.push(problemAt("PTS0001", node, element.k === "maybe" ? noneInside("A list", element) : `Lists can't hold ${spoken(element)}. Store values or entity references.`));
             return null;
         }
         void at;

@@ -16,20 +16,20 @@ system Lookout__step(mut Lookout lookout, Box3D.Body body, Box3D.Physics physics
     float3 end = body.position + float3(0, -1, 0);
     if (lookout.how == "areas")
     {
-        float3 ray_from = body.position;
-        float3 ray_to = end;
-        bool hit_found = physics.Raycast(ray_from, ray_to, out var hit, default, true);
-        if (hit_found)
+        float3 ray__from = body.position;
+        float3 ray__to = end;
+        bool hit__found = physics.Raycast(ray__from, ray__to, out var hit, default, true);
+        if (hit__found)
         {
             lookout.seen += 1;
         }
     }
     else if (lookout.how == "inside")
     {
-        float3 ray_from = body.position;
-        float3 ray_to = end;
-        bool hit_found = physics.Cast(Box3D.Sphere { radius = 0.0 }, ray_from, quaternion.identity, ray_to, out _, default, false, true, Box3D.QueryFilter { category = -1, mask = 0x0 });
-        if (hit_found)
+        float3 ray__from = body.position;
+        float3 ray__to = end;
+        bool hit__found = physics.Cast(Box3D.Sphere { radius = 0.0 }, ray__from, quaternion.identity, ray__to, out _, default, false, true, Box3D.QueryFilter { category = -1, mask = 0x0 });
+        if (hit__found)
         {
             lookout.seen += 2;
         }

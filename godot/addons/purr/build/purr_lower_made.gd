@@ -212,7 +212,7 @@ static func plan(ctx: RefCounted, sp: Dictionary, rest: Array, name: String, giv
 			while early < 0 and until + 1 < rest.size() and _only_sets(ctx, sp, rest[until + 1], name):
 				until += 1
 			sp.spawns.append({"early": rest[early] if early >= 0 else {}, "until": rest[until], "add": add,
-				"kept": early >= 0 or PurrLowerOrder.names_in(rest.slice(until + 1)).has(name)})
+				"kept": early >= 0 or PurrLowerOrder.names_in(rest.slice(until + 1)).has(name) or _in_view(rest.slice(until + 1), name)})
 			return
 		var blocks := blocks_of(s)
 		if blocks.any(func(b: Array) -> bool: return adds_in(b, name)):

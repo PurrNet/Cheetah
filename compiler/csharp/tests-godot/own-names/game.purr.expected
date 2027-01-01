@@ -1,0 +1,124 @@
+settings
+{
+    title = "OwnNames";
+    tickRate = 60;
+}
+
+component Body
+{
+    int Hits;
+    float Near;
+    float3 Turned;
+}
+
+[Tick]
+system Body_Look(mut Box3D.Body ownBody2, mut Body body, Time time, Box3D.Physics physics)
+{
+    mut float3 ray_from = ownBody2.position;
+    mut float3 ray_to = ownBody2.position + float3(0, -1, 0) * 4.0;
+    mut long ray_mask = 0xFFFFFFFFL;
+    mut bool ray_areas = false;
+    bool ownBody_found = physics.Raycast(ray_from, ray_to, out _, ownBody2, ray_areas, Box3D.QueryFilter { category = -1, mask = ray_mask });
+    if ((ownBody_found ? 1 : 0) > 0) body.Hits++;
+    Godot.ImpulseAt(physics, ownBody2, float3(0, 1, 0), float3(1, 0, 0), time.dt);
+    ownBody2.impulse += (float3(0, 1, 0) * body.Near) * time.dt;
+}
+
+event(Changed<Body.Hits> purrChange) Body_Struck(mut Box3D.Body ownBody, with Body)
+{
+    int hits = purrChange.value;
+    ownBody.velocity = float3(0, 1, 0) * hits;
+}
+
+event(PlayerJoined) Body_Stop(query (with Body) everyBody, mut World world)
+{
+    foreach (var body in everyBody)
+    {
+        Body_Halt(0.5) at body.entity;
+    }
+}
+
+scene Main { }
+
+component Character
+{
+    int Jumps;
+    float body;
+    Entity<Character> Next;
+}
+
+event(EarlySpawned) Character_Setup(with Main)
+{
+    Spawn(Character, Box3D.Body, Godot.Character3D, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    Spawn(Body, Box3D.Body, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+    Spawn(Vehicle, Box3D.Body, Vehicles.Vehicle, Godot.Layers { layer = 1, mask = 1 }, Box3D.CollisionFilter { category = 0x100000001, mask = 0x100000001 });
+}
+
+[Tick]
+system Character_Step(mut Box3D.Body body, mut Godot.Character3D ownCharacter2, mut Godot.Layers ownLayers, mut Box3D.CollisionFilter ownFilter, mut Character ownCharacter, query (with Character) everyCharacter, Time time, Box3D.Physics physics, mut World world)
+{
+    float layers = ownCharacter.body + 1;
+    ownCharacter2.velocity = float3(0, 1, 0) * layers;
+    mut int filter = 0;
+    for (int i = 0; i < 3; i++) filter += i;
+    ownLayers.mask = ownLayers.mask | 0x4L;
+    Godot.SetFilter(ownFilter, ownLayers.layer, 0, false);
+    ownCharacter2.meets = ownLayers.mask;
+    ownCharacter.Jumps += filter;
+    ownLayers.layer = ownLayers.layer | 0x2L;
+    Godot.SetFilter(ownFilter, ownLayers.layer, 0, false);
+    if (ownCharacter2.onFloor && !(ownCharacter2.onWall && !ownCharacter2.onFloor && !ownCharacter2.onCeiling)) ownCharacter.Jumps++;
+    Godot.MoveAndSlide(physics, body, ownCharacter2, time.dt);
+    Character_Push(ownCharacter, float3(0, 1, 0));
+    foreach (var character in everyCharacter)
+    {
+        world.Edit<Character>(character.entity, otherCharacter)
+        {
+            otherCharacter.Jumps += 1;
+        }
+    }
+    var vehicle = ownCharacter.Next;
+    if (world.Has<Character>(vehicle))
+    {
+        world.Edit<Character>(vehicle, otherCharacter)
+        {
+            Character_Push(otherCharacter, world.Get<Godot.Character3D>(vehicle).velocity);
+        }
+    }
+}
+
+component Vehicle
+{
+    Entity Left;
+    float Power;
+}
+
+[Tick]
+system Vehicle_Drive(Box3D.Body ownBody, mut Vehicles.Vehicle ownVehicle, Vehicle vehicle, mut World world)
+{
+    var body = ownBody.velocity;
+    Vehicles.SetEngineForce(ownVehicle, vehicle.Power + Math.Length(body));
+    Vehicles.SetBrake(ownVehicle, ownVehicle.brake + (1));
+    if (world.Exists(vehicle.Left)) GodotWheelSteeringByCar(world, vehicle.Left, this, ownVehicle, 0.2);
+}
+
+void Body_Halt(float keptAngles) given (mut Box3D.Body ownBody, mut Body body)
+{
+    ownBody.rotation = quaternion.Euler(((Godot.Euler(ownBody.rotation) * 57.29578) + (float3(0, keptAngles, 0))) * 0.017453292);
+    ownBody.velocity *= keptAngles;
+    body.Turned = Godot.Euler(ownBody.rotation);
+}
+
+void Character_Push(mut Character body, float3 character) given (mut Box3D.Body ownBody, mut Godot.Character3D ownCharacter2)
+{
+    ownCharacter2.velocity += character;
+    body.Jumps += ownCharacter2.slid.count;
+    ownBody.position += character * body.body;
+}
+
+// Godot's Steering of a VehicleWheel3D, set by its car's code: `held` is what that has said of the car so far
+void GodotWheelSteeringByCar(mut World world, Entity wheel, Entity car, Vehicles.Vehicle held, float value)
+{
+    var of = Vehicles.CarOf(world, wheel, car, held);
+    world.Edit<Vehicles.VehicleWheel>(wheel, edited) { Vehicles.SetSteering(edited, of, value); }
+}

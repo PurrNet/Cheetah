@@ -83,7 +83,7 @@ namespace PurrNet.Cheetah.CSharp
             if (diagnostics.Count > said)
             {
                 entry.Why = $"`{field.Name}` can't be read in simulated code. " + diagnostics[said].Message.TrimEnd('.');
-                diagnostics.RemoveRange(said, diagnostics.Count - said);
+                Unsay(said);
                 return;
             }
             entry.Type = text;

@@ -14,25 +14,25 @@ component Seeker
 [Tick]
 system Seeker__step(mut Seeker seeker, Box3D.Body body, Box3D.Physics physics)
 {
-    bool down_found = physics.Raycast(body.position, body.position + float3(0, -1, 0) * 10.0, out var down);
-    if (down_found)
+    bool down__found = physics.Raycast(body.position, body.position + float3(0, -1, 0) * 10.0, out var down);
+    if (down__found)
     {
         seeker.ground = down.point.y;
     }
-    float3 query_from = body.position;
-    float3 query_to = body.position + float3(0.0, 0.0, -5.0);
-    bool ahead_found = physics.Raycast(query_from, query_to, out var ahead, body, true);
-    seeker.blocked = ahead_found;
+    float3 query__from = body.position;
+    float3 query__to = body.position + float3(0.0, 0.0, -5.0);
+    bool ahead__found = physics.Raycast(query__from, query__to, out var ahead, body, true);
+    seeker.blocked = ahead__found;
     if (seeker.blocked && ahead.normal.y < 0.5)
     {
         seeker.seen = ahead.entity;
     }
-    float hull_radius = 0.5;
-    mut float hull_height = 2.0;
-    hull_height = 3.0;
+    float hull__radius = 0.5;
+    mut float hull__height = 2.0;
+    hull__height = 3.0;
     float3 around__at = body.position;
     quaternion around__rot = body.rotation;
-    physics.Overlap(Box3D.Capsule { radius = hull_radius, height = hull_height }, around__at, around__rot, out mut var crowd, false);
+    physics.Overlap(Box3D.Capsule { radius = hull__radius, height = hull__height }, around__at, around__rot, out mut var crowd, false);
     crowd.Remove(this);
     if ((crowd.count > 0))
     {
@@ -45,29 +45,29 @@ system Seeker__step(mut Seeker seeker, Box3D.Body body, Box3D.Physics physics)
     {
         seeker.seen = other;
     }
-    physics.Overlap(Box3D.Capsule { radius = hull_radius, height = hull_height }, around__at, around__rot, out mut var other__38_21, false);
+    physics.Overlap(Box3D.Capsule { radius = hull__radius, height = hull__height }, around__at, around__rot, out mut var other__38_21, false);
     other__38_21.Remove(this);
     foreach (var other in other__38_21)
     {
         seeker.seen = other;
     }
     float3 fall__at = body.position;
-    bool drop_hit = physics.Cast(Box3D.Box { size = float3(1.0, 1.0, 1.0) }, fall__at, quaternion.identity, fall__at + float3(0, -1, 0) * 4.0, out var drop_cast, body, false, true);
-    float drop_fraction = drop_hit ? drop_cast.fraction : 1.0;
-    seeker.ground = drop_fraction * 4.0;
+    bool drop__hit = physics.Cast(Box3D.Box { size = float3(1.0, 1.0, 1.0) }, fall__at, quaternion.identity, fall__at + float3(0, -1, 0) * 4.0, out var drop__cast, body, false, true);
+    float drop__fraction = drop__hit ? drop__cast.fraction : 1.0;
+    seeker.ground = drop__fraction * 4.0;
     if (seeker.blocked)
     {
-        float3 here_from = body.position;
-        float3 here_to = body.position + float3(0, 1, 0);
-        bool up_found = physics.Raycast(here_from, here_to, out var up, default, true);
-        seeker.blocked = up_found;
+        float3 here__from = body.position;
+        float3 here__to = body.position + float3(0, 1, 0);
+        bool up__found = physics.Raycast(here__from, here__to, out var up, default, true);
+        seeker.blocked = up__found;
     }
     else if (seeker.ground > 1.0)
     {
-        float3 here_from = body.position;
-        float3 here_to = body.position + float3(0, 1, 0);
-        bool up_found = physics.Cast(Box3D.Sphere { radius = 0.0 }, here_from, quaternion.identity, here_to, out _, default, false, true);
-        seeker.blocked = up_found;
+        float3 here__from = body.position;
+        float3 here__to = body.position + float3(0, 1, 0);
+        bool up__found = physics.Cast(Box3D.Sphere { radius = 0.0 }, here__from, quaternion.identity, here__to, out _, default, false, true);
+        seeker.blocked = up__found;
     }
 }
 

@@ -561,25 +561,15 @@ namespace PurrNet.Cheetah.CSharp
             _ => null,
         };
 
-        // Every method a raise may call is learned with the method that raises, and is the simulation's where the raise is
-        void LearnRaised(Facts f)
+        // Every method a raise may call is learned with the method that raises (Learned), and is the simulation's where the raise is (Mark)
+        IEnumerable<IMethodSymbol> RaisedToLearn(Facts f)
         {
             if (raisesOf.Count == 0 || !raisesOf.TryGetValue(f.Method, out var list))
-                return;
+                yield break;
             foreach (var h in list.Select(r => r.Subscribers).Distinct())
                 foreach (var c in h.Cases)
                     if (OnlyInspector(h, c) || EngineHelper(c) == null) // (one that is the engine's is refused at its `+=`)
-                        Learn(c);
-        }
-
-        void MarkRaised(Facts f, bool match, bool local)
-        {
-            if (raisesOf.Count == 0 || !raisesOf.TryGetValue(f.Method, out var list))
-                return;
-            foreach (var h in list.Select(r => r.Subscribers).Distinct())
-                foreach (var c in h.Cases)
-                    if (facts.TryGetValue(c, out var callee))
-                        Mark(callee, match, local);
+                        yield return c;
         }
 
         // What a raise reaches: what each method it may call reads and changes, of the entity that method runs for,

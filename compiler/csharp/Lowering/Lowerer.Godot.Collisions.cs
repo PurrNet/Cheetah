@@ -97,13 +97,13 @@ namespace PurrNet.Cheetah.CSharp
             switch (method.Name)
             {
                 case "MoveAndCollide":
-                    return "Godot.MoveAndCollide(" + (three ? code.PhysicsName : code.Physics2DName) + ", body, character, "
+                    return "Godot.MoveAndCollide(" + (three ? code.PhysicsName : code.Physics2DName) + ", " + BodyHere + ", " + CharacterHere + ", "
                         + GodotArgument(call, method, "motion") + ", " + code.TimeName + ".dt" + most + ")";
-                case "GetSlideCollisionCount": return "character.slid.count";
-                case "GetSlideCollision": return "character.slid[" + Expression(args[0].Expression) + "]";
-                case "GetLastSlideCollision": return "Godot.LastSlid(character.slid)";
-                case "GetRealVelocity": return "character.realVelocity";
-                default: return "character.lastMotion";
+                case "GetSlideCollisionCount": return CharacterHere + ".slid.count";
+                case "GetSlideCollision": return CharacterHere + ".slid[" + Expression(args[0].Expression) + "]";
+                case "GetLastSlideCollision": return "Godot.LastSlid(" + CharacterHere + ".slid)";
+                case "GetRealVelocity": return CharacterHere + ".realVelocity";
+                default: return CharacterHere + ".lastMotion";
             }
         }
 
@@ -140,7 +140,7 @@ namespace PurrNet.Cheetah.CSharp
             bool flat = IsGodot2DBody(nodeType);
             bool character = IsGodotCharacter2D(nodeType) || IsGodotCharacter3D(nodeType);
             string of = "(" + (flat ? code.Physics2DName : code.PhysicsName) + ", "
-                + (character ? "body, character" : TheWorld(call) + ", " + OwnEntity(call) + ", body") + ", ";
+                + (character ? BodyHere + ", " + CharacterHere : TheWorld(call) + ", " + OwnEntity(call) + ", " + BodyHere) + ", ";
             if (method.Name == "MoveAndCollide")
                 return GodotCollidesArguments(call, method, !flat, out string most)
                     ? "Godot.TestAndCollide" + of + GodotArgument(call, method, "motion") + (character ? ", " + code.TimeName + ".dt" : "") + most + ")"

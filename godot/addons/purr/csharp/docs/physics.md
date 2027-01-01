@@ -167,7 +167,7 @@ Nodes From Collision** off lets the two touch each other:
 | `HingeJoint3D` | A hinge about the joint's z, as Godot's, with **Use Limit** (Lower and Upper) and its **Motor** |
 | `SliderJoint3D` | A slider along the joint's x, within its linear limits; its angular limits (0 and 0) hold its turn |
 | `ConeTwistJoint3D` | A ball joint swinging as far as its **Swing Span**, 90 degrees at most (180 is free), and twisting within its **Twist Span** where that's under 180 degrees |
-| `Generic6DOFJoint3D` | Lock every axis for a weld, free one angular axis for a hinge or one linear axis for a slider, or free all three angular axes without limits, springs or motors for a ball joint. An axis is locked when its limit is on and Lower is at least Upper. A hinge or slider uses the free axis's limit, spring (Stiffness, Damping, Equilibrium Point) and motor |
+| `Generic6DOFJoint3D` | Lock every axis for a weld, free one angular axis for a hinge or one linear axis for a slider, or free all three angular axes without limits, springs or motors for a ball joint. An axis is locked when its limit is on and Lower is at least Upper. A hinge or slider uses the free axis's limit, spring (Stiffness, Damping, Equilibrium Point), motor and, with Jolt, its **Drive**'s limit (Godot 4.8) |
 
 ### A swinging crane
 

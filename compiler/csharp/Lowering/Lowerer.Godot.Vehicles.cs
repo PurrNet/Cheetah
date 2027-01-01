@@ -98,7 +98,7 @@ namespace PurrNet.Cheetah.CSharp
         // The car of a wheel as the arguments that follow the wheel in packages/vehicles (CarOf): nothing for code that
         // runs for no car
         string GodotItsCar(SyntaxNode at) =>
-            code.GodotVehicle != Access.None && GodotOwnCar(code) ? ", " + OwnEntity(at) + ", vehicle" : "";
+            code.GodotVehicle != Access.None && GodotOwnCar(code) ? ", " + OwnEntity(at) + ", " + VehicleHere : "";
 
         // A wheel's member read. Null for one any node has (`Entity`)
         string GodotWheelMember(ExpressionSyntax m, string name, string wheel)
@@ -174,7 +174,7 @@ namespace PurrNet.Cheetah.CSharp
                 return GodotVehicleWritten(left, name);
             string value = Expression(a.Right);
             if (!wheel && SelfEntity(receiver, code) && code.GodotVehicle == Access.Write)
-                return "Vehicles.Set" + does.Does + "(vehicle, " + (op == null ? value : "vehicle." + does.Field + " " + op + " (" + value + ")") + ")";
+                return "Vehicles.Set" + does.Does + "(" + VehicleHere + ", " + (op == null ? value : VehicleHere + "." + does.Field + " " + op + " (" + value + ")") + ")";
             if (ParallelEditRefused(a, wheel ? "Vehicles.VehicleWheel" : "Vehicles.Vehicle"))
                 return "";
             string own = wheel && (said || takes) ? GodotItsCar(a) : "";

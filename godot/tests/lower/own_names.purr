@@ -1,0 +1,361 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+// The scripts' signals: a signal emitted on a node is an event the match sends to its entity, an events autoload's
+// to the whole match
+namespace Godot.Signals
+{
+    event hurt { float time; Entity enemy; }
+}
+
+component A
+{
+    List<int> order = [3, 1, 2];
+}
+
+[Tick]
+system A__step(mut A a)
+{
+    a.order.Sort(a__10_8, b__10_8) { return a__10_8 < b__10_8; }
+    a.order.Add(a.order.count);
+}
+
+component Body
+{
+    int hits = 0;
+    float3 turned;
+}
+
+[Tick]
+system Body__step(with Body, mut Box3D.Body body)
+{
+    float my_body = 2.0;
+    body.velocity = float3(0, 1, 0) * my_body;
+    Body_halt(0.5);
+}
+
+void Body_halt(float my_body) given (mut Body sim_body, mut Box3D.Body body)
+{
+    body.velocity *= my_body;
+    sim_body.hits += 1;
+    sim_body.turned = Godot.Euler(body.rotation);
+}
+
+component Character
+{
+    int jumps = 0;
+    float body = 1.0;
+    Entity next;
+}
+
+[Tick]
+system Character__step(mut Character sim_character, mut Box3D.Body body, mut Godot.Character3D character, Time time, mut World world, Box3D.Physics physics)
+{
+    float layers = sim_character.body + 1.0;
+    character.velocity = float3(0, 1, 0) * layers;
+    mut int filter = 0;
+    for (mut int i = 0; i < 3; i++)
+    {
+        filter += i;
+    }
+    sim_character.jumps += filter;
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+    Character_push(this, float3(0, 1, 0));
+    mut Entity my_character = sim_character.next;
+    if (world.Exists(my_character))
+    {
+        world.Edit<Godot.Character3D>(my_character, edited) { edited.velocity = float3(0, 1, 0); }
+        Character_push(my_character, world.Get<Godot.Character3D>(my_character).velocity);
+    }
+    Send(Godot.Views.V0 { self = this, line = 24, a0 = my_character, a1 = filter });
+}
+
+void Character_push(Entity my_body, float3 my_character) given (mut Box3D.Body body, mut Godot.Character3D character, mut World world)
+{
+    character.velocity += my_character;
+    world.Edit<Character>(my_body, edited) { edited.jumps += 1; }
+    body.position += my_character * Character_layers_of(my_body);
+}
+
+float Character_layers_of(Entity body) given (World world)
+{
+    return world.Get<Character>(body).body;
+}
+
+component E
+{
+    int hits = 0;
+}
+
+event(Box3D.Touched purrEvent) E__hit(mut E e, mut Box3D.Body body, mut World world)
+{
+    e.hits += 1;
+    body.velocity = float3(0, 1, 0);
+    mut Entity my_e = E_as(world, purrEvent.other);
+    if (world.Exists(my_e))
+    {
+        world.Edit<E>(my_e, edited) { edited.hits += e.hits; }
+    }
+}
+
+[Each]
+event(PlayerJoined purrEvent) E__joined(mut E e, World world)
+{
+    if (purrEvent.player != Godot.OwnerOf(world, this))
+    {
+        e.hits += 1;
+    }
+}
+
+component Enemy
+{
+    Entity next;
+    float health = 5.0;
+    float body = 1.0;
+    List<Entity> seen;
+}
+
+singleton EnemyStatics
+{
+    int total = 0;
+}
+
+[Tick]
+system Enemy__step(mut Enemy enemy, mut EnemyStatics enemyStatics, mut Transform transform, Time time, mut World world, query (with Enemy) everyEnemy, without Boss)
+{
+    float my_time = time.delta;
+    enemy.health -= my_time;
+    mut Entity my_enemy_ = enemy.next;
+    if (world.Exists(my_enemy_))
+    {
+        world.Edit<Enemy>(my_enemy_, edited) { edited.health += enemy.health; }
+        Enemy_push(my_enemy_, 2.0, this);
+    }
+    foreach (var my_world in enemy.seen)
+    {
+        world.Edit<Enemy>(my_world, edited) { edited.health += 1.0; }
+    }
+    mut int every_enemy = 0;
+    foreach (var boss in everyEnemy)
+    {
+        every_enemy += 1;
+        world.Edit<Enemy>(boss.entity, edited) { edited.body += my_time; }
+    }
+    mut Map<string, int> entries__27_17 = [];
+    entries__27_17["a"] = 1;
+    Map<string, int> physics = entries__27_17;
+    foreach (var layers__entry in physics)
+    {
+        enemyStatics.total += physics[layers__entry.key] + layers__entry.key.length;
+    }
+    int my_enemy = 3;
+    enemyStatics.total += my_enemy + every_enemy;
+    this.Send(Godot.Signals.hurt { time = my_time, enemy = this });
+    Debug.Log($"{$"body {enemyStatics.total}"}");
+    if (enemyStatics.total == 1)
+    {
+    }
+    else if (enemyStatics.total > 3)
+    {
+        int filter = enemyStatics.total;
+        enemyStatics.total = filter - 1;
+    }
+    transform.position = float3(0, 1, 0) * my_time + transform.position;
+}
+
+event(Godot.Signals.hurt purrEvent) Enemy__hurt(mut Enemy enemy, mut World world)
+{
+    mut float time = purrEvent.time;
+    mut Entity my_enemy = purrEvent.enemy;
+    world.Edit<Enemy>(my_enemy, edited) { edited.health -= time; }
+    time += 1.0;
+    enemy.health += time;
+}
+
+command(float body, Entity my_enemy) Enemy_ask(PlayerID sender, mut Enemy enemy, mut World world)
+{
+    enemy.health = body;
+    if (world.Exists(my_enemy))
+    {
+        world.Edit<Enemy>(my_enemy, edited) { edited.health = body; }
+    }
+}
+
+command(float sender) Enemy_tell(mut Enemy enemy, with ownership)
+{
+    enemy.health = sender;
+}
+
+void Enemy_push(Entity my_transform, float time, Entity my_me) given (Enemy enemy, mut Transform transform, Time.Scale timeScale, mut World world, Entity me)
+{
+    world.Edit<Enemy>(my_transform, edited) { edited.health -= time * timeScale.value; }
+    world.Edit<Enemy>(my_me, edited) { edited.health += enemy.health; }
+    transform.localPosition = Godot.LocalPositionOf(world, my_transform) * time + float3(1, 1, 1);
+}
+
+component T
+{
+    int hits = 0;
+}
+
+event(Box3D.Touched purrEvent) T__hit(mut T t, mut World world)
+{
+    t.hits += 1;
+    mut Entity body = E_as(world, purrEvent.other);
+    if (world.Exists(body))
+    {
+        world.Edit<E>(body, edited) { edited.hits += t.hits; }
+        world.Edit<Box3D.Body>(body, edited) { edited.velocity = float3(0, 1, 0); }
+    }
+}
+
+component Vehicle
+{
+    float power = 1.0;
+}
+
+[Tick]
+system Vehicle__step(Vehicle sim_vehicle, Box3D.Body body, mut Vehicles.Vehicle vehicle)
+{
+    float3 my_body = body.velocity;
+    float my_vehicle = sim_vehicle.power;
+    Vehicles.SetEngineForce(vehicle, my_vehicle + Math.Length(my_body));
+}
+
+component Boss
+{
+    float rage = 1.0;
+}
+
+[Tick]
+system Boss__rage(mut Boss boss, Enemy enemy, mut EnemyStatics enemyStatics, Time time, mut World world)
+{
+    float my_boss = time.delta;
+    mut Entity my_enemy = enemy.next;
+    boss.rage += my_boss + enemy.health;
+    float my_edited = 2.0;
+    if (world.Exists(my_enemy))
+    {
+        world.Edit<Enemy>(my_enemy, edited) { edited.health -= boss.rage; }
+        world.Edit<Enemy>(my_enemy, edited) { edited.health += my_edited; }
+    }
+    int boss_statics = enemyStatics.total;
+    enemyStatics.total = boss_statics + 1;
+}
+
+[Tick]
+system Boss__step(with Boss, mut Enemy enemy, mut EnemyStatics enemyStatics, mut Transform transform, Time time, mut World world, query (with Enemy) everyEnemy)
+{
+    float my_time = time.delta;
+    enemy.health -= my_time;
+    mut Entity my_enemy_ = enemy.next;
+    if (world.Exists(my_enemy_))
+    {
+        world.Edit<Enemy>(my_enemy_, edited) { edited.health += enemy.health; }
+        Boss_push(my_enemy_, 2.0, this);
+    }
+    foreach (var my_world in enemy.seen)
+    {
+        world.Edit<Enemy>(my_world, edited) { edited.health += 1.0; }
+    }
+    mut int every_enemy = 0;
+    foreach (var boss in everyEnemy)
+    {
+        every_enemy += 1;
+        world.Edit<Enemy>(boss.entity, edited) { edited.body += my_time; }
+    }
+    mut Map<string, int> entries__27_17 = [];
+    entries__27_17["a"] = 1;
+    Map<string, int> physics = entries__27_17;
+    foreach (var layers__entry in physics)
+    {
+        enemyStatics.total += physics[layers__entry.key] + layers__entry.key.length;
+    }
+    int my_enemy = 3;
+    enemyStatics.total += my_enemy + every_enemy;
+    this.Send(Godot.Signals.hurt { time = my_time, enemy = this });
+    Debug.Log($"{$"body {enemyStatics.total}"}");
+    if (enemyStatics.total == 1)
+    {
+    }
+    else if (enemyStatics.total > 3)
+    {
+        int filter = enemyStatics.total;
+        enemyStatics.total = filter - 1;
+    }
+    transform.position = float3(0, 1, 0) * my_time + transform.position;
+}
+
+void Boss_push(Entity transform, float my_boss, Entity me) given (mut Boss boss)
+{
+    boss.rage += my_boss;
+    Enemy_push(transform, my_boss, me);
+}
+
+[Tick]
+system PushSystem__push(mut E my_body, mut Box3D.Body body, Time time)
+{
+    body.velocity += float3(0, 1, 0) * time.delta;
+    my_body.hits += 1;
+}
+
+[Tick]
+system PushSystem__pull(mut Enemy enemy, mut Transform transform, Time time)
+{
+    enemy.health += time.delta;
+    transform.localPosition += float3(0, 1, 0) * time.delta;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
+    physics.frictionMix = Box3D.Mix.Minimum;
+    physics.bounceMix = Box3D.Mix.Added;
+}
+
+// View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)
+namespace Godot.Views
+{
+    [Shown] event V0 { Entity self; int line; Entity a0; int a1; }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+Entity E_as(World world, Entity e)
+{
+    return world.Has<E>(e) ? e : default;
+}
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    PlayerID OwnerOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Owner>(e, out var o)) return o.player;
+        return default;
+    }
+    float3 LocalPositionOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Box3D.Body>(e, out var b)) return b.position;
+        if (Vehicles.PoseOnCar(world, e, out var hung, out _)) return hung;
+        if (world.TryGet<Transform>(e, out var t)) return t.localPosition;
+        return default;
+    }
+}
+
+// plain values: 

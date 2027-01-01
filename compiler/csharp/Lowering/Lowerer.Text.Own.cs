@@ -334,7 +334,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var gone in unsaid.Where(gone => !LoweringDiagnostic.IsWarningId(gone.Value.Id)))
                 if (gone.Key.DeclaringSyntaxReferences.Any(r => diagnostics.Any(d => !d.IsHint && d.Location.SourceTree == r.SyntaxTree && r.Span.Contains(d.Location.SourceSpan))))
                     if (!diagnostics.Contains(gone.Value))
-                        diagnostics.Add(gone.Value);
+                        Say(gone.Value);
             foreach (var asked in textsAsked.Where(asked => Sayable(asked.Says) == null).GroupBy(asked => (ISymbol)asked.Says, SymbolEqualityComparer.Default).ToList())
             {
                 var at = asked.Select(one => one.At).FirstOrDefault(code => MatchRuns(code, new HashSet<ISymbol>(SymbolEqualityComparer.Default)));

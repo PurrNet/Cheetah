@@ -69,7 +69,7 @@ export class Names {
      * Where the variable `made`, a copy in the match of what one of `places` keeps, tells the two apart: `const r = high ? this.top : this.low;`
      * and then `by` changes the one it's of before `use` reads it, or changes the copy and doesn't put it back (`by` is `use`).
      */
-    apart(made: ts.VariableDeclaration, places: readonly ts.Expression[]): { readonly place: ts.Expression; readonly by: ts.Node; readonly use: ts.Node } | null {
+    apart(made: ts.VariableDeclaration | ts.ParameterDeclaration, places: readonly ts.Expression[]): { readonly place: ts.Expression; readonly by: ts.Node; readonly use: ts.Node } | null {
         const symbol = this.checker.getSymbolAtLocation(made.name)!, root = rootOf(made), uses: ts.Node[] = [], through: ts.Node[] = [];
         if (!places.length) return null;
         visitAll(root, n => {
@@ -77,11 +77,12 @@ export class Names {
             if (this.helpers.changedAt(n, symbol)?.length && !this.givenBefore(made, n)) through.push(n);
         });
         for (const place of places) {
-            const put = through.find(n => !this.takenAfter(made, n, place));
+            const put = through.find(n => ts.isParameter(made) || !this.takenAfter(made, n, place));
             if (put) return { place, by: put, use: put };
             const holders = this.holders({ of: place, each: false });
             for (const by of this.helpers.doing(root, n => this.does(n, holders).changes, holders.map(h => h.kept))) {
-                const use = through.includes(by) || by.pos < made.end ? undefined : usedAfter(by, root, uses);
+                const loop = made.parent.parent, turns = ts.isParameter(made) || ts.isForOfStatement(loop) && runsAfter(by, loop, [loop.statement]) ? uses[0] : undefined; // (A later turn's)
+                const use = through.includes(by) || by.pos < made.end ? undefined : usedAfter(by, root, uses) ?? turns;
                 if (use) return { place, by, use };
             }
         }
@@ -89,7 +90,7 @@ export class Names {
     }
 
     /** Whether the variable `made` always has another value by the time `at` runs, a new one: `row = [];`. */
-    private givenBefore(made: ts.VariableDeclaration, at: ts.Node): boolean {
+    private givenBefore(made: ts.VariableDeclaration | ts.ParameterDeclaration, at: ts.Node): boolean {
         const symbol = this.checker.getSymbolAtLocation(made.name);
         for (let n = at; n.parent && !ts.isFunctionLike(n); n = n.parent) {
             const lines = linesOf(n.parent);
@@ -125,8 +126,8 @@ export class Names {
         const stale = (by: ts.Node) => !this.takenBefore(made, by) && !!after(by);
         const isList = !named.each && !this.classes.structOfType(this.checker.getTypeAtLocation(made));
         const copy = !through.length && !changing.some(stale);
-        // (A list is copied only where its place can't be named: it may be long)
-        if (copy && !isList) return { how: "copy" };
+        // (A list is copied only where its place can't be named, as it may be long: one of a list that a line made has none)
+        if (copy && (!isList || this.isOfMade(named.of))) return { how: "copy" };
         if (given.length) return copy ? { how: "copy" } : { how: "renamed", by: given[0]!, use: through[0] ?? uses[uses.length - 1]! };
         if (!named.each && through.length && through.every(n => this.takenBefore(made, n) || this.takenAfter(made as ts.VariableDeclaration, n))
             && !changing.some(n => !through.includes(n) && stale(n))) return { how: "own" };
@@ -152,6 +153,13 @@ export class Names {
         };
         visit(rootOf(made));
         return found;
+    }
+
+    /** Whether `of` is in a list that only its line has: `[...this.rows].sort(...)[0]`. */
+    private isOfMade(of: ts.Expression): boolean {
+        let at = bare(of);
+        while (this.classes.heldAt(at) && !ts.isIdentifier(at)) at = bare(ts.isCallExpression(at) ? (at.expression as ts.PropertyAccessExpression).expression : (at as ts.PropertyAccessExpression | ts.ElementAccessExpression).expression);
+        return ts.isArrayLiteralExpression(at) || ts.isCallExpression(at) && !this.classes.isReference(at);
     }
 
     /** What keeps the object, from the nearest: `cells` and then `rows` of `this.rows[y].cells[x]`. */

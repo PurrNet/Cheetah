@@ -2004,15 +2004,14 @@ namespace PurrNet.Cheetah.CSharp
         void SettleShown()
         {
             EitherSettle(); // (a field one of whose lines a shown line couldn't take is a spawner's: Identity.Effects)
-            var written = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
-            foreach (var f in facts.Values.Where(f => f.Match))
-                written.UnionWith(f.FieldWrites);
-            var pending = facts.Values.Where(f => !f.ShownSettled && f.Syntax != null).OrderBy(f => f.Syntax.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(f => f.Syntax.SpanStart).ToList();
+            HashSet<ISymbol> written = null;
+            var pending = learned.Where(f => !f.ShownSettled && f.Syntax != null).OrderBy(f => f.Syntax.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(f => f.Syntax.SpanStart).ToList();
             foreach (var f in pending)
             {
                 f.ShownSettled = true;
                 if (f.Shown.Count == 0 && f.Runs.Count == 0)
                     continue;
+                Unsettle(f);
                 // The class takes a part: `partial`, on it and on what it is nested in
                 var open = f.Syntax.Ancestors().OfType<TypeDeclarationSyntax>().Where(t => !t.Modifiers.Any(SyntaxKind.PartialKeyword)).ToList();
                 foreach (var line in f.Shown.Where(l => l.Refused && l.RefusalId != null))
@@ -2037,6 +2036,12 @@ namespace PurrNet.Cheetah.CSharp
                             line.Refused = true;
                         f.Runs.Remove(run);
                         continue;
+                    }
+                    if (written == null)
+                    {
+                        written = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+                        foreach (var other in learned.Where(other => other.Match))
+                            written.UnionWith(other.FieldWrites);
                     }
                     SettleRun(f, run, written);
                     if (run.Lines.Count == 0)

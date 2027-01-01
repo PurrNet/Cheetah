@@ -26,7 +26,7 @@ singleton Taken
     List<Map<int, string>> maps;
 }
 
-singleton Said { int ticks; int wrong; int past; int nested; int own; }
+singleton Said { int ticks; int wrong; int past; int nested; int own; int sorted; }
 
 void Push(mut List<int> to, int n) { for (var i = 0; i < n; i++) to.Add(i * 7 % 11); }
 void PushAll(mut List<int> to, List<int> from) { foreach (var n in from) to.Add(n); }
@@ -142,6 +142,12 @@ system Change(mut Kept kept, mut Taken taken, mut Said said)
     mut var left = 0;
     while (Pop(own[1].cards) >= 0) left += 1;
     said.own = left * 1000 + own[0].cards.count;
+    // Lists put in the order of what they have
+    mut List<List<int>> lists = [[1, 2, 3], [4], [5, 6]];
+    lists.Sort(p, q) { return p.count < q.count; }
+    said.sorted = lists[0][0] * 100 + lists[1][0] * 10 + lists[2][0];
+    lists.Sort(p, q) { return q[0] + q.count < p[0] + p.count; }
+    said.sorted = said.sorted * 1000 + lists[0][0] * 100 + lists[1][0] * 10 + lists[2][0];
 }
 
 system Compare(Kept kept, Taken taken, mut Said said)
