@@ -1,5 +1,5 @@
-// Kinds of games, one by a define, for what a client pays to predict everything, what's near its player (RANGE) or what
-// is its own (OWNED): perf_predict.c plays them.
+// Kinds of games, one by a define, for what a client pays to predict everything, what's near its player (RANGE), what is
+// its own (OWNED) or what the game's filter says (FILTER): perf_predict.c plays them.
 #if PHYSICS || LOOT
 using Box3D;
 #endif
@@ -37,7 +37,11 @@ component Bearer { Bag bag; }
 singleton Every { List<Bag> all; }
 event(Spawned) Enter(Bearer bearer, mut Every every) { every.all.Add(bearer.bag); }
 #endif
+#if ENEMIES
+component Unit { float3 goal; float speed; int walked; int bumps; PlayerID target; bool chases; }
+#else
 component Unit { float3 goal; float speed; int walked; int bumps; }
+#endif
 #if BLOCK
 component Hero { int steps; float health; int hits; }
 #else
@@ -131,7 +135,11 @@ system Fill(mut Field field)
 #if BAGS || LISTED
             Bearer { bag = Bag { coins = field.made, inner = field.made % 8 == 0 ? Bag { } : null } },
 #endif
+#if ENEMIES
+            Unit { goal = Place(field.random, field.side), speed = 1 + field.random.NextFloat() * 3, bumps = field.made % 240 });
+#else
             Unit { goal = Place(field.random, field.side), speed = 1 + field.random.NextFloat() * 3 });
+#endif
 #if PARENTS
         if (field.made % 4 == 0)
         {
@@ -268,6 +276,31 @@ system Chase(mut Transform transform, mut Unit unit, query (Transform at, with H
     if (best > 4) transform.localPosition += to / Math.Sqrt(best) * (unit.speed * time.dt);
     unit.walked += 1;
 }
+#endif
+
+#if ENEMIES
+// One unit in 32 runs after a player, wherever it is, and the others walk. Each has somebody else to chase every 4 seconds
+system Pick(mut Unit unit)
+{
+    var turn = unit.walked + unit.bumps;
+    if (turn % 240 != 0) return;
+    var roll = (turn / 240 * 37 + unit.bumps * 11 + int(unit.speed * 1000)) % 64;
+    unit.chases = roll < 2;
+    unit.target = PlayerID(roll);
+}
+system Chase(mut Transform transform, mut Unit unit, query (Transform at, Owner owner, with Hero) heroes, Time time)
+{
+    mut var to = unit.goal;
+    if (unit.chases) foreach (var hero in heroes) if (hero.owner.player == unit.target) to = hero.at.localPosition;
+    var way = to - transform.localPosition;
+    var far = Math.Length(way);
+    unit.walked += 1;
+    if (far < 0.5) { if (!unit.chases) unit.goal = -unit.goal; return; }
+    transform.localPosition += way / far * (unit.speed * time.dt);
+}
+#if FILTER
+predict Chases(Unit unit, PlayerID player) { return unit.chases && unit.target == player; }
+#endif
 #endif
 
 #if HUNT

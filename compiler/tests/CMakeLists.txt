@@ -2640,9 +2640,14 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_sanitize PRIVATE MOVES)
     target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
-    # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each
-    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS BAGS LISTED)
-        foreach(mode IN ITEMS ALL RANGE OWNED)
+    # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each, and
+    # what a game's own filter says, in one
+    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS BAGS LISTED ENEMIES)
+        set(modes ALL RANGE OWNED)
+        if(kind STREQUAL "ENEMIES")
+            list(APPEND modes FILTER)
+        endif()
+        foreach(mode IN LISTS modes)
             set(target purr_perf_predict_${kind}_${mode})
             set(bridge)
             set(package)
