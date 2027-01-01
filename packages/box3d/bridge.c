@@ -1049,7 +1049,6 @@ void b3t_forget(void)
     b3SetLengthUnitsPerMeter(1.0f);
     rests_forget();
     if (arena) {
-        turn_to(purr_resident_arena(kind)); // First, as it links C's world again where another table was adopted (relink_arena)
         unmake();
         purr_resident_arenas_drop(kind);
         turn_to(purr_resident_arena(kind));
