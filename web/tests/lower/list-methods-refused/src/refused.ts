@@ -71,6 +71,7 @@ export class Squad extends Simulated {
         joined[1]!.weight = 1; // expect: PTS0002 includes: so changing it wouldn't change this.slots
         const pairs = [...new Map<string, i32>()]; // expect: PTS0002 includes: A list can't hold a Map's pairs. Loop over them: for (const [key, value] of
         const pair = pairs[0]; // (which has no type)
+        const ranked = [...this.names].sort((a, b) => b[1] - a[1]); // expect: PTS0002 includes: A list can't hold a Map's pairs. Sort its keys: [...this.names.keys()].sort((a, b) => this.names.get(a)! - this.names.get(b)!).
         this.slots.some(s => { s.weight = 1; return false; }); // expect: PTS0002 includes: s can't be changed
 
         // A list with no type, a part of one, and one as text

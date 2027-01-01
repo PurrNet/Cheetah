@@ -494,7 +494,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsRead14: refused PTS0002
+### TurnsRead14
 interface ItP { x: i32; y: i32; tag: string }
 export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
 export class It extends Simulated {

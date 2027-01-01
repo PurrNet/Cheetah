@@ -54,7 +54,7 @@ add a field to them while you play. With a named type it keeps its items.
 | Collection | What works |
 |---|---|
 | `T[]` | `length`, `[i]`, `at(-1)`, `push`, `pop`, `shift`, `unshift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `splice(i, n, ...)` of several, `const [card] = deck.splice(i, 1);`, `hand.push(...deck.splice(0, 3));`, `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `reverse`, `fill`, `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `slice(from, to)`, `join(", ")`, `flat()`, `flatMap`, `[...items]`, `[...items, 3, ...more]`, `for...of` |
-| `Map<K, V>` | `size`, `get(k) ?? d`, `set`, `has`, `delete`, `clear`, `new Map([["a", 1]])`, `new Map(m)`, `for (const [k, v] of map)`, `keys()` and `values()` in a `for...of`, `[...map.keys()]` and `[...map.values()]` |
+| `Map<K, V>` | `size`, `get(k) ?? d`, `set`, `has`, `delete`, `clear`, `new Map([["a", 1]])`, `new Map(m)`, `for (const [k, v] of map)`, `keys()` and `values()` in a `for...of`, `for (const [k, v] of [...map])` where the loop takes some out or puts some in, `[...map.keys()]` and `[...map.values()]` |
 | `Set<T>` | `size`, `add`, `has`, `delete`, `clear`, `new Set([1, 2])`, `new Set(s)`, `new Set(items)`, `for...of`, `[...set]` |
 
 A map's and a set's keys are `i32`, `string`, `PlayerID` or a simulated object; a `number` key is refused (`PTS0001`,
@@ -68,7 +68,9 @@ constant object, as `for (const [kind, stat] of Object.entries(STATS))` does.
 `const hand = this.hand; hand.push(card);`, `const slot = this.bag[0]!; slot.count += 1;`. Give a second place a new one (`[]`,
 `new Map<K, V>()`), a copy (`[...this.items]`, `this.grid.map(row => [...row])`, `new Map(m)`, `{ ...slot }`), or the one that the first gives up before anything
 changes it: `this.chest.push(slot); this.bag.splice(this.bag.indexOf(slot), 1);`. `for (const slot of [...this.bag])` can take out
-the one it is at. A loop over `[...this.bag]` or `this.bag.filter(...)` goes over a copy, so it can't change what a later turn reads.
+the one it is at. What a list's `filter`, `sort`, `slice`, `find` or `reduce` picks is the list's own too, in a loop and in a variable for
+one of them: `for (const slot of this.bag.filter(s => s.count < 1)) slot.count = 9;`, `const most = [...this.bag].sort((a, b) => b.count - a.count)[0]!;`.
+So is the one that a `let most` has after a loop over the list. A list of them in a variable, `const few = this.bag.filter(...)`, is a copy to read.
 One that nothing changes, like a price, can be in many. One handed to a method is read there, never changed.
 
 To get one from a map or make it, put the new one there before anything else looks:

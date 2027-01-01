@@ -45,8 +45,8 @@ import { instead, madeIn, notInMatch } from "./page-types.js";
 import { emptyUntilMade, makerOf, makersOf, setsPose, writerOf, writtenOf } from "./making.js";
 import { CARVING_OPTIONS, OBSTACLE_SIZES, OBSTACLE_SUPPORT } from "./obstacles.js";
 import { bare } from "./changes.js";
-import { EACH, givesOne, isNothing, orNothing, partsOf, pickedBy, pickOf, REORDERS, sourcesOf, type Part, type Picks } from "./picks.js";
-import { isReplaced, returnsOf, type Halved, type Sharing } from "./sharing.js";
+import { EACH, givesOne, isNothing, mapCopied, orNothing, partsOf, pickedBy, pickOf, REORDERS, sourcesOf, type Part, type Picks } from "./picks.js";
+import { isReplaced, returnsOf, written, type Halved, type Sharing } from "./sharing.js";
 import type { Dispatch, Picked, Tree, Variant } from "./tree.js";
 import { functionOf, LocalFunctions } from "./lifted.js";
 import { isSaidWhole, Whole } from "./whole.js";
@@ -249,6 +249,14 @@ interface Value {
 
 /** Whether a value may be missing, and which nothing it is then (Value.optional). */
 type Optional = boolean | "ray" | None;
+
+/** What a list of the pairs of the Map `map`, which `e` makes, is refused with. */
+function noPairs(e: ts.Expression, map: ts.Expression): string {
+    let isSorted = false;
+    for (let at: ts.Node = e.parent; ts.isExpression(at) || ts.isSpreadElement(at); at = at.parent) isSorted ||= ts.isPropertyAccessExpression(at) && /^(sort|toSorted)$/.test(at.name.text);
+    const of = map.getText();
+    return `A list can't hold a Map's pairs. ${isSorted ? `Sort its keys: [...${of}.keys()].sort((a, b) => ${of}.get(a)! - ${of}.get(b)!)` : `Loop over them: for (const [key, value] of ${of})`}.`;
+}
 
 /** Which of TypeScript's two of nothing a value that may be missing is without one. */
 function noneOf(value: Value): None {
@@ -1701,8 +1709,9 @@ export class Code {
             return;
         }
         if (!cls) {
-            const container = this.iteratedContainer(iterated);
+            const pairs = mapCopied(iterated), container = pairs && this.isMap(pairs.target) ? { kind: "map" as const, ...pairs, copied: true } : this.iteratedContainer(iterated);
             if (container) {
+                if (pairs && ts.isCallExpression(bare(iterated))) this.effects?.wrote(bare(iterated) as ts.CallExpression); // Array.from(this.byId)
                 this.forOfContainer(node, container, indent);
                 return;
             }
@@ -1798,17 +1807,9 @@ export class Code {
      * (`this.items = this.items.filter(...)`), and Purr's over what the place has, so that loop has a copy of its own.
      */
     private iterated(value: Value, from: ts.Expression, node: ts.ForOfStatement, indent: number): Value {
-        const hold = (): Value => {
-            const over = `purrOver${++this.temps}`;
-            this.out.line(indent, `${purrType(value.type)} ${over} = ${value.code};`, node);
-            return { ...value, code: over, strength: undefined };
-        };
-        // (`[...this.hand]` is written as `this.hand`, which it's a copy of only where it's kept. A local may be another name for any list)
-        const of = copyOf(from), place = of && skipOuter(of);
-        if (place) {
-            const { helpers } = this.ctx, by = ts.isPropertyAccessExpression(place) ? this.placeName(place) : undefined;
-            return (by ? helpers.changesIn(node.statement, by, 0).length || helpers.changesIn(node.statement, by, 1).length || helpers.naming.movesIn(node.statement, place) || helpers.naming.shifts(node.statement, place) : !helpers.steady(node.statement)) ? hold() : value;
-        }
+        const of = copyOf(from);
+        if (of) return this.iteratedCopy(value, of, node, indent);
+        const hold = () => this.heldOver(value, node, indent);
         const kept = this.placeName(from);
         const given = (kept && this.ctx.helpers.changesIn(node.statement, kept, 0)[0]) ?? (kept || this.keeps(from) ? this.ctx.helpers.naming.movesIn(node.statement, from) : undefined);
         if (!given) return value;
@@ -1820,6 +1821,19 @@ export class Code {
                 `can't be told apart in the match. Loop over a copy, for (const x of [...${from.getText()}]), or do one of the two after the loop.`);
         }
         return hold();
+    }
+
+    /** ...of a copy of what `of` has, `[...this.hand]`, which is written as `this.hand` where the loop leaves that as it is. */
+    private iteratedCopy(value: Value, of: ts.Expression, node: ts.ForOfStatement, indent: number): Value {
+        // (A copy only where it's kept: a local may be another name for any list)
+        const place = skipOuter(of), { helpers } = this.ctx, by = ts.isPropertyAccessExpression(place) ? this.placeName(place) : undefined;
+        return (by ? helpers.changesIn(node.statement, by, 0).length || helpers.changesIn(node.statement, by, 1).length || helpers.naming.movesIn(node.statement, place) || helpers.naming.shifts(node.statement, place) : !helpers.steady(node.statement)) ? this.heldOver(value, node, indent) : value;
+    }
+
+    private heldOver(value: Value, node: ts.Node, indent: number): Value {
+        const over = `purrOver${++this.temps}`;
+        this.out.line(indent, `${purrType(value.type)} ${over} = ${value.code};`, node);
+        return { ...value, code: over, strength: undefined };
     }
 
     /** A loop that changes its elements, as it's written with PURR_SAY_COPIES: by number, each a name for the list's own. */
@@ -2029,10 +2043,11 @@ export class Code {
     /** Lowers `for ... of` over a Map or Set in insertion order. */
     private forOfContainer(
         node: ts.ForOfStatement,
-        container: { kind: "map"; mode: "entries" | "keys" | "values"; target: ts.Expression } | { kind: "set"; target: ts.Expression },
+        container: { kind: "map"; mode: "entries" | "keys" | "values"; target: ts.Expression; copied?: boolean } | { kind: "set"; target: ts.Expression },
         indent: number,
     ): void {
-        const value = this.iterated(this.expression(container.target), container.target, node, indent);
+        const copied = container.kind === "map" && !!container.copied;
+        const value = (copied ? this.iteratedCopy : this.iterated).call(this, this.expression(container.target), container.target, node, indent);
         if (container.kind === "set") {
             if (value.type.k !== "set") throw this.refuse("PTS0002", container.target, `${spoken(value.type)} isn't a Set`);
             if (!ts.isVariableDeclarationList(node.initializer) || node.initializer.declarations.length !== 1
@@ -2077,7 +2092,7 @@ export class Code {
                 throw this.refuse("PTS0002", declName, "for ... of over a Map needs plain names: for (const [k, v] of map)");
             }
             if (kId && this.assigned(kId)) throw this.refuse("PTS0002", kId, `${kId.text} can't be changed. Copy it to a new variable first.`);
-            const own = vId && this.mapValueOf(vId, container.target, value, `${entry}.key`, valType);
+            const own = vId && this.mapValueOf(vId, container.target, value, `${entry}.key`, valType, copied ? node : null, kId);
             const shares = vId && this.changesValue(vId, valType);
             if (vId && !own && !shares && this.assigned(vId)) throw this.refuse("PTS0002", vId, `${vId.text} can't be changed. Copy it to a new variable first.`);
             if (vId && !own && valType.k === "struct") this.unchangedFrom(vId, this.listsOf(container.target), node.statement);
@@ -2103,7 +2118,7 @@ export class Code {
         if (!ts.isIdentifier(declName)) {
             throw this.refuse("PTS0002", declName, `for ... of over ${container.mode}() needs one variable`);
         }
-        const own = container.mode === "values" ? this.mapValueOf(declName, container.target, value, `${entry}.key`, valType) : null;
+        const own = container.mode === "values" ? this.mapValueOf(declName, container.target, value, `${entry}.key`, valType, copied ? node : null) : null;
         const shares = container.mode === "values" && this.changesValue(declName, valType);
         if (!own && !shares && this.assigned(declName)) throw this.refuse("PTS0002", declName, `${declName.text} can't be changed. Copy it to a new variable first.`);
         if (!own && container.mode === "values" && valType.k === "struct") this.unchangedFrom(declName, this.listsOf(container.target), node.statement);
@@ -2133,12 +2148,15 @@ export class Code {
         this.out.line(indent, `mut ${purrType(type)} ${this.declare(name.text, type, name)} = ${value};`, name);
     }
 
-    /** A loop's value that is the Map's own, where the loop changes it, or something else does before it's last read. Null where the loop has a copy. */
-    private mapValueOf(name: ts.Identifier, map: ts.Expression, value: Value, key: string, type: PType): Local | null {
+    /**
+     * A loop's value that is the Map's own, where the loop changes it, or something else does before it's last read. Null where the loop has a copy.
+     * `over`: the loop, where it goes over a copy of the pairs, `[...this.byId]`, each of which is then still to be there by the time of its turn. `by`: the key's name.
+     */
+    private mapValueOf(name: ts.Identifier, map: ts.Expression, value: Value, key: string, type: PType, over: ts.ForOfStatement | null = null, by: ts.Identifier | null = null): Local | null {
         if (!this.named(name)) return null;
         const said = type.k === "struct" ? type.of.said : type.k === "list" ? "list" : "collection";
-        const plan = this.ctx.helpers.naming.plan(name);
-        if (plan.how === "copy") return null;
+        const { naming } = this.ctx.helpers, plan = naming.plan(name);
+        if (plan.how === "copy" && !(over && this.turnsStale(over, name))) return null;
         if (plan.how === "renamed") throw this.refuse("PTS0002", plan.by, `${name.text} can't be given another ${said}. Copy it to a new variable first.`);
         if (plan.how === "moved") throw this.movedOn(name.text, said, map, plan.by, plan.use);
         this.ownRoot(name, map, undefined);
@@ -2146,8 +2164,12 @@ export class Code {
         if (target.kind !== "plain") {
             throw this.refuse("PTS0002", map, `${map.getText()} is another entity's, so its ${type.k === "struct" ? type.of.name : said}s are changed in a method of its own. Move this loop there and call it.`);
         }
+        const own = (n: ts.Node) => ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "delete" && !!by && ts.isIdentifier(skipOuter(n.arguments[0]!))
+            && written(n.expression.expression) === written(map) && this.checker.getSymbolAtLocation(skipOuter(n.arguments[0]!)) === this.checker.getSymbolAtLocation(by); // this.byId.delete(id);
+        const moved = over && (naming.movesIn(over.statement, map) ?? naming.regroupsIn(over.statement, map, own));
+        if (moved) throw this.refuse("PTS0002", moved, `This may move what ${map.getText()} has while the loop goes over it. Do it after the loop.`);
         const code = `${target.code}[${key}]`;
-        return { purr: `${value.code}[${key}]`, type, element: map, target: { ...target, code, type, element: "is" } };
+        return { purr: over ? code : `${value.code}[${key}]`, type, element: map, target: { ...target, code, type, element: "is" } };
     }
 
     private findAllOf(node: ts.Expression): SimClass | undefined {
@@ -4820,6 +4842,10 @@ export class Code {
 
     /** What to write where a loop over `list` can't take each item apart as `pattern` does. */
     private notApart(pattern: ts.BindingPattern, list: ts.Expression): string {
+        let root = bare(list);
+        while (ts.isCallExpression(root) && ts.isPropertyAccessExpression(root.expression) && REORDERS.has(root.expression.name.text)) root = bare(root.expression.expression);
+        const pairs = mapCopied(root);
+        if (pairs?.mode === "entries" && this.isMap(pairs.target)) return noPairs(root, pairs.target);
         const names = pattern.elements.flatMap(e => ts.isBindingElement(e) && ts.isIdentifier(e.name) ? [e.name.text] : []), of = this.checker.getIndexTypeOfType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(list)), ts.IndexKind.Number);
         const rest = pattern.elements.findIndex(e => ts.isBindingElement(e) && !!e.dotDotDotToken), [first] = pattern.elements, from = names.includes("item") ? "one" : "item";
         if (ts.isArrayBindingPattern(pattern) && of && (of.isUnion() ? of.types : [of]).every(t => this.checker.isTupleType(t)) && rest < 0) {
@@ -4845,8 +4871,7 @@ export class Code {
 
     /** Whether TypeScript says `node` is a Map (or ReadonlyMap). */
     private isMap(node: ts.Expression): boolean {
-        const name = this.checker.getNonNullableType(this.checker.getTypeAtLocation(node)).getSymbol()?.getName();
-        return name === "Map" || name === "ReadonlyMap";
+        return this.classes.isMap(node);
     }
 
     /** Whether TypeScript says `node` is a Set (or ReadonlySet). */
@@ -5118,7 +5143,7 @@ export class Code {
         if (!from) return null;
         const { target } = from, { code, type } = this.expression(target), isValues = from.kind === "map" && from.mode === "values";
         if (type.k !== "map" && type.k !== "set") throw this.refuse("PTS0002", target, `${spoken(type)} isn't a ${from.kind === "map" ? "Map" : "Set"}`);
-        if (from.kind === "map" && from.mode === "entries") throw this.refuse("PTS0002", e, `A list can't hold a Map's pairs. Loop over them: for (const [key, value] of ${target.getText()}).`);
+        if (from.kind === "map" && from.mode === "entries") throw this.refuse("PTS0002", e, noPairs(e, target));
         const of = type.k === "set" ? type.of : isValues ? type.value : type.key, item = type.k === "set" ? "one" : isValues ? "one.value" : "one.key";
         if (!VALUES.has(of.k) && of.k !== "defined") throw this.refuse("PTS0002", e, `A list can't hold the Map's own ${of.k === "struct" ? `${of.of.said}s` : "values"}. Loop over them: for (const value of ${e.getText()}).`);
         const name = `purr${isValues ? "Values" : "Keys"}_${purrType(type).replace(/\W+/g, "_")}`;

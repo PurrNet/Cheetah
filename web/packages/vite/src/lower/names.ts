@@ -224,13 +224,13 @@ export class Names {
         return this.first(n)?.made;
     }
 
-    /** What in `n` changes which objects the list `place` has, and leaves it that list: `this.rows[i]!.push(1)`. */
-    regroupsIn(n: ts.Node, place: ts.Expression): ts.Node | undefined {
+    /** What in `n` changes which objects the list or the Map `place` has, and leaves it that one: `this.rows[i]!.push(1)`. `but`: one that isn't asked. */
+    regroupsIn(n: ts.Node, place: ts.Expression, but: (by: ts.Node) => boolean = () => false): ts.Node | undefined {
         const holders = this.holders({ of: place, each: true });
         return this.helpers.doing(n, c => holders.some(({ kept, path }) => {
             const at = this.helpers.changedAt(c, kept);
             return at?.length === path.length && path.slice(0, -1).every((step, i) => at[i] === step) && ["()", "[]", "length"].includes(at[at.length - 1]!);
-        }), holders.map(h => h.kept))[0];
+        }), holders.map(h => h.kept)).find(by => !but(by));
     }
 
     /** The statements that take the object the variable `made` names out of its place, once, with nothing before that in them that could look there. */

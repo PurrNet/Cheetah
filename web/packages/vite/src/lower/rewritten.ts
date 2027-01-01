@@ -21,6 +21,7 @@ import { functionOf, LocalFunctions, madeText, onOneLine, type Lifted } from "./
 import { isApart, isLeft, isLoopStep, loopNamed, loopOf, mayBeNone, partsOf } from "./loops.js";
 import { functionIn, isOutside, ModuleFunctions, type Outer } from "./modules.js";
 import { Objects } from "./objects.js";
+import { mapCopied } from "./picks.js";
 import { Overrides } from "./overrides.js";
 import { Rests } from "./rests.js";
 import { WHOLE } from "./whole.js";
@@ -959,8 +960,15 @@ class Rewriter {
 
     /** Whether a loop goes over lists, each with what `[a, b]` names in it. */
     private isOfLists(node: ts.ForOfStatement): boolean {
+        if (this.copiesMap(node)) return false;
         const each = this.kindOf(node.expression) === "list" ? this.checker.getIndexTypeOfType(this.typeOf(node.expression), ts.IndexKind.Number) : undefined;
         return !!each && !(each.flags & ts.TypeFlags.Never) && this.isList(each);
+    }
+
+    /** Whether a loop goes over a copy of a Map's pairs: `for (const [id, unit] of [...this.byId])`. */
+    private copiesMap(node: ts.ForOfStatement): boolean {
+        const pairs = mapCopied(node.expression);
+        return pairs?.mode === "entries" && this.kindOf(pairs.target) === "map";
     }
 
     /** `[key, value]`, both or one of them. */
@@ -976,7 +984,8 @@ class Rewriter {
     }
 
     private mapOf(e: ts.Expression): ts.Expression {
-        return ts.isCallExpression(e) && !e.arguments.length && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "entries" ? e.expression.expression : e;
+        const pairs = mapCopied(e);
+        return pairs?.mode === "entries" ? pairs.target : ts.isCallExpression(e) && !e.arguments.length && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "entries" ? e.expression.expression : e;
     }
 
     private kindOf(e: ts.Expression): Each["over"] | null {
@@ -1069,10 +1078,14 @@ class Rewriter {
         if (!over || !ts.isArrowFunction(f) && !(ts.isFunctionExpression(f) && !f.name && !f.asteriskToken && !asksItself(f.body)) || f.modifiers?.length || maybe && !this.stays(list)) return null;
         const [value, key, more] = f.parameters;
         if (more || f.parameters.some(p => p.dotDotDotToken || p.initializer || p.questionToken) || key && (over === "set" || !ts.isIdentifier(key.name))) return null;
-        if (value && !ts.isIdentifier(value.name) && !this.canRead(value.name)) return null;
+        // ([...this.byId].forEach(([id, unit]) => ...) is a loop over the Map's pairs)
+        const pairs = !key && value && ts.isArrayBindingPattern(value.name) && this.isPair(value.name) ? mapCopied(list) : null, [id, of] = pairs?.mode === "entries" && this.kindOf(pairs.target) === "map" ? (value!.name as ts.ArrayBindingPattern).elements.filter(ts.isBindingElement) : [];
+        const pair = !!id && !!of && ts.isIdentifier(id.name) && (ts.isIdentifier(of.name) || this.canRead(of.name));
+        if (!pair && value && !ts.isIdentifier(value.name) && !this.canRead(value.name)) return null;
         // (`units.forEach(units => ...)`: the loop's own name would be the one it's over)
         const names = f.parameters.flatMap(p => namesIn(p.name)), leaves = this.leavesOf(f.body);
         if (!leaves || this.uses(list, names)) return null;
+        if (pair) return { over: "map", list, maybe, body: f.body, value: of!.name, key: id!.name as ts.Identifier, leaves };
         return { over, list, maybe, body: f.body, value: value?.name, key: key?.name as ts.Identifier | undefined, leaves };
     }
 

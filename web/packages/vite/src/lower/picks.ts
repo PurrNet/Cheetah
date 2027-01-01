@@ -43,6 +43,15 @@ export function sourcesOf(e: ts.Expression): ts.Expression[] | null {
     return ts.isArrayLiteralExpression(list) ? list.elements.map(one => ts.isSpreadElement(one) ? one.expression : one) : null;
 }
 
+/** The Map whose pairs or values `e` is a new list of, where that is one: `this.byId` of `[...this.byId]`, `[...this.byId.values()]` and `Array.from(this.byId.entries())`. */
+export function mapCopied(e: ts.Expression): { readonly target: ts.Expression; readonly mode: "entries" | "values" } | null {
+    const list = bare(e), one = ts.isArrayLiteralExpression(list) && list.elements.length === 1 ? list.elements[0]! : null;
+    const from = one && ts.isSpreadElement(one) ? one.expression : ts.isCallExpression(list) && list.arguments.length === 1 && list.expression.getText() === "Array.from" ? list.arguments[0]! : null;
+    if (!from) return null;
+    const on = bare(from), by = ts.isCallExpression(on) && !on.arguments.length && ts.isPropertyAccessExpression(on.expression) ? on.expression : null, mode = by?.name.text;
+    return by && (mode === "entries" || mode === "values") ? { target: by.expression, mode } : { target: from, mode: "entries" };
+}
+
 /** Whether `e` is `null` or `undefined`. */
 export function isNothing(e: ts.Expression): boolean {
     e = bare(e);

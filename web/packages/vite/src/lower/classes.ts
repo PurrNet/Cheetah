@@ -24,7 +24,7 @@ import { Nones } from "./nones.js";
 import { whyNameless } from "./objects.js";
 import { Outside } from "./outside.js";
 import { written } from "./sharing.js";
-import { isNothing, listPicked, orNothing, pickedBy, pickOf, placeIn, sourcesOf } from "./picks.js";
+import { isNothing, listPicked, mapCopied, orNothing, pickedBy, pickOf, placeIn, sourcesOf } from "./picks.js";
 import { isAll, listed, literalType } from "./literals.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, LINK_DATA, LINK_SETTINGS, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
@@ -988,7 +988,7 @@ export class Classes {
         const from = ts.isForOfStatement(loop) ? loop.expression : whole.initializer;
         if (from && this.outside.root(from) && !this.outside.isChanged(from)) return null; // (Nothing changes a constant, so a copy of one is as good)
         if (ts.isForOfStatement(loop)) {
-            const copied = this.copiedList(loop.expression);
+            const pairs = mapCopied(loop.expression), copied = pairs && this.isMap(pairs.target) ? pairs.target : this.copiedList(loop.expression);
             return copied ? { of: copied, each: true, copied: true } : { of: loop.expression, each: true };
         }
         if (whole !== made) return null;
@@ -1007,6 +1007,11 @@ export class Classes {
     private placePicked(e: ts.Expression): ts.Expression | null {
         const list = listPicked(e);
         return list && this.holdsList(list) ? placeIn(list, bare(e)) : null;
+    }
+
+    /** Whether TypeScript says `e` is a Map (or ReadonlyMap). */
+    isMap(e: ts.Expression): boolean {
+        return /^(Readonly)?Map$/.test(this.checker.getNonNullableType(this.checker.getTypeAtLocation(e)).getSymbol()?.getName() ?? "");
     }
 
     private holdsList(e: ts.Expression): boolean {
