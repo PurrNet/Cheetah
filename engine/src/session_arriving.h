@@ -383,6 +383,9 @@ static void arrivals_correct(purr_client *const *clients, const uint32_t count)
         if (of[i]->desc.correct_views) of[i]->desc.correct_views(of[i]->desc.user, &all[i]);
     }
     for (uint32_t i = 0; i < n; i++) discard_view_correction(of[i]);
+    for (uint32_t i = 0; i < count; i++) {
+        if (clients[i] && clients[i]->arrivals) settle_born(clients[i]);
+    }
 }
 
 void purr_clients_hand_over(purr_client *const *clients, const uint32_t count)

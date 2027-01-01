@@ -1,0 +1,78 @@
+// Systems that make objects in runs, over kinds of entity of which some have objects and some don't (objects_made_by_kind_test.c).
+// purrc writes a system's loops once for the kinds that are alike to it: Strike's go through a smith with a purse, one with
+// a badge, and one with neither.
+
+struct Coin { int worth; }
+
+component Smith { int id; int struck; }
+component Purse { List<Coin> coins; int all; }
+component Badge { Coin of; }
+component Apprentice { }
+component Place { [Position] float2 at; }
+component Loose { Coin coin; int left; }
+
+singleton Till { int loose; int purses; int badges; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 60; i++)
+    {
+        var place = Place { at = float2(i % 10, i / 10) };
+        if (i % 6 == 0) Spawn(Smith { id = i }, place);
+        if (i % 6 == 1) Spawn(Smith { id = i }, place, Purse { });
+        if (i % 6 == 2) Spawn(Smith { id = i }, place, Badge { of = Coin { worth = i } });
+        if (i % 6 == 3) Spawn(Smith { id = i }, place, Apprentice { });
+        if (i % 6 == 4) Spawn(Smith { id = i }, place, Purse { }, Badge { of = Coin { worth = i } });
+        if (i % 6 == 5) Spawn(Smith { id = i }, place, Apprentice { }, Purse { });
+    }
+}
+
+// Of every smith, whatever else it has: a new entity with the coin
+[Tick]
+system Strike(mut Smith smith, Place place)
+{
+    smith.struck += 1;
+    if ((smith.struck + smith.id) % 4 == 0) Spawn(Loose { coin = Coin { worth = smith.id + smith.struck }, left = 3 }, place);
+}
+
+// Of the ones with a purse, with a badge or without
+[Tick]
+[After(Strike)]
+system Keep(Smith smith, mut Purse purse)
+{
+    purse.coins.Add(Coin { worth = smith.id * 2 + smith.struck });
+    if (purse.coins.count > 3) purse.coins.RemoveAt(0);
+    purse.all = 0;
+    foreach (var coin in purse.coins) purse.all += coin.worth;
+}
+
+// Of the ones with a badge that are no apprentice's
+[Tick]
+[After(Keep)]
+system Polish(mut Badge badge, without Apprentice)
+{
+    badge.of = Coin { worth = badge.of.worth + 1 };
+}
+
+[Tick]
+[After(Polish)]
+system Wear(mut Loose loose)
+{
+    loose.left -= 1;
+    if (loose.left <= 0) this.Destroy();
+}
+
+[Tick]
+[After(Wear)]
+system Count(mut Till till, query (Loose loose) loose, query (Purse purse) purses, query (Badge badge) badges)
+{
+    till.loose = 0;
+    till.purses = 0;
+    till.badges = 0;
+    foreach (var row in loose) till.loose += row.loose.coin.worth;
+    foreach (var row in purses) till.purses += row.purse.all;
+    foreach (var row in badges) till.badges += row.badge.of.worth;
+}
+// plain values:

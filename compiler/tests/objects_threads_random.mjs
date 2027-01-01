@@ -1,7 +1,9 @@
 // A game of random programs whose entities each have lists and objects of their own, for threads: in every system each row
 // changes its entity's, itself and through functions that are handed the component, a list or an object. A program only
-// changes what its entities have (mood 0), makes objects too (1), puts the ones it has in its other places (2), or has
-// entities that share some from the third tick on, and each its own again later (3).
+// changes what its entities have (mood 0), makes objects too (1), puts the ones it has in its other places (2), has
+// entities that share some from the third tick on, and each its own again later (3), or only ever puts objects in places, those
+// other entities lend it among them, which those give up as they like (4). In some, entities come with objects and go again, so
+// a system has much to do in one tick and little in another.
 //
 // The answers are JavaScript's: each line is written in it too, where lists and objects are shared by every name. After each
 // tick each program adds up what its entities have. e2e/objects_threads_random_test.c plays the game on one thread and on
@@ -30,7 +32,7 @@ function make(seed, id) {
     let state = seed * 2654435761 >>> 0 || 1;
     const rnd = n => { state ^= state << 13; state >>>= 0; state ^= state >>> 17; state ^= state << 5; state >>>= 0; return state % n; };
     const pick = of => of[rnd(of.length)];
-    const mood = rnd(4), rows = rnd(8) === 0 ? 1100 : 12 + rnd(60);
+    const mood = rnd(5), lenders = 1 + rnd(5), eggs = mood > 0 && rnd(2) ? 1 + rnd(5) : 0, rows = rnd(8) === 0 ? 1100 : 12 + rnd(60);
     let names = 0;
     const name = () => `x${names++}`;
     const both = (p, j = p) => ({ p, j });
@@ -121,9 +123,37 @@ function make(seed, id) {
         return env.m ? both("m.n = (m.n + 1) % 1009;") : both(`if (${list}.count < 12) ${list}.Add(5);`);
     }
 
+    // Ones that put objects in places and change none: what's made is all there as it's made
+    const putList = env => { const given = Array.from({ length: rnd(4) }, () => small(env)); return both(`[${given.map(e => e.p).join(", ")}]`, `new List(${given.map(e => e.j).join(", ")})`); };
+    const putItem = env => { const e = small(env), list = putList(env); return rnd(2) ? both(`Item_# { v = ${e.p}, log = ${list.p} }`, `item(${e.j}, ${list.j})`) : both(`Item_# { v = ${e.p} }`, `item(${e.j})`); };
+    const anyItem = env => rnd(2) ? both(pick(items(env))) : putItem(env);
+    function put(env, depth = 0) {
+        const r = rnd(env.lent ? 16 : 12), e = int(env);
+        if (r === 0) { const e = small(env); return both(`m.n = ${e.p};`, `m.n = ${e.j};`); }
+        if (r === 1) { const x = name(), list = pick(lists(env)); return both(`foreach (int ${x} in ${list}) m.n = (m.n * 3 + ${x}) % 1009;`, `for (const ${x} of ${list}.of) m.n = (m.n * 3 + ${x}) % 1009;`); }
+        if (r < 4) { const x = pick(["a", "b"]), made = rnd(3) ? putList(env) : both(pick(lists(env))); return both(`m.${x} = ${made.p};`, `m.${x} = ${made.j};`); }
+        if (r < 6) { const x = pick(["one", "two"]), made = anyItem(env); return both(`m.${x} = ${made.p};`, `m.${x} = ${made.j};`); }
+        if (r === 6) { const all = Array.from({ length: rnd(4) }, () => anyItem(env)); return both(`m.items = [${all.map(i => i.p).join(", ")}];`, `m.items = new List(${all.map(i => i.j).join(", ")});`); }
+        if (r === 7) return both(`if (m.items.count > 0) m.one = m.items[${e.p} % m.items.count];`, `if (m.items.count > 0) m.one = m.items.at(${e.j} % m.items.count);`);
+        if (r === 8 && depth < 2) { const yes = put(env, depth + 1), no = put(env, depth + 1); return both(`if (${e.p} % 3 == 0) { ${yes.p} } else { ${no.p} }`, `if (${e.j} % 3 === 0) { ${yes.j} } else { ${no.j} }`); }
+        if (r === 9) { // One that goes as the row does, or is in two places
+            const x = name(), made = anyItem(env), to = pick(["", "m.one = #;", "m.two = #; m.one = #;"]).replaceAll("#", x);
+            return both(`{ Item_# ${x} = ${made.p}; ${to} m.n = (m.n + ${x}.v) % 1009; }`, `{ const ${x} = ${made.j}; ${to} m.n = (m.n + ${x}.v) % 1009; }`);
+        }
+        if (r === 10 && env.calls?.length) { const f = pick(env.calls), e = small(env); return both(`${f.name}_#(m, ${e.p});`, `${f.name}(m, ${e.j});`); }
+        if (r < 12) return both("m.n = (m.n + 1) % 1009;");
+        const x = name(), what = pick(["m.one = #.one;", "m.a = #.row;", "m.two = #.one; m.b = #.one.log;", "if (#.many.count > 1) m.two = #.many[1];", "m.items = #.many;"]);
+        return both(`foreach (var ${x} in lends) if (${x}.l.id == ${e.p} % ${lenders}) { ${what.replaceAll("#", `${x}.l`)} }`,
+            `for (const ${x} of lends) if (${x}.id === ${e.j} % ${lenders}) { ${what.replaceAll("#", x).replace("[1]", ".at(1)")} }`);
+    }
+
     // Functions, each of one kind, which call those before them
     const calls = [];
-    for (let k = 0; k < 5; k++) {
+    for (let k = 0; k < 2 && mood === 4; k++) {
+        const env = { m: true, lists: [], items: [], ints: ["by"], calls: [...calls] }, body = Array.from({ length: 1 + rnd(3) }, () => put(env, 1));
+        calls.push({ name: `F${k}`, p: `void F${k}_#(mut Mob_# m, int by)\n{\n${body.map(s => `    ${s.p}\n`).join("")}}\n`, j: `function F${k}(m, by) { ${body.map(s => s.j).join(" ")} }` });
+    }
+    for (let k = 0; k < 5 && mood < 4; k++) {
         const takes = pick(["mob", "mob", "list", "item"]), own = Math.min(mood, rnd(3)), f = { name: `F${k}`, takes, mood: own };
         const env = { m: takes === "mob", lists: takes === "list" ? ["l"] : [], items: takes === "item" ? ["i"] : [], ints: ["by"], mood: own, calls: [...calls] };
         const body = Array.from({ length: 1 + rnd(4) }, () => stmt(env, 1)), what = { mob: "mut Mob_# m", list: "mut List<int> l", item: "mut Item_# i" }[takes];
@@ -133,6 +163,7 @@ function make(seed, id) {
     }
     // Systems: most only change what their entities have, whatever the program's mood, as those go on threads today
     const systems = Array.from({ length: 3 + rnd(3) }, () => {
+        if (mood === 4) return Array.from({ length: 1 + rnd(4) }, () => put({ m: true, lists: [], items: [], ints: [], lent: true, calls }));
         const own = rnd(3) ? 0 : mood, env = { m: true, lists: [], items: [], ints: [], mood: own, calls };
         return Array.from({ length: 2 + rnd(4) }, () => stmt(env));
     });
@@ -154,10 +185,25 @@ function make(seed, id) {
             + `    if (time.tick == ${share.until} && m.id % 3 == 0) m.one = Item_# { v = m.id };\n}`);
         last = "Shares_#";
     }
+    if (mood === 4) {
+        text.push(`component Lend_# { int id; int turn; Item_# one; List<int> row; List<Item_#> many; }`);
+        text.push(`[Tick] ${after()}system Lends_#(mut Lend_# l)\n{\n    l.turn++;\n    if ((l.turn + l.id) % 3 == 1) return;\n    l.one = Item_# { v = l.turn * 7 + l.id, log = [l.turn] };\n`
+            + `    l.row = [l.id, l.turn];\n    l.many = [l.one, Item_# { v = l.turn }];\n}`);
+        last = "Lends_#";
+    }
     systems.forEach((body, k) => {
-        text.push(`[Tick] ${after()}system Step${k}_#(mut Mob_# m)\n{\n${body.map(s => `    ${s.p}\n`).join("")}}`);
+        text.push(`[Tick] ${after()}system Step${k}_#(mut Mob_# m${body.some(s => s.p.includes("lends")) ? ", query (Lend_# l) lends" : ""})\n{\n${body.map(s => `    ${s.p}\n`).join("")}}`);
         last = `Step${k}_#`;
     });
+    const laid = pick(["fresh", "m.one"]), kept = rnd(2);
+    if (eggs) {
+        text.push(`component Egg_# { int from; int left; Item_# had; List<int> row; }`);
+        text.push(`[Tick] ${after()}system Lays_#(${kept ? "mut " : ""}Mob_# m)\n{\n    if ((m.n + m.id) % ${eggs} != 0) return;\n${kept || laid === "fresh" ? "    Item_# fresh = Item_# { v = m.n };\n" : ""}`
+            + `    Spawn(Egg_# { from = m.id, left = 1 + m.id % 3, had = ${laid}, row = [m.n, m.id] });\n${kept ? "    m.two = fresh;\n" : ""}}`);
+        last = "Lays_#";
+        text.push(`[Tick] [After(Sum_#)] system Hatches_#(mut Egg_# e)\n{\n    e.left--;\n    e.row = [e.left, e.from];\n`
+            + `    if (e.left % 2 == 0) e.had = Item_# { v = e.from, log = [e.left] };\n    if (e.left <= 0) this.Destroy();\n}`);
+    }
     text.push(`int Digest_#(Mob_# m)
 {
     mut int d = m.n + m.id;
@@ -175,11 +221,16 @@ function make(seed, id) {
     }
     return d;
 }
-[Tick] ${after()}system Sum_#(mut Pool_# pool, query (Mob_# m) mobs)
+[Tick] ${after()}system Sum_#(mut Pool_# pool, query (Mob_# m) mobs${eggs ? ", query (Egg_# e) eggs" : ""})
 {
     mut int sum = 0;
     foreach (var row in mobs) sum = (sum + Digest_#(row.m) * (row.m.id % 89 + 1)) % 1000003;
-    pool.sum = sum;
+${eggs ? `    foreach (var row in eggs)
+    {
+        mut int d = row.e.had.v * 7 + row.e.had.log.count * 3 + row.e.left;
+        foreach (int x in row.e.row) d = (d * 31 + x) % 10007;
+        sum = (sum + d * (row.e.from % 89 + 1)) % 1000003;
+    }\n` : ""}    pool.sum = sum;
 }`);
 
     // The same in JavaScript, a tick after the other
@@ -189,12 +240,25 @@ function make(seed, id) {
         ${calls.map(f => f.j).join("\n")}
         const mobs = Array.from({ length: rows }, (_, id) => ({ id, n: id % 7, a: new List(id % 5, 2), b: new List(), one: item(id % 11), two: item(1), items: new List() })), sums = [];
         for (const m of mobs) for (let i = 0; i < m.id % 3; i++) m.items.Add(item(i));
-        let pool = [];
+        let pool = [], eggs = [];
+        const lends = Array.from({ length: ${mood === 4 ? lenders : 0} }, (_, id) => ({ id, turn: 0, one: item(id), row: new List(), many: new List() }));
         for (let tick = 0; tick < TICKS; tick++) {
             ${share ? `if (tick === ${share.from}) pool = Array.from({ length: ${share.many} }, (_, v) => item(v));
             if (tick === ${share.from}) for (const m of mobs) if (m.id % 3 === 0) m.one = pool[m.id % pool.length];
             if (tick === ${share.until}) for (const m of mobs) if (m.id % 3 === 0) m.one = item(m.id);` : ""}
+            for (const l of lends) {
+                if ((++l.turn + l.id) % 3 === 1) continue;
+                l.one = item(l.turn * 7 + l.id, new List(l.turn));
+                l.row = new List(l.id, l.turn);
+                l.many = new List(l.one, item(l.turn));
+            }
             ${systems.map(body => `for (const m of mobs) { ${body.map(s => s.j).join(" ")} }`).join("\n            ")}
+            const more = [];
+            ${eggs ? `for (const m of mobs) if ((m.n + m.id) % ${eggs} === 0) {
+                const fresh = item(m.n);
+                more.push({ from: m.id, left: 1 + m.id % 3, had: ${laid}, row: new List(m.n, m.id) });
+                ${kept ? "m.two = fresh;" : ""}
+            }` : ""}
             let sum = 0;
             for (const m of mobs) {
                 let d = m.n + m.id;
@@ -204,10 +268,20 @@ function make(seed, id) {
                 for (const i of [m.one, m.two, ...m.items.of]) { d = (d * 31 + i.v) % 10007; for (const x of i.log.of) d = (d * 31 + x) % 10007; }
                 sum = (sum + d * (m.id % 89 + 1)) % 1000003;
             }
+            for (const e of eggs) {
+                let d = e.had.v * 7 + e.had.log.count * 3 + e.left;
+                for (const x of e.row.of) d = (d * 31 + x) % 10007;
+                sum = (sum + d * (e.from % 89 + 1)) % 1000003;
+            }
             sums.push(sum);
+            for (const e of eggs) {
+                e.row = new List(--e.left, e.from);
+                if (e.left % 2 === 0) e.had = item(e.from, new List(e.left));
+            }
+            eggs = [...eggs.filter(e => e.left > 0), ...more];
         }
         return sums;`);
-    return { id, seed, mood, rows, text: of(text.join("\n")), sums: play(List, item, rows, TICKS) };
+    return { id, seed, mood, rows, lenders: mood === 4 ? lenders : 0, text: of(text.join("\n")), sums: play(List, item, rows, TICKS) };
 }
 
 const all = Array.from({ length: COUNT }, (_, i) => make(first * 1000 + i, i));
@@ -231,7 +305,8 @@ ${all.map(p => `    for (int id = 0; id < ${p.rows}; id++)
         mut Mob_${p.id} m = Mob_${p.id} { id = id, n = id % 7, a = [id % 5, 2], one = Item_${p.id} { v = id % 11 }, two = Item_${p.id} { v = 1 } };
         for (int i = 0; i < id % 3; i++) m.items.Add(Item_${p.id} { v = i });
         Spawn(m);
-    }`).join("\n")}
+    }${p.lenders ? `
+    for (int id = 0; id < ${p.lenders}; id++) Spawn(Lend_${p.id} { id = id, one = Item_${p.id} { v = id } });` : ""}`).join("\n")}
 }
 
 ${all.map(p => `// Seed ${p.seed}, mood ${p.mood}, ${p.rows} entities\n${p.text}`).join("\n\n")}

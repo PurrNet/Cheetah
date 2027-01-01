@@ -78,6 +78,8 @@ The next build fetches the new version's `purr` and writes `src/game` again. (If
 
 ## From 0.59 and older
 
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
 **`new Bullet(...)` and `Bullet.spawn({ ... })`** now create the whole entity when a `defineEntity` has the class, with its body,
 its colliders and its other classes, where they created an object without them before. If two or more have it, both are an
 error: spawn the one you mean, like `BulletEntity.spawn({ ... })`. To keep an object without a body, give it an entity of its
@@ -90,8 +92,6 @@ own, `export const Ghost = defineEntity({ bullet: Bullet })`, and call `Ghost.sp
 Players now hear each other's inputs a little before the tick they're for. A changed client could see an input early and
 answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
 decided by what two players do in the same tick.
-
-**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
 
 **A `TilemapCollider` or a `ChainCollider`** is now one collider to what touches it, and to `raycastAll` and `castAll`, where
 each of its shapes was met by itself before. Code that worked around that, such as a count of the tiles touched, can go.

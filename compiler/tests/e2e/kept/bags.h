@@ -134,6 +134,13 @@ static void tell_entity(telling *t, const purr_world *w, const purr_entity e)
         tell_token(t, w, it.mark);
     }
     if (purr_has_Dropped(w, e)) tell_bag(t, w, purr_get_Dropped(w, e).bag);
+#if KEPT_MINTS
+    if (purr_has_Mint(w, e)) {
+        const Mint it = purr_get_Mint(w, e);
+        tell_bag(t, w, it.bag);
+        tell_bags(t, w, *(const purr_list *)HELD(w, Bags, 0, it.row.id));
+    }
+#endif
     if (purr_has_Chain(w, e)) tell_links(t, w, purr_get_Chain(w, e).head);
     if (purr_has_Rack(w, e)) {
         const Rack it = purr_get_Rack(w, e);
@@ -183,6 +190,14 @@ static int64_t worth_in(const purr_world *w, const purr_entity e)
     purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;
     if (purr_has_Carrier(w, e)) sum += worth_of(w, purr_get_Carrier(w, e).bag);
     if (purr_has_Dropped(w, e)) sum += worth_of(w, purr_get_Dropped(w, e).bag) * 37;
+#if KEPT_MINTS
+    if (purr_has_Mint(w, e)) {
+        const Mint it = purr_get_Mint(w, e);
+        const purr_list row = *(const purr_list *)HELD(w, Bags, 0, it.row.id);
+        sum += worth_of(w, it.bag) * 53;
+        for (int32_t i = 0; i < purr_list_count(row); i++) sum += worth_of(w, *(const Bag_object *)purr_list_at(row, i, sizeof(Bag_object))) * (59 + i);
+    }
+#endif
     if (purr_has_Purse(w, e)) {
         const Purse it = purr_get_Purse(w, e);
         sum += worth_of(w, it.bag) * 17 + *(const int32_t *)HELD(w, Token, 0, it.mark.id);
@@ -238,6 +253,12 @@ static double hue_in(const purr_world *w, const purr_world *had, const float t, 
         const purr_world *const from = had && purr_has_Dropped(had, e) ? had : NULL;
         sum += (double)hue_of(w, purr_get_Dropped(w, e).bag, from, purr_get_Dropped(from ? from : w, e).bag, t) * 11;
     }
+#if KEPT_MINTS
+    if (purr_has_Mint(w, e)) {
+        const purr_world *const from = had && purr_has_Mint(had, e) ? had : NULL;
+        sum += (double)hue_of(w, purr_get_Mint(w, e).bag, from, purr_get_Mint(from ? from : w, e).bag, t) * 13;
+    }
+#endif
     return sum;
 }
 

@@ -2,7 +2,7 @@
 struct Stats { int hp; }
 struct Kit { Stats stats; List<int> marks; }
 
-component Unit { Kit kit; Kit spare; Entity target; int id; }
+component Unit { Kit kit; Kit spare; Entity target; int id; List<int> marks; }
 
 singleton Match { Stats best; int most; }
 
@@ -59,4 +59,11 @@ void TakeWorn(mut Unit unit) { Wear(unit, 1); Take(unit); }
 [Tick] [After(OnlyReads)] system ByFunction(mut Unit unit) { Wear(unit, 2); }
 
 [Tick] [After(ByFunction)] system SwapsByFunction(mut Unit unit) { TakeWorn(unit); }
+
+// A loop of its own on threads, whose steps may not make an object at the same time as another row does
+[Tick] [After(SwapsByFunction)] system MakesBesideLoop(mut Unit unit)
+{
+    parallel (var i in unit.marks) { unit.marks[i] += 1; }
+    unit.kit = Kit { stats = Stats { hp = unit.marks.count } };
+}
 // plain values:

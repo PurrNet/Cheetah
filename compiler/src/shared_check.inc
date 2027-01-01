@@ -148,6 +148,7 @@ static comp_mask shared_mask_from(comp_mask m)
 
 // The stores of the objects that may go once `code` is done: those it made, or may have let go of, and those they have
 static comp_mask shared_goes(const decl *code) { return shared_mask_from(mask_or(code->shared_rcs, code->shared_allocs)); }
+comp_mask shared_goes_of(const decl *code) { return shared_goes(code); }
 
 // Whether the code of `to` is gone through here, and says itself which places it puts another object in (shared_take_calls):
 // what it's handed may be the caller's own component, which a method of a class is for each field it sets
@@ -1867,7 +1868,7 @@ static void analyze_shared_structs(program *prog)
     }
     for (int i = 0; i < prog->systems.count; i++) {
         plan_shared_gather(prog, prog->systems.items[i]);
-        plan_objects_alone(prog, prog->systems.items[i]);
         plan_shared_alloc_gather(prog, prog->systems.items[i]);
+        plan_objects_alone(prog, prog->systems.items[i]);
     }
 }
