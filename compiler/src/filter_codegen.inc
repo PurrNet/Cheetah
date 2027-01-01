@@ -187,8 +187,12 @@ static void gen_filter_asks(gen *g)
     sb_printf(o, "    return !purr_has_purr_far_at(w, at);\n}\n\n"
               "PURR_HELPER int %s(const purr_world *w, purr_entity e, const purr_far_bounds *box)\n{\n", walk);
     if (prog->hierarchy[0]) {
-        sb_put(o, "    for (uint32_t depth = 0; depth < 4096u; depth++) { // A hierarchy is never deeper, but nothing loops forever\n"
-                  "        const int says = purr_filters_here(w, e, box);\n"
+        // ...and so does what it was under there, and not what a predicted tick put it under
+        if (!prog->owned_prediction) sb_put(o, "    const purr_far_bounds then = {.player = box->player};\n");
+        sb_put(o, "    for (uint32_t depth = 0; depth < 4096u; depth++) { // A hierarchy is never deeper, but nothing loops forever\n");
+        if (!prog->owned_prediction) sb_put(o, "        if (box->known && box->known->purr_filtered && purr_entity_alive(&box->known->entities, e)) {\n"
+                                               "            w = box->known;\n            box = &then;\n        }\n");
+        sb_put(o, "        const int says = purr_filters_here(w, e, box);\n"
                   "        if (says >= 0) return says;\n"
                   "        e = purr_far_parent(w, e);\n"
                   "        if (purr_entity_is_null(e)) break;\n"
@@ -211,11 +215,44 @@ static void gen_filter_asks(gen *g)
               "    const purr_far_bounds box = {.player = player};\n    return purr_filters_say(q, e, &box) == 0;\n}\n\n");
 }
 
+// What no filter matches goes by what it's under, so a new parent turns it as an answer does: what has another than in the
+// world before, by the parts of the links the two don't share. Called where the filters' own answers of `w` are known
+static void gen_filters_moved(gen *g)
+{
+    if (!g->prog->hierarchy[0]) return;
+    const int nodes = g->prog->hierarchy[0]->fields.items[0].type.decl->index;
+    const bool owned = g->prog->owned_prediction;
+    sb_printf(&g->c, "PURR_HELPER void purr_filters_moved(purr_filtered *now, const purr_world *b, const purr_world *w, const purr_player_id player)\n{\n"
+              "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
+              "    purr_list_view had, has;\n"
+              "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&b->heap;\n"
+              "    purr_list_view_find(&had, b->purr_hierarchy.nodes.entries, sizeof(purr_map%d_entry));\n"
+              "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n"
+              "    purr_list_view_find(&has, w->purr_hierarchy.nodes.entries, sizeof(purr_map%d_entry));\n"
+              "    purr_world_heaps[PURR_IN_MATCH] = match;\n"
+              "%s"
+              "    for (uint32_t i = 0u; i < had.count || i < has.count; i++) {\n"
+              "        const uint32_t run = i < had.count && i < has.count ? purr_list_view_shared(&had, &has, i, sizeof(purr_map%d_entry)) : 0u;\n"
+              "        if (run) {\n            i += run - 1u;\n            continue;\n        }\n"
+              "        const purr_map%d_entry *const of[2] = {i < had.count ? purr_list_view_at(&had, i, sizeof **of) : NULL,\n"
+              "                                              i < has.count ? purr_list_view_at(&has, i, sizeof **of) : NULL};\n"
+              "        if (of[0] && of[1] && memcmp(of[0], of[1], sizeof **of) == 0) continue;\n"
+              "        for (uint32_t k = 0u; k < 2u; k++) {\n"
+              "            if (!of[k] || !purr_map_live(of[k])) continue;\n"
+              "            const purr_entity e = of[k]->key;\n"
+              "            if (!purr_entity_alive(&b->entities, e) || !purr_entity_alive(&w->entities, e)) continue;\n"
+              "            if (purr_entity_equal(purr_far_parent(b, e), purr_far_parent(w, e))) continue;\n"
+              "            purr_filtered_turn(now, e);\n%s"
+              "        }\n    }\n}\n\n", nodes, nodes, owned ? "    const purr_far_bounds box = {.player = player};\n" : "    (void)player;\n", nodes, nodes,
+              owned ? "            now->named += purr_filters_above(b, e, &box) < 0 && purr_filters_above(w, e, &box) > 0;\n" : "");
+}
+
 // purr_game.ask_filters, share_filters and filters_turned: what the filters say of each row of a confirmed world, kept beside it
 static void gen_filters_kept(gen *g)
 {
     if (!filters_on(g)) return;
     sb *o = &g->c;
+    gen_filters_moved(g);
     sb_put(o, "static void purr_game_ask_filters(void *confirmed, const void *before, const purr_player_id player, uint32_t hold, const uint32_t ticks)\n{\n"
               "    purr_world *const w = confirmed;\n"
               "    if (w->purr_filtered) return; // Asked already\n"
@@ -251,13 +288,19 @@ static void gen_filters_kept(gen *g)
               "            purr_scratch_reset(at);\n"
               "        }\n    }\n");
     gen_filter_reads(g, "    ", false);
-    sb_put(o, "    if (!b) now->turned = 0u; // No tick ran by an answer yet\n    w->purr_filtered = now;\n}\n\n"
+    sb_printf(o, "    if (!b) now->turned = 0u; // No tick ran by an answer yet\n    w->purr_filtered = now;\n%s}\n\n",
+              g->prog->hierarchy[0] ? "    if (b) purr_filters_moved(now, b, w, player);\n" : "");
+    sb_put(o,
               "static void purr_game_share_filters(void *copy, const void *confirmed)\n{\n"
-              "    purr_filtered_share(&((purr_world *)copy)->purr_filtered, ((const purr_world *)confirmed)->purr_filtered);\n}\n\n"
+              "    purr_filtered_share(&((purr_world *)copy)->purr_filtered, confirmed ? ((const purr_world *)confirmed)->purr_filtered : NULL);\n}\n\n"
               "// What an answer that turned to yes brings in isn't in the predicted ticks that left it out\n"
               "PURR_HELPER bool purr_filters_turned(const purr_world *p, const purr_world *q, const purr_player_id player)\n{\n"
               "    const purr_filtered *const f = q->purr_filtered;\n"
-              "    if (!f || !f->turned) return false;\n"
+              "    if (!f || !f->turned) return false;\n");
+    // Who owns what is looked at again in each predicted tick of a run but where a filter had a say as it started, so one that
+    // says yes only now leaves ticks that would be others, also of what's near
+    if (g->prog->owned_prediction) sb_put(o, "    if (f->named) return true;\n");
+    sb_put(o,
               "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
               "    for (uint32_t i = 0u; i < f->turned; i++) {\n"
               "        if (purr_has_purr_far(p, f->turned_to[i]) && !purr_beyond(q, f->turned_to[i], &box)) return true;\n"

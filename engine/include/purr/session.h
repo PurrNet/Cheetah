@@ -550,8 +550,9 @@ typedef struct purr_game {
     // world, where predict_far, near_same and what's drawn read it, and nowhere else. Once for each tick a client confirms:
     // a yes counts at once, a no after `hold` ticks of it. `before` is the last confirmed world asked, `ticks` before this
     // one, or NULL. A world that was asked already, or is the one a client's ticks were predicted in, is left as it is.
-    // share_filters gives a copy of such a world the same answers, which copy_world doesn't. filters_turned: whether an
-    // answer turned to yes in the last tick of `confirmed` and `predicted` has what it's of left out. NULL without filters.
+    // share_filters gives a copy of such a world the same answers, which copy_world doesn't, or takes them from it where
+    // `confirmed` is NULL. filters_turned: whether an answer turned to yes in the last tick of `confirmed` and `predicted`
+    // has what it's of left out. NULL without filters.
     void (*ask_filters)(void *confirmed, const void *before, purr_player_id player, uint32_t hold, uint32_t ticks);
     void (*share_filters)(void *copy, const void *confirmed);
     bool (*filters_turned)(const void *predicted, const void *confirmed, purr_player_id player);

@@ -55,9 +55,10 @@ Kit Made(Kit like)
     return kit;
 }
 
-predict Makes(Holds holds, Board board, PlayerID player)
+predict Makes(Holds holds, Board board, Time time, PlayerID player)
 {
     bool first = board.first == player;
+    if (holds.what == 8 && time.tick == 300) Debug.Log($"a filter asked for {player} in tick {time.tick}");
     switch (holds.what)
     {
         case 0:

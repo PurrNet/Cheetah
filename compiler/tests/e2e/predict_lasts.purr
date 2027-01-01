@@ -1,0 +1,63 @@
+// What a client left out by a filter is like (predict_lasts_test.c): its tasks wait and its code stands still in predicted
+// ticks, a command that reaches it does there what the match's code does to it, and where the answer turns it's drawn on
+// its way from one to the other, without a jump. What the filters say lasts through a reload, a world that is sent again
+// and a player who leaves and joins again.
+
+settings
+{
+    tickRate = 60;
+#if OWNED
+    prediction = Prediction.Owned;
+#elif RANGE
+    predictionRange = 10;
+#endif
+}
+
+component Ran { int id; int ticks; int beats; int pokes; }
+component Turns { [Position] float2 at; }
+component Never { }
+component Always { }
+
+input Controls { float2 move; }
+
+scene Main { }
+
+predict Half(Time time, PlayerID player, with Turns) { return time.tick / 90 % 2 == 0; }
+predict No(PlayerID player, with Never) { return false; }
+predict Yes(PlayerID player, with Always) { return true; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Ran { id = 1 }, Never);
+    Spawn(Ran { id = 2 }, Always);
+    Spawn(Ran { id = 3 }, Turns);
+}
+
+event(Spawned) Begin(mut Ran ran) { Beat(ran); }
+
+async void Beat(mut Ran ran)
+{
+    while (true)
+    {
+        await Wait.Ticks(1);
+        ran.beats += 1;
+    }
+}
+
+command(int times) Poke(mut Ran ran, PlayerID sender) { if (sender != default) ran.pokes += times; }
+
+system Count(mut Ran ran) { ran.ticks += 1; }
+
+system Go(mut Turns turns) { turns.at.x += 0.05; }
+
+local singleton Drawn { float x; int poke; }
+
+view Look(Turns turns, mut Drawn drawn) { drawn.x = turns.at.x; }
+
+// Pokes the thing with this id, if any
+view SendPoke(Ran ran, mut Drawn drawn)
+{
+    if (ran.id != drawn.poke) return;
+    drawn.poke = 0;
+    this.Poke(2);
+}

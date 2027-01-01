@@ -4094,8 +4094,9 @@ target_include_directories(purrc_e2e_predict_whose_owned PRIVATE "${PROJECT_SOUR
 target_compile_definitions(purrc_e2e_predict_whose_owned PRIVATE OWNED)
 add_test(NAME purrc_e2e_predict_whose_owned COMMAND purrc_e2e_predict_whose_owned)
 # A game's own filters say what a client predicts, in place of everything, the range or Owned (predict_filter), and when an
-# answer that changes counts (predict_turns)
-foreach(filter_game predict_filter predict_turns)
+# answer that changes counts (predict_turns). What's left out stands still, and all of it lasts through a reload, a world
+# that is sent again and a player who joins again (predict_lasts)
+foreach(filter_game predict_filter predict_turns predict_lasts)
     purr_e2e_test(${filter_game})
     foreach(filter_mode OWNED RANGE LATE) # (LATE: nothing is left out at first)
         if(filter_mode STREQUAL "LATE" AND NOT filter_game STREQUAL "predict_turns")
@@ -4162,27 +4163,34 @@ endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
 # They read their game's C, which a phone's build leaves on this machine.
-set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps hunts carried)
+set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps hunts carried
+    crowd_filters managers_filters sight_filters balls_filters shards_filters bags_filters naps_filters carried_filters)
 if(PURR_ANDROID OR PURR_IOS)
     set(kept_kinds)
 endif()
-foreach(kind IN LISTS kept_kinds)
+foreach(name IN LISTS kept_kinds)
+    string(REPLACE "_filters" "" kind "${name}")
     set(game "${kind}")
     set(defines)
+    set(filters)
+    if(NOT kind STREQUAL name) # The same game with filters of its own
+        set(filters FILTERS)
+        list(APPEND defines FILTERS)
+    endif()
     if(kind MATCHES "^(looks|turns)$") # The crowd's again, with cameras that move in every input: the match reads none, or how one is turned
         set(game crowd)
-        set(defines LOOKS)
+        list(APPEND defines LOOKS)
         if(kind STREQUAL "turns")
             list(APPEND defines TURNS)
         endif()
     endif()
     if(kind STREQUAL "naps") # The bags' again, with tasks that have some
         set(game bags)
-        set(defines NAPS)
+        list(APPEND defines NAPS)
     endif()
     if(kind STREQUAL "shards") # The crowd's again, in a world cut in four
         set(game crowd)
-        set(defines SHARDS)
+        list(APPEND defines SHARDS)
     endif()
     set(package)
     set(bridge)
@@ -4191,15 +4199,15 @@ foreach(kind IN LISTS kept_kinds)
         set(bridge "${PROJECT_SOURCE_DIR}/packages/box3d/bridge.c")
     endif()
     set(modes RANGE OWNED)
-    if(kind STREQUAL "shards")
+    if(kind STREQUAL "shards" AND NOT filters)
         list(APPEND modes ALL)
     endif()
-    if(kind STREQUAL "hunts") # A game's own filters, which need no setting
+    if(kind STREQUAL "hunts" OR filters) # A game's own filters, which need no setting
         list(APPEND modes PLAIN)
     endif()
     foreach(mode IN LISTS modes)
         string(TOLOWER "${mode}" mode_name)
-        set(target purrc_kept_ticks_${kind}_${mode_name})
+        set(target purrc_kept_ticks_${name}_${mode_name})
         set(kept_c "${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c")
         if(PURR_WEB) # Node gives it the folder it's run in (cmake/run_wasi.mjs)
             set(kept_c "purr/${target}/game.c")
@@ -4211,9 +4219,9 @@ foreach(kind IN LISTS kept_kinds)
         endif()
         target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
         purr_test_parallel_work(${target} 1u)
-        target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"${kind} ${mode}\""
+        target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"${name} ${mode}\""
             "KEPT_C=\"${kept_c}\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
-            $<$<STREQUAL:${mode},PLAIN>:KEPT_PLAIN=1> $<$<STREQUAL:${kind},hunts>:KEPT_FILTERS=1>
+            $<$<STREQUAL:${mode},PLAIN>:KEPT_PLAIN=1> $<$<OR:$<STREQUAL:${kind},hunts>,$<STREQUAL:${filters},FILTERS>>:KEPT_FILTERS=1>
             $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
             $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1> $<$<IN_LIST:${kind},looks$<SEMICOLON>turns>:KEPT_LOOKS=1>
             $<$<STREQUAL:${kind},turns>:KEPT_TURNS=1>)
@@ -4222,6 +4230,17 @@ foreach(kind IN LISTS kept_kinds)
             target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
         endif()
         add_test(NAME ${target} COMMAND ${target})
+        if(filters)
+            if(kind MATCHES "^(crowd|bags|carried)$")
+                add_test(NAME ${target}_spread COMMAND ${target} --spread --from 90001)
+            endif()
+            if(kind STREQUAL "carried" AND mode STREQUAL "PLAIN") # A tick puts something under what's the first to be left out
+                add_test(NAME ${target}_moves COMMAND ${target} --from 610027 --seeds 1)
+            elseif(kind STREQUAL "carried" AND mode STREQUAL "OWNED") # The player's own goes under what a filter says yes to
+                add_test(NAME ${target}_moves COMMAND ${target} --from 500140 --seeds 1)
+            endif()
+            continue()
+        endif()
         if(mode STREQUAL "ALL")
             target_compile_definitions(${target} PRIVATE KEPT_ALL=1)
             continue()

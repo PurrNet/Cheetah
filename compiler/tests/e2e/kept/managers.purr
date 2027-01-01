@@ -99,3 +99,9 @@ system Light(mut Lamp lamp, Time time)
 
 view LookLeafs(Leaf it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
 view LookLamps(Lamp it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+
+#if FILTERS
+// The game's own filters go by what changes all the time (checker.c asks the same, in says_of)
+predict Lit(Lamp lamp, PlayerID player) { return lamp.times % 2 == 0; }
+predict Right(Leaf leaf, PlayerID player) { return leaf.at.x > 0; }
+#endif

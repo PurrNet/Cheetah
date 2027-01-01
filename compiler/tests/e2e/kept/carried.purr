@@ -110,3 +110,9 @@ system Take(Controls input, mut Hero hero, with Owner, query (with Box) boxes, m
 view LookCarts(Cart it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
 view LookBoxes(Box it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
 view LookLabels(Label it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+
+#if FILTERS
+// The game's own filters go by what changes all the time (checker.c asks the same, in says_of)
+predict Runs(Cart cart, Time time, PlayerID player) { return (time.tick / 50 + cart.number) % 3 != 0; }
+predict Stuck(Label label, PlayerID player) { return label.moved % 2 == 0; }
+#endif

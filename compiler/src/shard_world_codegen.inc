@@ -808,19 +808,23 @@ static void gen_shard_tag_arrivals(gen *g)
     sb *o = &g->c;
     sb_put(o, "PURR_SHARD_FN void purr_shard_tag_arrivals(void *world, const void *previous, purr_player_id player, purr_player_set *near)\n{\n"
               "    purr_world *w = world;\n    const purr_world *p = previous;\n    (void)near;\n");
-    sb_printf(o, "    %spurr_far_bounds box = purr_far_bounds_of(w, player);\n%s", filters_on(g) ? "" : "const ",
-              filters_on(g) ? "    box.tagged = false; // Their tags say nothing yet\n" : "");
+    const bool filters = filters_on(g);
+    sb_printf(o, "    %spurr_far_bounds box = purr_far_bounds_of(w, player);\n", filters ? "" : "const ");
+    // What was a ghost here keeps what the filters said as the run started, whatever another shard's ticks made of it: that's
+    // put back in the first pass, before anything goes by what it's under
+    if (filters) sb_put(o, "    for (uint32_t pass = 0; pass < 2u; pass++)\n");
     sb_put(o, "    for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {\n"
               "        const purr_entity_slot *s = purr_entity_slot_of(&w->entities, i);\n"
               "        if (s->state != PURR_ENTITY_ALIVE || s->archetype >= PURR_ARCHETYPE_COUNT) continue;\n"
               "        if (purr_has_purr_ghost(w, s->entity)) continue;\n"
-              "        if (purr_entity_alive(&p->entities, s->entity) && !purr_has_purr_ghost(p, s->entity)) continue;\n"
-              "        const uint32_t a = s->archetype, col = purr_comp_col_purr_far[a];\n"
-              "        if (col != UINT16_MAX) {\n"
-              "            const bool far = purr_beyond(w, s->entity, &box);\n"
-              "            if (far != purr_has_purr_far_at(w, (purr_location){a, s->row}))\n"
-              "                *(uint8_t *)purr_table_cell(purr_arch_table(w, a), purr_arches[a].columns, s->row, col - 1u) = far;\n"
-              "            if (far) continue;\n        }\n");
+              "        if (purr_entity_alive(&p->entities, s->entity) && !purr_has_purr_ghost(p, s->entity)) continue;\n");
+    if (filters) sb_put(o, "        box.tagged = purr_entity_alive(&p->entities, s->entity);\n");
+    sb_put(o, "        const uint32_t a = s->archetype, col = purr_comp_col_purr_far[a];\n"
+              "        if (col != UINT16_MAX) {\n");
+    sb_printf(o, "            const bool far = %spurr_beyond(w, s->entity, &box);\n", filters ? "!pass && box.tagged ? purr_has_purr_far(p, s->entity) : " : "");
+    sb_put(o, "            if (far != purr_has_purr_far_at(w, (purr_location){a, s->row}))\n"
+              "                *(uint8_t *)purr_table_cell(purr_arch_table(w, a), purr_arches[a].columns, s->row, col - 1u) = far;\n");
+    sb_printf(o, "            if (far%s) continue;\n        }\n", filters ? " || !pass" : "");
     if (p->owner && p->owner->index >= 0 && comp_stored_count(g, p->owner->index)) {
         const char *name = type_cname(p->owner);
         sb_printf(o, "        if (near && purr_has_%s(w, s->entity)) {\n"

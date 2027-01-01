@@ -48,6 +48,12 @@ void There(const int region)
     (void)region;
 }
 
+void Ran(const int ahead, const int left)
+{
+    (void)ahead;
+    (void)left;
+}
+
 int Bumping(void)
 {
     const char *asked = getenv("PURR_TEST_BUMP");
