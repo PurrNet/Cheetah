@@ -893,7 +893,9 @@ static void gen_client_changes(gen *g)
                   "static void purr_client_doubt_waits(purr_world *w, const purr_world *b, const purr_player_id recipient, const uint8_t *apart,\n"
                   "                                    const uint32_t groups, const purr_world *ran)\n{\n"
                   "    (void)recipient; (void)apart; (void)groups; (void)ran;\n"
-                  "    purr_text_use(&w->heap, NULL);\n    uint32_t count = 0, room = 0;\n    purr_client_doubt *had = NULL;\n");
+                  "    purr_text_use(&w->heap, NULL);\n");
+        gen_client_stores(g, o, "w", "    "); // (What one that ends had goes from there)
+        sb_put(o, "    uint32_t count = 0, room = 0;\n    purr_client_doubt *had = NULL;\n");
         for (int i = 0; i < g->tasks.count; i++) {
             if (!task_waits(g->tasks.items[i].fn)) continue;
             const char *id = task_id(g->tasks.items[i].fn);
