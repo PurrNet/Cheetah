@@ -203,6 +203,19 @@ func _join(player: int) -> void:
 			% closed.text.get_slice("\n", 1))
 	else:
 		print("ok   early inputs, on and off")
+	# What says whether a node is predicted is never asked where nothing is (Prediction, Delay), and is with the others
+	var asked := []
+	for which in 3:
+		var one := PurrLower.new()
+		one.set("prediction", which)
+		one.lower([{"path": "res://scout.gd", "text": "class_name Scout\nextends SimulatedIdentity\nvar target := 0\n#@should_predict\nfunc _near(player: int) -> bool:\n\treturn target == player\n"}], [], actions, "Test")
+		asked.append("; ".join(one.errors.map(func(e: Dictionary) -> String: return "%d:%d %s %s" % [e.line, e.col, e.code, e.message])))
+	cases += 1
+	if asked[0] != "" or asked[2] != "" or not asked[1].begins_with("4:2 PGD0140 Nothing asks `_near`: Project Settings > Cheetah > Prediction is Delay") or asked[1].contains(";"):
+		failed += 1
+		printerr("FAIL should_predict with Delay: it should be refused there alone: '%s'" % "', '".join(asked))
+	else:
+		print("ok   should_predict, refused with Delay alone")
 	# The inherited tick still runs on the base system when no override or copy is needed.
 	var ordered := PurrLower.new()
 	ordered.lower([{"path": "res://skater.gd", "text": """class_name Skater

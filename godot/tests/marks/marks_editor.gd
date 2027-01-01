@@ -83,8 +83,9 @@ const SYSTEM := "class_name MarksSystem\nextends SimulatedSystem\n\n\n%s\nstatic
 
 # [the script, the attribute line with the caret at `|`, what must be offered, what must not be]
 const OFFERS := [
-	[TYPING, "#@|", ["@simulate", "@on(…)", "@on_changed(…)", "@command", "@view_call"], ["@local", "@after(…)", "@position", "@absolute"]],
+	[TYPING, "#@|", ["@simulate", "@on(…)", "@on_changed(…)", "@command", "@view_call", "@should_predict"], ["@local", "@after(…)", "@position", "@absolute"]],
 	[TYPING, "#@si|", ["@simulate"], ["@position"]],
+	[TYPING, "#@should_predict @|", [], ["@after(…)", "@local", "@dev"]],
 	[TYPING, "#@simulate @|", ["@after(…)", "@before(…)"], ["@local", "@simulate", "@sender", "@on(…)"]],
 	[TYPING, "#@on(damaged) @|", ["@local", "@verified", "@after(…)"], ["@sender", "@simulate"]],
 	[TYPING, "#@on(damaged) @local @|", ["@verified"], ["@local"]],
@@ -96,8 +97,9 @@ const OFFERS := [
 	[TYPING, "#@simulate @after(|", ["_cool", "Stages.PHYSICS"], ["_burn"]],
 	[TYPING, "#@simulate   # of mine @|", [], ["@simulate", "@after(…)"]],
 	[TYPING, "# a comment @|", [], ["@simulate"]],
-	[FIELD_OF, "#@|", ["@position", "@rotation"], ["@simulate", "@absolute", "@on(…)"]],
+	[FIELD_OF, "#@|", ["@position", "@rotation"], ["@simulate", "@absolute", "@on(…)", "@should_predict"]],
 	[INPUT, "#@|", ["@absolute", "@dont_extrapolate", "@accumulate"], ["@simulate", "@position"]],
+	[SYSTEM, "#@|", ["@simulate", "@should_predict"], ["@position"]],
 	[SYSTEM, "#@on(MarksShut.|", ["MarksShut.damaged"], ["damaged"]],
 ]
 

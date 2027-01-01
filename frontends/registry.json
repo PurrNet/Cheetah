@@ -337,6 +337,10 @@
           "status": "done",
           "tests": ["purr_godot_lower", "purr_godot_demo"]
         },
+        "should-predict": {
+          "status": "done",
+          "tests": ["purr_godot_lower", "purr_godot_attributes"]
+        },
         "native-functions": {
           "status": "done",
           "tests": ["godot/tests/probe/native.gd", "purr_godot_demo"]

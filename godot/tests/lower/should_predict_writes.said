@@ -1,0 +1,25 @@
+asked.gd:20:2 `sets_field` changes `target`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:27:3 `sets_another` changes `other.target`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:33:2 `sets_component` changes `bag.owner_was`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:39:2 `sets_static` changes `total`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:45:2 `moves` changes `position.x`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:51:8 `adds` calls `items.append`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:58:7 `adds_by_a_name` calls `mine.append`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:65:2 `sets_by_a_name` changes `mine[0]`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:71:15 `takes` calls `items.pop_back`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:76:9 `rolls` calls `randf`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:81:2 `logs` calls `print`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:87:8 `emits` calls `heard.emit`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:93:2 `removes` calls `queue_free`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:99:2 `makes` calls `add_child`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:105:2 `gives` calls `give_ownership`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:111:13 `loads` calls `get_tree().reload_current_scene`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:117:8 `finishes` calls `Match.finish`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:123:12 `shows` calls `Simulated.view`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:129:2 `calls_one_that_sets` calls `heal`, which changes `healed` (line 181), and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:135:9 `calls_one_that_calls` calls `deeper`, which changes `healed` (line 181), and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:140:13 `calls_another_file` calls `take`, which changes `left` (bag.gd line 9), and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:145:2 `asks_a_key` asks for a player's input or screen, and `#@should_predict` only reads the match. Read `PlayerCamera.of(player)`, or keep what you need in a field.
+asked.gd:150:2 `asks_the_mouse` asks for a player's input or screen, and `#@should_predict` only reads the match. Read `PlayerCamera.of(player)`, or keep what you need in a field.
+asked.gd:155:9 `_shown` is local. Read it in a view or remove the leading underscore to simulate it.
+asked.gd:160:2 `$` isn't supported here. For a collision shape, write `$CollisionShape3D.disabled` or give it a field with its type: `@onready var door: CollisionShape3D = $Door`. For another simulated node, assign an `@export` field in the Inspector or use `Simulated.find_all(Class)`. Access scene-only nodes in `_process`.

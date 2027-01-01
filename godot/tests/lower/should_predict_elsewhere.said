@@ -1,0 +1,12 @@
+late_guest.gd:10:1 `_kind` has `#@should_predict` in Kind, and something else runs it. Give each a function of its own.
+look.gd:7:2 Look is the player's input, and only nodes are predicted. Put `#@should_predict` in a node's script.
+rules.gd:6:1 Make `not_static` a `static func`. Rules extends SimulatedSystem.
+rules.gd:11:1 `of_nobody` must take the player whose machine asks. Add a parameter, `player: int`.
+rules.gd:16:47 `of_two` is asked about one player. Remove `other`.
+rules.gd:21:1 `of_no_node` takes no node, so it speaks for none. Add the class of those it's for, like `enemy: Enemy`.
+rules.gd:26:46 `timed` isn't run every tick, so there is no `_delta` to hand it. Remove it.
+rules.gd:31:36 `of_input` only reads the match, and `look` is what a player does in one tick. Keep what you need of it in a field.
+rules.gd:36:1 `may_end` can end without an answer. Give it a last line, `return false`.
+rules.gd:42:1 `gives_number` must say yes or no, and it gives `int`. Write `-> bool`.
+rules.gd:48:2 `changes` changes `guest.target`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+rules.gd:52:2 `runs_too` has `#@should_predict`, and something else runs it. Give each a function of its own.
