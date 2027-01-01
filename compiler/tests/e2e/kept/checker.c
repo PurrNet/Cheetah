@@ -1873,7 +1873,11 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
             wrong(what, d->tick, d->far[i] ? "a far entity not confirmed" : "a near entity not predicted", name);
             continue;
         }
-        if (!d->far[i] && guess.far[at]) wrong(what, d->tick, "a far entity as near", name);
+        if (!d->far[i] && guess.far[at]) { // Where a predicted tick ended what it was under, it's where that left it
+            const uint32_t was = place_in(&sure, e);
+            const purr_entity up = was == UINT32_MAX ? (purr_entity){0} : parent_in(&sure, was);
+            if (purr_entity_is_null(up) || place_in(d, up) != UINT32_MAX) wrong(what, d->tick, "a far entity as near", name);
+        }
         if (!d->far[i] && made_far(&guess, &sure, ahead, e)) wrong(what, d->tick, "made far away, and not confirmed", name);
         if (d->far[i] && ahead_at != UINT32_MAX && !guess.far[ahead_at]) wrong(what, d->tick, "a near entity as far", name);
         if (d->far[i] && ahead_at == UINT32_MAX && !sure.far[at]) wrong(what, d->tick, "a near entity gone in the predicted world", name);
