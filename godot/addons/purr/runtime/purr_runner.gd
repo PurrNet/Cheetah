@@ -3748,9 +3748,21 @@ func _run_view(ename: String, fields: Dictionary, predicted: bool, verified: boo
 		return
 	var args := [node]
 	var held: Dictionary = info.get("held", {})
+	var lists: Dictionary = info.get("lists", {})
 	for p: String in info.get("params", []):
 		args.append(_data.made(held[p], fields.get(p)) if held.has(p) else _convert_val(fields.get(p)))
+		if lists.has(p):
+			args[-1] = _typed_as(node, lists[p], args[-1])
 	script.callv(info.fn, args)
+
+
+# A list or a dictionary with the type `on`'s variable `named` has: an `Array[int]` takes no plain one
+static func _typed_as(on: Object, named: String, value: Variant) -> Variant:
+	if typeof(on.get(named)) != typeof(value):
+		return value
+	var out = on.get(named).duplicate()
+	out.assign(value)
+	return out
 
 
 func _convert_val(v):

@@ -8319,6 +8319,8 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 			replacements.append({"start": t.pos - body_start, "end": toks[node[1] - 1].end - body_start, "text": node[0]})
 			i = node[1]
 			continue
+		if t.k == "str" and "\n" in raw.substr(t.pos - body_start, t.end - t.pos):   # text over lines, which aren't as far in there
+			replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": "\"%s\"" % t.text.c_escape()})
 		# A scene change in a view would change the scene on this machine alone
 		if t.k == "ident" and t.text in SCENE_CHANGES and i > 0 and toks[i - 1].text == ".":
 			err(t, "PGD0112", "`%s` in `Simulated.%s` would change the scene on this machine alone, and the match would go on in the old one. Change it outside the view, where simulated code changes it for the whole match." % [t.text, fn_label])
@@ -8335,7 +8337,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 		if i > 0 and toks[i - 1].k == "op" and toks[i - 1].text == ".":
 			i += 1
 			continue
-		if t.text in PurrLowerViews.ITS_OWN or names.is_of_lambda(i) or names.is_key(i):
+		if names.is_its_own(i):
 			i += 1
 			continue
 		if t.k == "ident" and not lam_locals.has(t.text) and not locals.has(t.text):
@@ -8367,7 +8369,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 			var r := expr(syn)
 			if r[0] == "":
 				return ["", ""]
-			var pname := _add_view_capture(captures, cap_by_key, "match:" + toks[i + 2].text, r, t)
+			var pname := _add_view_capture(names, captures, cap_by_key, "match:" + toks[i + 2].text, r, t)
 			if pname == "":
 				return ["", ""]
 			replacements.append({"start": t.pos - body_start, "end": toks[i + 2].end - body_start, "text": pname})
@@ -8385,7 +8387,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 				var r := expr(syn)
 				if r[0] == "":
 					return ["", ""]
-				var pname := _add_view_capture(captures, cap_by_key, "cls:%s.%s" % [t.text, mname], r, t)
+				var pname := _add_view_capture(names, captures, cap_by_key, "cls:%s.%s" % [t.text, mname], r, t)
 				if pname == "":
 					return ["", ""]
 				replacements.append({"start": t.pos - body_start, "end": toks[i + 2].end - body_start, "text": pname})
@@ -8402,7 +8404,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 				var r := expr({"k": "name", "id": mname, "line": t.line, "col": t.col})
 				if r[0] == "":
 					return ["", ""]
-				var pname := _add_view_capture(captures, cap_by_key, "var:" + mname, r, t)
+				var pname := _add_view_capture(names, captures, cap_by_key, "var:" + mname, r, t)
 				if pname == "":
 					return ["", ""]
 				replacements.append({"start": t.pos - body_start, "end": toks[i + 2].end - body_start, "text": pname})
@@ -8429,7 +8431,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 					var r := _sys_param_attr({"line": t.line, "col": t.col}, t.text, mname, false)
 					if r[0] == "":
 						return ["", ""]
-					var pname := _add_view_capture(captures, cap_by_key, "sys:%s.%s" % [t.text, mname], r, t)
+					var pname := _add_view_capture(names, captures, cap_by_key, "sys:%s.%s" % [t.text, mname], r, t)
 					if pname == "":
 						return ["", ""]
 					replacements.append({"start": t.pos - body_start, "end": toks[i + 2].end - body_start, "text": pname})
@@ -8448,7 +8450,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 			var r := _attr({"k": "attr", "obj": {"k": "name", "id": t.text, "line": t.line, "col": t.col}, "name": iname, "line": t.line, "col": t.col}, assigns)
 			if r[0] == "":
 				return ["", ""]
-			var pname := _add_view_capture(captures, cap_by_key, "input:" + iname, r, t)
+			var pname := _add_view_capture(names, captures, cap_by_key, "input:" + iname, r, t)
 			if pname == "":
 				return ["", ""]
 			replacements.append({"start": t.pos - body_start, "end": toks[i + 2].end - body_start, "text": pname})
@@ -8470,7 +8472,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 				var r := expr({"k": "attr", "obj": {"k": "name", "id": id, "line": t.line, "col": t.col}, "name": speed, "line": t.line, "col": t.col})
 				if r[0] == "":
 					return ["", ""]
-				var pname := _add_view_capture(captures, cap_by_key, "of:%s.%s" % [id, speed], r, t)
+				var pname := _add_view_capture(names, captures, cap_by_key, "of:%s.%s" % [id, speed], r, t)
 				if pname == "":
 					return ["", ""]
 				replacements.append({"start": t.pos - body_start, "end": toks[i + 2].end - body_start, "text": pname})
@@ -8482,7 +8484,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 			var run := lower.nearest_run(info.get("name", ""), id)
 			if not run.is_empty() and not planning:
 				side.viewed.append({"key": "%s.%s" % [run[0], id], "line": t.line, "col": t.col})
-			if not upper and (not id in _VIEW_GLOBALS or lower.functions_named(id).any(func(of: Array) -> bool: return of[0] in info.get("chain", []))):
+			if not upper and not id in _VIEW_GLOBALS:
 				replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": "_self." + id})
 			i += 1
 			continue
@@ -8493,14 +8495,17 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 			var r := expr({"k": "name", "id": id, "line": t.line, "col": t.col})
 			if r[0] == "":
 				return ["", ""]
-			var pname := _add_view_capture(captures, cap_by_key, "var:" + id, r, t)
+			var pname := _add_view_capture(names, captures, cap_by_key, "var:" + id, r, t)
 			if pname == "":
 				return ["", ""]
 			replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": pname})
 			i += 1
 			continue
 		var is_upper: bool = id.length() > 0 and id[0] >= "A" and id[0] <= "Z"
-		if shown != "" or (not is_upper and not id in ["PI", "TAU", "INF", "NAN"]) or lower.declaring(info.get("name", ""), "signals", id) != "":
+		if shown == "" and is_upper:   # Godot's own, `PROCESS_MODE_DISABLED`
+			var native := PurrLowerHarmless.native(info.get("base", ""))
+			shown = native if ClassDB.class_exists(native) and (ClassDB.class_has_integer_constant(native, id) or ClassDB.class_has_enum(native, id)) else ""
+		if shown != "" or (not is_upper and not id in _VIEW_GLOBALS) or lower.declaring(info.get("name", ""), "signals", id) != "":
 			# Node property, `_` local field or constant (e.g. `is_owner`, `visible`, `_sprite`, `_SPARKS`)
 			replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": (shown if shown != "" else "_self") + "." + id})
 		i += 1
@@ -8537,12 +8542,17 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 	var ev_fields := []
 	var param_names := []
 	var held_data := {}   # of those, the ones with an object of a data class, which the runner makes for the lambda
+	var lists := {}       # ...and the lists of the script's own variables, which have those variables' types there, `Array[int]`
 	var send_parts := PackedStringArray(["self = %s" % self_expr, "line = %d" % e.line])
 	for cap in captures:
 		ev_fields.append({"name": cap.param, "purr": cap.purr})
 		param_names.append(cap.param)
+		var named: String = cap.key.get_slice(":", 1)
 		if lower.data.holds(cap.type):
 			held_data[cap.param] = cap.type
+		elif cap.key.begins_with("var:") and cap.type.get_slice("[", 0) in ["Array", "Dictionary"] and not locals.has(named) \
+				and lower.declaring(info.get("name", ""), "fields", named) != "":
+			lists[cap.param] = named
 		lower.nobody.shown("Godot.Views." + ev_name, cap.param, cap.type, cap.players)
 		send_parts.append("%s = %s" % [cap.param, cap.expr_text])
 	lower._view_events.append({"name": ev_name, "fields": ev_fields, "file": lower._file, "line": e.line})
@@ -8556,6 +8566,8 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 		lower.views["Godot.Views." + ev_name].component = info.name
 	if not held_data.is_empty():
 		lower.views["Godot.Views." + ev_name].held = held_data
+	if not lists.is_empty():
+		lower.views["Godot.Views." + ev_name].lists = lists
 	return ["Send(Godot.Views.%s { %s })" % [ev_name, ", ".join(send_parts)], "void"]
 
 
@@ -8640,7 +8652,7 @@ func _view_call_send(e: Dictionary, shown: Dictionary, on: String) -> Array:
 	return ["Send(Godot.Views.%s { %s })" % [shown.event, ", ".join(parts)], "void"]
 
 
-func _add_view_capture(captures: Array, cap_by_key: Dictionary, key: String, r: Array, tok: Dictionary) -> String:
+func _add_view_capture(names: PurrLowerViews, captures: Array, cap_by_key: Dictionary, key: String, r: Array, tok: Dictionary) -> String:
 	if cap_by_key.has(key):
 		return cap_by_key[key]
 	var pt := lower.purr_of_ctx(r[1])
@@ -8652,7 +8664,7 @@ func _add_view_capture(captures: Array, cap_by_key: Dictionary, key: String, r: 
 	if r[1] == "PackedScene":
 		err(tok, "PGD0099", "`Simulated.view` can't capture `%s` (PackedScene), which the match has as a number. If only views use it, start its name with `_`. Otherwise capture a value that says which scene to show." % named)
 		return ""
-	var pname := "a%d" % captures.size()
+	var pname := names.value_name(captures.size())
 	cap_by_key[key] = pname
 	var place := {"k": "name", "id": named.get_slice(".", 0)}
 	if named.contains("."):
