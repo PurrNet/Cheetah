@@ -19,6 +19,8 @@ export interface Game {
     readonly simulation?: string;
     /** @internal */
     readonly players?: number;
+    /** @internal In a match that counts in pixels, y down (`purr({ pixels: true })`): how many of them a meter is. */
+    readonly pixels?: number;
     /** purr.js, which runs the game in the page. */
     readonly runtime: string;
     /** The game itself, as WebAssembly. */

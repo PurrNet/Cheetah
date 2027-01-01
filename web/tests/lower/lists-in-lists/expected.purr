@@ -100,10 +100,10 @@ event(Spawned) Board_play(mut Board purrSelf)
     int purrAt13 = Board_next();
     purrSelf.cells[purrAt13].Add(5);
     purrSelf.cells[purrAt13].Add(6);
-    mut List<List<int>> purrSorted15 = purrSelf.cells;
-    purrSorted15.Sort(a, b) { return a[0] < b[0]; }
-    List<int> lowest = purrSorted15[0];
-    purrSelf.said += " " + (purrJoinText(",", lowest.Select<string>(purrItem) { return "" + (purrItem); }));
+    mut List<int> purrPicks15 = purrPlaces(purrSelf.cells.count);
+    purrPicks15.Sort(purrAt16, purrAt17) { return purrSelf.cells[purrAt16][0] < purrSelf.cells[purrAt17][0]; }
+    int purrAt18 = 0 < purrPicks15.count ? purrPicks15[0] : -1;
+    purrSelf.said += " " + (purrJoinText(",", purrSelf.cells[purrAt18].Select<string>(purrItem) { return "" + (purrItem); }));
     purrSelf.turn = Board_fill();
 }
 

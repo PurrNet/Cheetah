@@ -1,0 +1,188 @@
+settings
+{
+    title = "ShouldPredict";
+    tickRate = 30;
+    maxPlayers = 4;
+}
+
+component Boss
+{
+    int Rage;
+}
+
+predict Boss_ChasesMe(PlayerID player, with Boss)
+{
+    return Boss_ChasesMe(player);
+}
+
+component Enemy
+{
+    PlayerID Target;
+    Entity<Hero> Prey;
+    List<Entity<Hero>> Seen = [];
+    float Range = 5;
+
+    bool Hunting
+    {
+        get
+        {
+            return Target != default;
+        }
+    }
+}
+
+predict Enemy_ChasesMe(PlayerID player, with Enemy, without Boss)
+{
+    return Enemy_ChasesMe(player);
+}
+
+predict Enemy_IsMine(PlayerID player, with Enemy)
+{
+    return Enemy_IsMine(player);
+}
+
+predict Enemy_HuntsMine(PlayerID player, with Enemy)
+{
+    return Enemy_HuntsMine(player);
+}
+
+predict Enemy_IsNear(PlayerID player, with Enemy)
+{
+    return Enemy_IsNear(player);
+}
+
+predict Enemy_SeesMe(PlayerID player, with Enemy)
+{
+    return Enemy_SeesMe(player);
+}
+
+[Tick]
+system Enemy_Walk(mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics, World world, with Enemy, without Boss)
+{
+    if (Enemy_ChasesMe(world.Get<Owner>(this).player)) character.velocity = float3(0, 0, -1);
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+[Tick]
+system Boss_Walk(mut Box3D.Body body, mut Godot.Character3D character, Time time, Box3D.Physics physics, World world, with Enemy, with Boss)
+{
+    if (Boss_ChasesMe(world.Get<Owner>(this).player)) character.velocity = float3(0, 0, -1);
+    Godot.MoveAndSlide(physics, body, character, time.dt);
+}
+
+scene Main { }
+
+singleton Round
+{
+    int Number;
+    bool Over;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Boss, Enemy, Box3D.Body, Godot.Character3D);
+    Spawn(Enemy, Box3D.Body, Godot.Character3D);
+    Spawn(Gem, Transform);
+    Spawn(Rocket);
+}
+
+event(PlayerJoined joined) Game_Joined()
+{
+    Spawn(Hero { Who = joined.player }, Owner { player = joined.player }, Box3D.Body, Godot.Character3D);
+}
+
+component Gem { }
+
+predict Gem_IsInView(PlayerID player, with Gem)
+{
+    return Gem_IsInView(player);
+}
+
+component Hero
+{
+    PlayerID Who;
+    int Team;
+}
+
+component Rocket
+{
+    PlayerID Target;
+    float Speed = 3;
+}
+
+predict Rules_Homing(Rocket rocket, Round round, PlayerID player)
+{
+    return Rules_Homing(rocket, round, player);
+}
+
+bool Boss_ChasesMe(PlayerID player) given (Boss boss, Enemy enemy)
+{
+    if (boss.Rage > 10) return true;
+    return Enemy_ChasesMe(player);
+}
+
+bool Enemy_ChasesMe(PlayerID player) given (Enemy enemy)
+{
+    return enemy.Hunting && enemy.Target == player;
+}
+
+bool Enemy_IsMine(PlayerID player) given (World world, Entity self)
+{
+    return world.Get<Owner>(self).player == player;
+}
+
+bool Enemy_HuntsMine(PlayerID player) given (Enemy enemy, World world)
+{
+    var hero = enemy.Prey;
+    return world.Has<Hero>(hero) && world.Get<Hero>(hero).Who == player;
+}
+
+bool Enemy_IsNear(PlayerID player) given (Box3D.Body body, Enemy enemy, World world)
+{
+    foreach (var hero in enemy.Seen)
+    {
+        if (world.Get<Hero>(hero).Who == player && Math.Distance(world.Get<Box3D.Body>(hero).position, body.position) < enemy.Range) return true;
+    }
+    return purr_value {
+        mut bool any = false;
+        foreach (var h in enemy.Seen)
+        {
+            if (world.Get<Hero>(h).Who == player && world.Get<Hero>(h).Team > 2)
+            {
+                any = true;
+                break;
+            }
+        }
+        return any;
+    };
+}
+
+bool Enemy_SeesMe(PlayerID player) given (Box3D.Body body, Enemy enemy, Box3D.Physics physics, World world)
+{
+    mut float3 ray_from = body.position;
+    mut float3 ray_to = body.position + float3(0, 0, -1) * enemy.Range;
+    mut long ray_mask = 0xFFFFFFFFL;
+    mut bool ray_areas = false;
+    bool hit_found = physics.Raycast(ray_from, ray_to, out var hit, body, ray_areas, Box3D.QueryFilter { category = -1, mask = ray_mask });
+    return (hit_found ? 1 : 0) > 0 && UnityKept(Entity<Hero>(hit.entity), out var seen) && world.Has<Hero>(seen) && world.Get<Hero>(seen).Who == player;
+}
+
+bool Gem_IsInView(PlayerID player) given (Transform transform)
+{
+    var camera = PurrPlayerCamera.Of(player);
+    var to = transform.position - camera.position;
+    if (Math.Length(to) > 90) Debug.Log("far from " + $"{camera.position}");
+    return Math.Length(to) < 30 && Math.Dot((Math.Rotate(PurrCameraLookingBack(camera.rotation), float3(0, 0, -1))), Math.Normalize(to)) > 0.5;
+}
+
+bool Rules_Homing(in Rocket rocket, Round round, PlayerID player)
+{
+    return rocket.Target == player && rocket.Speed > 1 && !round.Over;
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}

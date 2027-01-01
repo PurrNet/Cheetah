@@ -7,6 +7,7 @@
 ##   #@on_changed(hp)                  runs as the field changes
 ##   #@command @with_ownership         a player's machine sends it, the owner's alone (`@sender`: anyone's)
 ##   #@view_call                       simulated code calls it, and it runs on this machine
+##   #@should_predict                  says whether the machine of the player it's asked about predicts the node
 ##   #@position                        var aim: what the match smooths
 ## Godot takes them for comments, so what is wrong with one is said here: a name that is none, one that is above nothing,
 ## and one that a space or a second `#` made a comment.
@@ -24,6 +25,7 @@ const KNOWN := {
 	"on_changed": [FUNC, "hp", "runs the function when a field changes"],
 	"command": [FUNC, "", "lets a player's machine send the function"],
 	"view_call": [FUNC, "", "lets simulated code call a function of this machine"],
+	"should_predict": [FUNC, "", "says whether a player's machine predicts the node"],
 	"after": [FUNC, "_move", "runs it after another function, a class or a stage"],
 	"before": [FUNC, "_move", "runs it before another function, a class or a stage"],
 	"local": [FUNC, "", "runs it on this machine"],
@@ -41,7 +43,7 @@ const KNOWN := {
 	"precision": [FIELD, "0.01", "how fine a TrackedTransform is sent, in metres"],
 }
 ## What makes the match or a player's machine run a function: every other attribute above one says more of one of these
-const RUNS := ["simulate", "on", "on_changed", "command", "view_call"]
+const RUNS := ["simulate", "on", "on_changed", "command", "view_call", "should_predict"]
 const MANY := ["on", "on_changed", "after", "before"]   # which may be above a function more than once
 ## What says more of one of RUNS, and of which
 const WITH := {"with_ownership": ["command"], "sender": ["command"], "secret": ["command"], "dev": ["command"],
@@ -303,7 +305,7 @@ static func _agree(marks: Array, its: Dictionary, say: Callable) -> bool:
 	if has.has("verified") and not has.has("view_call") and not has.has("local"):
 		say.call(has.verified, "`@verified` on `%s` needs `@local`: `%s @local @verified`." % [its.name, "#@on(damaged)" if has.has("on") else "#@on_changed(hp)"])
 		return false
-	for alone: String in ["command", "view_call"]:
+	for alone: String in ["command", "view_call", "should_predict"]:
 		var others := RUNS.filter(func(run: String) -> bool: return run != alone and has.has(run))
 		if has.has(alone) and not others.is_empty():
 			say.call(has[alone], "`%s` can't be both `#@%s` and `#@%s`. Give each a function of its own, which may call the same helper." % [its.name, alone, others[0]])

@@ -106,7 +106,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { const s: ItS | undefined = { n: 2 }; this.a = s; this.a.n = 9; this.say(s.n); }
 }
 
-### MaybeShareBestChanged: refused PTS0002
+### MaybeShareBestChanged
 type ItS = { n: i32 };
 export class It extends Simulated {
     out: string[] = []; l: ItS[] = [{ n: 1 }, { n: 5 }];

@@ -15,7 +15,7 @@ interface Way {
 }
 
 /** The methods that change the list, Map or Set they're called on. */
-const CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin", "set", "add", "delete", "clear"]);
+export const CHANGES: ReadonlySet<string> = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "copyWithin", "set", "add", "delete", "clear"]);
 /** ...those of them that put what they're given in it, and those that give it back. */
 const PUTS = new Set(["push", "unshift", "splice", "fill", "set", "add"]);
 const SAME = new Set(["sort", "reverse", "fill", "copyWithin", "set", "add"]);

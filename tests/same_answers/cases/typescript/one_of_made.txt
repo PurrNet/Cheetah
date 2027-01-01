@@ -96,7 +96,7 @@ export class It extends Simulated {
     }
 }
 
-### OneOfMade9: refused PTS0002
+### OneOfMade9
 type ItP = { n: i32; items: i32[] };
 export class It extends Simulated {
     out: string[] = []; rows: i32[][] = [[3, 1], [1], [2, 9, 4], [5]]; ps: ItP[] = [{ n: 2, items: [1] }, { n: 1, items: [5, 6] }]; n: i32 = 0; best: i32[] = [];
@@ -108,7 +108,7 @@ export class It extends Simulated {
     }
 }
 
-### OneOfMade10: refused PTS0002
+### OneOfMade10
 type ItP = { n: i32; items: i32[] };
 export class It extends Simulated {
     out: string[] = []; rows: i32[][] = [[3, 1], [1], [2, 9, 4], [5]]; ps: ItP[] = [{ n: 2, items: [1] }, { n: 1, items: [5, 6] }]; n: i32 = 0; best: i32[] = [];
@@ -288,7 +288,7 @@ export class It extends Simulated {
     }
 }
 
-### OneOfMade25: refused PTS0002
+### OneOfMade25
 type ItP = { n: i32; items: i32[] };
 export class It extends Simulated {
     out: string[] = []; rows: i32[][] = [[3, 1], [1], [2, 9, 4], [5]]; ps: ItP[] = [{ n: 2, items: [1] }, { n: 1, items: [5, 6] }]; n: i32 = 0; best: i32[] = [];
@@ -300,7 +300,7 @@ export class It extends Simulated {
     }
 }
 
-### OneOfMade26: refused PTS0002
+### OneOfMade26
 type ItP = { n: i32; items: i32[] };
 export class It extends Simulated {
     out: string[] = []; rows: i32[][] = [[3, 1], [1], [2, 9, 4], [5]]; ps: ItP[] = [{ n: 2, items: [1] }, { n: 1, items: [5, 6] }]; n: i32 = 0; best: i32[] = [];
@@ -312,7 +312,7 @@ export class It extends Simulated {
     }
 }
 
-### OneOfMade27: refused PTS0002
+### OneOfMade27
 type ItP = { n: i32; items: i32[] };
 export class It extends Simulated {
     out: string[] = []; rows: i32[][] = [[3, 1], [1], [2, 9, 4], [5]]; ps: ItP[] = [{ n: 2, items: [1] }, { n: 1, items: [5, 6] }]; n: i32 = 0; best: i32[] = [];
@@ -336,7 +336,7 @@ export class It extends Simulated {
     }
 }
 
-### OneOfMade29: refused PTS0002
+### OneOfMade29
 type ItP = { n: i32; items: i32[] };
 export class It extends Simulated {
     out: string[] = []; rows: i32[][] = [[3, 1], [1], [2, 9, 4], [5]]; ps: ItP[] = [{ n: 2, items: [1] }, { n: 1, items: [5, 6] }]; n: i32 = 0; best: i32[] = [];
@@ -348,7 +348,7 @@ export class It extends Simulated {
     }
 }
 
-### OneOfMade30: refused PTS0002
+### OneOfMade30
 type ItP = { n: i32; items: i32[] };
 export class It extends Simulated {
     out: string[] = []; rows: i32[][] = [[3, 1], [1], [2, 9, 4], [5]]; ps: ItP[] = [{ n: 2, items: [1] }, { n: 1, items: [5, 6] }]; n: i32 = 0; best: i32[] = [];
@@ -432,7 +432,7 @@ export class It extends Simulated {
     }
 }
 
-### OneOfSorted3: refused PTS0002
+### OneOfSorted3
 type ItP = { n: i32; items: i32[] };
 export class It extends Simulated {
     out: string[] = []; rows: i32[][] = [[3, 1], [1], [2, 9, 4], [5]]; ps: ItP[] = [{ n: 2, items: [1] }, { n: 1, items: [5, 6] }]; n: i32 = 0; best: i32[] = [];
@@ -672,7 +672,7 @@ export class It extends Simulated {
     }
 }
 
-### ListsListed7: refused PTS0002
+### ListsListed7
 interface ItBag { items: i32[] }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; x: f32 = 0; text = ""; by: Map<string, i32[]> = new Map([["a", []], ["b", [1, 2]]]); list: i32[] = []; rows: i32[][] = [[1, 2], [3, 4]]; near: It | null = null;
@@ -686,7 +686,7 @@ export class It extends Simulated {
     }
 }
 
-### ListsListed8: refused PTS0002
+### ListsListed8
 interface ItBag { items: i32[] }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; x: f32 = 0; text = ""; by: Map<string, i32[]> = new Map([["a", []], ["b", [1, 2]]]); list: i32[] = []; rows: i32[][] = [[1, 2], [3, 4]]; near: It | null = null;
@@ -700,7 +700,7 @@ export class It extends Simulated {
     }
 }
 
-### ListsListed9: refused PTS0002
+### ListsListed9
 interface ItBag { items: i32[] }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; x: f32 = 0; text = ""; by: Map<string, i32[]> = new Map([["a", []], ["b", [1, 2]]]); list: i32[] = []; rows: i32[][] = [[1, 2], [3, 4]]; near: It | null = null;
@@ -868,7 +868,7 @@ export class It extends Simulated {
     }
 }
 
-### ListsListed21: refused PTS0002
+### ListsListed21
 interface ItBag { items: i32[] }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; x: f32 = 0; text = ""; by: Map<string, i32[]> = new Map([["a", []], ["b", [1, 2]]]); list: i32[] = []; rows: i32[][] = [[1, 2], [3, 4]]; near: It | null = null;
@@ -910,7 +910,7 @@ export class It extends Simulated {
     }
 }
 
-### ListsListed24: refused PTS0002
+### ListsListed24
 interface ItBag { items: i32[] }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; x: f32 = 0; text = ""; by: Map<string, i32[]> = new Map([["a", []], ["b", [1, 2]]]); list: i32[] = []; rows: i32[][] = [[1, 2], [3, 4]]; near: It | null = null;
@@ -924,7 +924,7 @@ export class It extends Simulated {
     }
 }
 
-### ListsListed25: refused PTS0002
+### ListsListed25
 interface ItBag { items: i32[] }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; x: f32 = 0; text = ""; by: Map<string, i32[]> = new Map([["a", []], ["b", [1, 2]]]); list: i32[] = []; rows: i32[][] = [[1, 2], [3, 4]]; near: It | null = null;
@@ -1498,7 +1498,7 @@ export class It extends Simulated {
     }
 }
 
-### OneOfWritten31: refused PTS0002
+### OneOfWritten31
 interface ItBag { items: i32[] }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; x: f32 = 0; text = ""; by: Map<string, i32[]> = new Map([["a", []], ["b", [1, 2]]]); list: i32[] = []; rows: i32[][] = [[1, 2], [3, 4]]; near: It | null = null;

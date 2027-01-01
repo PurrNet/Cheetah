@@ -22,6 +22,7 @@ Simulated code runs identically on every machine and inside rollback. Visuals, a
 - **Simulated state**: fields on a class extending `Simulated` (`f32` / `number`, `i32`, `bool`, `string`, `Vec2`, `Vec3`, `Quat`, `PlayerID`, entity refs, arrays, `Map`, `Set`, structs) and `static` fields on it.
 - **Structs**: a type of fields, `type Cell = { x: i32; y: i32 }`, is a struct of the game's wherever simulated code names it. Simulated code makes one with every field (`{ x: 1, y: 2 }`) and copies one with `{ ...cell }`; the page reads and passes plain objects.
 - **Simulated methods**: `@simulate` (runs every tick), `@on(Event)` (runs when an event is sent), `@command` (sent from the page or UI; add `@withOwnership` so only the owner can invoke it, and `@secret` so no other player gets what it was called with).
+- **What a player's machine predicts**: `@shouldPredict chasesMe(player: PlayerID): boolean { return this.target === player; }` says whether that player's machine predicts the object, in place of the `prediction` and `predictionRange` settings. It only reads the match and `PlayerCamera.of(player)`, may call `console.log`, and code can call it as any other method.
 - **Input**: a class extending `Input`. Its `sample(devices)` is simulated code too: it runs in the match's WebAssembly on the player's own machine, once a tick, and reads only `devices`, the camera the page draws with among them ([Aiming with the pointer](#aiming-with-the-pointer)). It can't read the page's own variables (a slider); send such a value with a `@command` instead.
 - **Motion between ticks is drawn for you**: each frame, an entity's `position` and `rotation`, and its `f32`, `Vec2`, `Vec3` and `Quat` fields, are already blended between the last two ticks. Don't write an interpolation of your own. `i32` fields and **anything inside a list, `Map` or `Set`** (a `Vec3[]` too) are the latest tick's, so a position kept there moves in steps: make each thing that moves (a thrown crate, a car, a bullet) a `Simulated` class and `spawn` it. See `docs/views.md`.
 - **View / local-only code** (never simulated, runs in the browser):
@@ -443,7 +444,7 @@ Release reservations and remove the departing player's private inventory on leav
 | `View(() => ...)` | In a method of a simulated class | Page code calls the function directly |
 | `isOwner` | Page code, including instance `@local` handlers | In simulated code compare owners: `this.owner === sender` |
 | `spawn`, `destroy`, `send`, `findAll`, `giveOwnership`, field writes, `Match.*` | Simulated code only | The page sends a `@command` |
-| `Session`, the DOM, `console`, the page's variables | The page only (`PTS0003`) | `View(() => ...)`, `@on(...) @local` or `@view` |
+| `Session`, the DOM, `console`, the page's variables | The page only (`PTS0003`), but for `console.log` in a `@shouldPredict` method | `View(() => ...)`, `@on(...) @local` or `@view` |
 
 ### The rest
 
@@ -482,7 +483,7 @@ A class that extends `Simulated` is a kind of entity. In simulated code:
 
 On the page, `sim.entities(Foo)` gives the live objects: their fields, `position`, `rotation`, `owner`, `isOwner` (this machine's player owns it), `alive`, and their `@command` methods to call. `sim.get(entity, Foo, "hp")` reads one field of any entity that has `Foo`, and `undefined` where it hasn't. A class's `static` fields are match state too, read on the page as `Foo.field`.
 
-Marks: `@simulate`, `@on(Event)`, `@command`, `@withOwnership`, `@secret`, `@view`, `@local`, `@verified`, `@onChanged("field")`, `@before(...)`, `@after(...)`, `@position`, `@rotation` (smooth prediction corrections of a field in views).
+Marks: `@simulate`, `@shouldPredict`, `@on(Event)`, `@command`, `@withOwnership`, `@secret`, `@view`, `@local`, `@verified`, `@onChanged("field")`, `@before(...)`, `@after(...)`, `@position`, `@rotation` (smooth prediction corrections of a field in views).
 
 ### `Events`
 

@@ -13,7 +13,7 @@ import {
     Simulation as Core, type Component, type DefinedEntity, type Entity, type EntityDefinition, type Game, type LoadOptions, type Simulated,
 } from "@purrnet/cheetah";
 import {
-    described, ModelSimulation, PurrError, type ModelParts, type ModelPartsHost, type PurrPage, type Schema, type Shows,
+    described, inMeters, ModelSimulation, PurrError, type ModelParts, type ModelPartsHost, type PurrPage, type Schema, type Shows,
 } from "@purrnet/cheetah/binding";
 import { InstancedModels } from "./instances.js";
 import { ModelWheels, visitModel } from "./wheels.js";
@@ -42,7 +42,8 @@ export class Simulation extends ModelSimulation<Object3D> {
     static override readonly optionNames: readonly string[] = [...Core.optionNames, "scene"];
 
     /** @internal */
-    static override checkOwnOptions(options: ThreeLoadOptions): void {
+    static override checkOwnOptions(options: ThreeLoadOptions, game?: Game): void {
+        inMeters(game, "Three.js");
         const scene = (options as Partial<ThreeLoadOptions>).scene;
         if (!(scene instanceof Object3D)) {
             throw new PurrError("PWB0011", "Simulation.load from @purrnet/three needs a scene, " +

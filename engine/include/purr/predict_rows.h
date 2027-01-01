@@ -8,6 +8,7 @@
 #include "purr/list.h"
 #include "purr/player.h"
 #include "purr/table.h"
+#include "purr/tasks.h"
 
 // Engine helpers shared by generated code for partial prediction
 // (predictionRange and Prediction.Owned): byte-wise SIMD selection,
@@ -222,6 +223,23 @@ bool purr_same_row_plain(const purr_table *x, const purr_table *y, const purr_co
                          uint32_t row_x, uint32_t row_y);
 bool purr_same_rows_plain(const purr_table *x, const purr_table *y, const purr_columns *cols, uint32_t far_col,
                           const purr_row_pair *pairs, uint32_t count);
+
+// Whether what waits in two worlds is the same but for what isn't predicted, and goes on in the same order. When a task
+// started is its world's own count of them: one of something far that started in the confirmed world alone moves those
+// after it on, which says nothing of what is near.
+#define PURR_NEAR_TASK_OWN 1u   // Changes its owner alone: one of something far went on in the confirmed world only
+#define PURR_NEAR_TASK_BYTES 2u // Its frame is the same where its bytes are
+typedef struct purr_near_tasks {
+    const void *predicted, *confirmed;
+    const purr_task_tables *tables;
+    const uint8_t *kinds; // PURR_NEAR_TASK_* of each
+    bool counted;         // When it started is used for more than the order: it has to be the same
+    bool (*far)(void *context, purr_entity owner); // Whether the predicted world has it, and far
+    // Whether the two tasks are the same, where `same` says so of all but their frames and when they started
+    bool (*same)(void *context, uint32_t kind, const purr_task *a, const purr_task *b, bool same);
+    void *context;
+} purr_near_tasks;
+bool purr_near_same_tasks(const purr_near_tasks *of);
 
 // Pieced-lane begin variant for near-filtered systems: when `!apart` and the
 // page is shared, keeps `was` so `purr_table_lanes_end_pieces` restores the

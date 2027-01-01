@@ -83,8 +83,9 @@ const SYSTEM := "class_name MarksSystem\nextends SimulatedSystem\n\n\n%s\nstatic
 
 # [the script, the attribute line with the caret at `|`, what must be offered, what must not be]
 const OFFERS := [
-	[TYPING, "#@|", ["@simulate", "@on(…)", "@on_changed(…)", "@command", "@view_call"], ["@local", "@after(…)", "@position", "@absolute"]],
+	[TYPING, "#@|", ["@simulate", "@on(…)", "@on_changed(…)", "@command", "@view_call", "@should_predict"], ["@local", "@after(…)", "@position", "@absolute"]],
 	[TYPING, "#@si|", ["@simulate"], ["@position"]],
+	[TYPING, "#@should_predict @|", [], ["@after(…)", "@local", "@dev"]],
 	[TYPING, "#@simulate @|", ["@after(…)", "@before(…)"], ["@local", "@simulate", "@sender", "@on(…)"]],
 	[TYPING, "#@on(damaged) @|", ["@local", "@verified", "@after(…)"], ["@sender", "@simulate"]],
 	[TYPING, "#@on(damaged) @local @|", ["@verified"], ["@local"]],
@@ -96,8 +97,9 @@ const OFFERS := [
 	[TYPING, "#@simulate @after(|", ["_cool", "Stages.PHYSICS"], ["_burn"]],
 	[TYPING, "#@simulate   # of mine @|", [], ["@simulate", "@after(…)"]],
 	[TYPING, "# a comment @|", [], ["@simulate"]],
-	[FIELD_OF, "#@|", ["@position", "@rotation"], ["@simulate", "@absolute", "@on(…)"]],
+	[FIELD_OF, "#@|", ["@position", "@rotation"], ["@simulate", "@absolute", "@on(…)", "@should_predict"]],
 	[INPUT, "#@|", ["@absolute", "@dont_extrapolate", "@accumulate"], ["@simulate", "@position"]],
+	[SYSTEM, "#@|", ["@simulate", "@should_predict"], ["@position"]],
 	[SYSTEM, "#@on(MarksShut.|", ["MarksShut.damaged"], ["damaged"]],
 ]
 
@@ -144,7 +146,7 @@ func _process(_delta: float) -> void:
 			code.insert_text("\n\n\nfunc unsaved(_delta: float) -> void:\n\tpass\n", line, code.get_line(line).length())
 			code.set_caret_line(line + 2)
 			code.set_caret_column(0)
-			for c in "#@si":
+			for c in "#@sim":
 				_type(c)
 			_wait = 5
 			_step = 2
@@ -153,11 +155,11 @@ func _process(_delta: float) -> void:
 			code.request_code_completion(true)
 			var given := code.get_code_completion_options().map(func(o: Dictionary) -> String: return o.display_text)
 			if given != ["@simulate"]:
-				return _finish("FAIL: `#@si` should be offered `@simulate` alone, and has %s" % [given])
+				return _finish("FAIL: `#@sim` should be offered `@simulate` alone, and has %s" % [given])
 			code.confirm_code_completion()
 			var its := code.get_line(code.get_caret_line())
 			if its != "#@simulate":
-				return _finish("FAIL: what was offered for `#@si` should make the line `#@simulate`, not `%s`" % its)
+				return _finish("FAIL: what was offered for `#@sim` should make the line `#@simulate`, not `%s`" % its)
 			var wrong := _colors(code)
 			if wrong != "":
 				return _finish("FAIL: " + wrong)

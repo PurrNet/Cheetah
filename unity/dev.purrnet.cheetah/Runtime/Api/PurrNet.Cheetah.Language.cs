@@ -21,6 +21,15 @@ namespace PurrNet.Cheetah
     [AttributeUsage(AttributeTargets.Method), JetBrains.Annotations.MeansImplicitUse] public sealed class CommandAttribute : Attribute { }
 
     /// <summary>
+    /// Says whether this player's machine predicts the object: <c>[ShouldPredict] bool ChasesMe(PlayerID player) => target
+    /// == player;</c>. <para> It is given the player this machine plays. Return true to predict the object, or false to
+    /// show what the server confirmed. It replaces the prediction settings for that object. It can read the match and
+    /// <c>PlayerCamera.Of(player)</c>, and can't change anything. </para> <para> A static one takes the simulated
+    /// classes an object must have. With more than one on an object, one that returns true is enough. </para>
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Method), JetBrains.Annotations.MeansImplicitUse] public sealed class ShouldPredictAttribute : Attribute { }
+
+    /// <summary>
     /// Only in development builds: the editor, and a player built with development on. Release builds have none of its
     /// code, so nobody can send them a <c>[Dev, Command]</c>. Code that isn't <c>[Dev]</c> can't use it.
     /// </summary>

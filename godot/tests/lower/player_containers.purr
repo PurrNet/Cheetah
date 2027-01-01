@@ -114,6 +114,13 @@ command() Board_score(PlayerID sender, mut Board board, mut BoardStatics boardSt
             board.total += 1;
         }
     }
+    mut List<PlayerID> handed = [];
+    Board_collect(handed, sender);
+    mut List<PlayerID> taken = [];
+    Godot.Assign_PlayerID(taken, board.seen);
+    List<PlayerID> none = [];
+    Godot.AppendAll_PlayerID(board.seen, none);
+    board.total += handed.count + taken.count;
     Visibility.Set(board.group, Audience.From(board.seen));
 }
 
@@ -152,6 +159,11 @@ int Board_score_of(Map<PlayerID, int> table, PlayerID who)
     return (table.Get(who) ?? 0);
 }
 
+void Board_collect(mut List<PlayerID> into, PlayerID who)
+{
+    into.Add(who);
+}
+
 event(EarlySpawned) FillMain(with Main)
 {
 }
@@ -183,6 +195,17 @@ namespace Godot
         mut List<PlayerID> out = [];
         foreach (var entry in map) out.Add(entry.value);
         return out;
+    }
+    void Assign_PlayerID(mut List<PlayerID> list, List<PlayerID> from)
+    {
+        while (list.count > from.count) list.RemoveAt(list.count - 1);
+        for (mut int i = 0; i < list.count; i++) list[i] = from[i];
+        while (list.count < from.count) list.Add(from[list.count]);
+    }
+    void AppendAll_PlayerID(mut List<PlayerID> list, List<PlayerID> more)
+    {
+        int count = more.count;
+        for (mut int i = 0; i < count; i++) list.Add(more[i]);
     }
     PlayerID PopBack_PlayerID(mut List<PlayerID> list)
     {

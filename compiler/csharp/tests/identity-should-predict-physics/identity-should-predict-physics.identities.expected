@@ -1,0 +1,31 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Hero", "class": "Hero", "file": "Hero.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "who", "key": "who", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Watcher", "class": "Watcher", "file": "Watcher.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "range", "key": "range", "kind": "state", "serialized": true, "shape": 1, "default": "10" },
+        { "name": "alarms", "key": "alarms", "kind": "state", "serialized": true, "shape": 2 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Watcher_SeesMe", "method": "SeesMe", "kind": "predict", "line": 11 }, { "purr": "Watcher_IsNear", "method": "IsNear", "kind": "predict", "line": 18 }, { "purr": "Watcher_Count", "method": "Count", "kind": "simulate", "line": 26 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "PlayerID" },
+    { "form": "number", "type": "float" },
+    { "form": "number", "type": "int" }
+  ],
+  "enums": [],
+  "changes": [
+    { "class": "Watcher", "method": "IsNear", "file": "Watcher.cs", "line": 18 },
+    { "class": "Watcher", "method": "SeesMe", "file": "Watcher.cs", "line": 11 }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 10, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 13 }, { "purr": "Game_Joined", "method": "Joined", "kind": "on", "line": 16 }], "commands": [] }
+  ] }

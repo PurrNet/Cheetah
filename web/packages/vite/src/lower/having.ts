@@ -7,6 +7,7 @@ import type { Classes } from "./classes.js";
 import { runsAfter } from "./flow.js";
 import { CHANGES, inside, onlyAsked, type Helpers } from "./helpers.js";
 import { rootOf, usedAfter, type Holder } from "./names.js";
+import { sourcesOf } from "./picks.js";
 import { bare, isKept, returnsOf } from "./sharing.js";
 
 export interface Having {
@@ -84,7 +85,8 @@ export class Havings {
      * `to`: the variable it went to.
      */
     changedSince(by: ts.CallExpression, kept: ts.Symbol): Had & { readonly to: ts.Symbol | null } | null {
-        const held = this.checker.getNonNullableType(this.checker.getTypeAtLocation(by));
+        // (`splice` hands on a list of them)
+        const given = this.checker.getNonNullableType(this.checker.getTypeAtLocation(by)), held = (by.expression as ts.PropertyAccessExpression).name.text === "splice" ? this.checker.getTypeArguments(given as ts.TypeReference)[0]! : given;
         if (!this.classes.isKept(held)) return null;
         const places = this.helpers.naming.holders({ of: (by.expression as ts.PropertyAccessExpression).expression, each: false }), types = this.partsOf(held);
         let up: ts.Node = by;
@@ -133,10 +135,10 @@ export class Havings {
     }
 
     /** Whether `n` changes something that is one of `types` or in one: `card.count -= 1`, `card.tags.push(1)`. */
-    private changesA(n: ts.Node, types: ReadonlySet<unknown>): boolean {
+    private changesA(n: ts.Node, types: ReadonlySet<unknown>, from = this.classes.changed(n, name => CHANGES.has(name))): boolean {
         const place = this.classes.changed(n, name => CHANGES.has(name));
-        if (!place) return false;
-        for (let at: ts.Expression | undefined = place; at;) {
+        if (!place || !from) return false;
+        for (let at: ts.Expression | undefined = from; at;) {
             at = bare(at);
             if (at.kind === ts.SyntaxKind.ThisKeyword && ts.findAncestor(at, ts.isFunctionLike)?.kind === ts.SyntaxKind.Constructor) return false; // A new one's
             // (`this.best = card` has another there, and changes neither)
@@ -144,7 +146,11 @@ export class Havings {
             if (ts.isPropertyAccessExpression(at) && this.classes.isReference(at.expression)) return false;
             if (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) at = at.expression;
             else if (ts.isCallExpression(at) && ts.isPropertyAccessExpression(at.expression)) at = at.expression.expression;
-            else at = this.classes.named(at)?.of;
+            else {
+                at = this.classes.named(at)?.of;
+                const listed = at && sourcesOf(at);
+                if (listed) return listed.some(one => this.changesA(n, types, one));
+            }
         }
         return false;
     }
@@ -161,7 +167,7 @@ export class Havings {
             if (ts.isConditionalExpression(at)) return [at.whenTrue, at.whenFalse].every(isNew);
             if (ts.isArrayLiteralExpression(at)) return at.elements.every(x => isNew(ts.isSpreadElement(x) ? x.expression : x));
             if (ts.isObjectLiteralExpression(at)) return at.properties.every(p => ts.isPropertyAssignment(p) && isNew(p.initializer) || ts.isShorthandPropertyAssignment(p) && isNew(p.name));
-            if (ts.isCallExpression(at)) return ts.isPropertyAccessExpression(at.expression) && ["pop", "shift"].includes(at.expression.name.text);
+            if (ts.isCallExpression(at)) return ts.isPropertyAccessExpression(at.expression) && ["pop", "shift", "splice"].includes(at.expression.name.text);
             const made = ts.isIdentifier(at) ? this.symbolOf(at)?.valueDeclaration : undefined;
             return !!made && of(made);
         };
@@ -196,8 +202,7 @@ export class Havings {
     }
 
     /** The variables that `place` is found by: `row`, of `row.slots` in `for (const row of this.rows)`. */
-    private through(place: ts.Expression): ts.Symbol[] {
-        const found: ts.Symbol[] = [];
+    private through(place: ts.Expression, found: ts.Symbol[] = []): ts.Symbol[] {
         for (let at: ts.Expression | undefined = place; at;) {
             at = bare(at);
             if (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) at = at.expression;
@@ -206,6 +211,10 @@ export class Havings {
                 if (!name || found.includes(name)) break;
                 found.push(name);
                 at = this.classes.named(at)?.of;
+                const listed = at && sourcesOf(at);
+                if (!listed) continue;
+                for (const one of listed) this.through(one, found);
+                break;
             }
         }
         return found;

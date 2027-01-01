@@ -63,7 +63,7 @@ namespace PurrNet.Cheetah.CSharp
         // mark and no engine runs
         bool IsHelper(IMethodSymbol method) =>
             method.MethodKind == MethodKind.Ordinary && method.DeclaringSyntaxReferences.Length > 0 && (method.IsStatic || IsIdentity(method.ContainingType))
-            && !IsGenerated(method) && !InShownPart(method) && !Entries.Any(k => Has(method, k)) && !Has(method, "Worker") && !IsCalledView(method)
+            && !IsGenerated(method) && !InShownPart(method) && !MethodMarks.Any(k => Has(method, k)) && !Has(method, "Worker") && !IsCalledView(method)
             && !IsHostMessage(method) && !(!method.IsStatic && IsAuthoringMessage(method.Name));
 
         // The helper a method is, with its kind; null for one that is none, and before the study

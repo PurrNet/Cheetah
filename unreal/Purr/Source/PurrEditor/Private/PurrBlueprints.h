@@ -40,6 +40,8 @@ public:
 	static const UFunction* Overridden(const UClass* Class, FName Name);
 	/** Whether a graph may call the parent's: the match runs those of SimulatedTick and its like by itself. */
 	static bool MayCallParent(const UClass* Parent, FName Name);
+	/** Whether it's Should Predict, which the match asks of a simulated class with no graph calling it. */
+	static bool IsFilter(const UClass* Class, FName Name);
 	/** Whether it's a Blueprint Function Library, whose functions are static ones of a class of its own, as C++'s are. */
 	static bool IsLibrary(const UClass* Class);
 	/** Says it of a node, in its Blueprint too. */
@@ -116,6 +118,7 @@ private:
 	void WriteHeard(const UClass* Class); // Its Match Event and Match Command nodes
 	void WriteOverrides(const UClass* Class); // Its graphs that override a C++ UFUNCTION(BlueprintNativeEvent)
 	void WriteFunction(const FNeeded& Needed);
+	void WriteFilter(const UClass* Class); // Its Should Predict
 	static bool MayRun(const UClass* Class, const UEdGraphNode* Event); // Whether the match may, as far as its node says
 	void FindReads(const UClass* Class);
 	void NeedTimeline(const UClass* Class, const UTimelineTemplate* Its, const UEdGraphNode* By);

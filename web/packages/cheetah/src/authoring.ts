@@ -261,8 +261,8 @@ export interface TrackedTransform {
 /**
  * A player's camera, as their input says: every input carries the camera its player's page draws with, rounded to a
  * tenth of a millimetre and 1/16777216 of a turn, so any machine knows what each player sees. Read it with
- * `PlayerCamera.of(player)` in a `@simulate`, `@on` or `@command` method's own body (not a method it calls); a remote
- * player's is as late as their input.
+ * `PlayerCamera.of(player)` in a `@simulate`, `@on`, `@command` or `@shouldPredict` method's own body (not a method it
+ * calls); a remote player's is as late as their input.
  */
 export class PlayerCamera {
     /** Where the camera is in the world. */
@@ -283,7 +283,7 @@ export class PlayerCamera {
 
     /** `player`'s camera, from their input in the match: zeros before their page has drawn. */
     static of(_player: PlayerID): PlayerCamera {
-        throw simulatedOnly("PlayerCamera.of(player)", "Read it in a @simulate, @on or @command method.");
+        throw simulatedOnly("PlayerCamera.of(player)", "Read it in a @simulate, @on, @command or @shouldPredict method.");
     }
 }
 
@@ -299,6 +299,13 @@ export abstract class Input {
 
 /** Runs every tick on every machine, for each matching entity. A static method without component parameters runs once. */
 export function simulate(_method: Function, _context: ClassMethodDecoratorContext): void {}
+
+/**
+ * Says whether this player's machine predicts the object, in place of `prediction` and `predictionRange`:
+ * `@shouldPredict chasesMe(player: PlayerID): boolean { return this.target === player; }`. It only reads the match, and may
+ * call `console.log`.
+ */
+export function shouldPredict(_method: Function, _context: ClassMethodDecoratorContext): void {}
 
 /** Runs when the match hears `event`. Static methods can pick entities with component parameters. */
 export function on<E>(_event: abstract new (...args: never[]) => E):

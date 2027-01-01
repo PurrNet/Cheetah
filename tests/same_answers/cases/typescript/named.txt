@@ -323,7 +323,7 @@ export class It extends Simulated {
     }
 }
 
-### NamedOneThenAnother: refused PTS0002
+### NamedOneThenAnother
 type ItSlot = { count: i32 };
 export class It extends Simulated {
     out: string[] = [];

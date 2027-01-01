@@ -106,6 +106,7 @@ namespace PurrNet.Cheetah.CSharp
             public string Said => NameSaid(Method);
             public CachedModel Model;
             public bool Entry;                  // Purr runs it: [Simulate], [On<T>], [View], [Command]
+            public bool Predicts;               // A [ShouldPredict], a function that Purr asks too (Identity.ShouldPredict)
             public INamedTypeSymbol Identity;   // The identity whose instance method it is
             public Bound Self;                  // ...and its own component
             public readonly List<Bound> Components = new List<Bound>();
@@ -750,7 +751,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (!(m.GetDeclaredSymbol(syntax) is IMethodSymbol method))
                         continue;
                     // (a class's [View] and [On<T>, Local] are this machine's plain C#, checked as such: Identity.Views)
-                    bool entry = Entries.Any(k => Has(method, k)) && !MovedToPlain(method);
+                    bool entry = MethodMarks.Any(k => Has(method, k)) && !MovedToPlain(method);
                     if (!entry && !(data && IsMarked(method.ContainingType)))
                         continue;
                     var f = Learn(method);
@@ -875,7 +876,7 @@ namespace PurrNet.Cheetah.CSharp
                 accessor = MakerDeclaration(method);
             if (syntax == null && accessor == null || IsGenerated(method) && !TakesNode(method))
                 return null;
-            var f = new Facts { Method = method, Syntax = syntax, Accessor = accessor, Model = ModelOf((SyntaxNode)syntax ?? accessor), Entry = syntax != null && Entries.Any(k => Has(method, k)) };
+            var f = new Facts { Method = method, Syntax = syntax, Accessor = accessor, Model = ModelOf((SyntaxNode)syntax ?? accessor), Entry = syntax != null && Entries.Any(k => Has(method, k)), Predicts = syntax != null && SaysPredicted(method) };
             Keep(f);
             if (!IsStaticCase(method) && IsIdentity(method.ContainingType)) // (a lambda in a static method is static: Identity.Events)
             {
@@ -2212,7 +2213,7 @@ namespace PurrNet.Cheetah.CSharp
             transform |= godotReferencedTransforms?.Contains(identity) == true;
             var own = FactsOn(identity).ToList();
             // ...and the methods an `Invoke` names, which the handler written for each is handed the same
-            foreach (var f in own.Where(f => f.Entry || invokedLater.Contains(f.Method)).OrderBy(f => f.Syntax.SpanStart))
+            foreach (var f in own.Where(f => f.Entry || f.Predicts || invokedLater.Contains(f.Method)).OrderBy(f => f.Syntax.SpanStart))
             {
                 transform |= f.Transform != Access.None;
                 foreach (var bound in f.Components.Where(b => b.Needed && !needs.Any(n => Same(n.Type, b.Type))))
@@ -2230,7 +2231,7 @@ namespace PurrNet.Cheetah.CSharp
             // add one: a lone `Weapon` needs nothing of what `if (TryGetComponent(out Weapon weapon)) hit = weapon.Damage;` asks
             // of a Player's
             var called = Lineage(identity).SelectMany(FactsOn).OrderBy(f => f.Code.SpanStart).ThenBy(f => f.Nth).ToList();
-            var running = called.Where(f => f.Entry || invokedLater.Contains(f.Method) || calledForAnother.Contains(f.Method)).ToList();
+            var running = called.Where(f => f.Entry || f.Predicts || invokedLater.Contains(f.Method) || calledForAnother.Contains(f.Method)).ToList();
             var handed = called.Where(f => calledOnHanded.Contains(f.Method)).ToList();
             bool MayHave(INamedTypeSymbol type) => with == null || IsUnder(identity, type) || needs.Any(n => IsUnder(n.Type, type)) || with.Any(w => IsUnder(w, type))
                 || GameAdds().Any(add => IsUnder(add.Type, type));

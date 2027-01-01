@@ -1,0 +1,29 @@
+# What a [ShouldPredict] method that isn't one says: what is wrong, then what to write
+
+PCS0620 `WrongReturn` is [ShouldPredict], so it must return a `bool`. Return true to predict the object.
+PCS0620 `NoPlayer` is [ShouldPredict], so it must take the player this machine plays. Add `PlayerID player`.
+PCS0620 `TwoPlayers` is [ShouldPredict], so it only gets one player, the one this machine plays. Remove `other`.
+PCS0620 `OfInput` is [ShouldPredict], so it can't read `HeroInput`. Keep what it needs in a field of the object.
+PCS0620 `glow` can't be `ref`, because `ByRef` is [ShouldPredict] and changes nothing. Write `Glow glow`.
+PCS0620 `Waits` is [ShouldPredict], so it can't wait. Return a `bool`.
+PCS0620 [Local] doesn't work on `IsLocal`, because it is [ShouldPredict]. Remove [Local].
+PCS0620 [WithOwnership] doesn't work on `Owned`, because it is [ShouldPredict]. Write `owner == player`.
+PCS0620 `Nothing` is static and names no class, so it is asked of no object. Take one, like `Enemy enemy`.
+PCS0501 `Unmarked` is [ShouldPredict], but the method it overrides, `Base.Unmarked`, has no attribute. Mark that one [ShouldPredict] too, or rename this one.
+
+# ...one that does something, by itself or through what it calls
+PCS0621 `hp` can't change here, because `Sets` is [ShouldPredict]. Change it in a [Simulate] method.
+PCS0621 `hp` can't change here, because [ShouldPredict] `Bumps` calls `Bump`. Change it in a [Simulate] method.
+PCS0621 `Instantiate(prefab)` can't run here, because `Spawns` is [ShouldPredict]. Do it in a [Simulate] method.
+PCS0621 `rocket.Refuel()` can't be sent here, because `Commands` is [ShouldPredict]. Call it from a [Simulate] or a [View] method.
+PCS0621 `UnityEngine.Random.value` can't roll here, because `Rolls` is [ShouldPredict]. Roll in a [Simulate] method and keep the result in a field.
+PCS0621 `sound.Play()` can't run here, because `Plays` is [ShouldPredict]. Show things in a [View] method.
+PCS0621 `onHit?.Invoke(3)` can't run here, because `RaisesEvent` is [ShouldPredict]. Do it in a [Simulate] method.
+PCS0621 `items.Parallel()` can't run here, because `Spreads` is [ShouldPredict]. Use an ordinary loop.
+
+# ...and one that reads what only this machine has
+PCS0622 `shown` is [Local] and can't be read here, because `OfLocal` is [ShouldPredict]. Read something the match keeps.
+PCS0622 `Input.GetKey` can't be read here, because `OfKeys` is [ShouldPredict]. Read it in a [Simulate] method, and keep it in a field.
+PCS0622 `Screen.width` can't be read here, because `OfScreen` is [ShouldPredict]. Use `PlayerCamera.Of(player)` for the player's camera.
+PCS0622 `isOwner` can't be read here, because `IsMine` is [ShouldPredict]. Write `owner == player`.
+PCS0510 `Object.name` is a Unity API and isn't available in simulated code. Keep what this method needs of it in a simulated field.

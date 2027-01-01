@@ -31,6 +31,7 @@ import { withMethods } from "./faces.js";
 import { isReadAs, rewritten, type Written } from "./rewritten.js";
 import { DUG_TILES, markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
+import { PIXELS_PHYSICS, PIXELS_SETTINGS, pixelsRefused } from "./pixels.js";
 import { handedType, handsOf } from "./params.js";
 import { unsetOf, type Unset } from "./unset.js";
 import { packetsOf, type PacketBinding } from "./packets.js";
@@ -68,6 +69,8 @@ export { bindPacket, holdsPacket, packagedPackets, PACKET_TEXT, type PacketBindi
 /** The game's settings (Purr's `settings`): the title always, the rest where the project says them. */
 export interface Settings {
     readonly title: string;
+    /** The match counts in the page's pixels, y down (in meters, y up, when left out). */
+    readonly pixels?: boolean;
     /** Ticks a second (60 when left out). */
     readonly tickRate?: number;
     /** Players a match takes (16 when left out). */
@@ -739,10 +742,19 @@ class Writer {
         if (this.settings.earlyInputs === false) out.raw(1, "earlyInputs = false;");
         if (this.settings.hostMigration) out.raw(1, "hostMigration = true;");
         if (this.settings.propagateOwnership === false) out.raw(1, "propagateOwnership = false;");
-        out.raw(1, "rightHanded = true;"); // As glTF is, and every renderer the page can have: what a replay is shown by
+        if (this.settings.pixels) for (const line of PIXELS_SETTINGS) out.raw(1, line);
+        else out.raw(1, "rightHanded = true;"); // As glTF is, and every renderer the page can have: what a replay is shown by
         out.raw(0, "}");
         out.blank();
         out.raw(0, "scene Main { }");
+        if (this.settings.pixels) {
+            const refused = pixelsRefused(this.classes);
+            if (refused) this.problems.push(refused);
+            if (this.classes.physics === 2) {
+                out.blank();
+                for (const line of PIXELS_PHYSICS) out.line(0, line, null);
+            }
+        }
         for (const cls of this.classes.all) this.numberViews(cls);
         for (const cls of this.classes.all) if (!cls.nativeOnly) this.declare(cls);
         for (const ent of this.classes.entities) {
@@ -771,6 +783,13 @@ class Writer {
                 } else {
                     for (const region of this.tree.regions(method)) if (region.written) this.entry(method, region);
                 }
+            }
+            for (const method of cls.filters ?? []) {
+                if (this.settings.prediction === "delay") {
+                    this.problems.push(problemAt("PTS0004", method.node.name, `${shownName(method)} is never asked: prediction: "delay" predicts nothing. ` +
+                        "Remove @shouldPredict, or set prediction: \"rollback\" in purr(...) of the Vite config."));
+                } else if (method.isStatic) this.entry(method, null);
+                else for (const region of this.tree.regions(method)) if (region.written) this.entry(method, region);
             }
         }
         // What the code called that isn't written yet: bodies for other classes, entries as functions, picks
@@ -930,7 +949,7 @@ class Writer {
         };
         const helper = new Code({
             checker: this.checker, classes: this.classes, tree: this.tree, helpers: this.helpers, sharing: this.sharing,
-            shownIndex: this.shownIndex, support: this.support, customSupport: this.customSupport, use: () => {}, useAny: () => {},
+            pixels: !!this.settings.pixels, shownIndex: this.shownIndex, support: this.support, customSupport: this.customSupport, use: () => {}, useAny: () => {},
             started: plain => `${plain.struct.name} { }`, starts: () => [], make: () => "", usePicked: () => "",
         }, dummyMethod, new Out(), this.problems);
         const { params, lines } = helper.compileEntityParts(ent);
@@ -1065,6 +1084,7 @@ class Writer {
 
     private code(method: SimMethod, out: Out, problems: Problem[] = this.problems, as?: Compile, writing = true, called?: Variant[]): Code {
         const context: Context = {
+            pixels: !!this.settings.pixels,
             checker: this.checker, classes: this.classes, tree: this.tree, helpers: this.helpers, sharing: this.sharing,
             shownIndex: this.shownIndex, support: this.support, customSupport: this.customSupport,
             started: plain => this.constants.started(plain, this.constants.startsOf(plain)) ?? `${plain.struct.name} { }`,
@@ -1275,6 +1295,18 @@ class Writer {
         }
     }
 
+    /** ...and what a `@shouldPredict` method calls to its rule: it changes nothing of the match. */
+    private filterReach(filter: SimMethod, called: Variant[]): void {
+        const seen = new Set<string>();
+        for (let next = called.shift(); next; next = called.shift()) {
+            if (seen.has(next.key)) continue;
+            seen.add(next.key);
+            const code = this.code(next.method, new Out(), [], { ...this.compileOf(next), filter }, false, called);
+            code.body(1);
+            this.problems.push(...code.notAsked);
+        }
+    }
+
     /** A call whose classes run other bodies: which function runs, by the entity's class, deepest first (purrc writes the tests). */
     private anyFunction(dispatch: Dispatch): void {
         this.written.add(dispatch.key);
@@ -1304,8 +1336,14 @@ class Writer {
             if ("any" in picked) return this.commandByClass(method, picked.any);
         }
         const body = new Out();
-        const code = this.code(method, body, this.problems, { view: region?.root ?? method.owner, form: "entry" });
-        if (!this.lowered(code, body, 1)) return;
+        const called: Variant[] = [];
+        const code = this.code(method, body, this.problems, { view: region?.root ?? method.owner, form: "entry" }, true, called);
+        const ok = this.lowered(code, body, 1);
+        if (method.kind === "shouldPredict") {
+            this.filterReach(method, called);
+            if (!method.sender) return; // (Said where it's declared)
+        }
+        if (!ok) return;
         this.keepShown(code);
         const needs = code.needs;
         const cls = method.owner;
@@ -1355,7 +1393,9 @@ class Writer {
         if (method.kind === "simulate") order.unshift(method.tick ? `Tick(${method.tick})` : "Tick");
         if (method.secret) order.push("Secret");
         if (order.length) out.line(0, `[${order.join(", ")}]`, method.node.name);
-        if (method.kind === "simulate") {
+        if (method.kind === "shouldPredict") {
+            out.line(0, `predict ${purr}(${[...params, `PlayerID ${name(method.sender!.name)}`].join(", ")})`, method.node.name);
+        } else if (method.kind === "simulate") {
             out.line(0, `system ${purr}(${params.join(", ")})`, method.node.name);
         } else if (method.kind === "on") {
             const event = method.event === "Started" ? "EarlySpawned"
@@ -1558,8 +1598,8 @@ function bindingOf(cls: SimClass, all: readonly SimClass[], shown: readonly Show
             if (classes.localCommands.has(member) || wasMade(member)) continue; // (A function in a method, which has it still)
             const method = cls.methods.find(m => m.node === member);
             if (method?.kind === "view" || method?.kind === "local" || method?.kind === "viewCall") decorators.forEach(whole);
-            // (a helper that changes nothing of the match is the page's to call too)
-            else if (method?.kind === "helper" && helpers.kept(method)) continue;
+            // (a helper that changes nothing of the match is the page's to call too, a @shouldPredict method without its mark)
+            else if (method?.kind === "helper" && helpers.kept(method)) decorators.forEach(whole);
             else {
                 if (!withViews.has(member)) whole(member); // One with Views is made into the Views' methods
                 const was = wasWritten(member);

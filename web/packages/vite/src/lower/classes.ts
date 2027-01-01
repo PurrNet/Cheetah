@@ -23,10 +23,12 @@ import { Families, isNull, type Declared, type Runs } from "./families.js";
 import { Nones } from "./nones.js";
 import { whyNameless } from "./objects.js";
 import { Outside } from "./outside.js";
+import { written } from "./sharing.js";
+import { isNothing, listPicked, mapCopied, orNothing, pickedBy, pickOf, placeIn, sourcesOf } from "./picks.js";
 import { isAll, listed, literalType } from "./literals.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, LINK_DATA, LINK_SETTINGS, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
-    articled, CARRIED, docOf, isEnum, OWN_ENUMS, ownEnumNamed, PACKAGE, FunctionNames, problemAt, purrType, purrWord, sameKept, sameType, schemaName, spoken,
+    articled, CARRIED, docOf, filterOf, isEnum, OWN_ENUMS, ownEnumNamed, PACKAGE, FunctionNames, problemAt, purrType, purrWord, RESERVED, sameKept, sameType, schemaName, spoken,
     holdsText, holdsPart, isNav, isNavSlot, NAV, navSlot, WHEEL,
     type MethodKind, type PType, type Problem, type SimTreeNode, type NavKind, type NavSlot, type SimClass, type SimEntity, type SimEntitySlot, type SimPlain, type SimStruct,
     type SimField, type SimMethod, type SimParam,
@@ -86,6 +88,8 @@ export interface NamedPlace {
     readonly of: ts.Expression;
     readonly each: boolean;
     readonly copied?: boolean;
+    /** All that the variable is ever given, each one of one list's objects or nothing: `let best = null; for (const p of this.ps) if (...) best = p;`. `of` is then whichever it has. */
+    readonly gets?: readonly ts.Expression[];
 }
 
 /** The name @purrnet/cheetah exports `symbol` as, or undefined for a symbol of anything else. */
@@ -106,7 +110,7 @@ export function mayHoldSimulated(text: string): boolean {
 }
 
 /** A file's text names what the lowering reads: a base of the framework's, a defined entity or an animator controller. */
-const SIMULATED_TEXT = /\b(Simulated|Input|MatchEvent|defineEntity|AnimatorController)\b|@(?:simulate|on|onChanged|command|viewCall|matchResult|native)\b/;
+const SIMULATED_TEXT = /\b(Simulated|Input|MatchEvent|defineEntity|AnimatorController)\b|@(?:simulate|shouldPredict|on|onChanged|command|viewCall|matchResult|native)\b/;
 
 /**
  * A file the lowering reads: one SIMULATED_TEXT finds, or one whose top-level class extends a simulated class of
@@ -209,6 +213,8 @@ export class Classes {
     usesAnimator = false;
     /** Which of PurrNavMeshAgent, PurrNavMeshObstacle and PurrNavMeshLink the game has anywhere. */
     readonly usesNav = new Set<NavKind>();
+    /** Where the first of them is. */
+    navOrigin: ts.Node | null = null;
     /** Whether the game's code sets an obstacle's `carving`, and each setting of one that has a hole, of one that's told of none, by what it does. */
     setsCarving = false;
     readonly carvingAsks = new Map<ts.Node, string>();
@@ -350,6 +356,11 @@ export class Classes {
             }
             names.set(ent.name, { file: ent.file.fileName, kind: "defineEntity" });
         }
+    }
+
+    private useNav(nav: NavKind, at: ts.Node): void {
+        this.usesNav.add(nav);
+        this.navOrigin ??= at;
     }
 
     /** Records that the game uses Physics3D or Physics2D; refuses mixing both in one game. */
@@ -984,17 +995,95 @@ export class Classes {
         const from = ts.isForOfStatement(loop) ? loop.expression : whole.initializer;
         if (from && this.outside.root(from) && !this.outside.isChanged(from)) return null; // (Nothing changes a constant, so a copy of one is as good)
         if (ts.isForOfStatement(loop)) {
-            const copied = this.copiedList(loop.expression);
+            const pairs = mapCopied(loop.expression), copied = pairs && this.isMap(pairs.target) ? pairs.target : this.copiedList(loop.expression);
             return copied ? { of: copied, each: true, copied: true } : { of: loop.expression, each: true };
         }
-        const of = whole === made && made.initializer ? this.heldAt(made.initializer) : null;
+        if (whole !== made) return null;
+        const gets = this.getsOf(made);
+        if (gets) return gets;
+        const first = made.initializer && orNothing(made.initializer), of = first ? this.placePicked(first) ?? this.heldAt(first) : null;
         return of && { of, each: false };
     }
 
-    /** The list that `[...this.bag]` or `this.bag.slice()` copies, where a place keeps it. */
+    /** ...which it is, of `e` that is known to (getsOf). */
+    pickAt(e: ts.Expression): ts.Expression {
+        return this.placePicked(e) ?? bare(e);
+    }
+
+    /** The place of the object that `e` picks of a list's own: `[...this.ps].sort(...)[0]!`. Null for any other. */
+    private placePicked(e: ts.Expression): ts.Expression | null {
+        const list = listPicked(e);
+        return list && this.holdsList(list) ? placeIn(list, bare(e)) : null;
+    }
+
+    /** Whether TypeScript says `e` is a Map (or ReadonlyMap). */
+    isMap(e: ts.Expression): boolean {
+        return /^(Readonly)?Map$/.test(this.checker.getNonNullableType(this.checker.getTypeAtLocation(e)).getSymbol()?.getName() ?? "");
+    }
+
+    private holdsList(e: ts.Expression): boolean {
+        return this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(e))) && !!this.heldAt(e);
+    }
+
+    /** What the `let` that `made` is names where each that it's given is one of the same list's objects, or nothing. */
+    private getsOf(made: ts.VariableDeclaration): NamedPlace | null {
+        if (ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const || !ts.isIdentifier(made.name)) return null;
+        const name = this.checker.getSymbolAtLocation(made.name)!, gets: ts.Expression[] = made.initializer ? [made.initializer] : [], first = gets.length;
+        let other = false, root: ts.Node = made;
+        while (!ts.isBlock(root) && !ts.isCaseBlock(root) && !ts.isFunctionLike(root) && !ts.isSourceFile(root)) root = root.parent;
+        const isIt = (n: ts.Node): boolean => ts.isIdentifier(n) && n.text === name.name && (ts.isShorthandPropertyAssignment(n.parent) ? this.checker.getShorthandAssignmentValueSymbol(n.parent) : this.checker.getSymbolAtLocation(n)) === name;
+        const visit = (n: ts.Node): void => {
+            if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+                const to = bare(n.left), has = (at: ts.Node): boolean => isIt(at) || !!ts.forEachChild(at, has);
+                if (isIt(to) && (n.operatorToken.kind === ts.SyntaxKind.EqualsToken || n.operatorToken.kind === ts.SyntaxKind.QuestionQuestionEqualsToken)) gets.push(n.right);
+                else if (isIt(to) || (ts.isArrayLiteralExpression(to) || ts.isObjectLiteralExpression(to)) && has(to)) other = true; // [best, next] = [next, best]
+            }
+            if (!other) ts.forEachChild(n, visit);
+        };
+        visit(root);
+        if (other || gets.length === first) return null;
+        this.names.set(name, null); // (One that it's given may be given it)
+        let list: ts.Expression | null = null;
+        for (const e of gets) for (const of of this.listsFor(e, name) ?? [null]) {
+            if (!of || list && written(of) !== written(list)) return null;
+            list ??= of;
+        }
+        return list && this.holdsList(list) && this.isOneList(list) ? { of: placeIn(list, made.name), each: false, gets } : null;
+    }
+
+    /** The lists that the variable `name` has one of when it's given `e`: none for `null`, and for what it has itself. Null where it may have another. */
+    private listsFor(e: ts.Expression, name: ts.Symbol): readonly ts.Expression[] | null {
+        e = bare(orNothing(e));
+        if (isNothing(e)) return [];
+        const sides = ts.isConditionalExpression(e) ? [e.whenTrue, e.whenFalse] : ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ? [e.left, e.right] : null;
+        if (sides) {
+            const simple = (side: ts.Expression): boolean => isNothing(side) || ts.isIdentifier(bare(side)), of = sides.map(side => simple(side) ? this.listsFor(side, name) : null);
+            return of.includes(null) ? null : of.flat() as ts.Expression[];
+        }
+        if (ts.isIdentifier(e)) {
+            if (this.checker.getSymbolAtLocation(e) === name) return [];
+            const named = this.named(e), of = named && bare(named.of);
+            return !of ? null : named.each ? this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(of))) ? [of] : null : this.listsFor(of, name);
+        }
+        if (pickedBy(e)) return [(e as ts.ElementAccessExpression).expression];
+        const list = listPicked(e);
+        if (list) return [list];
+        return this.heldAt(e) !== e ? null : ts.isElementAccessExpression(e) ? e.questionDotToken ? null : [e.expression]
+            : ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "find" ? [e.expression.expression] : null;
+    }
+
+    /** Whether `e` is one list wherever a method says it: `this.ps`, and `bag.slots` of a const. */
+    private isOneList(e: ts.Expression): boolean {
+        e = bare(e);
+        if (ts.isPropertyAccessExpression(e)) return !e.questionDotToken && this.isOneList(e.expression);
+        const made = ts.isIdentifier(e) ? this.checker.getSymbolAtLocation(e)?.valueDeclaration : undefined;
+        return e.kind === ts.SyntaxKind.ThisKeyword || !!made && (ts.isClassDeclaration(made) || ts.isParameter(made) || (ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const) !== 0);
+    }
+
+    /** The list that `[...this.bag]` copies or `this.bag.filter(...)` picks from, where a place keeps it. */
     private copiedList(e: ts.Expression): ts.Expression | null {
-        const of = copyOf(e);
-        return of && this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(of))) && this.heldAt(of) ? of : null;
+        const of = pickOf(e)?.of;
+        return of && this.holdsList(of) ? of : null;
     }
 
     /** The place that keeps the object `e` gives: a variable, a field, an element, a list's `find(...)` or a Map's `get(...)`. Null for a new object, and one of several places'. */
@@ -1037,7 +1126,8 @@ export class Classes {
     /** Whether `e`, in a plain class's method, is the object it's called on or something in it. */
     ownPlace(e: ts.Expression): boolean {
         for (;;) {
-            const named = this.named(e);
+            const named = this.named(e), from = named && sourcesOf(named.of);
+            if (from) return from.some(one => this.ownPlace(one)); // for (const p of [this.a, this.b]) p.hp = 1;
             if (named) e = named.of;
             else if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e)) e = e.expression;
             else if (e.kind === ts.SyntaxKind.ThisKeyword || e.kind === ts.SyntaxKind.SuperKeyword) return true;
@@ -1529,7 +1619,7 @@ export class Classes {
                             continue;
                         }
                         if (args.length === 1 && !this.optionsOf(args[0]!, own!, options)) continue;
-                        this.usesNav.add(nav);
+                        this.useNav(nav, val);
                         slots.push({ key, kind: nav, options, node: prop });
                         continue;
                     }
@@ -2030,7 +2120,7 @@ export class Classes {
         const name = node.name.text;
         const cls: SimClass = {
             name, kind: BASES[base], node, file, doc: docOf(node), ...(!extended ? { nativeOnly: true } : {}),
-            fields: [], statics: [], behaviorTrees: [], locals: [], again: [], pageTyped: new Map(), methods: [], staticsName: `${name}Statics`,
+            fields: [], statics: [], behaviorTrees: [], locals: [], again: [], pageTyped: new Map(), methods: [], filters: [], staticsName: `${name}Statics`,
             base: null, isAbstract: (ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Abstract) !== 0,
         };
         this.all.push(cls);
@@ -2245,7 +2335,7 @@ export class Classes {
                 continue;
             }
             if (!name) {
-                this.problems.push(problemAt("PTS0004", d, "Unknown decorator. A simulated class can use @simulate, @on, @onChanged, @command, @withOwnership, @secret, @view, " +
+                this.problems.push(problemAt("PTS0004", d, "Unknown decorator. A simulated class can use @simulate, @shouldPredict, @on, @onChanged, @command, @withOwnership, @secret, @view, " +
                     "@viewCall, @local, @position, @rotation, @matchResult, @verified, @after, @before and @worker; an input's fields @absolute, @dontExtrapolate, @accumulate and @precision."));
                 continue;
             }
@@ -2580,7 +2670,7 @@ export class Classes {
             const own = ownName(this.checker, symbol), named = ownEnumNamed(own), nav = navNamed(own);
             if (named) return named;
             if (nav) {
-                this.usesNav.add(nav);
+                this.useNav(nav, node);
                 return NAV[nav];
             }
             switch (own) {
@@ -2850,7 +2940,10 @@ export class Classes {
 
     private method(cls: SimClass, node: ts.MethodDeclaration): void {
         this.signatureFrom = null;
-        this.readMethod(cls, node);
+        const asked = this.isAsked(cls, node);
+        if (asked) this.readMethod(cls, node);
+        // (A @shouldPredict method is one that code may call too, which reads no mark)
+        this.readMethod(cls, node, asked);
         if (this.signatureFrom === null || this.problems.length === this.signatureFrom) return;
         // The page's own helper may take an element or be generic. It's an error where simulated code calls it (Helpers)
         const signature = this.problems.splice(this.signatureFrom);
@@ -2869,7 +2962,20 @@ export class Classes {
         return cls.isModule ? this.functions.of(`${cls.name}_${name}`, `${cls.file.fileName}:${node.pos}`) : this.functions.method(cls, name, isStatic);
     }
 
-    private readMethod(cls: SimClass, node: ts.MethodDeclaration): void {
+    /** Whether `node` is a `@shouldPredict` method, by its own mark or by that of the one it overrides. */
+    private isAsked(cls: SimClass, node: ts.MethodDeclaration): boolean {
+        if (cls.kind !== "simulated") return false;
+        if (ts.getDecorators(node)?.some(d => this.markOf(d) === "shouldPredict")) return true;
+        if (!ts.isIdentifier(node.name) || ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Static) return false;
+        for (let at = cls.base; at; at = at.base) {
+            const above = at.methods.find(m => m.name === (node.name as ts.Identifier).text);
+            if (above) return !above.isStatic && !!filterOf(above);
+        }
+        return false;
+    }
+
+    /** `unmarked`: a `@shouldPredict` method, read as the one that code calls. */
+    private readMethod(cls: SimClass, node: ts.MethodDeclaration, unmarked = false): void {
         if (!ts.isIdentifier(node.name)) {
             this.problems.push(problemAt("PTS0002", node.name, "A simulated method needs a plain name"));
             return;
@@ -2878,8 +2984,12 @@ export class Classes {
         const flags = ts.getCombinedModifierFlags(node);
         const isStatic = !!cls.isModule || (flags & ts.ModifierFlags.Static) !== 0;
         const isAsync = (flags & ts.ModifierFlags.Async) !== 0;
-        if ((cls.kind === "simulated" || cls.kind === "plain") && !ts.getDecorators(node)?.length && (node.asteriskToken || node.typeParameters?.length)) this.signatureFrom = this.problems.length;
+        if ((cls.kind === "simulated" || cls.kind === "plain") && (unmarked || !ts.getDecorators(node)?.length) && (node.asteriskToken || node.typeParameters?.length)) this.signatureFrom = this.problems.length;
         if (node.asteriskToken) {
+            if (!unmarked && this.isAsked(cls, node)) {
+                this.problems.push(problemAt("PTS0004", node.name, `A @shouldPredict method can't be a generator: it's asked at once. Remove the * from ${name}.`));
+                return;
+            }
             this.problems.push(problemAt("PTS0002", node.name, `${name} can't be a generator. Use an async method with await Match.wait(seconds).`));
             return;
         }
@@ -2890,9 +3000,10 @@ export class Classes {
         const isAbstract = (flags & ts.ModifierFlags.Abstract) !== 0 || ts.isMethodSignature(node as ts.Node); // (an interface's)
         if (!node.body && !isAbstract) return; // An overload's signature
         if (this.localCommands.has(node)) return;
-        const written = this.decorators(node);
+        const written = unmarked ? [] : this.decorators(node);
         if (isAbstract && written.length) {
-            this.problems.push(problemAt("PTS0004", written[0]!.node, `Remove the decorator from abstract ${name}. Implement it in subclasses and call it from a decorated method.`));
+            this.problems.push(problemAt("PTS0004", written[0]!.node, `Remove the decorator from abstract ${name}. ` + (written[0]!.name === "shouldPredict"
+                ? "Mark the methods that implement it in subclasses." : "Implement it in subclasses and call it from a decorated method.")));
             return;
         }
         // @after(...) and @before(...) say where it runs, beside its one mark
@@ -2954,6 +3065,7 @@ export class Classes {
         if (mark) {
             switch (mark.name) {
             case "simulate": kind = "simulate"; break;
+            case "shouldPredict": kind = "shouldPredict"; break;
             case "command": kind = "command"; break;
             case "view": kind = "view"; break;
             case "viewCall": {
@@ -3107,6 +3219,7 @@ export class Classes {
         let replaced: SimMethod | undefined;
         // (a plain class's needs nothing of it: which of them runs is by the value's kind, where it's called)
         for (let at = cls.kind === "plain" ? null : cls.base; at && !replaced; at = at.base) replaced = at.methods.find(m => m.name === name);
+        if (replaced && !unmarked) replaced = filterOf(replaced) ?? replaced;
         if (replaced) {
             const theirs = `${replaced.owner.name}.${name}`;
             if (isStatic || replaced.isStatic) {
@@ -3132,7 +3245,7 @@ export class Classes {
                 eventPhysics = replaced.eventPhysics;
                 changedField = replaced.changedField;
                 verified = replaced.verified;
-            } else if (!same) {
+            } else if (!same && !(kind === "shouldPredict" && replaced.kind === "helper")) { // (A class may ask what its base only calls)
                 this.problems.push(problemAt("PTS0004", marks[0]!.node, `Remove the decorator from ${name}. It overrides ${theirs}, which is already ${spokenKind(replaced)}.`));
                 return;
             }
@@ -3151,6 +3264,10 @@ export class Classes {
                 : kind === "command"
                 ? "A @command method can't be async. Call an async helper method from it."
                 : "An input's sample can't be async"));
+            return;
+        }
+        if (kind === "shouldPredict" && isAsync) {
+            this.problems.push(problemAt("PTS0004", node.name, `A @shouldPredict method can't be async: it's asked at once. Remove async from ${name}.`));
             return;
         }
         if (kind === "viewCall" && isAsync) {
@@ -3239,6 +3356,10 @@ export class Classes {
                 this.problems.push(problemAt("PTS0002", p.name, "Destructured parameters aren't supported. Use a plain name."));
                 return;
             }
+            if (!page && RESERVED.test(p.name.text)) {
+                this.problems.push(problemAt("PTS0006", p.name, `Rename ${p.name.text}. Names that start with purr and a capital letter are reserved.`));
+                return;
+            }
             if (p.dotDotDotToken) {
                 this.problems.push(problemAt("PTS0002", p, `${name} can't take ...${p.name.text}. Give it a list.`));
                 return;
@@ -3258,6 +3379,10 @@ export class Classes {
                 return;
             }
             if (isSender) {
+                if (kind === "shouldPredict") {
+                    this.problems.push(problemAt("PTS0004", p, `Only a @command has a Sender. Use PlayerID for ${p.name.text}: the player whose machine asks.`));
+                    return;
+                }
                 if (kind !== "command") {
                     this.problems.push(problemAt("PTS0004", p, `Only a @command can take a Sender. Add @command to ${name}, or use PlayerID for ${p.name.text}.`));
                     return;
@@ -3310,7 +3435,12 @@ export class Classes {
                 if (sent) params.push(sent);
                 return;
             }
-            const takesComponents = page || kind === "simulate" || kind === "on" || kind === "command";
+            if (kind === "shouldPredict" && type.k === "player" && !p.questionToken && !p.initializer) {
+                if (sender) this.problems.push(problemAt("PTS0004", p, `${name} takes two players. Keep one: the player whose machine asks.`));
+                else sender = { name: p.name.text, node: p, type };
+                return;
+            }
+            const takesComponents = page || kind === "simulate" || kind === "shouldPredict" || kind === "on" || kind === "command";
             if (!loosens && (p.questionToken || p.initializer)) {
                 this.problems.push(problemAt("PTS0002", p, `Remove the ${p.initializer ? "default" : "?"} from ${p.name.text}. ${name} requires this parameter.`));
                 return;
@@ -3392,7 +3522,7 @@ export class Classes {
                 params.push({ name: p.name.text, node: p, type });
                 return;
             }
-            if (type.k === "entity" && type.of && (page || kind === "simulate" || kind === "on")) {
+            if (type.k === "entity" && type.of && (page || kind === "simulate" || kind === "shouldPredict" || kind === "on")) {
                 if (!isStatic && type.of === cls) {
                     this.problems.push(problemAt("PTS0004", p,
                         `Remove ${p.name.text}. ${name} is already a method of ${cls.name}, so use \`this\`.`));
@@ -3421,8 +3551,13 @@ export class Classes {
                 params.push({ name: p.name.text, node: p, type });
                 return;
             }
-            if (type.k === "shared" && this.shared.components.has(type.name) && (page || kind === "simulate" || kind === "on")) {
+            if (type.k === "shared" && this.shared.components.has(type.name) && (page || kind === "simulate" || kind === "shouldPredict" || kind === "on")) {
                 const system = name[0]!.toUpperCase() + name.slice(1), taken = `mut ${type.name} ${p.name.text}`;
+                if (kind === "shouldPredict") {
+                    this.problems.push(problemAt("PTS0004", p, `${name} can't take ${p.name.text}: ${type.name} is a component of a .purr file. ` +
+                        `Write this one there: predict ${system}(${type.name} ${p.name.text}, PlayerID player) { ... }`));
+                    return;
+                }
                 this.problems.push(problemAt("PTS0004", p, `${name} can't take ${p.name.text}: ${type.name} is a component of a .purr file, ` + (page
                     ? `which the page reads with sim.entities(${type.name}).`
                     : "which simulated TypeScript can't change. Write this in the .purr file: " +
@@ -3432,6 +3567,12 @@ export class Classes {
             if (page) {
                 this.problems.push(problemAt("PTS0004", p,
                     `Use a simulated component for ${p.name.text} in static ${name}.`));
+                return;
+            }
+            if (kind === "shouldPredict") {
+                this.problems.push(problemAt("PTS0004", p, `@shouldPredict can't take ${p.name.text}: ${spoken(type)}. ` + (type.k === "maybe" && type.of.k === "player"
+                    ? `Write ${p.name.text}: PlayerID, as there is always a player who asks.` : "Take the player, player: PlayerID, and read the rest from the match.")));
+                params.push({ name: p.name.text, node: p, type }); // (What the method does with it can be said all the same)
                 return;
             }
             if (kind === "simulate" || kind === "on" || kind === "sample") {
@@ -3483,10 +3624,10 @@ export class Classes {
         this.wheelsAsked(cls, isStatic, name, params);
         if (this.problems.length !== beforeParams) {
             // Its body is read all the same: what has to change there too is better said now than after the parameter is right
-            if (refused.length && (kind === "simulate" || kind === "on" || kind === "command" || kind === "helper")) {
+            if (refused.length && (kind === "simulate" || kind === "shouldPredict" || kind === "on" || kind === "command" || kind === "helper")) {
                 const type = node.type && this.typeQuietly(node.type), signature = node.type ? undefined : this.checker.getSignatureFromDeclaration(node);
                 const gives = type ?? (!node.type && signature && this.checker.getReturnTypeOfSignature(signature).flags & ts.TypeFlags.Void ? VOID : null);
-                if (gives) cls.methods.push({
+                if (gives) (kind === "shouldPredict" ? cls.filters! : cls.methods).push({
                     name, node, owner: cls, kind, isStatic, event, eventOf, ...(eventPhysics ? { eventPhysics } : {}), ...(eventChunk ? { eventChunk: true } : {}),
                     ...(changedField ? { changedField } : {}), verified, withOwnership, isAsync, params, refused, sender, returns: gives, doc: docOf(node),
                     purr: this.functionOf(cls, node, name, isStatic), after: [], before: [], isAbstract,
@@ -3500,7 +3641,7 @@ export class Classes {
                 "Add a component like body: Physics3D.Body to pick the entity whose input to read."));
             return;
         }
-        if (isStatic && !hasCompParams && (kind === "view" || changedField?.isStatic === false || eventPhysics !== undefined ||
+        if (isStatic && !hasCompParams && (kind === "view" || kind === "shouldPredict" || changedField?.isStatic === false || eventPhysics !== undefined ||
             ["EarlySpawned", "Spawned", "Destroyed", ...SHOWN].includes(event!))) {
             this.problems.push(problemAt("PTS0004", node.name,
                 `Static ${name} needs a component to select entities. Add a parameter like state: ${cls.name}.`));
@@ -3515,6 +3656,18 @@ export class Classes {
                 ? `Add sender: Sender to static @command ${name}, so it knows who sent it`
                 : `Add sender?: Sender to ${name} or use @withOwnership for owner-only commands.`));
             return;
+        }
+        if (kind === "shouldPredict") {
+            if (!sender) {
+                this.problems.push(problemAt("PTS0004", node.name, `${name} doesn't take the player whose machine asks. Write ${name}(${[...node.parameters.map(p => p.getText()), "player: PlayerID"].join(", ")}).`));
+                return;
+            }
+            const signature = node.type ? undefined : this.checker.getSignatureFromDeclaration(node), type = signature && this.checker.getReturnTypeOfSignature(signature);
+            if (node.type ? this.typeQuietly(node.type)?.k !== "bool" : !type || !isAll(type, ts.TypeFlags.BooleanLike)) {
+                this.problems.push(problemAt("PTS0004", node.type ?? node.name, `A @shouldPredict method must return a boolean. Give true where the player's machine predicts it: ` +
+                    `${name}(${node.parameters.map(p => p.getText()).join(", ")}): boolean`));
+                return;
+            }
         }
         let returns: PType = VOID;
         const addType = (): void => void this.problems.push(problemAt("PTS0001", node.name, `Add a return type: ${isAsync ? `async ${name}(...): Promise<f32>` : isGetter(node) ? `get ${name}(): f32` : `${name}(...): f32`}`));
@@ -3552,6 +3705,8 @@ export class Classes {
             } else {
                 returns = typeOf(node.type) ?? VOID;
             }
+        } else if (unmarked) {
+            returns = BOOL; // (A @shouldPredict method's: another is refused there)
         } else if (kind === "helper" || kind === "native") {
             const signature = this.checker.getSignatureFromDeclaration(node);
             const type = signature && this.checker.getReturnTypeOfSignature(signature);
@@ -3570,7 +3725,8 @@ export class Classes {
         if (kind === "native" && !["float", "int", "bool", "void"].includes(returns.k)) {
             this.problems.push(problemAt("PTS0004", node.name, "Return a number, i32, boolean or void from @native."));
         }
-        if (kind !== "helper" && kind !== "native" && kind !== "worker" && returns.k !== "void") {
+        if (kind === "shouldPredict") returns = BOOL;
+        else if (kind !== "helper" && kind !== "native" && kind !== "worker" && returns.k !== "void") {
             this.problems.push(problemAt("PTS0004", node.type ?? node.name, `A ${kind === "sample" ? "sample" : "@" + kind} method can't return a value`));
         }
         if (changedField) {
@@ -3585,7 +3741,7 @@ export class Classes {
             purr: this.functionOf(cls, node, name, isStatic), after: [], before: [], isAbstract,
             ...(priority !== "normal" ? { priority } : {}),
         };
-        cls.methods.push(method);
+        (kind === "shouldPredict" ? cls.filters! : cls.methods).push(method);
         if (orders.length) this.orders.push({ method, marks: orders });
         if (replaced && (kind === "simulate" || kind === "on")) this.replaces.set(method, replaced);
     }
@@ -3786,6 +3942,7 @@ function spokenKind(m: SimMethod): string {
     switch (m.kind) {
     case "worker": return "a @worker method";
     case "simulate": return "a @simulate method";
+    case "shouldPredict": return "a @shouldPredict method";
     case "on": return `an @on(${on}) method`;
     case "local": return `an @on(${on}) @local${m.verified ? " @verified" : ""} method`;
     case "view": return "a @view method";

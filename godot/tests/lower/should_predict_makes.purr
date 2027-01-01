@@ -1,0 +1,213 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+struct Hound_Scent
+{
+    PlayerID whose;
+    float near = 3.0;
+    float3 at = float3(0, 0, 0);
+}
+
+struct Hound_Trail
+{
+    List<PlayerID> players;
+    int length = 0;
+}
+
+component Hound
+{
+    List<PlayerID> seen;
+    List<Hound_Scent> scents;
+    Hound_Scent? last_scent;
+    List<float3> path;
+}
+
+[Tick]
+system Hound__sniff(mut Hound hound, Box3D.Body body, World world)
+{
+    hound.seen.Add(Godot.OwnerOf(world, this));
+    hound.path.Add(body.position);
+    hound.last_scent = Hound_Scent { };
+    mut Hound_Scent at__29_13 = hound.last_scent!;
+    at__29_13.whose = Godot.OwnerOf(world, this);
+    hound.scents.Add(hound.last_scent!);
+}
+
+bool Hound__most_seen(PlayerID player) given (Hound hound)
+{
+    mut Map<PlayerID, int> times = [];
+    foreach (var who in hound.seen)
+    {
+        times[who] = (times.Get(who) ?? 0) + 1;
+    }
+    times.Remove(default);
+    mut PlayerID most = default;
+    foreach (var who__entry in times)
+    {
+        if (most == default || times[who__entry.key] > times[most])
+        {
+            most = who__entry.key;
+        }
+    }
+    return most == player;
+}
+
+predict Hound__most_seen_asked(PlayerID player, with Hound)
+{
+    return Hound__most_seen(player);
+}
+
+bool Hound__among(PlayerID player) given (Hound hound, World world, Entity me)
+{
+    List<PlayerID> who__in_48 = [Godot.OwnerOf(world, me), ((hound.last_scent != null) ? hound.last_scent!.whose : default)];
+    foreach (var who in who__in_48)
+    {
+        if (who == player)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+predict Hound__among_asked(PlayerID player, with Hound)
+{
+    return Hound__among(player);
+}
+
+bool Hound__by_its_own(PlayerID player) given (Hound hound, World world, Entity me)
+{
+    mut List<PlayerID> ids = hound.seen.Copy();
+    ids.Add(player);
+    Hound_collect(ids, Godot.OwnerOf(world, me));
+    mut Hound_Trail trail = Hound_Trail { };
+    trail.players = ids;
+    trail.players.Add(player);
+    trail.length = trail.players.count;
+    return trail.length > 3 && ids.Contains(player);
+}
+
+predict Hound__by_its_own_asked(PlayerID player, with Hound)
+{
+    return Hound__by_its_own(player);
+}
+
+bool Hound__by_a_scent(PlayerID player) given (Hound hound)
+{
+    mut Hound_Scent best = Hound_scent_of(player);
+    best.near += 2.0;
+    best.at.x = 3.0;
+    mut float3 at = ((hound.last_scent != null) ? hound.last_scent!.at : float3(0, 0, 0));
+    at.y = 2.0;
+    return (hound.last_scent != null) && Hound_Scent__is_of(hound.last_scent!, player) && Math.Distance(best.at, at) < best.near;
+}
+
+predict Hound__by_a_scent_asked(PlayerID player, with Hound)
+{
+    return Hound__by_a_scent(player);
+}
+
+bool Hound__nearest_first(PlayerID player) given (Hound hound, Box3D.Body body)
+{
+    mut List<Hound_Scent> near = [];
+    foreach (var scent in hound.scents)
+    {
+        if (scent.near < 9.0)
+        {
+            near.Add(scent);
+        }
+    }
+    near.Sort(a__82_7, b__82_7) { return a__82_7.near < b__82_7.near; }
+    mut List<float3> steps = hound.path.Copy();
+    steps.Add(body.position);
+    steps[0].x = 3.0;
+    return !(near.count == 0) && near[0].whose == player && steps.count > 1;
+}
+
+predict Hound__nearest_first_asked(PlayerID player, with Hound)
+{
+    return Hound__nearest_first(player);
+}
+
+bool Hound__by_sight(PlayerID player) given (Box3D.Body body, World world, Box3D.Physics physics, Entity me)
+{
+    mut float ball__radius = 0.5;
+    ball__radius = 6.0;
+    float3 around__at = body.position;
+    quaternion around__rot = body.rotation;
+    physics.Overlap(Box3D.Sphere { radius = ball__radius }, around__at, around__rot, out mut var hit__96_47, false);
+    foreach (var hit in hit__96_47)
+    {
+        Entity other = Hound_as(world, hit);
+        if (world.Exists(other) && other != me && Godot.OwnerOf(world, other) == player)
+        {
+            return true;
+        }
+    }
+    float3 ray__from = body.position;
+    float3 ray__to = body.position + float3(0, 0, -1) * 9.0;
+    bool ahead__found = physics.Raycast(ray__from, ray__to, out var ahead);
+    return ahead__found && world.Has<Hound>(ahead.entity);
+}
+
+predict Hound__by_sight_asked(PlayerID player, with Hound)
+{
+    return Hound__by_sight(player);
+}
+
+void Hound_collect(mut List<PlayerID> into, PlayerID who)
+{
+    into.Add(who);
+}
+
+Hound_Scent Hound_scent_of(PlayerID player)
+{
+    mut Hound_Scent made = Hound_Scent { };
+    made.whose = player;
+    return made;
+}
+
+bool Hound_Scent__is_of(Hound_Scent self__, PlayerID player)
+{
+    return self__.whose == player;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
+    physics.frictionMix = Box3D.Mix.Minimum;
+    physics.bounceMix = Box3D.Mix.Added;
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+Entity Hound_as(World world, Entity e)
+{
+    return world.Has<Hound>(e) ? e : default;
+}
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    PlayerID OwnerOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Owner>(e, out var o)) return o.player;
+        return default;
+    }
+}
+
+// plain values: 

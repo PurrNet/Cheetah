@@ -71,7 +71,7 @@ namespace PurrNet.Cheetah.CSharp
                             workersRefused.Add(method.OriginalDefinition);
                     }
                     else if (Has(method, "Local") && Attribute(method, "Local") is AttributeData local && IsPurr(local.AttributeClass, "LocalAttribute")
-                             && !Entries.Any(k => Has(method, k)) && !method.IsOverride)
+                             && !MethodMarks.Any(k => Has(method, k)) && !method.IsOverride)
                     {
                         Report(syntax.Identifier, "PCS0026", $"[Local] goes on a field or on an [On<T>] method, and `{method.Name}` is neither. Remove it: a method a [View] or an [On<T>, Local] method calls already runs on this machine alone.");
                     }
@@ -83,7 +83,7 @@ namespace PurrNet.Cheetah.CSharp
         bool Worker(MethodDeclarationSyntax syntax, IMethodSymbol method)
         {
             string name = method.Name;
-            if (Entries.FirstOrDefault(k => Has(method, k)) is string mark)
+            if (MethodMarks.FirstOrDefault(k => Has(method, k)) is string mark)
             {
                 Report(syntax.Identifier, "PCS0597", $"`{name}` can't be both [Worker] and [{mark}]. Move the long work to a [Worker] method of its own, and await it in the [{mark}] method.");
                 return false;
