@@ -9972,6 +9972,8 @@ export class Code {
             const isNull = (e: ts.Expression) => skipOuter(e).kind === ts.SyntaxKind.NullKeyword || op === ts.SyntaxKind.EqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsToken;
             for (const [none, one] of [[node.right, node.left], [node.left, node.right]] as const) {
                 if (!isUndef(none)) continue;
+                const has = nothing(none) === "undefined" || isNull(none) && isEither(op) ? this.hasMethod(one) : null; // `state.leave !== undefined`
+                if (has) return equal ? not(has) : has;
                 const value = this.asItIs(one), asked = skipOuter(none).kind === ts.SyntaxKind.NullKeyword ? "null" : "undefined";
                 if (value.missing) return this.chainIsNone(value, value.missing, one, equal, asked === "null", isNull(none), node);
                 if (value.reached && !isEither(op)) {

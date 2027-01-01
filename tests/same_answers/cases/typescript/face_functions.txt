@@ -1,0 +1,157 @@
+A function of an interface written as a field, `leave?: () => void;`, which the classes of it have as a method or leave out.
+
+### FaceFunction1
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.state.enter?.(this); this.state.leave?.(); this.state.tick(this);
+    this.out.push(`${this.n}`); }
+}
+
+### FaceFunction2
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.state = new ItRun(); this.state.enter?.(this); this.state.leave?.(); this.state.tick(this);
+    this.out.push(`${this.n}`); }
+}
+
+### FaceFunction3
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.state.rate?.(3) ?? 9}`); this.state = new ItRun(); this.out.push(`${this.state.rate?.(3) ?? 9}`);
+    this.out.push(`${this.n}`); }
+}
+
+### FaceFunction4
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.state.rate?.(this.next()) ?? 9}`); this.state = new ItRun(); this.out.push(`${this.state.rate?.(this.next()) ?? 9}`);
+    this.out.push(`${this.n}`); }
+}
+
+### FaceFunction5
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        if (this.state.leave) this.state.leave(); this.state.tick(this);
+    this.out.push(`${this.n}`); }
+}
+
+### FaceFunction6
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.state = new ItRun(); if (this.state.leave) this.state.leave(); this.state.tick(this);
+    this.out.push(`${this.n}`); }
+}
+
+### FaceFunction7
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.other?.leave?.(); this.other = new ItIdle(); this.other?.leave?.(); this.other.tick(this);
+    this.out.push(`${this.n}`); }
+}
+
+### FaceFunction8
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        if (this.state.leave !== undefined) this.out.push("has"); this.state = new ItRun(); if (this.state.leave === undefined) this.out.push("has none");
+    this.out.push(`${this.n}`); }
+}
+
+### FaceFunction9: refused PTS0003
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.state.leave!(); this.state.tick(this);
+    this.out.push(`${this.n}`); }
+}
+
+### FaceFunction10: refused PTS0002
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.state.leave = () => { this.n = 5; }; this.state.leave?.();
+    this.out.push(`${this.n}`); }
+}
+
+### FaceFunction11: refused PTS0002
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const s: ItState = { name: "q", tick() { } }; this.out.push(s.name);
+    this.out.push(`${this.n}`); }
+}
+
+### FaceFunction12
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        if (this.state.leave != null) this.out.push("has"); this.state = new ItRun(); if (this.state.leave == null) this.out.push("has none"); else this.out.push("has");
+    this.out.push(`${this.n}`); }
+}
+
+### FaceFunction13
+interface ItState { name: string; enter?: (it: It) => void; leave?: () => void; tick(it: It): void; rate?: (n: i32) => i32; }
+class ItIdle implements ItState { name = "idle"; n: i32 = 0; enter(it: It): void { it.out.push("idle in"); } leave(): void { this.n += 1; } tick(it: It): void { it.out.push(`idle ${this.n}`); } }
+class ItRun implements ItState { name = "run"; n: i32 = 0; tick(it: It): void { this.n += 2; it.out.push(`run ${this.n}`); } rate(n: i32): i32 { return n * 2; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; state: ItState = new ItIdle(); other: ItState | null = null;
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const s = this.state; s.leave?.(); s.leave?.(); s.tick(this); const all: ItState[] = [new ItRun(), new ItIdle()]; for (const one of all) { one.enter?.(this); one.leave?.(); one.tick(this); }
+    this.out.push(`${this.n}`); }
+}

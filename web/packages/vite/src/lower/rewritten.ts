@@ -1081,7 +1081,7 @@ class Rewriter {
         }
         if (ts.isBinaryExpression(node) && ts.isPrivateIdentifier(node.left)) return !!this.members.hash(node.left);
         if (ts.isExpressionStatement(node)) return this.lineOf(node) !== null;
-        if (ts.isPropertySignature(node)) return this.members.isFaced(node);
+        if (ts.isPropertySignature(node)) return this.members.isFaced(node) || !!methodType(node);
         const set = setIn(node);
         if (set) return !!this.members.at(set);
         if (!ts.isPropertyAccessExpression(node)) return false;
@@ -1110,6 +1110,11 @@ class Rewriter {
             return [...this.put(`${ts.isClassElement(node.parent) ? `private ${marked("#", name)}` : ""}${name[0]}`, node), ...this.close(name.slice(1), node)];
         }
         if (ts.isAccessor(node)) return this.method(node);
+        const fn = ts.isPropertySignature(node) ? methodType(node) : null;
+        if (fn && ts.isPropertySignature(node)) { // leave?: () => void; of an interface: leave?(): void;
+            const to = this.file.text.lastIndexOf("=>", fn.type.getStart(this.file));
+            return [...this.own(start, (node.questionToken ?? node.name).end), ...this.own(fn.getStart(this.file), to), { text: ":", from: to, own: false }, ...this.own(fn.type.pos, fn.end), ...this.own(node.type!.end, node.end)];
+        }
         if (ts.isPropertySignature(node)) { // up: boolean; of an interface whose classes have a setter for it
             const text = this.own(start, node.end), ended = /[;,]$/.test(node.getText(this.file));
             return [...text, ...this.close(`${ended ? "" : ";"} ${this.members.setter(node.name.getText(this.file))}(v: ${flat(node.type!.getText(this.file))}): void;`, node)];
@@ -1501,4 +1506,11 @@ function isStep(operator: ts.PrefixUnaryOperator): boolean {
 function isLiteral(e: ts.Expression): boolean {
     return ts.isNumericLiteral(e) || ts.isStringLiteralLike(e) || ts.isPrefixUnaryExpression(e) && ts.isNumericLiteral(e.operand)
         || [ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NullKeyword].includes(e.kind) || ts.isIdentifier(e) && e.text === "undefined";
+}
+
+/** The type of a field of an interface that is a function: the classes of it have a method there. */
+function methodType(node: ts.PropertySignature): ts.FunctionTypeNode | null {
+    let of = node.type;
+    while (of && ts.isParenthesizedTypeNode(of)) of = of.type;
+    return of && ts.isFunctionTypeNode(of) && ts.isInterfaceDeclaration(node.parent) && ts.isIdentifier(node.name) ? of : null;
 }
