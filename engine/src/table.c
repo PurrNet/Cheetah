@@ -339,6 +339,23 @@ static void zero_row(purr_table *t, const purr_columns *c, const uint32_t row)
     }
 }
 
+static void grow_first(purr_table *t, const purr_columns *c, const uint32_t room)
+{
+    for (uint32_t k = 0; k < c->count; k++) {
+        purr_page *old = t->pages[k];
+        purr_page *grown = purr_page_new(bytes_of((uint64_t)room * c->sizes[k]));
+        memcpy(purr_page_data(grown), purr_page_data(old), (size_t)t->count * c->sizes[k]);
+        purr_page_release(old, 1);
+        t->pages[k] = grown;
+    }
+    t->last_room = room;
+}
+
+void purr_table_stay(purr_table *t, const purr_columns *c)
+{
+    if (t->chunks == 1u && t->last_room < full_room(c)) grow_first(t, c, full_room(c));
+}
+
 static uint32_t table_add_slot(purr_table *t, const purr_columns *c)
 {
     // A hole in the last chunk, which an append would write too, is filled; holes
@@ -367,15 +384,7 @@ static uint32_t table_add_slot(purr_table *t, const purr_columns *c)
         t->chunks++;
         t->last_room = room;
     } else if (at == t->last_room) { // The first chunk, full but not as big as the others: twice the room
-        const uint32_t room = t->last_room * 2u;
-        for (uint32_t k = 0; k < c->count; k++) {
-            purr_page *old = t->pages[chunk * c->count + k];
-            purr_page *grown = purr_page_new(bytes_of((uint64_t)room * c->sizes[k]));
-            memcpy(purr_page_data(grown), purr_page_data(old), (size_t)at * c->sizes[k]);
-            purr_page_release(old, 1);
-            t->pages[chunk * c->count + k] = grown;
-        }
-        t->last_room = room;
+        grow_first(t, c, t->last_room * 2u);
     }
     t->count++;
     return row;

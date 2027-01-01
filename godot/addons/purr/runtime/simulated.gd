@@ -416,7 +416,7 @@ static func _data() -> PurrData:
 	var state := _state()
 	if not state.has("data"):
 		var made := PurrData.new()
-		var path := PurrRunner.default_game_folder().path_join("godot.json")
+		var path := PurrRunner.map_file(PurrRunner.default_game_folder())
 		var built: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 		if built is Dictionary:
 			made.read(built.get("data", {}))

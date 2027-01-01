@@ -9,6 +9,7 @@
 // Components and archetypes a game can have. Components are bits of a mask,
 // which spawn sites, filters and archetypes are made of.
 #define MAX_COMPONENTS 1024
+#define MAX_OBJECT_TYPES 16384 // Classes, and each type of list, map, set, grid and array of a game whose those are objects
 #define MAX_ARCHETYPES 1024
 // Parameters of one system, view, handler or query. Generated functions take up to three each (rows_parameters in
 // codegen.c), and WebAssembly allows a function 1000.
@@ -58,7 +59,11 @@ static inline comp_mask mask_bit(const int i)
 {
     comp_mask m = {.words = i / 64 + 1};
     if (m.words <= MASK_NEAR) m.near_words[i / 64] = (uint64_t)1 << (i % 64);
-    else m.far_words = &mask_bits[i % 64][MAX_COMPONENTS / 64 - m.words];
+    else if (i >= MAX_COMPONENTS) { // (A type of objects, of more than there can be components)
+        uint64_t *const far = arena_alloc(sizeof(uint64_t) * (size_t)m.words);
+        far[m.words - 1] = (uint64_t)1 << (i % 64);
+        m.far_words = far;
+    } else m.far_words = &mask_bits[i % 64][MAX_COMPONENTS / 64 - m.words];
     return m;
 }
 
@@ -110,7 +115,7 @@ static inline comp_mask mask_or(const comp_mask a, const comp_mask b)
     if (mask_subset(a, b)) return b;
     const uint64_t *x = mask_words(&a), *y = mask_words(&b);
     const int words = a.words > b.words ? a.words : b.words;
-    uint64_t w[MAX_COMPONENTS / 64];
+    uint64_t w[MAX_OBJECT_TYPES / 64];
     for (int i = 0; i < words; i++) w[i] = (i < a.words ? x[i] : 0) | (i < b.words ? y[i] : 0);
     return mask_of(w, words);
 }
@@ -121,7 +126,7 @@ static inline comp_mask mask_and(const comp_mask a, const comp_mask b)
     if (mask_subset(b, a)) return b;
     const uint64_t *x = mask_words(&a), *y = mask_words(&b);
     const int words = a.words < b.words ? a.words : b.words;
-    uint64_t w[MAX_COMPONENTS / 64];
+    uint64_t w[MAX_OBJECT_TYPES / 64];
     for (int i = 0; i < words; i++) w[i] = x[i] & y[i];
     return mask_of(w, words);
 }
@@ -131,7 +136,7 @@ static inline comp_mask mask_andnot(const comp_mask a, const comp_mask b)
 {
     if (!mask_intersects(a, b)) return a;
     const uint64_t *x = mask_words(&a), *y = mask_words(&b);
-    uint64_t w[MAX_COMPONENTS / 64];
+    uint64_t w[MAX_OBJECT_TYPES / 64];
     for (int i = 0; i < a.words; i++) w[i] = x[i] & ~(i < b.words ? y[i] : 0);
     return mask_of(w, a.words);
 }
@@ -317,6 +322,7 @@ typedef struct qname {
     loc name_at; // The last part: the name itself
     struct decl *decl; // What it names, once checked
     const struct enum_member *enum_member; // Ordering attributes: a phase in this enum
+    bool ticks; // ...and 'Tick' in an After or a Before of a game with no system of that name: every [Tick] system
     bool has_signature;  // Written with its parameters, `Move(Position, with Player)`: which of the declarations that share the name
     sig_items signature;
 } qname;
@@ -891,6 +897,10 @@ typedef struct decl {
     // (objects_alone.inc)
     bool objects_alone;
     comp_mask objects_apart;
+    // A system that goes through its rows on one thread makes some objects as their row's own (purr/store.h, PURR_STORE_FRESH):
+    // of these stores, and `starts_rows` says so of their types (settle_row_objects)
+    comp_mask row_objects;
+    bool starts_rows;
     // ...and why it isn't one, for a system that changes objects: `objects_kept` (its words: what its code does, or gets one
     // from) with a type of theirs, and where
     const char *objects_kept;
@@ -1069,6 +1079,7 @@ typedef struct decl {
     bool paths;           // Lists and maps: code reaches into an element's fields (`rows[i].x`), so generated C has the helpers that point at one
     bool is_set;          // Maps: a Set<K>, with no values
     struct decl *entry;   // Maps: the struct a foreach over the map gives, `Entry<K, V>`: fields key and value
+    bool map_entry;       // That struct
     struct decl *optional; // Maps: the V? that Get gives, once something calls it
     struct decl *optional_of; // Structs: the T? this one keeps for a field, `int? target;`: its fields are the value and whether there is one
     struct decl *stored;      // A T?: the struct a field of it is kept as (optional_of), once a field is one

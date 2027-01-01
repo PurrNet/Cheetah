@@ -7,6 +7,7 @@ import ts from "@typescript/typescript6";
 import { does, doesSo, doIt, wasWritten } from "./accessors.js";
 import { ownName, type Classes } from "./classes.js";
 import { runsAfter } from "./flow.js";
+import { GivenAs } from "./given-as.js";
 import { begunBy, classOfField, partsOf, writtenOf } from "./making.js";
 import { nothing } from "./maybe.js";
 import type { Holds } from "./page-types.js";
@@ -17,6 +18,7 @@ import { isAssignment } from "./lost.js";
 import { problemAt, type Problem, type PType, type SimMethod, type SimStruct } from "./model.js";
 import { ModuleFunctions } from "./modules.js";
 import { lineOf } from "./rewritten.js";
+import { namesThreeMath } from "./three-math.js";
 import type { Tree } from "./tree.js";
 import { Wholes } from "./wholes.js";
 
@@ -101,6 +103,7 @@ export class Helpers {
     readonly naming: Names;
     readonly having: Havings;
     readonly wholes: Wholes;
+    readonly given: GivenAs;
 
     constructor(private readonly checker: ts.TypeChecker, private readonly classes: Classes, private readonly tree: Tree,
                 readonly sources: readonly ts.SourceFile[]) {
@@ -108,6 +111,7 @@ export class Helpers {
         this.naming = new Names(checker, classes, this);
         this.wholes = new Wholes(checker, classes);
         this.having = new Havings(checker, classes, this, sources);
+        this.given = new GivenAs(checker, sources);
         for (const cls of classes.all) {
             for (const m of cls.methods) {
                 if (!m.begins || m.begins.written) this.byNode.set(m.node, m);
@@ -1478,7 +1482,7 @@ export class Helpers {
         if (symbol.flags & (ts.SymbolFlags.Enum | ts.SymbolFlags.EnumMember) || this.classes.classOf(symbol) || this.classes.entityOf(symbol)
             || this.classes.shared.name(this.checker, symbol)) return null;
         const file = declared.getSourceFile();
-        if (FRAMEWORK.test(file.fileName)) return null;
+        if (FRAMEWORK.test(file.fileName) || namesThreeMath(this.checker, n)) return null;
         if (file.isDeclarationFile || /[\\/]node_modules[\\/]/.test(file.fileName)) {
             return COUNTS.has(n.text) ? null : { node: n, said: `uses ${n.text}`, ...(PLAIN.has(n.text) ? { plain: true } : {}) };
         }
@@ -1511,7 +1515,7 @@ export class Helpers {
                 const from = declared?.getSourceFile();
                 if (declared && from && !(from === of.getSourceFile() && declared.pos >= of.pos && declared.end <= of.end) && !FRAMEWORK.test(from.fileName)
                     && !COUNTS.has(x.text) && !PLAIN.has(x.text)
-                    && !this.wholes.has(x)) page = true;
+                    && !this.wholes.has(x) && !namesThreeMath(this.checker, x)) page = true;
             }
             ts.forEachChild(x, visit);
         };

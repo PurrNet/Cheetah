@@ -63,7 +63,7 @@ static const expr *in_parts_of_stmt(const walk *w, const stmt *s)
 static const expr *in_stmt(const walk *w, const stmt *s)
 {
     if (!s) return NULL;
-    if (w->each) w->each->stmt(s, w->each->with);
+    if (w->each && w->each->stmt) w->each->stmt(s, w->each->with);
     return w->parts ? NULL : in_parts_of_stmt(w, s);
 }
 

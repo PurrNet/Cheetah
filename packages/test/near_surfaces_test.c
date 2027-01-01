@@ -151,5 +151,38 @@ static void match(const bool beside)
     purr_resident_arenas_test(0, false);
 }
 
+#if OWNED
+// What becomes the player's in a predicted tick moves on from the next one on, as fast as it went, from where it was confirmed
+TEST(what_becomes_mine_as_it_moves_goes_on)
+{
+    enum { TAKEN = 60, BEFORE = 3 };
+    static purr_world w, p;
+    KEEP(true);
+    purr_resident_arenas_test(0, false);
+    purr_world_init(&w, 1.0f / 60.0f);
+    for (int i = 0; i < 2; i++) purr_game_api.player_joined(&w, purr_player_from_index((uint32_t)i));
+    while (w.Time.tick < TAKEN - BEFORE) purr_world_tick(&w);
+    purr_world_hash(&w);
+    const purr_entity e = w.Told.drifter;
+    const float x = GET(&w, e).position.x;
+    purr_world_copy(&p, &w);
+    while (p.Time.tick < TAKEN + 10) {
+        purr_player_set near = {0}; // Whose everything is, is looked at again before each tick (session.c)
+        PURR_CHECK(purr_game_api.predict_far(&p, purr_player_from_index(0), &near));
+        const bool mine = !purr_has_purr_far(&p, e);
+        const float was = GET(&p, e).position.x;
+        purr_world_tick(&p);
+        const BODY now = GET(&p, e);
+        const float gone = now.position.x - was;
+        const bool right = now.velocity.x == 3 && (mine ? gone > 0.049f && gone < 0.051f : gone == 0);
+        if (!right) printf("    tick %d, %s: %g on, at %g\n", p.Time.tick, mine ? "mine" : "far", (double)gone, (double)now.velocity.x);
+        PURR_CHECK(right);
+    }
+    PURR_CHECK(GET(&p, e).position.x > x + 0.4f);
+    purr_world_free(&p);
+    purr_world_free(&w);
+}
+#endif
+
 TEST(near_ticks_go_as_the_match_on_belts_and_ways_to_mix) { match(false); }
 TEST(near_ticks_go_as_the_match_on_belts_with_another_player_beside) { match(true); }

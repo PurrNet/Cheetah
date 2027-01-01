@@ -254,6 +254,9 @@ enum { WEIGHED_MASS = 1, WEIGHED_CENTER = 2 };
 // its speeds say how fast it went there, as every engine's do, and Box3D's own body is still, so that it goes nowhere
 // by itself in the next step. They're Box3D's only once the body is let go, which it then goes on at.
 enum { SENT = 4 };
+// ...and that what its shapes weigh is in it before its first step, for the code that asks then (box3d.purr, WeighEarly):
+// in its step speeds, which are nothing until a step was taken
+enum { WEIGHED_EARLY = 8 };
 
 _Static_assert(offsetof(body, settings_applied) == WEIGHT + 1 && offsetof(body, automatic_center_of_mass) == WEIGHT + 2
                    && offsetof(body, weighed) == WEIGHT + 3 && offsetof(body, mass) == WEIGHT + 4
@@ -1314,6 +1317,10 @@ static bool sync_body(body *b)
 {
     const world *w = active;
     if (b->step_sleep_time < 0) b->step_sleep_time = 0; // First attachment starts its sleep clock
+    if (b->weighed & WEIGHED_EARLY) {
+        b->weighed &= (uint8_t)~WEIGHED_EARLY;
+        b->step_velocity = b->step_angular_velocity = (purr_float3){0, 0, 0};
+    }
     const body was = *b;
     uint16_t did = 0; // What was done, a bit each
     b3BodyId id;
@@ -1618,6 +1625,35 @@ static void project_bodies(purr_rows *rows)
 // with each other (`written`), and nothing else is done for a body that has
 // nothing. So a world's scenery, and a world at rest, cost the asking and not
 // the comparisons.
+// An entity that became this player's in a predicted tick (Prediction.Owned) was far in the ones before, so its body is
+// held still (HoldFar). It's woken where it is, with its component's speeds: it has none in the set it's held in. Those
+// a target sent it there with are spent, and aren't its own (targets.inc)
+static void let_go_near(const purr_rows *rows)
+{
+    const b3World *c = b3GetWorldFromId(active->id);
+    if (!c->holding) return;
+    const uint32_t count = purr_rows_count(rows);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!purr_rows_has(rows, i)) continue;
+        body b;
+        purr_rows_get(rows, 0, i, &b);
+        const b3BodyId id = body_of(active, b.id);
+        if (b.id == 0 || !b3Body_IsValid(id)) continue;
+        const int set = c->bodies.data[id.index1 - 1].setIndex;
+        if (set < b3_firstSleepingSet || !c->solverSets.data[set].held) continue;
+        const bool sent = (b.weighed & SENT) != 0;
+        if (sent && same(b.velocity, b.step_velocity)) b.velocity = (purr_float3){0, 0, 0};
+        if (sent && same(b.angular_velocity, b.step_angular_velocity)) b.angular_velocity = (purr_float3){0, 0, 0};
+        note('y', &b.id, sizeof b.id);
+        note('y', &b.velocity, sizeof b.velocity);
+        note('y', &b.angular_velocity, sizeof b.angular_velocity);
+        b3Body_SetAwake(id, true);
+        if (!numbers_good(&b)) continue; // Enter puts them right
+        b3Body_SetLinearVelocity(id, vec(b.velocity));
+        b3Body_SetAngularVelocity(id, vec(b.angular_velocity));
+    }
+}
+
 void b3t_enter(purr_rows *rows, physics *p)
 {
     if (projecting) {
@@ -1627,6 +1663,7 @@ void b3t_enter(purr_rows *rows, physics *p)
     }
     const uint32_t count = purr_rows_count(rows);
     if (purr_rows_asked(rows)) {
+        let_go_near(rows);
         touch_wrong(rows, p); // What PruneShapes put right without writing a row, of this chunk's (changed.inc)
         const uint64_t key = content_key(rows, 'E', 0, 0, sizeof(body));
         if (kept_has(key)) return;
@@ -4105,6 +4142,7 @@ scene_bounds b3t_capsule_bounds(const capsule *shape, const purr_quaternion rota
 #include "sweep.inc"
 
 #include "shapes.inc"
+#include "early.inc"
 #include "mixing.inc"
 #include "pairs.inc"
 

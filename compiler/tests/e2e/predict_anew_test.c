@@ -133,3 +133,49 @@ PURR_TEST(predict_anew_goes_where_a_guess_was_wrong)
     PURR_CHECK(frames < (FRAMES - 200) * 3 / 4);
     PURR_CHECK(most[1] >= 9);
 }
+
+// A hot reload while ticks run beside: what those sent is laid out as the last build had it. This one stands in for the next
+// build, whose events are numbered its own way
+static void next_build_tick(void *world, const purr_jobs *jobs, purr_event_log *events)
+{
+    purr_game_api.tick_events(world, jobs, events);
+    if (events && events->count) events->build ^= 1u;
+}
+
+PURR_TEST(predict_anew_forgets_what_runs_beside_at_a_hot_reload)
+{
+    purr_game next = purr_game_api;
+    next.tick_events = next_build_tick;
+    const purr_game *builds[2] = {&purr_game_api, &next};
+    double now = 0.0;
+    asked = 0;
+    purr_loopback *net = purr_loopback_create(29);
+    purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.05});
+    purr_server *server = purr_server_create(
+        &(purr_server_desc){.game = &purr_game_api, .tick_rate = 60, .transports = {purr_loopback_endpoint(net, 1)}}, now);
+    purr_session *joined = purr_session_create(
+        &(purr_session_desc){.game = &purr_game_api, .tick_rate = 60, .sample = sample, .now_ns = clock_ns, .resim_budget = 0.0003});
+    purr_event_log *heard = purr_session_events(joined);
+    purr_session_join(joined, purr_loopback_endpoint(net, 2), purr_loopback_address(1), now);
+    uint32_t first = 0, used = 0;
+    int sure = 0, old = 0;
+    for (int f = 0; f < FRAMES; f++) {
+        now += 1.0 / 60.0;
+        purr_loopback_set_time(net, now);
+        purr_session_update(joined, now);
+        purr_server_update(server, now);
+        if (heard->count && !first) first = heard->build;
+        if (heard->count && heard->build != (first ^ used)) old++; // The build in use makes nothing of them
+        uint32_t at = 0;
+        for (const purr_heard *event; (event = purr_event_log_next(heard, &at));) sure += event->as == PURR_HEARD_VERIFIED;
+        purr_event_log_clear(heard);
+        if (f >= 300 && f % 7 == 0) purr_session_set_game(joined, builds[used ^= 1u]);
+    }
+    PURR_CHECK(purr_session_status_of(joined).client.state == PURR_SESSION_CONNECTED);
+    PURR_CHECK(sure > 300);
+    PURR_CHECK(old == 0);
+    printf("    %d events confirmed, %d frames with the last build's\n", sure, old);
+    purr_session_destroy(joined);
+    purr_server_destroy(server);
+    purr_loopback_destroy(net);
+}

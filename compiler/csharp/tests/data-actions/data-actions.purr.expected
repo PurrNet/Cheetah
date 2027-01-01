@@ -1,0 +1,78 @@
+settings
+{
+    title = "Delegates of a value";
+    tickRate = 30;
+    maxPlayers = 2;
+}
+
+component Digger
+{
+    int best;
+    Bag mine = Bag { };
+}
+
+[Tick]
+system Digger_Dig(mut Digger digger, World world)
+{
+    digger.mine.hp++;
+    if (digger.mine.ores.count < 4) digger.mine.ores.Add(digger.mine.hp);
+    digger.best = digger.mine.Best(world, PurrHeard { who = this, which = 1 });
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Digger);
+}
+
+struct Bag
+{
+    int hp;
+    List<int> ores = [];
+
+    void Each(Func<int, void> what)
+    {
+        foreach (var ore in ores) what(ore);
+    }
+
+    void Pair(Func<int, int, void> what)
+    {
+        foreach (var ore in ores) what(ore, hp);
+    }
+
+    int Best(World world, PurrHeard fits)
+    {
+        foreach (var ore in ores)
+        {
+            if (Bag_Best_fits_call(fits, ore)) return ore;
+        }
+        return 0;
+    }
+}
+
+// `fits` called: the method or the lambda it holds, for the object it was set for (nothing where it is null, which gives the result's default)
+bool Bag_Best_fits_call(PurrHeard heard, int value0) given (World world)
+{
+    mut bool result = default;
+    switch (heard.which)
+    {
+        case 1:
+            if (world.Has<Digger>(heard.who)) result = Digger_Dig_heard1(value0);
+            break;
+    }
+    return result;
+}
+
+// The lambda `ore => ore > 2` in `Digger.Dig`, kept in `fits`: a method of its class's, which a call of it runs
+bool Digger_Dig_heard1(int ore)
+{
+    return ore > 2;
+}
+
+// A method subscribed to a C# event by the simulation's code: the entity it runs for, and which method it is
+struct PurrHeard
+{
+    Entity who;
+    int which;
+}

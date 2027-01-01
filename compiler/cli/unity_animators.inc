@@ -271,8 +271,8 @@ static anim_pair *anim_pair_of(const char *controller, const int64_t controller_
     x->text = disk_read(row, NULL);
     char *said = disk_read(head, NULL);
     if (x->text || said) {
-        // Of the version this reads (`PURRANIM 4 <dependency hash>`)
-        if (x->text && said && strncmp(said, "PURRANIM 4 ", 11) == 0) {
+        // Of the version this reads (`PURRANIM 5 <dependency hash>`)
+        if (x->text && said && strncmp(said, "PURRANIM 5 ", 11) == 0) {
             const char *in = strstr(said, "\nin ");
             x->ignored = in ? dup(in + 1) : NULL;
             anim_listen();

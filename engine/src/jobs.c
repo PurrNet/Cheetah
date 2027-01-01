@@ -52,7 +52,13 @@
 // much work (a few microseconds), and up to this many pieces a chunk (two a
 // thread on 32 threads: with 16, a chunk of costly rows on 12 threads took a
 // round of 12 pieces and then one of 4).
+//
+// (PURR_TEST_PIECE_WORK, as PURR_TEST_PARALLEL_WORK, has a test's small systems in as many pieces as big ones.)
+#ifdef PURR_TEST_PIECE_WORK
+#define PIECE_WORK ((uint64_t)(PURR_TEST_PIECE_WORK))
+#else
 #define PIECE_WORK 250000u
+#endif
 #define MOST_PIECES 64u
 
 // A thread takes a system's tasks a few at a time where each is less work

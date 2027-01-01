@@ -31,6 +31,7 @@ import { pairsOf } from "./filled.js";
 import { givenToAt, isConcat } from "./forms.js";
 import { setsField, setsOwnField, VALUES, writes, writesIn, WRITES_SUPPORT } from "./effects.js";
 import { isAsked, isKept, TRUTH_SUPPORT } from "./truth.js";
+import { callsThreeMath, THREE_MATHS, THREE_NUMBERS, THREE_SUPPORT, threeMath, threePurr, type ThreeMath } from "./three-math.js";
 import { isMarked, takenSaid } from "./taken.js";
 import { handedType, handsOf, leastGiven, neededBelow, type Hand } from "./params.js";
 import { objects } from "../shared.js";
@@ -4550,7 +4551,7 @@ export class Code {
     private steadily(node: ts.Node): boolean {
         const calls = (n: ts.Node): boolean => !this.done.has(n) && (ts.isNewExpression(n) || !!writes(n)
             || ts.isCallExpression(n) && !isCalmRead(n) && !(ts.isPropertyAccessExpression(n.expression) && (["get", "has"].includes(n.expression.name.text) && this.isMap(n.expression.expression)
-                || n.expression.name.text !== "random" && n.expression.expression.getText() === "Math" && !this.find("Math")))
+                || n.expression.name.text !== "random" && n.expression.expression.getText() === "Math" && !this.find("Math")) && !callsThreeMath(this.checker, n))
             || ts.isPropertyAccessExpression(n) && runsAsRead(n)
             || !!ts.forEachChild(n, calls));
         return !calls(node);
@@ -6161,8 +6162,9 @@ export class Code {
         if (this.classes.classOf(symbol)) {
             throw this.refuse("PTS0002", node, `${node.text} is a class. Use its statics (${node.text}.count) or ${node.text}.findAll().`);
         }
-        const known = this.constant(node, want);
+        const known = this.constant(node, want), turned = THREE_NUMBERS.get(threeMath(this.checker, node) ?? "");
         if (known) return known;
+        if (turned !== undefined) return { code: floatText(turned), type: FLOAT }; // const { DEG2RAD } = THREE.MathUtils
         if (this.worker) {
             const where = this.declaredWhere(symbol);
             if (where !== "page code") {
@@ -6312,6 +6314,8 @@ export class Code {
             if (name === "E") return { code: "Math.E", type: FLOAT };
             throw this.refuse("PTS0002", node, `Math.${name} isn't supported in simulated code`);
         }
+        const turned = THREE_NUMBERS.get(threeMath(this.checker, node) ?? ""); // THREE.MathUtils.DEG2RAD
+        if (turned !== undefined) return { code: floatText(turned), type: FLOAT };
         const statics = this.staticsAt(object);
         if (statics) {
             const found = this.tree.staticField(name, statics);
@@ -7035,6 +7039,8 @@ export class Code {
                 return { code: helper.name + "(" + values.join(", ") + ")", type: helper.result };
             }
         }
+        const three = THREE_MATHS.get(threeMath(this.checker, callee) ?? "");
+        if (three) return this.threeMath(three, node, want);
         const outer = this.outerCall(callee, node);
         if (outer) return outer;
         if (ts.isPropertyAccessExpression(callee)) {
@@ -7832,6 +7838,16 @@ export class Code {
         const whole = intable && args.every(isWhole);
         if (fn.whole || whole || name === "sign") return { code, type, rounded: type.k === "float" };
         return { code, type };
+    }
+
+    /** `THREE.MathUtils.clamp(x, 0, 1)`, by Three.js's own formula. */
+    private threeMath(of: ThreeMath, node: ts.CallExpression, want?: PType): Value {
+        const args = this.args(node, [of.least ?? of.takes.length, of.takes.length]).map(a => this.numeric(a, of.keeps && want?.k === "int" ? INT : undefined));
+        const whole = !!of.keeps && args.every(a => a.type.k === "int"), type = whole ? INT : FLOAT, name = threePurr(of.name, whole);
+        const given = args.map((a, i) => this.operand(a, type, node.arguments[i]!));
+        if (given.length < of.takes.length) given.push("1.0"); // pingpong's length
+        this.support.add(name);
+        return { code: `${name}(${given.join(", ")})`, type, ...(of.keeps && !whole && args.every(isWhole) ? { rounded: true } : {}) };
     }
 
     /** `Math.max(a, b, c)` and `Math.max(0, ...this.scores)`. */
@@ -10018,7 +10034,7 @@ export class Code {
      * target` doesn't: `this.pick().hurt(this.hp)`, whose pick may change this.hp.
      */
     private runsLate(on: ts.Expression, given: readonly ts.Expression[]): boolean {
-        const worksOut = (n: ts.CallExpression) => ts.isPropertyAccessExpression(n.expression) && (n.expression.expression.getText() === "Math" ? n.expression.name.text !== "random"
+        const worksOut = (n: ts.CallExpression) => callsThreeMath(this.checker, n) || ts.isPropertyAccessExpression(n.expression) && (n.expression.expression.getText() === "Math" ? n.expression.name.text !== "random"
             : ["get", "has"].includes(n.expression.name.text) && this.isMap(n.expression.expression));
         const runs = (n: ts.Node): boolean => !this.done.has(n) && (ts.isNewExpression(n) || !!writes(n) || ts.isCallExpression(n) && !worksOut(n) || !!ts.forEachChild(n, runs));
         const settled = (e: ts.Expression): boolean => {
@@ -10856,6 +10872,7 @@ export class Code {
                 return each(held(value, STRENGTH["."]), type, 1);
             }
         }
+        if (type.k === "struct" && type.of !== (value.type.k === "struct" ? value.type.of : null)) this.givenAs(type, value, node);
         if (type.k === "entity" && value.type.k === "defined") {
             if (!type.of) return value.code;
             if (value.type.of.slots.some(s => s.kind === "simulated" && this.tree.isUnder(s.cls, type.of!))) {
@@ -10883,6 +10900,19 @@ export class Code {
             throw this.refuse("PTS0001", node, `Expected { ${fields.join(", ")} }, got ${spoken(value.type)}. Write { ${fields.map(f => f + ": ...").join(", ")} } here.`);
         }
         throw this.refuse("PTS0001", node, `Expected ${spoken(type)}, got ${spoken(value.type)}`);
+    }
+
+    /** Says what stops `value`, an object of a class, from being read as what the interface `type` asks for (given-as.ts). */
+    private givenAs(type: PType, value: Value, node: ts.Node): void {
+        const call = node.parent;
+        if (!ts.isCallExpression(call) || !call.arguments.includes(node as ts.Expression)) return;
+        const given = this.ctx.helpers.given.of(call, node as ts.Expression);
+        if (!given || "names" in given) return;
+        if (given.why === "again") throw this.inConstFirst(node as ts.Expression);
+        const said = node.getText();
+        if (given.why === "later") throw this.refuse("PTS0002", node, `${given.by.getText()} changes ${said} after it's given. Do it on a line before: const first = ${given.by.getText()};`);
+        const name = given.to.name.getText(), is = spoken(value.type), cls = this.checker.getTypeAtLocation(node).getSymbol()!.name;
+        throw this.refuse("PTS0001", node, `${call.expression.getText()} does more than read ${name}, so it can't take ${is} as ${spoken(type)}. Declare it as ${name}: ${cls}.`);
     }
 
     /** The `to` in `value`, a `from` with every field that one has (`interface Gun extends Item`): null where it hasn't. */
@@ -11228,6 +11258,7 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
     ...WHEEL_SUPPORT,
     ...OBSTACLE_SUPPORT,
     ...LINK_SUPPORT,
+    ...THREE_SUPPORT,
     // The page's camera (PurrPageCamera, written by the page each frame) asked about a place on the screen: in clip
     // space z goes from -1 at the near plane to 1 at the far one, as WebGL's and Three.js's
     purrRay: [

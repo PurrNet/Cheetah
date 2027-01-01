@@ -62,19 +62,18 @@ const faults = await startFetchFaultServer();
 faults.server.unref();
 const good = faults.archives["good.zip"];
 
-// One editor on the project's copy
+// Without Burst: on Linux, loading one of its libraries can freeze the editor, and it can crash as scripts load again.
+// Tests about Burst are native-burst.mjs's
 function launch(name, args) {
-    return start(editor, ["-projectPath", copy, ...args],
+    return start(editor, ["-projectPath", copy, "--burst-disable-compilation", ...args],
         { log: join(work, `${name}.log`), limit, env: { PURR_COMMAND: purr, PURR_FETCH_FAULTS: `${faults.baseUrl} ${good.bytes} ${good.sha256}` }, what: `${name} (Unity ${version})` });
 }
 
 async function tests(platform, name) {
     const file = join(work, `${name}-results.xml`);
     rmSync(file, { force: true });
-    // Identities forces script reloads during EditMode. Burst can crash hashing assemblies as they unload.
-    const burst = platform === "EditMode" && basename(copy) === "Identities" ? ["--burst-disable-compilation"] : [];
     const filter = part && platform === "EditMode" ? (part === "1/2" ? longest : "!" + longest) : options.filter;
-    const result = await launch(name, [...burst, "-runTests", "-testPlatform", platform, "-testResults", file, ...(filter ? ["-testFilter", filter] : [])]);
+    const result = await launch(name, ["-runTests", "-testPlatform", platform, "-testResults", file, ...(filter ? ["-testFilter", filter] : [])]);
     const said = results(file);
     if (result.code === "time") fail(`the ${platform} tests were ended after ${limit} seconds.\n${explain(result)}`);
     if (!said) fail(`the ${platform} tests wrote no results (Unity ended with ${result.code}).\n${explain(result)}`);

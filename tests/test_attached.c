@@ -26,6 +26,25 @@ static void keep(purr_attached *a, const purr_entity e, const int32_t baked)
     v->baked = baked;
 }
 
+// Rows added this way leave the others' cells where they are, over more than one chunk, and after the table was empty again.
+PURR_TEST(attached_add_still_leaves_cells_where_they_are)
+{
+    purr_attached a = {0};
+    for (int round = 0; round < 2; round++) {
+        kept *at[40];
+        for (uint32_t i = 0; i < 40u; i++) {
+            at[i] = purr_attached_cell(&a, &columns, purr_attached_add_still(&a, &columns, (purr_entity){1, 100u + i}));
+            at[i]->baked = (int32_t)i;
+        }
+        for (uint32_t i = 0; i < 40u; i++) {
+            PURR_CHECK(value(&a, (purr_entity){1, 100u + i}) == at[i]);
+            PURR_CHECK(at[i]->baked == (int32_t)i);
+        }
+        for (uint32_t i = 0; i < 40u; i++) purr_attached_remove(&a, &columns, purr_attached_find(&a, &columns, (purr_entity){1, 100u + i}));
+    }
+    purr_attached_free(&a, &columns);
+}
+
 // Whether a view's rows each have a row here (purr_attached_kept_all), over more rows than one of its tasks takes: yes
 // when each has; no when one has none, wherever in the rows it is.
 typedef struct view_row {

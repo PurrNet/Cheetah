@@ -15,9 +15,10 @@ settings { maxPlayers = 2; predictionRange = 40; }
 input Controls { float push; }
 component Item { int lane; }
 component Pusher { }
+component Drifts { }
 
 // What the test says before anyone joins
-singleton Told { bool beside; }
+singleton Told { bool beside; Entity drifter; }
 
 scene Main { }
 
@@ -66,7 +67,7 @@ float3 Down(float by) { return float3(0, -by, 0); }
 float2 Down(float by) { return float2(0, -by); }
 #endif
 
-event(PlayerJoined joined) Join(Told told)
+event(PlayerJoined joined) Join(mut Told told)
 {
     bool first = joined.player == PlayerID(0);
     float x = first ? 0 : told.beside ? 2 : 400;
@@ -103,6 +104,23 @@ event(PlayerJoined joined) Join(Told told)
     Spawn(Floor(30, 6), Sized(100, 1), Whose(true), Opens);
     Put(5, 6, true);
     Put(60, 6, false);
+    // -3: what drifts, and is the first player's from tick 60 on
+    told.drifter = Spawn(Body { position = At(5, 0.5, -3), velocity = Along(3), gravityScale = 0 }, Sized(1, 1), Owner { }, Drifts);
+    // -1 and -2: a far wall that's out of the world all along, where a near thing stands
+    for (int lane = -2; lane < 0; lane++)
+    {
+        Spawn(Floor(30, lane), Sized(100, 1), Whose(true));
+        Put(5, lane, true);
+    }
+    mut var wall = Body { type = BodyType.Static, position = At(50, 0.5, -1) };
+    Spawn(wall, Sized(100, 1), Off);
+    wall.position = At(50, 0.5, -2);
+#if IN_3D
+    Spawn(wall, Sized(100, 1), BodySettings { enabled = false });
+#else
+    wall.paused = true;
+    Spawn(wall, Sized(100, 1));
+#endif
 }
 
 #if IN_3D
@@ -156,6 +174,12 @@ system Turn(mut Physics physics, Time time)
     if (time.tick == 250) physics.gravity = Down(10);
     if (time.tick == 170) physics.frictionMix = Mix.Minimum;
     if (time.tick == 290) physics.frictionMix = Mix.Usual;
+}
+
+[Before(PhysicsStages.Step)]
+system Take(with Pusher, Owner owner, Told told, Time time, mut World world)
+{
+    if (time.tick == 60 && owner.player == PlayerID(0)) world.Edit<Owner>(told.drifter, of) { of.player = owner.player; }
 }
 
 [Before(PhysicsStages.Step)]

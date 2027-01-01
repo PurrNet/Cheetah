@@ -239,3 +239,27 @@ public class It
     void Add(System.Text.StringBuilder sb) { var t = sb; t.Append("x"); }
     void Run() { var s = new System.Text.StringBuilder("a"); Add(s); Say($"{s.ToString()}"); }
 }
+
+### BuilderIntoText
+public class It
+{
+    List<System.Text.StringBuilder> all = new List<System.Text.StringBuilder> { new System.Text.StringBuilder("a"), new System.Text.StringBuilder("b") };
+    void Run()
+    {
+        var s = new System.Text.StringBuilder("s"); var t = new System.Text.StringBuilder(s.ToString()); t.Append(s).Append(t.Length).AppendLine(); s.Append(s);
+        var sum = "x" + s + t; sum += s; Say($"{sum} {(s)} {string.Concat("c", s)} {string.Format("{0}-{1}", s, t.Length)} {string.Join(",", all)}");
+    }
+}
+
+### BuilderAddsInTheMiddle
+public class It
+{
+    System.Text.StringBuilder log = new System.Text.StringBuilder("l");
+    int Add() { log.Append("+"); return log.Length; }
+    string Now => log.ToString();
+    void Run()
+    {
+        log.Append(Add()); Say($"{log}"); log.Append("a").Append(Add()).Append("b").Append(Add()); Say($"{log}"); log.Clear().Append(Add()).Append(Now).AppendLine(Now); Say($"{log}");
+        log.Clear().Append("x").AppendFormat("{0}{1}", Add(), Now); Say($"{log}");
+    }
+}

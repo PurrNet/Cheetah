@@ -176,3 +176,6 @@ int array_length_at(type element, const char *name);
 
 // C type for generated code.
 const char *type_c_name(type t);
+
+// The stores of the objects that `d`'s fields can have, in lists and plain values too
+comp_mask shared_decl_fields_mask(const decl *d);

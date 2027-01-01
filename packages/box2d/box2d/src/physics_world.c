@@ -798,7 +798,7 @@ static void b2Collide( b2StepContext* context )
 			if ( simFlags & b2_simDisjoint )
 			{
 				// Bounding boxes no longer overlap
-				b2DestroyContact( world, contact );
+				b2DestroyContact( world, contact, false );
 				contact = NULL;
 				contactSim = NULL;
 			}

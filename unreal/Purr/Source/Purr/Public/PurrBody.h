@@ -70,6 +70,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body", meta = (ClampMin = 0, Units = "deg/s", EditCondition = "bOverrideMaxAngularVelocity"))
 	float MaxAngularVelocity = 3600;
 
+	/** Unticked, it stays where it's put until something touches it or code pushes it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body", meta = (EditCondition = "Type == EPurrBodyType::Dynamic"))
+	bool bStartAwake = true;
+
 	/** For what is small and fast: it doesn't pass through another moving body between two ticks. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body")
 	bool bUseCCD = false;

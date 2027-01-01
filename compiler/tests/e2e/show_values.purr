@@ -43,6 +43,12 @@ component Card
     List<string> tags;
 }
 
+component Waits
+{
+    Task wait;
+    Task<int> gives;
+}
+
 event Hit
 {
     Entity by;
@@ -70,7 +76,7 @@ void Expect(mut Results r, bool ok)
 // A scene shows its own fields, not the engine's.
 event(EarlySpawned) Setup(Main main)
 {
-    Spawn(Results { main = $"{main}" }, Card { title = "Ace", tags = ["red", ""] });
+    Spawn(Results { main = $"{main}" }, Card { title = "Ace", tags = ["red", ""] }, Waits { });
 }
 
 system Check(mut Results r, Score score, Controls input)
@@ -104,6 +110,12 @@ system Check(mut Results r, Score score, Controls input)
 system ShowCard(Card card, mut Results r)
 {
     Expect(r, $"{card}" == "Card { title = \"Ace\", tags = [\"red\", \"\"] }");
+}
+
+// A task is running or not, and has no fields
+system ShowWaits(Waits waits, mut Results r)
+{
+    Expect(r, $"{waits} {waits.wait}" == "Waits { wait = Task { }, gives = Task<int> { } } Task { }");
 }
 
 event(Hit hit) Displayed(mut Results r)

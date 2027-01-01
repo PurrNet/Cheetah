@@ -37,4 +37,9 @@ void UPurrBodyComponent::InitializeComponent()
 	Its->SetSimulatePhysics(true);
 	Body.SetDOFLock(Body.DOFMode); // A lock is a constraint, which only a body that simulates has
 	if (!CenterOfMassOffset.IsZero()) Its->SetCenterOfMass(CenterOfMassOffset);
+	if (!bStartAwake) // Which counts as the body is made
+	{
+		Body.bStartAwake = false;
+		Its->RecreatePhysicsState();
+	}
 }

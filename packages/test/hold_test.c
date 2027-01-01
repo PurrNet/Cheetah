@@ -204,6 +204,97 @@ TEST(a_held_body_that_wakes_is_between_what_touches_it)
     B(DestroyWorld)(world);
 }
 
+// Near bodies that leave a held one at once, as one that's put elsewhere does, or slowly: it stays asleep where it is.
+TEST(a_held_body_sleeps_on_when_near_ones_leave_it)
+{
+    const B(WorldId) world = world_new();
+    const B(BodyId) far[1] = {ball(world, 0, 0, 0)};
+    const B(BodyId) near[2] = {ball(world, -1.3f, 0, 1), ball(world, 1.3f, 0, -1)};
+    steps(world, 1);
+    B(World_HoldBodies)(world, far, 1);
+    PURR_CHECK(B(World_GetAwakeBodyCount)(world) == 2);
+    for (int i = 0; i < 30; i++) {
+        B(Body_SetLinearVelocity)(near[0], VEC(1, 0));
+        B(Body_SetLinearVelocity)(near[1], VEC(-1, 0));
+        steps(world, 1);
+    }
+    PURR_CHECK(x_of(near[0]) > -1.02f && x_of(near[1]) < 1.02f); // Both touch it
+#if HOLD_2D
+    b2Body_SetTransform(near[0], (b2Pos){0, 20}, b2MakeRot(0));
+    b2Body_SetTransform(near[1], (b2Pos){1.05f, 0}, b2MakeRot(0));
+#else
+    b3Body_SetTransform(near[0], (b3Pos){0, 20, 0}, b3Quat_identity);
+    b3Body_SetTransform(near[1], (b3Pos){1.05f, 0, 0}, b3Quat_identity);
+#endif
+    B(Body_SetLinearVelocity)(near[1], VEC(1, 0));
+    steps(world, 1);
+    PURR_CHECK(!B(Body_IsAwake)(far[0]) && x_of(far[0]) == 0.0f);
+    PURR_CHECK(B(World_IsHolding)(world));
+    B(DestroyWorld)(world);
+}
+
+// A far body joined to a near one that isn't dynamic is held, and the joint with it. Once it wakes the two are one again:
+// it goes where the near one goes, also after both came to rest.
+TEST(a_held_body_that_wakes_goes_with_what_it_is_joined_to)
+{
+    const B(WorldId) world = world_new();
+    const B(BodyId) lift = ball(world, 0, 0, 0), far[2] = {ball(world, 1.5f, 0, 0), ball(world, 30, 0, 0)};
+    B(Body_SetType)(lift, B(_kinematicBody));
+    join(world, lift, far[0]);
+    steps(world, 1);
+    B(World_HoldBodies)(world, far, 2);
+    PURR_CHECK(B(World_GetAwakeBodyCount)(world) == 1);
+    B(Body_SetAwake)(far[0], true);
+    steps(world, 60);
+    PURR_CHECK(B(World_GetAwakeBodyCount)(world) == 0);
+    B(Body_SetLinearVelocity)(lift, VEC(-3, 0));
+    steps(world, 40);
+    PURR_CHECK(x_of(lift) < -1.9f && x_of(far[0]) < 0.5f);
+    PURR_CHECK(x_of(far[1]) == 30.0f);
+    B(DestroyWorld)(world);
+}
+
+// ...and what the near one held up wakes as it's turned off, as what lies on one does, also where the near one is asleep by then
+TEST(a_held_body_wakes_when_what_it_is_joined_to_is_turned_off)
+{
+    for (int asleep = 0; asleep < 2; asleep++) {
+        const B(WorldId) world = world_new();
+        const B(BodyId) lift = ball(world, 0, 0, 0), far[2] = {ball(world, 1.5f, 0, 0), ball(world, 30, 0, 0)};
+        B(Body_SetType)(lift, B(_kinematicBody));
+        join(world, lift, far[0]);
+        steps(world, 1);
+        B(World_HoldBodies)(world, far, 2);
+        if (asleep) B(Body_SetAwake)(lift, false);
+        B(Body_Disable)(lift);
+        PURR_CHECK(!B(Body_IsEnabled)(lift) && B(Body_IsAwake)(far[0]) && !B(Body_IsAwake)(far[1]));
+        PURR_CHECK(!B(World_IsHolding)(world)); // To be held again
+        B(World_HoldBodies)(world, far, 2);
+        steps(world, 2);
+        PURR_CHECK(B(World_IsHolding)(world) && B(World_GetAwakeBodyCount)(world) == 0);
+        B(DestroyWorld)(world);
+    }
+}
+
+// A near body asleep that's joined to held ones isn't one of them: what pushes it moves it.
+TEST(a_near_body_joined_to_held_ones_in_its_sleep_moves)
+{
+    const B(WorldId) world = world_new();
+    const B(BodyId) near = ball(world, 0, 0, 0), pusher = ball(world, -2, 0, 0), far[2] = {ball(world, 1.5f, 0, 0), ball(world, 3, 0, 0)};
+    join(world, far[0], far[1]);
+    steps(world, 1);
+    B(Body_SetAwake)(near, false);
+    B(World_HoldBodies)(world, far, 2);
+    join(world, near, far[0]);
+    PURR_CHECK(!B(World_IsHolding)(world));
+    B(World_HoldBodies)(world, far, 2);
+    for (int i = 0; i < 60; i++) {
+        B(Body_SetLinearVelocity)(pusher, VEC(3, 0));
+        steps(world, 1);
+    }
+    PURR_CHECK(x_of(near) > 0.5f && x_of(pusher) < x_of(near));
+    B(DestroyWorld)(world);
+}
+
 // The world as a client that let go of it makes it again from the match's image, which has the held bodies asleep
 static void image_again(const B(WorldId) world)
 {
