@@ -1392,9 +1392,35 @@ static void enter_asked(purr_rows *rows, const physics *p)
     if (nothing) kept_add(key);
 }
 
+// An entity that became this player's in a predicted tick (Prediction.Owned) was far in the ones before, so its body is
+// held still (HoldFar). It's woken where it is, with its component's speeds: it has none in the set it's held in
+static void let_go_near(const purr_rows *rows)
+{
+    const b2World *c = b2GetWorldFromId(active->id);
+    if (!c->holding) return;
+    const uint32_t count = purr_rows_count(rows);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!purr_rows_has(rows, i)) continue;
+        body b;
+        purr_rows_get(rows, 0, i, &b);
+        const b2BodyId id = body_of(active, b.id);
+        if (b.id == 0 || !b2Body_IsValid(id)) continue;
+        const int set = c->bodies.data[id.index1 - 1].setIndex;
+        if (set < b2_firstSleepingSet || !c->solverSets.data[set].held) continue;
+        note('y', &b.id, sizeof b.id);
+        note('y', &b.velocity, sizeof b.velocity);
+        note('y', &b.spin, sizeof b.spin);
+        b2Body_SetAwake(id, true);
+        if (!numbers_good(&b)) continue; // Enter puts them right
+        b2Body_SetLinearVelocity(id, (b2Vec2){b.velocity.x, b.velocity.y});
+        b2Body_SetAngularVelocity(id, b.spin);
+    }
+}
+
 void b2t_enter(purr_rows *rows, physics *p)
 {
     if (purr_rows_asked(rows)) {
+        let_go_near(rows);
         touch_wrong(rows, p); // What Begin put right without writing a row, of this chunk's (changed.inc)
         enter_asked(rows, p);
         return;
