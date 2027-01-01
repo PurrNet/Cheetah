@@ -1,0 +1,6 @@
+// expect: a filter must return a bool, not int
+// expect: return whether the entity is predicted, like 'return enemy.target == player;'
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, PlayerID player) { return enemy.hp; }

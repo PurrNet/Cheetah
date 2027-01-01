@@ -1,0 +1,5 @@
+// expect: the match runs the same on every machine, so it can't read Frame.dt
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, PlayerID player) { return Frame.dt > 1; }

@@ -4012,6 +4012,15 @@ purr_add_game(purrc_e2e_predict_whose_owned SOURCES e2e/predict_whose.purr NAME 
 target_include_directories(purrc_e2e_predict_whose_owned PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_compile_definitions(purrc_e2e_predict_whose_owned PRIVATE OWNED)
 add_test(NAME purrc_e2e_predict_whose_owned COMMAND purrc_e2e_predict_whose_owned)
+purr_e2e_test(predict_filter) # A game's own filters say what a client predicts, in place of everything, the range or Owned
+foreach(filter_mode OWNED RANGE)
+    string(TOLOWER "${filter_mode}" filter_name)
+    purr_add_game(purrc_e2e_predict_filter_${filter_name} SOURCES e2e/predict_filter.purr NAME game DEFINES ${filter_mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_filter_test.c)
+    target_include_directories(purrc_e2e_predict_filter_${filter_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purrc_e2e_predict_filter_${filter_name} PRIVATE ${filter_mode})
+    add_test(NAME purrc_e2e_predict_filter_${filter_name} COMMAND purrc_e2e_predict_filter_${filter_name})
+endforeach()
 purr_e2e_test(predict_owned)
 purr_e2e_test(verified_tree) # ...and a struct that holds others of itself
 purr_e2e_test(predict_owned_retag)

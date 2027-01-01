@@ -187,6 +187,7 @@ static const char *kind_of(const decl *d)
     case DECL_SINGLETON: return "singleton";
     case DECL_SYSTEM:
         if (d->is_view) return "view";
+        if (d->is_filter) return "filter";
         if (d->is_handler) return d->listens ? "localHandler" : "handler";
         return "system";
     case DECL_INPUT: return "input";
@@ -606,14 +607,14 @@ void print_outline(const program *prog, sb *out, const bool bindings, const char
             }
             break;
         case DECL_SYSTEM:
-            if (!d->is_view && !d->is_handler) sb_put(out, d->per_entity ? ", \"perEntity\": true" : ", \"perEntity\": false");
+            if (!d->is_view && !d->is_filter && !d->is_handler) sb_put(out, d->per_entity ? ", \"perEntity\": true" : ", \"perEntity\": false");
             else if (d->per_entity) sb_put(out, ", \"perEntity\": true");
             if (d->is_handler && d->event) {
                 sb_put(out, ", \"event\": ");
                 put_name(out, d->event);
             }
             put_access(out, d);
-            if (d->stage > 0 && !d->is_view) put_schedule(out, d); // Views have waits among themselves too, for the measured schedule alone
+            if (d->stage > 0 && !d->is_view && !d->is_filter) put_schedule(out, d); // Views have waits among themselves too, for the measured schedule alone
             break;
         default:
             break;

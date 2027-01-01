@@ -1,0 +1,5 @@
+// expect: a filter can't be written in C yet, only a system can
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+extern predict Chases(Enemy enemy, PlayerID player);

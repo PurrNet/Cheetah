@@ -1,0 +1,6 @@
+// expect: a filter can't change anything, so 'score' can't be 'mut'
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+singleton Score { int points; }
+predict Chases(Enemy enemy, mut Score score, PlayerID player) { return enemy.target == player; }

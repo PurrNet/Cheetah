@@ -180,10 +180,10 @@ static bool carries_shard(gen *g)
 
 #include "predict_value_codegen.inc"
 
-// Whether differing values at the edge of the range wait (purr_row_waits). With Prediction.Owned there is no edge
+// Whether differing values at the edge of the range wait (purr_row_waits). Without a range there is no edge
 static bool edge_waits(const gen *g)
 {
-    return !g->prog->owned_prediction && comp_stored_count(g, g->prog->predict_far->index) > 0;
+    return g->prog->predict_range > 0.0 && comp_stored_count(g, g->prog->predict_far->index) > 0;
 }
 
 // How far apart the two worlds may have what waits: the range by this. With 400, a crowd that touches the edge has as many
@@ -1401,7 +1401,10 @@ static void gen_own_box(gen *g)
                  "    for (uint32_t k = 0; k < 3u; k++) {\n        lo[k] -= range;\n        hi[k] += range;\n    }\n", prog->predict_range);
 }
 
-// What purr_predict_row asks: who an entity is owned by, itself or what it's under, or where its root is
+#include "filter_codegen.inc"
+
+// What purr_predict_row asks: the filters, and where none has an answer who an entity is owned by, itself or what it's
+// under, or where its root is
 static void gen_far_asks(gen *g)
 {
     const program *prog = g->prog;
@@ -1415,6 +1418,10 @@ static void gen_far_asks(gen *g)
                   prog->uses_heap ? "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
                                     "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n" : "",
                   prog->uses_heap ? "    purr_world_heaps[PURR_IN_MATCH] = match;\n" : "");
+    }
+    if (prog->filters.count) {
+        gen_filter_bodies(g);
+        gen_filter_asks(g);
     }
     if (prog->owned_prediction) {
         sb_put(o, "PURR_HELPER bool purr_predict_owned(const purr_world *w, purr_entity e, purr_player_id player)\n{\n"
@@ -1432,6 +1439,7 @@ static void gen_far_asks(gen *g)
         sb_put(o, "    return false;\n}\n\n");
         return;
     }
+    if (prog->predict_range <= 0.0) return;
     if (!sharded(g)) gen_position_where(g);
     sb_put(o, "// Where an entity's root is: what a child of it is near or far by\n"
               "PURR_HELPER bool purr_far_where(const purr_world *w, purr_entity e, double p[3])\n{\n");
@@ -1451,13 +1459,10 @@ static void gen_far_asks(gen *g)
 
 // Whether whole-chunk lane loops (purr_predict_far_all, purr_predict_far_owned_col,
 // purr_predict_far_box_f32) and purr_beyond_slot may answer in place of calling
-// purr_predict_row per row. They compute the exact same answer as purr_predict_row.
-// A game-written per-object prediction filter must return false here so tagging
-// and slot checks go through purr_predict_row alone.
+// purr_predict_row per row. They compute the exact same answer as purr_predict_row, which a filter answers in its own way.
 static bool far_can_fast_chunk(const gen *g)
 {
-    (void)g;
-    return true;
+    return !g->prog->filters.count;
 }
 
 // The same test for an individual entity, including one only the confirmed
@@ -1469,7 +1474,7 @@ static void gen_far_bounds(gen *g)
     sb_put(o, "typedef struct purr_far_bounds { purr_player_id player; double lo[3], hi[3]; uint64_t since; bool placed; } purr_far_bounds;\n"
               "PURR_HELPER purr_far_bounds purr_far_bounds_of(const purr_world *w, purr_player_id player)\n{\n"
               "    purr_far_bounds box = {.player = player};\n    (void)w;\n");
-    if (!p->owned_prediction) {
+    if (p->predict_range > 0.0) {
         gen_own_box(g);
         sb_put(o, "    memcpy(box.lo, lo, sizeof lo);\n    memcpy(box.hi, hi, sizeof hi);\n    box.placed = owned != 0;\n");
     }
@@ -1479,6 +1484,7 @@ static void gen_far_bounds(gen *g)
               "    box.since = q->purr_identity_clock;\n    return box;\n}\n\n"
               "// The prediction set, for row walks and individual lookups alike.\n"
               "PURR_HELPER bool purr_predict_row(const purr_world *w, purr_entity e, const purr_far_bounds *box, const double *at)\n{\n");
+    if (p->filters.count) sb_put(o, "    const int says = purr_filters_say(w, e, box->player);\n    if (says >= 0) return says != 0;\n");
     if (p->owned_prediction) sb_put(o, "    (void)at;\n    return purr_predict_owned(w, e, box->player);\n");
     else sb_put(o, "    if (!box->placed || !at) return true;\n"
                    "    // Test a birth at its first position. Once admitted, it has no confirmed row to replace it yet.\n"
@@ -1486,8 +1492,9 @@ static void gen_far_bounds(gen *g)
                    "    for (uint32_t k = 0; k < 3u; k++) if (!(at[k] >= box->lo[k] && at[k] <= box->hi[k])) return false;\n"
                    "    return true;\n");
     sb_put(o, "}\n\nPURR_HELPER bool purr_beyond(const purr_world *w, purr_entity e, const purr_far_bounds *box)\n{\n");
-    if (!p->owned_prediction) sb_put(o, "    double p[3];\n");
-    sb_printf(o, "    return !purr_predict_row(w, e, box, %s);\n}\n\n", p->owned_prediction ? "NULL" : "purr_far_where(w, e, p) ? p : NULL");
+    const bool ranged = p->predict_range > 0.0;
+    if (ranged) sb_put(o, "    double p[3];\n");
+    sb_printf(o, "    return !purr_predict_row(w, e, box, %s);\n}\n\n", ranged ? "purr_far_where(w, e, p) ? p : NULL" : "NULL");
     // Same answer as purr_beyond(w, s->entity, box) using the slot's archetype and row directly (no entity lookup).
     if (!p->owned_prediction && far_can_fast_chunk(g) && p->archetypes.count) {
         sb_put(o, "// kind: 0 = FAR_NOWHERE (never far when unparented), 2 = f32 2D, 3 = f32 3D, 4 = fallback purr_beyond.\n"

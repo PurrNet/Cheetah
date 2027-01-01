@@ -1,0 +1,6 @@
+// expect: 'Chases' is already declared with these parameters
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, PlayerID player) { return true; }
+predict Chases(Enemy enemy, PlayerID player) { return false; }

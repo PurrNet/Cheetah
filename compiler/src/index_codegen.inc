@@ -180,7 +180,7 @@ static int ix_site_shared(gen *g, const stmt *s, const char *plan)
 static bool ix_fast(const gen *g)
 {
     const decl *code = g->code;
-    return code && code->kind == DECL_SYSTEM && !code->is_handler && !code->is_view && !code->is_local && !g->borrow
+    return code && code->kind == DECL_SYSTEM && !code->is_handler && !code->is_view && !code->is_filter && !code->is_local && !g->borrow
         && !g->routine && !g->frame && !g->task && !g->par_loop;
 }
 

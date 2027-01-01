@@ -1,0 +1,5 @@
+// expect: Session
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, Session session, PlayerID player) { return enemy.target == session.player; }
