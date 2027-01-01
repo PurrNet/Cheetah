@@ -50,6 +50,45 @@ spawned an entity can use it as any other: its fields, its methods, its place an
 (`puck.body.velocity = new Vec3(3, 0, 0)`). All of that is part of the spawn. Its own `@on(Events.EarlySpawned)` runs at the
 end of the tick, after those lines.
 
+### A class with a body
+
+Name the class in a `defineEntity`, and `new` and `spawn` create that entity, with its body and its colliders:
+
+```ts
+import { defineEntity, Match, Physics3D, simulate, Simulated, Vec3, type f32 } from "@purrnet/cheetah";
+
+export class Bullet extends Simulated {
+    constructor(at: Vec3 = Vec3.zero, public speed: f32 = 20) {
+        super();
+        this.position = at;
+    }
+
+    @simulate fly(body: Physics3D.Body) { body.velocity = new Vec3(this.speed, 0, 0); }
+}
+
+export const BulletEntity = defineEntity({
+    bullet: Bullet,
+    body: new Physics3D.Body({ gravityScale: 0 }),
+    ball: new Physics3D.SphereCollider({ radius: 0.2 }),
+});
+
+export class Gun extends Simulated {
+    @simulate shoot() {
+        if (Match.tick % 30 === 0) new Bullet(this.position, 30);
+    }
+}
+```
+
+`Bullet.spawn({ position: at, speed: 30 })` and `BulletEntity.spawn({ position: at, bullet: { speed: 30 } })` create the same
+entity. What the constructor sets, its position too, replaces what the `defineEntity` gives, and a field you name in `spawn`
+is set last.
+
+- **If two or more entities have the class**, spawn the one you mean, like `BulletEntity.spawn({ ... })`: `new Bullet()` is an
+  error there (PTS0002).
+- **A class that extends `Bullet`** has no body until a `defineEntity` names it too.
+- **If the entity has other classes**, their constructors run first, with their default values. A value with no default is an
+  error (PTS0002).
+
 ## Removing it when they leave
 
 In the player's own script, every player object hears that a player left; the one they owned destroys itself:

@@ -212,6 +212,8 @@ interface Value {
     readonly ratio?: { readonly over: string; readonly under: string } | undefined;
     /** Of a sort's `a.hp - b.hp` of i32s: `a.hp < b.hp`, whether it's under 0. */
     readonly less?: string;
+    /** `new Crate()` and `Crate.spawn()` of an entity that runs no constructor: the spawn alone, for a line that does nothing with what it gives. */
+    readonly spawned?: string;
     /** Whether it has a value, of one that may be missing where that isn't Purr's own `T?` (Kept.there). */
     readonly there?: string | undefined;
     /** Of `this.held?.from`, a `Vec3 | null`: whether there is a this.held. Without one it is undefined, and null is what a held one's from may be. */
@@ -375,6 +377,8 @@ type Target = ({ kind: "plain"; code: string } | { kind: "edit"; component: stri
     in?: { readonly list: string; readonly at: string } | undefined;
     /** The function that sets it, `f(purrWorld, entity, value)`, where which component keeps it is known as the match runs (anyPose). */
     set?: string;
+    /** A 2D body's place, which a Vec3 sets the x and y of, or its angle, which a Quat's turn about z sets. */
+    flat?: "place" | "angle";
     /** A Map's value (`this.byId.get(id)!`): whether it has one, as Purr's Map makes one where it has none. */
     guard?: string;
 };
@@ -577,6 +581,11 @@ function componentsOf(needs: Needs, owner: SimClass): [SimClass, Access][] {
 /** A component's parameter in a method of `owner`'s: its own is purrSelf, another class's purrUnit. */
 export function componentName(cls: SimClass, owner: SimClass): string {
     return cls === owner ? "purrSelf" : `purr${cls.name}`;
+}
+
+/** Where the 2D body `body` is, or how it's turned, as an object with any body says it. */
+function flatPose(body: string, name: "position" | "rotation"): string {
+    return name === "position" ? `float3(${body}.position.x, ${body}.position.y, 0.0)` : `quaternion.AxisAngle(float3(0, 0, 1), ${body}.angle)`;
 }
 
 /** Lowers one method's body into `out`, at `indent`, and says what it reached. */
@@ -2462,7 +2471,8 @@ export class Code {
             return;
         }
         if (ts.isNewExpression(e) && (this.classes.classOf(this.checker.getSymbolAtLocation(e.expression))?.kind === "simulated" || this.ctx.helpers.doesMore(e))) {
-            this.out.line(indent, `${this.construct(e).code};`, node);
+            const made = this.construct(e);
+            this.out.line(indent, `${made.spawned ?? made.code};`, node);
             return;
         }
         const asked = ts.isCallExpression(e) && !this.guarding.has(e) ? this.askedOf(e, true) : [];
@@ -2571,7 +2581,7 @@ export class Code {
             if (!this.edits.length) {
                 // `animator.getBool(this.next());`: what it's given does something, and nothing takes what it gives
                 // ...and a number that's rolled is the match's next one
-                this.out.line(indent, `${(acts || value.code.startsWith("Random.")) && !["void", "entity", "defined"].includes(value.type.k) ? "_ = " : ""}${value.code};`, node);
+                this.out.line(indent, `${(acts || value.code.startsWith("Random.")) && !["void", "entity", "defined"].includes(value.type.k) ? "_ = " : ""}${value.spawned ?? value.code};`, node);
                 return;
             }
             // Another entity's method that changes it: run where it's edited
@@ -2845,6 +2855,7 @@ export class Code {
             const entity = target.kind === "plain" ? this.self() : target.entity;
             finalCode = `(Math.Inverse(${this.rotationChain(entity)}) * ${this.coerce(value, target.type, right, STRENGTH["*"] + 1)})`;
         }
+        if (target.flat) finalCode = target.flat === "angle" ? `${this.bodyAngle()}(${finalCode})` : /^\w+$/.test(finalCode) ? `${finalCode}.xy` : `(${finalCode}).xy`;
         const set = (place: string, given: string) => whole ? `${place.slice(0, -1)} = ${operator === "=" ? given : `${place} ${operator.slice(0, -1)} (${given})`};` : `${place} ${operator} ${given};`;
         if (target.kind === "plain") {
             this.changeAt(target, 0, indent, node, place => [set(place, finalCode)]);
@@ -2860,7 +2871,7 @@ export class Code {
         let given = finalCode;
         if (!/^[\w.]+$/.test(finalCode)) {
             given = `purrValue${n}`;
-            const declType = target.asLong ? "long" : purrType(target.type);
+            const declType = target.asLong ? "long" : target.flat ? target.flat === "angle" ? "float" : "float2" : purrType(target.type);
             this.out.line(indent, `${declType} ${given} = ${finalCode};`, node);
         }
         this.changeAt(target, n, indent, node, place => [set(place, given)]);
@@ -3149,7 +3160,7 @@ export class Code {
                 if (local.componentParam.kind === "simulated" && local.type.k === "entity" && local.type.of) {
                     const cls = local.type.of;
                     if (name === "position" || name === "rotation") {
-                        return this.selfPoseTarget(name, node, this.method.isStatic ? cls : this.owner);
+                        return this.selfPoseTarget(name, this.method.isStatic ? cls : this.owner);
                     }
                     const { field, owner } = this.instanceField(cls, name, node);
                     if (owner === cls) {
@@ -3216,7 +3227,7 @@ export class Code {
                 return { kind: "plain", code: field.purr, type: field.type };
             }
             if (name === "position" || name === "rotation") {
-                return this.selfPoseTarget(name, node);
+                return this.selfPoseTarget(name);
             }
             const { field, owner } = this.instanceField(cls, name, node);
             this.need(owner, 2);
@@ -3275,18 +3286,20 @@ export class Code {
         if (!of && (name === "position" || name === "rotation")) {
             this.needs.world = 2;
             const type = name === "position" ? VEC3 : QUAT, field = name === "rotation" ? "localRotation" : this.classes.parenting ? "position" : "localPosition";
-            return { kind: "edit", component: "Transform", entity: entity.code, field, type, ...(this.classes.physics ? { set: this.anyPose(name, "Set", node) } : {}) };
+            return { kind: "edit", component: "Transform", entity: entity.code, field, type, ...(this.classes.physics ? { set: this.anyPose(name, "Set") } : {}) };
         }
         if (!of) {
             throw this.refuse("PTS0002", node, `Can't set a field of ${object.getText()} (${spoken(entity.type)}). Narrow it with instanceof first.`);
         }
         this.needs.world = 2;
         if (name === "position" || name === "rotation") {
-            if (this.classes.bodyOnSome(of)) return this.eitherPose(name, entity.code, node, of);
+            if (this.classes.bodyOnSome(of)) return this.eitherPose(name, entity.code);
             if (this.classes.bodyDimFor(of) === 3) {
                 return { kind: "edit", component: `${PACKAGE}Body`, entity: entity.code, field: name, type: name === "position" ? VEC3 : QUAT };
             }
-            if (this.classes.bodyDimFor(of) === 2) throw this.body2dPose(node, "Set", of);
+            if (this.classes.bodyDimFor(of) === 2) {
+                return { kind: "edit", component: `${PACKAGE}Body`, entity: entity.code, ...name === "position" ? { field: name, type: VEC3, flat: "place" as const } : { field: "angle", type: QUAT, flat: "angle" as const } };
+            }
             return { kind: "edit", component: "Transform", entity: entity.code,
                      field: name === "position" ? (this.classes.parenting ? "position" : "localPosition") : "localRotation", type: name === "position" ? VEC3 : QUAT };
         }
@@ -3819,14 +3832,11 @@ export class Code {
      * The function that reads or sets the place of an entity of any class (`owner: Simulated`) in a game with physics:
      * its Body's where it has one, as a typed reference's is, else its Transform's.
      */
-    private anyPose(name: "position" | "rotation", does: "Read" | "Set", node: ts.Node): string {
+    private anyPose(name: "position" | "rotation", does: "Read" | "Set"): string {
         const flat = this.classes.physics === 2, parenting = this.classes.parenting;
-        if (flat && name === "rotation") {
-            throw this.refuse("PTS0002", node, `This entity can be any class, and one with a 2D body has an angle, not a rotation. Narrow it first with x instanceof MyClass.`);
-        }
         const type = name === "position" ? "float3" : "quaternion", fn = `purr${does}${name === "position" ? "Position" : "Rotation"}`;
         if (does === "Read") {
-            const body = flat ? "float3(body.position.x, body.position.y, 0.0)" : `body.${name}`;
+            const body = flat ? flatPose("body", name) : `body.${name}`;
             this.customSupport.set(fn, [
                 `${type} ${fn}(World world, Entity entity)`,
                 "{",
@@ -3843,7 +3853,7 @@ export class Code {
             "{",
             `    if (world.Has<${PACKAGE}Body>(entity))`,
             "    {",
-            `        world.Edit<${PACKAGE}Body>(entity, body) { body.${name} = ${flat ? "value.xy" : "value"}; }`,
+            `        world.Edit<${PACKAGE}Body>(entity, body) { body.${flat && name === "rotation" ? `angle = ${this.bodyAngle()}(value)` : `${name} = ${flat ? "value.xy" : "value"}`}; }`,
             "        return;",
             "    }",
             ...(own === "value" ? [] : [`    quaternion own = ${own};`]),
@@ -3853,43 +3863,45 @@ export class Code {
         return fn;
     }
 
-    /**
-     * `this.position` / `this.rotation` of an object with a 2D body, which has no Transform, where its Body alone can say
-     * it. `of`: the class of another object it was asked of.
-     */
-    private body2dPose(node: ts.Node, does: "Set" | "Read", of?: SimClass): Error {
-        return this.refuse("PTS0002", node, `${does} this on the 2D body: take \`body: Physics2D.Body\` as a parameter` +
-            `${of ? ` in a @simulate method of ${of.name}` : ""}, and ` +
-            `${does === "Set" ? "set body.position (a Vec2) or body.angle (radians)" : "read body.angle (radians)"}.`);
+    /** The function that gives the angle of a 2D body turned as a quaternion says: C#'s UnityAngle2D. */
+    private bodyAngle(): string {
+        this.customSupport.set("purrBodyAngle", [
+            "// A rotation's turn about z, in radians from -pi to pi, as the Box2D package reads a Transform's.",
+            "float purrBodyAngle(quaternion rotation)",
+            "{",
+            "    var q = rotation.value;",
+            "    var sign = q.w < 0 ? -1.0 : 1.0;",
+            "    return 2 * Math.Atan2(q.z * sign, q.w * sign);",
+            "}",
+        ]);
+        return "purrBodyAngle";
     }
 
-    /** The place of an object of `of`, some of which have a body, to set. */
-    private eitherPose(name: "position" | "rotation", entity: string, node: ts.Node, of: SimClass): Target {
-        if (name === "rotation" && this.classes.physics === 2) throw this.body2dPose(node, "Set", of);
+    /** The place or the turn of an object, some of whose class have a body, to set. */
+    private eitherPose(name: "position" | "rotation", entity: string): Target {
         this.needs.world = 2;
         return { kind: "edit", component: "Transform", entity, type: name === "position" ? VEC3 : QUAT,
-                 field: name === "rotation" ? "localRotation" : this.classes.parenting ? "position" : "localPosition", set: this.anyPose(name, "Set", node) };
+                 field: name === "rotation" ? "localRotation" : this.classes.parenting ? "position" : "localPosition", set: this.anyPose(name, "Set") };
     }
 
     /** ...to read. */
-    private eitherPoseRead(name: "position" | "rotation", entity: string, node: ts.Node, of: SimClass): Value {
-        if (name === "rotation" && this.classes.physics === 2) throw this.body2dPose(node, "Read", of);
+    private eitherPoseRead(name: "position" | "rotation", entity: string): Value {
         this.needs.world = Math.max(this.needs.world, 1) as Access;
-        return { code: `${this.anyPose(name, "Read", node)}(purrWorld, ${entity})`, type: name === "position" ? VEC3 : QUAT };
+        return { code: `${this.anyPose(name, "Read")}(purrWorld, ${entity})`, type: name === "position" ? VEC3 : QUAT };
     }
 
     /** Pose target (`this.position` / `this.rotation`) on the current entity: Body when 3D physics-backed, else Transform. */
-    private selfPoseTarget(name: "position" | "rotation", node: ts.Node, of = this.owner): Target {
+    private selfPoseTarget(name: "position" | "rotation", of = this.owner): Target {
         const type = name === "position" ? VEC3 : QUAT;
-        if (!this.bodyParamName && this.classes.bodyOnSome(of)) return this.eitherPose(name, this.self(), node, of);
-        if (this.classes.bodyDimFor(of) === 2) throw this.body2dPose(node, "Set");
-        if (this.bodyParamName && this.classes.physics === 3) {
+        if (!this.bodyParamName && this.classes.bodyOnSome(of)) return this.eitherPose(name, this.self());
+        const isFlat = this.classes.bodyDimFor(of) === 2, flat = isFlat ? { flat: name === "rotation" ? "angle" as const : "place" as const } : {}, field = isFlat && name === "rotation" ? "angle" : name;
+        if (this.bodyParamName && this.classes.physics) {
             this.needs.param(this.bodyParamName, 2);
-            return { kind: "plain", code: `${this.purrName(this.bodyParamName)}.${name}`, type };
+            return { kind: "plain", code: `${this.purrName(this.bodyParamName)}.${field}`, type, ...flat };
         }
-        if (this.classes.bodyDimFor(of) === 3) {
+        if (this.classes.bodyDimFor(of)) {
             this.needs.body = 2;
-            return { kind: "plain", code: `purrBody.${name}`, type };
+            return { kind: "plain", code: `purrBody.${field}`, type, ...flat };
         }
         this.needs.transform = 2;
         return { kind: "plain", code: name === "rotation" ? "purrTransform.localRotation"
@@ -3897,17 +3909,16 @@ export class Code {
     }
 
     /** Pose read (`this.position` / `this.rotation`) on the current entity: Body when physics-backed, else Transform. */
-    private selfPoseRead(name: "position" | "rotation", node: ts.Node, of = this.owner): Value {
+    private selfPoseRead(name: "position" | "rotation", of = this.owner): Value {
         const type = name === "position" ? VEC3 : QUAT;
-        if (!this.bodyParamName && this.classes.bodyOnSome(of)) return this.eitherPoseRead(name, this.self(), node, of);
+        if (!this.bodyParamName && this.classes.bodyOnSome(of)) return this.eitherPoseRead(name, this.self());
         if (this.classes.bodyDimFor(of) === 2) {
-            if (name === "rotation") throw this.body2dPose(node, "Read");
             let body = "purrBody";
             if (this.bodyParamName) {
                 this.needs.param(this.bodyParamName, 1);
                 body = this.purrName(this.bodyParamName);
             } else this.needs.body = Math.max(this.needs.body, 1) as Access;
-            return { code: `float3(${body}.position.x, ${body}.position.y, 0.0)`, type };
+            return { code: flatPose(body, name), type };
         }
         if (this.bodyParamName && this.classes.physics === 3) {
             this.needs.param(this.bodyParamName, 1);
@@ -6694,7 +6705,7 @@ export class Code {
                 }
                 if (local.componentParam.kind === "simulated" && local.type.k === "entity" && local.type.of) {
                     const cls = local.type.of;
-                    if (name === "position" || name === "rotation") return this.selfPoseRead(name, node, this.method.isStatic ? cls : this.owner);
+                    if (name === "position" || name === "rotation") return this.selfPoseRead(name, this.method.isStatic ? cls : this.owner);
                     if (name === "owner") {
                         this.needs.world = Math.max(this.needs.world, 1) as Access;
                         return { code: `purrWorld.Get<Owner>(${this.self()}).player`, type: PLAYER };
@@ -6717,7 +6728,7 @@ export class Code {
                 return { code: field.purr, type: field.type };
             }
             if (name === "position" || name === "rotation") {
-                return this.selfPoseRead(name, node);
+                return this.selfPoseRead(name);
             }
             if (name === "owner") {
                 this.needs.world = Math.max(this.needs.world, 1) as Access;
@@ -7008,18 +7019,17 @@ export class Code {
                 this.needs.world = Math.max(this.needs.world, 1) as Access;
                 if (name === "alive") return { code: `purrWorld.Exists(${value.code})`, type: BOOL };
                 if (name === "owner") return { code: `purrWorld.Get<Owner>(${value.code}).player`, type: PLAYER };
-                return this.classes.physics ? { code: `${this.anyPose(name, "Read", node)}(purrWorld, ${value.code})`, type: name === "position" ? VEC3 : QUAT }
+                return this.classes.physics ? { code: `${this.anyPose(name, "Read")}(purrWorld, ${value.code})`, type: name === "position" ? VEC3 : QUAT }
                     : this.otherPose(value.code, name);
             }
             if (name === "position" || name === "rotation") {
                 this.needs.world = Math.max(this.needs.world, 1) as Access;
-                if (this.classes.bodyOnSome(cls)) return this.eitherPoseRead(name, value.code, node, cls);
+                if (this.classes.bodyOnSome(cls)) return this.eitherPoseRead(name, value.code);
                 if (this.classes.bodyDimFor(cls) === 3) {
                     return { code: `purrWorld.Get<${PACKAGE}Body>(${value.code}).${name}`, type: name === "position" ? VEC3 : QUAT };
                 }
                 if (this.classes.bodyDimFor(cls) === 2) {
-                    if (name === "rotation") throw this.body2dPose(node, "Read", cls);
-                    return { code: `float3(purrWorld.Get<${PACKAGE}Body>(${value.code}).position.x, purrWorld.Get<${PACKAGE}Body>(${value.code}).position.y, 0.0)`, type: VEC3 };
+                    return { code: flatPose(`purrWorld.Get<${PACKAGE}Body>(${value.code})`, name), type: name === "position" ? VEC3 : QUAT };
                 }
                 return this.otherPose(value.code, name);
             }
@@ -8569,9 +8579,11 @@ export class Code {
             : { code: `float${parts}(${values.join(", ")})`, type: parts === 2 ? VEC2 : VEC3 };
     }
 
-    /** `new Enemy(3)`: an entity of the class, which its constructor runs on where it has one. */
+    /** `new Enemy(3)`: an entity of the class, which its constructor runs on where it has one. Of a class that one defineEntity has, the whole of that. */
     private make(cls: SimClass, node: ts.NewExpression): Value {
         this.canSpawn(cls, node);
+        const whole = this.wholeOf(cls, node);
+        if (whole) return this.makeWhole(cls, whole, node);
         const maker = makerOf(cls), type: PType = { k: "entity", of: cls };
         const spawned = `Spawn(${[...this.componentsMade(cls), "Transform"].join(", ")})`;
         if (!maker) {
@@ -8582,6 +8594,39 @@ export class Code {
         const params = maker.params.map(p => ({ type: purrType(handedType(p)), name: purrLocal(p.name, this.classes.all) }));
         this.makingFunction(name, `new ${cls.name}`, purrType(type), [{ cls, maker, args: params.map(p => p.name) }], params, [], []);
         return { code: `${name}(${[...args, spawned].join(", ")})`, type };
+    }
+
+    /** The entity that `new` and `spawn` of `cls` make, where one defineEntity has the class: refused where more have. */
+    private wholeOf(cls: SimClass, node: ts.Node): SimEntity | undefined {
+        const all = this.classes.entitiesOf(cls);
+        if (all.length < 2) return all[0];
+        throw this.refuse("PTS0002", node, `${cls.name} is in ${all.slice(0, -1).map(e => e.name).join(", ")} and ${all.at(-1)!.name}. Spawn the one you mean, like ${all[0]!.name}.spawn({ ... }).`);
+    }
+
+    /**
+     * `new Bullet(at, 300)` of the class that `ent` has: a spawn of it, whose other classes' constructors have their defaults
+     * and run first. Bullet's own is handed the values, and nothing that the spawn gives is set again after it.
+     */
+    private makeWhole(cls: SimClass, ent: SimEntity, node: ts.NewExpression): Value {
+        const maker = makerOf(cls), type: PType = { k: "entity", of: cls }, made: PType = { k: "defined", of: ent };
+        if (!maker) this.args(node, 0);
+        const args = maker ? this.makerGiven(maker, node) : [], spawned = this.spawnEntity(ent, node, cls);
+        const params = maker?.params.map(p => ({ type: purrType(handedType(p)), name: purrLocal(p.name, this.classes.all) })) ?? [];
+        const parts = makersOf(ent, cls).map(p => ({ ...p, args: p.cls === cls ? params.map(q => q.name) : this.madeAlone(p, node, `new ${cls.name}(...)`, null) }));
+        if (!parts.length) return { code: `${purrType(type)}(${spawned.code})`, type, spawned: spawned.code };
+        const name = this.classes.functions.of(`${cls.name}_new`, `new ${cls.name}`);
+        this.makingFunction(name, `new ${cls.name}`, purrType(made), parts, params, [], [], cls);
+        return { code: `${name}(${[...args, spawned.code].join(", ")})`, type };
+    }
+
+    /** What a constructor that is handed nothing runs with, each its own default: refused where one has none, by what `made` it. `with`: whose `new` would do. */
+    private madeAlone({ cls, maker }: { readonly cls: SimClass; readonly maker: SimMethod }, node: ts.Node, made: string, instead: SimClass | null): string[] {
+        const names = maker.params.filter(p => !p.loose).map(p => p.name), defaults = names.length === 1 ? "it a default" : "them defaults";
+        if (names.length) {
+            throw this.refuse("PTS0002", node, `${made} can't give ${names.join(" and ")} to ${cls.name}'s constructor. ` +
+                (instead ? `Use new ${instead.name}(${names.join(", ")}), or give ${defaults}.` : `Give ${defaults}.`));
+        }
+        return handsOf(this.tree, maker).map(h => zeroOf(h.type));
     }
 
     /** Refuses making one of `cls` where this code can't, or where the class can't be made. */
@@ -8608,10 +8653,11 @@ export class Code {
     /**
      * The function that runs the constructors of `parts` on an entity just spawned, and then sets the fields a spawn gives,
      * which TypeScript has only once there is an object. Its place, which the spawn gives it from the start, is set again
-     * where they may have moved it. Handed what `params` are, the values, and the entity last, which it gives back.
+     * where they may have moved it. Handed what `params` are, the values, and the entity last, which it gives back: as an
+     * object of `gives`, where it's the `new` or the `spawn` of that class.
      */
     private makingFunction(name: string, named: string, type: string, parts: readonly { cls: SimClass; maker: SimMethod; args: readonly string[] }[],
-                           params: readonly { type: string; name: string }[], values: readonly SpawnValue[], places: readonly string[]): void {
+                           params: readonly { type: string; name: string }[], values: readonly SpawnValue[], places: readonly string[], gives?: SimClass): void {
         const lines: string[] = [];
         const [placed, ...placeFields] = places;
         if (placed) lines.push(`${placed} purrPlace = purrWorld.Get<${placed}>(purrMade);`);
@@ -8625,28 +8671,26 @@ export class Code {
             lines.push(`purrWorld.Edit<${owner.name}>(purrMade, purrSet) { ${values.filter(v => v.owner === owner).map(v => `purrSet.${v.field.purr} = ${v.name};`).join(" ")} }`);
         }
         const takes = [...params.map(p => `${p.type} ${p.name}`), ...values.map(v => `${purrType(v.field.type)} ${v.name}`), `${type} purrMade`];
+        const own = parts.find(p => p.cls === gives) ?? parts[0]!;
         this.customSupport.set(name, Object.assign([
-            `${type} ${name}(${takes.join(", ")})${placed || values.length ? " given (mut World purrWorld)" : ""}`,
+            `${gives ? `Entity<${gives.name}>` : type} ${name}(${takes.join(", ")})${placed || values.length ? " given (mut World purrWorld)" : ""}`,
             "{",
             ...lines.map(line => `    ${line}`),
-            "    return purrMade;",
+            `    return ${gives ? `Entity<${gives.name}>(purrMade)` : "purrMade"};`,
             "}",
-        ], { is: { named, at: parts[0]!.maker.begins!.written ?? parts[0]!.cls.node.name! } }));
+        ], { is: { named, at: own.maker.begins!.written ?? own.cls.node.name! } }));
     }
 
     /**
      * A spawn that runs the constructors of `parts`, whose parameters it can't give: `Enemy.spawn({ hp: 5, position: at })`.
-     * `spawned`: the entity with its place, `component` and its fields that `pose` gives, and what goes on it after.
+     * `spawned`: the entity with its place, `component` and its fields that `pose` gives, and what goes on it after: `whole`,
+     * where it's the spawn of a class that one has.
      */
     private spawnMade(node: ts.CallExpression, of: string, type: PType, parts: readonly { cls: SimClass; maker: SimMethod }[], values: readonly SpawnValue[],
-                      place: { readonly component: string; readonly fields: readonly string[]; readonly owner: boolean }, spawned: string): string {
+                      place: { readonly component: string; readonly fields: readonly string[]; readonly owner: boolean }, spawned: string, whole?: SimEntity): string {
         for (const { cls, maker } of parts) {
-            const needs = maker.params.filter(p => !p.loose), { helpers } = this.ctx;
-            if (needs.length) {
-                const names = needs.map(p => p.name), defaults = needs.length === 1 ? "it a default" : "them defaults";
-                throw this.refuse("PTS0002", node, `spawn can't give ${names.join(" and ")} to ${cls.name}'s constructor. ` +
-                    (type.k === "entity" ? `Use new ${cls.name}(${names.join(", ")}), or give ${defaults}.` : `Give ${defaults}.`));
-            }
+            const { helpers } = this.ctx, news = this.classes.entitiesOf(cls), isMade = news.length > 1 ? false : type.k === "entity" || parts.every(p => p.cls === cls || p.maker.params.every(q => q.loose));
+            this.madeAlone({ cls, maker }, node, "spawn", isMade ? cls : null);
             const calls = (name: string) => (n: ts.Node) => ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === name;
             const owned = place.owner ? helpers.asMade(maker, calls("giveOwnership")) : null;
             if (owned) throw this.refuse("PTS0002", node, `${cls.name}'s constructor sets the owner too. Set it in one place.`);
@@ -8658,7 +8702,8 @@ export class Code {
         const wanted = [of, "spawn", ...values.map(v => v.name)].join("_");
         const name = this.classes.functions.of(wanted, `${of}.spawn ${values.map(v => `${v.owner.name}.${v.field.name}`).join()} ${places.join()}`);
         // (Each constructor works out the values that it isn't given)
-        this.makingFunction(name, `${of}.spawn`, purrType(type), parts.map(p => ({ ...p, args: handsOf(this.tree, p.maker).map(h => zeroOf(h.type)) })), [], values, places);
+        this.makingFunction(name, `${of}.spawn`, purrType(whole ? { k: "defined", of: whole } : type), parts.map(p => ({ ...p, args: handsOf(this.tree, p.maker).map(h => zeroOf(h.type)) })), [], values, places,
+            whole && type.k === "entity" ? type.of! : undefined);
         return `${name}(${[...values.map(v => v.code), spawned].join(", ")})`;
     }
 
@@ -8702,6 +8747,8 @@ export class Code {
 
     private spawn(cls: SimClass, node: ts.CallExpression): Value {
         this.canSpawn(cls, node);
+        const whole = this.wholeOf(cls, node);
+        if (whole) return this.spawnEntity(whole, node, cls);
         const [given] = this.args(node, [0, 1]), maker = makerOf(cls);
         // Each field to the class that declares it: Elite { rank = 2 }, Harvester, Unit { hp = 40 }
         const fields = new Map<SimClass, string[]>(), values: SpawnValue[] = [];
@@ -8724,13 +8771,7 @@ export class Code {
                 else if (name === "inChunk") {
                     inChunk = this.typed(value, CHUNK);
                 } else {
-                    const found = this.tree.field(name, cls);
-                    if (!found) {
-                        const holds = this.tree.pageTyped(name, cls);
-                        throw this.refuse("PTS0002", p.name, holds ? `spawn can't set ${name}, it's this machine's. ${instead(holds, `Set it in ${madeIn(holds, cls.name)}.`)}` : this.tree.isLocal(name, cls)
-                            ? `${name} is @local, so spawn can't set it`
-                            : `${cls.name} has no field ${name}. spawn takes its fields, position, rotation and owner.`);
-                    }
+                    const found = this.spawnField(cls, p.name);
                     if (maker) {
                         values.push(this.spawnValue(found, value));
                         continue;
@@ -8754,6 +8795,15 @@ export class Code {
         return this.parentSpawn({ code, type }, parent, world);
     }
 
+    /** The field `name` that a spawn of `cls` gives. */
+    private spawnField(cls: SimClass, name: ts.Identifier): { readonly field: SimField; readonly owner: SimClass } {
+        const found = this.tree.field(name.text, cls), holds = found ? undefined : this.tree.pageTyped(name.text, cls);
+        if (found) return found;
+        throw this.refuse("PTS0002", name, holds ? `spawn can't set ${name.text}, it's this machine's. ${instead(holds, `Set it in ${madeIn(holds, cls.name)}.`)}` : this.tree.isLocal(name.text, cls)
+            ? `${name.text} is @local, so spawn can't set it`
+            : `${cls.name} has no field ${name.text}. spawn takes its fields, position, rotation and owner.`);
+    }
+
     /** A field that a spawn sets once the constructor has run, by the name its function has it. */
     private spawnValue({ field, owner }: { readonly field: SimField; readonly owner: SimClass }, value: ts.Expression): SpawnValue {
         return { field, owner, name: purrLocal(field.name, this.classes.all), code: this.typed(value, field.type) };
@@ -8761,17 +8811,21 @@ export class Code {
 
     // ----------------------------------------------------------------------------------------- defineEntity & physics
 
-    /** `Crate.spawn({ position: ..., crate: { hp: 50 } })` -> `Spawn(...)` (wrapped in `purrAttachParts_Crate` if compound). */
     /** A worker, or what one calls, spawning an entity: the match's alone to do. */
     private workerSpawn(name: string, node: ts.Node): Refused {
         return this.workerCant(node, `spawn a ${name}`,
             "Return what it made, and send a @command with it from the @view that awaits the worker: the match spawns there.", "is no part of the match");
     }
 
-    private spawnEntity(ent: SimEntity, node: ts.CallExpression): Value {
+    /**
+     * `Crate.spawn({ position: ..., crate: { hp: 50 } })` -> `Spawn(...)` (wrapped in `purrAttachParts_Crate` if compound).
+     * `of`: it's `CrateState.spawn({ position: ..., hp: 50 })`, or the `new` of that class, which one defineEntity has.
+     */
+    private spawnEntity(ent: SimEntity, node: ts.CallExpression | ts.NewExpression, of?: SimClass): Value {
         if (this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
         if (this.worker) throw this.workerSpawn(ent.name, node);
-        const [given] = this.args(node, [0, 1]);
+        // (`new` of a class it has gives nothing but that one's constructor its values: makeWhole runs those)
+        const [given] = ts.isCallExpression(node) ? this.args(node, [0, 1]) : [];
         const { parent, world, position: positionExpr, rotation: rotationExpr, scale } = this.spawnPose(given, ent.hasBody);
         let angleExpr: ts.Expression | null = null;
         let ownerExpr: ts.Expression | null = null;
@@ -8783,19 +8837,23 @@ export class Code {
         const optionsOf = (slot: SimEntitySlot & { readonly options: ReadonlyMap<string, ts.Expression> }) => anew.has(slot.key) ? new Map<string, ts.Expression>() : slot.options;
         if (given) {
             if (!ts.isObjectLiteralExpression(given)) {
-                throw this.refuse("PTS0002", given, `${ent.name}.spawn takes an object literal`);
+                throw this.refuse("PTS0002", given, of ? `Pass ${of.name}.spawn an object literal: ${of.name}.spawn({ speed: 2, position: at })` : `${ent.name}.spawn takes an object literal`);
             }
+            const own = of && ent.slots.find(s => s.kind === "simulated" && s.cls === of)!.key;
             for (const p of given.properties) {
                 if ((!ts.isPropertyAssignment(p) && !ts.isShorthandPropertyAssignment(p)) || !ts.isIdentifier(p.name)) {
-                    throw this.refuse("PTS0002", p, `${ent.name}.spawn needs a name for each option`);
+                    throw this.refuse("PTS0002", p, of ? "Name each spawn field, like speed: 2" : `${ent.name}.spawn needs a name for each option`);
                 }
                 const key = p.name.text;
                 const val = ts.isPropertyAssignment(p) ? p.initializer : p.name;
                 if (key === "position" || key === "rotation" || key === "parent" || localPose(key)) continue;
-                if (key === "angle") angleExpr = val;
+                if (key === "angle" && !own) angleExpr = val;
                 else if (key === "owner") ownerExpr = val;
                 else if (key === "inChunk") inChunkExpr = val;
-                else {
+                else if (own) {
+                    this.spawnField(of!, p.name);
+                    slotOverrides.set(own, (slotOverrides.get(own) ?? new Map<string, ts.Expression>()).set(key, val));
+                } else {
                     const slot = ent.slots.find(s => s.key === key);
                     if (!slot) {
                         throw this.refuse("PTS0002", p.name, `${ent.name} has no component ${key}. Use ` +
@@ -8826,7 +8884,7 @@ export class Code {
         }
         const parts: string[] = [ent.name];
         // 1. Simulated component slots (including their inheritance chains)
-        const emittedSim = new Set<SimClass>(), makers = makersOf(ent), values: SpawnValue[] = [];
+        const emittedSim = new Set<SimClass>(), makers = makersOf(ent, of), values: SpawnValue[] = [];
         for (const slot of ent.slots) {
             if (slot.kind !== "simulated") continue;
             const overrides = slotOverrides.get(slot.key), maker = makerOf(slot.cls);
@@ -8882,7 +8940,7 @@ export class Code {
                 } else {
                     const pv = this.receiver(positionExpr);
                     if (pv.type.k === "vec2") bodyFields.push(`position = ${pv.code}`);
-                    else if (pv.type.k === "vec3") bodyFields.push(`position = float2(${pv.code}.x, ${pv.code}.y)`);
+                    else if (pv.type.k === "vec3") bodyFields.push(`position = ${/^\w+$/.test(pv.code) ? pv.code : `(${pv.code})`}.xy`);
                     else throw this.refuse("PTS0001", positionExpr, `A 2D position needs a Vec2 or Vec3, and this is ${spoken(pv.type)}`);
                 }
                 merged.delete("position");
@@ -8891,8 +8949,8 @@ export class Code {
                 bodyFields.push(`rotation = ${this.typed(rotationExpr, QUAT)}`);
                 merged.delete("rotation");
             }
-            if (angleExpr && bodySlot.dim === 2) {
-                bodyFields.push(`angle = ${this.typed(angleExpr, FLOAT)}`);
+            if ((angleExpr || rotationExpr) && bodySlot.dim === 2) {
+                bodyFields.push(`angle = ${angleExpr ? this.typed(angleExpr, FLOAT) : `${this.bodyAngle()}(${this.typed(rotationExpr!, QUAT)})`}`);
                 merged.delete("angle");
             }
             for (const [k, expr] of merged) {
@@ -9051,16 +9109,17 @@ export class Code {
             this.needs.attachParts.add(ent);
             spawned = `purrAttachParts_${ent.name}(${[spawned, ...kept].join(", ")})`;
         }
-        const type: PType = { k: "defined", of: ent };
+        if (ts.isNewExpression(node)) return { code: spawned, type: { k: "defined", of: ent } };
+        const type: PType = of ? { k: "entity", of } : { k: "defined", of: ent };
         if (makers.length) {
-            const body = !!bodySlot || !!controllerSlot;
-            spawned = this.spawnMade(node, ent.name, type, makers, values, {
+            const body = !!bodySlot || !!controllerSlot, turned = angleExpr || rotationExpr && bodySlot?.dim === 2;
+            spawned = this.spawnMade(node, of?.name ?? ent.name, type, makers, values, {
                 component: body ? `${PACKAGE}Body` : "Transform",
-                fields: body ? [...positionExpr ? ["position"] : [], ...rotationExpr ? ["rotation"] : [], ...angleExpr ? ["angle"] : []]
+                fields: body ? [...positionExpr ? ["position"] : [], ...rotationExpr && !turned ? ["rotation"] : [], ...turned ? ["angle"] : []]
                     : [...positionExpr ? ["localPosition"] : [], ...rotationExpr ? ["localRotation"] : [], ...scale ? ["localScale"] : []],
                 owner: !!ownerExpr,
-            }, spawned);
-        }
+            }, spawned, of && ent);
+        } else if (of) return this.parentSpawn({ code: `${purrType(type)}(${spawned})`, type, spawned }, parent, world);
         return this.parentSpawn({ code: spawned, type }, parent, world);
     }
 
@@ -9655,6 +9714,7 @@ export class Code {
                 throw this.refuse("PTS0002", a, `super.${method.name}() runs on this entity, so its ${p.name} is this entity's too. ` +
                     `Ask for it in ${this.method.name}(${p.name}: ${type}) and pass that.`);
             }
+            if (p.handed) this.needs.param(local.componentParam.tsName, 2);
             // A collider that is a part goes as its own entity
             return p.part ? [this.expression(a).part ?? local.purr] : [];
         });
@@ -11073,7 +11133,7 @@ export class Code {
         if (!only && given && on && !this.placed(place) && this.first(node)) this.holdStill(place); // const n = this.rows[this.next()] ||= 9
         const target = only ? this.place(at) : this.target(at), edit = target.kind === "edit" ? target : null;
         if (given && target.element && (!target.in || target.in.list.includes("["))) throw alone(); // (A `++` is Purr's own, there too)
-        if (target.guard || target.not || target.asLong || target.set || !VALUES.has(valueOf(target.type).k) && !(saysCopies && KEPT.has(valueOf(target.type).k)) || edit && !(/^\w+$/.test(edit.component) && /^[\w.]+$/.test(edit.field))) throw alone();
+        if (target.guard || target.not || target.asLong || target.set || target.flat || !VALUES.has(valueOf(target.type).k) && !(saysCopies && KEPT.has(valueOf(target.type).k)) || edit && !(/^\w+$/.test(edit.component) && /^[\w.]+$/.test(edit.field))) throw alone();
         if (target.kind === "plain" && target.type.k === "maybe" && on && (on.kind !== ts.SyntaxKind.ThisKeyword || !this.plain && this.instanceField(this.owner, (place as ts.PropertyAccessExpression).name.text, place).owner !== this.owner)) throw alone();
         // (What it was is read beside it, which finds the place again)
         if (!only && (given || edit) && !this.placed(place)) throw alone();

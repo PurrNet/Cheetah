@@ -246,6 +246,15 @@ second `AnimationPlayer` or the script that played it.
 with 0 and off. Set them in the Inspector to what your game begins with.
 :::
 
+:::web
+**`new Bullet(...)` and `Bullet.spawn({ ... })`** now create the whole entity when a `defineEntity` has the class, with its body,
+its colliders and its other classes, where they created an object without them before. If two or more have it, both are an
+error: spawn the one you mean, like `BulletEntity.spawn({ ... })`. To keep an object without a body, give it an entity of its
+own, `export const Ghost = defineEntity({ bullet: Bullet })`, and call `Ghost.spawn({ ... })`.
+
+**A `rotation` given to the `spawn` of an entity with a 2D body** now turns it. Before, it did nothing.
+:::
+
 ## From 0.58 and older
 
 Players now hear each other's inputs a little before the tick they're for. A changed client could see an input early and

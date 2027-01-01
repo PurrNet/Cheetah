@@ -36,8 +36,9 @@ export class Enemy extends Simulated {
 ## Which class to extend
 
 Extend `Simulated`. Each class is an entity of the match, and the match's code makes one: `new Enemy(3)`, or
-`Enemy.spawn({ ... })`, which says where it is too (see [Spawning](spawning.md)). The page can't make one. A body or a
-collider is a part you give it (see [Physics](physics.md)).
+`Enemy.spawn({ ... })`, which says where it is too (see [Spawning](spawning.md)). The page can't make one. To give it a body
+or a collider, name the class in a `defineEntity`, and both make it with them
+([A class with a body](spawning.md#a-class-with-a-body)).
 
 ### Constructors
 

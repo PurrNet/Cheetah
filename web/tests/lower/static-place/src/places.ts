@@ -7,13 +7,14 @@ export class Coin extends Simulated { hp: i32 = 3; }
 
 export const Box = defineEntity({ crate: Crate, body: new Physics3D.Body({ type: "dynamic" }) });
 export const Heavy = defineEntity({ coin: Coin, body: new Physics3D.Body({ type: "dynamic" }) });
+export const Light = defineEntity({ coin: Coin });
 
 export class Places extends Simulated {
     static cars: Vec3[] = [];
     static at = Vec3.zero;
     static turn = Quat.identity;
 
-    @on(Events.Started) static open() { Car.spawn({ position: new Vec3(1, 0, 0) }); Box.spawn(); Heavy.spawn(); Coin.spawn(); }
+    @on(Events.Started) static open() { Car.spawn({ position: new Vec3(1, 0, 0) }); Box.spawn(); Heavy.spawn(); Light.spawn(); }
 
     @simulate static read(car: Car) { Places.cars.push(car.position); Places.turn = car.rotation; }
     @simulate static near(car: Car) { Places.at = car.localPosition; }

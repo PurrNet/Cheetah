@@ -495,6 +495,8 @@ export interface SimParam {
      * keeps the part, `PurrWheel_frontLeft`, asked for by the name defineEntity gives it.
      */
     readonly part?: string;
+    /** Whether a helper is handed the component itself, which it sets something on, as its caller is: `this.move(body)` (giveParts). */
+    readonly handed?: true;
     /** Whether a call may leave it out: `by?: i32`, `by: i32 = 1`. */
     readonly loose?: true;
     /** What it is where a call leaves it out, worked out in the method: `at: Vec3 = this.position`. */

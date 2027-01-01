@@ -49,7 +49,7 @@ export class CarState extends Simulated {
         grip.stiffness = 2;
         const other = body;
         other.velocity = Vec3.zero; // expect: PTS0002 includes: car.body.velocity = ...
-        this.slow(body);
+        this.slow(other);
     }
 
     slow(body: Physics3D.Body) {

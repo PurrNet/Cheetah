@@ -492,7 +492,7 @@ export class Sharing {
                 if (kept.length) for (const s of own(value)) found.push(...kept.map(to => ({ given: s.from.path, path: s.path, to })));
             }
             if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
-                for (const on of this.helpers.callees(n)) n.arguments?.forEach((a, i) => {
+                for (const on of this.helpers.takers(n)) n.arguments?.forEach((a, i) => {
                     const given = own(a);
                     if (given.length) for (const l of this.landings(on, i)) for (const s of given) {
                         const both = meet(s, l.given, l.path);
@@ -609,7 +609,7 @@ export class Sharing {
                 for (const s of this.shared(n.initializer)) add(n.initializer, s, { name, path: [], texts: [n.name.text], exact: n.name.text }, true);
             }
             if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
-                for (const on of this.helpers.callees(n)) n.arguments?.forEach((a, i) => {
+                for (const on of this.helpers.takers(n)) n.arguments?.forEach((a, i) => {
                     if (this.classes.isKept(this.typeOf(a))) for (const l of this.landings(on, i)) for (const s of this.shared(a)) {
                         const both = meet(s, l.given, l.path);
                         if (both) add(a, both, this.calledOn(l.to, n));
