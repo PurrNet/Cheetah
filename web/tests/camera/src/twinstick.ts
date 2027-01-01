@@ -1,8 +1,9 @@
 // Aiming with the pointer through the camera the page draws with (devices.camera, devices.screen): a
 // twin-stick shooter's aim. The ground
 // under the pointer may be none (a pointer at the sky): pointAtHeight's null, checked. Each Shooter keeps its player's
-// camera too, as every input carries it (PlayerCamera.of).
-import { Events, Input, noPlayer, on, PlayerCamera, Quat, simulate, Simulated, Vec2, Vec3, type Devices, type PlayerID } from "@purrnet/cheetah";
+// camera too, as every input carries it (PlayerCamera.of). Each player's machine predicts the Hunter that hunts them and
+// the Lamps its camera is below (@shouldPredict), and shows the others as the match last confirmed them.
+import { Events, Input, Match, noPlayer, on, PlayerCamera, Quat, shouldPredict, simulate, Simulated, Vec2, Vec3, type Devices, type f32, type i32, type PlayerID } from "@purrnet/cheetah";
 
 export class Controls extends Input {
     move = Vec2.zero;
@@ -103,5 +104,29 @@ export class Shooter extends Simulated {
         this.seenTurn = controls.seenTurn;
         this.seenFov = controls.seenFov;
         this.seenLook = controls.seenLook;
+    }
+}
+
+/** What its machine shows of it says when it is: a predicted one's tick is ahead of a confirmed one's. */
+export class Hunter extends Simulated {
+    hunts: PlayerID = noPlayer;
+    tick: i32 = 0;
+
+    @simulate stamp() { this.tick = Match.tick; }
+    @shouldPredict chasesMe(player: PlayerID): boolean { return this.hunts === player; }
+
+    @on(Events.PlayerJoined) static join(joined: Events.PlayerJoined) { Hunter.spawn({ hunts: joined.player }); }
+}
+
+export class Lamp extends Simulated {
+    height: f32 = 0;
+    tick: i32 = 0;
+
+    @simulate stamp() { this.tick = Match.tick; }
+    @shouldPredict static above(lamp: Lamp, player: PlayerID): boolean { return PlayerCamera.of(player).position.y < lamp.height; }
+
+    @on(Events.Started) static hang() {
+        Lamp.spawn({ height: 5 });
+        Lamp.spawn({ height: 15 });
     }
 }

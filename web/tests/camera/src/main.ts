@@ -11,7 +11,7 @@ import * as THREE from "three";
 import { Session, Simulation as Core } from "@purrnet/cheetah";
 import { Simulation as Three } from "@purrnet/three";
 import { game } from "./game/game.js";
-import { Shooter } from "./twinstick.js";
+import { Hunter, Lamp, Shooter } from "./twinstick.js";
 
 const query = new URLSearchParams(location.search);
 const host = query.get("machine") === "host";
@@ -118,7 +118,8 @@ setInterval(async () => {
         flat: s.flat, seenEye: xyz(s.seenEye), seenTurn: [s.seenTurn.x, s.seenTurn.y, s.seenTurn.z, s.seenTurn.w], seenFov: s.seenFov,
         seenLook: xyz(s.seenLook),
     }));
-    const answer = await report({ page: own ? "own" : "three", machine: host ? "host" : "guest", state: sim.status.state, room: sim.status.room,
+    const hunters = sim.entities(Hunter).map(({ hunts, tick }) => ({ hunts, tick })), lamps = sim.entities(Lamp).map(({ height, tick }) => ({ height, tick }));
+    const answer = await report({ page: own ? "own" : "three", machine: host ? "host" : "guest", state: sim.status.state, room: sim.status.room, hunters, lamps,
                                   player: sim.status.player, frames, switched, shooters, expected: expected(),
                                   owned: sim.entities(Shooter).filter(s => s.isOwner).map(s => s.who),
                                   sockets: sockets.length, earlyCloses, departure,
