@@ -1705,13 +1705,16 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
 #if KEPT_KIND_BAGS
     // What views saw of the objects: of the world each thing is drawn from
     const purr_world *const now = v->current, *const sure = guess || !v->verified ? now : v->verified;
+    const bool from_sure = !guess && v->verified;
     int64_t held = 0;
+    double hue = 0;
     int32_t pairs = 0, carriers = 0;
     static struct { Bag_object had; bool far, in[2]; Bag_object is[2]; } has[256];
     for (uint32_t i = 0; i < d->count; i++) {
         const purr_entity e = purr_packet_entity(p->bytes, p->size, i, NULL);
         const purr_world *const of = d->far[i] ? sure : now;
         held += worth_in(of, e);
+        hue += d->far[i] && from_sure ? hue_in(of, v->verified_previous, v->verified_alpha, e) : hue_in(of, v->previous, v->alpha, e);
         if (!purr_has_Carrier(of, e)) continue;
         MUST(carriers < 256);
         has[carriers].had = purr_get_Carrier(of, e).bag;
@@ -1729,6 +1732,10 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
             all.pairs++;
             all.pairs_off += !right;
         }
+    }
+    if (fabs(hue - (double)local->Held.hue) > 0.05) {
+        snprintf(more, sizeof more, "%g and %g", (double)local->Held.hue, hue);
+        wrong("drawn", v->verified_tick, "views saw an object's decimals elsewhere than between the last two ticks", more);
     }
     const int64_t vault = worth_of_vault(predicts_named(now, "Vault") ? now : sure);
     const int32_t stock = stock_of(predicts_named(now, "Stock") ? now : sure);

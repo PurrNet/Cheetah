@@ -3220,6 +3220,7 @@ purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its wor
 purr_e2e_test(objects_local_heap) # ...and only what a machine keeps of the match's state has some
 purr_e2e_test(objects_same)    # ...and which of all of them are one
 purr_e2e_test(objects_sorted)  # ...and lists of them put in order by what is in them, in each kind of code
+purr_e2e_test(objects_last_shown) # ...and what Hidden tells of one that has changed or gone since the last frame
 purr_e2e_test(objects_glide)   # What a frame shows of one a field holds, and of the same one in a list
 purr_test_parallel_work(purrc_e2e_objects_glide 20000000u) # (As objects_parallel's)
 purr_e2e_test(objects_glide_alike) # ...as of a class that stays a plain value, whatever becomes of the fields
@@ -3886,6 +3887,22 @@ foreach(mode IN ITEMS RANGE OWNED)
         target_compile_definitions(${draw_shapes} PRIVATE OWNED)
     endif()
     add_test(NAME ${draw_shapes} COMMAND ${draw_shapes})
+    # Objects that several things have, in random worlds, as frames and packets show them: by rows alone, by what else
+    # asks for a far one's, and as this machine hears that it comes and goes
+    foreach(asks IN ITEMS rows queries looks)
+        set(draw_objects purrc_e2e_predict_draw_objects_${mode}_${asks})
+        set(defines)
+        if(asks STREQUAL "rows")
+            set(defines ROWS)
+        elseif(asks STREQUAL "looks")
+            set(defines LOOKS HEARS)
+        endif()
+        purr_add_game(${draw_objects} EMBED SOURCES e2e/predict_draw_objects.purr NAME game DEFINES ${mode} ${defines}
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_draw_objects_test.c)
+        target_include_directories(${draw_objects} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${draw_objects} PRIVATE purr_schema_json=drawn_schema_json ${mode} ${defines})
+        add_test(NAME ${draw_objects} COMMAND ${draw_objects})
+    endforeach()
     set(live_parity purrc_e2e_predict_same_live_parity_${mode})
     purr_add_game(${live_parity} SOURCES e2e/predict_same_live_parity.purr NAME game DEFINES ${mode}
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_same_live_parity_test.c)

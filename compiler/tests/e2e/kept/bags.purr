@@ -21,7 +21,7 @@ shared struct Crate { int n; }
 singleton Stock { Crate crate; int count; } // Nothing near goes by it, and no near tick changes it
 singleton VaultMark { [Native] long tainted; } // (One that has objects can't have the mark itself)
 
-Bag Filled(int coins, Token mark) { return Bag { coins = coins, name = $"b{coins}", mark = mark, notes = [coins] }; }
+Bag Filled(int coins, Token mark) { return Bag { coins = coins, name = $"b{coins}", mark = mark, notes = [coins], hue = coins % 50 }; }
 
 // What the rest of a tick goes after (base.purr)
 system Mark(mut Vault vault) { vault.ticks += 1; }
@@ -279,7 +279,7 @@ system Spend(Controls input, mut Purse purse, with Owner)
 }
 
 // What views see of the objects, which has to be what the world each thing is drawn from has in them (bags.h)
-local singleton Held { long sum; long vault; int stock; int pairs; int seen; }
+local singleton Held { long sum; long vault; int stock; int pairs; int seen; float hue; } // (`hue` is on its way from the tick before)
 
 long Worth(Bag bag)
 {
@@ -288,7 +288,7 @@ long Worth(Bag bag)
     return sum;
 }
 
-view LookCarriers(Carrier it, mut Looked looked, mut Held held) { looked.rows += 1; looked.sum += Told(it.at); held.sum += Worth(it.bag); }
+view LookCarriers(Carrier it, mut Looked looked, mut Held held) { looked.rows += 1; looked.sum += Told(it.at); held.sum += Worth(it.bag); held.hue += it.bag.hue * (1 + it.kind); }
 view LookRacks(query (Rack it) all, mut Looked looked, mut Held held)
 {
     foreach (var row in all)
@@ -307,7 +307,7 @@ view LookChains(Chain it, mut Looked looked, mut Held held)
     mut var at = it.head;
     for (var i = 1; i <= 12; i++) { if (at is Link link) { held.sum += link.number * i; at = link.next; } }
 }
-view LookPurses(Purse it, mut Looked looked, mut Held held) { looked.rows += 1; looked.sum += Told(it.at); held.sum += Worth(it.bag) * 17 + it.mark.worth; }
+view LookPurses(Purse it, mut Looked looked, mut Held held) { looked.rows += 1; looked.sum += Told(it.at); held.sum += Worth(it.bag) * 17 + it.mark.worth; held.hue += it.bag.hue * 9; }
 view LookShelves(Shelf it, mut Looked looked, mut Held held)
 {
     looked.rows += 1;
@@ -316,7 +316,7 @@ view LookShelves(Shelf it, mut Looked looked, mut Held held)
     foreach (var of in it.named) held.sum += Worth(of.value) * (43 + of.key);
     foreach (var of in it.won) held.sum += of.of * 47;
 }
-view LookDrops(Dropped it, mut Looked looked, mut Held held) { looked.rows += 1; looked.sum += Told(it.at); held.sum += Worth(it.bag) * 37; }
+view LookDrops(Dropped it, mut Looked looked, mut Held held) { looked.rows += 1; looked.sum += Told(it.at); held.sum += Worth(it.bag) * 37; held.hue += it.bag.hue * 11; }
 view LookStock(Stock stock, mut Held held) { held.stock = stock.crate.n * 100 + stock.count; }
 view LookVault(Vault vault, mut Held held)
 {
