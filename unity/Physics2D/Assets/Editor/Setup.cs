@@ -822,6 +822,8 @@ namespace Yard2D.Editor
             SizesSetup2D.Make();
             // The Swings2D scene, whose colliders are on the bones of what a PurrAnimator plays (SwingsSetup2D.cs)
             SwingsSetup2D.Make();
+            // The Looks2D scene, whose clips change sprites, colours and a script's fields (LooksSetup2D.cs)
+            LooksSetup2D.Make();
             // The Loops2D scene, whose characters run around loops, up slopes and into walls (LoopsSetup2D.cs)
             LoopsSetup2D.Make();
         }

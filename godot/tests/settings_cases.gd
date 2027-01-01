@@ -52,7 +52,7 @@ const HARMLESS := [
 	["TileData", ["texture_origin", "modulate", "material", "z_index", "y_sort_origin", "probability", "occlusion_layer_*", "navigation_layer_*"], "how it's drawn"],
 	["AnimationMixer", ["active", "process_mode", "reset_on_save", "audio_max_polyphony", "callback_mode_*"], "how Godot plays it, and the match plays it itself, each tick"],
 	["AnimationPlayer", ["autoplay", "blend_times", "clear_cache_on_stop", "deterministic", "movie_quit_on_finish", "playback_*", "root_motion_*", "speed_scale"], "its AnimationTree plays what it has, by its own"],
-	["AnimationTree", ["advance_expression_base_node", "parameters/*"], "code sets the match's parameters"],
+	["AnimationTree", ["advance_expression_base_node", "parameters/playback"], "Godot's own, and code asks the match's"],
 	["AnimationNodeStateMachine", ["allow_transition_to_self", "graph_offset", "states/*/position"], "the editor's, and what travel() does, which the match hasn't"],
 	["AnimationNode", ["filter*"], "a filter's, which those the match plays haven't"],
 	["AnimationNodeBlendSpace1D", ["sync", "sync_mode", "cyclic_length"], "the match keeps its animations in step, and one Godot would play another way is said (_texts)"],
@@ -702,14 +702,16 @@ func _texts_of_tracks(says: Callable) -> void:
 			its.walk.track_set_path(t, NodePath(track[0]))
 			for i in track[1].size():
 				its.walk.track_insert_key(t, 0.1 * i, track[1][i])
+		if tracks.is_empty():
+			its.walk.track_set_path(its.walk.add_track(Animation.TYPE_AUDIO), ^"Rig/Lamp")
+			its.walk.audio_track_insert_key(its.walk.get_track_count() - 1, 0.0, AudioStreamWAV.new())
 		return [its.root, null, its.scripts]
 	says.call("an animation that the match plays", hero.call([["Rig/Held/Blade:collision_layer", [2]]]),
 		["The animation Walk sets Collision Layer of Hero/Rig/Held/Blade, which does nothing in the match. Set it in a tick or on a Call Method key's signal."])
-	says.call("...and that only changes looks", hero.call([["Rig/Lamp:visible", [true, false]], ["Rig/Lamp:light_energy", [1.0, 4.0]]]),
-		["The animation Walk sets Visible and Light Energy of Hero/Rig/Lamp, which a PurrAnimator doesn't play. Play them with an AnimationPlayer of its own."])
-	says.call("...and both", hero.call([["Rig/Lamp:visible", [true, false]], ["Rig/Held/Blade:collision_layer", [2]]]),
-		["The animation Walk sets Collision Layer of Hero/Rig/Held/Blade and 1 more, which does nothing in the match. Set them in a tick or on a Call Method key's signal."])
-	says.call("...and looks that stay as they are", hero.call([["Rig/Lamp:visible", [true]]]), [])
+	says.call("...and that changes looks too, which each machine plays", hero.call([["Rig/Lamp:visible", [true, false]], ["Rig/Held/Blade:collision_layer", [2]]]),
+		["The animation Walk sets Collision Layer of Hero/Rig/Held/Blade, which does nothing in the match. Set it in a tick or on a Call Method key's signal."])
+	says.call("...and that plays a sound", hero.call([]),
+		["The animation Walk plays a sound, which a PurrAnimator doesn't. Play it on a Call Method key's signal."])
 
 
 func _library(animations: Dictionary) -> AnimationLibrary:

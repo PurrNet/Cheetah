@@ -65,10 +65,12 @@ physics and not by the bone, and the build says so.
 [clip event](#clip-events). A curve of the clip that turns an object or a collider on and off does nothing in the match, and
 the build warns you of it.
 
-A 2D character works the same way, with a Generic avatar. The match plays what clips do to Transforms. It doesn't play
-other curves, such as those that swap sprites or turn a renderer off, and the build warns you of them.
+**What else a clip changes** shows on every machine as Unity's Animator shows it: sprites, colours, materials, lights, blend
+shapes, a renderer that goes off. Simulated code can't read it.
 
-The match ignores **Write Defaults** turned off, **IK Pass**, a state's behaviours and a clip's
+A 2D character works the same way, with a Generic avatar.
+
+The match ignores **Write Defaults** turned off for what moves bones, **IK Pass**, a state's behaviours and a clip's
 **Additive Reference Pose**. The build warns you where a controller has one.
 
 ## Driving it from simulated code
@@ -336,8 +338,8 @@ public class Climber : SimulatedIdentity
 
 ## Bones and time
 
-- **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
-  match's hitboxes saw, rollbacks included.
+- **Bones**: every frame shows the match's pose, on its way from the last tick to this one as the body is. Hitboxes have the
+  tick's own pose.
 - **What you read of a bone** in simulated code is this tick's pose, with what your code moved ([Where a bone is](#where-a-bone-is)).
 - **Time**: the `PurrAnimator` advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).

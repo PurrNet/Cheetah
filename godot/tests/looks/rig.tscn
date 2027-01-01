@@ -1,0 +1,1077 @@
+[gd_scene load_steps=154 format=3]
+
+[ext_resource type="Script" path="res://tests/looks/poser.gd" id="1_oaf6c"]
+[ext_resource type="Script" path="res://tests/looks/heat.gd" id="2_c2hfk"]
+[ext_resource type="Script" path="res://addons/purr/runtime/purr_animator.gd" id="3_apuhx"]
+
+[sub_resource type="Gradient" id="Gradient_wj0w6"]
+colors = PackedColorArray(0, 0, 0, 1, 0, 0, 0, 1)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_04fit"]
+resource_name = "000000"
+gradient = SubResource("Gradient_wj0w6")
+width = 4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_s8q6o"]
+resource_local_to_scene = true
+albedo_color = Color(1, 1, 0, 1)
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_2oh2r"]
+_blend_shape_names = PackedStringArray("Smile")
+_surfaces = [{
+"aabb": AABB(0, 0, 0, 2, 2, 1e-05),
+"blend_shapes": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128),
+"format": 34359738375,
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 3,
+"vertex_data": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128)
+}]
+
+[sub_resource type="Animation" id="Animation_ca2gl"]
+resource_name = "Glow"
+loop_mode = 1
+tracks/0/type = "position_3d"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Rig:Root")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = PackedFloat32Array(0, 1, 1, 0, 0, 1, 1, 2, 0, 0)
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Lamp:light_energy")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [1.0, 3.0]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Heat:heat")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [2.0, 10.0]
+}
+tracks/3/type = "value"
+tracks/3/imported = false
+tracks/3/enabled = true
+tracks/3/path = NodePath("Heat:level")
+tracks/3/interp = 1
+tracks/3/loop_wrap = true
+tracks/3/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0, 8]
+}
+tracks/4/type = "value"
+tracks/4/imported = false
+tracks/4/enabled = true
+tracks/4/path = NodePath("Heat:lit")
+tracks/4/interp = 1
+tracks/4/loop_wrap = true
+tracks/4/keys = {
+"times": PackedFloat32Array(0, 0.5),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [true, false]
+}
+
+[sub_resource type="Gradient" id="Gradient_1adsr"]
+colors = PackedColorArray(0, 1, 0, 1, 0, 1, 0, 1)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_riqsd"]
+resource_name = "00ff00"
+gradient = SubResource("Gradient_1adsr")
+width = 4
+
+[sub_resource type="Gradient" id="Gradient_u08gv"]
+colors = PackedColorArray(0, 0, 1, 1, 0, 0, 1, 1)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_ftrhk"]
+resource_name = "0000ff"
+gradient = SubResource("Gradient_u08gv")
+width = 4
+
+[sub_resource type="Animation" id="Animation_c017f"]
+resource_name = "Jab"
+loop_mode = 1
+tracks/0/type = "position_3d"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Rig:Root")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = PackedFloat32Array(0, 1, 0.5, 0, 0, 1, 1, 1, 0, 0)
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Art:texture")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 0.5),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [SubResource("GradientTexture1D_riqsd"), SubResource("GradientTexture1D_ftrhk")]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Art:modulate")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Color(1, 0.2, 1, 1), Color(0, 0.9, 0, 1)]
+}
+tracks/3/type = "value"
+tracks/3/imported = false
+tracks/3/enabled = true
+tracks/3/path = NodePath("Flash:visible")
+tracks/3/interp = 1
+tracks/3/loop_wrap = true
+tracks/3/keys = {
+"times": PackedFloat32Array(0, 0.25, 0.75),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 1,
+"values": [false, true, false]
+}
+tracks/4/type = "blend_shape"
+tracks/4/imported = false
+tracks/4/enabled = true
+tracks/4/path = NodePath("Face:Smile")
+tracks/4/interp = 1
+tracks/4/loop_wrap = true
+tracks/4/keys = PackedFloat32Array(0, 1, 0, 1, 1, 1)
+tracks/5/type = "value"
+tracks/5/imported = false
+tracks/5/enabled = true
+tracks/5/path = NodePath("Face:material_override:albedo_color")
+tracks/5/interp = 1
+tracks/5/loop_wrap = true
+tracks/5/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Color(0, 0, 0, 1), Color(1, 1, 1, 1)]
+}
+
+[sub_resource type="Animation" id="Animation_hy0qw"]
+resource_name = "RESET"
+tracks/0/type = "position_3d"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Rig:Root")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1, 0, 0, 0)
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Art:texture")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [SubResource("GradientTexture1D_04fit")]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Art:modulate")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Color(1, 1, 0.5, 1)]
+}
+tracks/3/type = "value"
+tracks/3/imported = false
+tracks/3/enabled = true
+tracks/3/path = NodePath("Heat:heat")
+tracks/3/interp = 1
+tracks/3/loop_wrap = true
+tracks/3/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [4.0]
+}
+tracks/4/type = "value"
+tracks/4/imported = false
+tracks/4/enabled = true
+tracks/4/path = NodePath("Lamp:light_energy")
+tracks/4/interp = 1
+tracks/4/loop_wrap = true
+tracks/4/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [0.5]
+}
+
+[sub_resource type="Gradient" id="Gradient_m183k"]
+colors = PackedColorArray(1, 0, 0, 1, 1, 0, 0, 1)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_dxfgv"]
+resource_name = "ff0000"
+gradient = SubResource("Gradient_m183k")
+width = 4
+
+[sub_resource type="Animation" id="Animation_8verw"]
+resource_name = "Rest"
+loop_mode = 1
+tracks/0/type = "position_3d"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Rig:Root")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1, 0.5, 0, 0)
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Art:texture")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 1,
+"values": [SubResource("GradientTexture1D_dxfgv")]
+}
+tracks/2/type = "value"
+tracks/2/imported = false
+tracks/2/enabled = true
+tracks/2/path = NodePath("Art:modulate:g")
+tracks/2/interp = 1
+tracks/2/loop_wrap = true
+tracks/2/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [0.0, 1.0]
+}
+
+[sub_resource type="Animation" id="Animation_r8wb7"]
+resource_name = "Still"
+loop_mode = 1
+tracks/0/type = "position_3d"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Rig:Root")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = PackedFloat32Array(0, 1, 2, 0, 0, 1, 1, 0, 0, 0)
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_q0gh6"]
+_data = {
+&"Glow": SubResource("Animation_ca2gl"),
+&"Jab": SubResource("Animation_c017f"),
+&"RESET": SubResource("Animation_hy0qw"),
+&"Rest": SubResource("Animation_8verw"),
+&"Still": SubResource("Animation_r8wb7")
+}
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_8wv6r"]
+animation = &"Glow"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_nocq6"]
+animation = &"Jab"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_1m52l"]
+animation = &"Jab"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_c0btp"]
+animation = &"Glow"
+
+[sub_resource type="AnimationNodeBlendSpace1D" id="AnimationNodeBlendSpace1D_7l8t0"]
+blend_point_0/node = SubResource("AnimationNodeAnimation_1m52l")
+blend_point_0/pos = 0.0
+blend_point_1/node = SubResource("AnimationNodeAnimation_c0btp")
+blend_point_1/pos = 1.0
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_7jsyn"]
+animation = &"Rest"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_w0wn2"]
+animation = &"Still"
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_k48qw"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_ihug3"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_7owi5"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_loerc"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_oc5x6"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_rj7g2"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_hqb5k"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_vvy1s"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_jpwxg"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_krnvq"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_iukks"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_2sloa"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_3t2vy"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_l75nf"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_0i15c"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_m0nb6"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_2mjx0"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_o70y1"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_p8f10"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_yu7s0"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_ugyme"]
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachine" id="AnimationNodeStateMachine_30qxu"]
+states/Glow/node = SubResource("AnimationNodeAnimation_8wv6r")
+states/Glow/position = Vector2(400, 100)
+states/Jab/node = SubResource("AnimationNodeAnimation_nocq6")
+states/Jab/position = Vector2(200, 100)
+states/Mix/node = SubResource("AnimationNodeBlendSpace1D_7l8t0")
+states/Mix/position = Vector2(1000, 100)
+states/Rest/node = SubResource("AnimationNodeAnimation_7jsyn")
+states/Rest/position = Vector2(0, 100)
+states/Still/node = SubResource("AnimationNodeAnimation_w0wn2")
+states/Still/position = Vector2(600, 100)
+transitions = ["Rest", "Jab", SubResource("AnimationNodeStateMachineTransition_k48qw"), "Rest", "Glow", SubResource("AnimationNodeStateMachineTransition_ihug3"), "Rest", "Still", SubResource("AnimationNodeStateMachineTransition_7owi5"), "Rest", "Mix", SubResource("AnimationNodeStateMachineTransition_loerc"), "Jab", "Rest", SubResource("AnimationNodeStateMachineTransition_oc5x6"), "Jab", "Glow", SubResource("AnimationNodeStateMachineTransition_rj7g2"), "Jab", "Still", SubResource("AnimationNodeStateMachineTransition_hqb5k"), "Jab", "Mix", SubResource("AnimationNodeStateMachineTransition_vvy1s"), "Glow", "Rest", SubResource("AnimationNodeStateMachineTransition_jpwxg"), "Glow", "Jab", SubResource("AnimationNodeStateMachineTransition_krnvq"), "Glow", "Still", SubResource("AnimationNodeStateMachineTransition_iukks"), "Glow", "Mix", SubResource("AnimationNodeStateMachineTransition_2sloa"), "Still", "Rest", SubResource("AnimationNodeStateMachineTransition_3t2vy"), "Still", "Jab", SubResource("AnimationNodeStateMachineTransition_l75nf"), "Still", "Glow", SubResource("AnimationNodeStateMachineTransition_0i15c"), "Still", "Mix", SubResource("AnimationNodeStateMachineTransition_m0nb6"), "Mix", "Rest", SubResource("AnimationNodeStateMachineTransition_2mjx0"), "Mix", "Jab", SubResource("AnimationNodeStateMachineTransition_o70y1"), "Mix", "Glow", SubResource("AnimationNodeStateMachineTransition_p8f10"), "Mix", "Still", SubResource("AnimationNodeStateMachineTransition_yu7s0"), "Start", "Rest", SubResource("AnimationNodeStateMachineTransition_ugyme")]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_yoqfv"]
+resource_local_to_scene = true
+albedo_color = Color(1, 1, 0, 1)
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_773vc"]
+_blend_shape_names = PackedStringArray("Smile")
+_surfaces = [{
+"aabb": AABB(0, 0, 0, 2, 2, 1e-05),
+"blend_shapes": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128),
+"format": 34359738375,
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 3,
+"vertex_data": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128)
+}]
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_r7oig"]
+_data = {
+&"Glow": SubResource("Animation_ca2gl"),
+&"Jab": SubResource("Animation_c017f"),
+&"Rest": SubResource("Animation_8verw"),
+&"Still": SubResource("Animation_r8wb7")
+}
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_a16t7"]
+animation = &"Glow"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_d4khs"]
+animation = &"Jab"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_lcc3w"]
+animation = &"Jab"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_1regv"]
+animation = &"Glow"
+
+[sub_resource type="AnimationNodeBlendSpace1D" id="AnimationNodeBlendSpace1D_e8bpo"]
+blend_point_0/node = SubResource("AnimationNodeAnimation_lcc3w")
+blend_point_0/pos = 0.0
+blend_point_1/node = SubResource("AnimationNodeAnimation_1regv")
+blend_point_1/pos = 1.0
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_x4p7l"]
+animation = &"Rest"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_km326"]
+animation = &"Still"
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_6iusj"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_7uyot"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_484n0"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_4q6n0"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_uglbp"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_br6c0"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_p5237"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_m0g16"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_sw5ex"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_un5q8"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_jluyf"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_8soer"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_0qtnd"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_5d8hc"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_yw3y7"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_g3l34"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_pecsv"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_djotb"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_xfpfv"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_cg3tl"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_quwqs"]
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachine" id="AnimationNodeStateMachine_riinu"]
+states/Glow/node = SubResource("AnimationNodeAnimation_a16t7")
+states/Glow/position = Vector2(400, 100)
+states/Jab/node = SubResource("AnimationNodeAnimation_d4khs")
+states/Jab/position = Vector2(200, 100)
+states/Mix/node = SubResource("AnimationNodeBlendSpace1D_e8bpo")
+states/Mix/position = Vector2(1000, 100)
+states/Rest/node = SubResource("AnimationNodeAnimation_x4p7l")
+states/Rest/position = Vector2(0, 100)
+states/Still/node = SubResource("AnimationNodeAnimation_km326")
+states/Still/position = Vector2(600, 100)
+transitions = ["Rest", "Jab", SubResource("AnimationNodeStateMachineTransition_6iusj"), "Rest", "Glow", SubResource("AnimationNodeStateMachineTransition_7uyot"), "Rest", "Still", SubResource("AnimationNodeStateMachineTransition_484n0"), "Rest", "Mix", SubResource("AnimationNodeStateMachineTransition_4q6n0"), "Jab", "Rest", SubResource("AnimationNodeStateMachineTransition_uglbp"), "Jab", "Glow", SubResource("AnimationNodeStateMachineTransition_br6c0"), "Jab", "Still", SubResource("AnimationNodeStateMachineTransition_p5237"), "Jab", "Mix", SubResource("AnimationNodeStateMachineTransition_m0g16"), "Glow", "Rest", SubResource("AnimationNodeStateMachineTransition_sw5ex"), "Glow", "Jab", SubResource("AnimationNodeStateMachineTransition_un5q8"), "Glow", "Still", SubResource("AnimationNodeStateMachineTransition_jluyf"), "Glow", "Mix", SubResource("AnimationNodeStateMachineTransition_8soer"), "Still", "Rest", SubResource("AnimationNodeStateMachineTransition_0qtnd"), "Still", "Jab", SubResource("AnimationNodeStateMachineTransition_5d8hc"), "Still", "Glow", SubResource("AnimationNodeStateMachineTransition_yw3y7"), "Still", "Mix", SubResource("AnimationNodeStateMachineTransition_g3l34"), "Mix", "Rest", SubResource("AnimationNodeStateMachineTransition_pecsv"), "Mix", "Jab", SubResource("AnimationNodeStateMachineTransition_djotb"), "Mix", "Glow", SubResource("AnimationNodeStateMachineTransition_xfpfv"), "Mix", "Still", SubResource("AnimationNodeStateMachineTransition_cg3tl"), "Start", "Rest", SubResource("AnimationNodeStateMachineTransition_quwqs")]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_l7dot"]
+resource_local_to_scene = true
+albedo_color = Color(1, 1, 0, 1)
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_0jcvh"]
+_blend_shape_names = PackedStringArray("Smile")
+_surfaces = [{
+"aabb": AABB(0, 0, 0, 2, 2, 1e-05),
+"blend_shapes": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128),
+"format": 34359738375,
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 3,
+"vertex_data": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128)
+}]
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_bv0qy"]
+_data = {
+&"Glow": SubResource("Animation_ca2gl"),
+&"Jab": SubResource("Animation_c017f"),
+&"RESET": SubResource("Animation_hy0qw"),
+&"Rest": SubResource("Animation_8verw"),
+&"Still": SubResource("Animation_r8wb7")
+}
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_wcl5v"]
+animation = &"Glow"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_xh4m6"]
+animation = &"Jab"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_lraoi"]
+animation = &"Jab"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_jlrbx"]
+animation = &"Glow"
+
+[sub_resource type="AnimationNodeBlendSpace1D" id="AnimationNodeBlendSpace1D_qjd2a"]
+blend_point_0/node = SubResource("AnimationNodeAnimation_lraoi")
+blend_point_0/pos = 0.0
+blend_point_1/node = SubResource("AnimationNodeAnimation_jlrbx")
+blend_point_1/pos = 1.0
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_axad0"]
+animation = &"Rest"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_t8blu"]
+animation = &"Still"
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_xftqh"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_k4c80"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_p330k"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_d6dpo"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_plwsu"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_4d3wi"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_jracs"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_wlfbd"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_mktmp"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_4g144"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_1pmj3"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_eehfp"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_m37io"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_co11m"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_6nu6w"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_i7n0p"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_hk1cg"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_ida3h"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_s0onj"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_uqa3t"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_ko3yt"]
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachine" id="AnimationNodeStateMachine_4kn56"]
+states/Glow/node = SubResource("AnimationNodeAnimation_wcl5v")
+states/Glow/position = Vector2(400, 100)
+states/Jab/node = SubResource("AnimationNodeAnimation_xh4m6")
+states/Jab/position = Vector2(200, 100)
+states/Mix/node = SubResource("AnimationNodeBlendSpace1D_qjd2a")
+states/Mix/position = Vector2(1000, 100)
+states/Rest/node = SubResource("AnimationNodeAnimation_axad0")
+states/Rest/position = Vector2(0, 100)
+states/Still/node = SubResource("AnimationNodeAnimation_t8blu")
+states/Still/position = Vector2(600, 100)
+transitions = ["Rest", "Jab", SubResource("AnimationNodeStateMachineTransition_xftqh"), "Rest", "Glow", SubResource("AnimationNodeStateMachineTransition_k4c80"), "Rest", "Still", SubResource("AnimationNodeStateMachineTransition_p330k"), "Rest", "Mix", SubResource("AnimationNodeStateMachineTransition_d6dpo"), "Jab", "Rest", SubResource("AnimationNodeStateMachineTransition_plwsu"), "Jab", "Glow", SubResource("AnimationNodeStateMachineTransition_4d3wi"), "Jab", "Still", SubResource("AnimationNodeStateMachineTransition_jracs"), "Jab", "Mix", SubResource("AnimationNodeStateMachineTransition_wlfbd"), "Glow", "Rest", SubResource("AnimationNodeStateMachineTransition_mktmp"), "Glow", "Jab", SubResource("AnimationNodeStateMachineTransition_4g144"), "Glow", "Still", SubResource("AnimationNodeStateMachineTransition_1pmj3"), "Glow", "Mix", SubResource("AnimationNodeStateMachineTransition_eehfp"), "Still", "Rest", SubResource("AnimationNodeStateMachineTransition_m37io"), "Still", "Jab", SubResource("AnimationNodeStateMachineTransition_co11m"), "Still", "Glow", SubResource("AnimationNodeStateMachineTransition_6nu6w"), "Still", "Mix", SubResource("AnimationNodeStateMachineTransition_i7n0p"), "Mix", "Rest", SubResource("AnimationNodeStateMachineTransition_hk1cg"), "Mix", "Jab", SubResource("AnimationNodeStateMachineTransition_ida3h"), "Mix", "Glow", SubResource("AnimationNodeStateMachineTransition_s0onj"), "Mix", "Still", SubResource("AnimationNodeStateMachineTransition_uqa3t"), "Start", "Rest", SubResource("AnimationNodeStateMachineTransition_ko3yt")]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gqhnp"]
+resource_local_to_scene = true
+albedo_color = Color(1, 1, 0, 1)
+
+[sub_resource type="ArrayMesh" id="ArrayMesh_78ea0"]
+_blend_shape_names = PackedStringArray("Smile")
+_surfaces = [{
+"aabb": AABB(0, 0, 0, 2, 2, 1e-05),
+"blend_shapes": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 0, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128),
+"format": 34359738375,
+"primitive": 3,
+"uv_scale": Vector4(0, 0, 0, 0),
+"vertex_count": 3,
+"vertex_data": PackedByteArray(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128, 255, 127, 255, 127, 255, 127, 0, 128)
+}]
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_1goje"]
+_data = {
+&"Glow": SubResource("Animation_ca2gl"),
+&"Jab": SubResource("Animation_c017f"),
+&"Rest": SubResource("Animation_8verw"),
+&"Still": SubResource("Animation_r8wb7")
+}
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_3jde7"]
+animation = &"Glow"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_1cjje"]
+animation = &"Jab"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_42lkw"]
+animation = &"Jab"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_sxs4i"]
+animation = &"Glow"
+
+[sub_resource type="AnimationNodeBlendSpace1D" id="AnimationNodeBlendSpace1D_efyxo"]
+blend_point_0/node = SubResource("AnimationNodeAnimation_42lkw")
+blend_point_0/pos = 0.0
+blend_point_1/node = SubResource("AnimationNodeAnimation_sxs4i")
+blend_point_1/pos = 1.0
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_fo8m1"]
+animation = &"Rest"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_i8vwv"]
+animation = &"Still"
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_qvptw"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_pq4x7"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_cgstb"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_7ibof"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_30ruh"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_kjsyj"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_8chai"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_3gbio"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_eta2p"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_ikdqh"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_hai3k"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_ivs2v"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_dfx2h"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_3d7mm"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_y5hqh"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_aa4jp"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_5yu7b"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_vwb0d"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_uxapu"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_c4igp"]
+xfade_time = 0.3
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_p54lr"]
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachine" id="AnimationNodeStateMachine_rtem8"]
+states/Glow/node = SubResource("AnimationNodeAnimation_3jde7")
+states/Glow/position = Vector2(400, 100)
+states/Jab/node = SubResource("AnimationNodeAnimation_1cjje")
+states/Jab/position = Vector2(200, 100)
+states/Mix/node = SubResource("AnimationNodeBlendSpace1D_efyxo")
+states/Mix/position = Vector2(1000, 100)
+states/Rest/node = SubResource("AnimationNodeAnimation_fo8m1")
+states/Rest/position = Vector2(0, 100)
+states/Still/node = SubResource("AnimationNodeAnimation_i8vwv")
+states/Still/position = Vector2(600, 100)
+transitions = ["Rest", "Jab", SubResource("AnimationNodeStateMachineTransition_qvptw"), "Rest", "Glow", SubResource("AnimationNodeStateMachineTransition_pq4x7"), "Rest", "Still", SubResource("AnimationNodeStateMachineTransition_cgstb"), "Rest", "Mix", SubResource("AnimationNodeStateMachineTransition_7ibof"), "Jab", "Rest", SubResource("AnimationNodeStateMachineTransition_30ruh"), "Jab", "Glow", SubResource("AnimationNodeStateMachineTransition_kjsyj"), "Jab", "Still", SubResource("AnimationNodeStateMachineTransition_8chai"), "Jab", "Mix", SubResource("AnimationNodeStateMachineTransition_3gbio"), "Glow", "Rest", SubResource("AnimationNodeStateMachineTransition_eta2p"), "Glow", "Jab", SubResource("AnimationNodeStateMachineTransition_ikdqh"), "Glow", "Still", SubResource("AnimationNodeStateMachineTransition_hai3k"), "Glow", "Mix", SubResource("AnimationNodeStateMachineTransition_ivs2v"), "Still", "Rest", SubResource("AnimationNodeStateMachineTransition_dfx2h"), "Still", "Jab", SubResource("AnimationNodeStateMachineTransition_3d7mm"), "Still", "Glow", SubResource("AnimationNodeStateMachineTransition_y5hqh"), "Still", "Mix", SubResource("AnimationNodeStateMachineTransition_aa4jp"), "Mix", "Rest", SubResource("AnimationNodeStateMachineTransition_5yu7b"), "Mix", "Jab", SubResource("AnimationNodeStateMachineTransition_vwb0d"), "Mix", "Glow", SubResource("AnimationNodeStateMachineTransition_uxapu"), "Mix", "Still", SubResource("AnimationNodeStateMachineTransition_c4igp"), "Start", "Rest", SubResource("AnimationNodeStateMachineTransition_p54lr")]
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_lptca"]
+_data = {
+&"Still": SubResource("Animation_r8wb7")
+}
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_6f3jt"]
+animation = &"Still"
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_7dbl3"]
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachine" id="AnimationNodeStateMachine_yv15s"]
+states/Still/node = SubResource("AnimationNodeAnimation_6f3jt")
+states/Still/position = Vector2(0, 100)
+transitions = ["Start", "Still", SubResource("AnimationNodeStateMachineTransition_7dbl3")]
+
+[sub_resource type="Animation" id="Animation_h87rf"]
+resource_name = "Blink"
+loop_mode = 1
+tracks/0/type = "position_3d"
+tracks/0/imported = false
+tracks/0/enabled = true
+tracks/0/path = NodePath("Rig:Root")
+tracks/0/interp = 1
+tracks/0/loop_wrap = true
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1, 1, 0, 0)
+tracks/1/type = "value"
+tracks/1/imported = false
+tracks/1/enabled = true
+tracks/1/path = NodePath("Art:modulate")
+tracks/1/interp = 1
+tracks/1/loop_wrap = true
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Color(1, 1, 1, 1), Color(0, 0, 0, 1)]
+}
+
+[sub_resource type="AnimationLibrary" id="AnimationLibrary_qncae"]
+_data = {
+&"Blink": SubResource("Animation_h87rf")
+}
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_0sdgk"]
+animation = &"Blink"
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_ml4pk"]
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachine" id="AnimationNodeStateMachine_littu"]
+states/Blink/node = SubResource("AnimationNodeAnimation_0sdgk")
+states/Blink/position = Vector2(0, 100)
+transitions = ["Start", "Blink", SubResource("AnimationNodeStateMachineTransition_ml4pk")]
+
+[node name="World" type="Node3D"]
+
+[node name="Rested" type="Node3D" parent="."]
+script = ExtResource("1_oaf6c")
+
+[node name="Rig" type="Skeleton3D" parent="Rested"]
+bones/0/name = "Root"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+bones/0/enabled = true
+bones/0/position = Vector3(0, 0, 0)
+bones/0/rotation = Quaternion(0, 0, 0, 1)
+bones/0/scale = Vector3(1, 1, 1)
+
+[node name="Art" type="Sprite3D" parent="Rested"]
+modulate = Color(1, 1, 0.75, 1)
+texture = SubResource("GradientTexture1D_04fit")
+
+[node name="Flash" type="Node3D" parent="Rested"]
+
+[node name="Lamp" type="OmniLight3D" parent="Rested"]
+light_energy = 0.25
+
+[node name="Face" type="MeshInstance3D" parent="Rested"]
+material_override = SubResource("StandardMaterial3D_s8q6o")
+mesh = SubResource("ArrayMesh_2oh2r")
+blend_shapes/Smile = 0.0
+
+[node name="Heat" type="Node" parent="Rested"]
+script = ExtResource("2_c2hfk")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Rested"]
+libraries = {
+&"": SubResource("AnimationLibrary_q0gh6")
+}
+
+[node name="AnimationTree" type="AnimationTree" parent="Rested"]
+callback_mode_discrete = 1
+tree_root = SubResource("AnimationNodeStateMachine_30qxu")
+anim_player = NodePath("../AnimationPlayer")
+parameters/Mix/blend_position = 0.25
+
+[node name="PurrAnimator" type="Node" parent="Rested"]
+script = ExtResource("3_apuhx")
+triggers = PackedStringArray()
+blend_parameters = {
+"Mix": "mix"
+}
+
+[node name="Plain" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 0)
+script = ExtResource("1_oaf6c")
+
+[node name="Rig" type="Skeleton3D" parent="Plain"]
+bones/0/name = "Root"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+bones/0/enabled = true
+bones/0/position = Vector3(0, 0, 0)
+bones/0/rotation = Quaternion(0, 0, 0, 1)
+bones/0/scale = Vector3(1, 1, 1)
+
+[node name="Art" type="Sprite3D" parent="Plain"]
+modulate = Color(1, 1, 0.75, 1)
+texture = SubResource("GradientTexture1D_04fit")
+
+[node name="Flash" type="Node3D" parent="Plain"]
+
+[node name="Lamp" type="OmniLight3D" parent="Plain"]
+light_energy = 0.25
+
+[node name="Face" type="MeshInstance3D" parent="Plain"]
+material_override = SubResource("StandardMaterial3D_yoqfv")
+mesh = SubResource("ArrayMesh_773vc")
+blend_shapes/Smile = 0.0
+
+[node name="Heat" type="Node" parent="Plain"]
+script = ExtResource("2_c2hfk")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Plain"]
+libraries = {
+&"": SubResource("AnimationLibrary_r7oig")
+}
+
+[node name="AnimationTree" type="AnimationTree" parent="Plain"]
+callback_mode_discrete = 0
+tree_root = SubResource("AnimationNodeStateMachine_riinu")
+anim_player = NodePath("../AnimationPlayer")
+parameters/Mix/blend_position = 0.25
+
+[node name="PurrAnimator" type="Node" parent="Plain"]
+script = ExtResource("3_apuhx")
+triggers = PackedStringArray()
+blend_parameters = {
+"Mix": "mix"
+}
+
+[node name="Forced" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0)
+script = ExtResource("1_oaf6c")
+
+[node name="Rig" type="Skeleton3D" parent="Forced"]
+bones/0/name = "Root"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+bones/0/enabled = true
+bones/0/position = Vector3(0, 0, 0)
+bones/0/rotation = Quaternion(0, 0, 0, 1)
+bones/0/scale = Vector3(1, 1, 1)
+
+[node name="Art" type="Sprite3D" parent="Forced"]
+modulate = Color(1, 1, 0.75, 1)
+texture = SubResource("GradientTexture1D_04fit")
+
+[node name="Flash" type="Node3D" parent="Forced"]
+
+[node name="Lamp" type="OmniLight3D" parent="Forced"]
+light_energy = 0.25
+
+[node name="Face" type="MeshInstance3D" parent="Forced"]
+material_override = SubResource("StandardMaterial3D_l7dot")
+mesh = SubResource("ArrayMesh_0jcvh")
+blend_shapes/Smile = 0.0
+
+[node name="Heat" type="Node" parent="Forced"]
+script = ExtResource("2_c2hfk")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Forced"]
+libraries = {
+&"": SubResource("AnimationLibrary_bv0qy")
+}
+
+[node name="AnimationTree" type="AnimationTree" parent="Forced"]
+tree_root = SubResource("AnimationNodeStateMachine_4kn56")
+anim_player = NodePath("../AnimationPlayer")
+parameters/Mix/blend_position = 0.25
+
+[node name="PurrAnimator" type="Node" parent="Forced"]
+script = ExtResource("3_apuhx")
+triggers = PackedStringArray()
+blend_parameters = {
+"Mix": "mix"
+}
+
+[node name="Loose" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 0)
+script = ExtResource("1_oaf6c")
+
+[node name="Rig" type="Skeleton3D" parent="Loose"]
+bones/0/name = "Root"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+bones/0/enabled = true
+bones/0/position = Vector3(0, 0, 0)
+bones/0/rotation = Quaternion(0, 0, 0, 1)
+bones/0/scale = Vector3(1, 1, 1)
+
+[node name="Art" type="Sprite3D" parent="Loose"]
+modulate = Color(1, 1, 0.75, 1)
+texture = SubResource("GradientTexture1D_04fit")
+
+[node name="Flash" type="Node3D" parent="Loose"]
+
+[node name="Lamp" type="OmniLight3D" parent="Loose"]
+light_energy = 0.25
+
+[node name="Face" type="MeshInstance3D" parent="Loose"]
+material_override = SubResource("StandardMaterial3D_gqhnp")
+mesh = SubResource("ArrayMesh_78ea0")
+blend_shapes/Smile = 0.0
+
+[node name="Heat" type="Node" parent="Loose"]
+script = ExtResource("2_c2hfk")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Loose"]
+libraries = {
+&"": SubResource("AnimationLibrary_1goje")
+}
+
+[node name="AnimationTree" type="AnimationTree" parent="Loose"]
+deterministic = false
+callback_mode_discrete = 1
+tree_root = SubResource("AnimationNodeStateMachine_rtem8")
+anim_player = NodePath("../AnimationPlayer")
+parameters/Mix/blend_position = 0.25
+
+[node name="PurrAnimator" type="Node" parent="Loose"]
+script = ExtResource("3_apuhx")
+triggers = PackedStringArray()
+blend_parameters = {
+"Mix": "mix"
+}
+
+[node name="Bare" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 0, 0)
+script = ExtResource("1_oaf6c")
+
+[node name="Rig" type="Skeleton3D" parent="Bare"]
+bones/0/name = "Root"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+bones/0/enabled = true
+bones/0/position = Vector3(0, 0, 0)
+bones/0/rotation = Quaternion(0, 0, 0, 1)
+bones/0/scale = Vector3(1, 1, 1)
+
+[node name="Art" type="Sprite3D" parent="Bare"]
+modulate = Color(1, 1, 0.75, 1)
+texture = SubResource("GradientTexture1D_04fit")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Bare"]
+libraries = {
+&"": SubResource("AnimationLibrary_lptca")
+}
+
+[node name="AnimationTree" type="AnimationTree" parent="Bare"]
+callback_mode_discrete = 1
+tree_root = SubResource("AnimationNodeStateMachine_yv15s")
+anim_player = NodePath("../AnimationPlayer")
+
+[node name="PurrAnimator" type="Node" parent="Bare"]
+script = ExtResource("3_apuhx")
+triggers = PackedStringArray()
+
+[node name="Sign" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 0)
+script = ExtResource("1_oaf6c")
+
+[node name="Rig" type="Skeleton3D" parent="Sign"]
+bones/0/name = "Root"
+bones/0/parent = -1
+bones/0/rest = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+bones/0/enabled = true
+bones/0/position = Vector3(0, 0, 0)
+bones/0/rotation = Quaternion(0, 0, 0, 1)
+bones/0/scale = Vector3(1, 1, 1)
+
+[node name="Art" type="Sprite3D" parent="Sign"]
+modulate = Color(1, 1, 0.75, 1)
+texture = SubResource("GradientTexture1D_04fit")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="Sign"]
+libraries = {
+&"": SubResource("AnimationLibrary_qncae")
+}
+
+[node name="AnimationTree" type="AnimationTree" parent="Sign"]
+callback_mode_discrete = 1
+tree_root = SubResource("AnimationNodeStateMachine_littu")
+anim_player = NodePath("../AnimationPlayer")
+
+[node name="PurrAnimator" type="Node" parent="Sign"]
+script = ExtResource("3_apuhx")
+triggers = PackedStringArray()
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 1, 20)

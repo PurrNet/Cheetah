@@ -35,7 +35,7 @@ func check_web(runner: PurrRunner, t: float) -> bool:
 		web._schema = runner.schema
 	web.raw = runner.simulation.view()
 	var step := web.view_step()
-	if step.size() != 30 or step[24] or step[21] == null or step[21].size() != 12:   # four rigs, three each: a slot, its bones' names and its pose
+	if step.size() != 31 or step[24] or step[21] == null or step[21].size() != 12:   # four rigs, three each: a slot, its bones' names and its pose
 		return false
 	var at: int = range(0, 12, 3).filter(func(i: int) -> bool: return step[21][i + 1][0] == "Root")[0]
 	var names: Array = step[21][at + 1]
