@@ -83,7 +83,7 @@ event(Destroyed) AGrenade_Gone(AGrenade self, Time purrTime)
     Debug.Log($"{self.Number}: gone at {purrTime.tick}");
 }
 
-[After(UnrealStages.Ticks)]
+[After(ALauncher_Step)]
 system AGrenade_purrLifeSpan(mut UnrealLifeSpan self_UnrealLifeSpan, with AGrenade, Time purrTime, without AFlash)
 {
     if (self_UnrealLifeSpan.due == 0 || self_UnrealLifeSpan.due - 0.001 > purrTime.ticks) return;
@@ -92,7 +92,7 @@ system AGrenade_purrLifeSpan(mut UnrealLifeSpan self_UnrealLifeSpan, with AGrena
     AGrenade_LifeSpanExpired();
 }
 
-[After(UnrealStages.Ticks)]
+[After(ALauncher_Step)]
 system AFlash_purrLifeSpan(mut UnrealLifeSpan self_UnrealLifeSpan, with AFlash, Time purrTime)
 {
     if (self_UnrealLifeSpan.due == 0 || self_UnrealLifeSpan.due - 0.001 > purrTime.ticks) return;
@@ -108,7 +108,6 @@ void AFlash_LifeSpanExpired() given (AGrenade self_AGrenade)
 }
 
 [Tick]
-[Stage(UnrealStages.Ticks)]
 system ALauncher_Step(mut ALauncher self, mut UnrealLifeSpan self_UnrealLifeSpan, Transform purrPlace, Time purrTime, mut World purrWorld)
 {
     self.Age++;
@@ -149,12 +148,9 @@ double UnrealTimerTicks(float seconds, float dt)
     return Math.Max(Math.Abs(ticks - whole) < 0.001 + ticks * 0.000001 ? whole : ticks, 0.01);
 }
 
-[After(UnrealStages.Ticks)]
+[After(ALauncher_Step)]
 system UnrealLifeSpans(UnrealLifeSpan life, Time time, without AGrenade)
 {
     if (life.due > 0 && life.due <= time.ticks + 0.001) this.Destroy();
 }
-
-// The simulated methods of a tick, which timers and life spans wait for
-enum UnrealStages { Ticks }
 
