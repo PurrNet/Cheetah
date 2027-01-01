@@ -352,8 +352,7 @@ void purr_heap_runs_join(purr_heap *base);
 bool purr_heap_away(const purr_heap *h);
 void purr_heap_drop_later(purr_heap *h, const uint8_t id[32], uint64_t block);
 
-// An owner's heap for a run past the first, made if nothing has yet. Not
-// inline: every lookup of a heap has the call in it, and few take it.
+// An owner's heap for a run past the first, made if nothing has yet.
 purr_heap *purr_heap_run_of(purr_heap *base, uint32_t run);
 
 // ---------------------------------------------------------------------------
@@ -432,8 +431,10 @@ static inline purr_heap *purr_heaps_of(purr_heaps *hs, const uint32_t id)
     purr_heap *all = __atomic_load_n(&hs->all, __ATOMIC_ACQUIRE);
     if (!all) all = purr_heaps_make(hs);
     purr_heap *h = all + purr_heap_slots[id & (PURR_HEAP_IDS - 1u)];
-    if (__builtin_expect(id >> PURR_HEAP_ID_BITS != 0, 0)) return purr_heap_run_of(h, id >> PURR_HEAP_ID_BITS);
-    return h;
+    const uint32_t run = (id >> PURR_HEAP_ID_BITS) & (PURR_HEAP_RUNS - 1u);
+    if (!run) return h;
+    purr_heap *const runs = __atomic_load_n(&h->runs, __ATOMIC_ACQUIRE);
+    return __builtin_expect(runs != NULL, 1) ? runs + (run - 1u) : purr_heap_run_of(h, run);
 }
 
 // What purr_heap's own do, for all of a world's: only while nothing else
