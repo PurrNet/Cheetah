@@ -5990,6 +5990,8 @@ func _called(e: Dictionary) -> Array:
 			if changes:
 				list = _changeable(on, list)
 			return PurrLowerLists.with_function(self, e, list[0], list[1], callee.name)
+		if list[1].begins_with("Query:"):
+			return _read_in_a_loop(e, list[1])
 		_ahead.resize(began)   # some other `map` or `filter`: asked again below
 		lower.errors.resize(said)
 	if callee.k == "attr" and callee.name in ["size", "keys", "values", "find_key"]:
@@ -6682,8 +6684,7 @@ func _called(e: Dictionary) -> Array:
 		lower._class_helpers[none] = "bool %s(query (with %s) rows)\n{\n    foreach (var row in rows) return false;\n    return true;\n}" % [none, q_cls]
 		return ["%s(%s)" % [none, o[0]], "bool"]
 	if o[1].begins_with("Query:"):
-		err(e, "PGD0022", "`Simulated.find_all(%s)` has `size()` and `is_empty()` in simulated code, and is read in a loop: `for %s: %s in Simulated.find_all(%s):`." % [o[1].substr(6), o[1].substr(6).to_snake_case(), o[1].substr(6), o[1].substr(6)])
-		return ["", ""]
+		return _read_in_a_loop(e, o[1])
 	if _without(e, o[1] + "." + name):
 		return ["", ""]
 	if not (e.has("makes") and o[1] == "?"):   # (a copy PurrLowerPacked wrote, of what was said to need a type)
@@ -7111,6 +7112,13 @@ func _collision_call(e: Dictionary, of: String, name: String) -> Array:
 		return ["", ""]
 	var m: Array = COLLISION_METHODS[name]
 	return ["%s.%s" % [one, m[0]], m[1] if m[1] != "" else _vec()]
+
+
+# A method that `Simulated.find_all(Enemy)` doesn't have in the match
+func _read_in_a_loop(e: Dictionary, type: String) -> Array:
+	var cls := type.substr(6)
+	err(e, "PGD0022", "`Simulated.find_all(%s)` has `size()` and `is_empty()` in simulated code, and is read in a loop: `for %s: %s in Simulated.find_all(%s):`." % [cls, cls.to_snake_case(), cls, cls])
+	return ["", ""]
 
 
 # What a condition makes of a value: a collision is whether there was one, as Godot's is null for none

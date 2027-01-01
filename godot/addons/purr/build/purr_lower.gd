@@ -2252,7 +2252,7 @@ func _validate_bindings(c: Dictionary) -> void:
 			continue
 		if info.bound_sim.has(f.name) or info.bound_local.has(f.name) or attempted_bound.has(f.name) or _is_inherited_bound(info, f.name):
 			continue
-		if info.view_calls.has(f.name):
+		if info.view_calls.has(f.name) or info.filters.has(f.name):
 			continue
 		if f.name == "_tick":
 			_error(f.line, 1, "PGD0097", "Nothing runs `_tick`. Write `#@simulate` on the line above it to run it every tick.")
@@ -2474,7 +2474,8 @@ func _validate_system_bindings(c: Dictionary) -> void:
 	filters.declare_static(self, c, sys)
 	# Refuse `_on_<signal>` / `_tick` / `_spawned` / `_player_*` statics on SimulatedSystem
 	for f in c.funcs:
-		if f.name == "_ready" or f.name == "_order" or f.get("rpc", false) or not f.get("static", false) or sys.bound_sim.has(f.name) or attempted_bound.has(f.name):
+		if f.name == "_ready" or f.name == "_order" or f.get("rpc", false) or not f.get("static", false) or sys.bound_sim.has(f.name) or attempted_bound.has(f.name) \
+				or c.filters.any(func(m: Dictionary) -> bool: return m.name == f.name):
 			continue
 		if f.name.begins_with("_on_") or f.name in ["_tick", "_spawned", "_player_joined", "_player_left"]:
 			_error(f.line, 1, "PGD0097", "Nothing runs `%s`. Write `%s` on the line above it." % [f.name, "#@simulate" if f.name == "_tick" else "#@on(Simulated%s)" % f.name.replace("_player", ".player") if f.name.begins_with("_player") else "#@on(Probe.%s)" % f.name.trim_prefix("_on_").trim_prefix("_")])

@@ -76,3 +76,15 @@ func ticks(player: int) -> bool:
 #@should_predict
 func asks(player: int) -> bool:
 	return target == player
+
+
+#@should_predict
+func stops_early(player: int) -> bool:
+	if target != player:
+		return
+	return true
+
+
+#@should_predict
+func asks_all(player: int) -> bool:
+	return Simulated.find_all(Shy).any(func(shy: Shy) -> bool: return shy.target == player)

@@ -6,7 +6,8 @@ rules.gd:16:47 `of_two` is asked about one player. Remove `other`.
 rules.gd:21:1 `of_no_node` takes no node, so it speaks for none. Add the class of those it's for, like `enemy: Enemy`.
 rules.gd:26:46 `timed` isn't run every tick, so there is no `_delta` to hand it. Remove it.
 rules.gd:31:36 `of_input` only reads the match, and `look` is what a player does in one tick. Keep what you need of it in a field.
-rules.gd:36:1 `may_end` can end without an answer. Give it a last line, `return false`.
-rules.gd:42:1 `gives_number` must say yes or no, and it gives `int`. Write `-> bool`.
-rules.gd:48:2 `changes` changes `guest.target`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
-rules.gd:52:2 `runs_too` has `#@should_predict`, and something else runs it. Give each a function of its own.
+rules.gd:36:1 `untyped` must say what each parameter is. Write it with types, like `enemy: Enemy, player: int`.
+rules.gd:41:1 `may_end` can end without an answer. Give it a last line, `return false`.
+rules.gd:47:1 `gives_number` must say yes or no, and it gives `int`. Write `-> bool`.
+rules.gd:53:2 `changes` changes `guest.target`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+rules.gd:57:2 `runs_too` has `#@should_predict`, and something else runs it. Give each a function of its own.

@@ -48,6 +48,11 @@ predict Hunt__in_sight_asked(PlayerID player, Hunter hunter)
     return PurrPlayerCamera.Of(player).farClipPlane > hunter.reach;
 }
 
+predict Hunt__on_screen_asked(PlayerID player, Hunter hunter)
+{
+    return PurrPlayerCamera.Of(player).position.z > hunter.reach;
+}
+
 predict Hunt_led_asked(PlayerID player, Hunter hunter, World world, query (Hunter hunter) everyHunter)
 {
     foreach (var one in everyHunter)

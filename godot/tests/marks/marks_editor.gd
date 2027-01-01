@@ -146,7 +146,7 @@ func _process(_delta: float) -> void:
 			code.insert_text("\n\n\nfunc unsaved(_delta: float) -> void:\n\tpass\n", line, code.get_line(line).length())
 			code.set_caret_line(line + 2)
 			code.set_caret_column(0)
-			for c in "#@si":
+			for c in "#@sim":
 				_type(c)
 			_wait = 5
 			_step = 2
@@ -155,11 +155,11 @@ func _process(_delta: float) -> void:
 			code.request_code_completion(true)
 			var given := code.get_code_completion_options().map(func(o: Dictionary) -> String: return o.display_text)
 			if given != ["@simulate"]:
-				return _finish("FAIL: `#@si` should be offered `@simulate` alone, and has %s" % [given])
+				return _finish("FAIL: `#@sim` should be offered `@simulate` alone, and has %s" % [given])
 			code.confirm_code_completion()
 			var its := code.get_line(code.get_caret_line())
 			if its != "#@simulate":
-				return _finish("FAIL: what was offered for `#@si` should make the line `#@simulate`, not `%s`" % its)
+				return _finish("FAIL: what was offered for `#@sim` should make the line `#@simulate`, not `%s`" % its)
 			var wrong := _colors(code)
 			if wrong != "":
 				return _finish("FAIL: " + wrong)

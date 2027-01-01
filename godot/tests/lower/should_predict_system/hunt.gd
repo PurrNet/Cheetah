@@ -18,6 +18,11 @@ static func _in_sight(player: int, hunter: Hunter) -> bool:
 	return PlayerCamera.of(player).far > hunter.reach
 
 
+#@should_predict
+static func _on_screen(hunter: Hunter, player: int) -> bool:
+	return PlayerCamera.of(player).position.z > hunter.reach
+
+
 # ...and the system's own tick asks one too
 #@should_predict
 static func led(hunter: Hunter, player: int) -> bool:

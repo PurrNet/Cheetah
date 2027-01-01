@@ -33,6 +33,11 @@ static func of_input(guest: Guest, look: Look, player: int) -> bool:
 
 
 #@should_predict
+static func untyped(guest, player) -> bool:
+	return guest.target == player
+
+
+#@should_predict
 static func may_end(guest: Guest, player: int) -> bool:
 	if guest.target == player:
 		return true

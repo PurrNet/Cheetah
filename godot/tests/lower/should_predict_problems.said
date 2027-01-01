@@ -12,3 +12,5 @@
 69:2 `ticks` has `#@should_predict`, and something else runs it. Give each a function of its own.
 71:1 `ticks` must take the tick length: `func ticks(delta: float) -> void:`.
 75:2 Say who may send `asks`: `#@command @with_ownership` for its owner alone, or `#@command @sender` for anyone, whose first parameter is who sent it.
+84:1 `stops_early` must say yes or no here. Write `return false`.
+90:33 `Simulated.find_all(Shy)` has `size()` and `is_empty()` in simulated code, and is read in a loop: `for shy: Shy in Simulated.find_all(Shy):`.

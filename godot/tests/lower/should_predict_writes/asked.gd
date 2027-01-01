@@ -142,7 +142,7 @@ func calls_another_file(_player: int) -> bool:
 
 #@should_predict
 func asks_a_key(_player: int) -> bool:
-	return Input.is_action_pressed("jump")
+	return Input.is_action_pressed("fire")
 
 
 #@should_predict

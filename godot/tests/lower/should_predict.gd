@@ -72,6 +72,12 @@ func _has_any(_player: int) -> bool:
 	return target
 
 
+# (Named as a handler is, and it's none)
+#@should_predict
+func _on_their_side(player: int) -> bool:
+	return PlayerCamera.of(player).position.x * global_position.x > 0.0
+
+
 func in_front(cam: PlayerCamera) -> bool:
 	return (global_position - cam.position).dot(cam.rotation * Vector3.FORWARD) > 0.0
 

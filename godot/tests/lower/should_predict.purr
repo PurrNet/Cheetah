@@ -134,6 +134,16 @@ predict Seeker__has_any_asked(PlayerID player, with Seeker)
     return Seeker__has_any(player);
 }
 
+bool Seeker__on_their_side(PlayerID player) given (Box3D.Body body)
+{
+    return PurrPlayerCamera.Of(player).position.x * body.position.x > 0.0;
+}
+
+predict Seeker__on_their_side_asked(PlayerID player, with Seeker)
+{
+    return Seeker__on_their_side(player);
+}
+
 bool Seeker_in_front(PurrPlayerCamera cam) given (Box3D.Body body)
 {
     return Math.Dot((body.position - cam.position), PurrCameraLookingBack(cam.rotation) * float3(0, 0, -1)) > 0.0;

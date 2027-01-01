@@ -41,7 +41,9 @@ func _fits(lower: RefCounted, c: Dictionary, info: Dictionary, f: Dictionary, at
 	var of: Dictionary = info.filters[f.name]
 	var runs: bool = info.bound_sim.has(f.name) or info.bound_local.has(f.name) or info.cmd_names.has(f.name) or info.view_calls.has(f.name) \
 		or lower._is_inherited_bound(info, f.name)
-	if runs:
+	if f.get("rpc", false):
+		pass   # said of every one
+	elif runs:
 		lower._error(at.line, at.col, CODE, "`%s` has `%s`%s, and something else runs it%s. Give each a function of its own." % [f.name, MARK,
 			" in %s" % of.cls if of.cls != c.name else "", " in a class that %s extends" % c.name if lower._is_inherited_bound(info, f.name) else ""])
 	elif f.get("static", false):
@@ -66,11 +68,21 @@ func _answers(lower: RefCounted, f: Dictionary, at: Dictionary) -> void:
 	elif lower._ctx_script._stmts_have_await(f.body):
 		lower._error(f.line, 1, CODE, "`%s` waits (`await`), and it's asked in the middle of a tick. Remove the `await`." % f.name)
 		f.body = []
+	elif _bare(lower, f.body) > 0:
+		lower._error(_bare(lower, f.body), 1, CODE, "`%s` must say yes or no here. Write `return false`." % f.name)
 	elif not _returns(f.body):
 		lower._error(f.line, 1, CODE, "`%s` can end without an answer. Give it a last line, `return false`." % f.name)
 	elif lower.prediction == DELAY:
 		lower._error(at.line, at.col, CODE, "Nothing asks `%s`: Project Settings > Cheetah > Prediction is Delay, which predicts nothing. Choose Rollback there, or remove `%s`." % [f.name, MARK])
 	f.ret = "bool"
+
+
+# The line of a `return` in `stmts` that gives nothing, 0 for none
+static func _bare(lower: RefCounted, stmts: Array) -> int:
+	for pair: Array in lower._ctx_script._all_stmts(stmts):
+		if pair[0].k == "return" and pair[0].value == null:
+			return pair[0].line
+	return 0
 
 
 # Whether every way through `stmts` ends in a `return`
@@ -116,6 +128,8 @@ func declare_static(lower: RefCounted, c: Dictionary, sys: Dictionary) -> void:
 		var others: Array = f.params.filter(func(p: Dictionary) -> bool: return not p.type in ["", "int", "PlayerID"])
 		if players.is_empty():
 			lower._error(f.line, 1, CODE, "`%s` must take the player whose machine asks. Add a parameter, `player: int`." % f.name)
+		elif players.size() > 1 and players.any(func(i: int) -> bool: return f.params[i].type == ""):
+			lower._error(f.line, 1, CODE, "`%s` must say what each parameter is. Write it with types, like `enemy: Enemy, player: int`." % f.name)
 		elif players.size() > 1:
 			var more: Dictionary = f.params[players[1]]
 			lower._error(more.line, more.col, CODE, "`%s` is asked about one player. Remove `%s`." % [f.name, more.name])
