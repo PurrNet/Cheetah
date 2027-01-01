@@ -11407,6 +11407,7 @@ static const expr *foreach_place(gen *g, const expr *e)
         sb_printf(&g->c, "%s = ", const_decl(e->object->type, whose));
         gen_expr(g, &g->c, e->object);
         sb_put(&g->c, ";\n");
+        line(g, &g->c, "(void)%s;", whose); // (What goes through it can go by the address found before a loop: once_at)
         task_declare(g, whose, e->object->type);
         path->object = NEW(expr);
         *path->object = *e->object;
@@ -36856,6 +36857,50 @@ static void gen_rows_queue_sorted(gen *g, const decl *sys, const rows_set *rows,
     sb_put(o, "    return;\n    }\n    purr_row_order *const purr_xo = NULL;\n    (void)purr_xo;\n");
 }
 
+// What a system's loops ask of a kind of entity: which of the components the system names it stores, whether it can be
+// under a Transform (uses_root_rows) and whether its rows are kept (rows_cacheable). Kinds alike in all of these have
+// the same loops, so those of the first are the others' too: writing them again for each of some hundred kinds, only
+// to find the same text, was a third of what purrc took for a project with 424. (A system's kinds are all of its own
+// world: runs_on.)
+//
+// Something else gen_rows_function or the tests before it ask of a kind belongs here as well. purrc_rows_alike
+// compares the C with what it is where each kind's loops are written anew (`--rows-apart`).
+typedef struct row_kind {
+    comp_mask stores;
+    bool root, cached;
+    int archetype; // The first of them
+} row_kind;
+
+typedef struct row_kinds {
+    row_kind *items;
+    int count, cap;
+} row_kinds;
+
+// The components whose place in a kind changes a system's loops: those it's filtered by, those it takes, and the Owner
+static comp_mask row_kind_named(const gen *g, const decl *sys)
+{
+    comp_mask named = mask_or(mask_or(sys->need_mask, sys->without_mask), mask_bit(g->prog->owner->index));
+    for (int i = 0; i < sys->params.count; i++) {
+        const param *p = &sys->params.items[i];
+        if (p->type.kind == TY_COMPONENT) named = mask_or(named, mask_bit(p->type.decl->index));
+    }
+    return named;
+}
+
+// The first archetype whose loops are archetype `a`'s too: itself where none before is like it
+static int row_kind_first(const gen *g, const decl *sys, const comp_mask named, const int a, row_kinds *kinds)
+{
+    const program *prog = g->prog;
+    const comp_mask stored = mask_or(prog->archetypes.items[a], mask_and(prog->possible.items[a], prog->sparse_mask)); // (arch_stores)
+    const row_kind k = {mask_and(stored, named), uses_root_rows(g, sys, a), rows_cacheable(g, sys, a), a};
+    for (int i = 0; i < kinds->count && !g->opts->rows_apart; i++) {
+        const row_kind *was = &kinds->items[i];
+        if (was->root == k.root && was->cached == k.cached && mask_eq(was->stores, k.stores)) return was->archetype;
+    }
+    vec_push(*kinds, k);
+    return a;
+}
+
 static void gen_system_run(gen *g, const decl *sys)
 {
     if (sys->extern_system) {
@@ -36946,6 +36991,8 @@ static void gen_system_run(gen *g, const decl *sys)
     // pages the table alone has and for pages a snapshot shares
     rows_set *rows = arena_alloc(sizeof(rows_set) * (size_t)(prog->archetypes.count + 1));
     rows_list rows_made = {0}, live_made = {0};
+    row_kinds kinds = {0};
+    const comp_mask named = row_kind_named(g, sys);
     // One in runs whose rows queue nothing has each row on its entity's own run: a hash of its identity's two
     // words, the same in every system and tick, so its blocks stay in one run's heap (system_heap_runs_scattered)
     const bool scattered = ordered && system_heap_runs_scattered(sys);
@@ -37055,6 +37102,11 @@ static void gen_system_run(gen *g, const decl *sys)
             if (pass == 0) fast_task |= rows_task_fastable(g, sys, a);
             const bool no_far = defer_no_far && !arch_stores(g, a, far_c->index);
             if (pass == 0 ? no_far : !no_far) continue;
+            const int first = row_kind_first(g, sys, named, a, &kinds);
+            if (first != a) {
+                rows[a] = rows[first];
+                continue;
+            }
             const bool part = rows_part(g, sys, a), every = part && rows_filtered(g, sys, a);
             rows[a].place = gen_rows(g, sys, a, call.data, clear, false, false, ROWS_FILTERED, &rows_made);
             rows[a].apart = part && !direct ? gen_rows(g, sys, a, call.data, clear, true, false, ROWS_FILTERED, &rows_made) : -1;
@@ -44553,9 +44605,10 @@ static void write_cut_file(void *context, const uint32_t i)
 
 // Writes the generated C as the files `cut` cuts it into, each with its line in `manifest`: whether it's compiled as the
 // plumbing, whether it's of a side in parts, and its name. The code's are <name>.c, then <name>_part1.c on and last
-// <name>_data.c, its large constants; the plumbing's are <name>_plumbing.c and so on, and the game's source files'
-// <name>_plumbing_code1.c on. A file that comes out the same is left alone (folder_output), and a file's name says what's
-// in it whatever the build, so an edit's build compiles the files it changed. With `views`, writes the debugger's too.
+// <name>_data.c, its large constants; the plumbing's are <name>_plumbing.c and so on, the game's source files'
+// <name>_plumbing_code1.c on and its packages' <name>_plumbing_package1.c on. A file that comes out the same is left
+// alone (folder_output), and a file's name says what's in it whatever the build, so an edit's build compiles the files
+// it changed. With `views`, writes the debugger's too.
 static bool write_cut(const split_cut *cut, const codegen_options *opts, const char *original, gen *views, sb *manifest)
 {
     char *paths[SPLIT_MOST_FILES];
@@ -44570,6 +44623,7 @@ static bool write_cut(const split_cut *cut, const codegen_options *opts, const c
         const size_t name = path.len;
         sb_printf(&path, "%s%s", opts->name, f->plumbing && cut->sided ? "_plumbing" : "");
         if (f->source) sb_printf(&path, "_code%d", f->source);
+        else if (f->package) sb_printf(&path, "_package%d", f->package);
         else if (f->part < 0) sb_put(&path, "_data");
         else if (f->part > 0) sb_printf(&path, "_part%d", f->part);
         sb_put(&path, ".c");
@@ -44586,6 +44640,31 @@ static bool write_cut(const split_cut *cut, const codegen_options *opts, const c
         if (paths[i] && !cut->files[i].plumbing) compile_written(paths[i]);
     }
     return true;
+}
+
+static int by_source_hash(const void *a, const void *b)
+{
+    const uint64_t x = ((const split_package *)a)->source, y = ((const split_package *)b)->source;
+    return (x > y) - (x < y);
+}
+
+// The files nobody of the game edits, whose code gets parts of its own (split_packages): a package's, and the Purr an
+// engine's build writes of its scenes. Only where the build asks how many parts there may be, as others know their files'
+// names before they're written (purr_add_game), and not where the code is apart from the plumbing.
+static split_package_list package_files(const gen *g)
+{
+    split_package_list files = {0};
+    for (int i = 0; (g->opts->code_optimized || !g->opts->split_plumbing) && g->opts->split_code_parts > 0 && i < diag_source_count(); i++) {
+        const source *src = diag_source(i);
+        if (!src->package && src->authored) continue;
+        const char *name = g->paths[i];
+        for (const char *p = name; *p; p++) {
+            if (*p == '/' || *p == '\\') name = p + 1;
+        }
+        if (*g->paths[i] != '<') vec_push(files, ((split_package){.source = split_hash(name, strlen(name)) | 1u}));
+    }
+    if (files.count) qsort(files.items, (size_t)files.count, sizeof *files.items, by_source_hash);
+    return files;
 }
 
 typedef struct codegen_sides {
@@ -45070,7 +45149,7 @@ bool codegen(program *prog, const codegen_options *opts)
     if (ok && (opts->split_plumbing || (opts->split_code && g.c.len >= opts->split_code_min_bytes))) {
         split_cut *cut = arena_alloc(sizeof *cut);
         const bool sided = opts->split_plumbing;
-        if ((!sided || opts->line_directives) && split_text(cut, &g.c, g.c_path, opts, g.code_at.items, g.code_at.count)) {
+        if ((!sided || opts->line_directives) && split_text(cut, &g.c, g.c_path, opts, g.code_at.items, g.code_at.count, package_files(&g))) {
             diag_step("the C's cut");
             views_written = opts->visualizers;
             ok = write_cut(cut, opts, g.c_path, views_written ? &g : NULL, &parts_manifest);

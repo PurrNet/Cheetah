@@ -3,10 +3,11 @@
 // package's view Shown: Animated's local `pose`, each bone's LocalPose); and plain C#'s reads of the PurrAnimator
 // (GetFloat, GetCurrentAnimatorStateInfo...) are answered from the same row. No blending is done here: the pose is
 // the package's, so what is shown is what the match's code reads, a rollback included. Unity's own Animator on such
-// an object is turned off.
+// an object is turned off, but where its clips change what the match doesn't have: it plays that (PurrLooks).
 
 #if PURR_UNITY_ANIMATION
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PurrNet.Cheetah.Unity
@@ -25,8 +26,13 @@ namespace PurrNet.Cheetah.Unity
         static void Hook()
         {
             PurrRunner.AnimatorsPlaced = Place;
+            PurrRunner.AnimatorsAwake = Awake;
             PurrRunner.AfterViews = Late;
             PurrAnimator.OnDisabled = ReleaseBones;
+            PurrAnimator.OnGone = a => (a.Shows as PurrLooks)?.Remove(false);
+            PurrSeen.Reset();
+            PurrLooks.Reset();
+            looksMap = null;
             laid = null;
             aimedEntities = Array.Empty<PurrEntityId>();
             aimedAnimators = Array.Empty<PurrAnimator>();
@@ -63,6 +69,8 @@ namespace PurrNet.Cheetah.Unity
             // as the package's IK, IKGoal and LookAt are
             internal int ViewIK = -1, ViewIKSize, Goals, GoalSize, GoalBone, GoalPosition, GoalPositionWeight, GoalRotation, GoalRotationWeight, GoalHint, GoalHintWeight;
             internal int Look, LookPosition, LookWeight, LookBody, LookHead, LookEyes, LookClamp, LookHeadBone;
+            internal int Clips = -1, ClipSize, ShownHash, ClipHash, ClipLayer, ClipGroup, ClipWeight, ClipTime; // Those it plays, -1 likewise
+            internal int Unseen = -1; // What it's told of one that no camera sees, likewise
         }
 
         static Laid laid;
@@ -132,6 +140,12 @@ namespace PurrNet.Cheetah.Unity
                 return null;
             l.Type = index;
             l.Local = t.local;
+            if (Plain(local, "shownHash", "int", 4, out l.ShownHash) && Listed(local, "shownClips", out var clips, out l.ClipSize, out var clip)
+                && Plain(clip, "hash", "int", 4, out l.ClipHash) && Plain(clip, "layer", "int", 4, out l.ClipLayer)
+                && Plain(clip, "group", "int", 4, out l.ClipGroup) && Plain(clip, "weight", "float", 4, out l.ClipWeight)
+                && Plain(clip, "time", "float", 4, out l.ClipTime))
+                l.Clips = clips;
+            if (Plain(local, "unseen", "bool", 1, out var unseen)) l.Unseen = unseen;
             // The goals, where the package lays them out as this reads them: none taken otherwise, the pose shown still
             var ik = local.Field("viewIK");
             var laidIK = ik != null && ik.kind == "struct" ? schema.Type(ik.@ref) : null;
@@ -198,6 +212,104 @@ namespace PurrNet.Cheetah.Unity
                 BonesSet += count;
                 AnimatorsSet++;
             }
+            // Those that come into sight or leave it, from the next frame on (this one's rows are read)
+            for (var i = 0; l.Unseen >= 0 && i < all.Count; i++)
+            {
+                var a = all[i];
+                var v = EntityOf(a);
+                if (v == null || v.runner != runner || v.Row < 0 || a.Bones == null) continue;
+                var id = v.entity.id;
+                var seen = Seen(a, v);
+                if (seen != a.Unseen && a.UnseenOf == (id.birth, id.lineage)) continue;
+                var to = runner.LocalFieldBegin(1);
+                if (to == null) continue;
+                *to = (byte)(seen ? 0 : 1);
+                if (!runner.LocalFieldSend(l.Local, l.Unseen, id.birth, id.lineage, markWritten: false)) continue;
+                a.Unseen = !seen;
+                a.UnseenOf = (id.birth, id.lineage);
+            }
+        }
+
+        static bool Seen(PurrAnimator a, PurrEntity view)
+        {
+            if (!(a.Sight is PurrSeen sight)) a.Sight = sight = new PurrSeen(a);
+            return sight.Now(view.entity.mine);
+        }
+
+        // Once those made or turned on this frame are awake: their bones, which Place had none of, and what every one's clips
+        // change beside the bones
+        static void Awake(PurrRunner runner)
+        {
+            var woken = PurrAnimator.Woken;
+            var looks = PurrLooks.Plays && runner.map.looks.Length > 0;
+            if (woken.Count == 0 && !looks) return;
+            var l = Lay(runner);
+            var all = PurrAnimator.Enabled;
+            var first = -1;
+            for (var i = 0; l != null && i < all.Count && first < 0; i++)
+            {
+                var v = EntityOf(all[i]);
+                if (v != null && v.runner == runner && v.Row >= 0) first = v.Row;
+            }
+            if (first >= 0) runner.RowOf(l.Local, first); // (may write the packet again)
+            for (var i = 0; first >= 0 && i < woken.Count; i++) Pose(runner, l, woken[i]);
+            woken.Clear();
+            PurrLooks.Shown = PurrLooks.Joined = 0;
+            if (!looks || first < 0 || l.Clips < 0) return;
+            for (var i = 0; i < all.Count; i++) Looks(runner, l, all[i]);
+            if (PurrLooks.Shown > 0) PurrLooks.Evaluate(runner);
+        }
+
+        static PurrUnityMap looksMap; // The map looksOf is of
+        static readonly Dictionary<int, PurrLookClips> looksOf = new Dictionary<int, PurrLookClips>();
+
+        static PurrLookClips LooksOf(PurrRunner runner, int hash)
+        {
+            var map = runner.map;
+            if (!ReferenceEquals(map, looksMap))
+            {
+                looksMap = map;
+                looksOf.Clear();
+            }
+            if (looksOf.TryGetValue(hash, out var clips)) return clips;
+            foreach (var one in map.looks)
+            {
+                if (one.hash == hash) clips = PurrBuilt.LooksOf(one);
+            }
+            return looksOf[hash] = clips;
+        }
+
+        static void Looks(PurrRunner runner, Laid l, PurrAnimator a)
+        {
+            var view = EntityOf(a);
+            if (view == null || view.runner != runner || view.Row < 0) return;
+            var plays = a.Shows as PurrLooks;
+            var row = runner.RowOf(l.Local, view.Row);
+            if (row < 0) return;
+            var local = runner.packet.Row((uint)l.Local, row, out _, true);
+            if (local == null) return;
+            var clips = LooksOf(runner, *(int*)(local + l.ShownHash));
+            if (plays?.Of.Of != clips)
+            {
+                plays?.Remove(true);
+                a.Shows = plays = clips != null ? new PurrLooks(runner, a, clips) : null;
+                Seen(a, view);
+                ((PurrSeen)a.Sight).Shows(clips != null && clips.always, clips?.switches ?? Array.Empty<string>());
+            }
+            if (plays == null || !plays.Seen(Seen(a, view))) return;
+            var told = runner.packet.List(*(uint*)(local + l.Clips), (uint)l.ClipSize, out var count);
+            if (PurrLooks.Row.Length < count) PurrLooks.Row = new PurrLooks.Told[count * 2];
+            var kept = 0;
+            for (var i = 0; i < count; i++)
+            {
+                var clip = told + (long)i * l.ClipSize;
+                var layer = *(int*)(clip + l.ClipLayer);
+                var at = plays.Of.Find(layer, *(int*)(clip + l.ClipHash));
+                if (at < 0 || (uint)layer >= (uint)clips.additive.Length) continue; // (of a build whose map isn't here yet)
+                PurrLooks.Row[kept++] = new PurrLooks.Told { Clip = at, Layer = layer, Group = *(int*)(clip + l.ClipGroup),
+                    Weight = *(float*)(clip + l.ClipWeight), Time = *(float*)(clip + l.ClipTime) };
+            }
+            plays.Show(kept);
         }
 
         // An object's bones set to the pose its row's `pose` has in the packet in hand: how many, -1 for none
@@ -398,7 +510,7 @@ namespace PurrNet.Cheetah.Unity
                 a.BoneEntities = boneEntities;
             }
             a.Bones = bones;
-            if (a.TryGetComponent<Animator>(out var unitys) && unitys.enabled) unitys.enabled = false;
+            if (a.Shows == null && a.TryGetComponent<Animator>(out var unitys) && unitys.enabled) unitys.enabled = false;
             return bones;
         }
 

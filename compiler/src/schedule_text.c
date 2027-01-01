@@ -329,11 +329,24 @@ static void put_hints_of(made *m, const char *name)
     }
 }
 
+// The number `*text` starts with, and `*text` after it. False where it starts with none. (Not sscanf, which looks for the
+// end of the text first: that is the rest of the whole schedule, for each name and each line in it.)
+static bool read_number(const char **text, int *out)
+{
+    char *end = NULL;
+    const long n = strtol(*text, &end, 10);
+    if (end == *text) return false;
+    *text = end;
+    *out = (int)n;
+    return true;
+}
+
 static loc read_at(const char *text)
 {
     loc at = {.file = -1};
-    if (sscanf(text, "%d:%d:%d", &at.file, &at.line, &at.col) != 3) return (loc){.file = -1};
-    return at;
+    const bool read = read_number(&text, &at.file) && *text++ == ':' && read_number(&text, &at.line) && *text++ == ':'
+                      && read_number(&text, &at.col);
+    return read ? at : (loc){.file = -1};
 }
 
 // Cuts `line` at its tabs into `parts`, the last with what is left: how many there are
@@ -596,7 +609,8 @@ static void put_body(made *m, char *body)
         first = false;
         m->head = -1;
         m->stage = 0;
-        if (sscanf(p, "stage %d", &m->stage) != 1) m->stage = 0;
+        const char *number = p + 6;
+        if (strncmp(p, "stage ", 6) != 0 || !read_number(&number, &m->stage)) m->stage = 0;
         while (*p && *p != '\n') {
             if (*p != START) {
                 static const char ends[] = {START, '\n', 0};

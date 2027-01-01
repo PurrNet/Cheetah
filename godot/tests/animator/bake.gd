@@ -296,6 +296,16 @@ func _initialize() -> void:
 	got = baked(d)
 	check(got[0] == 0 and "MotionKind.Triangles2D" in got[1] and "position = float2(0, 2)" in got[1] and "triangles = 1" in got[1], "its triangle: " + got[1])
 	guard.free()
+	# ...where the AnimationTree's own parameters are in the scene, from the start, as its conditions
+	guard = object({"Move": space, "Hold": plays("walk")}, {"walk": animation(1.0)}, {"blend_parameters": {"Move": "x,y"}})
+	connect_(guard, "Move", "Hold", {"advance_mode": AnimationNodeStateMachineTransition.ADVANCE_MODE_AUTO, "advance_condition": &"armed"})
+	for child in guard.get_children():
+		if child is AnimationTree:
+			child.set("parameters/Move/blend_position", Vector2(0.5, 1.5))
+			child.set("parameters/conditions/armed", true)
+	d = PurrBuildAnimator.describe(guard)
+	check(d.controller.parameters.map(func(p: Dictionary) -> Array: return [p.name, p.get("value", 0.0)]) == [["x", 0.5], ["y", 1.5], ["armed", 1.0]], "its parameters at first: %s" % str(d.controller.parameters))
+	guard.free()
 	faults(object({"Move": space}, {"walk": animation(1.0)}), "PGD0204", ["BlendSpace2D `Move`", "Blend Parameters", "move_x,move_y"])
 
 	# A transition left at Enabled is for travel(): Godot never takes it by itself, and one with a condition is said

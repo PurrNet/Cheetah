@@ -115,8 +115,8 @@ that lands at a part of the swing.
 
 ## Bones and time
 
-- **Bones**: the bones of the model are placed from the match's pose every frame, so what a player sees is what the
-  match's hitboxes saw, rollbacks included.
+- **Bones**: every frame shows the match's pose, on its way from the last tick to this one as the body is. Hitboxes have the
+  tick's own pose.
 - **What you read of a bone** in simulated code is this tick's pose, with what your code moved ([Where a bone is](#where-a-bone-is)).
 - **Time**: the `PurrAnimator` advances by the match's scaled tick length, so pausing the match (a time scale of `0`)
   freezes animations and clip events on every machine (see [The match clock](time-scale.md)).

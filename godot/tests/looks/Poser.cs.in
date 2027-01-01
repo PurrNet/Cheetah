@@ -1,0 +1,31 @@
+using PurrNet.Cheetah;
+
+// poser.gd in C#: a figure of rig.tscn, whose animator goes to the state it's told ten ticks later
+public partial class Poser : SimulatedIdentity
+{
+    public int Told;
+
+    int soon;
+    string state = "";
+    float fade;
+
+    [Command]
+    public void Go(string state, float fade, [Sender] PlayerID sender = default)
+    {
+        this.state = state;
+        this.fade = fade;
+        soon = 10;
+    }
+
+    // From play.gd, which can't give a PlayerID
+    public void Ask(string state, float fade) => Go(state, fade);
+
+    [Simulate]
+    void Later(PurrAnimator anim)
+    {
+        if (soon == 0 || --soon > 0) return;
+        Told += 1;
+        if (fade > 0) anim.CrossFadeInFixedTime(state, fade);
+        else anim.Play(state);
+    }
+}

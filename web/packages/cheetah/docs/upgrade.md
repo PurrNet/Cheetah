@@ -82,6 +82,8 @@ Players now hear each other's inputs a little before the tick they're for. A cha
 answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where that would be unfair, such as in a game
 decided by what two players do in the same tick.
 
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
 **A `TilemapCollider` or a `ChainCollider`** is now one collider to what touches it, and to `raycastAll` and `castAll`, where
 each of its shapes was met by itself before. Code that worked around that, such as a count of the tiles touched, can go.
 

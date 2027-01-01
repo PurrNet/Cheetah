@@ -55,6 +55,8 @@ decided by what two players do in the same tick.
 
 **An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
 
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
 **Two bodies that touch** now mix their materials as in Godot: the lower **Friction** counts, their **Bounce** adds up, and
 **Rough** and **Absorbent** work. A 3D body with no material has a friction of 1, where it had 0.6. So bodies slide and bounce
 differently: set the Friction and Bounce you want on both. A match saved or recorded before the update goes on by the old
@@ -75,6 +77,12 @@ as fast.
 bone goes where you see the bone, and root motion goes as far.
 
 **A `TileMapLayer` that's off** no longer has a body in the match.
+
+**What an animation does to looks** (a sprite's frame, a colour, a light, a blend shape) now shows on every machine. Take out the
+second `AnimationPlayer` or the script that played it.
+
+**An `AnimationTree`'s saved parameters** (a blend position, a condition) are now what the match starts with, where it started
+with 0 and off. Set them in the Inspector to what your game begins with.
 
 **The project's sleep speed**, and with Jolt Physics its **Allow Sleep**, **Bounce Velocity Threshold** and **World Node**, now count.
 With World Node set to **Node B**, a joint to the world has its limits the other way around than before, as in Godot.

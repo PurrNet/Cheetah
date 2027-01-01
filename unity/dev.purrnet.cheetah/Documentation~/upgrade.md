@@ -74,6 +74,8 @@ send it to an object there instead, or check the distance in the handler. What r
 
 **An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
 
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
 **Two Physics Materials** now mix as their **Friction Combine** and **Bounce Combine** say, as in Unity, in 3D and 2D. In 3D
 that's the average of the two unless you set it, so bodies slide a little differently, and a ball bounces half as much off a
 floor with no material. Set the ball's Bounce Combine to **Maximum** for the bounce it had. A match saved or recorded before
@@ -118,6 +120,9 @@ the start. Entry transitions still count each time the state machine is entered 
 
 **Humanoid animation**: a state's **Foot IK** now counts, and a layer whose Avatar Mask has the root off leaves the hips to the
 layer under it, both as in Unity.
+
+**A clip that swaps sprites or changes colours, materials, lights or blend shapes** now shows it on every machine. Take out
+the second `Animator` or the script that played them.
 
 **The build now warns of every physics and animator setting you changed that does nothing in the match**, such as **Exclude
 Layers** or **IK Pass**, and of a clip that turns a hitbox on and off. Nothing plays differently.
