@@ -8,7 +8,7 @@ import { does, doesSo, doIt, wasWritten } from "./accessors.js";
 import { ownName, type Classes } from "./classes.js";
 import { runsAfter } from "./flow.js";
 import { GivenAs } from "./given-as.js";
-import { begunBy, classOfField, partsOf, writtenOf } from "./making.js";
+import { begunBy, classOfField, makerOf, partsOf, writtenOf } from "./making.js";
 import { nothing } from "./maybe.js";
 import type { Holds } from "./page-types.js";
 import { Havings } from "./having.js";
@@ -242,6 +242,11 @@ export class Helpers {
         return undefined;
     }
 
+    /** The method declared as `node`. */
+    methodAt(node: ts.Node): SimMethod | undefined {
+        return this.byNode.get(node);
+    }
+
     /** One of the page's that calls or names the match's: its error is there, and not at its use of the page. */
     private crosses(m: SimMethod): boolean {
         if (this.side(m) !== "mixed" || m.begins) return false;
@@ -314,7 +319,7 @@ export class Helpers {
     }
 
     /** The methods a call of `m` may run: its own, and each that overrides it. */
-    private family(m: SimMethod): readonly SimMethod[] {
+    family(m: SimMethod): readonly SimMethod[] {
         let found = this.families.get(m);
         if (!found) {
             found = m.isStatic || m.kind !== "helper" || m.begins ? [m]
@@ -1169,7 +1174,7 @@ export class Helpers {
             if (!ts.isCallExpression(up) && !ts.isNewExpression(up)) return null;
             const place = up.arguments?.indexOf(at as ts.Expression) ?? -1;
             if (place < 0) return null;
-            const bodies = this.callees(up);
+            const bodies = this.takers(up);
             if (bodies.length) return bodies.map(to => ({ to, at: place }));
             return ts.isCallExpression(up) && ts.isPropertyAccessExpression(up.expression) && CHANGES.has(up.expression.name.text) ? true : null; // this.states.push(next)
         }
@@ -1184,6 +1189,12 @@ export class Helpers {
         if (making) return begunBy(call, this.checker, this.classes).flatMap(m => writtenOf(m) ?? []);
         const named = ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression) ? this.named(call.expression.name) : undefined;
         return named ? this.bodiesOf(named) : [];
+    }
+
+    /** ...and those of them that are handed its values: of `new Bullet(3)`, Bullet's own constructor and none of its entity's other classes. */
+    takers(call: ts.CallExpression | ts.NewExpression): readonly ts.Node[] {
+        const cls = ts.isNewExpression(call) ? this.classes.classOf(this.checker.getSymbolAtLocation(call.expression)) : undefined, maker = cls?.kind === "simulated" && makerOf(cls);
+        return maker ? [writtenOf(maker)].flatMap(made => made ?? []) : this.callees(call);
     }
 
     /** Whether `node` calls one of the game's own methods or waits: other code runs in it. */

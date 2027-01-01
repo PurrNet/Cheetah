@@ -32,6 +32,9 @@
 // Where a state `leaves` what its clips don't set of the looks as it was, `lookSets` says which clip has which, by sets of
 // values that the clips always have together: [{ "clip": "C_walk", "set": 0, "swaps": true }] (packages/animator/looks.purr).
 // That word, here and in the row made of it, is what turns the package's part on: no file says it where no state leaves any.
+//
+// A blend's animations are all as far through, unless it says how each `goes` by itself (packages/animator/blend_times.purr).
+// One that holds such a blend then says it too, and the controller `"blendClocks": true`, which turns the package's part on.
 
 #include "bake.h"
 

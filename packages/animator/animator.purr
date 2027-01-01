@@ -38,8 +38,14 @@ struct Parameter
 enum ConditionMode { If, IfNot, Greater, Less, Equals, NotEqual, GreaterOrEqual, LessOrEqual }
 
 // What a condition compares: a parameter, or how far the state a transition is from has played. A loop's seconds and
-// parts are its own round's. Ending is Left, and 0 in the step a loop starts over
-enum Measure { Parameter, Seconds, Part, Left, PartLeft, Ending, InState }
+// parts are its own round's. Ending is Left, and 0 in the step a loop starts over; Ends is so too, and never near 0 for a loop
+enum Measure
+{
+    Parameter, Seconds, Part, Left, PartLeft, Ending, InState,
+#if PACKAGE_NAMED_blendClocks
+    Ends,
+#endif
+}
 
 struct Condition
 {
@@ -170,7 +176,13 @@ struct Layer
 // shown most, or none
 enum Tells { Each, All, Most, None }
 
-enum MotionKind { Clip, Blend1D, SimpleDirectional2D, FreeformDirectional2D, FreeformCartesian2D, Direct, Triangles2D }
+enum MotionKind
+{
+    Clip, Blend1D, SimpleDirectional2D, FreeformDirectional2D, FreeformCartesian2D, Direct, Triangles2D,
+#if PACKAGE_NAMED_blendClocks
+    Nearest,
+#endif
+}
 
 struct MotionNode
 {
@@ -188,6 +200,13 @@ struct MotionNode
     bool led; // a tree that goes at the pace of its clip shown most of those with marks, not at its length's
     bool paces; // a tree whose length is what its children's paces blend to, and not their lengths
     Tells tells;
+#if PACKAGE_NAMED_blendClocks
+    int clock = -1; // where its children's own times are in the values, after the parameters (blend_times.purr)
+    Goes goes;
+    Carries carries;
+    float cycle; // a tree's length whatever it shows
+    Reads reads; // whose time and length a tree's are
+#endif
 }
 
 // Where a clip is (its normalized time) as what it's in step with is somewhere: both evenly between two marks
@@ -248,6 +267,9 @@ data Controller
     List<int> triangles;
     List<float> eases; // EASE_POINTS a curve
     List<Mark> marks;
+#if PACKAGE_NAMED_blendClocks
+    int blendClocks; // how many values its blends have for their animations' own times
+#endif
     // Whether states play as Unreal's: a transition that's interrupted goes on under the one that did it, a state that
     // shows still is gone back to where it is, transitions are taken before a step's time is, and a layer that doesn't
     // show waits. Else as Unity's: what was interrupted is held where it was, and every layer goes on
@@ -442,7 +464,7 @@ component Animated
     Controller controller;
     float speed = 1;
     bool applyRootMotion;
-    List<float> values; // a parameter each
+    List<float> values; // a parameter each, then what blends have of their animations' own times
     List<float> weights; // a layer each
     List<LayerPlay> layers;
     List<Under> under;
@@ -640,10 +662,17 @@ int StateOfHash(Controller c, int hash, int layer)
 void Start(mut Animated a)
 {
     var c = a.controller;
+#if PACKAGE_NAMED_blendClocks
+    if (a.values.count != c.parameters.count + c.blendClocks)
+#else
     if (a.values.count != c.parameters.count)
+#endif
     {
         a.values.Clear();
         for (var i = 0; i < c.parameters.count; i++) a.values.Add(c.parameters[i].value);
+#if PACKAGE_NAMED_blendClocks
+        for (var i = 0; i < c.blendClocks; i++) a.values.Add(0);
+#endif
     }
     if (a.weights.count != c.layers.count)
     {
@@ -668,6 +697,10 @@ float MotionLength(Controller c, List<float> values, int motion, int depth)
     if (motion < 0 || depth > 16) return 0;
     var m = c.motions[motion];
     if (m.kind == MotionKind.Clip) return ClipLength(m.clip);
+#if PACKAGE_NAMED_blendClocks
+    if (m.cycle > 0) return m.cycle;
+    if (m.clock >= 0) return MotionLength(c, values, Seen(c, values, motion), depth + 1);
+#endif
     mut List<float> w = [];
     ChildWeights(c, values, m, w);
     mut float length = 0;
@@ -811,6 +844,13 @@ void ChildWeights(Controller c, List<float> values, MotionNode m, mut List<float
         PlaneWeights(c, m, x, values[m.parameterY], w);
         return;
     }
+#if PACKAGE_NAMED_blendClocks
+    if (m.kind == MotionKind.Nearest)
+    {
+        NearestWeights(c, m, x, m.parameterY >= 0 ? values[m.parameterY] : 0, w);
+        return;
+    }
+#endif
     if (m.kind == MotionKind.Blend1D)
     {
         if (m.plane >= 0) x = Along(x, c.planes[m.plane].low.x, c.planes[m.plane].high.x, c.planes[m.plane].wrapX);
@@ -1003,6 +1043,11 @@ void Leaves(Controller c, List<float> values, int motion, float weight, float no
     mut var most = -1;
     if (m.tells == Tells.Most)
         for (var i = 0; i < m.children; i++) if (w[i] > (most < 0 ? 0 : w[most])) most = i;
+#if PACKAGE_NAMED_blendClocks
+    var clocks = HasClocks(c, motion) ? ClocksOf(c, motion) : -1;
+    var was = clocks >= 0 ? int(Math.Abs(values[clocks])) - 1 : -1;
+    var now = was >= 0 && normalized == values[ClockOf(clocks, was)]; // Else it's asked of the time before the last step
+#endif
     for (var i = 0; i < m.children; i++)
     {
         var first = leaves.count;
@@ -1016,6 +1061,13 @@ void Leaves(Controller c, List<float> values, int motion, float weight, float no
             n = 1 - n;
             n0 = 1 - n0;
         }
+#if PACKAGE_NAMED_blendClocks
+        if (was >= 0)
+        {
+            n0 = values[ClockOf(clocks, i) + 1];
+            n = now ? values[ClockOf(clocks, i)] : n0;
+        }
+#endif
         Leaves(c, values, child.motion, weight * w[i], n, n0, alone ? -1 : pacer, fresh, mirror != child.mirror, depth + 1, leaves);
         if (m.tells != Tells.Each) Tell(leaves, first, m.tells == Tells.None || (m.tells == Tells.Most && i != most), weight);
     }
@@ -1113,7 +1165,12 @@ float Played(Controller c, List<float> values, Measure what, int state, Passed b
     if (state < 0) return 0;
     if (what == Measure.InState) return by.since;
     var s = c.states[state];
+#if PACKAGE_NAMED_blendClocks
+    var seen = Seen(c, values, Timed(s));
+    var length = MotionLength(c, values, seen, 0);
+#else
     var length = MotionLength(c, values, Timed(s), 0);
+#endif
     mut var pacer = by.pacer;
     if (pacer >= 0)
     {
@@ -1122,8 +1179,13 @@ float Played(Controller c, List<float> values, Measure what, int state, Passed b
         if (InStep(c, own, pacer)) pacer = own;
     }
     var now = Through(c, by.now, pacer);
+#if PACKAGE_NAMED_blendClocks
+    var last = Through(c, SeenBefore(c, values, Timed(s), by.last), pacer);
+    var loops = MotionLoops(c, seen);
+#else
     var last = Through(c, by.last, pacer);
     var loops = MotionLoops(c, Timed(s));
+#endif
     var part = loops && !(c.goesOn && s.timeParameter >= 0) ? now - Math.Floor(now) : Math.Saturate(now);
     switch (what)
     {
@@ -1132,6 +1194,9 @@ float Played(Controller c, List<float> values, Measure what, int state, Passed b
         case Measure.Left: return (1 - part) * length;
         case Measure.PartLeft: return 1 - part;
         case Measure.Ending: return loops && Math.Floor(now) > Math.Floor(last) ? 0 : (1 - part) * length;
+#if PACKAGE_NAMED_blendClocks
+        case Measure.Ends: return loops ? 1000000000 : (1 - part) * length;
+#endif
         default: return 0;
     }
 }
@@ -1316,6 +1381,10 @@ void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, 
         exits.Add(ExitInterval { layer = layer, state = l.state, last = l.last, boundary = l.time, pacer = l.pacer, fresh = l.fresh });
     mut var entered = Entered(c, a, destination, t.offset);
     if (carry > 0) entered.time = Advanced(c, a, layer, destination, entered.time, carry, entered.timeError);
+#if PACKAGE_NAMED_blendClocks
+    entered.time = EnteredClocks(a, destination, entered.time);
+    entered.last = entered.time;
+#endif
     Change(a, layer, destination, true);
     if (!(duration > 0))
     {
@@ -1502,17 +1571,26 @@ void StepLayer(Controller c, mut Animated a, int index, float dt, mut List<ExitI
         a.values = values;
         if (first < 0) return;
         l = Entered(c, a, first, 0);
+#if PACKAGE_NAMED_blendClocks
+        l.time = EnteredClocks(a, first, l.time);
+#endif
         Change(a, index, first, true);
     }
     var scale = dt * a.speed;
     Follow(c, a.values, l.state, l.time, l.timeError, l.pacer);
     l.last = l.time;
     l.time = Advanced(c, a, index, l.state, l.time, scale, l.timeError);
+#if PACKAGE_NAMED_blendClocks
+    l.time = SteppedClocks(a, l.state, l.time, scale);
+#endif
     if (l.next >= 0)
     {
         Follow(c, a.values, l.next, l.nextTime, l.nextError, l.nextPacer);
         l.nextLast = l.nextTime;
         l.nextTime = Advanced(c, a, index, l.next, l.nextTime, scale, l.nextError);
+#if PACKAGE_NAMED_blendClocks
+        l.nextTime = SteppedClocks(a, l.next, l.nextTime, scale);
+#endif
         l.elapsed = AdvanceClock(l.elapsed, scale, l.elapsedError);
     }
     if (l.next < 0)
@@ -3365,16 +3443,27 @@ StateInfo Info(Animated a, int layer, bool next)
     var state = next ? l.next : l.state;
     if (state < 0) return StateInfo { };
     var s = c.states[state];
+#if PACKAGE_NAMED_blendClocks
+    var seen = Seen(c, a.values, Timed(s));
+#endif
     return StateInfo {
         state = state,
         fullPathHash = s.pathHash,
         shortNameHash = s.hash,
         tagHash = s.tagHash,
         normalizedTime = next ? Through(c, l.nextTime, l.nextPacer) : Through(c, l.time, l.pacer),
+#if PACKAGE_NAMED_blendClocks
+        length = seen != Timed(s) ? MotionLength(c, a.values, seen, 0) : StateLength(c, a, source, state),
+#else
         length = StateLength(c, a, source, state),
+#endif
         speed = s.speed,
         speedMultiplier = s.speedParameter >= 0 ? a.values[s.speedParameter] : 1,
+#if PACKAGE_NAMED_blendClocks
+        loop = MotionLoops(c, layer == source ? seen : MotionOf(c, layer, state))
+#else
         loop = MotionLoops(c, layer == source ? Timed(c.states[state]) : MotionOf(c, layer, state))
+#endif
     };
 }
 
@@ -3492,6 +3581,13 @@ void Play(mut Animated a, int state, int layer, float normalizedTime)
         }
         played.last = played.time;
     }
+#if PACKAGE_NAMED_blendClocks
+    if (normalizedTime == normalizedTime || l.state != state)
+    {
+        played.time = EnteredClocks(a, state, played.time);
+        played.last = played.time;
+    }
+#endif
     for (var i = a.under.count - 1; i >= 0; i--)
         if (a.under[i].layer == at) a.under.RemoveAt(i);
     a.layers[at] = played;
@@ -3522,7 +3618,12 @@ void CrossFade(mut Animated a, int state, float duration, bool fixedTime, int la
     }
     if (l.next >= 0) Finish(a, at, l);
     Change(a, at, state, true);
+#if PACKAGE_NAMED_blendClocks
+    mut var entered = Entered(c, a, state, offset);
+    entered.time = EnteredClocks(a, state, entered.time);
+#else
     var entered = Entered(c, a, state, offset);
+#endif
     l.next = state;
     l.nextTime = entered.time;
     l.nextError = 0;

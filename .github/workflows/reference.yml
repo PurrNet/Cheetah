@@ -59,9 +59,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      # The web packages' types are read with what they import
-      - name: The web packages' dependencies
-        run: cd web && npm ci
+      # The web packages' types are read with what they import, and from each other as built (dist/)
+      - name: The web packages, built
+        run: cd web && npm ci && npm run build
       # What was read of the releases before this one. Without it, or after a change to a reader, they're read again
       - uses: actions/cache@v4
         with:

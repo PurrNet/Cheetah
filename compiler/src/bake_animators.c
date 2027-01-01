@@ -230,7 +230,7 @@ static const field condition_fields[] = {
     {.key = "mode", .kind = CHOICE, .of = "Animator.ConditionMode If IfNot Greater Less Equals NotEqual GreaterOrEqual LessOrEqual"},
     {.key = "parameter", .kind = PARAMETER},
     {.key = "threshold", .kind = NUMBER},
-    {.key = "of", .kind = CHOICE, .of = "Animator.Measure Parameter Seconds Part Left PartLeft Ending InState"},
+    {.key = "of", .kind = CHOICE, .of = "Animator.Measure Parameter Seconds Part Left PartLeft Ending InState Ends"},
     {.key = "against", .kind = PARAMETER, .fallback = -1},
 };
 
@@ -315,7 +315,7 @@ static const field layer_fields[] = {
 
 static const field motion_fields[] = {
     {.key = "kind", .kind = CHOICE, .of = "Animator.MotionKind Clip Blend1D SimpleDirectional2D FreeformDirectional2D "
-                                          "FreeformCartesian2D Direct Triangles2D"},
+                                          "FreeformCartesian2D Direct Triangles2D Nearest"},
     {.key = "clip", .kind = CLIP},
     {.key = "parameterX", .kind = PARAMETER, .fallback = -1},
     {.key = "parameterY", .kind = PARAMETER, .fallback = -1},
@@ -327,6 +327,10 @@ static const field motion_fields[] = {
     {.key = "led", .kind = FLAG},
     {.key = "paces", .kind = FLAG},
     {.key = "tells", .kind = CHOICE, .of = "Animator.Tells Each All Most None"},
+    {.key = "goes", .kind = CHOICE, .of = "Animator.Goes Together Shown Between All"},
+    {.key = "carries", .kind = CHOICE, .of = "Animator.Carries None Place Seconds"},
+    {.key = "cycle", .kind = NUMBER},
+    {.key = "reads", .kind = CHOICE, .of = "Animator.Reads All Last First"},
 };
 
 static const field child_fields[] = {
@@ -362,7 +366,7 @@ static const field bone_fields[] = {
 };
 
 #define CONTROLLER_KEYS "name called at parameters machines layers states motions eases bones human boneHashes goesOn startsInDefault " \
-                        "groups tellsClips lookSets mixesLooks stacked forward rigPosition rigRotation rigScale"
+                        "groups tellsClips lookSets mixesLooks blendClocks stacked forward rigPosition rigRotation rigScale"
 #define CLIP_KEYS "name called file length loop frames tracks trackOf rooted events"
 
 // ---------------------------------------------------------------------------
@@ -509,6 +513,7 @@ typedef struct controller_rows {
     rows parameters, layers, machines, states, transitions, conditions, motions, children, planes, marks, bones;
     rows triangles, eases, synced, masks, shares, human; // Of numbers and bools
     int own_motions; // Where each state's own motion is in `synced`, -1 where it isn't yet
+    int clocks; // How many values the blends whose animations go on by themselves have
 } controller_rows;
 
 static void comma(rows *list)
@@ -573,6 +578,13 @@ static void write_motion(baker *b, const bake_controller *c, controller_rows *r,
     sb *out = row(&r->motions, "Animator.MotionNode");
     write_fields(b, c, is, "a motion", motion_fields, COUNT(motion_fields), out);
     write_children(b, c, r, is, out);
+    if (graph_json_get(is, "goes") || graph_json_get(is, "cycle") || graph_json_get(is, "reads") || str_eq_c(bake_text(b, is, "kind", "Clip"), "Nearest")) {
+        if (!bake_flag(b, c->is, "blendClocks", false)) bake_fault(b, is, "a motion that goes on by itself needs its controller's 'blendClocks'");
+        if (!str_eq_c(bake_text(b, is, "goes", "Together"), "Together")) { // (packages/animator/blend_times.purr)
+            int_field(out, "clock", r->clocks, -1);
+            r->clocks += 1 + 3 * counted(b, is, "children");
+        }
+    }
     const graph_json *plane = graph_json_get(is, "plane");
     if (plane) {
         int_field(out, "plane", r->planes.count, -1);
@@ -813,6 +825,7 @@ void bake_controller_write(baker *b, const bake_controller *c)
     put_list(out, "triangles", &r.triangles);
     put_list(out, "eases", &r.eases);
     put_list(out, "marks", &r.marks);
+    if (bake_flag(b, is, "blendClocks", false)) sb_printf(out, "    blendClocks = %d,\n", r.clocks);
     if (bake_flag(b, is, "goesOn", false)) sb_put(out, "    goesOn = true,\n");
     if (bake_flag(b, is, "startsInDefault", false)) sb_put(out, "    startsInDefault = true,\n");
     const int groups = place_of(is, "groups", 0);

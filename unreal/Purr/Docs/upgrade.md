@@ -51,6 +51,10 @@ version or clear it so the plugin uses its own.)
 Where you installed the plugin from **Tools > PurrNet > PurrNet Packages**, press **Update** there instead, and restart
 Unreal when it asks.
 
+## From 0.59 and older
+
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
 ## From 0.58 and older
 
 Players now hear each other's inputs a little before the tick they're for. A changed client could see an input early and
@@ -58,8 +62,6 @@ answer it. Turn **Early Inputs** off in [the game's settings](settings.md) where
 decided by what two players do in the same tick.
 
 **An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
-
-**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
 
 **Two Physical Materials** now mix as their **Combine Modes** say, as in Unreal. That's the average of the two unless you set
 it, so bodies slide a little differently, and a ball bounces less off a floor of the default material. Set the ball's

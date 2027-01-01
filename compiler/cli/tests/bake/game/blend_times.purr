@@ -1,0 +1,3 @@
+// Plays the controller of blend_times.purrbake
+event(EarlySpawned) Setup(with Main) { Spawn(Animator.Animated { controller = Animator.Controller.K_mover }); }
+scene Main { }
