@@ -110,6 +110,8 @@ func _process(_delta: float) -> bool:
 	var got: Dictionary = current_scene.get_node("Blocks")._got
 	if got != BLOCKS:
 		return _fail("the view blocks got\n  %s\nand not\n  %s" % [got, BLOCKS])
+	if current_scene.get_node("Blocks/Part")._got != "Part of Blocks":
+		return _fail("a component's view block got `%s` and not `Part of Blocks`" % current_scene.get_node("Blocks/Part")._got)
 	# In a project with GDScript's warnings as errors too, which its parser knows a frame later
 	strict += 1
 	if strict == 1:
@@ -130,7 +132,7 @@ var strict := 0   # the frames since warnings are errors
 
 
 # What blocks.gd's view blocks get
-const BLOCKS := {"nodes": ["3 left", false, false], "values": [2, 3, 0.5, 7.5, 4], "mood": "CHASE, was REST", "lambdas": [[3, 6], 21, 3], "loud": 0.25, "tween": Vector3.UP}
+const BLOCKS := {"nodes": ["3 left", false, false], "values": [2, 3, 0.5, 7.5, 0.5, 4], "mood": "CHASE, was REST", "lambdas": [[3, 6], 21, 3], "size": 5, "loud": 0.25, "tween": Vector3.UP}
 
 
 # Whether a view still shows beside one that can't be compiled. The game has none of its own after it

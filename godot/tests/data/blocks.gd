@@ -13,6 +13,10 @@ var _got := {}   # by block
 var _wide := 2.5
 
 
+class _Bit:
+	var size := 2
+
+
 func _twice(n: int) -> int:
 	return n * 2
 
@@ -43,7 +47,9 @@ func _step(delta: float) -> void:
 		var share := half   # a float, which a whole number given to it stays
 		share = 1
 		var wide := _wide * hp
-		_got.values = [left, whole, share / 2, wide, _twice(left)]
+		var narrow := _wide
+		narrow = 1
+		_got.values = [left, whole, share / 2, wide, narrow / 2, _twice(left)]
 	)
 	Simulated.view(func():
 		var was := Mood.REST
@@ -59,5 +65,10 @@ func _step(delta: float) -> void:
 			var sum := hp + more
 			return sum
 		_got.lambdas = [[1, 2].map(func(n): return n * hp), add.call(20, 1), hp]
+	)
+	Simulated.view(func():
+		var bit: _Bit = _Bit.new()
+		bit.size += hp
+		_got.size = bit.size
 	)
 	Simulated.view(func(): _got.loud = snappedf(db_to_linear(linear_to_db(0.25)), 0.01))

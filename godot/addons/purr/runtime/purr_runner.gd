@@ -1077,6 +1077,11 @@ static func _compiled(source: String, file: String) -> GDScript:
 ## The script the views of a game are compiled in, a function for each
 static func views_source(views: Dictionary) -> String:
 	var src := PackedStringArray(["extends Object"])
+	var scripts := {}   # those without a `class_name`, by what the views call them
+	for ename in views:
+		scripts.merge(views[ename].get("scripts", {}))
+	for id: String in scripts:
+		src.append("const %s := preload(\"%s\")" % [id, scripts[id]])
 	for ename in views:
 		var info: Dictionary = views[ename]
 		var fn_name: String = info.get("fn", "")
@@ -1084,8 +1089,8 @@ static func views_source(views: Dictionary) -> String:
 		if fn_name == "":
 			continue
 		var types: Dictionary = info.get("types", {})
-		var sig := PackedStringArray(["_self"])
-		for p: String in info.get("params", []):
+		var sig := PackedStringArray()
+		for p: String in ["_self"] + info.get("params", []):
 			sig.append("%s: %s" % [p, types[p]] if types.has(p) else p)
 		src.append("static func %s(%s) -> void:" % [fn_name, ", ".join(sig)])
 		for line in body.split("\n"):
@@ -3738,7 +3743,7 @@ func _run_view(ename: String, fields: Dictionary, predicted: bool, verified: boo
 		return
 	var self_ent = fields.get("self", {})
 	var has_self: bool = typeof(self_ent) == TYPE_DICTIONARY and (int(self_ent.get("birth", 0)) != 0 or int(self_ent.get("lineage", 0)) != 0)
-	var node := _node_of(self_ent) if has_self else null
+	var node: Node = null if not has_self else _component_of(self_ent, info.component) if info.has("component") else _node_of(self_ent)
 	if has_self and node == null:
 		return
 	var args := [node]

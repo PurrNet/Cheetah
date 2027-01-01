@@ -8215,12 +8215,15 @@ func _shown_by(id: String, cls: String) -> String:
 	return of.name if of.named else "preload(\"%s\")" % of.file
 
 
-# What a view finds the classes in the script of `cls` by, "" for a type in one without a `class_name`, which has no name there
-func _class_by(cls: String, as_type: bool) -> String:
+# What a view finds the script of `cls` by, as a type too: its `class_name`, or for one without, a name the runner gives it there
+# (PurrRunner.views_source), noted in `scripts`
+func _script_by(cls: String, scripts: Dictionary) -> String:
 	var of: Dictionary = lower._classes.get(cls, lower._systems.get(cls, {}))
-	if of.is_empty() or as_type and not of.named:
-		return ""
-	return of.name if of.named else "preload(\"%s\")" % of.file
+	if of.get("named", true):
+		return of.get("name", cls)
+	var id := "_Script%d" % hash(of.file)
+	scripts[id] = of.file
+	return id
 
 
 func _is_sim_member(id: String) -> bool:
@@ -8303,6 +8306,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 	if not _view_keeps(toks, lam_locals, fn_label):
 		return ["", ""]
 	var names := PurrLowerViews.new(toks, raw, body_start)
+	var scripts := {}        # those without a `class_name` the view names
 	var captures := []       # [{key, param, expr_text, purr}]
 	var cap_by_key := {}     # key -> param
 	var replacements := []   # [{start, end, text}]
@@ -8341,11 +8345,8 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 				replacements.append({"start": t.pos - body_start, "end": toks[found[1] - 1].end - body_start, "text": found[0]})
 				i = found[1]
 				continue
-			var as_type := names.is_type(i)
-			if as_type and t.text.begins_with("_") or lower.data.types.has(lower.data._canon(t.text, const_class)):
-				var by := _class_by(const_class, as_type)
-				if by != "":
-					replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": by + "." + t.text})
+			if names.is_type(i) and t.text.begins_with("_") or lower.data.types.has(lower.data._canon(t.text, const_class)):
+				replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": _script_by(const_class, scripts) + "." + t.text})
 				i += 1
 				continue
 		var shown := _shown_by(t.text, const_class) if not lam_locals.has(t.text) and not locals.has(t.text) else ""
@@ -8506,24 +8507,24 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 	var self_expr := "default" if is_global_sys else me()
 	if not _emitting():
 		return ["", "void"]
-	# What has no type in the view can't give one to a variable: a `:=` of it is a `=`. Where one of the match's values gives it, the
-	# view's parameters are declared
+	# A `:=` takes its value's type. Where that's from one of the view's parameters, they're declared with theirs, and `_self` as this
+	# script. One with no type the runner hands it over with, like a list, leaves a `=` of it
 	var types := {}
-	for cap in captures:
-		if PurrLowerViews.type_of(cap.type) != "":
-			types[cap.param] = PurrLowerViews.type_of(cap.type)
-	var lost := {}
-	var bare := {}
+	var bare := {}   # where one of them is, by its `pos`
 	for rep in replacements:
 		if rep.text.begins_with("_self") or rep.text in cap_by_key.values():
-			bare[rep.start + body_start] = true
-			if not types.has(rep.text):
-				lost[rep.start + body_start] = true
-	var untyped := names.untyped(lost)
-	if untyped == names.untyped(bare):
-		types.clear()
-	for at: int in untyped:
-		replacements.append({"start": toks[at].pos - body_start, "end": toks[at].end - body_start, "text": "="})
+			bare[rep.start + body_start] = rep.text.get_slice(".", 0)
+	if not names.untyped(bare).is_empty():
+		if not info.is_empty():   # a system's view has any node
+			types._self = _script_by(const_class, scripts)
+		for cap in captures:
+			if PurrLowerViews.type_of(cap.type) != "":
+				types[cap.param] = PurrLowerViews.type_of(cap.type)
+		for at: int in bare.keys():
+			if types.has(bare[at]):
+				bare.erase(at)
+		for at: int in names.untyped(bare):
+			replacements.append({"start": toks[at].pos - body_start, "end": toks[at].end - body_start, "text": "="})
 	# Rewrite source from back to front so offsets stay exact
 	replacements.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.start > b.start)
 	var rewritten := raw
@@ -8549,6 +8550,10 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 		"at": "%s:%d" % [lower._file, e.line]}
 	if not types.is_empty():
 		lower.views["Godot.Views." + ev_name].types = types
+	if not scripts.is_empty():
+		lower.views["Godot.Views." + ev_name].scripts = scripts
+	if info.get("base", "") == "SimulatedComponent":
+		lower.views["Godot.Views." + ev_name].component = info.name
 	if not held_data.is_empty():
 		lower.views["Godot.Views." + ev_name].held = held_data
 	return ["Send(Godot.Views.%s { %s })" % [ev_name, ", ".join(send_parts)], "void"]
