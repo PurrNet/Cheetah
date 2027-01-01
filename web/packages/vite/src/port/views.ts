@@ -131,7 +131,7 @@ export class Views {
                 found.delete(s);
                 again = true;
                 const read = readOf(reader.at), { draw } = reader;
-                if (read && draw && !draw.moves && !draw.of.valueDeclaration?.getSourceFile().isDeclarationFile) left.push({ file: s.getSourceFile(), at: s.getStart(), message: `${called(ts.findAncestor(reader.at, n => this.runs.has(n)))} reads ${draw.of.name}.${read}. Keep it in a field of the match's.` });
+                if (read && draw && !draw.moves && (read === draw.first || draw.sets.includes(read)) && !draw.of.valueDeclaration?.getSourceFile().isDeclarationFile) left.push({ file: s.getSourceFile(), at: s.getStart(), message: `${called(ts.findAncestor(reader.at, n => this.runs.has(n)))} reads ${draw.of.name}.${read}. Keep it in a field of the match's.` });
             }
         }
         const all = this.own.size;
@@ -198,6 +198,11 @@ export class Views {
             const made = ts.isVariableDeclarationList(s.initializer) ? s.initializer.declarations[0] : undefined;
             return !s.awaitModifier && !!made && ts.isIdentifier(made.name) && this.reads(s.expression, does) && this.only(s.statement, does);
         }
+        if (ts.isForStatement(s)) { // for (let i = 0; i < 3; i++) this.hearts[i]!.hidden = i < this.hp;
+            const { initializer: made, condition, incrementor: step } = s;
+            return !!made && ts.isVariableDeclarationList(made) && made.declarations.every(d => ts.isIdentifier(d.name) && !!d.initializer && this.reads(d.initializer, does)) && !!condition && this.reads(condition, does)
+                && !!step && (ts.isPostfixUnaryExpression(step) || ts.isPrefixUnaryExpression(step)) && made.declarations.some(d => d.name.getText() === step.operand.getText()) && this.only(s.statement, does);
+        }
         if (ts.isVariableStatement(s)) {
             if (!(s.declarationList.flags & ts.NodeFlags.Const)) return false;
             return s.declarationList.declarations.every(d => {
@@ -219,6 +224,9 @@ export class Views {
             if (root) does.draws.push({ ...root, first: root.first ?? drawn.first, sets: root.first ? [...drawn.sets, root.first] : drawn.sets, once: drawn.once, moves: drawn.moves });
             return drawn.given.every(g => this.reads(g, does));
         }
+        // this.hp > 3 ? this.bar.show() : this.bar.hide(); and this.isHit && this.flash();
+        if (ts.isConditionalExpression(e)) return this.reads(e.condition, does) && this.line(e.whenTrue, does) && this.line(e.whenFalse, does);
+        if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return this.reads(e.left, does) && this.line(e.right, does);
         if (!ts.isCallExpression(e)) return false;
         if (ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "forEach" && e.arguments.length === 1) {
             const f = e.arguments[0]!;

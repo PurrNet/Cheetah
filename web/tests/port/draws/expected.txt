@@ -87,6 +87,51 @@ src/door.ts: ported
      }
  
      /** What only draws is in the View of each line that calls it. */
+src/hearts.ts: ported
+--- src/hearts.ts
++++ src/hearts.ts (ported)
+@@ -1,4 +1,6 @@
+-export class Hearts {
++import { simulate, Simulated, View } from "@purrnet/cheetah";
++
++export class Hearts extends Simulated {
+     hp = 3;
+     private asked = 0;
+     declare hearts: HTMLElement[];
+@@ -14,21 +16,23 @@
+         return this.asked++;
+     }
+ 
+-    update(dt: number) {
+-        for (let i = 0; i < this.hearts.length; i++) this.hearts[i]!.hidden = i >= this.hp;
++    @simulate update(dt: number) {
++        View(() => { for (let i = 0; i < this.hearts.length; i++) this.hearts[i]!.hidden = i >= this.hp; });
+         this.hp -= dt;
+         for (let i = 0; i < 3; i++) {
+-            this.hearts[i]!.title = `${i}`;
++            View(() => { this.hearts[i]!.title = `${i}`; });
+             this.hp += 0.001;
+         }
+ 
+-        this.frame.hidden = true; this.frame.title = `${this.lost}`;
+-        if (this.hp > 2)
+-            this.warning.textContent = "All is" +
+-                " well";
+-        else this.warning.textContent = "Careful";
+-        this.hp > 1 ? this.warning.remove() : this.frame.append(this.warning);
+-        this.hp > 3 && console.log("more than all");
++        View(() => {
++            this.frame.hidden = true; this.frame.title = `${this.lost}`;
++            if (this.hp > 2)
++                this.warning.textContent = "All is" +
++                    " well";
++            else this.warning.textContent = "Careful";
++            this.hp > 1 ? this.warning.remove() : this.frame.append(this.warning);
++            this.hp > 3 && console.log("more than all");
++        });
+ 
+         // What it hands over changes the match, and the match asks for the song
+         this.frame.className = `${this.next}`;
 src/left.ts: ported
 --- src/left.ts
 +++ src/left.ts (ported)
@@ -143,13 +188,22 @@ Done:
   src/door.ts:42: wrapped: `if (this.hint) this.hint.textContent = "Open"` and the 3 lines after it in `View(() => { ... })`: It runs every tick. A @view method shows it every frame.
   src/door.ts:56: wrapped: `void creak.play()` and the line after it in `View(() => { ... })`: It only draws.
   src/door.ts:61: wrapped: `const score = document.getElementById("score")!` and the 2 lines after it in `View(() => { ... })`: It only draws.
+  src/hearts.ts:3: simulated: Hearts
+  src/hearts.ts:19: tick: update
+  src/hearts.ts:20: wrapped: `for (let i = 0; i < this.hearts.length; i++) this.hearts[...` in `View(() => { ... })`: It runs every tick. A @view method shows it every frame.
+  src/hearts.ts:23: wrapped: `this.hearts[i]!.title = `${i}`` in `View(() => ...)`: It only draws.
+  src/hearts.ts:27: wrapped: `this.frame.hidden = true` and the 4 lines after it in `View(() => { ... })`: It runs every tick. A @view method shows it every frame.
   src/left.ts:6: simulated: Lamp
   src/left.ts:15: tick: update
   src/gate.ts:15: wrapped: `this.label.textContent = `${this.hp}`` and the line after it in `PurrView(() => { ... })`: It runs every tick. A @view method shows it every frame.
 
-Left for you (12 things):
+Left for you (16 things):
   src/door.ts:17: Nothing says if dt is in seconds or milliseconds. Take it out, and write const dt = Match.deltaTime; for seconds.
   src/door.ts:19: PTS0002: update can't use body, it's this machine's. Use it in a @view.
+  src/hearts.ts:19: Nothing says if dt is in seconds or milliseconds. Take it out, and write const dt = Match.deltaTime; for seconds.
+  src/hearts.ts:38: PTS0002: update can't use frame, it's this machine's. Use it in a @view.
+  src/hearts.ts:39: Hearts.update reads song.paused. Keep it in a field of the match's.
+  src/hearts.ts:40: PTS0002: update can't use song, it's this machine's. Use it in a @view.
   src/left.ts:15: Nothing says if dt is in seconds or milliseconds. Take it out, and write const dt = Match.deltaTime; for seconds.
   src/left.ts:16: Lamp.update reads mesh.visible. Keep it in a field of the match's.
   src/left.ts:17,24: PTS0002: update can't use mesh, it's this machine's. Use it in a @view.

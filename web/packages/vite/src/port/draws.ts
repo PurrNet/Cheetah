@@ -77,7 +77,7 @@ const LIST: readonly Listed[] = [
     { from: PIXI, on: /^Sprite$/, set: /^texture$/, sets: LOOK },
     { from: PIXI, on: /^AnimatedSprite$/, set: /^(?:animationSpeed|loop)$/, call: /^(?:play|stop|gotoAndPlay|gotoAndStop)$/, sets: ["playing", "currentFrame", "texture"] },
     { from: PIXI, on: /^Container$/, set: /^(?:x|y|position|scale|rotation|angle|width|height)$/, sets: PLACE, moves: true },
-    { from: HOWLER, on: /^(?:Howl|HowlerGlobal)$/, call: /^(?:play|stop|pause|volume|fade|rate|mute|seek)$/, once: true },
+    { from: HOWLER, on: /^(?:Howl|HowlerGlobal)$/, call: /^(?:play|stop|pause|volume|fade|rate|mute|seek)$/, sets: ["playing"], once: true },
 ];
 
 const AWAY = (e: ts.Expression): ts.Expression => {
