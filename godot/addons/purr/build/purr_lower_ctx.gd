@@ -8548,7 +8548,9 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 	var ev_fields := []
 	var param_names := []
 	var held_data := {}   # of those, the ones with an object of a data class, which the runner makes for the lambda
-	var lists := {}       # ...and the lists of the script's own variables, which have those variables' types there, `Array[int]`
+	# ...and the lists of the script's own variables, which have those variables' types there, `Array[int]`. Not those of scenes, which
+	# the match has as numbers
+	var lists := {}
 	var send_parts := PackedStringArray(["self = %s" % self_expr, "line = %d" % e.line])
 	for cap in captures:
 		ev_fields.append({"name": cap.param, "purr": cap.purr})
@@ -8556,7 +8558,7 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 		var named: String = cap.key.get_slice(":", 1)
 		if lower.data.holds(cap.type):
 			held_data[cap.param] = cap.type
-		elif cap.key.begins_with("var:") and cap.type.get_slice("[", 0) in ["Array", "Dictionary"] and not locals.has(named) \
+		elif cap.key.begins_with("var:") and cap.type.get_slice("[", 0) in ["Array", "Dictionary"] and not "PackedScene" in cap.type and not locals.has(named) \
 				and lower.declaring(info.get("name", ""), "fields", named) != "":
 			lists[cap.param] = named
 		lower.nobody.shown("Godot.Views." + ev_name, cap.param, cap.type, cap.players)

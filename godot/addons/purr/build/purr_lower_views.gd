@@ -57,11 +57,20 @@ func _read_lambda(open: int) -> void:
 # Whether the line beginning at `i` is the `else:` of an `if` on a lambda's own line, `var f := func(n): if n > 2: a()`, which is
 # written under that line. `first`: the index of what's first in the lambda
 func _is_else(i: int, first: int) -> bool:
-	if not _toks[i].text in ["elif", "else"] or _begins.has(first) or not range(first, i).any(func(k: int) -> bool: return _toks[k].text == "if" and _is_op(k - 1, [":", ";"])):
+	if not _toks[i].text in ["elif", "else"] or _begins.has(first):
 		return false
+	var open := 0    # the `if`s on that line that have no `else:` yet
+	var own := true  # whether `k` is on it, or on the line of an `else:` under it
+	var k := first
+	while k < i:
+		if _begins.has(k):
+			own = _toks[k].col == _toks[i].col
+		if own and _toks[k].k == "kw":
+			open += int(_toks[k].text == "if" and _is_op(k - 1, [":", ";"])) - int(_toks[k].text == "else" and _is_op(k + 1, [":"]))
+		k = _closing(k) + 1
 	while first > 0 and not _is_statement(first):
 		first -= 1
-	return _toks[i].col == _toks[first].col
+	return open > 0 and _toks[i].col == _toks[first].col
 
 
 func _is_op(i: int, ops: Array) -> bool:

@@ -3756,14 +3756,12 @@ func _run_view(ename: String, fields: Dictionary, predicted: bool, verified: boo
 	script.callv(info.fn, args)
 
 
-# A list or a dictionary with the type `on`'s variable `named` has: an `Array[int]` takes no plain one. One of scenes is the node's
-# own, as the match has them as numbers
+# A list or a dictionary with the type `on`'s variable `named` has: an `Array[int]` takes no plain one
 static func _typed_as(on: Object, named: String, value: Variant) -> Variant:
-	if typeof(on.get(named)) != typeof(value) or not (value is Array or value is Dictionary):
+	if typeof(on.get(named)) != typeof(value):
 		return value
 	var out = on.get(named).duplicate()
-	if not &"PackedScene" in ([out.get_typed_class_name()] if out is Array else [out.get_typed_key_class_name(), out.get_typed_value_class_name()]):
-		out.assign(value)
+	out.assign(value)
 	return out
 
 

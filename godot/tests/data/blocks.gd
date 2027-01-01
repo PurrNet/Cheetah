@@ -87,6 +87,8 @@ func _step(delta: float) -> void:
 			return sum
 		var size := func(hp): if hp > 2: return hp
 		else: return -hp
+		if hp > 9: size = func(hp): if hp > 2: return 1 else: return 0
+		else: _got.small = hp
 		_got.lambdas = [[1, 2].map(func(n): return n * hp), add.call(20, 1), size.call(9), size.call(1), hp]
 	)
 	Simulated.view(func():
