@@ -1055,6 +1055,7 @@ static void gen_shard_between(gen *g, const decl *view, const char *pad, bool be
 static bool shard_between(const gen *g, const decl *view);
 static void gen_between_helpers(gen *g);
 static void gen_confirm_value(sb *o, type t, const char *place, const char *pad, int depth);
+static void gen_confirm_functions(gen *g);
 static void gen_glide_value(sb *o, type t, const char *place, bool glide, const char *pad);
 
 // The fields of objects in a store that a statement or a call changes, each by its address (stored_place)
@@ -16359,6 +16360,7 @@ static void gen_text_helpers(gen *g)
     gen_list_helpers(g, false);
     gen_map_helpers(g, false);
     gen_grid_helpers(g);
+    gen_confirm_functions(g);
     gen_array_heap_helpers(g, false);
     gen_result_copies(g, false);
     if (prog->animation) {
@@ -28036,6 +28038,7 @@ static bool confirmed_copies(const decl *d)
 }
 
 static void gen_confirm_decl(sb *o, const decl *d, const char *value, const char *pad, int depth);
+static bool holds_itself(const decl *d);
 
 // `place` (C, a stored value of type `t`) copied from the confirmed world:
 // its text, lists, maps, sets and grids are places in that world's heap,
@@ -28066,6 +28069,10 @@ static void gen_confirm_value(sb *o, const type t, const char *place, const char
     }
     if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) { // An object, read in that world's stores (purr_sfar_*)
         sb_printf(o, "%s%s.id = purr_objects_confirmed(%s.id);\n", pad, place, place);
+        return;
+    }
+    if (t.kind == TY_STRUCT && holds_itself(t.decl)) {
+        sb_printf(o, "%spurr_confirm_%s(&%s);\n", pad, type_cname(t.decl), place);
         return;
     }
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) {
@@ -28122,6 +28129,22 @@ static void gen_confirm_decl(sb *o, const decl *d, const char *value, const char
                         : hp->array ? (type){TY_ARRAY, (decl *)hp->array}
                                    : (type){TY_STRING, NULL};
         gen_confirm_value(o, part, hp->path, pad, depth);
+    }
+}
+
+// The same as functions, for the structs that hold others of themselves
+static void gen_confirm_functions(gen *g)
+{
+    sb *o = &g->c;
+    for (int pass = 0; pass < 2; pass++) {
+        for (int i = 0; i < g->prog->structs.count; i++) {
+            const decl *d = g->prog->structs.items[i];
+            if (d->is_shared || !holds_itself(d)) continue;
+            sb_printf(o, "PURR_HELPER void purr_confirm_%s(%s *v)%s\n", type_cname(d), type_cname(d), pass ? "\n{" : ";");
+            if (!pass) continue;
+            gen_confirm_decl(o, d, "(*v)", "    ", 0);
+            sb_put(o, "}\n\n");
+        }
     }
 }
 
@@ -36867,7 +36890,7 @@ static void gen_system_run(gen *g, const decl *sys)
             sb_put(o, "    if (!purr_w->Time.stepping) {\n        *purr_work = 0;\n        return 1u;\n    }\n");
         }
         const uint64_t cost = stmt_cost(sys->body);
-        bool all_cached = predicts_near(g) && sys->per_entity;
+        bool all_cached = predicts_near(g) && sys->per_entity && rows_cache_count(g);
         for (int a = 0; all_cached && a < prog->archetypes.count; a++) {
             if (runs_on(g, sys, a) && !rows_cacheable(g, sys, a)) all_cached = false;
         }

@@ -1,8 +1,8 @@
 // Types that need a field-by-field or heap-walking comparator instead of memcmp:
-// heap-bearing types, and structs/arrays with padding, empty layout, or [Native] fields.
+// heap-bearing types, those with an object in them, and structs/arrays with padding, empty layout, or [Native] fields.
 static bool near_value_needs_fn(const type t)
 {
-    if (type_has_text(t)) return true;
+    if (type_needs_own(t)) return true;
     if (t.kind == TY_STRUCT || t.kind == TY_ARRAY) return near_plain_bytes(t) <= 0;
     return false;
 }
@@ -23,11 +23,14 @@ static void gen_near_field(sb *o, const client_codec *types, type t, const char 
     else sb_printf(o, "%sif (memcmp(&%s, &%s, sizeof %s)) return false;\n", pad, x, y, x);
 }
 
-static void gen_near_same_value(gen *g, const client_codec *types, const decl *d, const char *a, const char *b, const char *pad)
+// All of a value's fields, or only those with an object in them, or only the others
+enum { NEAR_ALL, NEAR_OBJECTS, NEAR_VALUES };
+
+static void gen_near_same_fields(gen *g, const client_codec *types, const decl *d, const char *a, const char *b, const char *pad, const int which)
 {
     for (int k = 0; k < d->fields.count; k++) {
         const field *f = &d->fields.items[k];
-        if (f->native) continue;
+        if (f->native || (which != NEAR_ALL && type_has_shared(f->type) != (which == NEAR_OBJECTS))) continue;
         // Checked separately against the handovers and receipts in purr_near_shard.
         if (d == g->prog->shard_state && carries_shard(g) && (str_eq_c(f->name, "moves") || str_eq_c(f->name, "heard") || str_eq_c(f->name, "sent")
                                          || str_eq_c(f->name, "acked") || str_eq_c(f->name, "outbox"))) continue;
@@ -42,9 +45,17 @@ static void gen_near_same_value(gen *g, const client_codec *types, const decl *d
     }
 }
 
+static void gen_near_same_value(gen *g, const client_codec *types, const decl *d, const char *a, const char *b, const char *pad)
+{
+    gen_near_same_fields(g, types, d, a, b, pad, NEAR_ALL);
+}
+
+#include "predict_objects_codegen.inc"
+
 static void gen_near_values(gen *g, const client_codec *types)
 {
     sb *o = &g->c;
+    gen_near_object(g);
     if (g->prog->visibility_state && comp_stored_count(g, g->prog->predict_far->index)) {
         const int map = g->prog->visibility_state->fields.items[3].type.decl->index;
         sb_printf(o, "PURR_HELPER bool purr_near_anchors(const purr_world *p, const purr_world *from, const purr_world *to)\n{\n"
@@ -80,6 +91,22 @@ static void gen_near_values(gen *g, const client_codec *types)
                       "    return x.bytes == y.bytes && (!x.bytes || !memcmp(x.ptr, y.ptr, x.bytes));\n}\n\n");
             continue;
         }
+        if (t.kind == TY_STRUCT && t.decl->is_shared) {
+            sb_printf(o, "    return purr_near_object(%du, a->id, b->id);\n}\n\n", t.decl->shared_index);
+            continue;
+        }
+        if (type_has_shared(t) && (t.kind == TY_OPTIONAL || t.kind == TY_FAILABLE || (t.kind == TY_STRUCT && t.decl->optional_of))) {
+            // (Where there's none, what it has in its place counts for nothing)
+            const bool kept = t.kind == TY_STRUCT;
+            const char *const has = kept ? field_cname(&t.decl->fields.items[1]) : "ok";
+            sb x = {0}, y = {0};
+            sb_printf(&x, "a->%s", kept ? field_cname(&t.decl->fields.items[0]) : "value");
+            sb_printf(&y, "b->%s", kept ? field_cname(&t.decl->fields.items[0]) : "value");
+            sb_printf(o, "    if (a->%s != b->%s) return false;\n    if (!a->%s) return true;\n", has, has, has);
+            gen_near_field(o, types, t.decl->fields.items[0].type, x.data, y.data, "    ");
+            sb_put(o, "    return true;\n}\n\n");
+            continue;
+        }
         if (t.kind == TY_STRUCT) {
             gen_near_same_value(g, types, t.decl, "(*a)", "(*b)", "    ");
             sb_put(o, "    return true;\n}\n\n");
@@ -103,7 +130,8 @@ static void gen_near_values(gen *g, const client_codec *types)
             gen_near_field(o, types, et, "*x", "*y", "        ");
             sb_put(o, "    }\n");
         } else if (t.kind == TY_MAP || t.kind == TY_SET) {
-            const bool plain_entries = !type_has_text(et) && (t.kind == TY_SET || !type_has_text(t.decl->fields.items[1].type));
+            // (A page both share can have an object's number that stands for something else in each)
+            const bool plain_entries = !type_needs_own(et) && (t.kind == TY_SET || !type_needs_own(t.decl->fields.items[1].type));
             if (plain_entries) {
                 sb_printf(o, "    if (a->live != b->live || a->last_order != b->last_order) return false;\n"
                              "    if (!a->live) return true;\n"
@@ -172,7 +200,7 @@ static void gen_near_frames(gen *g, const client_codec *types)
 {
     for (int i = 0; i < g->tasks.count; i++) {
         const decl *fn = g->tasks.items[i].fn, *frame = g->tasks.items[i].frame;
-        if (!task_table_in(fn, false) || !prediction_plan_of(g)->private_tasks[i]) continue;
+        if (!task_table_in(fn, false) || !prediction_plan_of(g)->private_tasks[i] || decl_has_shared(frame)) continue;
         sb_printf(&g->c, "PURR_HELPER bool purr_near_same_frame_%s(const purr_world *p, const purr_world *q, const purr_task_%s *a, const purr_task_%s *b)\n{\n    (void)p; (void)q; (void)a; (void)b;\n",
                   task_id(fn), task_id(fn), task_id(fn));
         gen_near_same_value(g, types, frame, "a->frame", "b->frame", "    ");
@@ -187,7 +215,7 @@ static void gen_near_tasks(gen *g, const client_codec *types, bool stored_far, b
         const decl *fn = g->tasks.items[i].fn, *frame = g->tasks.items[i].frame;
         if (!task_table_in(fn, false)) continue;
         const char *id = task_id(fn);
-        const bool local = stored_far && prediction_plan_of(g)->private_tasks[i];
+        const bool local = stored_far && prediction_plan_of(g)->private_tasks[i], objects = decl_has_shared(frame);
         bool plain_frame = true; // Its fields can be compared as bytes
         for (int k = 0; k < frame->fields.count; k++)
             plain_frame &= frame->fields.items[k].native || near_plain_bytes(frame->fields.items[k].type) > 0;
@@ -219,7 +247,7 @@ static void gen_near_tasks(gen *g, const client_codec *types, bool stored_far, b
             // Far first: where there are many tasks most are a far thing's, and those went on in the confirmed world alone
             sb_put(o, "            if (a && b && purr_entity_equal(a->task.owner, b->task.owner)) {\n"
                       "                if (purr_has_purr_far_hinted(p, a->task.owner, &hint)) { i++; j++; continue; }\n");
-            if (waits) { // One that is in both but came out otherwise may wait as its owner's values may
+            if (waits && !objects) { // One that is in both but came out otherwise may wait as its owner's values may
                 sb_printf(o, "                if ((memcmp(&a->task, &b->task, sizeof a->task) || !purr_near_same_frame_%s(p, q, a, b))\n"
                              "                    && !(a->task.order == b->task.order && purr_entity_alive(&p->entities, a->task.owner)\n"
                              "                         && purr_row_waits(&edge, a->task.owner))) return false;\n", id);

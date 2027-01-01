@@ -1,0 +1,63 @@
+// Shapes of a game that predicts only what's near, each of which purrc once wrote wrong C for, or none (predict_shapes_test.c)
+settings
+{
+    maxPlayers = 2;
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+
+struct Leaf { int worth; string name; List<Leaf> kids; Map<int, Leaf> named; } // Holds others of itself
+
+#if PLACELESS
+component Place { float2 position; } // Nothing can be far(with Prediction.Owned, another player's still is), and some have parents
+#else
+component Place { [Position] float2 position; }
+#endif
+component Tree { Leaf root; }
+component Wide { float4 a; float4 b; int turns; }
+component Ghost { int seen; } // No entity has one
+input Controls { int step; }
+local singleton Drawn { int near; int far; }
+
+scene Main { }
+
+Leaf Grown(int worth)
+{
+    mut var middle = Leaf { worth = worth * 10, name = $"middle {worth}" };
+    middle.kids.Add(Leaf { worth = worth * 100, name = $"leaf {worth}" });
+    mut var root = Leaf { worth = worth, name = $"root {worth}" };
+    root.named[3] = middle;
+    return root;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    var near = Spawn(Place { }, Owner { player = PlayerID(0) }, Tree { }, Wide { });
+    Spawn(Place { position = float2(40, 0) }, Owner { player = PlayerID(1) }, Tree { }, Wide { });
+    var child = Spawn(Place { }, Wide { });
+    child.SetParent(near, false);
+}
+
+system Grow(mut Tree tree, Controls controls) { if (controls.step > 0) tree.root = Grown(controls.step); }
+
+[Tick] system Turn(Wide wide, mut World world) // Changes what it reads through its World
+{
+    world.Edit<Wide>(this, mine) { mine.a.x = wide.b.y + 1; mine.b.y = wide.a.x; mine.turns += 1; }
+}
+
+[Tick] system Haunt(mut Ghost ghost) { ghost.seen += 1; }
+
+view Show(Tree tree, Place place, mut Drawn drawn)
+{
+    mut var sum = tree.root.worth + tree.root.name.length * 1000000;
+    foreach (var it in tree.root.named)
+    {
+        sum += it.value.worth;
+        foreach (var leaf in it.value.kids) if (leaf.name == $"leaf {tree.root.worth}") sum += leaf.worth;
+    }
+    if (place.position.x > 10) drawn.far = sum;
+    else drawn.near = sum;
+}

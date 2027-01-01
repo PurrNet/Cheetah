@@ -28,6 +28,50 @@ static void prediction_read(prediction_uses *u, const decl *d, bool write)
     if (!found) vec_push(u->writes, d);
 }
 static void prediction_code(const program *p, prediction_uses *u, const decl *d);
+
+// The stores of the objects a value of type `t` has in it
+static void prediction_stores_of(const type t, type_walk *been, comp_mask *of)
+{
+    if (!t.decl) return;
+    if (t.kind == TY_STRUCT && t.decl->is_shared) {
+        *of = mask_or(*of, mask_bit(t.decl->shared_index));
+        return;
+    }
+    if (!type_has_shared(t) || !type_walk_new(been, t.decl)) return;
+    for (int i = 0; i < t.decl->fields.count; i++) prediction_stores_of(t.decl->fields.items[i].type, been, of);
+}
+
+// Whether a value of `d`'s leads to an object of one of the stores `to`, through others too
+static bool prediction_leads_to(const program *p, const decl *d, const comp_mask to)
+{
+    comp_mask of = mask_none(), had;
+    type_walk been = {0};
+    for (int i = 0; i < d->fields.count; i++) prediction_stores_of(d->fields.items[i].type, &been, &of);
+    do {
+        had = of;
+        for (int s = 0; s < p->shared_structs.count; s++) {
+            if (!mask_has(had, s)) continue;
+            type_walk in = {0};
+            for (int i = 0; i < p->shared_structs.items[s]->fields.count; i++) prediction_stores_of(p->shared_structs.items[s]->fields.items[i].type, &in, &of);
+        }
+    } while (!mask_eq(had, of));
+    return mask_intersects(of, to);
+}
+
+// What an object holds is part of whatever has it, so code that changes one changes all that can lead to it: what reads any
+// of those needs it run first, and a singleton that can have one is as the predicted ticks left it
+static void prediction_objects(const program *p, prediction_uses *u, const comp_mask written)
+{
+    if (!p->uses_shared || !mask_any(written)) return;
+    for (int i = 0; i < p->components.count; i++) {
+        const decl *d = p->components.items[i];
+        if (!d->is_local && decl_has_shared(d) && prediction_leads_to(p, d, written)) prediction_read(u, d, true);
+    }
+    for (int i = 0; i < p->singletons.count; i++) {
+        const decl *d = p->singletons.items[i];
+        if (!d->is_local && decl_has_shared(d) && prediction_leads_to(p, d, written)) prediction_read(u, d, true);
+    }
+}
 static void prediction_stmt(const program *p, prediction_uses *u, const stmt *s);
 static void prediction_event(const program *p, prediction_uses *u, const decl *event)
 {
@@ -118,6 +162,7 @@ static void prediction_code(const program *p, prediction_uses *u, const decl *d)
     for (int i = 0; i < d->world_uses.count; i++) prediction_read(u, d->world_uses.items[i].component, d->world_uses.items[i].writes);
     // What a query reads of the tick's start is what the tick before left: its writers are wanted as any read's are
     for (int i = 0; i < d->previous_reads.count; i++) prediction_read(u, d->previous_reads.items[i], false);
+    prediction_objects(p, u, d->shared_writes); // (Those of all it calls too)
     // Task registries are not yet partitioned by causal ownership.
     if (d->starts_tasks || d->task_access[0]) u->writes_all = true;
     prediction_stmt(p, u, d->body);

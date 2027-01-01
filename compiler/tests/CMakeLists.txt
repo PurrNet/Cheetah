@@ -2617,7 +2617,7 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each
-    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS)
+    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS BAGS)
         foreach(mode IN ITEMS ALL RANGE OWNED)
             set(target purr_perf_predict_${kind}_${mode})
             set(bridge)
@@ -3920,6 +3920,28 @@ purr_add_game(purrc_e2e_predict_state_owned SOURCES e2e/predict_state.purr NAME 
 target_include_directories(purrc_e2e_predict_state_owned PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_predict_state_owned COMMAND purrc_e2e_predict_state_owned)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
+purr_e2e_test(predict_kept_objects) # ...and not one that left an object it has otherwise
+# ...whichever number it has, in lists, maps, sets and others, near, far and at the edge
+foreach(mode IN ITEMS RANGE OWNED)
+    string(TOLOWER "${mode}" mode_name)
+    purr_add_game(purrc_e2e_predict_objects_${mode_name} SOURCES e2e/predict_objects.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_objects_test.c)
+    target_include_directories(purrc_e2e_predict_objects_${mode_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purrc_e2e_predict_objects_${mode_name} PRIVATE ${mode}=1)
+    add_test(NAME purrc_e2e_predict_objects_${mode_name} COMMAND purrc_e2e_predict_objects_${mode_name})
+endforeach()
+# ...and shapes that it once wrote wrong C for: what nothing has, what holds others of itself, no position
+foreach(mode IN ITEMS RANGE OWNED)
+    foreach(shape IN ITEMS PLACED PLACELESS)
+        string(TOLOWER "${mode}_${shape}" shape_name)
+        purr_add_game(purrc_e2e_predict_shapes_${shape_name} SOURCES e2e/predict_shapes.purr NAME game DEFINES ${mode} ${shape}
+            WARNINGS "system 'Haunt' never runs: no entity matches its parameters"
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_shapes_test.c)
+        target_include_directories(purrc_e2e_predict_shapes_${shape_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(purrc_e2e_predict_shapes_${shape_name} PRIVATE ${shape}=1 ${mode}=1)
+        add_test(NAME purrc_e2e_predict_shapes_${shape_name} COMMAND purrc_e2e_predict_shapes_${shape_name})
+    endforeach()
+endforeach()
 purr_e2e_test(predict_edge) # ...and what differs only at the edge of the range waits for them to run again for their age
 purr_e2e_test(predict_edge_tasks) # ...and what a task there holds, plain or in a list
 purr_add_game(purrc_e2e_predict_edge_tasks_lists SOURCES e2e/predict_edge_tasks.purr NAME game DEFINES LISTS
@@ -3936,6 +3958,7 @@ target_include_directories(purrc_e2e_predict_whose_owned PRIVATE "${PROJECT_SOUR
 target_compile_definitions(purrc_e2e_predict_whose_owned PRIVATE OWNED)
 add_test(NAME purrc_e2e_predict_whose_owned COMMAND purrc_e2e_predict_whose_owned)
 purr_e2e_test(predict_owned)
+purr_e2e_test(verified_tree) # ...and a struct that holds others of itself
 purr_e2e_test(predict_owned_retag)
 purr_e2e_test(owned_dependencies)
 # A dense cyclic producer graph must stay data, rather than thousands of C
@@ -3977,7 +4000,7 @@ foreach(mode IN ITEMS ALL RANGE OWNED)
 endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
-foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks turns)
+foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks turns bags naps)
     set(game "${kind}")
     set(defines)
     if(kind MATCHES "^(looks|turns)$") # The crowd's again, with cameras that move in every input: the match reads none, or how one is turned
@@ -3986,6 +4009,10 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks
         if(kind STREQUAL "turns")
             list(APPEND defines TURNS)
         endif()
+    endif()
+    if(kind STREQUAL "naps") # The bags' again, with tasks that have some
+        set(game bags)
+        set(defines NAPS)
     endif()
     if(kind STREQUAL "shards") # The crowd's again, in a world cut in four
         set(game crowd)
@@ -4011,7 +4038,7 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks
         endif()
         target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
         purr_test_parallel_work(${target} 1u)
-        target_compile_definitions(${target} PRIVATE "KEPT_GAME=\"${kind} ${mode}\""
+        target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"${kind} ${mode}\""
             "KEPT_C=\"${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
             $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
             $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1> $<$<IN_LIST:${kind},looks$<SEMICOLON>turns>:KEPT_LOOKS=1>
@@ -4045,7 +4072,7 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks
         else()
             add_test(NAME ${target}_finds COMMAND ${target} --broken)
         endif()
-        if(kind MATCHES "^(crowd|owners|managers|balls|shards)$") # Run again for their age a few an update, with seeds where that once went wrong
+        if(kind MATCHES "^(crowd|owners|managers|balls|shards|bags)$") # Run again for their age a few an update, with seeds where that once went wrong
             add_test(NAME ${target}_spread COMMAND ${target} --spread --from 90001)
             set_tests_properties(${target}_spread PROPERTIES ENVIRONMENT "PURR_TASKS_CHECK=1") # Each run's worlds park the tasks of what is far by themselves
         endif()
