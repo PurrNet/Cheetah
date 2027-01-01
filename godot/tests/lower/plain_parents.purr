@@ -55,7 +55,7 @@ system Shelved__in_the_world(mut Shelved shelved, mut Transform transform, Time 
 [Tick]
 system Shelved__others(mut Shelved shelved, Transform transform, mut World world)
 {
-    if (!world.Exists(shelved.other))
+    if (!world.Has<Shelved>(shelved.other))
     {
         return;
     }
@@ -79,7 +79,7 @@ system Shelved__others(mut Shelved shelved, Transform transform, mut World world
 [Tick]
 system Shelved__goes(Shelved shelved, mut World world)
 {
-    if (!world.Exists(shelved.to) || !world.Exists(shelved.other))
+    if (!world.Has<Shelved>(shelved.to) || !world.Has<Shelved>(shelved.other))
     {
         return;
     }

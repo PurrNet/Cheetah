@@ -26,7 +26,7 @@ system Vane__step(mut Vane vane, mut Transform transform, mut Godot.KeptAngles k
     Godot.Forget(keptAngles);
     vane.seen = Godot.Angles(keptAngles, transform.localRotation);
     vane.heading = Godot.Angles(keptAngles, transform.localRotation).y + (Godot.Angles(keptAngles, transform.localRotation) * 57.29577951308232).y + Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(this), transform)).y + (Godot.Euler(Godot.GlobalTurn(world.ParentToWorld(this), transform)) * 57.29577951308232).y;
-    if (world.Exists(vane.target))
+    if (world.Has<Vane>(vane.target))
     {
         Godot.SetRotationOf(world, vane.target, quaternion.Euler(Godot.Angles(keptAngles, transform.localRotation)));
         { mut var turned_24_10 = Godot.Euler(Godot.RotationOf(world, vane.target)); turned_24_10.y -= delta; Godot.SetRotationOf(world, vane.target, quaternion.Euler(turned_24_10)); }

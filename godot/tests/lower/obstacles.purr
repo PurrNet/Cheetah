@@ -78,7 +78,7 @@ system Keeper__guard(mut Keeper keeper, Box3D.Body body, Godot.Character3D chara
         Godot.SetAvoidanceLayer(world, keeper.keep_out, 3, false);
     }
     world.Edit<Godot.NavigationObstacle>(keeper.keep_out, edited) { edited.shape.avoidance_layers |= 1 << 4; }
-    if (world.Exists(keeper.door) && Godot.ObstacleOf(world, world.Get<Door>(keeper.door).wall).affect_navigation_mesh)
+    if (world.Has<Door>(keeper.door) && Godot.ObstacleOf(world, world.Get<Door>(keeper.door).wall).affect_navigation_mesh)
     {
         world.Edit<Godot.NavigationObstacle>(world.Get<Door>(keeper.door).wall, edited) { edited.shape.height += 0.5; }
         world.Edit<Godot.NavigationRegion>(world.Get<Door>(keeper.door).way, edited) { edited.navigation_layers = 3; }

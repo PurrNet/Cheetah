@@ -58,7 +58,7 @@ event(Struck struck) Knight_hurt(mut Knight purrSelf, World purrWorld)
     {
         Send(PurrShown_Knight_c0 { self = this, line = 0, a0 = struck.amount, a1 = Blow.Heavy });
     }
-    if (purrWorld.Exists(purrSelf.rival))
+    if (purrWorld.Has<Knight>(purrSelf.rival))
     {
         Send(PurrShown_Knight_c1 { self = purrSelf.rival, line = 1, a0 = 0.5, a1 = float3(0.0, 1.0, 0.0) });
     }

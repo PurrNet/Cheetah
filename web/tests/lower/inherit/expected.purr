@@ -144,7 +144,7 @@ system Unit_tick(mut Unit purrSelf, World purrWorld, without Harvester)
 {
     purrSelf.ticks += 1;
     purrSelf.cap = Unit_maxHealth();
-    if (purrWorld.Exists(purrSelf.gear))
+    if (purrWorld.Has<Weapon>(purrSelf.gear))
     {
         purrSelf.strength = (Weapon_power_any() at purrSelf.gear);
     }
@@ -157,11 +157,11 @@ system Unit_tick(mut Unit purrSelf, World purrWorld, without Harvester)
     {
         purrSelf.seen += 10;
     }
-    if (purrWorld.Exists(t))
+    if (purrWorld.Has<Unit>(t))
     {
         purrSelf.seen += 100;
     }
-    if (purrWorld.Exists(t) && purrSelf.ticks % 3 == 0)
+    if (purrWorld.Has<Unit>(t) && purrSelf.ticks % 3 == 0)
     {
         Unit_takeDamage_any(2) at t;
     }
@@ -275,7 +275,7 @@ event(Knock k) Chest_knocked(mut Chest purrSelf)
 system Knocker_knock(mut Knocker purrSelf, World purrWorld)
 {
     purrSelf.ticks += 1;
-    if (purrWorld.Exists(purrSelf.box))
+    if (purrWorld.Has<Crate>(purrSelf.box))
     {
         purrSelf.box.Send(Knock { times = purrSelf.ticks });
     }
@@ -325,7 +325,7 @@ void Unit_tick_Harvester_base() given (mut Unit purrSelf, World purrWorld)
 {
     purrSelf.ticks += 1;
     purrSelf.cap = Harvester_maxHealth();
-    if (purrWorld.Exists(purrSelf.gear))
+    if (purrWorld.Has<Weapon>(purrSelf.gear))
     {
         purrSelf.strength = (Weapon_power_any() at purrSelf.gear);
     }
@@ -338,11 +338,11 @@ void Unit_tick_Harvester_base() given (mut Unit purrSelf, World purrWorld)
     {
         purrSelf.seen += 10;
     }
-    if (purrWorld.Exists(t))
+    if (purrWorld.Has<Unit>(t))
     {
         purrSelf.seen += 100;
     }
-    if (purrWorld.Exists(t) && purrSelf.ticks % 3 == 0)
+    if (purrWorld.Has<Unit>(t) && purrSelf.ticks % 3 == 0)
     {
         Unit_takeDamage_any(2) at t;
     }
@@ -353,7 +353,7 @@ void Unit_tick_Elite_base() given (mut Unit purrSelf, World purrWorld)
 {
     purrSelf.ticks += 1;
     purrSelf.cap = Elite_maxHealth();
-    if (purrWorld.Exists(purrSelf.gear))
+    if (purrWorld.Has<Weapon>(purrSelf.gear))
     {
         purrSelf.strength = (Weapon_power_any() at purrSelf.gear);
     }
@@ -366,11 +366,11 @@ void Unit_tick_Elite_base() given (mut Unit purrSelf, World purrWorld)
     {
         purrSelf.seen += 10;
     }
-    if (purrWorld.Exists(t))
+    if (purrWorld.Has<Unit>(t))
     {
         purrSelf.seen += 100;
     }
-    if (purrWorld.Exists(t) && purrSelf.ticks % 3 == 0)
+    if (purrWorld.Has<Unit>(t) && purrSelf.ticks % 3 == 0)
     {
         Unit_takeDamage_any(2) at t;
     }

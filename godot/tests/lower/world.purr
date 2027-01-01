@@ -35,7 +35,7 @@ event(Godot.Signals.round_over e) Scorer__round_over(mut Scorer scorer, World wo
 {
     scorer.rounds += 1;
     scorer.last_winner = e.winner;
-    if (world.Exists(e.best))
+    if (world.Has<Scorer>(e.best))
     {
         scorer.points = 0;
     }

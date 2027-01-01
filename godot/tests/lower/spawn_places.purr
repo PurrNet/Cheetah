@@ -24,7 +24,7 @@ event(Spawned) SpawnPlaces__begin(SpawnPlaces spawnPlaces, mut World world)
     SpawnPlaces above = GodotScenes.SpawnPlaces(spawnPlaces.scenes[1], out var above__position, out var above__rotation);
     var above__ent = GodotScenes.SpawnSpawnPlaces(spawnPlaces.scenes[1], above__position, above__rotation, above, false, default);
     Godot.PutBeside(world, above__ent, this);
-    if (!world.Exists(spawnPlaces.other))
+    if (!world.Has<SpawnPlaces>(spawnPlaces.other))
     {
         return;
     }

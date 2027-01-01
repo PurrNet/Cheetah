@@ -1385,6 +1385,9 @@ if (!IsValid(Target)) return;
 Target->Hurt(1);
 ```
 
+An object spawned in this tick passes that test in the code that spawned it. For other objects' code it's null until the
+tick ends, as its values can't be read before.
+
 ## Changing the parent
 
 An object can be put under another, and taken out again. The parent changes at the end of the tick. Where the code has

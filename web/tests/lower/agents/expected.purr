@@ -68,7 +68,7 @@ void Floor_lift() given (Entity<Floor> purrEntity)
 [Tick]
 system Dog_chase(mut Dog purrSelf, mut Navigation.Agent agent, World purrWorld)
 {
-    if (purrWorld.Exists(purrSelf.prey))
+    if (purrWorld.Has<Prey>(purrSelf.prey))
     {
         Navigation.SetDestination(agent, this, purrWorld.Get<Body>(purrSelf.prey).position);
     }

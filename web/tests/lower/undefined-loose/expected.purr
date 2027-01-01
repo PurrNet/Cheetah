@@ -40,7 +40,7 @@ event(EarlySpawned) Driver_begin(with Main)
 void Seat_constructor(Entity<Car> of) given (mut Seat purrSelf, World purrWorld)
 {
     purrSelf.of = of;
-    if (purrWorld.Exists(purrSelf.of))
+    if (purrWorld.Has<Car>(purrSelf.of))
     {
         purrSelf.worth = 2;
     }
@@ -61,7 +61,7 @@ event(Spawned) Car_made(mut Car purrSelf)
 
 void Car_sit(Entity<Driver> driver) given (mut Car purrSelf, Entity<Car> purrEntity, mut World purrWorld)
 {
-    if (purrWorld.Exists(purrSelf.driver))
+    if (purrWorld.Has<Driver>(purrSelf.driver))
     {
         return;
     }
@@ -82,7 +82,7 @@ Entity<Seat> Car_free() given (Car purrSelf, World purrWorld)
 {
     foreach (var seat in purrSelf.seats)
     {
-        if (!purrWorld.Exists(purrWorld.Get<Seat>(seat).taken))
+        if (!purrWorld.Has<Driver>(purrWorld.Get<Seat>(seat).taken))
         {
             return seat;
         }
@@ -92,13 +92,13 @@ Entity<Seat> Car_free() given (Car purrSelf, World purrWorld)
 
 Entity<Seat> Car_first() given (Car purrSelf, World purrWorld)
 {
-    return (purrSelf.seats.First(s) { return purrWorld.Exists(purrWorld.Get<Seat>(s).taken); } ?? default);
+    return (purrSelf.seats.First(s) { return purrWorld.Has<Driver>(purrWorld.Get<Seat>(s).taken); } ?? default);
 }
 
 [Tick]
 system Car_drive(mut Car purrSelf, mut World purrWorld)
 {
-    if (!purrWorld.Exists(purrSelf.driver) || !purrWorld.Exists(purrWorld.Get<Driver>(purrSelf.driver).car))
+    if (!purrWorld.Has<Driver>(purrSelf.driver) || !purrWorld.Has<Car>(purrWorld.Get<Driver>(purrSelf.driver).car))
     {
         return;
     }
@@ -106,16 +106,16 @@ system Car_drive(mut Car purrSelf, mut World purrWorld)
     mut Entity<Seat> best = default;
     foreach (var seat in purrSelf.seats)
     {
-        if (!purrWorld.Exists(best) || purrWorld.Get<Seat>(seat).worth > purrWorld.Get<Seat>(best).worth)
+        if (!purrWorld.Has<Seat>(best) || purrWorld.Get<Seat>(seat).worth > purrWorld.Get<Seat>(best).worth)
         {
             best = seat;
         }
     }
-    if (purrWorld.Exists(best))
+    if (purrWorld.Has<Seat>(best))
     {
         purrSelf.near = best;
     }
-    if (purrWorld.Exists(purrSelf.near) && purrWorld.Exists(Car_free()))
+    if (purrWorld.Has<Seat>(purrSelf.near) && purrWorld.Has<Seat>(Car_free()))
     {
         purrWorld.Edit<Seat>(purrSelf.near, purrEdit1)
         {
@@ -123,7 +123,7 @@ system Car_drive(mut Car purrSelf, mut World purrWorld)
         }
     }
     Entity<Seat> one = Car_first();
-    if (!purrWorld.Exists(one) || !purrWorld.Exists(purrSelf.owner_))
+    if (!purrWorld.Has<Seat>(one) || !purrWorld.Has<Driver>(purrSelf.owner_))
     {
         Car_leave();
     }
@@ -131,7 +131,7 @@ system Car_drive(mut Car purrSelf, mut World purrWorld)
 
 command(Entity<Seat> by) Car_honk(mut Car purrSelf, World purrWorld, PlayerID sender)
 {
-    if (!purrWorld.Exists(by))
+    if (!purrWorld.Has<Seat>(by))
     {
         purrSelf.trips = 0;
     }

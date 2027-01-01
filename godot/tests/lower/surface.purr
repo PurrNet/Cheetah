@@ -67,7 +67,7 @@ system Hero__move(mut Hero hero, mut Transform transform, Time time, Time.Scale 
     float delta = time.delta;
     float step = time.delta;
     transform.localPosition.x += (delta + step) * timeScale.value;
-    if (world.Exists(hero.ally) && Godot.OwnerOf(world, hero.ally) == Godot.OwnerOf(world, this))
+    if (world.Has<Hero>(hero.ally) && Godot.OwnerOf(world, hero.ally) == Godot.OwnerOf(world, this))
     {
         hero.ally.Remove(Owner);
     }

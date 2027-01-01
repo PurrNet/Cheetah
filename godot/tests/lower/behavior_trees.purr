@@ -17,7 +17,7 @@ component Guard
 system Guard__step(mut Guard guard, mut World world)
 {
     Guard_tree_Run();
-    if (guard.alert && world.Exists(guard.partner))
+    if (guard.alert && world.Has<Guard>(guard.partner))
     {
         world.Edit<Guard>(guard.partner, edited) { edited.purrTree_tree.Reset(); }
     }

@@ -45,7 +45,7 @@ event(EarlySpawned) Zombie_started(with Main)
 
 bool Zombie_near(float reach) given (Zombie purrSelf, Transform purrTransform, World purrWorld)
 {
-    return purrWorld.Exists(purrSelf.target) && Math.Distance(purrWorld.Get<Transform>(purrSelf.target).localPosition, purrTransform.localPosition) < reach;
+    return purrWorld.Has<Player>(purrSelf.target) && Math.Distance(purrWorld.Get<Transform>(purrSelf.target).localPosition, purrTransform.localPosition) < reach;
 }
 
 event(Spawned) Zombie_spawned(mut Zombie purrSelf)
@@ -146,7 +146,7 @@ void Zombie_settle(float after) given (mut Zombie purrSelf, World purrWorld)
     {
         purrSelf.brain = Machine_constructor(State.Idle, 1.0);
     }
-    if (purrWorld.Exists(purrSelf.target))
+    if (purrWorld.Has<Player>(purrSelf.target))
     {
         _ = Machine_go(purrSelf.brain, State.Chase);
     }
@@ -189,13 +189,13 @@ void Machine_tick(mut Machine purrMe, Entity<Zombie> self) given (World purrWorl
     switch (purrMe.state)
     {
         case State.Idle:
-            if (purrWorld.Exists(purrWorld.Get<Zombie>(self).target))
+            if (purrWorld.Has<Player>(purrWorld.Get<Zombie>(self).target))
             {
                 _ = Machine_go(purrMe, State.Chase);
             }
             break;
         case State.Chase:
-            if (!purrWorld.Exists(purrWorld.Get<Zombie>(self).target))
+            if (!purrWorld.Has<Player>(purrWorld.Get<Zombie>(self).target))
             {
                 _ = Machine_go(purrMe, State.Idle);
             }

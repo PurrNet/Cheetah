@@ -26,7 +26,7 @@ event(EarlySpawned) Guard_start(with Main)
 system Guard_tick(mut Guard purrSelf, mut World purrWorld)
 {
     Guard_tree_Run();
-    if (purrSelf.alert && purrWorld.Exists(purrSelf.partner))
+    if (purrSelf.alert && purrWorld.Has<Guard>(purrSelf.partner))
     {
         purrWorld.Edit<Guard>(purrSelf.partner, purrEdit1)
         {

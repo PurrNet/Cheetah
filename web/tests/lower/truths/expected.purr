@@ -25,17 +25,17 @@ event(EarlySpawned) Seeker_start(with Main)
 [Tick]
 system Seeker_step(mut Seeker purrSelf, World purrWorld)
 {
-    if (!purrWorld.Exists(purrSelf.foe))
+    if (!purrWorld.Has<Seeker>(purrSelf.foe))
     {
         return;
     }
-    purrSelf.hp = purrWorld.Exists(purrSelf.foe) ? purrWorld.Get<Seeker>(purrSelf.foe).hp : 0;
+    purrSelf.hp = purrWorld.Has<Seeker>(purrSelf.foe) ? purrWorld.Get<Seeker>(purrSelf.foe).hp : 0;
     Entity<Seeker> foe = purrSelf.foe;
-    if (purrWorld.Exists(foe) && purrWorld.Get<Seeker>(foe).hp > 1 || purrSelf.title == "")
+    if (purrWorld.Has<Seeker>(foe) && purrWorld.Get<Seeker>(foe).hp > 1 || purrSelf.title == "")
     {
         purrSelf.hp = 1;
     }
-    while (purrSelf.hp != 0 && purrWorld.Exists(foe))
+    while (purrSelf.hp != 0 && purrWorld.Has<Seeker>(foe))
     {
         purrSelf.hp -= 1;
     }
@@ -51,12 +51,12 @@ system Seeker_step(mut Seeker purrSelf, World purrWorld)
     {
         purrSelf.hp = purrSelf.hp - 1 != 0 ? 2 : 0;
     }
-    bool calm = purrSelf.hp == 0 || !purrWorld.Exists(foe);
+    bool calm = purrSelf.hp == 0 || !purrWorld.Has<Seeker>(foe);
     if (calm)
     {
         purrSelf.mood = Mood.Angry;
     }
-    purrSelf.ready = purrSelf.ready && !purrWorld.Exists(purrSelf.foe);
+    purrSelf.ready = purrSelf.ready && !purrWorld.Has<Seeker>(purrSelf.foe);
 }
 
 enum Mood

@@ -15,7 +15,7 @@ system Burning__burn(mut Burning burning, mut World world)
 {
     burning.ticks += 1;
     mut Entity ogre = Ogre_as(world, this);
-    if (world.Exists(ogre))
+    if (world.Has<Ogre>(ogre))
     {
         world.Edit<Ogre>(ogre, edited) { edited.health -= 1; }
     }

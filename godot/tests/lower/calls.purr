@@ -47,12 +47,12 @@ component Watcher
 [Tick]
 system Watcher__step(mut Watcher watcher, mut World world, query (with Guard) everyGuard)
 {
-    if (world.Exists(watcher.guard))
+    if (world.Has<Guard>(watcher.guard))
     {
         watcher.alive = (Guard_is_alive() at watcher.guard);
         watcher.power = (Guard_strength(2.0) at watcher.guard) + (Guard_height() at watcher.guard);
     }
-    if (world.Exists(watcher.elite) && (Guard_is_alive() at watcher.elite))
+    if (world.Has<Elite>(watcher.elite) && (Guard_is_alive() at watcher.elite))
     {
         watcher.power += (Guard_strength(1.0) at watcher.elite);
     }
@@ -64,7 +64,7 @@ system Watcher__step(mut Watcher watcher, mut World world, query (with Guard) ev
             watcher.standing += 1;
         }
     }
-    if (world.Exists(watcher.guard))
+    if (world.Has<Guard>(watcher.guard))
     {
         Guard_wound_any(1) at watcher.guard;
         Guard_shove() at watcher.guard;

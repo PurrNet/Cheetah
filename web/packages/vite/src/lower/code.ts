@@ -7198,8 +7198,10 @@ export class Code {
     private namesOne(node: ts.Expression, value: Value, names: boolean): Value {
         if (value.code === "default" || value.row || this.givenNow(node)) return beside(value, names ? "!=" : "==", "default");
         this.needs.world = Math.max(this.needs.world, 1) as Access;
-        const exists: Value = { code: `purrWorld.Exists(${value.code})`, type: BOOL }; // (True of one just spawned too, and waits for no other system)
-        return names ? exists : not(exists);
+        // Of a class: whether it has that yet. One another object spawned this tick exists before its fields can be read
+        const of = value.type.k === "entity" ? value.type.of : undefined;
+        const there: Value = { code: of ? this.there(of, value.code) : `purrWorld.Exists(${value.code})`, type: BOOL };
+        return names ? there : not(there);
     }
 
     /** Whether the simulation gave `node` this tick: a parent, what a ray, a query or an event met, or a const of one, which no wait came after. */

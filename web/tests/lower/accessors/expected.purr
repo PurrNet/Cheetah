@@ -101,7 +101,7 @@ system Tank_drive(mut Tank purrSelf, World purrWorld)
             Tank_set_hp(5);
         }
     }
-    if (purrWorld.Exists(Tank_target()) && !(Unit_dead() at Tank_target()))
+    if (purrWorld.Has<Tank>(Tank_target()) && !(Unit_dead() at Tank_target()))
     {
         Entity<Tank> given1 = Tank_target();
         Tank_set_hp((Tank_hp() at given1) - Gun_left(purrSelf.gun)) at given1;
@@ -111,7 +111,7 @@ system Tank_drive(mut Tank purrSelf, World purrWorld)
         Tank_set_hp((Tank_hp() at given2) + 2) at given2;
     }
     {
-        if (!purrWorld.Exists(Tank_target()))
+        if (!purrWorld.Has<Tank>(Tank_target()))
         {
             Tank_set_target(Tank_next());
         }
@@ -126,7 +126,7 @@ system Tank_drive(mut Tank purrSelf, World purrWorld)
     int hp = Tank_hp();
     bool dead = Unit_dead();
     Entity<Tank> target = Tank_target();
-    if (dead && purrWorld.Exists(target))
+    if (dead && purrWorld.Has<Tank>(target))
     {
         Tank_set_hp(hp) at target;
     }

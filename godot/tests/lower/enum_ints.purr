@@ -58,7 +58,7 @@ system MoodCounter__step(mut MoodCounter moodCounter, mut MoodCounterStatics moo
     tabled[1] = int(MoodCounter_Mood.CHASE);
     listed[0] = int(mood);
     tabled[2] = int(mood);
-    if (world.Exists(moodCounter.other))
+    if (world.Has<MoodCounter>(moodCounter.other))
     {
         world.Edit<MoodCounter>(moodCounter.other, edited) { edited.state = int(MoodCounter_Mood.CHASE); }
         world.Edit<MoodCounter>(moodCounter.other, edited) { edited.last += int(mood); }
