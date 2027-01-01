@@ -6,16 +6,18 @@
 // game that has the function, called or not. A package's (Navigation.SetGround, SetObstacle) doubled them all in every
 // game that has the package. So once all the code is checked, and before anything goes by whose a change is, each such
 // site becomes one for each entity its calls hand it, said as the code would have said it there: what the calling
-// code's `this` is, or what a Spawn made. One in a function nobody calls is none.
+// code's `this` is, what a Spawn made, or a query's row, which is what the query asks. One in a function nobody calls
+// is none.
 //
 // Each of the archetypes missed here is a match that breaks, so only what leaves no doubt is followed: `this`, a Spawn,
 // a local that has one value ever, and a parameter of a function that is called by its name alone. Everything else is
-// any entity, as before: what is read from a field, a list, a query's row, a lookup, a `?`, an event or a command, a
+// any entity, as before: what is read from a field, a list, a lookup, a `?`, an event or a command, a
 // function that calls itself or that something but its calls can run, and all of a site one of whose calls is that.
 
-typedef struct changed_entity { // As a change_site says it: the code whose own it is, or the Spawn that made it
+typedef struct changed_entity { // As a change_site says it: the code whose own it is, the Spawn that made it, or whose row's
     const decl *from;
     const expr *spawn;
+    const param *row;
 } changed_entity;
 
 typedef struct change_flow {
@@ -35,13 +37,13 @@ static bool change_called_alone(const checker *c, const decl *code)
     return true;
 }
 
-static void change_found(change_flow *f, const decl *from, const expr *spawn)
+static void change_found(change_flow *f, const decl *from, const expr *spawn, const param *row)
 {
     for (int i = 0; i < f->found.count; i++) {
         const changed_entity *was = &f->found.items[i];
-        if (was->from == from && !was->spawn == !spawn && (!spawn || mask_eq(was->spawn->spawn_mask, spawn->spawn_mask))) return;
+        if (was->from == from && was->row == row && !was->spawn == !spawn && (!spawn || mask_eq(was->spawn->spawn_mask, spawn->spawn_mask))) return;
     }
-    const changed_entity one = {from, spawn};
+    const changed_entity one = {from, spawn, row};
     vec_push(f->found, one);
 }
 
@@ -52,7 +54,7 @@ static bool change_follow(change_flow *f, const expr *e, const decl *code)
         if (e->kind == E_DEFAULT || e->kind == E_NULL) return true; // No entity's
         if (e->kind == E_THIS) {
             if (code->kind != DECL_SYSTEM || !code->per_entity) return false;
-            change_found(f, code, NULL);
+            change_found(f, code, NULL, NULL);
             return true;
         }
         if (e->kind == E_CALL && e->call == CALL_CONSTRUCT && e->ctor == CTOR_ENTITY_OF && e->args.count == 1) {
@@ -60,7 +62,13 @@ static bool change_follow(change_flow *f, const expr *e, const decl *code)
             continue;
         }
         if (e->kind == E_CALL && e->call == CALL_SPAWN && !e->spawns_value) {
-            change_found(f, NULL, e);
+            change_found(f, NULL, e, NULL);
+            return true;
+        }
+        if (e->kind == E_MEMBER && e->object && e->object->type.decl && e->object->type.decl->query_row && str_eq_c(e->member, "entity")) {
+            const param *query = e->object->type.decl->query_source;
+            if (!query) return false;
+            change_found(f, NULL, NULL, query);
             return true;
         }
         if (e->kind != E_NAME) return false;
@@ -104,10 +112,11 @@ static void follow_changes(change_flow *f, change_sites *sites)
             vec_push(all, s);
             continue;
         }
-        s.of = NULL; // Whose it is says more (entity_reach)
         for (int k = 0; k < f->found.count; k++) {
             s.from = f->found.items[k].from;
             s.spawn = f->found.items[k].spawn;
+            s.row = f->found.items[k].row;
+            s.of = s.row ? sites->items[i].of : NULL; // Whose it is says more (entity_reach)
             add_site(&all, s);
         }
     }
@@ -127,7 +136,8 @@ static void follow_parents(change_flow *f, parent_site_list *sites)
         for (int k = 0; child && k < f->found.count; k++) {
             s.child_from = f->found.items[k].from;
             s.child_spawn = f->found.items[k].spawn;
-            s.child_of = NULL;
+            s.child_row = f->found.items[k].row;
+            s.child_of = s.child_row ? sites->items[i].child_of : NULL;
             vec_push(all, s);
         }
         if (!child) vec_push(all, s);
@@ -138,7 +148,8 @@ static void follow_parents(change_flow *f, parent_site_list *sites)
                 parent_site both = all.items[first + j];
                 both.parent_from = f->found.items[k].from;
                 both.parent_spawn = f->found.items[k].spawn;
-                both.parent_of = NULL;
+                both.parent_row = f->found.items[k].row;
+                both.parent_of = both.parent_row ? s.parent_of : NULL;
                 vec_push(all, both);
             }
         }
