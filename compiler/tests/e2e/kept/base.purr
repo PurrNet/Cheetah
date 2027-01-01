@@ -92,9 +92,17 @@ event(PlayerLeft left) Leave(mut Field field, query (Owner owner, with Hero) her
     foreach (var row in heroes) if (row.owner.player == left.player) row.entity.Destroy();
 }
 
+#if PAUSES
+// Heroes stand still for a while after the workers do (chores.purr): what a client leaves out is then as confirmed for some ticks
+[After(Mark)]
+system Drive(Controls input, mut Hero hero, with Owner, Time time)
+{
+    if (time.tick % 200 > 130) return;
+#else
 [After(Mark)]
 system Drive(Controls input, mut Hero hero, with Owner)
 {
+#endif
     hero.at += Math.Clamp(input.move, float2(-1, -1), float2(1, 1)) * 0.1 + hero.pushed;
     hero.pushed = float2(0, 0);
     hero.steps += 1;

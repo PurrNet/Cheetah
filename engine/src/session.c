@@ -11496,6 +11496,15 @@ static bool can_keep_near(const purr_client *c, uint32_t tick)
         && world_kept(c, tick) && (age <= most || (age <= 2.0 * most && anew_pays(c)));
 }
 
+// The predicted ticks after `tick` stand, as it was confirmed as `near_kept`. Once the next one would have them run again
+// for the age of what they leave out: where none of it changed, or there is none, they're as new as if they had
+static void far_as_new(purr_client *c, const uint32_t tick)
+{
+    const purr_game *g = c->game;
+    if (!g->near_whole || (double)(tick + 1u - c->far_since) <= FAR_STALE_SECONDS * (double)c->tick_rate) return;
+    if (g->near_whole(c->near_kept, world_at(c, tick), &c->near_players, purr_player_from_index(c->player))) c->far_since = tick;
+}
+
 static void load_snapshot(purr_client *c)
 {
     const purr_game *g = c->game;
@@ -12213,7 +12222,10 @@ static void play_through(purr_client *c, const uint32_t minimum)
             if (profile) profile_rollback(c, profile, rollback_began);
             if (ok && ((whole_shard && predicted_hash == hash)
                        || (near_kept && keep_near(c, c->near_kept, world_at(c, tick + 1u), tick + 1u)))) {
-                if (near_kept) c->far_from = tick + 1u; // The ticks after it stand, run as they were
+                if (near_kept) { // The ticks after it stand, run as they were
+                    c->far_from = tick + 1u;
+                    far_as_new(c, tick + 1u);
+                }
                 else { // By its hash alone. What was guessed in the ticks after it hasn't been looked at: none of them goes unrun
                     if (c->input_guessed <= tick) c->input_guessed = tick + 1u;
                     if (c->let_go <= tick) c->let_go = tick + 1u;

@@ -2646,7 +2646,7 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each
-    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS BAGS LISTED)
+    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS BAGS LISTED CHORES BROODS)
         foreach(mode IN ITEMS ALL RANGE OWNED)
             set(target purr_perf_predict_${kind}_${mode})
             set(bridge)
@@ -4041,6 +4041,54 @@ foreach(mode IN ITEMS RANGE OWNED) # What's near is drawn with what it's under, 
     target_include_directories(purrc_e2e_predict_drawn_under_${mode_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     add_test(NAME purrc_e2e_predict_drawn_under_${mode_name} COMMAND purrc_e2e_predict_drawn_under_${mode_name})
 endforeach()
+foreach(mode IN ITEMS RANGE OWNED) # Who a thing is under and what it has under it are the same in what's drawn, in random trees
+    string(TOLOWER "${mode}" mode_name)
+    purr_add_game(purrc_e2e_predict_drawn_links_${mode_name} EMBED SOURCES e2e/predict_drawn_links.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_drawn_links_test.c)
+    target_include_directories(purrc_e2e_predict_drawn_links_${mode_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    if(mode STREQUAL "OWNED")
+        target_compile_definitions(purrc_e2e_predict_drawn_links_${mode_name} PRIVATE OWNED)
+    endif()
+    add_test(NAME purrc_e2e_predict_drawn_links_${mode_name} COMMAND purrc_e2e_predict_drawn_links_${mode_name})
+endforeach()
+foreach(mode IN ITEMS RANGE OWNED) # Kept whoever of what's far is put under whom, in a match that reads who is under what, and in one that doesn't
+    string(TOLOWER "${mode}" mode_name)
+    foreach(walks IN ITEMS "" WALKS)
+        set(target purrc_e2e_predict_kept_links_${mode_name})
+        if(walks)
+            string(APPEND target "_walks")
+        endif()
+        purr_add_game(${target} SOURCES e2e/predict_kept_links.purr NAME game DEFINES ${mode} ${walks}
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_kept_links_test.c)
+        target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${target} PRIVATE ${mode} ${walks})
+        add_test(NAME ${target} COMMAND ${target})
+    endforeach()
+endforeach()
+foreach(mode IN ITEMS RANGE OWNED) # ...for as long as what is left out stays as it was, and most of them where it never does
+    string(TOLOWER "${mode}" mode_name)
+    foreach(left IN ITEMS whole crowd)
+        set(target purrc_e2e_predict_${left}_${mode_name})
+        set(defines ${mode})
+        if(left STREQUAL "crowd")
+            list(APPEND defines CROWD)
+        endif()
+        purr_add_game(${target} SOURCES e2e/predict_whole.purr NAME game DEFINES ${defines}
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_whole_test.c)
+        target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${target} PRIVATE ${defines})
+        add_test(NAME ${target} COMMAND ${target})
+    endforeach()
+endforeach()
+foreach(mode IN ITEMS RANGE OWNED) # ...and whatever its tasks do, where the others go on as predicted, one after another
+    string(TOLOWER "${mode}" mode_name)
+    set(target purrc_e2e_predict_kept_tasks_${mode_name})
+    purr_add_game(${target} SOURCES e2e/predict_kept_tasks.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_kept_tasks_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE ${mode})
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 foreach(mode IN ITEMS RANGE OWNED) # ...and nothing asks what a hole among the rows held
     string(TOLOWER "${mode}" mode_name)
     purr_add_game(purrc_e2e_predict_gone_rows_${mode_name} SOURCES e2e/predict_gone_rows.purr NAME game DEFINES ${mode}
@@ -4142,7 +4190,7 @@ endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
 # They read their game's C, which a phone's build leaves on this machine.
-set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps carried)
+set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps carried broods chores pauses)
 if(PURR_ANDROID OR PURR_IOS)
     set(kept_kinds)
 endif()
@@ -4159,6 +4207,14 @@ foreach(kind IN LISTS kept_kinds)
     if(kind STREQUAL "naps") # The bags' again, with tasks that have some
         set(game bags)
         set(defines NAPS)
+    endif()
+    if(kind STREQUAL "broods") # What is carried again, of carts that come with all that's on them and end with it
+        set(game carried)
+        set(defines BROODS)
+    endif()
+    if(kind STREQUAL "pauses") # The chores' again, where nothing else goes on most of the time
+        set(game chores)
+        set(defines PAUSES)
     endif()
     if(kind STREQUAL "shards") # The crowd's again, in a world cut in four
         set(game crowd)

@@ -224,6 +224,16 @@ async void Pulse(mut Unit unit)
 }
 event(Spawned) Begin(mut Unit unit) { Pulse(unit); }
 #endif
+#if CHORES
+// Each begins something now and then, and waits in it: about a third of them at any time
+async void Chore(mut Unit unit, int ticks)
+{
+    unit.bumps += 1;
+    await Wait.Ticks(ticks);
+    unit.bumps += 1;
+}
+system Work(mut Unit unit) { if (Random.NextInt(120) == 0) Chore(unit, 20 + Random.NextInt(40)); }
+#endif
 #if HIDDEN
 system Sight(Visibility visible, Time time)
 {
@@ -286,7 +296,7 @@ system Hunt(mut Transform transform, mut Unit unit, query (Transform at, with He
 }
 #endif
 
-#if WALK || CROWD || SHOTS || HUNT || CENSUS || PARENTS || BAGS || LISTED
+#if WALK || CROWD || SHOTS || HUNT || CENSUS || PARENTS || BAGS || LISTED || CHORES || BROODS
 system Walk(mut Transform transform, mut Unit unit, Time time)
 {
     var way = unit.goal - transform.localPosition;
@@ -331,6 +341,26 @@ system Fly(mut Transform transform, mut Shot shot)
     transform.localPosition += shot.way;
     shot.left -= 1;
     if (shot.left <= 0) this.Destroy();
+}
+#endif
+
+#if BROODS
+// Things with two others on them come all over the field each tick, and go with them after a second
+component Brood { int left; }
+system Hatch(mut Field field)
+{
+    for (var i = 0; i < 20; i++)
+    {
+        var at = Place(field.random, field.side);
+        var brood = Spawn(Transform { localPosition = at }, Brood { left = 60 });
+        for (var k = 0; k < 2; k++) Spawn(Transform { localPosition = float3(0, 1 + float(k), 0) }, Brood { left = 60 }).SetParent(brood, false);
+    }
+}
+system Rise(mut Transform transform, mut Brood brood)
+{
+    transform.localPosition.y += 0.01;
+    brood.left -= 1;
+    if (brood.left <= 0) this.Destroy();
 }
 #endif
 
