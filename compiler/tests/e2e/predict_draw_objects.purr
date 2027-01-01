@@ -152,6 +152,21 @@ system Turn(mut Pack pack, mut Board board, Order order)
     if (pack.bags.count > 3) pack.bags.RemoveAt(0);
 }
 
+#if RENEWS
+// Makes things itself and changes none that's there, so its rows go in runs on threads (objects_alone.inc): what it makes has
+// other numbers in a tick that has all of them than in a predicted one, which has those near
+[After(Turn)]
+system Renew(mut Thing thing, Level level, Order order, Time time)
+{
+    if (order.does != 0) return;
+    mut var random = Random(thing.id * 7919 + time.tick + level.steps);
+    var what = random.NextInt(24);
+    var made = Filled(random); // Mostly nothing has it by the row's end
+    if (what == 0) thing.bag = made;
+    else if (what == 1) thing.bag = Bag { hue = made.hue, coins = made.coins, name = made.name, core = thing.bag.core, notes = [1, 2] };
+}
+#endif
+
 // Which view or handler read it, of what, and what it read
 struct Read { int by; Entity of; int id; float a; float b; float c; float d; int n; }
 local singleton Seen { List<Read> all; }
