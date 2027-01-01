@@ -20,8 +20,8 @@ data Controller Reacher
 }
 
 // The body's object with the animator on it, and on the hand a box, a ball whose object is scaled by 2, 3 and 1 a meter up
-// the hand, and a capsule
-singleton Rig { Entity body; Entity box; Entity ball; Entity capsule; }
+// the hand, and a capsule. And a box that no bone's scale grows
+singleton Rig { Entity body; Entity box; Entity ball; Entity capsule; Entity steady; }
 
 event(EarlySpawned) Setup(with Main, mut Rig rig)
 {
@@ -33,6 +33,9 @@ event(EarlySpawned) Setup(with Main, mut Rig rig)
         Box3D.OnBoneSized { at = float3(0, 1, 0), scale = float3(2, 3, 1) });
     rig.capsule = Spawn(Transform, Box3D.Part { of = rig.body }, Box3D.Capsule, UnityCapsuleColliderShape,
         OnBone { animated = rig.body, bone = 1, shape = BoneShape.Capsule, size = float3(0.5, 2, 0) }, Box3D.OnBoneSized);
+    rig.steady = Spawn(Transform, Box3D.Part { of = rig.body }, Box3D.Box { size = float3(1, 2, 3) },
+        OnBone { animated = rig.body, bone = 1, center = float3(0, 0, 0.5), size = float3(1, 2, 3), rest = float3(0) });
+    rig.steady.SetParent(rig.body, false);
     rig.box.SetParent(rig.body, false);
     rig.ball.SetParent(rig.body, false);
     rig.capsule.SetParent(rig.body, false);

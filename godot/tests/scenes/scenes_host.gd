@@ -98,7 +98,7 @@ func _process(_delta: float) -> bool:
 				said.append("the next level at tick %d: %s" % [at_tick, now.substr(3)])
 				level_ticks.append(level_tick())
 				phase = 4
-	if phase == 4 and FileAccess.file_exists(RESULT):
+	if phase == 4 and FileAccess.file_exists(RESULT) and FileAccess.get_file_as_string(RESULT).ends_with("}"):   # (else it is being written)
 		var r = JSON.parse_string(FileAccess.get_file_as_string(RESULT))
 		if typeof(r) == TYPE_DICTIONARY and r.get("done", false):
 			var failures := []

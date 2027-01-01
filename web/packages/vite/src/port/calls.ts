@@ -44,6 +44,22 @@ export function callsOf(checker: ts.TypeChecker, sources: readonly ts.SourceFile
         ts.forEachChild(n, look);
     };
     for (const file of sources) look(file);
+    /** The places of each name by what they mean there, in their order: each is asked once, however many classes have a method of that name. */
+    const meant = new Map<string, Map<ts.Symbol, { readonly at: ts.Identifier; readonly i: number }[]>>();
+    const places = (word: string, symbols: ReadonlySet<ts.Symbol>): readonly ts.Identifier[] => {
+        let by = meant.get(word);
+        if (!by) {
+            meant.set(word, by = new Map());
+            for (const [i, at] of (named.get(word) ?? []).entries()) {
+                let symbol = checker.getSymbolAtLocation(at);
+                if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+                // (`for (const one of [ship, rock]) one.update(dt)`: of each)
+                for (const one of symbol ? new Set([symbol, ...symbol.flags & ts.SymbolFlags.Transient ? checker.getRootSymbols(symbol) : []]) : []) (by.get(one) ?? by.set(one, []).get(one)!).push({ at, i });
+            }
+        }
+        const all = [...symbols].flatMap(s => by.get(s) ?? []);
+        return symbols.size < 2 ? all.map(p => p.at) : [...new Set(all.sort((a, b) => a.i - b.i).map(p => p.at))];
+    };
 
     /** `f`'s own symbol, those it overrides, and those of the interfaces that its class and the ones above it implement. */
     const symbols = (f: ts.SignatureDeclaration): Set<ts.Symbol> => {
@@ -71,12 +87,8 @@ export function callsOf(checker: ts.TypeChecker, sources: readonly ts.SourceFile
             if (ts.isArrowFunction(f) || ts.isFunctionExpression(f)) found.handed.push(f);
             return found;
         }
-        const all = symbols(f);
-        for (const at of named.get((name as ts.Identifier).text) ?? []) {
+        for (const at of places((name as ts.Identifier).text, symbols(f))) {
             if (at === name) continue;
-            let symbol = checker.getSymbolAtLocation(at);
-            if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
-            if (!symbol || !all.has(symbol) && !(symbol.flags & ts.SymbolFlags.Transient && checker.getRootSymbols(symbol).some(s => all.has(s)))) continue; // (`for (const one of [ship, rock]) one.update(dt)`)
             let e: ts.Node = ts.isPropertyAccessExpression(at.parent) && at.parent.name === at ? at.parent : at;
             if (!ts.isExpression(e) || (e.parent as Partial<ts.NamedDeclaration>).name === e || ts.isImportSpecifier(e.parent) || ts.isExportSpecifier(e.parent)) continue;
             while (ts.isParenthesizedExpression(e.parent) || ts.isNonNullExpression(e.parent)) e = e.parent;
@@ -105,13 +117,13 @@ export function callsOf(checker: ts.TypeChecker, sources: readonly ts.SourceFile
             if (kept) return kept;
             const all: (Put | null)[] = [];
             puts.set(symbol, all);
-            for (const at of named.get(symbol.name) ?? []) {
+            for (const at of places(symbol.name, new Set([symbol]))) {
                 let e: ts.Node = ts.isPropertyAccessExpression(at.parent) && at.parent.name === at ? at.parent : at;
                 while (ts.isParenthesizedExpression(e.parent) || ts.isNonNullExpression(e.parent)) e = e.parent;
                 const by = e.parent, isPut = ts.isBinaryExpression(by) && by.left === e && by.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && by.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
                 const isStep = (ts.isPrefixUnaryExpression(by) || ts.isPostfixUnaryExpression(by)) && (by.operator === ts.SyntaxKind.PlusPlusToken || by.operator === ts.SyntaxKind.MinusMinusToken);
                 const isApart = ts.isArrayLiteralExpression(by) || ts.isShorthandPropertyAssignment(by) || ts.isPropertyAssignment(by) && by.initializer === e; // ([dt] = ..., which a list of it isn't)
-                if (!isPut && !isStep && !(isApart && isTarget(by)) || checker.getSymbolAtLocation(at) !== symbol) continue;
+                if (!isPut && !isStep && !(isApart && isTarget(by))) continue;
                 all.push(isPut ? { op: (by as ts.BinaryExpression).operatorToken.kind, by: (by as ts.BinaryExpression).right } : null);
             }
             return all;

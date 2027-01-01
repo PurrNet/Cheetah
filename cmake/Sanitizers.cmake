@@ -106,3 +106,6 @@ add_compile_definitions(PURR_PARENT_CHECKS=1)
 # A chunk a [Rests] system would leave alone, as nothing it goes by was written, is run all the same, and one that changes
 # ends the program (purr/rest.h). The thread sanitizer's build leaves them alone, as a game does.
 add_compile_definitions(PURR_REST_CHECKS=1)
+# What a row, a handler or a view left in the scratch area is overwritten as it goes back to a mark, so that something
+# that still reads it shows: a list of an object that was its row's own, say (purr/store.h, PURR_STORE_FRESH).
+add_compile_definitions(PURR_SCRATCH_CHECKS=1)

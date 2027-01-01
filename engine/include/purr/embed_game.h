@@ -673,6 +673,7 @@ typedef struct purr_embed_game {
     // write_local, write_local_field or read_local_field: that state can have objects of the match's (purr/store.h). NULL
     // for a game where it has none.
     void (*beside)(const void *world, const void *verified);
+    const purr_layout *layout; // Of the packets' values: where the match has objects in its store, one with what they hold there
 } purr_embed_game;
 
 // The schema another program binds a game by, as JSON: the layout's types with their fields' offsets, what each

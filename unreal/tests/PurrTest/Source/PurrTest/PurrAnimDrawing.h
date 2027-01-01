@@ -11,6 +11,7 @@
 #include "AnimStateNode.h"
 #include "AnimStateTransitionNode.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/BlendSpace1D.h"
 #include "AnimationStateGraph.h"
 #include "AnimationStateMachineGraph.h"
 #include "AnimationTransitionGraph.h"
@@ -57,6 +58,37 @@ inline UAnimSequence* Turning(const TCHAR* Name, USkeletalMesh* On, int32 Frames
 	}
 	To.NotifyPopulated();
 	To.CloseBracket(false);
+	return Made;
+}
+
+// A sequence of so many strides, whose feet are down at two marks in each
+inline UAnimSequence* Stride(const TCHAR* Name, USkeletalMesh* On, int32 Frames, double Swing, float Left, float Right, int32 Times = 1)
+{
+	UAnimSequence* Made = Turning(Name, On, Frames, { { TEXT("thigh_l"), FRotator(0, Swing, 0) }, { TEXT("spine_02"), FRotator(0, 0, Swing) } }, Times);
+	for (int32 i = 0; i < Times; i++)
+	{
+		for (const TPair<const TCHAR*, float>& One : { TPair<const TCHAR*, float>(TEXT("Left"), Left), TPair<const TCHAR*, float>(TEXT("Right"), Right) })
+		{
+			FAnimSyncMarker& Its = Made->AuthoredSyncMarkers.AddDefaulted_GetRef();
+			Its.MarkerName = One.Key;
+			Its.Time = One.Value + Made->GetPlayLength() * i / Times;
+		}
+	}
+	Made->RefreshSyncMarkerDataFromAuthored();
+	return Made;
+}
+
+// One that goes from the first to the last as its value goes from 0 to 100
+inline UBlendSpace1D* Blends(const TCHAR* Name, USkeletalMesh* On, TArrayView<UAnimSequence* const> Of)
+{
+	UBlendSpace1D* Made = NewObject<UBlendSpace1D>(CreatePackage(*(FString(TEXT("/Temp/")) + Name)), Name, RF_Public | RF_Standalone);
+	Made->SetSkeleton(On->GetSkeleton());
+	for (int32 i = 0; i < Of.Num(); i++)
+	{
+		Made->AddSample(Of[i], FVector(100.0 * i / (Of.Num() - 1), 0, 0));
+	}
+	Made->ValidateSampleData();
+	Made->ResampleData();
 	return Made;
 }
 

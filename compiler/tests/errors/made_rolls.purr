@@ -1,0 +1,19 @@
+// expect: a [Made] function can't roll random numbers
+component Heat
+{
+    int degrees;
+}
+[Made] void Warm(mut Heat heat)
+{
+    heat.degrees = Random.NextInt(20);
+}
+event(EarlySpawned) Start(mut Heat heat)
+{
+    Warm(heat);
+}
+event(EarlySpawned) Setup(World world, with Main)
+{
+    var made = Spawn(Heat { });
+    Debug.Log($"{world.Get<Heat>(made).degrees}");
+}
+scene Main { }

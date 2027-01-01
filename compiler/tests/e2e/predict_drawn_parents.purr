@@ -1,0 +1,42 @@
+// A player takes up what no predicted tick runs, puts it down again, and ends another that lay under something. Each is
+// drawn where one of the two worlds has it, never at one's place under the other's parent (predict_drawn_parents_test.c).
+
+settings
+{
+    maxPlayers = 2;
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+
+component Hero { int age; }
+component Thing { int number; }
+singleton Things { Entity hero; Entity held; Entity lying; }
+local singleton Seen { float held; float lying; }
+
+scene Main { }
+
+event(PlayerJoined joined) Setup(mut Things things)
+{
+    things.hero = Spawn(Hero { }, Transform { localPosition = float3(1, 0, 0) }, Owner { player = joined.player });
+    things.held = Spawn(Thing { }, Transform { localPosition = float3(500, 0, 0) });
+    var shelf = Spawn(Transform { localPosition = float3(600, 0, 0) });
+    things.lying = Spawn(Thing { number = 1 }, Transform { localPosition = float3(7, 0, 0) });
+    things.lying.SetParent(shelf, false);
+}
+
+system Take(mut Hero hero, Things things)
+{
+    hero.age += 1;
+    if (hero.age == 4) things.lying.Destroy();
+    if (hero.age == 4) things.held.SetParent(this);
+    if (hero.age == 10) things.held.SetParent(default);
+}
+
+view Show(Thing thing, Transform transform, mut Seen seen)
+{
+    if (thing.number == 0) seen.held = transform.position.x;
+    else seen.lying = transform.position.x;
+}

@@ -1798,6 +1798,99 @@ PURR_TEST(rtc_lite_sends_beside_its_stream)
     rtc_lite_free(b.end.l);
 }
 
+// One end hears a message of the stream every 60th of a second and says a loose one 8 ms after it, as a player does
+typedef struct lite_acks {
+    lite_path there, back;
+    lite_end a, b;
+    uint64_t random;
+} lite_acks;
+
+static bool lite_acks_open(lite_acks *t, const double away)
+{
+    memset(t, 0, sizeof *t);
+    t->random = 3u;
+    t->a = (lite_end){.path = &t->there, .away = away, .limit = 1.0, .random = &t->random};
+    t->b = (lite_end){.path = &t->back, .away = away, .limit = 1.0, .random = &t->random};
+    t->a.l = t->back.to = rtc_lite_new((rtc_addr){0}, "PurrNet", lite_out, lite_in, &t->a);
+    t->b.l = t->there.to = rtc_lite_new((rtc_addr){0}, "PurrNet", lite_out, lite_in, &t->b);
+    if (!t->a.l || !t->b.l || !lite_accept(t->a.l, &t->a, &t->there, 6u) || !lite_accept(t->b.l, &t->b, &t->back, 6u)) return false;
+    t->there.sent = t->back.sent = 0;
+    return true;
+}
+
+static void lite_acks_free(lite_acks *t)
+{
+    rtc_lite_free(t->a.l);
+    rtc_lite_free(t->b.l);
+}
+
+static void lite_acks_say(lite_acks *t, const double now, const uint32_t count)
+{
+    static uint32_t said;
+    if (now == 0.0) said = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        uint8_t m[64] = {0};
+        memcpy(m, &said, sizeof said);
+        memcpy(m + 8, &now, sizeof now);
+        t->b.now = now;
+        (void)rtc_lite_send(t->b.l, m, sizeof m);
+        rtc_lite_update(t->b.l, now); // Each in a datagram of its own
+        said++;
+    }
+}
+
+PURR_TEST(rtc_lite_acks_go_with_what_goes_anyway)
+{
+    static lite_acks t;
+    PURR_REQUIRE(lite_acks_open(&t, 0.01));
+    const uint8_t input[40] = {1};
+    for (int ms = 0; ms < 12100; ms++) {
+        const double now = ms / 1000.0;
+        t.a.now = t.b.now = now;
+        lite_deliver(&t.there, now);
+        lite_deliver(&t.back, now);
+        if (ms == 2000) t.there.sent = t.back.sent = 0; // It knows how far the other is
+        if (ms % 16 == 0 && ms < 12000) lite_acks_say(&t, now, 1u);
+        if (ms % 16 == 8 && ms < 12000) PURR_CHECK(rtc_lite_send_loose(t.a.l, input, sizeof input));
+        rtc_lite_update(t.a.l, now);
+        rtc_lite_update(t.b.l, now);
+    }
+    PURR_CHECK(!t.a.wrong && !t.b.wrong && t.a.count == 750u);
+    PURR_CHECK(t.there.sent >= 625u && t.there.sent < 625u + 40u); // The pings and their answers, and no ack alone
+    PURR_CHECK(t.back.sent < 625u + 40u);                          // Nothing was sent twice for the wait
+    lite_acks_free(&t);
+}
+
+// How long after the `count` messages, of which `lost` isn't there, an end that has nothing to say acks them
+static double lite_ack_after(const uint32_t count, const uint32_t lost)
+{
+    static lite_acks t;
+    if (!lite_acks_open(&t, 0.0)) return -1.0;
+    lite_acks_say(&t, 0.0, count);
+    for (uint32_t i = 0; i < count; i++) {
+        if (i == lost) t.back.on_the_way[i].size = 0;
+        else t.back.on_the_way[i].at = 0.0;
+    }
+    lite_deliver(&t.back, 0.0);
+    double after = -1.0;
+    for (int ms = 0; ms < 200 && after < 0.0; ms++) {
+        t.a.now = ms / 1000.0;
+        rtc_lite_update(t.a.l, t.a.now);
+        if (t.there.sent) after = ms;
+    }
+    lite_acks_free(&t);
+    return after;
+}
+
+PURR_TEST(rtc_lite_acks_wait_little_and_never_where_it_matters)
+{
+    const double alone = lite_ack_after(1u, 99u);
+    PURR_CHECK(alone >= 5.0 && alone <= 15.0);  // A path of no time: the other end sends again after 25 ms
+    PURR_CHECK(lite_ack_after(3u, 99u) == alone);
+    PURR_CHECK(lite_ack_after(8u, 99u) == 0.0); // So many may be all it can have on the way
+    PURR_CHECK(lite_ack_after(3u, 1u) == 0.0);  // One is missing
+}
+
 PURR_TEST(rtc_lite_gives_up_where_nobody_answers)
 {
     static lite_path nowhere;

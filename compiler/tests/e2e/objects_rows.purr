@@ -1,0 +1,265 @@
+// What a row makes is the row's own until it's done, and then the match's where something has it (objects_rows_test.c): lists and
+// objects that are kept, let go of and changed again in between, in others that are kept or not, and carried out of the system by a
+// component, an event, a new entity and a task. Each system says what it found in `said`, as C# would.
+
+struct Tag { int count; }                              // Nothing in it is in the heap
+struct Note { string text; int at; }
+struct Node { List<int> list; List<Node> next; Tag tag; Note note; }
+struct Twice { List<int> a; List<int> b; }
+
+component Hold
+{
+    int id;
+    int turn;
+    List<int> a;
+    List<int> b;
+    List<List<int>> rows;
+    Map<int, List<int>> by;
+    Node[2] two;
+    Node? node;
+    Tag tag;
+    Note note;
+    List<Tag> tags;
+    string said;
+}
+component Extra { List<int> list; Node node; }
+component Born { List<int> list; int from; }
+component Late { List<int> list; Node? node; int turn; }
+
+event Told { List<int> list; Node node; Entity about; }
+event Small { int n; }
+
+singleton Heard { int count; int sum; int counts; List<int> last; List<List<int>> all; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 120; i++) Spawn(Hold { id = i, tag = Tag { count = i } });
+}
+
+int Sum(List<int> list)
+{
+    mut int sum = 0;
+    foreach (var n in list) sum = sum * 3 + n;
+    return sum;
+}
+
+void Fill(mut List<int> list, int from, int count) { for (int i = 0; i < count; i++) list.Add(from + i); }
+List<int> Made(int from, int count) { mut List<int> list = []; Fill(list, from, count); return list; }
+List<int> Itself(List<int> list) { return list; }
+
+[Tick]
+system Begin(mut Hold hold)
+{
+    hold.turn += 1;
+    hold.said = "";
+}
+
+// Kept, let go of, and then it grows; and kept again, and grown by both its names
+[Tick] [After(Begin)]
+system Back(mut Hold hold)
+{
+    mut List<int> list = [hold.id];
+    hold.a = list;
+    list.Add(1);
+    hold.a = [];
+    Fill(list, 10, 20);
+    hold.said += $"{list.count} {hold.a.count} ";
+    if (hold.turn % 2 == 0) return;
+    hold.b = list;
+    list.Add(7);
+    hold.b.Add(8);
+    mut var same = Itself(hold.b);
+    Fill(same, 1, 30);
+    hold.a = hold.b;
+    hold.said += $"{list.count} {hold.a.count} {(Sum(list) == Sum(hold.a) ? 1 : 0)} ";
+}
+
+// A list in a list: the inner one filled before the outer is kept, after it, and not at all
+[Tick] [After(Back)]
+system Inside(mut Hold hold)
+{
+    mut List<List<int>> rows = [];
+    mut List<int> first = Made(hold.turn, 3);
+    rows.Add(first);
+    first.Add(4);
+    rows.Add(Made(1, 9));
+    mut List<int> never = Made(5, 9);
+    never.Add(6);
+    hold.rows = rows;
+    first.Add(5);
+    rows[1].Add(hold.turn);
+    rows.Add(first);
+    hold.rows[2].Add(6);
+    hold.rows.Add(hold.a);
+    hold.by[hold.turn % 3] = first;
+    mut Map<int, List<int>> by = [1: first, 2: Made(2, 2)];
+    by[2].Add(3);
+    if (hold.turn % 4 == 0) hold.by = by;
+    by[7] = never;
+    hold.said += $"{first.count} {hold.rows.count} {Sum(hold.rows[0])} {hold.by.count} {by.count} ";
+}
+
+// An object with a list, a text, an object and itself in it, kept or not
+[Tick] [After(Inside)]
+system Nodes(mut Hold hold)
+{
+    mut Node node = Node { list = [1, 2], note = Note { text = $"n{hold.turn}", at = 1 }, tag = Tag { count = hold.turn } };
+    node.next = [node];
+    node.list.Add(3);
+    mut Node other = Node { list = node.list, next = [node, node], tag = hold.tag };
+    other.list.Add(4);
+    node.note.text += "!";
+    other.note = node.note;
+    other.note.text = $"{other.note.text}{node.list.count}";
+    if (hold.turn % 3 == 0) hold.node = other;
+    if (hold.turn % 3 == 1) hold.two[hold.turn % 2] = other;
+    node.next = [];
+    node.list = Made(hold.turn, 12);
+    node.list[3] = 50;
+    mut int after = 0;
+    if (hold.node is Node has && has.next.count > 1) after = has.next[1].list.count;
+    hold.said += $"{node.note.text} {other.list.count} {Sum(node.list)} {after} {hold.two[1].list.count} ";
+}
+
+// What the match has is read through an object of the row's after the match lets go of it
+[Tick] [After(Nodes)]
+system Only(mut Hold hold)
+{
+    var node = Node { list = hold.b, tag = hold.tag, note = hold.note };
+    hold.tag = Tag { count = hold.turn };
+    hold.b = [];
+    hold.note = Note { text = $"{hold.id}", at = hold.turn };
+    Fill(hold.b, 1, 40);
+    hold.tags.Add(Tag { count = 3 });
+    if (hold.tags.count > 3) hold.tags.Clear();
+    hold.said += $"{node.tag.count} {node.list.count} {node.note.at} {node.note.text.length} ";
+    if (hold.turn % 5 == 0) hold.node = node;
+    if (hold.turn % 5 == 1) hold.b = node.list;
+}
+
+// Loops over what it made, which change it; its order; what's put in place of an element
+[Tick] [After(Only)]
+system Loops(mut Hold hold)
+{
+    mut List<int> list = Made(hold.id % 7, 6);
+    mut int sum = 0;
+    for (int i = 0; i < list.count; i++) if (list[i] % 2 == 0 && list.count < 20) list.Add(list[i] + 1);
+    list.Sort(l, r) { return l > r; }
+    foreach (var n in list) sum = sum * 2 % 1009 + n;
+    mut List<Node> nodes = [Node { list = list }, Node { list = list }];
+    nodes[1] = Node { list = Made(1, 2) };
+    nodes[0].list.RemoveAt(0);
+    nodes.Insert(0, nodes[1]);
+    nodes[0].list.Add(9);
+    nodes[2].list = nodes[1].list;
+    hold.said += $"{sum} {list.count} {nodes[2].list.count} {nodes[0].list.count} ";
+    if (hold.turn % 2 == 1) hold.node = nodes[1];
+}
+
+// What a comparison makes while a list is sorted is there after it, where it's in what the row had: by its own code, by a number
+// and by a text that it works out of each element
+int Number(List<int> seen, int n)
+{
+    mut var same = seen;
+    if (same.count == 0) Fill(same, 3, 40);
+    return n;
+}
+string Name(Node node, Note note)
+{
+    mut var same = node;
+    if (same.next.count == 0) same.next.Add(Node { list = Made(4, 30), note = Note { text = $"{note.text.length}n" } });
+    return note.text;
+}
+[Tick] [After(Loops)]
+system Sorts(mut Hold hold)
+{
+    mut List<int> by = Made(hold.id % 5, 9);
+    mut List<int> seen = [];
+    List<int> asked = [];
+    by.Sort(l, r) { mut var same = seen; if (same.count == 0) Fill(same, 2, 40); return l % 4 == r % 4 ? l < r : l % 4 < r % 4; }
+    by.Add(Sum(seen));
+    by.Sort(l, r) { return Number(asked, l) > Number(asked, r); }
+    mut Node met = Node { };
+    mut List<Note> notes = [];
+    for (int i = 0; i < 70; i++) notes.Add(Note { text = $"{(i * 37 + hold.turn) % 70 + 10}", at = i });
+    notes.Sort(l, r) { return Name(met, l) < Name(met, r); }
+    if (hold.turn % 2 == 0) hold.node = met.next[0];
+    hold.said += $"{Sum(by)} {seen.count} {Sum(asked)} {notes[3].at} {notes[3].text} {met.next.count} {Sum(met.next[0].list)} {met.next[0].note.text} ";
+}
+
+// ...out of the system, as a component, an entity, an event and what a task has
+[Tick] [After(Sorts)]
+system Out(Hold hold)
+{
+    mut List<int> list = Made(hold.turn, 5);
+    mut Node node = Node { list = list, note = Note { text = $"out {hold.turn}" } };
+    if (hold.id % 50 == 7)
+    {
+        this.Add(Extra { list = list, node = node });
+        Spawn(Born { list = list, from = hold.id });
+        Send(Told { list = list, node = node, about = this });
+        mut List<int> given = Made(hold.id, 4);
+        Later(given, node, this);
+        given.Add(1);
+    }
+    list.Add(6);
+    node.list.Add(7);
+    for (int i = 0; i < hold.id % 3; i++) Send(Small { n = i });
+}
+
+async void Later(mut List<int> list, Node node, Entity entity)
+{
+    mut List<int> more = Made(list.count, 3);
+    more.Add(node.list.count);
+    list.Add(Sum(more));
+    await Wait.Ticks(1);
+    list.Add(more.count);
+    more.Add(1);
+    entity.Add(Late { list = list, node = node, turn = more.count });
+}
+
+event(Told told) Hear(mut Heard heard)
+{
+    mut List<int> mine = Made(told.list.count, 3);
+    mine.Add(told.node.list.count);
+    heard.count += 1;
+    heard.sum = (heard.sum * 7 + Sum(mine)) % 10007;
+    heard.last = mine;
+    if (heard.all.count > 9) heard.all.Clear();
+    heard.all.Add(mine);
+    heard.all.Add(told.list);
+    mine.Add(1);
+    heard.counts = heard.last.count * 100 + heard.all.count;
+}
+
+event(Small small) Count(mut Heard heard)
+{
+    mut List<int> mine = Made(small.n, 7);
+    heard.sum = (heard.sum * 3 + Sum(mine) + heard.last.count) % 10007;
+    if (small.n == 1) heard.last = mine;
+    mine.Add(4);
+    heard.counts = heard.last.count * 100 + heard.all.count;
+}
+
+[Tick] [After(Out)]
+system Forget(Born born, mut Heard heard)
+{
+    heard.sum = (heard.sum + Sum(born.list) + born.list.count) % 10007;
+    if (born.list.count == 7) this.Destroy();
+}
+
+// Many rows that each make much: none of it is left for the next
+[Tick] [After(Forget)]
+system Much(mut Hold hold)
+{
+    mut int sum = 0;
+    for (int i = 0; i < 20; i++)
+    {
+        var list = Made(i, 300);
+        sum += list[299];
+    }
+    hold.said += $"{sum} ";
+}
+// plain values:

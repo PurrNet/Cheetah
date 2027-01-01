@@ -333,6 +333,30 @@ Restitution Combine Mode to **Max** for the bounce it had. A match saved or reco
 **Kill Z** (World Settings) now works: an Actor that physics or its character movement takes below it is destroyed, as in
 Unreal, where it fell on before. A level that doesn't set it has Unreal's own, 10 km down. Untick **Enable World Bounds
 Checks** to let things fall on.
+
+**Generate Overlap Events** now counts, as in Unreal: a trigger hears a component only where both have it on. A Skeletal Mesh
+has it off by default, so hit bones that came into a trigger before no longer do until you turn it on. The build warns of a
+trigger and of hit bones that nothing is told of.
+
+**Which notifies the match hears** is now what the animation says, as in Unreal:
+
+- Of a blend space, those of the animation that shows most. Set its **Notify Trigger Mode** to **All Animations** to hear
+  the others.
+- Of an evaluator, none while its **Teleport to Explicit Time** is on, as it is by default. Turn it off to hear those on the way.
+- A notify's **Trigger Weight Threshold** and **Trigger on Follower** count.
+
+**A transition from a state to itself** is taken where its **Allow Inertialization for Self Transitions** is on. And root motion
+that turns an Actor turns it all the way while its animation blends in, as in Unreal.
+
+**A Landscape with a Collision Mip Level above 0** has its ground exactly where Unreal has it. And hit bones keep their size
+where **Skip Scale from Animation** is on, or where the mesh is scaled differently along its axes.
+
+**A constraint's Angular Rotation Offset and Scale Linear Limits** now count, as in Unreal. So do a collision shape's own
+**Collision Enabled** and **Contribute to Mass**. A linear limit with **Soft Constraint** on and no stiffness or damping holds
+nothing. Untick Soft Constraint to keep the limit.
+
+**The build now warns of every setting you changed that does nothing in the match**, such as a component's **Inertia Tensor
+Scale**. Nothing plays differently.
 :::
 
 :::web

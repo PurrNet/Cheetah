@@ -7,7 +7,9 @@ import ts from "@typescript/typescript6";
 import { isAll } from "./literals.js";
 import { isArrayOf, loopNamed } from "./loops.js";
 import { isAssignment } from "./lost.js";
+import type { GivenAs } from "./given-as.js";
 import { isOutside } from "./modules.js";
+import { callsThreeMath } from "./three-math.js";
 
 /** What stands for a name of its own in a form's text. */
 export const NAME = "\u0001";
@@ -34,12 +36,15 @@ export type Form = readonly (string | ts.Expression | ts.Block)[];
 
 export class Forms {
     /** `stays`: whether an expression is the same each time it's worked out, where nothing runs in between. `isLine`: whether nobody asks what it gives. */
-    constructor(private readonly checker: ts.TypeChecker, private readonly stays: (e: ts.Expression) => boolean, private readonly isLine: (e: ts.Expression) => boolean) {}
+    constructor(private readonly checker: ts.TypeChecker, private readonly stays: (e: ts.Expression) => boolean, private readonly isLine: (e: ts.Expression) => boolean,
+                private readonly given: GivenAs | null = null) {}
 
     /** What the call `node` is read as, or null. */
     of(node: ts.CallExpression): Form | null {
         const { expression: on, arguments: given } = node, [first] = given;
         if (node.questionDotToken) return null;
+        const asked = this.given?.in(node); // dist(this, other) as dist({ x: this.x, y: this.y }, { x: other.x, y: other.y })
+        if (asked) return [on, "(", ...given.flatMap((g, i): Form => [i ? ", " : "", ...asked.get(g)?.flatMap((name, n): Form => [`${n ? ", " : "{ "}${name}: `, ...part(g), `.${name}`]) ?? [g], asked.has(g) ? " }" : ""]), ")"];
         if (ts.isPropertyAccessExpression(on) && on.name.text === "unshift" && first && this.isLine(node) && this.isList(on.expression, ts.isOptionalChain(on))) {
             return [on.expression, `${on.questionDotToken ? "?" : ""}.splice(0, 0, `, ...given.flatMap((g, i) => i ? [", ", g] : [g]), ")"];
         }
@@ -109,6 +114,7 @@ export class Forms {
         if (ts.isConditionalExpression(e)) return this.isSteady(e.condition) && this.isSteady(e.whenTrue) && this.isSteady(e.whenFalse);
         if (!ts.isCallExpression(e)) return this.stays(e);
         const { expression: on } = e;
+        if (callsThreeMath(this.checker, e)) return e.arguments.every(a => this.isSteady(a));
         if (ts.isPropertyAccessExpression(on) && on.name.text === "at" && e.arguments.length === 1) return this.stays(on.expression) && !!this.at(on, e.arguments[0]!);
         return ts.isPropertyAccessExpression(on) && ts.isIdentifier(on.expression) && on.expression.text === "Math" && this.isOwn(on.expression) && on.name.text !== "random" && e.arguments.every(a => this.isSteady(a));
     }
@@ -182,6 +188,9 @@ export class Forms {
         return !(type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) && (type.isUnion() ? type.types : [type]).every(t => !this.checker.isArrayType(t) && !this.checker.isTupleType(t) && !(t.flags & ts.TypeFlags.TypeParameter));
     }
 }
+
+/** `e` as what something is read of. */
+const part = (e: ts.Expression): Form => ts.isLeftHandSideExpression(e) ? [e] : ["(", e, ")"];
 
 /** Whether `e` is a number, a text or a yes or no as it's written. */
 function isValue(e: ts.Expression): boolean {

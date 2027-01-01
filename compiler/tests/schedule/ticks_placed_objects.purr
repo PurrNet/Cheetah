@@ -1,0 +1,59 @@
+// The ticks that read an entity a step places (ticks_placed_code.purr), where lists and classes are objects: one that code
+// makes with such an entity in it has it under every name, and a class's field says it as a component's does.
+
+enum AnimatorStages { Step }
+
+[After(AnimatorStages.Step)]
+component Posed { int bone; }
+
+struct Grip { Entity at; int held; }
+component Gun { Entity muzzle; float3 seen; }
+component Rack { List<Entity> tips; List<Entity> others; float3 seen; }
+component Hands { Grip grip; List<Grip> grips; float3 seen; }
+component Looker { Entity what; float3 seen; }
+
+scene Main { }
+event(EarlySpawned) Fill(with Main)
+{
+    var hand = Spawn(Transform, Posed);
+    Spawn(Transform, Gun { muzzle = hand }, Rack, Hands, Looker { what = Spawn(Transform) });
+}
+
+float3 PlaceOf(World world, Entity e) { return world.LocalToWorld(e).c3.xyz; }
+
+// Before the step: it reads no bone
+[Tick]
+system Looks(mut Looker looker, World world) { looker.seen = PlaceOf(world, looker.what); }
+
+[Tick]
+system Fill_Rack(Gun gun, mut Rack rack)
+{
+    rack.tips = [gun.muzzle];
+    rack.others = rack.tips;
+}
+
+[Tick]
+system Fill_Hands(Gun gun, mut Hands hands)
+{
+    hands.grip = Grip { at = gun.muzzle };
+    hands.grips.Add(hands.grip);
+}
+
+// After it: an element of a list made with one, by the field's name and by another's
+[Tick]
+system Racks(mut Rack rack, World world) { rack.seen = PlaceOf(world, rack.tips[0]); }
+
+[Tick]
+system Others(mut Rack rack, World world) { foreach (var tip in rack.others) rack.seen += PlaceOf(world, tip); }
+
+// ...and a class's field, of one in a field and of one in a list
+[Tick]
+system Holds(mut Hands hands, World world) { hands.seen = PlaceOf(world, hands.grip.at); }
+
+[Tick]
+system Holds_All(mut Hands hands, World world) { foreach (var grip in hands.grips) hands.seen += PlaceOf(world, grip.at); }
+
+[Stage(AnimatorStages.Step)]
+system Place(Posed posed, mut Transform transform) { transform.localPosition.x = posed.bone; }
+// plain code:
+// plain values: 

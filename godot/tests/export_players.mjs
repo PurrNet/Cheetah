@@ -197,6 +197,8 @@ function unpackedMac(p, match = true) {
     run("ditto", ["-x", "-k", program(p), at]);
     const { app, starts } = macProgram(at);
     const files = readdirSync(app, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
+    const plain = files.filter((file) => file.endsWith(".json"));
+    if (plain.length) fail(`the ${p.name} export has a file anyone can read the game's names in: ${plain.join(", ")}`);
     const libraries = files.filter((file) => file.endsWith(".dylib"));
     for (const name of [...(match ? ["game.dylib", "libpurr_embed.dylib"] : []), "purr_godot.macos.dylib"]) {
         if (!libraries.some((file) => basename(file) === name)) fail(`the ${p.name} export has no ${name}:\n${files.join("\n")}`);
@@ -264,7 +266,8 @@ async function playAndroid(apk) {
     return ticksOf(said);
 }
 const exported = (p, at = project) => {
-    mkdirSync(join(out, p.name), { recursive: true });
+    mkdirSync(join(out, p.name, "purr"), { recursive: true });
+    writeFileSync(join(out, p.name, "purr", "godot.json"), "{}"); // As an export by an older addon left it: gone after this one
     return godot(["--export-release", p.name, program(p)], 600, at);
 };
 
@@ -282,6 +285,9 @@ for (const p of presets) {
     const starts = p.system === "macos" ? unpackedMac(p) : program(p);
     const game = join(out, p.name, "purr", p.system === "windows" ? "game.dll" : "game.so");
     if (p.system !== "macos" && !existsSync(game)) fail(`the ${p.name} export has no match: ${game} isn't there`);
+    // The game's names and code are in its pack, and not in a file anyone can open. `exported` put an old one there
+    const plain = p.system === "macos" ? [] : readdirSync(dirname(game)).filter((name) => name.endsWith(".json"));
+    if (plain.length) fail(`the ${p.name} export has ${plain.join(", ")} beside its game`);
     const tooNew = p.system !== "linux" ? [] : [game, join(dirname(game), "libpurr_embed.so"), library]
         .flatMap((file) => askedTooMuch(readFileSync(file)).map((asks) => `${file} ${asks}`));
     if (tooNew.length) fail(`the ${p.name} export needs a newer system than a game does:\n${tooNew.join("\n")}`);

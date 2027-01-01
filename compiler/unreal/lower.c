@@ -361,7 +361,6 @@ static bool is_tree_type(const type *t)
 // What code reaches
 
 static bool has_body(method *m); // versions.inc
-static void put_run_names(const lowering *l, sb *out, const method *m);
 
 static bool has(decl *const *items, const int count, const decl *d)
 {
@@ -7374,6 +7373,16 @@ static void put_wheels_rescale(lowering *l)
     if (l->resizes) PUT_LINES(l, follows);
 }
 
+// Whether a class's own code hears what touches it
+static bool hears_touches(const decl *d)
+{
+    for (int i = 0; i < d->methods.count; i++) {
+        const method *m = d->methods.items[i];
+        if (m->mark == M_ON && !m->watches && (str_eq_c(m->event, "Touched") || str_eq_c(m->event, "Parted"))) return true;
+    }
+    return false;
+}
+
 // Whether the match's code hears an event of its physics
 static bool said_of_touch(lowering *l, const char *event)
 {
@@ -8467,6 +8476,7 @@ static void pass(lowering *l, const unreal_game *game)
         const decl *d = l->prog.decls.items[i];
         if (d->meshes) sb_printf(&l->held, "mesh\t" STR_FMT "\n", STR_ARG(d->name));
         if (d->answers) sb_printf(&l->held, "answers\t" STR_FMT "\n", STR_ARG(d->name));
+        if (hears_touches(d)) sb_printf(&l->held, "hears\t" STR_FMT "\n", STR_ARG(d->name));
         if (d->centers) sb_printf(&l->held, "centers\t" STR_FMT "\n", STR_ARG(d->name));
         if (d->floats) sb_printf(&l->held, "floats\t" STR_FMT "\n", STR_ARG(d->name));
         if (d->lives) sb_printf(&l->held, "life\t" STR_FMT "\n", STR_ARG(d->name));
