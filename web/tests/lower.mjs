@@ -2,6 +2,7 @@
 // TypeScript is lowered. One with expected.purr lowers to exactly that, with no problem, and purr builds it with no
 // warning; one without expects the problems its `// expect: PTS0000` comments name (PURR, one purr says of what the
 // lowering let through), each at its line, and no others.
+// A folder's settings.json is what its Vite config gives purr(...).
 // What purr bakes beside the game (an animator's controllers) is expected.purrbake, and what purr refuses of it is
 // expected as the lowering's own problems are. expected.untested is each use of a reference purrc sees no test of, checked
 // with --purrc.
@@ -46,7 +47,8 @@ function written(name, lowered) {
 
 for (const name of only ? [only] : readdirSync(cases).sort().filter((_, i) => i % shards === shard - 1)) {
     const folder = join(cases, name);
-    const lowered = new Frontend(folder).lower({ title: name });
+    const settingsFile = join(folder, 'settings.json');
+    const lowered = new Frontend(folder).lower({ title: name, ...(existsSync(settingsFile) ? JSON.parse(readFileSync(settingsFile, 'utf8')) : {}) });
     const expectedFile = join(folder, 'expected.purr');
     const said = lowered.problems.map(p => `${relative(folder, p.file).replace(/\\/g, '/')}:${p.line}: ${p.code} ${p.message}`);
     // (one purr refuses lowers with no problem)

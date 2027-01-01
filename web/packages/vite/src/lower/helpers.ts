@@ -285,6 +285,11 @@ export class Helpers {
                 }
             }
         }
+        // A @shouldPredict method is among the methods as a helper, which runs where code calls it: what it calls itself is the match's
+        for (const cls of this.classes.all) for (const m of cls.filters ?? []) {
+            go(this.simulated, this.reached(this.body(m), this.plain));
+            go(this.shown, this.body(m).shown);
+        }
         go(this.simulated, [...this.formCalls()].map(f => ({ node: f.node, to: f.method, value: false })));
         for (const file of this.sources) go(this.shown, this.outside(file));
         for (const [node] of this.classes.localCommands) go(this.shown, this.read(node).named);

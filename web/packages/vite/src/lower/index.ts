@@ -772,6 +772,13 @@ class Writer {
                     for (const region of this.tree.regions(method)) if (region.written) this.entry(method, region);
                 }
             }
+            for (const method of cls.filters ?? []) {
+                if (this.settings.prediction === "delay") {
+                    this.problems.push(problemAt("PTS0004", method.node.name, `${shownName(method)} is never asked: prediction: "delay" predicts nothing. ` +
+                        "Remove @shouldPredict, or set prediction: \"rollback\" in purr(...) of the Vite config."));
+                } else if (method.isStatic) this.entry(method, null);
+                else for (const region of this.tree.regions(method)) if (region.written) this.entry(method, region);
+            }
         }
         // What the code called that isn't written yet: bodies for other classes, entries as functions, picks
         while (this.pending.length) {
@@ -1275,6 +1282,18 @@ class Writer {
         }
     }
 
+    /** ...and what a `@shouldPredict` method calls to its rule: it changes nothing of the match. */
+    private filterReach(filter: SimMethod, called: Variant[]): void {
+        const seen = new Set<string>();
+        for (let next = called.shift(); next; next = called.shift()) {
+            if (seen.has(next.key)) continue;
+            seen.add(next.key);
+            const code = this.code(next.method, new Out(), [], { ...this.compileOf(next), filter }, false, called);
+            code.body(1);
+            this.problems.push(...code.notAsked);
+        }
+    }
+
     /** A call whose classes run other bodies: which function runs, by the entity's class, deepest first (purrc writes the tests). */
     private anyFunction(dispatch: Dispatch): void {
         this.written.add(dispatch.key);
@@ -1304,8 +1323,14 @@ class Writer {
             if ("any" in picked) return this.commandByClass(method, picked.any);
         }
         const body = new Out();
-        const code = this.code(method, body, this.problems, { view: region?.root ?? method.owner, form: "entry" });
-        if (!this.lowered(code, body, 1)) return;
+        const called: Variant[] = [];
+        const code = this.code(method, body, this.problems, { view: region?.root ?? method.owner, form: "entry" }, true, called);
+        const ok = this.lowered(code, body, 1);
+        if (method.kind === "shouldPredict") {
+            this.filterReach(method, called);
+            if (!method.sender) return; // (Said where it's declared)
+        }
+        if (!ok) return;
         this.keepShown(code);
         const needs = code.needs;
         const cls = method.owner;
@@ -1355,7 +1380,9 @@ class Writer {
         if (method.kind === "simulate") order.unshift(method.tick ? `Tick(${method.tick})` : "Tick");
         if (method.secret) order.push("Secret");
         if (order.length) out.line(0, `[${order.join(", ")}]`, method.node.name);
-        if (method.kind === "simulate") {
+        if (method.kind === "shouldPredict") {
+            out.line(0, `predict ${purr}(${[...params, `PlayerID ${name(method.sender!.name)}`].join(", ")})`, method.node.name);
+        } else if (method.kind === "simulate") {
             out.line(0, `system ${purr}(${params.join(", ")})`, method.node.name);
         } else if (method.kind === "on") {
             const event = method.event === "Started" ? "EarlySpawned"
@@ -1558,8 +1585,8 @@ function bindingOf(cls: SimClass, all: readonly SimClass[], shown: readonly Show
             if (classes.localCommands.has(member) || wasMade(member)) continue; // (A function in a method, which has it still)
             const method = cls.methods.find(m => m.node === member);
             if (method?.kind === "view" || method?.kind === "local" || method?.kind === "viewCall") decorators.forEach(whole);
-            // (a helper that changes nothing of the match is the page's to call too)
-            else if (method?.kind === "helper" && helpers.kept(method)) continue;
+            // (a helper that changes nothing of the match is the page's to call too, a @shouldPredict method without its mark)
+            else if (method?.kind === "helper" && helpers.kept(method)) decorators.forEach(whole);
             else {
                 if (!withViews.has(member)) whole(member); // One with Views is made into the Views' methods
                 const was = wasWritten(member);

@@ -5,6 +5,7 @@ import ts from "@typescript/typescript6";
 import { NAV_PARTS, navHeld, navNamed, navReferenced, navText, type NavMember } from "./agents.js";
 import type { AnimatorUse } from "./animator.js";
 import { copyOf, ownName, type Classes, type NamedPlace } from "./classes.js";
+import { actIn, type Act } from "./filters.js";
 import { isHarmless } from "./harmless.js";
 import { LINK_DATA_FIELDS, LINK_DATA_REFUSED, LINK_ENDS, LINK_PART, LINK_SUPPORT, linkFrom, linkInfo } from "./links.js";
 import { isAll } from "./literals.js";
@@ -15,7 +16,7 @@ import { Effects, holdsChain, isAssignment, isEffect, readsState, skipOuter } fr
 import type { Runs } from "./families.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BEHAVIOR_STATUS, BOOL, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, LINK_SETTINGS, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, NAV_PATH_STATUS, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID, WHEEL,
-    articled, CARRIED, heardByEach, isEnum, isNav, isNavSlot, NAV, navSlot, OWN_ENUMS, ownEnum, ownEnumNamed, ownEnumNames, problemAt, purrLocal, purrType, purrWord, sameType, spoken, viewCallEvent, viewCallRoot,
+    articled, CARRIED, filterOf, heardByEach, isEnum, isNav, isNavSlot, NAV, navSlot, OWN_ENUMS, ownEnum, ownEnumNamed, ownEnumNames, problemAt, purrLocal, purrType, purrWord, RESERVED, sameType, shownName, spoken, viewCallEvent, viewCallRoot,
     type Begins, type NavKind, type Problem, type PType, type Shown, type SimBehaviorTree, type SimClass, type SimEntity, type SimEntitySlot, type SimField, type SimMethod, type SimParam, type SimPlain, type SimStruct, type SimStructField,
 } from "./model.js";
 import { alwaysThere, startOf, unsetAt } from "./always.js";
@@ -499,7 +500,6 @@ interface SpawnValue {
 class Refused extends Error {}
 
 /** The names that the generated Purr's own have. */
-const RESERVED = /^purr[A-Z0-9_]/;
 
 const ANOTHER_NAME = "it's another name for what the match already has";
 
@@ -542,6 +542,8 @@ export interface Compile {
     readonly form: "entry" | "function" | "base";
     /** The `@worker` that reaches this method, where it is checked as what a worker calls. */
     readonly worker?: SimMethod;
+    /** ...and the `@shouldPredict` method. */
+    readonly filter?: SimMethod;
 }
 
 /** A component's class's depth, then name: the order a function takes components in. */
@@ -634,6 +636,12 @@ export class Code {
     private refusedAt: ts.Node | null = null;
     /** The `@worker` this code is, or is called by: it has only what it is passed, and nothing of the match. */
     private readonly worker: SimMethod | null;
+    /** The `@shouldPredict` method this code is, or is called by: it only reads the match. */
+    private readonly filter: SimMethod | null;
+    /** What was refused because of that. */
+    readonly notAsked: Problem[] = [];
+    /** What it changes that no line's words say, for the end of it. */
+    private unworded: Act | null = null;
     /** The plain class whose method this is: `this` is the value it's called on, `purrMe`. */
     private readonly plain: SimStruct | null;
     /** The statement being lowered and its indent: what an expression needs done before it goes there. */
@@ -675,6 +683,7 @@ export class Code {
         this.owner = method.owner;
         this.runsFor = as?.view ?? method.owner;
         this.worker = as?.worker ?? (method.kind === "worker" || method.kind === "native" ? method : null);
+        this.filter = as?.filter ?? (method.kind === "shouldPredict" ? method : null);
         this.form = as?.form ?? (method.kind === "helper" || method.kind === "worker" || method.kind === "native" ? "function" : "entry");
         this.inHelper = this.form !== "entry";
         this.plain = method.owner.kind === "plain" && !method.isStatic ? this.classes.structs.get(method.owner.node) ?? null : null;
@@ -729,7 +738,10 @@ export class Code {
         const { effects } = this.out;
         this.effects = this.out.effects = new Effects();
         try {
-            return this.bodyOf(indent);
+            const ok = this.bodyOf(indent);
+            if (!this.unworded || this.notAsked.length) return ok;
+            this.filterCant(this.unworded);
+            return false;
         } finally {
             this.effects = null;
             this.out.effects = effects;
@@ -941,12 +953,17 @@ export class Code {
         for (const { name, scope } of this.takings.get(node) ?? []) this.takeOut(name, scope);
         if (this.method.isAsync && !this.worker) this.readFirst(node, indent);
         try {
-            this.told(node, () => this.statementOf(node, indent));
+            this.told(node, () => {
+                const act = this.filter && actIn(node, this.checker, this.classes, this.ctx.helpers);
+                if (act) throw this.filterCant(act);
+                this.statementOf(node, indent);
+            });
         } catch (e) {
             if (e instanceof Refused) this.underRefused(node, indent);
             throw e;
         }
         if (this.worker) this.alone(node);
+        if (this.filter) this.reads(node);
         const back = this.stepsBack.get(node);
         if (back) this.out.line(indent, `${back}--;`, null);
     }
@@ -1092,6 +1109,24 @@ export class Code {
         const text = node.getText().split(/\r?\n/)[0]!;
         throw this.workerCant(node, `use ${reached} (\`${text.length > 48 ? text.slice(0, 45) + "..." : text}\`)`,
             "Pass the values it needs as parameters.");
+    }
+
+    /** In a `@shouldPredict` method, or what one calls: keeps what `node`'s code just changed of the match, which is said where no line's words do (actIn). */
+    private reads(node: ts.Node): void {
+        if (!this.needs.changes()) return;
+        this.needs.forget();
+        const text = node.getText().split(/\r?\n/)[0]!;
+        this.unworded ??= { node, does: `change the match (\`${text.length > 48 ? text.slice(0, 45) + "..." : text}\`)` };
+    }
+
+    /** What a `@shouldPredict` method can't do, said of the method it calls where it is one. */
+    private filterCant({ node, does, fix }: Act): Refused {
+        const filter = this.filter!, before = this.problems.length;
+        const lead = filter === this.method ? `A @shouldPredict method only reads the match, so ${filter.name} can't ${does}`
+            : `${shownName(this.method)} is called by the @shouldPredict method ${shownName(filter)}, which only reads the match, so it can't ${does}`;
+        const refused = this.refuse("PTS0017", node, `${lead}. ${fix ?? "Do it in a @simulate method."}`);
+        this.notAsked.push(...this.problems.slice(before));
+        return refused;
     }
 
     /** A worker's refusal at `node`: what it can't do and what to write, said of the method the worker calls where it is one. */
@@ -4361,6 +4396,7 @@ export class Code {
         const value = this.effect(node, () => this.expressionOf(node, want));
         if (!this.done.has(node)) this.made.set(node, value);
         if (!before) this.alone(node);
+        if (this.filter) this.reads(node);
         return value;
     }
 
@@ -6906,7 +6942,7 @@ export class Code {
             throw this.refuse("PTS0002", node, this.pagesOwn(cls, name) ?? `${cls.name}.${name} is @local. Read it in a @view method.`);
         }
         if (name === "isOwner") {
-            throw this.refuse("PTS0002", node, "isOwner only works on the page. Compare owners here: this.owner === sender");
+            throw this.refuse("PTS0002", node, `isOwner only works on the page. Compare owners here: this.owner === ${this.filter ? this.filter.sender?.name ?? "player" : "sender"}`);
         }
         if (this.classes.refusedField(cls, name)) throw new Refused();
         throw this.refuse("PTS0002", node, this.tree.method(name, cls)
@@ -7706,8 +7742,9 @@ export class Code {
             throw this.refuse("PTS0002", node, `PlayerCamera.of can't be used in ${this.method.name}, which runs apart for each class that overrides ` +
                 "what it calls. Read it in an @on(...) handler: send an event with the player from here.");
         }
-        if (this.inHelper || this.method.isAsync || !["simulate", "on", "command"].includes(this.method.kind)) {
-            throw this.refuse("PTS0002", node, "PlayerCamera.of reads the players' inputs in the match: call it in a @simulate, @on or @command " +
+        // (A @shouldPredict method may also be called, and is the same code then)
+        if (!filterOf(this.method) && (this.inHelper || this.method.isAsync || !["simulate", "on", "command"].includes(this.method.kind))) {
+            throw this.refuse("PTS0002", node, "PlayerCamera.of reads the players' inputs in the match: call it in a @simulate, @on, @command or @shouldPredict " +
                 `method's own body (not a method it calls${this.method.isAsync ? ", nor an async one" : ""}), and pass the camera on.`);
         }
         const [player] = this.args(node, 1);
@@ -9927,6 +9964,7 @@ export class Code {
      */
     private viewCallSend(method: SimMethod, node: ts.CallExpression, self: string): Value {
         const root = viewCallRoot(method);
+        if (this.filter) throw this.filterCant({ node, does: `call ${node.expression.getText().replace(/\s+/g, "")}` });
         if (this.worker) {
             throw this.workerCant(node, `call the @viewCall ${method.name}, which the match sends`,
                 `Return what it made, and call ${method.name} in the code that awaits the worker.`);
@@ -10995,6 +11033,8 @@ export class Code {
                     : `${this.method.name} ${use.said}, which belongs to the page, and it also ${also}. Put the page's part in View(() => ...), or in a method of its own.`;
             }
         }
+        // (...a method that shows nothing has no View to put it in)
+        if (this.method.kind === "shouldPredict" && code === "PTS0003") message = `${message.replace(/ (?:Use|Move|Put|Write|Read|Call|Store) [^.]*View\(\(\) => \.\.\.\).*$/, "")} A @shouldPredict method only reads the match.`;
         if (!this.unknown.size || !this.ofUnknown(node)) this.problems.push(problemAt(code, node, message));
         return new Refused(message);
     }
