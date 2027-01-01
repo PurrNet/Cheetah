@@ -29,6 +29,16 @@ bool Seen_ready()
     return true;
 }
 
+bool Seen_by_camera(PlayerID player) given (Transform transform)
+{
+    return Math.Distance(transform.position, PurrPlayerCamera.Of(player).position) < 30.0;
+}
+
+predict Seen_by_camera_asked(PlayerID player, with Seen)
+{
+    return Seen_by_camera(player);
+}
+
 component Banner
 {
     int team = 0;

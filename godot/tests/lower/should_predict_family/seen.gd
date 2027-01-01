@@ -19,3 +19,9 @@ func close(player: int) -> bool:
 
 func ready() -> bool:
 	return true
+
+
+# Where this node is, and where the player looks from
+#@should_predict
+func by_camera(player: int) -> bool:
+	return global_position.distance_to(PlayerCamera.of(player).position) < 30.0
