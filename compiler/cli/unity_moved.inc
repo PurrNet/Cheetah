@@ -31,16 +31,16 @@ static bool emitted_entity(const node *n);
 static const map_component *physics2d_needing(const node *n, const char *need);
 
 // Whether code sets, or reads, the size of the object's own 3D colliders: a class of its, or code that does another
-// object's (every_collider)
+// object's (every_collider); or a clip sets it
 static bool codes_size(const node *n)
 {
-    return every_collider.sizes_3d || physics2d_needing(n, COLLIDER_SIZE_NEED) != NULL;
+    return every_collider.sizes_3d || n->clip_sizes || physics2d_needing(n, COLLIDER_SIZE_NEED) != NULL;
 }
 
 // ...and of its 2D ones
 static bool codes_size_2d(const node *n)
 {
-    return every_collider.sizes_2d || physics2d_needing(n, COLLIDER2D_SIZE_NEED) != NULL;
+    return every_collider.sizes_2d || n->clip_sizes || physics2d_needing(n, COLLIDER2D_SIZE_NEED) != NULL;
 }
 
 // The entity an entity's object is under as it is written (collect), up to `top`: `top` itself where none is between
@@ -174,10 +174,10 @@ static bool bone_leads(const node *n, const node *body)
 }
 
 // Whether scenery may be moved or sized: its object, or one above it, by code or by a body of its own; or its collider's
-// own size set, which its object's Transform then scales
+// own size or its Offset set, which its object's Transform then scales
 static bool scenery_moves(const node *n)
 {
-    if (codes_size(n) || codes_size_2d(n)) return true;
+    if (codes_size(n) || codes_size_2d(n) || n->clip_offsets) return true;
     for (const node *at = n; at; at = at->parent) {
         if (moved_by_code(at, false) || physics_owned(at, PHYSICS_CONTROLLER) || physics_owned(at, PHYSICS_RIGIDBODY)
             || physics_owned(at, PHYSICS_RIGIDBODY_2D)) return true;
@@ -461,7 +461,7 @@ static bool physics2d_sizes(const node *n);
 static bool shapes_go(const node *n, const node *body, const bool three)
 {
     if (n != body && physics_owned(n, three ? PHYSICS_RIGIDBODY : PHYSICS_RIGIDBODY_2D)) return false;
-    if (part_moves(n, body) || (three ? resizes(n) || codes_size(n) : physics2d_sizes(n) || codes_size_2d(n))) return true;
+    if (part_moves(n, body) || (three ? resizes(n) || codes_size(n) : physics2d_sizes(n) || codes_size_2d(n) || n->clip_offsets)) return true;
     for (int i = 0; i < n->child_count; i++) {
         if (shapes_go(n->children[i], body, three)) return true;
     }

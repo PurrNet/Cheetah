@@ -1,0 +1,73 @@
+settings
+{
+    title = "Clips";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Fist
+{
+    int hits;
+    int swings;
+    int rests;
+    int ticks;
+}
+
+event(EarlySpawned) Fist_OnEarlySpawned(mut Fist fist, without UnityEngine.Dormant)
+{
+    fist.hits = 1;
+}
+
+[After(Fist_OnEarlySpawned)]
+event(EarlySpawned) Fist_OnEnabled(mut Fist fist, 
+#if PACKAGE_NAMED_ClipTurns
+    without UnityEngine.Inactive,
+#endif
+    without UnityEngine.Dormant)
+{
+    fist.hits = 0;
+    fist.swings++;
+}
+
+#if PACKAGE_NAMED_ClipTurns
+event(UnityEngine.Enabling) Fist_OnEnabled_TurnedOn(mut Fist fist, World world)
+{
+    if (!world.Has<UnityEngine.Inactive>(this)) return;
+    fist.hits = 0;
+    fist.swings++;
+}
+#endif
+
+event(Destroyed) Fist_OnDisabled(mut Fist fist, 
+#if PACKAGE_NAMED_ClipTurns
+    without UnityEngine.Inactive,
+#endif
+    without UnityEngine.Dormant)
+{
+    fist.rests++;
+}
+
+#if PACKAGE_NAMED_ClipTurns
+event(UnityEngine.Disabling) Fist_OnDisabled_TurnedOff(mut Fist fist, without UnityEngine.Inactive)
+{
+    fist.rests++;
+}
+#endif
+
+[Tick]
+system Fist_OnTick(mut Fist fist, without UnityEngine.Inactive)
+{
+    fist.ticks++;
+}
+
+scene Main { }
+
+component Level
+{
+    Prefab fighter;
+}
+
+event(EarlySpawned) Level_OnEarlySpawned(Level level, without UnityEngine.Dormant)
+{
+    Spawn(level.fighter);
+}

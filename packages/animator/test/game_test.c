@@ -1228,6 +1228,45 @@ PURR_TEST(animator_begins_by_entry_or_in_its_default_state)
     purr_world_free(&w);
 }
 
+// A state whose animations have no length is a second long where the controller says so, and its length is told by its speed
+PURR_TEST(animator_a_state_with_no_length_lasts_a_second)
+{
+    static purr_world w;
+    init(&w);
+    const Animator_StateInfo *now = &w.LastProbe.now;
+    PURR_CHECK(now->state == 0 && near(now->normalizedTime, 1 / 16.0f) && near(now->length, 1));
+    ticks(&w, 6);
+    PURR_CHECK(now->state == 0 && near(now->normalizedTime, 7 / 16.0f));
+    ticks(&w, 1);
+    PURR_CHECK(now->state == 1 && near(now->length, 1));
+    ticks(&w, 23);
+    PURR_CHECK(now->state == 1 && near(now->normalizedTime, 23 / 16.0f));
+    ticks(&w, 1);
+    PURR_CHECK(now->state == 2 && near(now->length, 0.5f));
+    purr_world_free(&w);
+}
+
+// A blend from or to a state with no motion is all the other's on the first layer: its walk goes on at its own pace
+PURR_TEST(animator_a_blend_with_a_state_with_no_motion)
+{
+    static purr_world w;
+    init(&w);
+    w.LastProbe.fade = 3;
+    for (int i = 0; i < 12; i++) {
+        purr_world_tick(&w);
+        PURR_CHECK(near(w.LastProbe.moved.z, 1 / 16.0f));
+    }
+    PURR_CHECK(w.LastProbe.now.state == 3);
+    w.LastProbe.fade = 0;
+    for (int i = 0; i < 7; i++) {
+        purr_world_tick(&w);
+        PURR_CHECK(w.LastProbe.now.state == 3 && near(w.LastProbe.moved.z, 1 / 16.0f));
+    }
+    purr_world_tick(&w);
+    PURR_CHECK(w.LastProbe.now.state == 0 && near(w.LastProbe.moved.z, 0));
+    purr_world_free(&w);
+}
+
 // ---------------------------------------------------------------- sync groups and marks, as Unreal's
 
 static void stride(purr_world *w, int parameter, float value)

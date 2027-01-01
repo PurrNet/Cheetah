@@ -55,6 +55,13 @@ namespace PurrNet.Cheetah.CSharp
         // ...and what its messages leave out there; empty for a folder's C#
         string DormantFilter => HearsNoTurns ? ", without " + DormantComponent : "";
 
+        // In a game whose code turns nothing off, a clip may (compiler/cli/unity_clip_match.inc), which is known as the scenes
+        // are baked, after the C#. So what hears such a turn is there where the bake's Purr has this word, and in any other
+        // game the code is as it was
+        const string ClipsTurn = "#if PACKAGE_NAMED_ClipTurns", ClipsTurnEnd = "#endif";
+
+        bool HearsClips(string message) => HearsNoTurns && (message == "OnEnable" || message == "OnDisable");
+
         // ...and what it turns them: on (`SetActive(true)`), off (`SetActive(false)`), or either (a value, a new parent)
         bool turnsOn, turnsOff;
 
@@ -323,8 +330,10 @@ namespace PurrNet.Cheetah.CSharp
                 yield break;
             if (LeavesOff && (kind == "system" || kind == "view"))
                 yield return "without " + InactiveComponent;
-            if (HearsNoTurns && kind == "event" && code.Method != null && MessageOf(code.Method) is "Awake" or "OnEnable" or "OnDisable" or "OnDestroy")
-                yield return "without " + DormantComponent;
+            if (HearsNoTurns && kind == "event" && turning == Turning.None && code.Method != null && MessageOf(code.Method) is "Awake" or "OnEnable" or "OnDisable" or "OnDestroy")
+                yield return (HearsClips(MessageOf(code.Method)) ? "\n" + ClipsTurn + "\n    without " + InactiveComponent + ",\n" + ClipsTurnEnd + "\n    " : "") + "without " + DormantComponent;
+            if (HearsNoTurns && kind == "event" && turning == Turning.DisableOff)
+                yield return "without " + InactiveComponent;
             if (switchable && kind == "event" && turning != Turning.AwakeOn && turning != Turning.EnableOn)
             {
                 switch (MessageOf(code.Method))
@@ -378,6 +387,8 @@ namespace PurrNet.Cheetah.CSharp
                 copies.Add(message == "Awake" ? Turning.AwakeOn : Turning.EnableOn);
             if (switchable && message == "OnDisable" && DisablingHeard)
                 copies.Add(Turning.DisableOff);
+            if (HearsClips(message))
+                copies.Add(message == "OnEnable" ? Turning.EnableOn : Turning.DisableOff);
             // ...and for its script turned on or off (Identity.Enabled)
             var script = CodeScript;
             if (script != null && message == "OnEnable" && scriptsOn.Contains(script))
@@ -393,7 +404,11 @@ namespace PurrNet.Cheetah.CSharp
                 turningScript = script;
                 turningPrelude = true;
                 output.Append('\n');
+                if (HearsClips(message))
+                    Line(0, ClipsTurn);
                 Entry(syntax, method, "event");
+                if (HearsClips(message))
+                    Line(0, ClipsTurnEnd);
             }
             turning = Turning.None;
             turningScript = null;
@@ -455,7 +470,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // ...and what it waits for: the copies of what its method waits for (`OnEnable` after `Awake`)
         string TurningOrder(string after) => turning == Turning.None || after == null ? after
-            : turning == Turning.ScriptOn || turning == Turning.ScriptOff ? null : TurnedAfter(after, "_TurnedOn");
+            : turning == Turning.ScriptOn || turning == Turning.ScriptOff || HearsNoTurns ? null : TurnedAfter(after, "_TurnedOn");
 
         static string TurnedAfter(string after, string suffix)
         {
@@ -689,7 +704,8 @@ namespace PurrNet.Cheetah.CSharp
 
         // The facts file's keys: the build declares the components and keeps an object saved off, off, and declares the
         // events the turns send.
-        string ActiveFacts() => !switchable ? HearsNoTurns ? ",\n  \"leavesOff\": true" + (findsOff ? ",\n  \"findsOff\": true" : "") : "" : ",\n  \"active\": true" + (EnablingHeard ? ",\n  \"enabling\": true" : "")
+        string ActiveFacts() => !switchable ? HearsNoTurns ? ",\n  \"leavesOff\": true" + (MessagesHeard("OnEnable") ? ",\n  \"hearsEnabling\": true" : "")
+            + (MessagesHeard("OnDisable") ? ",\n  \"hearsDisabling\": true" : "") + (findsOff ? ",\n  \"findsOff\": true" : "") : "" : ",\n  \"active\": true" + (EnablingHeard ? ",\n  \"enabling\": true" : "")
             + (DisablingHeard ? ",\n  \"disabling\": true" : "") + (HoldsStarts ? ",\n  \"unstarted\": true" : "") + SettleFacts();
     }
 }

@@ -2,8 +2,9 @@
 # package, Box3D and Box2D, which come with it, to the build by itself, and what the bake writes (the fighter's Animated
 # on its PurrRigidbody's body, the controller and clips the editor exported, the system that sends a clip's event as the
 # game's, root motion pushing the body and a PurrRigidbody2D's, and a box, a sphere and a capsule on bones following
-# them, grown by a pose's scale, and a Convex MeshCollider's hull following one alone and beside a box) compiles with
-# the packages as they are, its systems in the schedule.
+# them, grown by a pose's scale, and a Convex MeshCollider's hull following one alone and beside a box; a hitbox its
+# clips turn on, a collider's size, its Enabled and its Is Trigger, and fields of the game's) compiles with the packages as
+# they are, its systems in the schedule.
 #
 #   cmake -DPURR=<purr> -DSOURCE=<repository> -DWORK=<scratch folder> -P unity_animators_test.cmake
 
@@ -31,7 +32,8 @@ execute_process(COMMAND "${purr}" schedule Assets --assets Assets WORKING_DIRECT
 if(NOT code EQUAL 0)
     message(FATAL_ERROR "purr schedule --assets failed (${code}) on a Unity project with a PurrAnimator:\n${out}${err}")
 endif()
-foreach(text IN ITEMS "Animator.Advance" "UnityEngine.Animators.SendClipEvents" "Animator.PushByRootMotion"
+foreach(text IN ITEMS "Animator.Advance" "UnityEngine.Animators.SendClipEvents" "UnityEngine.Animators.SetWhatClipsSet" "Box3D.OwnBoxOnBone"
+                      "Animator.PushByRootMotion"
                       "Animator.WalkByRootMotion" "Animator.MoveByRootMotion" "Animator.PushByRootMotion2D"
                       "Animator.FollowBonesSphere" "Animator.FollowBonesBox" "Animator.FollowBonesCapsule"
                       "Animator.FollowBonesHull" "Box3D.Simulate"

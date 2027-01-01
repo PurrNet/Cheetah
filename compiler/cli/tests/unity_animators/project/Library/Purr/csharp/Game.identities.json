@@ -1,3 +1,13 @@
-{"version": 1, "assembly": "Game", "identities": [],
+{"version": 1, "assembly": "Game", 
+ "identities": [
+   {"name": "Brawler", "class": "Brawler", "file": "Assets/Brawler.cs", "line": 6, "transform": false,
+    "fields": [{"name": "power", "key": "power", "kind": "state", "serialized": true, "shape": 0},
+               {"name": "blocking", "key": "blocking", "kind": "state", "serialized": true, "shape": 1},
+               {"name": "stance", "key": "stance", "kind": "state", "serialized": true, "shape": 2},
+               {"name": "aim", "key": "aim", "kind": "state", "serialized": true, "shape": 3}],
+    "requires": [], "methods": [], "commands": []}],
+ "shapes": [{"form": "number", "type": "int"}, {"form": "bool", "type": "bool"}, {"form": "enum", "type": "Stance", "enum": "Stance"},
+            {"form": "float3", "type": "float3", "cs": "UnityEngine.Vector3"}],
+ "enums": [{"name": "Stance", "members": ["Open", "Low"], "values": [0, 1]}],
  "clipEvents": [{"function": "HitboxOn", "type": "HitboxOn", "float": "radius", "int": null, "string": "bone"},
                 {"function": "Step", "type": "Stepped", "float": null, "int": null, "string": null}]}
