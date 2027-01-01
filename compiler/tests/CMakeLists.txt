@@ -4119,6 +4119,13 @@ foreach(filter_mode PLAIN RANGE OWNED)
     target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     add_test(NAME ${target} COMMAND ${target})
 endforeach()
+purr_e2e_test(predict_package PACKAGES Wards "${CMAKE_CURRENT_SOURCE_DIR}/e2e/predict_package_wards.purr") # A package's filter
+purr_add_game(purrc_e2e_predict_package_delay SOURCES e2e/predict_package.purr NAME game DEFINES DELAY # ...in a game that predicts nothing
+    PACKAGES Wards "${CMAKE_CURRENT_SOURCE_DIR}/e2e/predict_package_wards.purr"
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_package_test.c)
+target_include_directories(purrc_e2e_predict_package_delay PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_predict_package_delay PRIVATE DELAY=1)
+add_test(NAME purrc_e2e_predict_package_delay COMMAND purrc_e2e_predict_package_delay)
 purr_e2e_test(predict_owned)
 purr_e2e_test(verified_tree) # ...and a struct that holds others of itself
 purr_e2e_test(predict_owned_retag)

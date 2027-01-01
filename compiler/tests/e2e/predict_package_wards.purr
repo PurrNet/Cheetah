@@ -1,0 +1,6 @@
+// A package's own filter (predict_package.purr)
+namespace Wards;
+
+component Ward { int ticks; bool left; }
+
+predict Warded(Ward ward, PlayerID player) { return !ward.left; }
