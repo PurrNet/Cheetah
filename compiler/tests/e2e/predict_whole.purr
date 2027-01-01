@@ -36,7 +36,7 @@ system Run(mut Body body) { if (body.number == 0) body.ran += 1; }
 system Play(mut Played played) { played.ticks += 1; }
 
 [After(Run)]
-system Obey(with Main, mut Orders orders, query (Body b) bodies, mut World world)
+system Obey(with Main, Orders orders, query (Body b) bodies, mut World world)
 {
     if (orders.born != 0) Spawn(Body { position = float2(orders.born, 0), number = int(orders.born) });
     foreach (var row in bodies)

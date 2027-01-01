@@ -93,10 +93,7 @@ event(PlayerLeft left) Leave(mut Field field, query (Owner owner, with Hero) her
 }
 
 #if PAUSES
-// Most of the time only heroes move, and then none do, while what was begun before goes on: what a client leaves out is then
-// as confirmed for some ticks
-bool Paused(Time time) { return time.tick % 200 > 60; }
-
+// Heroes stand still for a while after the workers do (chores.purr): what a client leaves out is then as confirmed for some ticks
 [After(Mark)]
 system Drive(Controls input, mut Hero hero, with Owner, Time time)
 {

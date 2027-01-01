@@ -18,6 +18,14 @@ singleton Bell { int rung; int last; }
 
 event Hurry { int ticks; }
 
+// In how many of each 200 ticks the workers work
+#if PAUSES
+const int busy = 61;
+#else
+const int busy = 200;
+#endif
+bool Paused(Time time) { return time.tick % 200 >= busy; }
+
 Worker Another(mut Random random, float2 at) { return Worker { at = at, way = Anywhere(random, 0.08), left = 2 + random.NextInt(8) }; }
 
 event(EarlySpawned) Fill(with Main)
@@ -57,9 +65,7 @@ event(Spawned) Arrive(mut Worker worker) { Chore(worker, 3 + worker.left); }
 [Before(Drive)]
 system Mark(mut Hero hero, query (Worker w, with Far) far, query (Worker w) all, query (Hero h, with Far) heroes, Time time)
 {
-#if PAUSES
     if (Paused(time)) return;
-#endif
     foreach (var row in far) if (Within(row.w.at, hero.at, 2)) hero.tainted = time.tick + 1;
     foreach (var row in all) if (row.w.tainted != 0 && Within(row.w.at, hero.at, 2)) hero.tainted = time.tick + 1;
     foreach (var row in heroes) if (Within(row.h.at, hero.at, 2)) hero.tainted = time.tick + 1;
@@ -68,9 +74,7 @@ system Mark(mut Hero hero, query (Worker w, with Far) far, query (Worker w) all,
 [After(Mark), Before(Drive)]
 system MarkWorkers(mut Worker worker, query (Hero h, with Far) far, query (Hero h) all, Time time)
 {
-#if PAUSES
     if (Paused(time)) return;
-#endif
     foreach (var row in far) if (Within(row.h.at, worker.at, 3)) worker.tainted = time.tick + 1;
     foreach (var row in all) if (row.h.tainted != 0 && Within(row.h.at, worker.at, 3)) worker.tainted = time.tick + 1;
 }
@@ -78,9 +82,7 @@ system MarkWorkers(mut Worker worker, query (Hero h, with Far) far, query (Hero 
 [After(Drive)]
 system Work(mut Worker worker, query (Hero h) heroes, Time time)
 {
-#if PAUSES
     if (Paused(time)) return;
-#endif
     worker.at += worker.way;
     if (Math.Abs(worker.at.x) > 38) worker.way.x = -worker.way.x;
     if (Math.Abs(worker.at.y) > 38) worker.way.y = -worker.way.y;
@@ -125,18 +127,14 @@ system Hire(with Main)
 [After(Work)]
 system Watch(mut Hero hero, query (Worker w) workers, Time time)
 {
-#if PAUSES
     if (Paused(time)) return;
-#endif
     foreach (var row in workers) if (Math.LengthSq(row.w.at - hero.at) < 4) hero.hits = hero.hits * 3 + row.w.done + row.w.begun;
 }
 
 [After(Watch)]
 system Ring(Controls input, mut Hero hero, with Owner, mut Bell bell, Time time)
 {
-#if PAUSES
     if (Paused(time)) return;
-#endif
     if (hero.cooling > 0) { hero.cooling -= 1; return; }
     if (!input.act) return;
     hero.cooling = 90;

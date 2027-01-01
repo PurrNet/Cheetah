@@ -20,16 +20,20 @@ void Come(float2 at, float2 way, int number, int left, mut World world)
     }
 }
 
+#if BROODS
+event(EarlySpawned) Fill(with Main)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    for (var i = 0; i < 12; i++) Spawn(Nest { at = Anywhere(random, 34), until = 1 + random.NextInt(60) });
+    Spawn(Hand { at = float2(500, 500) });
+}
+#else
 event(EarlySpawned) Fill(with Main, mut World world)
 {
     mut var random = Random(Random.NextInt(1000000));
-#if BROODS
-    for (var i = 0; i < 12; i++) Spawn(Nest { at = Anywhere(random, 34), until = 1 + random.NextInt(60) });
-    Spawn(Hand { at = float2(500, 500) });
-#else
     for (var i = 0; i < 14; i++) Come(Anywhere(random, 34), Anywhere(random, 0.1), i, 0, world);
-#endif
 }
+#endif
 
 #if BROODS
 component Nest { [Position] float2 at; int until; int came; }
