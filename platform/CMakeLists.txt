@@ -185,7 +185,7 @@ foreach(game held objects)
             add_test(NAME purr_platform_held_${build} COMMAND purr_platform_held_${build}
                 WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
         endif()
-        set_tests_properties(purr_platform_held_${build} PROPERTIES TIMEOUT 120)
+        set_tests_properties(purr_platform_held_${build} PROPERTIES TIMEOUT 400) # 25 s with sanitizers on Linux, over 120 on Windows
     endforeach()
     target_compile_definitions(purr_platform_held_${before} PRIVATE HELD_BEFORE)
     set_tests_properties(purr_platform_held_${before} PROPERTIES FIXTURES_SETUP purr_${game}_match)

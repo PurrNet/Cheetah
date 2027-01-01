@@ -302,6 +302,13 @@ func _tiles() -> void:
 	mirrored.set_cell(Vector2i(0, 0), 0, Vector2i(0, 0))
 	_case("a mirrored TileMapLayer's outline has its solid on the same side", _lower(_root([mirrored])),
 		["Box2D.Chain { points = [float2(0.0, -64.0), float2(64.0, -64.0), float2(64.0, 0.0), float2(0.0, 0.0)], loop = true, friction = 1.0 }"])
+	for off: String in ["enabled", "collision_enabled"]:
+		var gone := TileMapLayer.new()
+		gone.name = "Gone"
+		gone.tile_set = set
+		gone.set_cell(Vector2i(0, 0), 0, Vector2i(0, 0))
+		gone.set(off, false)
+		_case("a TileMapLayer whose `%s` is off has no body" % off, _lower(_root([gone])), [], [], ["Box2D.Body", "Box2D.Chain"])
 
 
 # Godot's three 2D joints, as Box2D's

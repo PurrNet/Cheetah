@@ -80,9 +80,9 @@ func walker(feet: Vector3, values := {}, name := "Hero", file := "walker") -> Ch
 
 
 ## A node with a rig of two bones, Root at its middle and Tip 1 m over it, that plays `clips` by `tree_root` and has
-## the script `file`
-func dancer(clips: Dictionary, tree_root: AnimationRootNode, file := "dancer", values := {}, settings := {}) -> Node3D:
-	var node := add(Node3D.new(), "Dancer") as Node3D
+## the script `file`, `under` a node
+func dancer(clips: Dictionary, tree_root: AnimationRootNode, file := "dancer", values := {}, settings := {}, under: Node = null) -> Node3D:
+	var node := add(Node3D.new(), "Dancer", under) as Node3D
 	var rig := add(Skeleton3D.new(), "Rig", node) as Skeleton3D
 	for bone in ["Root", "Tip"]:
 		rig.add_bone(bone)
@@ -95,8 +95,8 @@ func dancer(clips: Dictionary, tree_root: AnimationRootNode, file := "dancer", v
 
 
 ## The bone Tip's own values too
-func watch_tip(what: String) -> void:
-	watch_bone(root.get_node("Dancer/Rig"), "Tip", what)
+func watch_tip(what: String, dancer_ := "Dancer") -> void:
+	watch_bone(root.get_node(dancer_ + "/Rig"), "Tip", what)
 
 
 ## A clip in which a bone goes along x from `from` to `to` over all of it. `tip`: the bone Tip, which keeps its height

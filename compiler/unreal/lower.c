@@ -370,11 +370,18 @@ static bool has(decl *const *items, const int count, const decl *d)
     return false;
 }
 
+// A method was found to do one more thing: what's written of the others may be otherwise by it, and what calls it does it too
+static void gains(lowering *l)
+{
+    l->grew = true;
+    l->prog.gained++;
+}
+
 static void reach(lowering *l, const unsigned bits)
 {
     if (!l->m || (l->m->needs.bits & bits) == bits) return;
     l->m->needs.bits |= bits;
-    l->grew = true;
+    gains(l);
 }
 
 static void reach_class(lowering *l, const decl *d, const bool writes)
@@ -384,7 +391,7 @@ static void reach_class(lowering *l, const decl *d, const bool writes)
     if (writes ? !has(n->sets.items, n->sets.count, d) : !has(n->reads.items, n->reads.count, d)) {
         if (writes) vec_push(n->sets, (decl *)(uintptr_t)d);
         else vec_push(n->reads, (decl *)(uintptr_t)d);
-        l->grew = true;
+        gains(l);
     }
 }
 
@@ -1433,7 +1440,7 @@ static void changes(lowering *l, const int slot)
     while (l->m->changed.count <= slot) vec_push(l->m->changed, false);
     if (l->m->changed.items[slot]) return;
     l->m->changed.items[slot] = true;
-    l->grew = true;
+    gains(l);
     // A loop's variable that is another from here on is read by its entity: what's bound at a loop's row is found again
     for (int i = 0; i < l->locals.count; i++) {
         if (l->locals.items[i].slot != slot || !l->locals.items[i].row) continue;
@@ -1625,9 +1632,10 @@ static decl *lone_constant(const lowering *l, const expr *e)
 {
     decl *best = NULL;
     int most = -1;
-    for (int i = 0; i < l->prog.decls.count; i++) {
-        decl *d = l->prog.decls.items[i];
-        if (d->kind != D_CONST || d->kept || !str_eq(d->name, e->name)) continue;
+    const namesakes *const has = cpp_named(&l->prog, e->name);
+    for (int i = 0; i < has->decls.count; i++) {
+        decl *d = has->decls.items[i];
+        if (d->kind != D_CONST || d->kept) continue;
         const int more = d->within.len - e->scope.len; // Swords::Reach is Combat::Swords::Reach
         if (e->kind == E_SCOPE && (more < 0 || !str_eq((str){d->within.ptr + more, e->scope.len}, e->scope) || (more && d->within.ptr[more - 1] != ':'))) continue;
         const bool here = d->at.file == e->at.file, header = cpp_in_header(d->at);
@@ -1649,9 +1657,10 @@ static char *lone_name(const lowering *l, const decl *d)
 {
     int again = 1;
     bool alone = !cpp_find(&l->prog, d->name);
-    for (int i = 0; i < l->prog.decls.count && l->prog.decls.items[i] != d; i++) {
-        const decl *had = l->prog.decls.items[i];
-        if (had->kind != D_CONST || !str_eq(had->name, d->name)) continue;
+    const namesakes *const has = cpp_named(&l->prog, d->name);
+    for (int i = 0; i < has->decls.count && has->decls.items[i] != d; i++) {
+        const decl *had = has->decls.items[i];
+        if (had->kind != D_CONST) continue;
         alone &= had->free;
         again += str_eq(had->within, d->within);
     }
@@ -3373,18 +3382,15 @@ static int depth_of(const decl *d)
 static methods overriders(const lowering *l, const method *m, const decl *seen)
 {
     methods all = {0};
-    for (int i = 0; m->is_virtual && i < l->prog.decls.count; i++) {
+    int i = 0, k = 0;
+    for (method *own; m->is_virtual && (own = cpp_next(&l->prog, m->name, &i, &k));) {
         const decl *d = l->prog.decls.items[i];
+        const method *from = own;
+        while (!m->owner->face && from && from != m) from = from->over;
+        if (m->owner->face ? own->hidden || !cpp_same(own, m) : !from) continue; // An interface's: what the class has of its name and parameters
+        k = INT_MAX; // A class has one
         if ((!d->simulated && !d->asset) || d == m->owner || !is_a(d, m->owner) || !is_a(d, seen)) continue;
-        method *own = NULL;
-        for (int k = 0; k < d->methods.count && !own && m->owner->face; k++) // An interface's: what the class has of its name and parameters
-            if (!d->methods.items[k]->hidden && cpp_same(d->methods.items[k], m)) own = d->methods.items[k];
-        for (int k = 0; k < d->methods.count && !own && !m->owner->face; k++) {
-            const method *from = d->methods.items[k];
-            while (from && from != m) from = from->over;
-            if (from) own = d->methods.items[k];
-        }
-        if (!own || own->absent || (own->pure && !own->from)) continue; // A pure one again: what's of its class has a deeper one
+        if (own->absent || (own->pure && !own->from)) continue; // A pure one again: what's of its class has a deeper one
         vec_push(all, own);
         for (int k = all.count - 1; k > 0 && depth_of(all.items[k]->owner) > depth_of(all.items[k - 1]->owner); k--) {
             method *const up = all.items[k];
@@ -4224,9 +4230,7 @@ static bool asks_field(lowering *l, const expr *e, const decl *d, value *gives)
 static bool of_the_machines_match(lowering *l, const expr *e, const str n)
 {
     if (!str_eq_c(n, "SendPacket") && !str_eq_c(n, "KickPlayer") && !str_eq_c(n, "BanPlayer")) return false;
-    for (int i = 0; i < l->prog.decls.count; i++)
-        for (int k = 0; k < l->prog.decls.items[i]->methods.count; k++)
-            if (str_eq(l->prog.decls.items[i]->methods.items[k]->name, n)) return false;
+    if (cpp_named(&l->prog, n)->methods.count) return false;
     SAY(l, e->at, "PUE0002: simulated code can't call UPurrMatch's " STR_FMT, STR_ARG(n));
     NOTE(l, "%s", unreal_only(n));
     return true;
@@ -5011,11 +5015,9 @@ static bool moves_on(const lowering *l, const expr *e)
 {
     if (!e) return false;
     if (e->kind == E_CALL) {
-        for (int i = 0; i < l->prog.decls.count; i++) {
-            const decl *d = l->prog.decls.items[i];
-            for (int k = 0; k < d->methods.count; k++)
-                if (!d->methods.items[k]->purr && str_eq(d->methods.items[k]->name, e->a->name)) return true;
-        }
+        const namesakes *const has = cpp_named(&l->prog, e->a->name);
+        for (int i = 0; i < has->methods.count; i++)
+            if (!has->methods.items[i].m->purr) return true;
         int there;
         const expr *const lambda = lambda_of(l, e->a, &there);
         if (lambda && lambda->code && lambda->code->body->list.count == 1 && moves_on(l, lambda->code->body->list.items[0]->e)) return true;
@@ -5859,6 +5861,22 @@ static bool expr_names(const expr *e, const str name) { return expr_has(e, name,
 static bool stmt_names(const stmt *s, const str name) { return stmt_has(s, name, false); }
 
 // Whether working `e` out changes the match: a method of the game's that does, or a call of Unreal's that may (harmless.inc)
+// Whether a method of that name changes something. Many classes have a Health(), and each line that calls one asks
+static bool changes_by_name(const lowering *l, const str name)
+{
+    namesakes *const has = (namesakes *)(uintptr_t)cpp_named(&l->prog, name);
+    if (has->changes || !has->methods.count || has->looked == l->prog.gained + 1) return has->changes;
+    for (int i = 0; i < has->methods.count && !has->changes; i++) {
+        method *const m = has->methods.items[i].m;
+        if (m->purr) continue;
+        settle_params(m); // (an Actor by reference is the match's pointer, and changes nothing)
+        has->changes = sets_self(m) || changes_match(does(l, m));
+        for (int k = 0; k < m->params.count; k++) has->changes |= m->params.items[k].changes;
+    }
+    has->looked = l->prog.gained + 1;
+    return has->changes;
+}
+
 static bool expr_changes(const lowering *l, const expr *e)
 {
     if (!e) return false;
@@ -5872,16 +5890,7 @@ static bool expr_changes(const lowering *l, const expr *e)
     if (lambda && lambda != e && expr_changes(l, lambda)) return true;
     if (e->kind == E_CALL && l->m) {
         const str n = e->a->name;
-        for (int i = 0; i < l->prog.decls.count; i++) {
-            const decl *d = l->prog.decls.items[i];
-            for (int k = 0; k < d->methods.count; k++) {
-                const method *m = d->methods.items[k];
-                if (!str_eq(m->name, n) || m->purr) continue;
-                bool changes_any = sets_self(m) || changes_match(does(l, m));
-                for (int a = 0; a < m->params.count; a++) changes_any |= m->params.items[a].changes;
-                if (changes_any) return true;
-            }
-        }
+        if (changes_by_name(l, n)) return true;
         if (!lambda && !of_the_game(l, n) && !harmless(l, e)) return true;
     }
     return given_changes(l, e) || expr_changes(l, e->a) || expr_changes(l, e->b) || expr_changes(l, e->c);
@@ -9073,9 +9082,10 @@ static void pass_starts(const lowering *l, const decl *of, const method *m)
 static void pass_constructors(const lowering *l, const decl *d)
 {
     for (int i = 0; i < d->constructs.count; i++) pass_starts(l, d, d->constructs.items[i]);
-    for (int i = 0; i < l->prog.bodies.count; i++) { // AHero::AHero() { ... }
-        const method *b = l->prog.bodies.items[i];
-        if (str_eq(b->owner->name, d->name) && str_eq(b->name, d->name)) pass_starts(l, d, b);
+    const namesakes *const has = cpp_named(&l->prog, d->name);
+    for (int i = 0; i < has->bodies.count; i++) { // AHero::AHero() { ... }
+        const method *b = has->bodies.items[i];
+        if (str_eq(b->name, d->name)) pass_starts(l, d, b);
     }
 }
 
@@ -9139,9 +9149,10 @@ static void check_outsides(const lowering *l, const int first_library)
         if (graphs) continue;
         check_outside(l, &m, d->body, cpp_past(d->body - 1), &own);
         const int members = own.count;
-        for (int k = 0; k < l->prog.bodies.count; k++) {
-            const method *b = l->prog.bodies.items[k];
-            if (!b->from || !str_eq(b->owner->name, d->name)) continue;
+        const namesakes *const has = cpp_named(&l->prog, d->name);
+        for (int k = 0; k < has->bodies.count; k++) {
+            const method *b = has->bodies.items[k];
+            if (!b->from) continue;
             own.count = members;
             check_outside(l, &m, b->open ? b->open : b->from, cpp_past(b->from), &own);
         }
@@ -9268,37 +9279,37 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
     // What every simulated class derives from is a component of each too, so a pointer to it is to any of them
     decl *root = NEW(decl);
     *root = (decl){.kind = D_CLASS, .name = str_from("ASimulatedActor"), .parsed = true};
-    vec_push(l.prog.decls, root);
+    cpp_add(&l.prog, root);
     decl *part = NEW(decl);
     *part = (decl){.kind = D_CLASS, .name = str_from("USimulatedComponent"), .parsed = true, .component = true};
-    vec_push(l.prog.decls, part);
+    cpp_add(&l.prog, part);
     l.life_span = NEW(decl);
     *l.life_span = (decl){.kind = D_CLASS, .name = str_from("UnrealLifeSpan"), .parsed = true};
     l.wheel = NEW(decl);
     *l.wheel = (decl){.kind = D_CLASS, .name = str_from("UPurrWheelComponent"), .parsed = true, .wheel = true, .apart = true};
-    vec_push(l.prog.decls, l.wheel);
+    cpp_add(&l.prog, l.wheel);
     l.constraint = NEW(decl);
     *l.constraint = (decl){.kind = D_CLASS, .name = str_from("UPhysicsConstraintComponent"), .parsed = true, .constraint = true, .apart = true};
-    vec_push(l.prog.decls, l.constraint);
+    cpp_add(&l.prog, l.constraint);
     l.modifier = NEW(decl);
     *l.modifier = (decl){.kind = D_CLASS, .name = str_from("UNavModifierComponent"), .parsed = true, .modifier = true, .apart = true};
-    vec_push(l.prog.decls, l.modifier);
+    cpp_add(&l.prog, l.modifier);
     l.smart = NEW(decl);
     *l.smart = (decl){.kind = D_CLASS, .name = str_from("UNavLinkCustomComponent"), .parsed = true, .smart = true, .apart = true};
-    vec_push(l.prog.decls, l.smart);
+    cpp_add(&l.prog, l.smart);
     l.area = NEW(decl);
     *l.area = (decl){.kind = D_ENUM, .name = str_from("TSubclassOf<UNavArea>"), .parsed = true, .area = true}; // As no code can name it
-    vec_push(l.prog.decls, l.area);
+    cpp_add(&l.prog, l.area);
     for (size_t i = 0; i < sizeof collider_names / sizeof *collider_names; i++) {
         decl *const one = NEW(decl);
         *one = (decl){.kind = D_CLASS, .name = str_from(collider_names[i]), .parsed = true, .collider = true, .apart = true};
-        vec_push(l.prog.decls, one);
+        cpp_add(&l.prog, one);
         if (!i) l.collider = one;
     }
     for (size_t i = 0; i < sizeof scene_names / sizeof *scene_names; i++) {
         decl *const one = NEW(decl);
         *one = (decl){.kind = D_CLASS, .name = str_from(scene_names[i]), .parsed = true, .scene = true, .apart = true};
-        vec_push(l.prog.decls, one);
+        cpp_add(&l.prog, one);
         if (!i) l.scene = one;
     }
     l.collider->parent = l.scene; // A pointer to a component takes one
@@ -9357,8 +9368,9 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
             diag_note("a match has one result: put the fields of both in it");
         } else if (d->is_result && !l.result) l.result = d;
         d->sent_to_match |= str_eq_c(d->name, "FChunkLoading") || str_eq_c(d->name, "FChunkUnloading"); // chunks.inc
-        for (int k = 0; k < i; k++)
-            if (str_eq(l.prog.decls.items[k]->name, d->name) && (d->simulated || d->is_event || (d->is_input && l.prog.decls.items[k]->is_input) || (d->is_result && l.prog.decls.items[k]->is_result)))
+        const namesakes *const has = cpp_named(&l.prog, d->name);
+        for (int k = 0; has->decls.items[k] != d; k++)
+            if (d->simulated || d->is_event || (d->is_input && has->decls.items[k]->is_input) || (d->is_result && has->decls.items[k]->is_result))
                 diag_error_rule(d->at, "PUE0003: the project has two " STR_FMT "s", STR_ARG(d->name));
     }
     find_faces(&l);
@@ -9367,7 +9379,7 @@ bool unreal_lower(source *sources, const int count, const unreal_game *game, unr
         if (!d->loose) continue;
         d->rows = NEW(decl);
         *d->rows = (decl){.kind = D_CLASS, .name = str_from(text(STR_FMT "_PurrRow", STR_ARG(d->name))), .at = d->at, .body = d->body, .asset = true, .row_of = d};
-        vec_push(l.prog.decls, d->rows);
+        cpp_add(&l.prog, d->rows);
     }
     for (int i = 0; i < l.prog.decls.count; i++) {
         decl *d = l.prog.decls.items[i];

@@ -300,10 +300,9 @@ func _set_of(set: TileSet, places: Dictionary, file: String) -> Dictionary:
 	return its
 
 
-## Whether a tile of a TileSet has an Angular Velocity, which goes about a middle that Godot picks: said where the scene has it
-static func spins(set: TileSet) -> bool:
-	return range(set.get_physics_layers_count()).any(func(l: int) -> bool:
-		return _tiles_of(set).any(func(one: Dictionary) -> bool: return one.data != null and one.data.get_constant_angular_velocity(l) != 0.0))
+## The settings of a TileSet and its tiles that do nothing in the match (PurrBuildSettings.changed)
+static func settings_changed(set: TileSet) -> Array:
+	return PurrBuildSettings.changed_of_tiles(set, _tiles_of(set).map(func(one: Dictionary) -> TileData: return one.get("data")).filter(func(data: TileData) -> bool: return data != null))
 
 
 ## A TileSet as its owner knows it

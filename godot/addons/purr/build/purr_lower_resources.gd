@@ -157,8 +157,8 @@ func _declare(s: Dictionary, all: Dictionary) -> bool:
 			f["shown"] = f.params
 			f.params = [{"name": "self__", "type": name, "line": f.line, "col": 1}] + f.params
 	# (as a .purr file's component is one: with nothing of a node's)
-	lower._classes[name] = PurrLower._class_with({"name": name, "file": s.path, "line": c.line, "base": "SimulatedComponent", "fields": {}, "local_fields": {}, "parent": parent,
-		"chain": (lower._classes[parent].chain if parent != "" else []) + [name], "purr": true, "resource": true, "consts": consts, "enums": lower._register_enums(c), "funcs": c.funcs})
+	lower.add_class(name, PurrLower._class_with({"name": name, "file": s.path, "line": c.line, "base": "SimulatedComponent", "fields": {}, "local_fields": {}, "parent": parent,
+		"chain": (lower._classes[parent].chain if parent != "" else []) + [name], "purr": true, "resource": true, "consts": consts, "enums": lower._register_enums(c), "funcs": c.funcs}))
 	return true
 
 
@@ -518,7 +518,7 @@ func _asking(cls: String, f: Dictionary) -> Dictionary:
 	var out := f.merged({"name": name, "body": body}, true)
 	out.erase("abstract")
 	_any["%s.%s" % [cls, name]] = out
-	lower._classes[cls].funcs.append(out)   # (where what a call changes is looked for)
+	lower.add_function(cls, out)   # (where what a call changes is looked for)
 	return out
 
 

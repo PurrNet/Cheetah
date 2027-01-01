@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_big_meshes()
 	_six_dof()
 	_joint_goes_with()
+	_one_tree_of_two()
 	_spawned_pin()
 	_joints_refused()
 	_mirrored()
@@ -1056,6 +1057,41 @@ func _six_dof() -> void:
 		lines.is_empty() and build.diagnostics.size() == 1 and build.diagnostics[0].code == "PGD0076"
 			and build.diagnostics[0].message.contains("MissingBody"), str(build.diagnostics))
 	bob.free()
+
+
+# Two of one name that share an AnimationTree and have other clips each play their own
+func _one_tree_of_two() -> void:
+	var root := Node3D.new()
+	var tree := AnimationNodeStateMachine.new()
+	var walk := AnimationNodeAnimation.new()
+	walk.animation = "walk"
+	tree.add_node("Walk", walk)
+	tree.resource_path = "res://guards.tres"
+	for length: float in [1.0, 2.0]:
+		var side := Node3D.new()
+		side.name = "Side%d" % length
+		root.add_child(side)
+		var guard := AnimatableBody3D.new()
+		guard.name = "Guard"
+		_shape_3d(guard, BoxShape3D.new())
+		side.add_child(guard)
+		var clips := AnimationLibrary.new()
+		clips.add_animation("walk", Animation.new())
+		clips.get_animation("walk").length = length
+		var player := AnimationPlayer.new()
+		player.add_animation_library("", clips)
+		var plays := AnimationTree.new()
+		plays.active = false
+		plays.tree_root = tree
+		for child: Node in [Skeleton3D.new(), player, plays, PurrAnimator.new()]:
+			guard.add_child(child)
+	var bake := PurrBuildCSharp.new()
+	var nodes := []
+	bake._read_scene(root, {}, {}, [], nodes, [], [])
+	var names := nodes.map(func(n: Dictionary) -> String: return n.animator_desc.get("purr_name", ""))
+	var lengths := nodes.map(func(n: Dictionary) -> Array: return n.animator_desc.get("clips", []).map(func(clip: Dictionary) -> float: return clip.length))
+	_check("two of one name that share an AnimationTree have a controller each", names.size() == 2 and names[0] != "" and names[1] == names[0] + "_2" and lengths == [[1.0], [2.0]], str([names, lengths]))
+	root.free()
 
 
 # What a joint goes with has a variable for it, and one that nothing uses is a warning about a game that is right

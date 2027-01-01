@@ -262,6 +262,7 @@ typedef struct head {
 typedef enum decl_kind { D_ENUM, D_STRUCT, D_CLASS, D_CONST } decl_kind;
 
 typedef struct decl {
+    int nth; // Which of program.decls it is, from 1. 0 for none
     decl_kind kind;
     str name, base;
     str within; // The namespace a D_CONST, or what is `free`, is in, "Combat" or "Combat::Swords", and none
@@ -321,6 +322,8 @@ typedef struct decl {
     VEC(struct decl *) faces; // ...and those of them that are interfaces (interfaces.inc)
     bool is_face, face;      // IDamageable, of a UINTERFACE; ...that a simulated class implements, so the match reaches Actors by it
     unsigned asked;          // ...the functions that say what does
+    bool firsts_known;       // ...and which classes do, not those they derive from
+    VEC(struct decl *) firsts;
     VEC(field) fields; // An enum's values too, and a constant's one
     VEC(field) plain;  // Members with no UPROPERTY: this machine's
     VEC(field) left;   // ...and of a `loose` one, those of a type only Unreal has
@@ -340,8 +343,30 @@ typedef struct outside {
     const tok *type;
 } outside;
 
+// A method, and where it is: which of program.decls has it, and which of that one's methods it is
+typedef struct placed_method {
+    int d, k;
+    method *m;
+} placed_method;
+
+// All the project has by one name. A game has thousands of classes, and each line names some
+typedef struct namesakes {
+    str name;
+    VEC(decl *) decls;           // In the order of program.decls
+    VEC(placed_method) methods;  // ...then of decl.methods
+    bool refers;                 // One of them gives a T&
+    bool changes;                // ...or changes something, which it does from then on (changes_by_name)
+    int looked;                  // How much was `gained` when none was found to
+    VEC(const method *) bodies;  // Those of program.bodies whose class has this name
+    VEC(int) values;             // ...and of program.values
+} namesakes;
+
 typedef struct program {
-    VEC(decl *) decls;
+    VEC(decl *) decls; // cpp_add puts one there, and cpp_add_method a method in it, for `names` to have both
+    namesakes **names; // By a hash of the name, with room for twice as many
+    int names_count, names_room;
+    VEC(decl *) free;  // Those of decls that are
+    int gained;        // How often a method was found to do one more thing, or was added. Nothing it does is ever taken back
     VEC(method *) bodies; // Every X::Y(...) { ... }
     VEC(str) templates;   // The names of its function templates
     VEC(outside) values;    // ...and const T X::Y = ...;
@@ -362,6 +387,10 @@ void cpp_parse_decl(program *prog, decl *d);      // Its members, once
 void cpp_parse_body(program *prog, method *m);    // Its statements, once
 expr *cpp_parse_value(program *prog, const tok *at); // A default
 expr *cpp_parse_default(program *prog, const field *f); // ...of a field or a constant
+void cpp_add(program *prog, decl *d);
+void cpp_add_method(program *prog, decl *d, method *m);
+const namesakes *cpp_named(const program *prog, str name);
+method *cpp_next(const program *prog, str name, int *d, int *k); // The next method of that name from the `*k`th of the `*d`th class on, which they are past then. NULL after the last
 decl *cpp_find(const program *prog, str name);
 bool cpp_names_area(const program *prog, str name); // Whether it's a class of a NavMesh's areas: UNavArea_Null, or one of the project's
 bool cpp_names_proxy(const program *prog, str name); // ...or of its Nav Link Proxies

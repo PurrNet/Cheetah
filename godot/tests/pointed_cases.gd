@@ -228,7 +228,7 @@ func _unplayed() -> void:
 	tile.set_constant_angular_velocity(0, 1)
 	tiles.set_cell(Vector2i.ZERO, 0, Vector2i.ZERO)
 	_lower(_root([tiles]), [])
-	_says("tiles with an Angular Velocity", ["PGD0092 Tiles of a TileSet have an Angular Velocity, which does nothing in the match. Set it to 0."])
+	_says("tiles with an Angular Velocity", ["PGD0092 Tiles of a TileSet have Angular Velocity set, which does nothing in the match. Set it back to 0.0."])
 	for flat: bool in [false, true]:
 		var d := "2D" if flat else "3D"
 		var made := func(kind: String, name: String, set := {}, children := []) -> Node:
@@ -292,9 +292,9 @@ func _unplayed_settings() -> void:
 		mesh.backface_collision = both
 		return _node(StaticBody3D.new(), name, {}, [_shape("Shape", mesh)])
 	_lower(_root([deck.call("Floor", false), deck.call("Wall", true)]), [])
-	_says("a mesh's Backface Collision", ["PGD0092 Wall's mesh has Backface Collision on, which does nothing in the match. Turn it off."])
+	_says("a mesh's Backface Collision", ["PGD0092 Wall/Shape has Backface Collision on, which does nothing in the match. Turn it off."])
 	_lower(_root([deck.call("Wall", true), deck.call("Roof", true), deck.call("Floor", false), deck.call("Deck", true)]), [])
-	_says("...of three", ["PGD0092 The meshes of Wall and 2 more have Backface Collision on, which does nothing in the match. Turn it off."])
+	_says("...of three", ["PGD0092 Wall/Shape and 2 more have Backface Collision on, which does nothing in the match. Turn it off."])
 	var pin := func(name: String, softness: float) -> Node:
 		var joint := PinJoint2D.new()
 		joint.node_a = ^"../Hook"
@@ -302,7 +302,7 @@ func _unplayed_settings() -> void:
 		joint.softness = softness
 		return _node(joint, name, {}, [])
 	_lower(_root([body.call(StaticBody2D.new(), "Hook"), body.call(RigidBody2D.new(), "Rope"), pin.call("Stiff", 0.0), pin.call("Soft", 16.0)], true), [])
-	_says("a pin's Softness", ["PGD0092 Soft's Softness does nothing in the match"])
+	_says("a pin's Softness", ["PGD0092 Soft has Softness set, which does nothing in the match. Use a DampedSpringJoint2D for a soft one."])
 	_lower(_root([_node(PurrRunner.new(), "Runner", {}, [])]), [])
 	_says("a PurrRunner in a scene", ["PGD0092 Runner does nothing: the `Purr` autoload already runs the match. Delete the node from the scene."])
 

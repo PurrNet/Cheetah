@@ -157,9 +157,9 @@ static methods free_of(lowering *l, const str scope, const str n, const loc at, 
     methods all = {0};
     const str own = l->within ? l->within->within : (str){0};
     for (int nearest = scope.len ? 1 : 0; nearest < 2 && !all.count; nearest++)
-        for (int i = 0; i < l->prog.decls.count; i++) {
-            decl *d = l->prog.decls.items[i];
-            if (!d->free || (scope.len ? !ends_in(d->within, scope) && !ends_in(scope, d->within) : !nearest && !str_eq(d->within, own))) continue;
+        for (int i = 0; i < l->prog.free.count; i++) {
+            decl *d = l->prog.free.items[i];
+            if ((scope.len ? !ends_in(d->within, scope) && !ends_in(scope, d->within) : !nearest && !str_eq(d->within, own))) continue;
             cpp_parse_functions(&l->prog, d, n);
             for (int k = 0; k < d->methods.count; k++)
                 if (str_eq(d->methods.items[k]->name, n) && declared_for(d->methods.items[k], at) != hidden) vec_push(all, d->methods.items[k]);
@@ -282,12 +282,7 @@ static bool gives_itself(lowering *l, method *m)
 // Whether some method named `n` gives a T&: what it's called on is worked out once, and is written where it is
 static bool may_refer(const lowering *l, const str n)
 {
-    for (int i = 0; i < l->prog.decls.count; i++) {
-        const decl *d = l->prog.decls.items[i];
-        for (int k = 0; k < d->methods.count; k++)
-            if (d->methods.items[k]->refers && str_eq(d->methods.items[k]->name, n)) return true;
-    }
-    return false;
+    return cpp_named(&l->prog, n)->refers;
 }
 
 typedef VEC(value) values;
@@ -682,7 +677,7 @@ static method *own_equals(lowering *l, const type *t)
     *m = (method){.name = str_from("operator=="), .at = d->at, .owner = d, .returns = &t_bool, .constant = true, .from = from};
     vec_push(m->params, ((param){.name = str_from("Other"), .type = struct_type(d), .refers = true, .at = d->at}));
     for (int i = 0; i < d->methods.count; i++) m->again += str_eq(d->methods.items[i]->name, m->name);
-    vec_push(d->methods, m);
+    cpp_add_method(&l->prog, d, m);
     return m;
 }
 

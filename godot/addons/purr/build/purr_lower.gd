@@ -262,6 +262,11 @@ var _early := []         # each handler of early_spawned: [its class, its functi
 var _workers := {}       # "<Class>.<func>": the call that starts it (`worker`, `start_worker`), of each worker (_find_workers)
 var _super_targets := {} # "<Class>.<func>": an ancestor's handler a child calls with `super`, written as a helper too
 var _function_names := {}   # every simulated script's functions, by name (has_function)
+# What a call asks of all of _classes at once. Kept as each is added, and only add_class and add_function add one
+var _named := {}         # a function's name: [[class, function], ...], those of _classes in their order (functions_named)
+var _under := {}         # a class: those that extend it, itself or by another, in their order (under)
+var _of_file := {}       # a script's path: the first class of it (class_of)
+var _grown := 0          # goes up with each one added: what else is kept of all of them holds until then
 var nobody: PurrLowerNobody   # the number each place that holds a player has for nobody
 var _written := {}       # "<first class of the chain>.<fn>": {i: true}, the parameters it changes in place (_find_written)
 var _written_names := {} # the same by the function's name alone
@@ -271,8 +276,8 @@ var statics_set := {}      # "<class>.<name>": a static variable simulated code 
 var _player_found := {}    # "<kind>:<scope>": candidate ctx type discovered in this pass
 var _ctx_script: Script = load("res://addons/purr/build/purr_lower_ctx.gd")   # PurrLowerCtx (_ctx_of)
 var _view_events: Array = []  # [{name, fields: [{name, purr}], file, line}] for namespace Godot.Views
-var _tick_entries: Array = [] # [{cls, fn, sys_name}]: every tick, for `.after(...)`/`.before(...)` of a function or a class
-var _event_entries := {}      # purr_event: [{cls, fn, sys_name}] for event handler ordering
+var _entries := {}       # "<its event, none for a tick>:<function>": {class: its handlers [[how many are before it, sys_name], ...]}, for `.after(...)`/`.before(...)`
+var _entry_names := {}   # "<its event>:<class>": the functions of its handlers
 var _behavior_trees := {}     # "<Class>.<field>": {cls, field, place, run, root, leaves, runs: {class: its Run}, bad, file, line, col}
 var _animator_classes := {}       # cls: true (classes that declare a PurrAnimator field and need Animator.Animated)
 var animator_uses := []           # the names scripts use of an animator, as purr checks them (PurrBuildAnimator.write)
@@ -1043,8 +1048,8 @@ func _declare_components() -> void:
 		var sent := {}
 		for member: String in of.members:
 			(signals if shared_events.has(of.members[member]) else sent)[member] = {"name": member, "purr": of.members[member]}
-		_classes[name] = _class_with({"name": name, "file": of.file, "line": of.line, "base": "SimulatedComponent", "fields": fields,
-			"local_fields": local_fields, "chain": [name], "purr": true, "signals": signals, "sent": sent})
+		add_class(name, _class_with({"name": name, "file": of.file, "line": of.line, "base": "SimulatedComponent", "fields": fields,
+			"local_fields": local_fields, "chain": [name], "purr": true, "signals": signals, "sent": sent}))
 	_tokens[PurrGDParser.COMPONENTS] = names
 
 
@@ -1081,6 +1086,58 @@ func signal_said(sig: String) -> String:
 ## ...and what the match does
 func signal_event(sig: String) -> String:
 	return sig if _signals.get(sig, {}).has("called") else "Godot.Signals." + sig
+
+
+## Declares a class of the match: the one way into `_classes`
+func add_class(cls: String, its: Dictionary) -> void:
+	var again := _classes.has(cls)
+	_classes[cls] = its
+	_grown += 1
+	if again:   # (in the place of another of its name)
+		_index_all()
+	else:
+		_index(cls)
+
+
+## A function more of a class that's declared
+func add_function(cls: String, f: Dictionary) -> void:
+	_classes[cls].funcs.append(f)
+	_grown += 1
+	if _named.has(f.name):
+		_index_all()
+	else:
+		_named[f.name] = [[cls, f]]
+
+
+func _index_all() -> void:
+	for kept: Dictionary in [_named, _under, _of_file]:
+		kept.clear()
+	for cls: String in _classes:
+		_index(cls)
+
+
+func _index(cls: String) -> void:
+	for f: Dictionary in _classes[cls].get("funcs", []):
+		_named.get_or_add(f.name, []).append([cls, f])
+	for of: String in _classes[cls].chain:
+		if of != cls:
+			_under.get_or_add(of, []).append(cls)
+	_of_file.get_or_add(_classes[cls].file, cls)
+
+
+## Every function of this name the match's classes have, as [class, function], in the order of the classes
+func functions_named(name: String) -> Array:
+	return _named.get(name, [])
+
+
+## The classes that extend `cls`, itself or by another
+func under(cls: String) -> Array:
+	return _under.get(cls, [])
+
+
+## The first class of a script, "" for none
+func class_of(path: String) -> String:
+	return _of_file.get(path, "")
 
 
 # One of _classes, with `its` own: a script's class and a .purr file's component each say what they have, and have none of the rest
@@ -1143,9 +1200,9 @@ func _declare(c: Dictionary) -> void:
 	for k in c.consts:
 		consts[k.name] = k
 	var enums := _register_enums(c)
-	_classes[c.name] = _class_with({"name": c.name, "named": c.named, "file": c.file, "line": c.line, "base": base, "fields": fields,
+	add_class(c.name, _class_with({"name": c.name, "named": c.named, "file": c.file, "line": c.line, "base": base, "fields": fields,
 		"local_fields": local_fields, "animators": animators, "agents": agents, "statics": statics, "local_statics": local_statics, "signals": signals,
-		"funcs": c.funcs, "consts": consts, "enums": enums, "parent": parent, "chain": chain})
+		"funcs": c.funcs, "consts": consts, "enums": enums, "parent": parent, "chain": chain}))
 	# What it writes again of its ancestors': their function runs for every entity of theirs but this class's
 	for f in c.funcs:
 		f["cls"] = c.name
@@ -2794,8 +2851,9 @@ func _inherit_bindings(ordered: Array) -> void:
 
 # Assign unique Purr system/handler names and index tick/event handlers so `@after`/`@before` resolve in any file order
 func _index_order_targets(ordered: Array, system_scripts: Array = []) -> void:
-	_tick_entries.clear()
-	_event_entries.clear()
+	_entries.clear()
+	_entry_names.clear()
+	var before := 0
 	var owners: Array = []
 	for c in ordered:
 		if _classes.has(c.name):
@@ -2810,13 +2868,10 @@ func _index_order_targets(ordered: Array, system_scripts: Array = []) -> void:
 			var count: int = seen.get(base_name, 0)
 			seen[base_name] = count + 1
 			b["sys_name"] = base_name if count == 0 else "%s_%d" % [base_name, count]
-			if b.kind in ["tick", "agent_safe"]:
-				_tick_entries.append({"cls": info.name, "fn": b.fn, "sys_name": b.sys_name})
-			else:
-				var ev: String = b.purr_event
-				if not _event_entries.has(ev):
-					_event_entries[ev] = []
-				_event_entries[ev].append({"cls": info.name, "fn": b.fn, "sys_name": b.sys_name})
+			var on := _entry_of(b)
+			_entries.get_or_add(on + b.fn, {}).get_or_add(info.name, []).append([before, b.sys_name])
+			_entry_names.get_or_add(on + info.name, []).append(b.fn)
+			before += 1
 
 	# A child can run a copied handler, an override or the nearest ancestor's system
 	for info in owners:
@@ -2824,17 +2879,32 @@ func _index_order_targets(ordered: Array, system_scripts: Array = []) -> void:
 			for o in b.order:
 				if o.kind != "func":
 					continue
-				var entries: Array = _tick_entries if b.kind in ["tick", "agent_safe"] else _event_entries.get(b.purr_event, [])
-				o.owner = _order_owner(info, o.target, entries)
+				o.owner = _order_owner(info, _entries.get(_entry_of(b) + o.target, {}))
 
 
-func _order_owner(info: Dictionary, target: String, entries: Array) -> String:
+# What the handlers that a binding's order can name are kept by: those of its event, or the ticks
+static func _entry_of(binding: Dictionary) -> String:
+	return ":" if binding.kind in ["tick", "agent_safe"] else binding.purr_event + ":"
+
+
+func _order_owner(info: Dictionary, entries: Dictionary) -> String:
 	var chain: Array = info.get("chain", [info.name])
 	for i in range(chain.size() - 1, -1, -1):
-		for entry in entries:
-			if entry.cls == chain[i] and entry.fn == target:
-				return entry.cls
+		if entries.has(chain[i]):
+			return chain[i]
 	return info.name
+
+
+# The handlers `fns` of a class and of those that extend it, in the order they were declared
+func _entries_under(on: String, cls: String, fns: Array) -> Array:
+	var out := []
+	for fn: String in fns:
+		var its: Dictionary = _entries.get(on + fn, {})
+		var below := under(cls)
+		for one: String in ([cls] + below).filter(func(c: String) -> bool: return its.has(c)) if below.size() < its.size() else its.keys().filter(func(c: String) -> bool: return _is_under(c, cls)):
+			out.append_array(its[one])
+	out.sort()
+	return out.map(func(e: Array) -> String: return e[1])
 
 
 func _signal_events() -> void:
@@ -3577,7 +3647,7 @@ func _order_attrs(info: Dictionary, binding: Dictionary) -> String:
 	var befores := []
 	var afters := []
 	var is_tick: bool = binding.kind in ["tick", "agent_safe"]
-	var entries: Array = _tick_entries if is_tick else _event_entries.get(binding.purr_event, [])
+	var on := _entry_of(binding)
 	var place := ""
 	var animation := ""
 	if binding.kind == "agent_safe":
@@ -3596,18 +3666,17 @@ func _order_attrs(info: Dictionary, binding: Dictionary) -> String:
 				place = "(First)" if o.dir == "before" else "(Last)"
 		elif o.kind == "func":
 			# ...and those that run in its place, for the classes under its own that write it again
-			var matched := entries.filter(func(e: Dictionary) -> bool: return e.fn == o.target and _is_under(e.cls, o.owner))
+			var matched := _entries_under(on, o.owner, [o.target])
 			if matched.is_empty():
 				_error(o.line, o.col, "PGD0098", "`@%s(%s)` needs `%s` to run on `%s` too, in %s." % [o.dir, o.target, o.target, binding.sig_name, info.name])
 			else:
-				list.append_array(matched.map(func(e: Dictionary) -> String: return e.sys_name))
+				list.append_array(matched)
 		elif o.kind == "class":
-			var its := entries.filter(func(e: Dictionary) -> bool: return e.cls == o.target).map(func(e: Dictionary) -> String: return e.fn)
-			var matched := entries.filter(func(e: Dictionary) -> bool: return e.fn in its and _is_under(e.cls, o.target))
+			var matched := _entries_under(on, o.target, _uniq(_entry_names.get(on + o.target, [])))
 			if matched.is_empty():
 				_error(o.line, o.col, "PGD0098", "`@%s(%s)` has nothing to order: %s has no `%s` handler." % [o.dir, o.target, o.target, binding.sig_name])
 			else:
-				list.append_array(matched.map(func(e: Dictionary) -> String: return e.sys_name).filter(func(n: String) -> bool: return n != binding.sys_name))
+				list.append_array(matched.filter(func(n: String) -> bool: return n != binding.sys_name))
 	var attrs := "[Tick%s]\n" % place if is_tick else ""
 	for line in _order_lines(befores, afters):
 		attrs += line + "\n"
@@ -4144,14 +4213,22 @@ func _settle_sides() -> void:
 			for m: String in tree.leaves:
 				at.sites.append({"key": "%s.%s" % [nearest_run(cls, m)[0], m], "line": tree.line, "col": tree.get("col", 1)})
 			sides.roots.append(at)
-	var out := sides.settle(self)
-	out.sort_custom(func(a: String, b: String) -> bool: return sides.helpers[a].from > sides.helpers[b].from)
-	for key: String in out:
-		var h: Dictionary = sides.helpers[key]
-		_out = _out.slice(0, h.from) + _out.slice(h.to)
-		_from = _from.slice(0, h.from) + _from.slice(h.to)
+	var gone := {}
+	for key: String in sides.settle(self):
+		gone[key] = sides.helpers[key]
+	var cuts := gone.values()
+	cuts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.from < b.from)
+	var out := PackedStringArray()   # (put together once, as each cut by itself would copy all that is written)
+	var from := []
+	var at := 0
+	for h: Dictionary in cuts + [{"from": _out.size(), "to": _out.size()}]:
+		out.append_array(_out.slice(at, h.from))
+		from.append_array(_from.slice(at, h.from))
+		at = h.to
+	_out = out
+	_from = from
 	for key: String in _by_class.keys():
-		if _by_class[key].variants.any(func(v: Array) -> bool: return out.has("%s.%s" % [v[0], v[1].name])):
+		if _by_class[key].variants.any(func(v: Array) -> bool: return gone.has("%s.%s" % [v[0], v[1].name])):
 			_by_class.erase(key)
 
 
@@ -4162,7 +4239,9 @@ func _check_local_methods(classes: Array) -> void:
 		for f in _classes[cls].funcs:
 			if f.read and not sides.changes(self, "%s.%s" % [cls, f.name]).is_empty():
 				sides.names[f.name] = true
-	var changing: Array = sides.names.keys()
+	var changing := PurrLowerNames.new(sides.names.keys())
+	var named := PurrLowerNames.new(_classes.keys())
+	var holders := PurrLowerNames.new(nobody.holders(self))
 	for c in classes:
 		if not _classes.has(c.name):
 			continue
@@ -4190,7 +4269,7 @@ func _check_local_methods(classes: Array) -> void:
 			_file = s.path
 			var marks := PurrGDParser.new()
 			_misplaced_guess_marks(marks.read(s.text, _tokens))
-		if (has_physics_read(s.text) or s.text.contains("free(") or changing.any(func(name: String) -> bool: return s.text.contains(name))) and _names_a_body(s.text) or nobody.named_in(self, s.text):
+		if (has_physics_read(s.text) or s.text.contains("free(") or changing.any_in(s.text)) and _names_a_body(s.text, named) or holders.any_in(s.text):
 			_file = s.path
 			var parser := PurrGDParser.new()
 			var tokens := parser.read(s.text, _tokens)
@@ -4201,13 +4280,8 @@ func _check_local_methods(classes: Array) -> void:
 
 # Whether a script names a type whose velocity or contacts are the match's: a receiver is followed from its type's name
 # (_check_physics_read), so one that names none has nothing to say. Most of a game's plain scripts are left at that.
-func _names_a_body(source: String) -> bool:
-	if source.contains("SimulatedCharacterBody") or source.contains("SimulatedRigidBody") or source.contains(PurrLowerVehicle.BASE):
-		return true
-	for cls: String in _classes:
-		if source.contains(cls):
-			return true
-	return false
+func _names_a_body(source: String, classes: PurrLowerNames) -> bool:
+	return source.contains("SimulatedCharacterBody") or source.contains("SimulatedRigidBody") or source.contains(PurrLowerVehicle.BASE) or classes.any_in(source)
 
 
 static func has_physics_read(source: String) -> bool:
@@ -4493,7 +4567,7 @@ func _handed_to_own(tokens: Array, at: int) -> bool:
 		if tokens[j].text == called and tokens[j - 1].k == "kw" and tokens[j - 1].text == "func":
 			return true
 	var declared := RegEx.create_from_string("(?m)^[ \\t]*(static[ \\t]+)?func[ \\t]+%s[ \\t]*\\(" % called)
-	return _classes.values().any(func(one: Dictionary) -> bool: return one.funcs.any(func(f: Dictionary) -> bool: return f.name == called)) \
+	return not functions_named(called).is_empty() \
 		or plain_scripts.any(func(script: Dictionary) -> bool: return declared.search(script.text) != null)
 
 
@@ -5447,13 +5521,16 @@ static func _dynamic_settings_3d(body: Dictionary, b: Array) -> void:
 		b.append(["asleep", "true"])
 
 
-## The Box3D.BodySettings a 3D body needs: its locked axes, and Can Sleep off. "" where it needs none
+## The Box3D.BodySettings a 3D body needs: its locked axes, Can Sleep off, and how slow the project lets one sleep. "" where it needs none
 static func body_controls_3d(body: Dictionary) -> String:
 	var l := PackedStringArray()
 	for k in body.get("locks", []):
 		l.append("%s = true" % k)
-	if body.type == "Dynamic" and not body.get("can_sleep", true):
+	var slow: float = body.get("sleep_speed", -1.0)
+	if body.type == "Dynamic" and (not body.get("can_sleep", true) or slow == 0.0):
 		l.append("sleeping = false")
+	elif body.type == "Dynamic" and slow > 0.0:
+		l.append("sleepSpeed = %s" % _float(slow))
 	return "Box3D.BodySettings { %s }" % ", ".join(l) if not l.is_empty() else ""
 
 
@@ -5934,8 +6011,8 @@ func _animated(cls: String, desc: Dictionary) -> String:
 		var e := {"file": "res://" + str(desc.at) if desc.at != "" else "", "line": 0, "col": 0, "code": fault[0][0], "message": fault[1]}
 		if not errors.has(e):
 			errors.append(e)
+	desc = PurrBuildAnimator.apart(desc, baked_animators)
 	if desc.get("purr_name", "") != "":
-		baked_animators[desc.purr_name] = desc
 		var player := {"controller": desc.purr_name, "classes": Array(_classes[cls].chain)}
 		if not animator_players.has(player):
 			animator_players.append(player)
@@ -7751,10 +7828,7 @@ func _find_workers(scripts: Array, ordered: Array, system_scripts: Array) -> voi
 		var started := _workers.has("%s.%s" % [owner, l.fn])
 		if not started and _classes.has(owner):
 			# ...unless a class below writes the function again and starts its own: a node of that class runs the line too
-			for other in _classes:
-				if _classes[other].chain.has(owner) and _workers.has("%s.%s" % [other, l.fn]):
-					started = true
-					break
+			started = under(owner).any(func(other: String) -> bool: return _workers.has("%s.%s" % [other, l.fn]))
 		if not started:
 			_file = l.file
 			_error(l.line, l.col, "PGD0110", "`Simulated.worker_priority(%s, ...)` sets the priority of a worker, and nothing starts `%s`: no `Simulated.worker(%s, ...)` or `Simulated.start_worker(%s, ...)` in the project names it. Start it in this machine's code (`_process`, a local handler, a plain script), or remove this line." % [l.fn, l.fn, l.fn, l.fn])
@@ -7780,9 +7854,7 @@ func _want_worker(owner: String, f: Dictionary, starter: String) -> void:
 	_file = named
 	if not _classes.has(owner):
 		return
-	for other in _classes:
-		if other == owner or not _classes[other].chain.has(owner):
-			continue
+	for other: String in under(owner):
 		for g in _classes[other].funcs:
 			if g.name == f.name:
 				_want_worker(other, g, starter)
