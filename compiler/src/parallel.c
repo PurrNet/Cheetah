@@ -422,8 +422,9 @@ static bool rows_independent(const decl *sys)
     // thread: nothing of its rows' own is in a heap)
     if (sys->writes_text && !sys->gathers && (sys->starts_tasks || heap_keeps_order(sys))) return false;
     if ((sys->task_access[0] | sys->task_access[1]) & 2u) return false;
-    if ((mask_any(sys->shared_allocs) || mask_any(sys->shared_rcs)) && !sys->gathers_shared_alloc) return false;
-    if (mask_any(sys->shared_writes) && !sys->gathers_shared_store && !sys->objects_alone) return false;
+    const bool object_runs = sys->objects_runs && !sys->gathers;
+    if ((mask_any(sys->shared_allocs) || mask_any(sys->shared_rcs)) && !sys->gathers_shared_alloc && !object_runs) return false;
+    if (mask_any(sys->shared_writes) && !sys->gathers_shared_store && !sys->objects_alone && !object_runs) return false;
     for (int i = 0; i < sys->params.count; i++) {
         const param *p = &sys->params.items[i];
         if (p->type.kind == TY_SINGLETON && p->mode == PARAM_MUT && !sys->gathers) return false;
@@ -445,7 +446,7 @@ static bool queues(const decl *sys)
 
 bool system_splits(const decl *sys)
 {
-    return rows_independent(sys) && !queues(sys) && !sys->writes_text && !sys->objects_alone;
+    return rows_independent(sys) && !queues(sys) && !sys->writes_text && !sys->objects_alone && !sys->objects_runs;
 }
 
 // A system whose rows are independent but queue changes (a Send, a Spawn, a
@@ -457,16 +458,23 @@ bool system_splits(const decl *sys)
 // in runs that are the same however many threads there are, each run's blocks
 // in a heap of its own (system_heap_runs). And so does one that changes its
 // entities' own objects, whose rows have to go in that order as soon as two of
-// them have the same one (objects_alone.inc).
+// them have the same one (objects_alone.inc). One that makes objects goes in
+// those runs too, which say what number each gets.
 bool system_splits_in_order(const decl *sys)
 {
-    return rows_independent(sys) && (queues(sys) || sys->writes_text || sys->objects_alone);
+    return rows_independent(sys) && (queues(sys) || sys->writes_text || sys->objects_alone || sys->objects_runs);
 }
 
 // ...as its entities' own objects are changed on threads
 bool system_objects_alone(const decl *sys)
 {
     return sys->objects_alone && system_splits_in_order(sys);
+}
+
+// ...as it makes objects in runs (purr/store.h, A system's runs on threads), where its entities have enough to do
+bool system_object_runs(const decl *sys)
+{
+    return sys->objects_runs && !sys->gathers && system_splits_in_order(sys);
 }
 
 bool system_heap_runs(const decl *sys)
@@ -480,7 +488,7 @@ bool system_heap_runs(const decl *sys)
 // are the order's last and often the costly ones (chunks to make), are in every run, not in the last.
 bool system_heap_runs_scattered(const decl *sys)
 {
-    return system_heap_runs(sys) && !queues(sys);
+    return (system_heap_runs(sys) || system_object_runs(sys)) && !queues(sys);
 }
 
 // The components and singletons two systems both use, where at least one of

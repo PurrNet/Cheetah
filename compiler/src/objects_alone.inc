@@ -7,7 +7,11 @@
 //   counts the objects more than one place has (purr_store.twice), and the system asks for that as it starts: with one, it
 //   goes through its entities in their order on one thread, as it does where the code isn't like this.
 //
-// It makes no object and changes no place that has one, or who has what would change as it runs.
+// One that changes which places have an object, and makes none, goes in order: who has what changes as it runs.
+//
+// One that makes objects goes to threads too, where all of the above is so of the objects it changes. What its rows make and
+// what they do to counts is kept by runs (purr/store.h, A system's runs on threads), and no row can tell what another did:
+// it reads no place another changes, as no system on threads does (rows_independent in parallel.c).
 
 typedef struct alone_walk {
     comp_mask apart; // The types whose objects have to be the entity's own
@@ -161,9 +165,54 @@ static const stmt *kept_first(decl *sys, const stmt *s, const bool makes, comp_m
     return s;
 }
 
+// Whether `s` has a loop whose steps go to threads themselves, which would be on a run of none
+static bool has_parallel(const stmt *s)
+{
+    if (!s) return false;
+    if (s->kind == S_PARALLEL || (s->kind == S_FOREACH && (s->parallel || s->scatter))) return true;
+    for (int i = 0; i < s->stmts.count; i++) if (has_parallel(s->stmts.items[i])) return true;
+    for (int i = 0; i < s->cases.count; i++) {
+        for (int k = 0; k < s->cases.items[i].body.count; k++) if (has_parallel(s->cases.items[i].body.items[k])) return true;
+    }
+    return has_parallel(s->init) || has_parallel(s->step) || has_parallel(s->then_stmt) || has_parallel(s->else_stmt);
+}
+
+// Whether a value of type `t` has a task's handle in it, but for what an object of its own has
+static bool has_task(const type t, type_walk *been)
+{
+    if (!t.decl || (t.kind == TY_STRUCT && t.decl->is_shared && been->count) || !type_walk_new(been, t.decl)) return false;
+    if (t.decl->task_handle) return true;
+    for (int i = 0; i < t.decl->fields.count; i++) if (has_task(t.decl->fields.items[i].type, been)) return true;
+    return false;
+}
+
+// Whether system `sys`, which makes objects, can do it in runs as far as its own code says, and all it calls: no loop of
+// theirs goes to threads, and no object it can let go of has a task's handle, as the tasks are told of that at once
+static bool makes_in_runs(const program *prog, decl *sys)
+{
+    VEC(decl *) code = {0};
+    vec_push(code, sys);
+    for (int i = 0; i < code.count; i++) {
+        if (has_parallel(code.items[i]->body)) return false;
+        for (int k = 0; k < code.items[i]->shared_calls.count; k++) {
+            decl *const to = code.items[i]->shared_calls.items[k];
+            bool had = to->is_worker;
+            for (int j = 0; j < code.count && !had; j++) had = code.items[j] == to;
+            if (!had) vec_push(code, to);
+        }
+    }
+    const comp_mask goes = shared_goes(sys);
+    for (int i = 0; i < prog->shared_structs.count; i++) {
+        type_walk been = {0};
+        if (mask_has(goes, i) && has_task((type){TY_STRUCT, prog->shared_structs.items[i]}, &been)) return false;
+    }
+    return true;
+}
+
 static void plan_objects_alone(const program *prog, decl *sys)
 {
-    sys->objects_alone = false;
+    sys->objects_alone = sys->objects_runs = false;
+    sys->objects_apart = mask_none();
     sys->objects_kept = NULL;
     if (sys->kind != DECL_SYSTEM || !sys->per_entity || !sys->body || sys->is_view || sys->is_handler || sys->is_local || sys->extern_system
         || sys->is_async || sys->starts_tasks || sys->is_virtual || sys->is_override || sys->replaced_by || sys->preparation_cpu
@@ -175,9 +224,13 @@ static void plan_objects_alone(const program *prog, decl *sys)
         sys->objects_kept = makes ? "it makes objects of " : "it changes which places have an object of ";
         sys->objects_kept_of = kept_outer(prog, types);
         sys->objects_kept_at = first ? first->at : sys->at;
+        if (!makes || sys->gathers_shared_alloc || !makes_in_runs(prog, sys)) return;
+    }
+    if (!mask_any(sys->shared_writes)) {
+        sys->objects_runs = makes;
+        if (makes) sys->objects_cost = system_row_cost(sys);
         return;
     }
-    if (!mask_any(sys->shared_writes)) return;
     // The objects it changes, and those it reads that can lead to one
     alone_walk w = {.apart = sys->shared_writes};
     const comp_mask all = mask_or(sys->shared_reads, sys->shared_writes);
@@ -198,6 +251,8 @@ static void plan_objects_alone(const program *prog, decl *sys)
         if (w.other) sys->objects_kept_at = w.other->at;
         return;
     }
-    sys->objects_alone = true;
+    sys->objects_alone = !makes;
+    sys->objects_runs = makes;
+    if (makes) sys->objects_cost = system_row_cost(sys);
     sys->objects_apart = w.apart;
 }
