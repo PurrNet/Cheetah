@@ -2280,7 +2280,8 @@ void b3World_EnableSleeping( b3WorldId worldId, bool flag )
 		for ( int i = b3_firstSleepingSet; i < setCount; ++i )
 		{
 			b3SolverSet* set = b3Array_Get( world->solverSets, i );
-			if ( set->bodySims.count > 0 )
+			// Purr: but for the held ones (b3World_HoldBodies), which the step leaves as they are
+			if ( set->bodySims.count > 0 && set->held == false )
 			{
 				b3WakeSolverSet( world, i );
 			}
@@ -2288,7 +2289,7 @@ void b3World_EnableSleeping( b3WorldId worldId, bool flag )
 	}
 }
 
-// Purr: everything is woken, as a contact that rests keeps what it mixed (the recycling in b3CollideTask), and none is recycled
+// Purr: everything that isn't held (b3World_HoldBodies) is woken, as a contact that rests keeps what it mixed (the recycling in b3CollideTask), and none is recycled
 void b3World_SetMixing( b3WorldId worldId, uint32_t mixing )
 {
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
@@ -2301,7 +2302,7 @@ void b3World_SetMixing( b3WorldId worldId, uint32_t mixing )
 	world->mixing = mixing;
 	for ( int i = b3_firstSleepingSet; i < world->solverSets.count; ++i )
 	{
-		if ( world->solverSets.data[i].bodySims.count > 0 )
+		if ( world->solverSets.data[i].bodySims.count > 0 && world->solverSets.data[i].held == false )
 		{
 			b3WakeSolverSet( world, i );
 		}
