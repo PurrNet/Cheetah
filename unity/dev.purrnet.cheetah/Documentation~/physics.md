@@ -120,7 +120,11 @@ clicks).
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
 | **Gravity** and **Bounce Threshold** (Project Settings > Physics) | The same, set as the match starts |
 | **Default Max Angular Speed** (Project Settings > Physics) | How fast a dynamic body may spin, as in Unity, up to a quarter of a turn a tick ([below](#where-it-behaves-differently-from-unity)) |
+| **Sleep Threshold** (Project Settings > Physics), where you changed it | The speed a body falls asleep below, as in Unity, but at least 5 centimeters a second where you raised it. At 0 no body sleeps |
 | The object's **Layer**, and the **Layer Collision Matrix** (Project Settings > Physics) | Each of its colliders on that layer, meeting the layers its row of the matrix meets, as in Unity |
+
+The build warns of any other setting you changed that does nothing in the match, such as a collider's **Exclude Layers** or the
+project's **Default Solver Iterations**.
 
 An inactive object or a disabled collider is left out. An object with `UnityOnlyPhysics` or a `Rigidbody` of Unity's
 own, and everything under it, stays Unity's own.
@@ -1183,7 +1187,8 @@ world)` takes the owning player's view time; `PurrPhysics.Rewind(time, out var w
   body kinematic stops it, as in Unity.
 - **Queries meet triggers unless they say `QueryTriggerInteraction.Ignore`.** That is Unity's default setting; the
   project's own **Queries Hit Triggers** isn't read, and the build warns where it is off and your simulated code asks.
-- **Static Friction isn't read**: Box3D has one friction, the Dynamic Friction, for a body at rest and one sliding.
+- **Static Friction isn't read**: Box3D has one friction, the Dynamic Friction, for a body at rest and one sliding. The build
+  warns of a material whose two differ.
 - **A falling body is a little behind Unity's**: it has Unity's speed, but the physics takes four steps a tick. After 2
   seconds it's 12 cm less far (0.6%) with no damping, 11 cm (3%) at a Linear Damping of 5 and 8 cm (13%) at 20.
 - **A query with no distance reaches 10,000 meters**, where Unity's `Mathf.Infinity` is endless.
