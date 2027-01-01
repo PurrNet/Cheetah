@@ -245,9 +245,12 @@ static inline int32_t flags_left(const int32_t flags, const bool asleep)
 #define SHARED_BODIES 2048
 #endif
 
-// A client that predicts only what's near keeps two going, the server's ticks and its own: this is enough for a
-// server and three such clients in one program. With too few, each takes another's and ticks start from an image
+// A server or a client keeps one going. A client that predicts only what's near keeps two, the server's ticks and its
+// own. This is enough for a server and three clients in one program: with too few, each takes another's and ticks start
+// from an image. A world takes memory, so there are more only once one has held what's far
 #define WORLDS 8
+#define WORLDS_UNHELD 4
+static bool ever_held;
 
 typedef struct body_controls {
     int64_t id;
@@ -860,12 +863,13 @@ static world *restore(const uint8_t *image, const int32_t size, const int64_t st
 {
     const int workers = workers_now();
     world *w = NULL;
-    for (int i = 0; i < WORLDS && !w; i++) {
+    const int most = ever_held ? WORLDS : WORLDS_UNHELD;
+    for (int i = 0; i < most && !w; i++) {
         if (!worlds[i].made) w = &worlds[i];
     }
-    for (int i = 0; i < WORLDS && !w; i++) { // None to spare: the one a tick had longest ago
+    for (int i = 0; i < most && !w; i++) { // None to spare: the one a tick had longest ago
         bool oldest = true;
-        for (int k = 0; k < WORLDS; k++) oldest = oldest && worlds[i].used <= worlds[k].used;
+        for (int k = 0; k < most; k++) oldest = oldest && worlds[i].used <= worlds[k].used;
         if (oldest) w = &worlds[i];
     }
     // An empty one for a match that starts, and for other workers than it has
@@ -968,6 +972,7 @@ void b2t_forget(void)
         free(worlds[i].shape_sources);
         worlds[i] = (world){0};
     }
+    ever_held = false;
     active = NULL;
     asked = NULL;
     made_count = made_taken = 0;
@@ -1862,6 +1867,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
         note('f', far_bodies, (size_t)far * sizeof *far_bodies);
         const int awake = b2World_GetAwakeBodyCount(w->id);
         b2World_HoldBodies(w->id, far_bodies, far);
+        ever_held = true;
         holds++;
         held += awake - b2World_GetAwakeBodyCount(w->id);
     }
