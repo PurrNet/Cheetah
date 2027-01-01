@@ -136,6 +136,7 @@ static type call_around(checker *c, expr *e, const type gives)
     *e = *lb_expr(E_BLOCK, at);
     e->end = end;
     e->block = lb_block(at, &all);
+    for (int i = 0; i < all.count; i++) given_take_outs(all.items[i]->value, e->block); // (The code after the line names them)
     e->lhs = result;
     e->around = true;
     e->prechecked = true;

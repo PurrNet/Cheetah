@@ -1584,6 +1584,9 @@ static void shared_effects(program *prog)
             code->shared_fields.count = code->shared_changes.count = 0;
             code->shared_unknown = false;
             if (code->body) shared_walk_stmt(code, code->body);
+            for (int p = 0; code->body && code->result.kind == TY_FAILABLE && p < code->params.count; p++) { // (What they hold where it fails first)
+                if (code->params.items[p].is_out) shared_note_default(code, code->params.items[p].type);
+            }
             if (code->kind == DECL_INPUT) {
                 shared_walk_stmt(code, code->sanitize);
                 shared_walk_stmt(code, code->extrapolate);

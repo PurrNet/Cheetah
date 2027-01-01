@@ -1,0 +1,73 @@
+### ToStringThatAddsInText: refused PCS0157
+public struct ItFmt
+{
+    public List<int> items;
+    public override string ToString()
+    {
+        items.Add(9);
+        return $"{items.Count}";
+    }
+}
+public class It
+{
+    public ItFmt fmt = new ItFmt { items = new List<int> { 1 } };
+    void Run()
+    {
+        string s = $"{fmt.items.Count}:{fmt}:{fmt.items.Count}";
+        Say($"{s}");
+    }
+}
+
+### ToStringOfAClassThatAddsInText: refused PCS0157
+public class ItStr : object
+{
+    public List<int> items = new List<int> { 1 };
+    public int asked;
+    public override string ToString()
+    {
+        items.Add(9);
+        asked++;
+        return $"{items.Count}";
+    }
+}
+public class It
+{
+    public ItStr a = new ItStr();
+    void Run()
+    {
+        string s = $"{a.items.Count}:{a}:{a.items.Count}";
+        Say($"{s} {a.asked}");
+    }
+}
+
+### ToStringThatAddsAsked: refused PCS0157
+public struct ItFmt
+{
+    public List<int> items;
+    public override string ToString()
+    {
+        items.Add(9);
+        return $"{items.Count}";
+    }
+}
+public class It
+{
+    public ItFmt fmt = new ItFmt { items = new List<int> { 1 } };
+    void Run()
+    {
+        string s = $"{fmt.items.Count}:{fmt.ToString()}:{fmt.items.Count}";
+        Say($"{s}");
+    }
+}
+
+### ToStringThatOnlyReads
+public struct ItFmt
+{
+    public int n;
+    public override string ToString() => $"N={n}";
+}
+public class It
+{
+    public ItFmt fmt = new ItFmt { n = 7 };
+    void Run() { Say($"{fmt} {fmt.ToString()}"); }
+}

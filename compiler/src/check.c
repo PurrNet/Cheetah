@@ -2228,7 +2228,7 @@ static type map_of(program *prog, const type keyed, const type held, const bool 
         vec_push(d->fields, v);
         decl *entry = NEW(decl);
         entry->kind = DECL_STRUCT;
-        entry->builtin = true;
+        entry->builtin = entry->map_entry = true;
         sb entry_name = {0};
         sb_printf(&entry_name, "Entry<%s, %s>", type_name(key), type_name(value));
         entry->name = (str){entry_name.data, (int)entry_name.len};
@@ -13988,6 +13988,7 @@ static type check_sort(checker *c, expr *e, const type list)
     return T_VOID_;
 }
 
+static void given_take_outs(expr *e, stmt *all);
 #include "list_blocks.inc"
 #include "objects_values.inc"
 #include "objects_inputs.inc"
@@ -19020,6 +19021,9 @@ static void check_stmt(checker *c, stmt *s)
             element = (type){TY_RECORD, list.decl->array_of};
         } else if (list.kind == TY_ARRAY) { // Its elements, each a copy
             element = array_element(list);
+            // foreach (var x in rows[i]): read where the row is (element paths)
+            if (s->value->kind == E_INDEX && s->value->object->type.decl && builds(c->prog)
+                && (s->value->object->type.kind == TY_LIST || s->value->object->type.kind == TY_MAP)) s->value->object->type.decl->paths = true;
         } else if (list.kind == TY_STRING) { // Its characters, in order, of the text as the loop found it
             element = T_CHAR_;
         } else if (list.kind != TY_ERROR) {
@@ -21432,20 +21436,19 @@ static void check_enum(checker *c, decl *d)
     d->numbered = 2;
 }
 
-// Puts `d` in prog->structs after the structs it contains. A struct can't
-// contain itself, even through others: it would be infinitely big. `index`
-// tracks the visit: 0 not yet, 1 on the way down, 2 done.
-static void order_struct(program *prog, decl *d)
+static void order_held(program *prog, decl *d, const decl *of) // What `of`, `d` or a map's entry it has, contains
 {
-    if (d->index == 2) return;
-    d->index = 1;
-    for (int i = 0; i < d->fields.count; i++) {
-        field *f = &d->fields.items[i];
+    for (int i = 0; i < of->fields.count; i++) {
+        field *f = &of->fields.items[i];
         type contained = f->type;
         while (contained.kind == TY_ARRAY) contained = array_element(contained);
         if (contained.kind != TY_STRUCT) continue;
         decl *const inner = contained.decl;
         if (inner->is_shared) continue; // Reference handle, not inline value
+        if (inner->map_entry) { // (One a lambda took from the foreach around it: the maps' own, which come after the structs)
+            order_held(prog, d, inner);
+            continue;
+        }
         if (inner->index == 1) {
             if (inner == d) {
                 diag_error_rule(f->type_at, "struct '" STR_FMT "' can't contain itself", STR_ARG(d->name));
@@ -21459,6 +21462,16 @@ static void order_struct(program *prog, decl *d)
         }
         order_struct(prog, inner);
     }
+}
+
+// Puts `d` in prog->structs after the structs it contains. A struct can't
+// contain itself, even through others: it would be infinitely big. `index`
+// tracks the visit: 0 not yet, 1 on the way down, 2 done.
+static void order_struct(program *prog, decl *d)
+{
+    if (d->index == 2) return;
+    d->index = 1;
+    order_held(prog, d, d);
     d->index = 2;
     vec_push(prog->structs, d);
 }

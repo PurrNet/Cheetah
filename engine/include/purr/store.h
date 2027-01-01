@@ -89,7 +89,11 @@ typedef struct purr_store {
     uint32_t live_count;       // Number of alive objects
     uint32_t twice;            // ...and of those that more than one place has, by their counts
     uint32_t first_free_chunk; // Lowest chunk with a free slot, or `chunks` when all are full
-    purr_page **pages;         // [chunk * total_cols + col]
+    uint32_t zct_count;        // How many are in `zct`
+    uint32_t collect_at;       // Live objects past which rings are looked for again (store.c). Hashed, packed, delta'd
+    uint32_t now;              // What a key says of when an object was made: the match's clock
+    uint32_t zct_room;
+    purr_page **pages;         // [chunk * total_cols + col] (So far what a copy of a store that's as it was reads: one cache line)
     uint8_t ***rcols;          // [col][chunk] -> purr_page_data(page), always valid for reading
     uint8_t ***wcols;          // [col][chunk] -> purr_page_data(page) when owned & dirty (refs==1), else NULL
     uint8_t **rslab;           // Backing array for rcols (total_cols * room)
@@ -97,15 +101,11 @@ typedef struct purr_store {
     uint16_t *chunk_free_mask; // [chunk] bit w (0..15) set iff alive word w has a free slot
     uint64_t *has_free;        // [(room + 63) / 64] bit c set iff chunk_free_mask[c] != 0
     uint32_t *zct;             // Zero-count / newly-allocated candidate slots awaiting reclaim
-    uint32_t zct_count;
-    uint32_t zct_room;
     uint32_t *kept;            // The row's own objects (PURR_STORE_FRESH) that something came to have, for purr_stores_land
     uint32_t kept_count;
     uint32_t kept_room;
     bool rows;                 // The system that runs makes its objects as its rows' own (purr_stores_rows)
     bool later;                // ...and they can have some of these, which they don't count: none is freed before the system ends
-    uint32_t collect_at;       // Live objects past which rings are looked for again (store.c). Hashed, packed, delta'd
-    uint32_t now;              // What a key says of when an object was made: the match's clock
     purr_page ***was;          // [col][chunk] The pages a system's tasks on several threads write copies of (purr_stores_apart)
     uint32_t was_room;
     struct purr_store *local;  // In what this machine's own code is given for the match's (purr_stores_beside): its own store
