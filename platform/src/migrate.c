@@ -126,6 +126,7 @@ typedef struct carry {
     uint32_t cut;    // Places of the match's or of this machine's that lost an object which holds itself (purr_migration.fields_reset)
     uint32_t copies; // Made so far
     bool too_many;   // ...past COPIES_MOST
+    struct whole **wholes; // The defaults of each of `to`'s types, made once one is asked for (whole_of)
 } carry;
 
 // Objects copied out as plain values, all told: objects that hold each other in many ways are each way's own copy then
@@ -417,6 +418,7 @@ static int32_t find_object_type(const purr_layout *l, const uint32_t all, const 
 // Whether two fields' types are the same by name.
 static bool type_named(const purr_layout_field *a, const purr_layout_field *b)
 {
+    if (strcmp(a->type, b->type) == 0) return true;
     const bool held = a->kind >= PURR_LAYOUT_LIST && b->kind >= PURR_LAYOUT_LIST;
     const size_t n = name_length(a->type, held);
     return n == name_length(b->type, held) && memcmp(a->type, b->type, n) == 0;
@@ -752,6 +754,19 @@ typedef struct taken {
     uint32_t store, id, at; // In which of the stores, its number there, and here
 } taken;
 
+// A type's defaults as its code makes them, and every object they lead to, by its number there. Made once: a match can have
+// thousands of a type whose every one lacks an object
+typedef struct whole_object {
+    uint32_t store, id;
+    uint8_t *data;
+} whole_object;
+
+typedef struct whole {
+    uint8_t *made;
+    whole_object *objects;
+    uint32_t count, room;
+} whole;
+
 // What a value that may lack objects was carried from: the old build's `type`, or nothing (`fresh`). Neither: it isn't known
 typedef struct carried_from {
     const purr_layout_type *type;
@@ -760,16 +775,16 @@ typedef struct carried_from {
 
 typedef struct taking {
     carry *c;
-    const purr_layout_type *type; // The value's, and its default's
+    const purr_layout_type *type; // The value's
     uint8_t *value;
-    const uint8_t *made;
     carried_from from;
     taken *objects;
     uint32_t count, room;
 } taking;
 
-static uint32_t take_object(taking *t, const int32_t type, const uint32_t id)
+static uint32_t take_object(void *context, const int32_t type, const uint32_t id)
 {
+    taking *t = context;
     const new_store *of = id ? store_of(t->c, type) : NULL;
     if (!of) return 0u;
     const uint32_t store = (uint32_t)(of - t->c->stores);
@@ -788,24 +803,30 @@ static uint32_t take_object(taking *t, const int32_t type, const uint32_t id)
     return at | t->c->own;
 }
 
-// Every place of `value` that names an object
-static void take_places(taking *t, const purr_layout_type *type, uint8_t *value)
+// Every place of `value` that names an object names what `now` says for it, also one in a T? with no value with `hidden`
+static void each_object(const purr_layout *l, const purr_layout_type *type, uint8_t *value, const bool hidden,
+                        uint32_t (*now)(void *context, int32_t type, uint32_t id), void *context)
 {
-    if (has_none(type, value)) return;
+    if (!hidden && has_none(type, value)) return;
     for (uint32_t i = 0; i < type->field_count; i++) {
         const purr_layout_field *f = &type->fields[i];
         if (f->kind == PURR_LAYOUT_OBJECT) {
             uint32_t id;
             memcpy(&id, value + f->offset, sizeof id);
-            id = take_object(t, f->decl, id);
+            id = now(context, f->decl, id);
             memcpy(value + f->offset, &id, sizeof id);
         }
         const uint32_t many = f->kind == PURR_LAYOUT_STRUCT ? 1u : f->kind == PURR_LAYOUT_ARRAY ? f->dim : 0u;
         for (uint32_t k = 0; f->decl >= 0 && k < many; k++) {
-            const purr_layout_type *e = &t->c->to->types[f->decl];
-            take_places(t, e, value + f->offset + (size_t)k * e->size);
+            const purr_layout_type *e = &l->types[f->decl];
+            each_object(l, e, value + f->offset + (size_t)k * e->size, hidden, now, context);
         }
     }
+}
+
+static void take_places(taking *t, const purr_layout_type *type, uint8_t *value)
+{
+    each_object(t->c->to, type, value, false, take_object, t);
 }
 
 static carried_from from_type_of(const carry *c, const int32_t type)
@@ -884,19 +905,90 @@ static void give_objects(taking *g, const purr_layout_type *t, uint8_t *value, c
     }
 }
 
-static void take_objects(void *context, const purr_layout_read read)
+static uint8_t *whole_data(const whole *w, const uint32_t store, const uint32_t id)
 {
-    taking *t = context;
-    give_objects(t, t->type, t->value, t->made, t->from);
+    for (uint32_t i = 0; i < w->count; i++) {
+        if (w->objects[i].store == store && w->objects[i].id == id) return w->objects[i].data;
+    }
+    return NULL;
+}
+
+typedef struct keeping {
+    const carry *c;
+    const purr_layout_type *type;
+    whole *w;
+} keeping;
+
+static uint32_t keep_object(void *context, const int32_t type, const uint32_t id)
+{
+    const keeping *k = context;
+    whole *w = k->w;
+    const new_store *of = id ? store_of(k->c, type) : NULL;
+    if (!of) return id;
+    const uint32_t store = (uint32_t)(of - k->c->stores);
+    if (whole_data(w, store, id)) return id;
+    if (w->count == w->room) {
+        const uint32_t room = w->room ? w->room * 2u : 16u;
+        w->objects = purr_realloc(w->objects, w->room * sizeof *w->objects, room * sizeof *w->objects);
+        w->room = room;
+    }
+    w->objects[w->count++] = (whole_object){store, id, purr_alloc_zeroed(1, of->type->size + 1u)};
+    return id;
+}
+
+// ...while the stores they were made in are there
+static void keep_whole(void *context, const purr_layout_read read)
+{
+    const keeping *k = context;
+    whole *w = k->w;
+    each_object(k->c->to, k->type, w->made, true, keep_object, context);
+    for (uint32_t i = 0; i < w->count; i++) { // Each one's own can add more
+        const whole_object o = w->objects[i];
+        const purr_layout_type *type = k->c->stores[o.store].type;
+        for (uint32_t f = 0; f < type->field_count; f++) {
+            const void *had = read(o.store, o.id, f);
+            if (had) memcpy(o.data + type->fields[f].offset, had, type->fields[f].size);
+        }
+        clear_blocks(k->c->to, type, o.data);
+        each_object(k->c->to, type, o.data, true, keep_object, context);
+    }
+}
+
+static const whole *whole_of(const carry *c, const int32_t type)
+{
+    if (!c->wholes[type]) {
+        const purr_layout_type *t = &c->to->types[type];
+        whole *w = c->wholes[type] = purr_alloc_zeroed(1, sizeof *w);
+        w->made = purr_alloc_zeroed(1, t->size + 1u);
+        keeping k = {c, t, w};
+        c->binding->whole[type](w->made, keep_whole, &k);
+    }
+    return c->wholes[type];
+}
+
+static void free_wholes(carry *c, const uint32_t types)
+{
+    for (uint32_t i = 0; c->wholes && i < types; i++) {
+        whole *w = c->wholes[i];
+        for (uint32_t k = 0; w && k < w->count; k++) free(w->objects[k].data);
+        if (w) {
+            free(w->objects);
+            free(w->made);
+        }
+        free(w);
+    }
+    free(c->wholes);
+}
+
+static void take_objects(taking *t, const whole *w)
+{
+    give_objects(t, t->type, t->value, w->made, t->from);
     for (uint32_t i = 0; i < t->count; i++) { // Each one's own can add more
         const taken o = t->objects[i];
         const purr_layout_type *type = t->c->stores[o.store].type;
         uint8_t *data = purr_alloc_zeroed(1, type->size + 1u);
-        for (uint32_t k = 0; k < type->field_count; k++) {
-            const void *had = read(o.store, o.id, k);
-            if (had) memcpy(data + type->fields[k].offset, had, type->fields[k].size);
-        }
-        clear_blocks(t->c->to, type, data);
+        const uint8_t *had = whole_data(w, o.store, o.id);
+        if (had) memcpy(data, had, type->size);
         take_places(t, type, data);
         key_now(t->c, type, o.at, data);
         memcpy(t->c->stores[o.store].rows + (size_t)(o.at - 1u) * type->size, data, type->size);
@@ -910,10 +1002,8 @@ static void fill(carry *c, const int32_t type, uint8_t *value, const carried_fro
 {
     const purr_layout_type *t = &c->to->types[type];
     if (!c->store_count || !c->binding || !c->binding->whole || !c->binding->whole[type] || !lacks_object(c, t, value, from)) return;
-    uint8_t *made = purr_alloc_zeroed(1, t->size);
-    taking objects = {.c = c, .type = t, .value = value, .made = made, .from = from};
-    c->binding->whole[type](made, take_objects, &objects);
-    free(made);
+    taking objects = {.c = c, .type = t, .value = value, .from = from};
+    take_objects(&objects, whole_of(c, type));
 }
 
 // ...and the same for an element's field, whose struct's own defaults it has
@@ -1982,7 +2072,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     old_world old = {0}, beside = {0}, after = {0};
     void *match_after = NULL;
     const uint32_t to_all = purr_layout_types_all(to_layout), from_all = purr_layout_types_all(from_layout);
-    carry c = {.from = from_layout, .to = to_layout, .types = calloc(to_all + 1u, sizeof(int32_t)),
+    carry c = {.from = from_layout, .to = to_layout, .types = calloc(to_all + 1u, sizeof(int32_t)), .wholes = calloc(to_all + 1u, sizeof(whole *)),
                .differs = calloc(to_all + 1u, sizeof(bool)), .world = tw == &to_layout->local ? PURR_IN_LOCAL : PURR_IN_MATCH, .m = m};
     if (tw->bound) c.binding = tw->binding;
     if (tw == &to_layout->local) c.own = PURR_STORE_LOCAL;
@@ -1995,7 +2085,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     for (uint32_t i = 0; i < to_layout->type_count; i++) largest = to_layout->types[i].size > largest ? to_layout->types[i].size : largest;
     uint8_t *old_value = malloc(largest);
     uint8_t *new_value = malloc(largest);
-    bool ok = c.types && c.differs && c.stores && counts && goes && old_value && new_value && read_numbers(&c);
+    bool ok = c.types && c.wholes && c.differs && c.stores && counts && goes && old_value && new_value && read_numbers(&c);
     if (!ok) snprintf(m->failed, sizeof m->failed, "there wasn't enough memory");
     ok = ok && read_old(from_layout, fw, from, from_size, &old, m);
     if (ok && match && old.store_count) {
@@ -2158,6 +2248,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
         free_old(&after);
         free(match_after);
         free(c.types);
+        free_wholes(&c, to_all);
         free(c.differs);
         free(c.stores);
         free_numbers(&c);
@@ -2344,6 +2435,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     }
     free(c.stores);
     free(c.types);
+    free_wholes(&c, to_all);
     free(c.differs);
     free_numbers(&c);
     free(counts);

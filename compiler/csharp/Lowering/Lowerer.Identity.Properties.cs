@@ -430,7 +430,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // The properties with code written inside an identity's component, in the order they are declared.
         List<IPropertySymbol> OwnProperties(INamedTypeSymbol identity) =>
-            identity.GetMembers().OfType<IPropertySymbol>().Where(IsOwnProperty).ToList();
+            MembersInOrder(identity).OfType<IPropertySymbol>().Where(IsOwnProperty).ToList();
 
         // The field a property hands on as it is, where it does nothing else: `public IReadOnlyList<ItemStack> Slots
         // => slots;` (or `{ get { return slots; } }`), a `get` alone, of the class's own collection, typed as the

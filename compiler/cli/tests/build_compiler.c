@@ -35,6 +35,14 @@ int main(int argc, char **argv)
         argv = listed(argv[1] + 1, argv[0], &argc);
         if (!argv) return 14;
     }
+    if (argc > 2 && strcmp(argv[1], "rcsD") == 0) { // llvm-ar, for a library that says what's in it (shipped_engine_test.mjs)
+        size_t size = 1;
+        for (int i = 3; i < argc; i++) size += strlen(argv[i]) + 1;
+        char *members = calloc(size, 1);
+        if (!members) return 2;
+        for (int i = 3; i < argc; i++) strcat(strcat(members, argv[i]), "\n");
+        return sys_write_text(argv[2], members) ? 0 : 2;
+    }
     const char *output = NULL, *source = NULL;
     for (int i = 1; i + 1 < argc; i++) {
         if (strcmp(argv[i], "-o") == 0) output = argv[i + 1];

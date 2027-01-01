@@ -17,5 +17,7 @@ public static class Support
         for (int i = 1; i <= 6; i++) Spawn(new Halts { way = i });
         for (int i = 1; i <= 4; i++) Spawn(new Names { way = i });
         for (int i = 1; i <= 2; i++) Spawn(new Alls { way = i });
+        Spawn(new Reader { readyAt = 2 });
+        Spawn(new Reader { readyAt = 5 });
     }
 }

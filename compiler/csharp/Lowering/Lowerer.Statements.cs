@@ -367,11 +367,16 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             // A statement written with an element out of its list is a block of its own, and so is one written with
-            // the loop of its search
+            // the loop of its search. Not one that declares a name, which is a few lines
             if (DataTakes(body) || ArrayMakes(body) || SearchKept(body, out _) != null || LastSiblingCall(body) != null)
             {
+                bool one = !NamesOut(body) && TakenIn(body)?.Under<SingleVariableDesignationSyntax>().Any() != true;
                 Line(depth, head);
-                Statement(body, depth);
+                if (!one)
+                    Line(depth, "{");
+                Statement(body, one ? depth : depth + 1);
+                if (!one)
+                    Line(depth, "}");
                 return;
             }
             if (GodotWrites(body))
@@ -625,7 +630,7 @@ namespace PurrNet.Cheetah.CSharp
 
             bool mut = allowMut && mutableLocals.Contains(local);
             // Purr's `[]` takes its type from where it goes, so a `var` holding a new list says its type.
-            bool newCollection = v.Initializer != null && MakesCollection(v.Initializer.Value) && IsShared(type);
+            bool newCollection = v.Initializer != null && MakesCollection(v.Initializer.Value) && IsShared(type) && !IsBuilder(type);
             // ...and so does one of an interface, which any class that implements it is (Identity.Interfaces)
             // ...and so does one given a scene by its path, which names a prefab only where its type is said (Godot.Prefabs)
             string typeName = d.Type.IsVar && !newCollection && !(v.Initializer?.Value is DefaultExpressionSyntax) && !IsSimulatedInterface(type) && !GodotNamesLoaded(v.Initializer?.Value, model) ? "var" : TypeOf(local, type, d.Type);
@@ -725,12 +730,29 @@ namespace PurrNet.Cheetah.CSharp
             // `last = hand; hand = new List<int>();`: the one list goes from one place to the other (Lowerer.Data.Moved.cs)
             if (HandedOver(assignment.Right))
                 return;
+            // (One StringBuilder that nothing adds to can be in both)
+            if (IsBuilder(type) && ReachAnywhere(KeptAt(Strip(assignment.Left)).Of) < 0 && ReachAnywhere(KeptAt(Strip(assignment.Right)).Of) < 0)
+                return;
             // A local taken from a place and pointed at another is reported where it's declared (PCS0400).
             if (assignment.Left is IdentifierNameSyntax left && model.GetSymbolInfo(left).Symbol is ILocalSymbol local
                 && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax declarator
                 && declarator.Initializer != null && IsPlace(declarator.Initializer.Value))
                 return;
-            Report(assignment, "PCS0402", $"{Describe(assignment.Left)} and {Describe(assignment.Right)} can't share one {CollectionKind(type)} in simulated code. Copy it: `{assignment.Left} = {CopyOf(type, assignment.Right.ToString())};`");
+            Report(assignment, "PCS0402", $"{Describe(assignment.Left)} and {Describe(assignment.Right)} can't share one {CollectionKind(type)} in simulated code" + Unshared(assignment, type));
+        }
+
+        // ...and what to write. An element's property is given nothing that can hold the array its element is in, no copy of
+        // that array either, as purrc goes by its type (handed_its_own, compiler/src/check.c)
+        string Unshared(AssignmentExpressionSyntax assignment, ITypeSymbol type)
+        {
+            var (left, copy) = (assignment.Left, CopyOf(type, assignment.Right.ToString()));
+            if (!IsSetByCode(left) || !(Chain(left).OfType<ElementAccessExpressionSyntax>().FirstOrDefault() is ElementAccessExpressionSyntax element) || IsFixedArray(element.Expression)
+                    || !(model.GetTypeInfo(element).Type is ITypeSymbol own) || !Same(type is IArrayTypeSymbol array ? array.ElementType : ((INamedTypeSymbol)type).TypeArguments.Last(), own))
+                return $". Copy it: `{left} = {copy};`";
+            // (Written out where the element can be named twice: no call in its index, and no brackets around it)
+            return ", and an element's property takes no copy of it either. " + (own.TypeKind != TypeKind.Struct ? $"Give it only what it needs of {Describe(assignment.Right)}."
+                : element.SpanStart != left.SpanStart || !IsPlainIndex(element) ? "Set it on a copy of the element, and put that back."
+                : $"Set it on a copy of the element: `var one = {element}; one{left.ToString().Substring(element.Span.Length)} = {copy}; {element} = one;`");
         }
 
         // Is `e` a place that holds a value (a field, an element, a parameter, a local), not a value made here?
@@ -745,12 +767,12 @@ namespace PurrNet.Cheetah.CSharp
 
         static string Describe(ExpressionSyntax e) => "`" + e + "`";
 
-        // C#'s reference types that Purr holds as values: lists, maps, sets and arrays.
+        // C#'s reference types that Purr holds as values: lists, maps, sets, arrays, and a StringBuilder, which is text.
         static bool IsShared(ITypeSymbol type) =>
-            type is IArrayTypeSymbol || IsCollection(type, "List") || IsCollection(type, "Dictionary") || IsCollection(type, "HashSet") || IsQueue(type) || IsStack(type);
+            IsBuilder(type) || type is IArrayTypeSymbol || IsCollection(type, "List") || IsCollection(type, "Dictionary") || IsCollection(type, "HashSet") || IsQueue(type) || IsStack(type);
 
         static string CollectionKind(ITypeSymbol type) =>
-            type is IArrayTypeSymbol ? "array" : IsCollection(type, "Dictionary") ? "map" : IsCollection(type, "HashSet") ? "set" : IsQueue(type) ? "queue" : IsStack(type) ? "stack" : "list";
+            type is IArrayTypeSymbol ? "array" : IsBuilder(type) ? "StringBuilder" : IsCollection(type, "Dictionary") ? "map" : IsCollection(type, "HashSet") ? "set" : IsQueue(type) ? "queue" : IsStack(type) ? "stack" : "list";
 
         // (Godot's own `Array<T>`, which its nodes give, is a List in the match; of scenes it stays refused, with what to write)
         static bool IsCollection(ITypeSymbol type, string name) =>

@@ -1,0 +1,57 @@
+// A property of a list's, a map's or an array's element in a language with objects: a class's element is one object wherever
+// it's named, a plain value's is changed where it is, and a list that one of its own elements is given is that list
+struct Gauge
+{
+    int level;
+    List<Gauge> from;
+    int half { get { return level / 2; } set { level = value * 2; } }
+    List<Gauge> line { get { return from; } set { from = value; if (from.count > 0) from[0].level += 1; } }
+}
+struct Cell
+{
+    int level;
+    List<int> seen;
+    int half { get { return level / 2; } set { level = value * 2; seen.Add(value); } }
+}
+struct Shelf { List<Cell> cells; Cell[2] two; }
+singleton W
+{
+    List<Gauge> gauges; Map<int, Gauge> byKey; Gauge[2] pair; Gauge first;
+    List<Cell> cells; List<Cell> sameCells; Map<int, Cell> cellsByKey; Shelf shelf;
+    int a; int b; int c; int d; int e; int f; int g; int h; int i; int j; bool did;
+}
+[Tick]
+system Go(mut W w)
+{
+    if (w.did) return; w.did = true;
+    w.gauges = [Gauge { level = 2 }, Gauge { level = 4 }];
+    w.first = w.gauges[0];
+    w.byKey[7] = w.gauges[1];
+    w.pair[1] = w.gauges[1];
+    w.gauges[0].half = 5;            // 10
+    w.a = w.first.level;
+    w.byKey[7].half += 1;            // 2 -> 3: 6
+    w.pair[1].half = w.pair[1].half * 2; // 3 -> 6: 12
+    w.b = w.gauges[1].level;
+    w.c = w.gauges[1].half++ * 100 + --w.gauges[0].half; // 6, then 14; 5 -> 4, then 8
+    w.d = w.first.level * 100 + w.pair[1].level;
+    w.gauges[1].line = w.gauges;     // That very list, whose first's level goes up to 9
+    w.gauges.Add(Gauge { level = 8 });
+    w.e = w.byKey[7].from.count * 100 + w.first.level;
+    w.cells = [Cell { level = 2 }, Cell { level = 4 }];
+    w.sameCells = w.cells;
+    w.sameCells[0].half = 5;         // 10
+    w.f = w.cells[0].level;
+    w.g = w.cells[1].half-- * 100 + w.sameCells[1].level; // 2 -> 1: 2
+    w.cellsByKey[3].half += 4;       // 0 -> 4: 8
+    w.h = w.cellsByKey[3].level;
+    w.shelf.cells = w.cells;
+    w.shelf.cells[1].half = 9;       // 18
+    w.shelf.two[1].half = 3;         // 6
+    w.shelf.two[5 - 4].half += 1;    // 8
+    w.i = w.cells[1].level * 100 + w.shelf.two[1].level;
+    w.cells[40].half = 7;            // Past its end: nothing
+    w.j = w.cells[0].seen.count * 100 + w.cells[1].seen.count * 10 + w.cells.count;
+}
+scene Main;
+// plain values: Cell,Shelf

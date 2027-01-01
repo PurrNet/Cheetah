@@ -279,6 +279,21 @@ hit can go.
 **A `PurrRigidbody` or `PurrRigidbody2D` under another object** now goes along where your code moves, turns or scales that
 object, as in Unity, where it stayed behind before. Code that moved those bodies as well can go. To leave one behind, take it
 out first with `SetParent(null)`.
+
+**A `CharacterController`'s Material** now counts for what touches it, as in Unity, where it had a friction of 0.6 and no bounce.
+
+**More project settings** now count where you changed them: Physics' **Sleep Threshold**, and Physics 2D's **Linear Sleep
+Tolerance** and **Max Translation Speed**.
+
+**An Animator now starts in its default state**, as in Unity, where it followed an **Entry** transition whose conditions held at
+the start. Entry transitions still count each time the state machine is entered later. From Unity 6.4 the controller's
+**Evaluate Transitions On Start** decides.
+
+**Humanoid animation**: a state's **Foot IK** now counts, and a layer whose Avatar Mask has the root off leaves the hips to the
+layer under it, both as in Unity.
+
+**The build now warns of every physics and animator setting you changed that does nothing in the match**, such as **Exclude
+Layers** or **IK Pass**, and of a clip that turns a hitbox on and off. Nothing plays differently.
 :::
 
 :::godot godot-csharp
@@ -306,8 +321,8 @@ bone goes where you see the bone, and root motion goes as far.
 **The project's sleep speed**, and with Jolt Physics its **Allow Sleep**, **Bounce Velocity Threshold** and **World Node**, now count.
 With World Node set to **Node B**, a joint to the world has its limits the other way around than before, as in Godot.
 
-**The build now warns of every setting you changed that does nothing in the match** (PGD0092), such as **Collision Priority**.
-Nothing plays differently.
+**The build now warns of every setting you changed that does nothing in the match** (PGD0092), such as **Collision Priority**,
+and of an animation that sets one, such as a hitbox's `disabled`. Nothing plays differently.
 :::
 
 :::unreal

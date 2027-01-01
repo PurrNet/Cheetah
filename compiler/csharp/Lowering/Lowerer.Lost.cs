@@ -140,7 +140,9 @@ namespace PurrNet.Cheetah.CSharp
             owing.Add(of);
             var (had, left) = (reached, outside);
             (reached, outside) = (new HashSet<SyntaxNode>(), new HashSet<SyntaxNode>());
+            int from = output.Length;
             write();
+            SayRead(of, depth, from); // (Lowerer.ReadAs.LeftOut.cs)
             NeverReached(of, depth);
             (reached, outside) = (had, left);
         }

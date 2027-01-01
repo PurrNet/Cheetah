@@ -55,7 +55,7 @@ static bool arguments_of(beside *a, const bool lines)
 
 static char *read_text(const char *path)
 {
-    FILE *f = fopen(path, "rb" PURR_OWN_FILE);
+    FILE *f = purr_own_file_open(path, "rb");
     if (!f) return NULL;
     char *text = calloc(1, BESIDE_TEXT);
     if (text) (void)!fread(text, 1, BESIDE_TEXT - 1u, f);

@@ -18,6 +18,7 @@ using UnityEngine;
 using Object = UnityEngine.Object;
 using IdentityAnimated = PurrNet.Cheetah.IdentityAnimated;
 using PurrAnimator = PurrNet.Cheetah.PurrAnimator;
+using PurrRigidbody = PurrNet.Cheetah.PurrRigidbody;
 using StateBits = PurrNet.Cheetah.StateBits;
 using TransitionBits = PurrNet.Cheetah.TransitionBits;
 
@@ -269,6 +270,9 @@ namespace Yard.EditorTests
             StringAssert.Contains("Signal", File.ReadAllText(Path.Combine(folder, cueName + ".json")));
         }
 
+        static AnimationCurve Steps(float first, float then, float last) => new AnimationCurve(
+            new Keyframe(0, first, 0, 0), new Keyframe(0.25f, then, 0, 0), new Keyframe(0.5f, last, 0, 0));
+
         [Test]
         public void AControllerIsExportedAsTheMatchsAnimatorReadsIt()
         {
@@ -283,6 +287,11 @@ namespace Yard.EditorTests
             var step = Clip("Step", false, 0.5f, "", Vector3.zero, new Vector3(0, 0, 1));
             var jab = Clip("Jab", false, 0.5f, "Hips/Hand", new Vector3(0.5f, 0, 0), new Vector3(1, 0, 0));
             AnimationUtility.SetAnimationEvents(jab, new[] { new AnimationEvent { time = 0.25f, functionName = "HitboxOn", floatParameter = 0.25f, intParameter = 3, stringParameter = "Hand" } });
+            // Jab turns a hitbox on for its middle too, and sizes it, makes a body heavier and a lamp brighter
+            AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.DiscreteCurve("Hips/Hand/Hitbox", typeof(GameObject), "m_IsActive"), Steps(0, 1, 0));
+            AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("Hips/Hand/Hitbox", typeof(BoxCollider), "m_Size.x"), Steps(1, 2.5f, 1));
+            AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("", typeof(PurrRigidbody), "m_Mass"), Steps(3, 3, 3));
+            AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("", typeof(Light), "m_Intensity"), Steps(0, 1, 0));
             // and Step's event names an Object, which the match doesn't carry: said, once
             AnimationUtility.SetAnimationEvents(step, new[] { new AnimationEvent { time = 0.25f, functionName = "Dust", objectReferenceParameter = idle } });
             AssetDatabase.SaveAssets();
@@ -376,9 +385,16 @@ namespace Yard.EditorTests
             Has("  \"bones\": [\n    { \"name\": \"Hips\", \"parent\": -1, \"position\": [0, 1, 0], \"rotation\": [0, 0, 0, 1], \"scale\": [1, 1, 1], \"mirror\": -1, \"mirrorFix\": [0, 0, 0, 1] },\n" +
                 $"    {{ \"name\": \"Hips/Hand\", \"parent\": 0, \"position\": [0.5, 0, 0], \"rotation\": [0, 0, {PurrAnimators.Num(turned.z)}, {PurrAnimators.Num(turned.w)}], \"scale\": [1, 1, 1], \"mirror\": -1, \"mirrorFix\": [0, 0, 0, 1] }}\n  ],\n");
             Has("  \"human\": []\n}\n");
-            Assert.AreEqual(2, beside.Length);
-            StringAssert.StartsWith("PURRANIM 2 ", beside[0]);
+            StringAssert.StartsWith("PURRANIM 4 ", beside[0]);
             StringAssert.StartsWith("clips ", beside[1]);
+            Assert.AreEqual($"in {Folder}/Fighter.controller", beside[2]);
+            // What Jab sets that may be the match's, each with the least and the most of its keys, and nothing of the controller's
+            CollectionAssert.AreEquivalent(new[]
+            {
+                $"curve\tJab\t{Folder}/Jab.anim\tGameObject\tm_IsActive\t0\t1\tHips/Hand/Hitbox",
+                $"curve\tJab\t{Folder}/Jab.anim\tBoxCollider\tm_Size.x\t1\t2.5\tHips/Hand/Hitbox",
+                $"curve\tJab\t{Folder}/Jab.anim\tPurrRigidbody\tm_Mass\t3\t3\t",
+            }, beside.Skip(3));
             Assert.AreEqual(4, beside[1].Split(' ').Length, "three clips: " + beside[1]);
 
             // Idle: 61 samples, the hand's alone a track, its y at each; looping, not rooted

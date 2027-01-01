@@ -260,7 +260,7 @@ namespace PurrNet.Cheetah.CSharp
                 Line(0, LiftedSignature(f));
                 Line(0, "{");
                 if (lf.ExpressionBody != null)
-                    ExpressionBody(lf.ExpressionBody.Expression, !local.ReturnsVoid, 1);
+                    WholeBody(lf.ExpressionBody, 1, () => ExpressionBody(lf.ExpressionBody.Expression, !local.ReturnsVoid, 1));
                 else if (lf.Body != null)
                     WholeBody(lf.Body, 1, () => Statements(lf.Body.Statements, 1));
                 Line(0, "}");

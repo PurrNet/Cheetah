@@ -30,3 +30,124 @@ public class It
     int Capped { get => value; set { value = value > 10 ? 10 : value; if (value != this.value) this.value = value; } }
     void Run() { Capped = 40; Say($"{Capped}"); Capped = -4; Say($"{Capped}"); meter.Level = 5; Say($"{meter.Level}"); meter.Level = -5; Say($"{meter.Level}"); }
 }
+
+### PropertyOfAnElement
+public struct ItCard
+{
+    public int worth, times; public string name;
+    public int Half { get => worth / 2; set { worth = value * 2; times++; } }
+    public string Title { get => name + "."; set => name = value + "!"; }
+}
+public struct ItSuit { public ItCard top; public ItCard[] cards; }
+public class It
+{
+    ItCard[] cards = { new ItCard { worth = 4, name = "one" }, new ItCard { worth = 6, name = "two" }, new ItCard { worth = 8, name = "three" } };
+    ItSuit[] suits = { new ItSuit { cards = new ItCard[2] }, new ItSuit { cards = new[] { new ItCard { worth = 3 }, new ItCard { worth = 5 } } } };
+    int turn;
+    int Next() => turn++;
+    void Show() { foreach (var card in cards) Say($"{card.worth} {card.times} {card.name}"); }
+    void Run()
+    {
+        cards[1].Half = 5; cards[0].Half += 2; cards[0].Half++; Show();
+        cards[Next()].Half = Next() * 10; cards[Next()].Half -= Next(); Show();
+        for (int i = 0; i < cards.Length; i++) { cards[i].Title += i; cards[i].Half = cards[^1].Half + i; }
+        cards[2].Title = cards[0].Title + cards[1].name; Show();
+        suits[1].top.Half = 7; suits[1].cards[0].Half = 9; suits[Next() - 4].cards[1].Half += suits[1].cards[0].Half;
+        Say($"{suits[0].cards[1].worth} {suits[0].cards[1].times} {suits[1].top.worth} {suits[1].cards[0].worth} {suits[1].cards[1].worth}");
+        var own = new[] { new ItCard { worth = 1 }, default }; own[1].Half = 4; own[1].Title = "own"; Say($"{own[0].worth} {own[1].worth} {own[1].name} {turn}");
+    }
+}
+
+### PropertyHandedNewLists
+public struct ItSlot
+{
+    public int sum; public List<int> items;
+    public List<int> Items { get => items; set { items.Clear(); items.AddRange(value); sum = 0; foreach (int item in value) sum = sum * 10 + item; } }
+}
+public class It
+{
+    ItSlot[] slots = { new ItSlot { items = new List<int> { 1 } }, new ItSlot { items = new List<int> { 2, 3 } }, new ItSlot { items = new List<int>() } };
+    bool Find(int to, out List<int> path) { path = new List<int>(); for (int i = 1; i <= to; i++) path.Add(i * 2); return path.Count > 0; }
+    List<int> Made(int from) => new List<int> { from, from + 1 };
+    void Show() { foreach (var slot in slots) Say($"{slot.sum} {slot.items.Count}"); }
+    void Run()
+    {
+        slots[0].Items = slots[1].items.ToList(); slots[1].Items = new List<int>(slots[1].items) { 4 }; slots[2].Items = Made(5); Show();
+        List<int> path; if (Find(3, out path)) { slots[0].Items = new List<int>(path); path.Add(9); slots[1].Items = new List<int>(path); } Show();
+        var groups = new List<List<int>> { new List<int> { 4 }, new List<int> { 5, 6 } }; int at = 0; foreach (var one in groups) { slots[at].Items = one; at++; } Show();
+        var own = new[] { new ItSlot { items = new List<int> { 7 } }, new ItSlot { items = new List<int>() } }; var more = new List<int>(); for (int i = 0; i < 3; i++) more.Add(own[0].items[0] + i);
+        own[0].Items = more; own[1].Items = more; Say($"{own[0].sum} {own[1].sum} {own[1].items.Count} {more.Count}");
+    }
+}
+
+### PropertyHandedArraysOfItsKind
+public struct ItRow
+{
+    public int stored;
+    public ItRow[] From { set { stored = 100; stored += value[0].stored + value.Length; } }
+    public ItBag Bag { set { stored = value.level * 2 + value.rows[0].stored; } }
+}
+public struct ItBag { [Length(3)] public ItRow[] rows; public int level; }
+public class It
+{
+    ItRow[] rows = { new ItRow { stored = 1 }, new ItRow { stored = 2 }, new ItRow { stored = 3 } };
+    void Run()
+    {
+        for (int i = 0; i < 2; i++) { var row = rows[i]; row.From = (ItRow[])rows.Clone(); rows[i] = row; } foreach (var one in rows) Say($"{one.stored}");
+        var own = new[] { new ItRow { stored = 4 }, new ItRow { stored = 5 } }; var before = new ItRow[2]; for (int i = 0; i < own.Length; i++) before[i] = own[i];
+        own[0].From = before; own[1].From = (ItRow[])rows.Clone(); Say($"{own[0].stored} {own[1].stored} {before[0].stored}"); own[1].From = new[] { own[0], own[1] }; Say($"{own[1].stored}");
+        var bag = new ItBag { rows = new ItRow[3], level = 3 }; bag.rows[0].stored = 1; bag.rows[2].Bag = new ItBag { rows = new ItRow[3], level = 7 }; bag.rows[1].Bag = bag; Say($"{bag.rows[1].stored} {bag.rows[2].stored}");
+    }
+}
+
+### PropertyHandedSizedArrays
+public struct ItBag
+{
+    public int sets; public int[] costs; public int[,] cells;
+    public int[] Costs { get => costs; set { sets++; costs = new int[value.Length + 1]; foreach (int one in value) costs[0] += one + 1; } }
+    public int[,] Cells { get => cells; set { sets++; cells = (int[,])value.Clone(); } }
+}
+public class It
+{
+    int size = 3;
+    void Run()
+    {
+        var bag = new ItBag(); bag.Costs = new int[4]; Say($"{bag.sets} {bag.costs.Length} {bag.costs[0]}"); bag.Costs = new int[bag.Costs.Length * 2]; Say($"{bag.sets} {bag.costs.Length} {bag.costs[0]}"); bag.Costs = new int[0]; Say($"{bag.sets} {bag.costs.Length} {bag.costs[0]}");
+        var bags = new ItBag[2]; if (size > 2) bags[1].Costs = new int[size]; else bags[0].Costs = new int[1]; bags[1].Cells = new int[size, 2]; Say($"{bags[0].sets} {bags[1].sets} {bags[1].costs.Length} {bags[1].cells.Length} {bags[1].cells.GetLength(1)}");
+    }
+}
+
+### PropertySteps
+public struct ItGun
+{
+    public int left, times;
+    public int Left { get => left; set { left = value; times++; } }
+}
+public struct ItHand { public List<int> cards; public int Second { get => cards[1]; set => cards[1] = value; } }
+public class It
+{
+    ItGun[] guns = { new ItGun { left = 3 }, new ItGun { left = 1 }, new ItGun { left = 5 } };
+    List<ItGun> spare = new List<ItGun> { new ItGun { left = 2 }, new ItGun { left = 9 } };
+    ItGun mine = new ItGun { left = 4 };
+    int turn, shots;
+    int Next() => turn++;
+    void Show() { foreach (var gun in guns) Say($"{gun.left} {gun.times}"); Say($"{shots} {turn}"); }
+    void Run()
+    {
+        for (int i = 0; i < guns.Length; i++) if (guns[i].Left-- > 1) shots += guns[i].left;
+        while (guns[2].Left-- > 1) shots++;
+        Show();
+        shots += guns[Next()].Left++ * 10 + ++guns[Next()].Left;
+        for (int i = 0; guns[1].Left++ < 6; i++) shots += i * 100;
+        Show();
+        for (int i = 0; i < spare.Count; i++)
+        {
+            var gun = spare[i];
+            if (gun.left > 4) shots += gun.Left--;
+            else { gun.left += 7; spare[i] = gun; }
+        }
+        foreach (var gun in spare) Say($"{gun.left} {gun.times}");
+        var kept = mine; shots += mine.Left--; Say($"{kept.left} {mine.left} {shots}");
+        var hand = new ItHand { cards = new List<int> { 1, 2, 3 } }; shots += hand.Second++ - --hand.Second; Say($"{hand.cards[1]} {shots}");
+    }
+}

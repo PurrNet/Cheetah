@@ -4,6 +4,17 @@
 
 scene Main { }
 
+// Kept in an array of a row's own, where a step changes one element: by its property, or by its own method
+struct Count { int half; int whole { get { return half * 2; } set { half = value / 2; } } }
+
+[InPlace]
+struct Trail
+{
+    int[4] at;
+    int steps;
+    mut void Add(int step) { at[steps % 4] = step; steps += 1; }
+}
+
 component Man
 {
     float3 position;
@@ -11,6 +22,8 @@ component Man
     local float shown;
     local float3 posed;
     local int seen;
+    local Count[2] counts;
+    local Trail[2] trails;
 }
 
 // A man of another kind, so the rows come from two archetypes
@@ -30,6 +43,7 @@ local singleton Jobs
     float fields;
     float read;
     int frames;
+    int wrong;
 }
 
 singleton Tally
@@ -110,11 +124,18 @@ view Pose(mut Jobs jobs, query (mut Man m) men)
         var height = row.m.yaw > 300 ? 2.0 : 1.0;
         row.m.posed = float3(Heavy(row.m.position.x + row.m.shown), row.m.yaw, height);
         row.m.seen += 1;
+        row.m.counts[1].whole += 2;
+        row.m.trails[1].Add(row.m.seen);
         var lean = Lean(row.m, 0.25);
         row.m.posed.z += lean;
     }
     mut var fields = 0.0;
-    foreach (var row in men) fields += (row.m.posed.x + row.m.posed.z) * (1 + row.m.seen % 5) + row.m.shown;
+    foreach (var row in men)
+    {
+        fields += (row.m.posed.x + row.m.posed.z) * (1 + row.m.seen % 5) + row.m.shown;
+        var trail = row.m.trails[1];
+        if (row.m.counts[1].half != row.m.seen || trail.steps != row.m.seen || trail.at[(row.m.seen + 3) % 4] != row.m.seen) jobs.wrong += 1;
+    }
     jobs.fields = fields;
 }
 

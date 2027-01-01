@@ -79,8 +79,8 @@ bone goes where you see the bone, and root motion goes as far.
 **The project's sleep speed**, and with Jolt Physics its **Allow Sleep**, **Bounce Velocity Threshold** and **World Node**, now count.
 With World Node set to **Node B**, a joint to the world has its limits the other way around than before, as in Godot.
 
-**The build now warns of every setting you changed that does nothing in the match** (PGD0092), such as **Collision Priority**.
-Nothing plays differently.
+**The build now warns of every setting you changed that does nothing in the match** (PGD0092), such as **Collision Priority**,
+and of an animation that sets one, such as a hitbox's `disabled`. Nothing plays differently.
 
 **A node's `rotation`** read in simulated code is now the angles your code set, as in Godot, until something else turns the
 node. Before, it was worked out from how the node is turned, so `rotation.x` stayed within 90 degrees and the others within

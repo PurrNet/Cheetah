@@ -267,6 +267,7 @@ namespace PurrNet.Cheetah.CSharp
             renamed[second] = b;
             try
             {
+                ReachParts(compare);
                 SortBlock(target, a, b, (SyntaxNode)compare.ExpressionBody?.Expression ?? compare.Body, depth);
             }
             finally
