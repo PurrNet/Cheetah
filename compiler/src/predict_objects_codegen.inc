@@ -34,7 +34,7 @@ static void gen_near_object(gen *g)
     if (!near_objects(g)) return;
     sb_printf(&g->c, "static _Thread_local purr_object_refs purr_near_had, purr_near_has; // The objects met in the predicted world, and in the confirmed one\n"
                      "static _Thread_local bool purr_near_still[%d]; // The two worlds have the same of a type, and of all those lead to\n"
-                     "static _Thread_local bool purr_near_all_still;\n\n"
+                     "static _Thread_local bool purr_near_all_still __attribute__((unused));\n\n"
                      "PURR_HELPER bool purr_near_object(const uint32_t store, const uint32_t a, const uint32_t b)\n{\n"
                      "    if (!a || !b || purr_near_still[store]) return a == b;\n"
                      "    return purr_object_refs_number(&purr_near_had, store, a) == purr_object_refs_number(&purr_near_has, store, b);\n}\n\n",

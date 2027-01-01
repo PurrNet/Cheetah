@@ -786,8 +786,9 @@ static void gen_near_carry(gen *g, const client_codec *types)
         char a[256], b[256];
         snprintf(a, sizeof a, "p->%s", name);
         snprintf(b, sizeof b, "q->%s", name);
+        const size_t before = o->len;
         gen_near_same_fields(g, types, d, a, b, "    ", NEAR_VALUES); // (Its objects are the same, or near_same had said no)
-        sb_put(o, "    (void)p; (void)q;\n    return true;\n}\n\n");
+        sb_put(o, o->len == before ? "    (void)p; (void)q;\n    return true;\n}\n\n" : "    return true;\n}\n\n");
     }
     sb_put(o, "static bool purr_game_near_carry(void *later_world, const void *predicted_world, const void *confirmed_world)\n{\n"
               "    purr_world *w = later_world;\n    const purr_world *p = predicted_world, *q = confirmed_world;\n");
