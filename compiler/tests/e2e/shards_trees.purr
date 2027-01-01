@@ -8,6 +8,9 @@ settings
     reach = 12;
     maxPlayers = 4;
     tickRate = 60;
+#if RANGE
+    predictionRange = 200; // All of it, for a client that sees any (shards_trees_range_test.c)
+#endif
 }
 
 input Controls { float2 move; }
@@ -111,4 +114,40 @@ system Ride(mut Hero hero, query (with Cart) carts, query (with Box) boxes, Time
         return;
     }
     foreach (var row in carts) { if (left == 0) this.SetParent(row.entity, false); left -= 1; }
+}
+
+// What the views read of the trees, each in the world of the shard that owns it
+local singleton Seen { int boxes; int on; int found; int under; int queried; int queriedOn; int queriedUnder; }
+
+view Look(mut Seen seen)
+{
+    seen.boxes = 0;
+    seen.on = 0;
+    seen.found = 0;
+    seen.under = 0;
+    seen.queried = 0;
+    seen.queriedOn = 0;
+    seen.queriedUnder = 0;
+}
+
+[After(Look)]
+view SeeBox(mut Seen seen, World world, with Box)
+{
+    seen.boxes += 1;
+    seen.under += world.ChildCount(this);
+    var on = world.Parent(this);
+    if (on == default) return;
+    seen.on += 1;
+    for (var child = world.FirstChild(on); child != default; child = world.NextSibling(child)) if (child == this) seen.found += 1;
+}
+
+[After(Look)]
+view CountBoxes(mut Seen seen, World world, query (with Box) boxes)
+{
+    foreach (var row in boxes)
+    {
+        seen.queried += 1;
+        seen.queriedUnder += world.ChildCount(row.entity);
+        if (world.Parent(row.entity) != default) seen.queriedOn += 1;
+    }
 }

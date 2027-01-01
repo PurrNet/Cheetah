@@ -4,18 +4,20 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define TREES_IN_SHARDS
 #include "world_trees.h"
 
 // e2e/shards_trees.purr: the servers of a world of four shards. After each tick, every tree of every shard has to hold,
 // and nothing may be two shards' own. Once it's calm, what a shard has copies of has to be as the shard that owns it has it.
+// Then the same trees read by views
 
 enum { CALM = 480, PLAYERS = 4 };
 
 static purr_shards *shards;
 static uint64_t playing;
-static uint32_t alive, copies, handed;
+static uint32_t alive, copies, handed, seen;
 
 static void say(const char *what, const uint32_t shard, const purr_entity e)
 {
@@ -134,7 +136,91 @@ static bool copies_are_right(void)
     return true;
 }
 
-static void play(const uint64_t seed, const uint32_t ticks)
+// What a view reads of the trees of every shard in one frame, each on the heap of the world it's in
+static bool views_are_right(void)
+{
+    static purr_local local;
+    static purr_views views;
+    purr_view_worlds more[8];
+    uint32_t n = 0, boxes = 0, on = 0, under = 0;
+    for (uint32_t i = 0; i < purr_shards_count(shards); i++) {
+        const purr_world *const w = purr_shards_world(shards, i);
+        if (!w) continue;
+        if (i && n < 8u) more[n++] = (purr_view_worlds){.current = w, .previous = w, .alpha = 1, .verified = w, .verified_previous = w, .verified_alpha = 1};
+        uint32_t slots;
+        tree_node *const nodes = tree_nodes(w, &slots);
+        for (uint32_t k = 0; k < slots; k++) {
+            const purr_entity e = purr_entity_in_slot(&w->entities, k);
+            if (!owned(w, e)) continue;
+            const uint32_t up = tree_slot(w, nodes[k].links.parent, slots);
+            under += up < slots && purr_has_Box(w, purr_entity_in_slot(&w->entities, up));
+            if (!purr_has_Box(w, e)) continue;
+            boxes++;
+            on += up < slots;
+        }
+        free(nodes);
+    }
+    const purr_world *const root = purr_shards_world(shards, 0);
+    purr_local_init(&local);
+    purr_frame_shards(more, n);
+    purr_frame(root, root, 1, root, root, 1, &local, &views);
+    const Seen s = local.Seen;
+    purr_local_free(&local);
+    seen += on;
+    const bool each = (uint32_t)s.boxes == boxes && (uint32_t)s.on == on && (uint32_t)s.found == on && (uint32_t)s.under == under;
+    if (each && (uint32_t)s.queried == boxes && (uint32_t)s.queriedOn == on && (uint32_t)s.queriedUnder == under) return true;
+    fprintf(stderr, "seed %llu: a view for each sees %d boxes, %d on something, %d of them found there and %d things on boxes, one with a query "
+                    "%d, %d and %d, and there are %u, %u and %u\n",
+            (unsigned long long)playing, s.boxes, s.on, s.found, s.under, s.queried, s.queriedOn, s.queriedUnder, boxes, on, under);
+    return false;
+}
+
+#ifdef TREES_PACKET
+extern const purr_embed_game purr_game_embed;
+
+// The same as an engine draws it, from a frame's packet: under what the shard that owns it has it under
+static bool packets_are_right(void)
+{
+    static purr_local local;
+    static purr_packet packet;
+    purr_view_worlds more[8];
+    uint32_t n = 0;
+    for (uint32_t i = 1; i < purr_shards_count(shards); i++) {
+        const purr_world *const w = purr_shards_world(shards, i);
+        if (w && n < 8u) more[n++] = (purr_view_worlds){.current = w, .previous = w, .alpha = 1, .verified = w, .verified_previous = w, .verified_alpha = 1};
+    }
+    const purr_world *const root = purr_shards_world(shards, 0);
+    purr_local_init(&local);
+    purr_frame_shards(more, n);
+    purr_game_embed.view(root, root, 1, &local, 0, &packet);
+    purr_local_free(&local);
+    uint32_t rows = 0;
+    while (!purr_entity_is_null(purr_packet_entity(packet.bytes, packet.size, rows, NULL))) rows++;
+    bool right = true;
+    for (uint32_t i = 0; i < purr_shards_count(shards) && right; i++) {
+        const purr_world *const w = purr_shards_world(shards, i);
+        if (!w) continue;
+        uint32_t slots;
+        tree_node *const nodes = tree_nodes(w, &slots);
+        for (uint32_t k = 0; k < rows && right; k++) {
+            const purr_entity e = purr_packet_entity(packet.bytes, packet.size, k, NULL);
+            if (!owned(w, e)) continue;
+            uint32_t up = 0;
+            memcpy(&up, packet.bytes + PURR_PACKET_HEADER + (size_t)k * PURR_PACKET_ENTITY + 24u, 4u);
+            const purr_entity drawn = up < rows ? purr_packet_entity(packet.bytes, packet.size, up, NULL) : (purr_entity){0};
+            const purr_entity parent = nodes[tree_slot(w, e, slots)].links.parent;
+            seen += !purr_entity_is_null(parent);
+            right = purr_entity_equal(drawn, parent);
+            if (!right) say("isn't drawn under what it is under", i, e);
+        }
+        free(nodes);
+    }
+    return right;
+}
+#endif
+
+// `calm`: what has to be right once it's calm; `busy`: what has to be right at any time, looked at now and then
+static void play(const uint64_t seed, const uint32_t ticks, bool (*calm)(void), bool (*busy)(void))
 {
     playing = seed;
     double now = 0.0;
@@ -146,7 +232,8 @@ static void play(const uint64_t seed, const uint32_t ticks)
         if (tick >= 20u && tick < 20u + PLAYERS) purr_shards_player(shards, purr_player_from_index((int32_t)tick - 20), true);
         purr_shards_update(shards, now);
         PURR_REQUIRE(trees_hold());
-        if (tick % CALM == CALM - 10u) PURR_REQUIRE(copies_are_right());
+        if (calm && tick % CALM == CALM - 10u) PURR_REQUIRE(calm());
+        if (busy && tick % 7u == 3u) PURR_REQUIRE(busy());
     }
     for (uint32_t i = 0; i < purr_shards_count(shards); i++) {
         const purr_world *const w = purr_shards_world(shards, i);
@@ -155,11 +242,31 @@ static void play(const uint64_t seed, const uint32_t ticks)
     purr_shards_destroy(shards);
 }
 
-PURR_TEST(shards_keep_each_tree_whole)
+static uint32_t play_all(bool (*calm)(void), bool (*busy)(void))
 {
-    alive = copies = handed = 0;
+    alive = copies = handed = seen = 0;
     const char *const from = getenv("PURR_SHARDS_TREES_FROM"), *const many = getenv("PURR_SHARDS_TREES_SEEDS");
     const uint64_t first = from ? strtoull(from, NULL, 10) : 1u, seeds = many ? strtoull(many, NULL, 10) : 4u;
-    for (uint64_t seed = first; seed < first + seeds; seed++) play(seed, 2u * CALM);
-    PURR_CHECK(alive && copies && handed > 100u * (uint32_t)seeds);
+    for (uint64_t seed = first; seed < first + seeds; seed++) play(seed, 2u * CALM, calm, busy);
+    return (uint32_t)seeds;
 }
+
+PURR_TEST(shards_keep_each_tree_whole)
+{
+    const uint32_t seeds = play_all(copies_are_right, NULL);
+    PURR_CHECK(alive && copies && handed > 100u * seeds);
+}
+
+PURR_TEST(shards_views_read_each_tree_where_it_is)
+{
+    play_all(views_are_right, NULL); // Calm: what's on its way from one shard to another is drawn from a copy
+    PURR_CHECK(seen > 20u);
+}
+
+#ifdef TREES_PACKET
+PURR_TEST(shards_draw_each_thing_under_what_it_is_under)
+{
+    play_all(NULL, packets_are_right);
+    PURR_CHECK(seen > 1000u);
+}
+#endif

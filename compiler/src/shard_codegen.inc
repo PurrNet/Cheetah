@@ -409,39 +409,36 @@ static void gen_shard_views(gen *g)
                   "    const purr_world *at = purr_view_world_of(w, e);\n"
                   "    return purr_entity_exists(&at->entities, e, at->purr_identity_clock);\n}\n\n");
     }
-    // ...and of its place in the hierarchy
+    // ...and of its place in the hierarchy, whose links are on the heap of the world they are read from
     if (prog->hierarchy[0]) {
-        static const char *const reads[] = {"parent_of", "local_to_world", "parent_to_world"};
-        static const char *const types[] = {"purr_entity", "purr_float4x4", "purr_float4x4"};
-        for (int i = 0; i < 3; i++) {
-            sb_printf(o, "PURR_SHARD_FN %s purr_view_%s(const purr_world *w, const purr_entity e)\n{\n"
-                         "    return purr_%s(purr_view_world_of(w, e), e);\n}\n\n", types[i], reads[i], reads[i]);
-        }
-        if (prog->turns_asked[0]) {
-            sb_put(o, "PURR_SHARD_FN purr_quaternion purr_view_parent_turn(const purr_world *w, const purr_entity e)\n{\n"
-                      "    return purr_parent_turn(purr_view_world_of(w, e), e);\n}\n\n"
-                      "PURR_SHARD_FN purr_float3 purr_view_parent_flips(const purr_world *w, const purr_entity e)\n{\n"
-                      "    return purr_parent_flips(purr_view_world_of(w, e), e);\n}\n\n");
-        }
-        // ...and of where a point beside it is (Transform.position)
-        sb_put(o, "PURR_SHARD_FN purr_float3 purr_view_parent_point(const purr_world *w, const purr_entity e, const purr_float3 point)\n{\n"
-                  "    return purr_parent_point(purr_view_world_of(w, e), e, point);\n}\n\n");
-        // ...and of what is under it, where the code asks (hierarchy_codegen.inc, gen_children): its children are in
-        // the world it is in, as an entity in a hierarchy lives with its root
-        if (prog->children_asked[0]) {
-            static const char *const under[] = {"first_child", "next_sibling"};
-            for (int i = 0; i < 2; i++) {
-                sb_printf(o, "PURR_SHARD_FN purr_entity purr_view_%s(const purr_world *w, const purr_entity e)\n{\n"
-                             "    return purr_%s(purr_view_world_of(w, e), e);\n}\n\n", under[i], under[i]);
-            }
-            sb_put(o, "PURR_SHARD_FN int32_t purr_view_child_count(const purr_world *w, const purr_entity e)\n{\n"
-                      "    return purr_child_count(purr_view_world_of(w, e), e);\n}\n\n"
-                      "PURR_SHARD_FN purr_entity purr_view_child_at(const purr_world *w, const purr_entity e, const int32_t index)\n{\n"
-                      "    return purr_child_at(purr_view_world_of(w, e), e, index);\n}\n\n");
-            if (prog->under_asked[0]) {
-                sb_put(o, "PURR_SHARD_FN purr_entity purr_view_next_under(const purr_world *w, const purr_entity root, const purr_entity e, const bool down)\n{\n"
-                          "    return purr_next_under(purr_view_world_of(w, e), root, e, down);\n}\n\n");
-            }
+        // (Of what is under it too, where the code asks (hierarchy_codegen.inc, gen_children): its children are in the
+        // world it is in, as an entity in a hierarchy lives with its root)
+        const bool turns = prog->turns_asked[0], children = prog->children_asked[0], under = children && prog->under_asked[0];
+        const struct {
+            bool asked;
+            const char *type, *name, *params, *args;
+        } reads[] = {
+            {true, "purr_entity", "parent_of", "const purr_entity e", "e"},
+            {true, "purr_float4x4", "local_to_world", "const purr_entity e", "e"},
+            {true, "purr_float4x4", "parent_to_world", "const purr_entity e", "e"},
+            {turns, "purr_quaternion", "parent_turn", "const purr_entity e", "e"},
+            {turns, "purr_float3", "parent_flips", "const purr_entity e", "e"},
+            {true, "purr_float3", "parent_point", "const purr_entity e, const purr_float3 point", "e, point"}, // Where a point beside it is (Transform.position)
+            {children, "purr_entity", "first_child", "const purr_entity e", "e"},
+            {children, "purr_entity", "next_sibling", "const purr_entity e", "e"},
+            {children, "int32_t", "child_count", "const purr_entity e", "e"},
+            {children, "purr_entity", "child_at", "const purr_entity e, const int32_t index", "e, index"},
+            {under, "purr_entity", "next_under", "const purr_entity root, const purr_entity e, const bool down", "root, e, down"},
+        };
+        for (size_t i = 0; i < sizeof reads / sizeof *reads; i++) {
+            if (!reads[i].asked) continue;
+            sb_printf(o, "PURR_SHARD_FN %s purr_view_%s(const purr_world *w, %s)\n{\n"
+                         "    const purr_world *const at = purr_view_world_of(w, e);\n"
+                         "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
+                         "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&at->heap;\n"
+                         "    const %s found = purr_%s(at, %s);\n"
+                         "    purr_world_heaps[PURR_IN_MATCH] = match;\n    return found;\n}\n\n",
+                      reads[i].type, reads[i].name, reads[i].params, reads[i].type, reads[i].name, reads[i].args);
         }
     }
 }
