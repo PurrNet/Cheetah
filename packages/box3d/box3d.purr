@@ -118,9 +118,9 @@ component Body
     // weight, so it turns as they make it turn, as much heavier or lighter as `mass` makes it. Only a dynamic
     // body has a mass.
     bool automaticCenterOfMass = true; // Its weight is centered where its shapes put it, not at centerOfMass
-    // The package's own: which of the two below Box3D has (Weigh), whether it was sent (OwnVelocity), and whether what it
-    // weighs is in its step speeds, before its first step (WeighEarly)
-    byte weighed;
+    // Which of the two below Box3D has (Weigh), whether it was sent (OwnVelocity), and whether what it weighs is in its step
+    // speeds, before its first step (WeighEarly)
+    byte weighed; // The package's own
     float mass; // In kilograms, whatever its shapes' volumes: 0 is what their densities make it
     float3 centerOfMass; // From where the body is, in its own frame, where automaticCenterOfMass is false
     float stepSleepTime = -1; // The package's own: -1 before its first step, then time still (for projections)
