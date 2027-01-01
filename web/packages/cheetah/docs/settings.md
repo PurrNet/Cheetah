@@ -67,6 +67,10 @@ With a range, a few things are always predicted: what has no position, like a sc
 match shares. So keep big lists that change all the time, like one of every item in the world, out of that shared state:
 each change to one makes the client predict again.
 
+The range goes around everything this player owns at once. Someone with things at both ends of the world predicts all
+that's between them too, so a game like that is better off with Owned. Someone who owns nothing with a place in the world,
+like a spectator, predicts everything.
+
 ## Other players overshoot when they stop
 
 A client guesses that another player still holds what they last held, for up to 0.15 seconds. So when they let go, you
