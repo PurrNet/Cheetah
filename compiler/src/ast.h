@@ -1486,6 +1486,8 @@ typedef struct decl {
                            // (one that's [Each] hears those of its entity's scene without reading it)
     unsigned preparation_reads; // Match/local scene metadata, propagated through helpers.
     bool reads_cameras;         // PurrPlayerCamera.Of, its own or a helper's: it's handed the match's world
+    bool called_by_none;        // Called where no code runs: a default, a constant
+    bool match_runs;            // A system, a handler or a task of the match gets to it (settle_cameras, where a camera is read)
     VEC(struct decl *) sent_events; // Preparation restrictions include synchronous event handlers.
     bool waits_each;    // [Coroutine]: each await in it takes a tick at least, also of what is done at once (gen_wait_a_tick)
     bool ended_by_name; // An async function or handler some Task.CancelAll names
@@ -2379,6 +2381,11 @@ typedef struct data_row {
     decl *of;    // The data type, once it's found
 } data_row;
 
+typedef struct camera_read { // The camera an input carries, read
+    decl *code; // By which code: NULL where none runs
+    int part;   // ...and which part (CAMERA_PLACE and so on)
+} camera_read;
+
 typedef struct program {
     VEC(expr *) prefab_sites;
     // What a Prefab or a Prefab<T> holds: an enum of the compiler's own, made where the game first names such a
@@ -2535,6 +2542,7 @@ typedef struct program {
     bool camera_read; // The game reads a camera through PurrCamera's helpers: its input carries purrCamera, embed or not
     enum { CAMERA_PLACE = 1, CAMERA_TURN = 2, CAMERA_LENS = 4, CAMERA_WHOLE = 7 } camera_goes_by; // What the match's
                       // code reads of the cameras inputs carry. A guess wrong in the rest is right (purr_game.give_unread)
+    VEC(camera_read) camera_reads; // ...and every read of them (settle_cameras)
     decl *animation, *bone, *skeleton, *pose, *bone_transform, *animations, *bones, *playback;
     decl *blend_shape, *blend_shapes; // Made the first time a program names them, so others keep their C
     decl *humanoid_rig, *humanoid_bone, *humanoid_status, *retarget_map, *retarget_error;

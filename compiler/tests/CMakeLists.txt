@@ -3855,13 +3855,28 @@ foreach(game player_camera_unread player_camera_unread_turn)
     target_include_directories(purrc_e2e_${game} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     add_test(NAME purrc_e2e_${game} COMMAND purrc_e2e_${game})
 endforeach()
+# ...and who gets to the code that reads it: by each of the match's ways, the parts it reads (1 the place, 2 the turn, 4 the
+# lens), and what only this machine's code gets to
+foreach(way viewed:0 named:3 deep:5 generic:3 getter:7 setter:7 handler:7 task:7 queried:7)
+    string(REPLACE ":" ";" way ${way})
+    list(GET way 0 name)
+    list(GET way 1 parts)
+    string(TOUPPER ${name} symbol)
+    purr_add_game(purrc_e2e_player_camera_reach_${name} EMBED SOURCES e2e/player_camera_reach.purr NAME game DEFINES ${symbol}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/player_camera_reach_test.c")
+    target_compile_definitions(purrc_e2e_player_camera_reach_${name} PRIVATE READS=${parts})
+    target_include_directories(purrc_e2e_player_camera_reach_${name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_player_camera_reach_${name} COMMAND purrc_e2e_player_camera_reach_${name})
+endforeach()
 # ...and near ticks stand through it too, and are given it, whatever someone far off pressed
 purr_add_game(purrc_e2e_predict_camera EMBED SOURCES e2e/predict_camera.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/predict_camera_test.c")
 purr_add_game(purrc_e2e_predict_camera_early EMBED SOURCES e2e/predict_camera.purr NAME game DEFINES EARLY
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/predict_camera_test.c")
 target_compile_definitions(purrc_e2e_predict_camera_early PRIVATE EARLY)
-foreach(game predict_camera predict_camera_early)
+purr_add_game(purrc_e2e_predict_camera_helped EMBED SOURCES e2e/predict_camera.purr NAME game DEFINES HELPED # The view's own function reads it
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/predict_camera_test.c")
+foreach(game predict_camera predict_camera_early predict_camera_helped)
     target_include_directories(purrc_e2e_${game} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     add_test(NAME purrc_e2e_${game} COMMAND purrc_e2e_${game})
 endforeach()
