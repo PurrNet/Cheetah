@@ -4257,6 +4257,7 @@ if(kept_kinds) # ...and things under others in a world cut in four, where a neig
         target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
     endif()
     add_test(NAME ${target} COMMAND ${target} --seeds 5 --frames 300)
+    add_test(NAME ${target}_ring COMMAND ${target} --seed 7106 --frames 220) # A server once went round a ring of its own for good here
 endif()
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path
 purr_e2e_test(tracked) # TrackedTransform: in steps, the same everywhere, followed on in a guess

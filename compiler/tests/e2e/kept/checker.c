@@ -73,8 +73,9 @@
 // - What a predicted tick gave the player while it was far, until that is confirmed: it goes on from as old as it was, or
 //   without it (`--strict-given` has it fail).
 // - With predictionRange, what became far in a predicted tick, when nothing was in the confirmed one: left as that tick had
-//   it, which is no confirmed one's. In a sharded world, what comes from another shard too, and there another player's
-//   things while the two guess that player's inputs otherwise (guessed_apart).
+//   it, which is no confirmed one's. In a sharded world, what comes from another shard or back from it too (went_over), what
+//   is near by that shard's predicted ticks, and another player's things while the two guess that player's inputs otherwise
+//   (guessed_apart).
 // - With early inputs, the near rows after a frame shorter than a tick: what came of others' inputs has ticks run again once
 //   a tick at most (early_predict_from in session_early.h), or sooner with any other run, so `again` may have used it a
 //   frame before `kept`. After a frame of a tick or longer nothing waits, and those are compared. And, with them, where the
@@ -1118,6 +1119,19 @@ static void check_trees(const char *what, const void *world, const uint32_t tick
 static void check_trees(const char *what, const void *world, const uint32_t tick) { (void)what, (void)world, (void)tick; }
 #endif
 
+#if KEPT_SHARDS
+// Whether a confirmed tick from `tick` on has something as another shard's that this row has as this one's own, or the other way
+static bool went_over(const watched *w, const purr_entity e, const uint8_t marked, const uint32_t tick, const uint32_t verified)
+{
+    for (uint32_t at = tick; at <= verified; at++) {
+        const sure_tick *const sure = &w->ring[at % RING];
+        const uint32_t place = sure->there && sure->has.tick == at ? place_in(&sure->has, e) : UINT32_MAX;
+        if (place != UINT32_MAX && ((marked ^ sure->has.marked[place]) & MARK_GHOST)) return true;
+    }
+    return false;
+}
+#endif
+
 // The confirmed tick all that is far in a predicted world is as of: NULL where there is none in the ring
 static const seen *far_of(watched *w, const seen *s, const uint32_t verified, const uint32_t only)
 {
@@ -1138,8 +1152,11 @@ static const seen *far_of(watched *w, const seen *s, const uint32_t verified, co
             const uint32_t j = place_in(&sure->has, purr_packet_entity(s->match.bytes, s->match.size, i, NULL));
             how[i] = s->far[i] && !s->touched[i] ? 3 : 0;
 #if KEPT_SHARDS
-            // A handover replaces a row with one from the other shard, with its own tag.
-            if (j != UINT32_MAX && ((s->marked[i] ^ sure->has.marked[j]) & MARK_GHOST)) {
+            // A handover replaces a row with one from the other shard, with its own tag. So does one that brings back what this
+            // shard's old far row still has as its own. And what a neighbour predicts near is near here, though it is far as
+            // confirmed: each of the two goes by its own confirmed tick.
+            if (j != UINT32_MAX && (went_over(w, purr_packet_entity(s->match.bytes, s->match.size, i, NULL), s->marked[i], tick, verified)
+                                    || (!s->far[i] && sure->has.far[j] && (s->marked[i] & MARK_GHOST)))) {
                 how[i] = 0;
                 continue;
             }
