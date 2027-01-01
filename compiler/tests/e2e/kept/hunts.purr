@@ -58,14 +58,14 @@ system Mark(mut Hero hero, query (Mob m, with Far) mobs, query (Hero h, with Far
     foreach (var row in others) if (row.h.tainted != 0 && Within(row.h.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
 }
 
-// A mob hears a hero 6 away, and bumps into other mobs
+// A mob hears a hero 6 away, and bumps into other mobs, which go some way first
 [After(Mark), Before(Drive)]
 system MarkMobs(mut Mob mob, query (Hero h, with Far) heroes, query (Mob m, with Far) mobs, query (Hero h) others, query (Mob m) all, Time time)
 {
     foreach (var row in heroes) if (Within(row.h.at, mob.at, 6)) mob.tainted = time.tick + 1;
     foreach (var row in others) if (row.h.tainted != 0 && Within(row.h.at, mob.at, 6)) mob.tainted = time.tick + 1;
-    foreach (var row in mobs) if (Within(row.m.at, mob.at, 1)) mob.tainted = time.tick + 1;
-    foreach (var row in all) if (row.m.tainted != 0 && Within(row.m.at, mob.at, 1)) mob.tainted = time.tick + 1;
+    foreach (var row in mobs) if (Within(row.m.at, mob.at, 1.5)) mob.tainted = time.tick + 1;
+    foreach (var row in all) if (row.m.tainted != 0 && Within(row.m.at, mob.at, 1.5)) mob.tainted = time.tick + 1;
 }
 
 [After(MarkMobs), Before(Drive)]
@@ -169,7 +169,14 @@ system Chase(mut Mob mob, query (Hero h, Owner o) heroes)
     }
 }
 
+// Who came to be off in this very tick passes it on, one after another as they bump
 [After(Chase)]
+system MarkBump(mut Mob mob, query (Mob m) all, Time time)
+{
+    foreach (var row in all) if (row.m.tainted != 0 && Within(row.m.at, mob.at, 1.5)) mob.tainted = time.tick + 1;
+}
+
+[After(MarkBump)]
 system Bump(mut Mob mob, query (Mob m) others)
 {
     foreach (var row in others)

@@ -4250,6 +4250,9 @@ foreach(kind IN LISTS kept_kinds)
             add_test(NAME ${target}_spread COMMAND ${target} --spread --from 90001)
             set_tests_properties(${target}_spread PROPERTIES ENVIRONMENT "PURR_TASKS_CHECK=1") # Each run's worlds park the tasks of what is far by themselves
         endif()
+        if(kind STREQUAL "hunts") # A yes while ticks still stand by their hash, and something near under what has ended
+            add_test(NAME ${target}_turns COMMAND ${target} --from 102 --seeds 6)
+        endif()
         foreach(drawn guess late frame) # Drawn from the wrong worlds
             add_test(NAME ${target}_finds_${drawn} COMMAND ${target} --broken-drawn ${drawn})
         endforeach()

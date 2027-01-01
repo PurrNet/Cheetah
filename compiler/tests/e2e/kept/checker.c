@@ -938,7 +938,8 @@ typedef struct side {
 typedef struct sure_tick { // A confirmed tick, with what is far from the player in it tagged
     bool there;
     seen has;
-    int8_t *says; // ...and what the game's filters say of each (says_of)
+    int8_t *says; // ...and what the game's filters say of each (says_of), by the thing at this place
+    uint32_t *by;
 } sure_tick;
 
 typedef struct watched {
@@ -1244,12 +1245,13 @@ static void *copied(const void *world)
     return copy;
 }
 
-// What a game's filters say of something, or of the nearest thing above it that one matches: -1 where none does. Asked of a
-// world by the rules of the game's own file, written here once more
-static int says_of(const seen *s, uint32_t place, const void *world, const purr_player_id me)
+// What a game's filters say of something, or of the nearest thing above it that one matches, which is at `by`: -1 where none
+// does. Asked of a world by the rules of the game's own file, written here once more
+static int says_of(const seen *s, uint32_t place, const void *world, const purr_player_id me, uint32_t *by)
 {
 #if KEPT_FILTERS
     for (int depth = 0; depth < 64 && place < s->count; depth++) {
+        if (by) *by = place;
         const purr_entity e = purr_packet_entity(s->match.bytes, s->match.size, place, NULL);
         if (!purr_entity_alive(&((const purr_world *)world)->entities, e)) return -1;
         if (purr_has_Mob(world, e) && !purr_has_Lost(world, e)) return purr_player_equal(purr_get_Mob(world, e).target, me);
@@ -1263,7 +1265,7 @@ static int says_of(const seen *s, uint32_t place, const void *world, const purr_
         memcpy(&place, s->match.bytes + PURR_PACKET_HEADER + (size_t)place * PURR_PACKET_ENTITY + 24u, sizeof place);
     }
 #else
-    (void)s, (void)place, (void)world, (void)me;
+    (void)s, (void)place, (void)world, (void)me, (void)by;
 #endif
     return -1;
 }
@@ -1424,7 +1426,7 @@ static bool check_said(struct run *of, const void *predicted, const void *sure, 
     see(y, tagged, tick, 0);
     let_go(tagged);
     uint8_t *const unlike = KEPT_RANGE ? unlike_in(x, predicted, y, sure, near, me) : NULL;
-    for (uint32_t i = 0; KEPT_FILTERS && unlike && i < x->count; i++) if (unlike[i] && says_of(x, i, sure, me) >= 0) unlike[i] = 2; // No edge has it near
+    for (uint32_t i = 0; KEPT_FILTERS && unlike && i < x->count; i++) if (unlike[i] && says_of(x, i, sure, me, NULL) >= 0) unlike[i] = 2; // No edge has it near
     const box was = box_of(x, predicted, me), is = box_of(y, sure, me);
     if (asks) { // --broken-edge inside: whether all that isn't the same is at an edge that much wider
         for (uint32_t i = 0; i < x->count; i++) {
@@ -1459,7 +1461,7 @@ static bool check_said(struct run *of, const void *predicted, const void *sure, 
     for (uint32_t j = 0; KEPT_RANGE && !KEPT_SHARDS && is.placed && j < y->count; j++) { // The box is where predict_far has it
         double at[3];
         bool in = true;
-        if (!root_is(y, j, at) || says_of(y, j, sure, me) >= 0) continue;
+        if (!root_is(y, j, at) || says_of(y, j, sure, me, NULL) >= 0) continue;
 #if KEPT_KIND_HUNTS
         if (purr_has_Part(sure, purr_packet_entity(y->match.bytes, y->match.size, j, NULL))) continue; // No position of its own: never out of range
 #endif
@@ -1758,12 +1760,26 @@ static void note_sure(watched *w, void *world, const uint32_t tick, const purr_p
     at->there = true;
     if (!KEPT_FILTERS) return;
     free(at->says);
-    MUST(at->says = malloc(at->has.count + 1u));
-    for (uint32_t i = 0; i < at->has.count; i++) at->says[i] = (int8_t)says_of(&at->has, i, world, me);
+    free(at->by);
+    MUST((at->says = malloc(at->has.count + 1u)) && (at->by = malloc((at->has.count + 1u) * sizeof *at->by)));
+    for (uint32_t i = 0; i < at->has.count; i++) at->says[i] = (int8_t)says_of(&at->has, i, world, me, &at->by[i]);
+}
+
+// Whether something had a no in each of the `most` confirmed ticks before `verified`
+static bool no_for(const watched *w, const purr_entity e, const uint32_t verified, const uint32_t most)
+{
+    for (uint32_t back = 1; back <= most && back <= verified; back++) {
+        const sure_tick *const then = &w->ring[(verified - back) % RING];
+        if (!then->there || then->has.tick != verified - back) return false; // (Nobody looked)
+        const uint32_t at = place_in(&then->has, e);
+        if (at == UINT32_MAX || then->says[at] != 0) return false;
+    }
+    return true;
 }
 
 // A yes of the last confirmed tick counts at once, in the ticks `kept` has and in those `again` ran. A no does once it was
-// one for a quarter of a second, or ever since the thing was there, and ticks that are kept go on without it for as long again
+// one for a quarter of a second, or ever since the thing was there, and ticks that are kept go on without it for as long again.
+// What's under something goes with it, which may have said yes until now while the other was under something else
 static void check_says(const watched *w, const seen *s, const uint32_t verified, const bool keeps)
 {
     const sure_tick *const now = &w->ring[verified % RING];
@@ -1778,13 +1794,8 @@ static void check_says(const watched *w, const seen *s, const uint32_t verified,
             continue;
         }
         all.no++;
-        bool all_no = true;
-        for (uint32_t back = 1; all_no && back <= most && back <= verified; back++) {
-            const sure_tick *const then = &w->ring[(verified - back) % RING];
-            const uint32_t at = then->there && then->has.tick == verified - back ? place_in(&then->has, e) : UINT32_MAX;
-            if (!then->there || then->has.tick != verified - back || at == UINT32_MAX || then->says[at] != 0) all_no = false; // (Or nobody looked)
-        }
-        if (all_no && !s->far[i]) wrong("filters", s->tick, keeps ? "a no for long, and in the ticks kept" : "a no for long, and in the ticks run again", "");
+        const purr_entity by = purr_packet_entity(now->has.match.bytes, now->has.match.size, now->by[j], NULL);
+        if (!s->far[i] && no_for(w, e, verified, most) && no_for(w, by, verified, most)) wrong("filters", s->tick, keeps ? "a no for long, and in the ticks kept" : "a no for long, and in the ticks run again", "");
         all.no_near += !s->far[i];
     }
 }
@@ -1897,6 +1908,29 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
     wrong("drawn", v->verified_tick, "views saw otherwise than the packet has it", more);
 }
 
+// What lay on something that has ended since is drawn as the predicted ticks left it, far or not
+static bool lay_on_ended(const seen *d, const seen *sure, const purr_entity e)
+{
+    const uint32_t at = place_in(sure, e);
+    const purr_entity up = at == UINT32_MAX ? (purr_entity){0} : parent_in(sure, at);
+    return !purr_entity_is_null(up) && place_in(d, up) == UINT32_MAX;
+}
+
+// What's near is drawn with what it's under, which may be far and no longer confirmed
+static bool under_near(const seen *d, const seen *guess, const uint32_t place)
+{
+    for (uint32_t i = 0; i < d->count; i++) {
+        const uint32_t at = d->far[i] ? UINT32_MAX : place_in(guess, purr_packet_entity(d->match.bytes, d->match.size, i, NULL));
+        if (at == UINT32_MAX || guess->far[at]) continue;
+        uint32_t up = i;
+        for (int depth = 0; depth < 64 && up < d->count; depth++) {
+            if (up == place) return true;
+            memcpy(&up, d->match.bytes + PURR_PACKET_HEADER + (size_t)up * PURR_PACKET_ENTITY + 24u, sizeof up);
+        }
+    }
+    return false;
+}
+
 // Only the birth position decides admission in Range. On later ticks the tag records it.
 static bool made_far(const seen *guess, const seen *sure, const void *ahead, const purr_entity e)
 {
@@ -1936,7 +1970,7 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
             wrong(what, d->tick, d->far[i] ? "a far entity not confirmed" : "a near entity not predicted", name);
             continue;
         }
-        if (!d->far[i] && guess.far[at]) wrong(what, d->tick, "a far entity as near", name);
+        if (!d->far[i] && guess.far[at] && !lay_on_ended(d, &sure, e) && (place_in(&sure, e) != UINT32_MAX || !under_near(d, &guess, i))) wrong(what, d->tick, "a far entity as near", name);
         if (!d->far[i] && made_far(&guess, &sure, ahead, e)) wrong(what, d->tick, "made far away, and not confirmed", name);
         if (d->far[i] && ahead_at != UINT32_MAX && !guess.far[ahead_at]) wrong(what, d->tick, "a near entity as far", name);
         if (d->far[i] && ahead_at == UINT32_MAX && !sure.far[at]) wrong(what, d->tick, "a near entity gone in the predicted world", name);
@@ -2077,6 +2111,8 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     if (k.predicted_tick > k.verified_tick) {
         const seen *const of_a = far_of(w, na, k.verified_tick, k.verified_tick);
         const uint32_t most = (uint32_t)(STALE_SECONDS / tick_seconds + 1e-6);
+        // Where nothing was left out, ticks stand by their hash in both, and a filter's no counts from the next one that's run
+        const uint32_t past = most + (KEPT_FILTERS ? k.predicted_tick - k.verified_tick : 0u), from = k.verified_tick > past ? k.verified_tick - past : 0u;
         const seen *const of_k = far_of(w, nk, k.verified_tick, UINT32_MAX);
         // Where all ran again too: what came from another shard is put in the first predicted tick (session_arriving.h)
         bool arrived = KEPT_SHARDS && !of_a;
@@ -2088,7 +2124,7 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         }
 #endif
         const uint32_t since = of_k ? k.verified_tick - of_k->tick : 0u;
-        if (arrived || (!of_k && none_far(w, k.verified_tick > most ? k.verified_tick - most : 0u, k.verified_tick))) all.later++;
+        if (arrived || (!of_k && none_far(w, from, k.verified_tick))) all.later++;
         else if (!of_k) {
             wrong("far", nk->tick, "of no confirmed tick", "");
             for (uint32_t back = 0; verbose && back <= most && back <= k.verified_tick; back++) { // Why it isn't each it may be of
@@ -2101,13 +2137,13 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
             }
         }
         else if (since <= most && since > all.oldest) all.oldest = since;
-        const bool any_far = !arrived && !none_far(w, k.verified_tick > most ? k.verified_tick - most : 0u, k.verified_tick);
+        const bool any_far = !arrived && !none_far(w, from, k.verified_tick);
         if (any_far && since > most) { // (With nothing far in one of those, what is far came to be so in a predicted tick)
             char more[64];
             snprintf(more, sizeof more, "%u ticks", since);
             wrong("far", nk->tick, "older than a quarter of a second", more);
         }
-        if (!of_a && !arrived && !none_far(w, k.verified_tick, k.verified_tick)) {
+        if (!of_a && !arrived && !none_far(w, KEPT_FILTERS ? from : k.verified_tick, k.verified_tick)) {
             wrong("far", na->tick, "not as confirmed where all ran again", "");
             explaining = true;
             far_of(w, na, k.verified_tick, k.verified_tick);
@@ -2201,14 +2237,15 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         all.apart++;
         return;
     }
-    // ...and the two against each other: a row is marked where any of the worlds it was drawn from has it marked
+    // ...and the two against each other: a row is marked where any of the worlds it was drawn from has it marked, and where
+    // it's far and drawn as its predicted ticks have it (lay_on_ended, under_near), which are of another age in each
     for (int n = 0; n < 2; n++) {
         const seen *of = n ? na : nk;
         seen *d = n ? da : dk;
         for (uint32_t i = 0; i < d->count; i++) {
             const uint32_t p = place_in(of, purr_packet_entity(d->match.bytes, d->match.size, i, NULL));
             if (p == UINT32_MAX) continue;
-            d->marked[i] |= of->marked[p];
+            d->marked[i] |= of->marked[p] | (uint8_t)(of->far[p] && !d->far[i]);
             d->touched[i] |= of->touched[p];
         }
     }

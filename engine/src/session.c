@@ -12207,6 +12207,12 @@ static void play_through(purr_client *c, const uint32_t minimum)
                 : hash_of(c->game, world_at(c, tick + 1u), c->desc.jobs);
             ok = check_endpoint(c, f, frame_hash(f), hash);
             if (ok) ask_filters(c, world_at(c, tick + 1u), tick + 1u);
+            // The ticks after it may leave out what wasn't yet in this one, which a filter says yes to now
+            if (ok && c->game->filters_turned && c->far_from < c->ahead && world_kept(c, c->ahead)
+                && c->game->filters_turned(world_at(c, c->ahead), world_at(c, tick + 1u), purr_player_from_index(c->player))) {
+                stale = true;
+                stale_count++;
+            }
         } else {
             // A tick it had predicted runs again here, with what the server says: a host's profile counts it so, as it
             // does the predicted ones after it (predict_from)

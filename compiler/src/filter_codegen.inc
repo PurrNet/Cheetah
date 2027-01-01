@@ -196,11 +196,14 @@ static void gen_filter_asks(gen *g)
     } else sb_put(o, "    return purr_filters_here(w, e, box);\n}\n\n");
     if (prog->owned_prediction) {
         // Who owns what is looked at again in each predicted tick, and what a filter had a say in stays as its run started, also
-        // where that tick had none match it any more or put it under something else
+        // where that tick had none match it any more or put it under something else. Nor does what a tick put it under take it
+        // out of its run: what's far is as of a confirmed tick
         sb_put(o, "PURR_HELPER int purr_filters_say(const purr_world *w, const purr_entity e, const purr_far_bounds *box)\n{\n"
                   "    if (box->known && purr_entity_alive(&box->known->entities, e)) {\n"
                   "        const purr_far_bounds then = {.player = box->player};\n"
-                  "        if (purr_filters_above(box->known, e, &then) >= 0) return !purr_has_purr_far(w, e);\n    }\n"
+                  "        if (purr_filters_above(box->known, e, &then) >= 0) return !purr_has_purr_far(w, e);\n"
+                  "        const int says = purr_filters_above(w, e, box);\n"
+                  "        return says == 0 && !purr_has_purr_far(w, e) ? -1 : says;\n    }\n"
                   "    return purr_filters_above(w, e, box);\n}\n\n");
     }
     // A player's own that a filter says no to stays left out, where the settings would have it predicted
@@ -208,7 +211,7 @@ static void gen_filter_asks(gen *g)
               "    const purr_far_bounds box = {.player = player};\n    return purr_filters_say(q, e, &box) == 0;\n}\n\n");
 }
 
-// purr_game.ask_filters and share_filters: what the filters say of each row of a confirmed world, kept beside it
+// purr_game.ask_filters, share_filters and filters_turned: what the filters say of each row of a confirmed world, kept beside it
 static void gen_filters_kept(gen *g)
 {
     if (!filters_on(g)) return;
@@ -258,5 +261,7 @@ static void gen_filters_kept(gen *g)
               "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
               "    for (uint32_t i = 0u; i < f->turned; i++) {\n"
               "        if (purr_has_purr_far(p, f->turned_to[i]) && !purr_beyond(q, f->turned_to[i], &box)) return true;\n"
-              "    }\n    return false;\n}\n\n");
+              "    }\n    return false;\n}\n\n"
+              "static bool purr_game_filters_turned(const void *predicted, const void *confirmed, const purr_player_id player)\n{\n"
+              "    return purr_filters_turned(predicted, confirmed, player);\n}\n\n");
 }
