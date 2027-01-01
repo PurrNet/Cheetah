@@ -22,6 +22,7 @@ int Took(out List<int> nums) { nums = [7, 8]; return nums.count; }
 List<Row> Gave(out Row one, int more) { one = Row { n = 4 + more }; return [Row { n = 1 }, Row { n = more }]; }
 int Twice(int a, out int b) { b = a * 2; return a; }
 void AddTo(mut int n, Action content) { n += 10; content(); n += 100; }
+void Put(out int n, Action content) { n = 6; content(); }
 void AddText(mut string text, Action content) { text += "b"; content(); text += "c"; }
 void Fill(mut List<int> nums, Action content) { nums.Add(1); content(); nums.Add(2); }
 int Count(purr_ref int n) { return n * 2; }
@@ -41,6 +42,7 @@ void Places(mut Seen seen)
     AddTo(seen.rows[1].n) { seen.names.Add("x"); }
     AddTo(seen.rows[1].pair[1]) { seen.rows.Add(Row { }); } // (Its slot is where it was once the rows move)
     AddTo(seen.rows[9].n) { }
+    Put(out seen.rows[9].pair[1]) { }
     Fill(seen.lists[0]) { seen.got2++; }
     Fill(seen.byKey[3].nums) { seen.got2++; }
     AddText(seen.names[0]) { }

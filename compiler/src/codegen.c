@@ -29793,7 +29793,11 @@ static void gen_routine(gen *g, const decl *m)
                        .spawn_archetype = -1};
         expr value = {.kind = E_DEFAULT, .type = p->type, .spawn_archetype = -1};
         const stmt set = {.kind = S_ASSIGN, .at = p->name_at, .target = &target, .op = T_ASSIGN, .value = &value};
+        sb by = {0};
+        sb_printf(&by, "purr_causal_mix(purr_cause_path, ~UINT64_C(%d))", i); // (From the top: no place in its code is one)
+        const made_by was = gen_by_given(g, by.data);
         gen_stmt(g, &set);
+        g->by = was;
     }
     if (!gen_whole_body(g, m)) gen_run(g, m->body->stmts.items, m->body->stmts.count);
     close_list_caches(g);
