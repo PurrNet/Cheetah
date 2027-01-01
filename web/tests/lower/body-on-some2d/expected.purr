@@ -53,7 +53,7 @@ system Finder_look(mut Finder purrSelf, query (with Marked) purrAllMarked, World
 
 event(EarlySpawned) Finder_start(with Main)
 {
-    Spawn(Rock, Stone, Marked, Body { position = float2(float3(1.0, 0.0, 0.0).x, float3(1.0, 0.0, 0.0).y), type = BodyType.Static }, Box);
+    Spawn(Rock, Stone, Marked, Body { position = (float3(1.0, 0.0, 0.0)).xy, type = BodyType.Static }, Box);
     Spawn(Sign, Marked, Transform { localPosition = float3(10.0, 0.0, 0.0) });
     Spawn(Finder, Transform);
 }

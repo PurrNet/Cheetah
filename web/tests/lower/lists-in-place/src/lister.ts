@@ -14,7 +14,7 @@ export class Lister extends Simulated {
     found: i32 = 0;
 
     @on(Events.Started)
-    static start() { Lister.spawn(); Ball.spawn(); }
+    static start() { Bare.spawn(); Ball.spawn(); }
 
     heal(): i32 { this.hp += 1; return this.hp; }
 
@@ -63,3 +63,4 @@ export class Lister extends Simulated {
 }
 
 export const Ball = defineEntity({ lister: Lister, body: new Physics3D.Body({ type: "dynamic" }) });
+export const Bare = defineEntity({ lister: Lister });

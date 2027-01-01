@@ -530,7 +530,9 @@ scenario("a build that an asset was saved during is the next one's to say", ["go
 scenario("a build whose folder was deleted since is said to be unknown", HOSTED, async machine => {
     const host = machine();
     host.starting = () => {
-        rmSync(join(host.folder, host.is.out), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // The program may be writing there
+        // (All but the program's own folder, which is in there in Unity: it has files open in that as long as it runs)
+        const out = join(host.folder, host.is.out);
+        for (const name of readdirSync(out)) if (join(out, name) !== host.home) rmSync(join(out, name), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
         host.write("a", text({ 2: "two" }));
         host.write("b", text());
         host.make();

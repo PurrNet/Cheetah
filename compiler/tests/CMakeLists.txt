@@ -32,6 +32,14 @@ function(purr_test_parallel_work target work)
     target_compile_definitions(${target} PRIVATE PURR_TEST_PARALLEL_WORK=${work})
 endfunction()
 
+# purr_test_object_runs(<target> <work>): ...and whose systems that make objects go in runs on threads (purr/store.h) past
+# <work> of them. What goes at their end does too, from two objects on
+function(purr_test_object_runs target work)
+    purr_test_parallel_work(${target} 1u)
+    target_sources(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src/store.c")
+    target_compile_definitions(${target} PRIVATE PURR_TEST_PIECE_WORK=1u PURR_OBJECT_RUNS_WORK=${work} PURR_OBJECTS_GONE_RUNS=2u PURR_OBJECTS_GONE_COST=100000u)
+endfunction()
+
 purr_e2e_test(asset_sharing SOURCES e2e/asset_sharing.purr e2e/asset_sharing_c.c)
 purr_e2e_test(hosting)
 purr_e2e_test(scene_preparation)
@@ -2822,8 +2830,7 @@ if(PURR_NODE)
             HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_threads_random_test.c")
         target_include_directories(purrc_e2e_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
         add_dependencies(purrc_e2e_${build} purrc_threads_objects_game)
-        purr_test_parallel_work(purrc_e2e_${build} 1u)
-        target_compile_definitions(purrc_e2e_${build} PRIVATE PURR_TEST_PIECE_WORK=1u)
+        purr_test_object_runs(purrc_e2e_${build} $<IF:$<BOOL:${stored}>,4000u,1u>) # (All of them, or from some number of rows on)
         if(PURR_PLATFORM)
             target_link_libraries(purrc_e2e_${build} PRIVATE purr_platform)
             target_compile_definitions(purrc_e2e_${build} PRIVATE PURR_OBJECTS_THREADS=1)
@@ -3282,6 +3289,8 @@ purr_e2e_test(objects_own)     # This machine's own objects: its state, componen
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_kept_loops) # ...and one the match has no more is said where a loop reads it, and nowhere else
 purr_e2e_test(objects_loop_writes) # ...and what one changes in an object is what it reads after that, whoever has a copy of the world
+purr_e2e_test(objects_made_by_kind) # ...and systems that make objects in runs, over kinds of entity of which some have objects and some don't
+purr_test_object_runs(purrc_e2e_objects_made_by_kind 1u)
 purr_e2e_test(objects_back)    # ...of which one that goes is found again once it's back
 purr_e2e_test(objects_back_hidden) # ...also where the match hid it for a while
 purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its worlds have no heap
@@ -3991,6 +4000,18 @@ foreach(mode IN ITEMS RANGE OWNED)
         target_compile_definitions(${draw_objects} PRIVATE purr_schema_json=drawn_schema_json ${mode} ${defines})
         add_test(NAME ${draw_objects} COMMAND ${draw_objects})
     endforeach()
+    # ...and where a system's rows make them in runs on threads: in the ticks with all rows, and not in the predicted ones
+    set(draw_runs purrc_e2e_predict_draw_objects_${mode}_runs)
+    purr_add_game(${draw_runs} EMBED SOURCES e2e/predict_draw_objects.purr NAME game DEFINES ${mode} RENEWS LOOKS HEARS
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_draw_objects_test.c)
+    target_include_directories(${draw_runs} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${draw_runs} PRIVATE purr_schema_json=drawn_schema_json RENEWS LOOKS HEARS)
+    purr_test_object_runs(${draw_runs} 4000u)
+    if(PURR_PLATFORM)
+        target_link_libraries(${draw_runs} PRIVATE purr_platform)
+        target_compile_definitions(${draw_runs} PRIVATE PURR_DRAW_THREADS=1)
+    endif()
+    add_test(NAME ${draw_runs} COMMAND ${draw_runs})
     set(live_parity purrc_e2e_predict_same_live_parity_${mode})
     purr_add_game(${live_parity} SOURCES e2e/predict_same_live_parity.purr NAME game DEFINES ${mode}
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_same_live_parity_test.c)
@@ -4238,8 +4259,8 @@ endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
 # They read their game's C, which a phone's build leaves on this machine.
-set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps hunts carried broods chores pauses
-    crowd_filters managers_filters sight_filters balls_filters shards_filters bags_filters naps_filters carried_filters
+set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps mints hunts carried broods chores pauses
+    crowd_filters managers_filters sight_filters balls_filters shards_filters bags_filters naps_filters mints_filters carried_filters
     chores_filters pauses_filters)
 if(PURR_ANDROID OR PURR_IOS)
     set(kept_kinds)
@@ -4263,6 +4284,10 @@ foreach(name IN LISTS kept_kinds)
     if(kind STREQUAL "naps") # The bags' again, with tasks that have some
         set(game bags)
         list(APPEND defines NAPS)
+    endif()
+    if(kind STREQUAL "mints") # ...and with things whose rows make theirs in runs on threads, on any number of them
+        set(game bags)
+        list(APPEND defines MINTS)
     endif()
     if(kind STREQUAL "broods") # What is carried again, of carts that come with all that's on them and end with it
         set(game carried)
@@ -4301,17 +4326,26 @@ foreach(name IN LISTS kept_kinds)
         if(bridge)
             target_link_libraries(${target} PRIVATE purr_box3d)
         endif()
-        target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
-        purr_test_parallel_work(${target} 1u)
+        target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src" "${PROJECT_SOURCE_DIR}/tests")
+        if(kind STREQUAL "mints") # (With a range: where there are more than a player has near)
+            purr_test_object_runs(${target} $<IF:$<STREQUAL:${mode},OWNED>,1u,6000u>)
+        else()
+            purr_test_parallel_work(${target} 1u)
+        endif()
         target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"${name} ${mode}\""
-            "KEPT_C=\"${kept_c}\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
+            "KEPT_C=\"${kept_c}\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,$<IF:$<STREQUAL:${kind},mints>,4,8>> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
             $<$<STREQUAL:${mode},PLAIN>:KEPT_PLAIN=1> $<$<OR:$<STREQUAL:${kind},hunts>,$<STREQUAL:${filters},FILTERS>>:KEPT_FILTERS=1>
             $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
             $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1> $<$<IN_LIST:${kind},looks$<SEMICOLON>turns>:KEPT_LOOKS=1>
-            $<$<STREQUAL:${kind},turns>:KEPT_TURNS=1>)
+            $<$<STREQUAL:${kind},turns>:KEPT_TURNS=1> $<$<STREQUAL:${kind},mints>:KEPT_MINTS=1>)
         if(PURR_PLATFORM)
             target_link_libraries(${target} PRIVATE purr_platform)
             target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
+        endif()
+        if(kind STREQUAL "mints")
+            add_test(NAME ${target} COMMAND ${target} --pools)
+            add_test(NAME ${target}_finds COMMAND ${target} --pools --broken)
+            continue()
         endif()
         add_test(NAME ${target} COMMAND ${target})
         if(filters)
@@ -4381,7 +4415,7 @@ foreach(filters IN ITEMS "" _filters) # ...and things under others in a world cu
     endif()
     purr_add_game(${target} EMBED SOURCES e2e/kept/base.purr e2e/kept/carried.purr NAME game DEFINES ${defines}
         HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/kept/checker.c")
-    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src" "${PROJECT_SOURCE_DIR}/tests")
     purr_test_parallel_work(${target} 1u)
     set(kept_c "${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c")
     if(PURR_WEB)
@@ -4412,6 +4446,15 @@ purr_e2e_test(random_net) # Generators through prediction and rollback, and the 
 purr_e2e_test(blend)
 purr_e2e_test(field_snap) # One field that jumped, `since.Snap()`, seen as it is while the rest blends
 purr_e2e_test(view_corrections) # Tagged presentation fields: correction accumulation, rotation and private lifetime
+purr_e2e_test(late_spawn) # What another player's late input spawns is drawn from where it began
+foreach(mode IN ITEMS HIDDEN RANGE) # ...in a match that hides state, and with a prediction range
+    string(TOLOWER ${mode} lower)
+    purr_add_game(purrc_e2e_late_spawn_${lower} SOURCES e2e/late_spawn.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/late_spawn_test.c")
+    target_include_directories(purrc_e2e_late_spawn_${lower} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purrc_e2e_late_spawn_${lower} PRIVATE ${mode})
+    add_test(NAME purrc_e2e_late_spawn_${lower} COMMAND purrc_e2e_late_spawn_${lower})
+endforeach()
 # ...and the same game's packet for another program (Godot's and Unity's runners), corrected as views are
 purr_add_game(purrc_e2e_view_corrections_embed EMBED SOURCES e2e/view_corrections.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/view_corrections_embed_test.c")

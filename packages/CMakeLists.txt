@@ -203,6 +203,12 @@ purr_add_game(purr_animator_looks SOURCES animator/animator_bridge.c animator/te
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/looks_test.c)
 target_include_directories(purr_animator_looks PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_animator_looks COMMAND purr_animator_looks)
+# ...and blends whose animations go on each by itself, as Godot's do
+purr_add_game(purr_animator_blend_times SOURCES animator/animator_bridge.c animator/test/blend_times.purr NAME blend_times
+    PACKAGES Animator animator/animator.purr animator/blend_times.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/blend_times_test.c)
+target_include_directories(purr_animator_blend_times PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_blend_times COMMAND purr_animator_blend_times)
 
 file(WRITE "${PURR_PACKAGE_ORDER}" [=[
 execute_process(

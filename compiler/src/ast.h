@@ -897,6 +897,10 @@ typedef struct decl {
     // (objects_alone.inc)
     bool objects_alone;
     comp_mask objects_apart;
+    // ...and one that makes objects, or what it makes them for, too: its entities go to threads in runs, each with places of its
+    // own for what it makes (purr/store.h, A system's runs on threads), where they have enough to do, by what one costs
+    bool objects_runs;
+    uint64_t objects_cost;
     // A system that goes through its rows on one thread makes some objects as their row's own (purr/store.h, PURR_STORE_FRESH):
     // of these stores, and `starts_rows` says so of their types (settle_row_objects)
     comp_mask row_objects;
@@ -3004,6 +3008,9 @@ bool system_splits_in_order(const decl *sys);
 // and of those, the ones whose rows queue nothing: their runs are each entity's own, by its identity, not
 // shares of the order.
 bool system_objects_alone(const decl *sys);
+bool system_object_runs(const decl *sys);
+uint64_t system_row_cost(const decl *sys); // codegen.c
+comp_mask shared_goes_of(const decl *code); // shared_check.inc
 void loop_objects(const decl *code, const stmt *loop, decl *found);
 bool system_heap_runs(const decl *sys);
 bool system_heap_runs_scattered(const decl *sys);

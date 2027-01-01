@@ -19,6 +19,13 @@ static const char *same_objects(const gen *g, const decl *d)
     return b.data;
 }
 
+// Whether the code being written is that of a system that makes objects in runs, whose stores are its task's
+// (purr_stores_run_enter): `purr_stores` there, as in a function
+static bool stores_by_task(const gen *g)
+{
+    return !g->task && g->code && g->code->kind == DECL_SYSTEM && system_object_runs(g->code);
+}
+
 // Emits a pointer to shared store `sidx`: works in systems/handlers (`purr_w`) AND functions/methods (`purr_stores`), which
 // local handlers have too, as the objects of what they hear are in stores of its own (gen_heard_stores). This machine's own
 // code has the stores in use: the match's, with its own beside them (purr_stores_beside).
@@ -27,13 +34,15 @@ static void gen_store_ptr(const gen *g, sb *o, const int sidx)
     stores_named = true;
     if (g->stores_active) sb_printf(o, "purr_objects_active(%du)", sidx);
     else if (g->in_input || (g->prog->local_objects && has_world(g) && in_own_code(g))) sb_printf(o, "&purr_active_stores[%du]", sidx);
-    else if ((own_routine(g) && !g->task) || !has_world(g)) sb_printf(o, "&purr_stores[%du]", sidx); // (A function's code copied into a system's is the system's)
+    else if ((own_routine(g) && !g->task) || !has_world(g) || stores_by_task(g)) sb_printf(o, "&purr_stores[%du]", sidx); // (A function's code copied into a system's is the system's)
     else sb_printf(o, "&purr_w->purr_stores[%du]", sidx);
 }
 
 // ---- A row's own objects (purr/store.h, PURR_STORE_FRESH)
 
 static bool holds_itself(const decl *d);
+static void gen_objects_land(gen *g, const decl *sys, const char *stores);
+static void gen_objects_twice(gen *g, const decl *sys);
 
 // Whether a value of type `t` has a grid in its own fields. One in the scratch area is written cell by cell, with no chunk
 // kept found, so an object with one starts with it in the match's heap.
@@ -64,8 +73,8 @@ static bool steps_apart(const gen *g, const decl *code, const stmt *s)
     return steps_apart(g, code, s->init) || steps_apart(g, code, s->step) || steps_apart(g, code, s->then_stmt) || steps_apart(g, code, s->else_stmt);
 }
 
-// Which systems and handlers of events make objects as their rows' own: those that go through their rows on one thread, with
-// all they call, and the objects with something in them that the match's heap would have, or its stores. Everything else, a
+// Which systems and handlers of events make objects as their rows' own: those that go through their rows on one thread, or in
+// runs that have places of their own for what they make, with all they call, and the objects with something in them that the match's heap would have, or its stores. Everything else, a
 // task's steps too, makes them the match's at once.
 static void settle_row_objects(gen *g, program *prog)
 {
@@ -73,7 +82,7 @@ static void settle_row_objects(gen *g, program *prog)
     for (int i = 0; i < prog->systems.count + prog->handlers.count; i++) {
         decl *const sys = i < prog->systems.count ? prog->systems.items[i] : prog->handlers.items[i - prog->systems.count];
         if (sys->is_view || sys->is_local || sys->is_async || sys->extern_system || !sys->body || !mask_any(sys->shared_allocs)) continue;
-        if (sys->kind == DECL_SYSTEM && sys->per_entity && (system_splits(sys) || system_splits_in_order(sys))) continue;
+        if (sys->kind == DECL_SYSTEM && sys->per_entity && (system_splits(sys) || system_splits_in_order(sys)) && !system_object_runs(sys)) continue;
         VEC(const decl *) code = {0};
         vec_push(code, sys);
         bool apart = false, all = false;
@@ -135,12 +144,125 @@ static void gen_row_objects(gen *g, const decl *sys)
     sb_printf(o, "// The objects it makes are its row's own until that's done (purr/store.h, PURR_STORE_FRESH)\n"
                  "PURR_HELPER void purr_own_objects_%s(purr_world *purr_w, const bool on)\n{\n    static const uint16_t rows[] = {%s};\n", name, rows.data);
     if (later_count) sb_printf(o, "    static const uint16_t later[] = {%s};\n", later.data);
-    sb_printf(o, "    purr_stores_rows(purr_w->purr_stores, rows, %du, %s, %du, on);\n}\n\n", row_count, later_count ? "later" : "NULL", later_count);
-    sb_printf(o, "PURR_HELPER void purr_land_objects_%s(purr_world *purr_w)\n{\n    static const uint16_t rows[] = {%s};\n    if (", name, rows.data);
-    for (int s = 0, count = 0; s < g->prog->shared_structs.count; s++) {
-        if (mask_has(sys->row_objects, s)) sb_printf(o, "%spurr_w->purr_stores[%du].kept_count", count++ ? " | " : "", s);
+    const bool runs = sys->kind == DECL_SYSTEM && system_object_runs(sys);
+    const char *const stores = runs ? "purr_active_stores" : "purr_w->purr_stores";
+    sb_printf(o, "%s    purr_stores_rows(%s, rows, %du, %s, %du, on);\n}\n\n", runs ? "    (void)purr_w;\n" : "", stores, row_count,
+              later_count ? "later" : "NULL", later_count);
+    if (runs) return; // (Its rows' end: gen_object_runs)
+    sb_printf(o, "PURR_HELPER void purr_land_objects_%s(purr_world *purr_w)\n{\n", name);
+    gen_objects_land(g, sys, stores);
+    sb_put(o, "}\n\n");
+}
+
+// Where a row of `sys` is done: what the match has of its own objects is the match's, in `stores`
+static void gen_objects_land(gen *g, const decl *sys, const char *stores)
+{
+    sb *o = &g->c;
+    sb rows = {0}, any = {0};
+    int count = 0;
+    for (int s = 0; s < g->prog->shared_structs.count; s++) {
+        if (!mask_has(sys->row_objects, s)) continue;
+        sb_printf(&rows, "%s%du", count ? ", " : "", s);
+        sb_printf(&any, "%s%s[%du].kept_count", count++ ? " | " : "", stores, s);
     }
-    sb_printf(o, ") purr_stores_land(purr_w->purr_stores, purr_objects_cycles, rows, %du, purr_w);\n}\n\n", row_count);
+    sb_printf(o, "    static const uint16_t rows[] = {%s};\n    if (%s) purr_stores_land(%s, purr_objects_cycles, rows, %du, %s);\n", rows.data,
+              any.data, stores, count, stores);
+}
+
+// What system `sys`, which makes objects, goes in runs with (purr/store.h, A system's runs on threads): which stores it does
+// what in, and what ends each of its rows
+static void gen_object_runs(gen *g, const decl *sys)
+{
+    sb *o = &g->c;
+    const char *name = decl_cname(sys);
+    const int stores = g->prog->shared_structs.count;
+    const comp_mask counted = shared_goes_of(sys);
+    // (Of no other: another system can change those at the same time)
+    const comp_mask touched = mask_or(sys->shared_reads, mask_or(sys->shared_writes, sys->shared_rcs));
+    sb makes = {0}, counts = {0}, reads = {0}, made = {0};
+    int make_count = 0, count_count = 0, read_count = 0, first = -1;
+    for (int s = 0; s < stores; s++) {
+        if (mask_has(sys->shared_allocs, s)) {
+            if (first < 0) first = s;
+            sb_printf(&made, "%spurr_stores[%du].zct_count", make_count ? " | " : "", s);
+            sb_printf(&makes, "%s%du", make_count++ ? ", " : "", s);
+        } else if (mask_has(counted, s)) sb_printf(&counts, "%s%du", count_count++ ? ", " : "", s);
+        else if (mask_has(touched, s)) sb_printf(&reads, "%s%du", read_count++ ? ", " : "", s);
+    }
+    sb_printf(o, "// Its rows in runs on threads, each with places of its own for the objects it makes (purr/store.h)\n"
+                 "PURR_HELPER const purr_objects_part *purr_objects_part_%s(void)\n{\n    static const uint16_t makes[] = {%s};\n", name, makes.data);
+    if (count_count) sb_printf(o, "    static const uint16_t counts[] = {%s};\n", counts.data);
+    if (read_count) sb_printf(o, "    static const uint16_t reads[] = {%s};\n", reads.data);
+    sb_printf(o, "    static const purr_objects_part part = {makes, %s, %s, %du, %du, %du, %du};\n    return &part;\n}\n\n",
+              count_count ? "counts" : "NULL", read_count ? "reads" : "NULL", make_count, count_count, read_count, stores);
+    sb_printf(o, "PURR_HELPER void purr_land_objects_%s(purr_world *purr_w)\n{\n    (void)purr_w;\n    purr_store *const purr_stores = purr_active_stores;\n"
+                 "    if (purr_stores[%du].runs) {\n"
+                 "        if (%s) purr_stores_run_row(purr_stores, purr_objects_cycles, purr_objects_part_%s());\n        return;\n    }\n",
+              name, first, made.data, name);
+    if (mask_any(sys->row_objects)) gen_objects_land(g, sys, "purr_stores");
+    sb_put(o, "}\n\n");
+}
+
+// The stores of the objects system `sys` can have let go of: `{1u, 4u}, 2u`
+static const char *objects_gone(const gen *g, const decl *sys)
+{
+    const comp_mask goes = mask_or(sys->shared_allocs, sys->shared_rcs);
+    int count = 0;
+    sb which = {0};
+    sb_put(&which, "(const uint16_t[]){");
+    for (int s = 0; s < g->prog->shared_structs.count; s++) {
+        if (mask_has(goes, s)) sb_printf(&which, "%s%du", count++ ? ", " : "", s);
+    }
+    sb_printf(&which, "}, %du", count);
+    return which.data;
+}
+
+// ...whether its rows go in runs this tick, which those with little to do don't, as the match says (purr_tasks_<System>, written
+// before this); and those runs' end
+static void gen_object_runs_around(gen *g, const decl *sys)
+{
+    sb *o = &g->c;
+    const char *name = decl_cname(sys);
+    const bool apart = mask_any(sys->objects_apart);
+    sb_printf(o, "PURR_HELPER bool purr_runs_begin_%s(purr_world *purr_w)\n{\n    uint64_t purr_work = 0u;\n    (void)purr_tasks_%s(purr_w, &purr_work);\n"
+                 "    if (purr_work < PURR_OBJECT_RUNS_WORK) return false;\n", name, name);
+    if (apart) {
+        gen_objects_twice(g, sys);
+        sb_put(o, "    if (purr_twice) return false;\n");
+    }
+    sb_printf(o, "    purr_stores_runs_begin(purr_w->purr_stores, purr_objects_cycles, purr_objects_part_%s());\n", name);
+    if (apart) gen_objects_lanes(g, sys, false);
+    sb_put(o, "    return true;\n}\n\n");
+    sb_printf(o, "PURR_HELPER void purr_runs_end_%s(purr_world *purr_w)\n{\n"
+                 "    purr_stores_runs_end(purr_w->purr_stores, purr_objects_cycles, purr_objects_part_%s());\n", name, name);
+    if (apart) gen_objects_lanes(g, sys, true);
+    sb_put(o, "}\n\n");
+    // What nothing has any more goes, in runs of their own where that's many (purr_stores_runs_reclaim): for those, what ends a
+    // run of the heaps the objects' text and lists are in, and all of them
+    for (int join = 0; join < 2; join++) {
+        bool done[PURR_HEAP_IDS] = {false};
+        sb_printf(o, "static void purr_runs_%s_%s(void *purr_world_v)\n{\n    purr_world *purr_w = purr_world_v;\n    (void)purr_w;\n", join ? "join" : "flush", name);
+        for (int i = 0; i < sys->heap_owners.count; i++) {
+            const decl *const owner = sys->heap_owners.items[i];
+            if (!owner || !owner->heap_runs || done[owner->heap_id]) continue;
+            done[owner->heap_id] = true;
+            if (join) sb_printf(o, "    purr_heap_runs_join(purr_heaps_of(&purr_w->heap, %uu));\n", owner->heap_id);
+            else sb_printf(o, "    purr_heap_flush(purr_heaps_of(&purr_w->heap, %uu | purr_heap_run_where >> PURR_WHERE_HEAP_SHIFT));\n", owner->heap_id);
+        }
+        sb_put(o, "}\n");
+    }
+    sb_printf(o, "PURR_HELPER void purr_runs_gone_%s(purr_world *purr_w)\n{\n"
+                 "    const purr_objects_heaps heaps = {purr_w, purr_runs_flush_%s, purr_runs_join_%s};\n"
+                 "    purr_stores_runs_reclaim(purr_w->purr_stores, purr_objects_cycles, purr_objects_part_%s(), &heaps, %s);\n}\n\n",
+              name, name, name, name, objects_gone(g, sys));
+}
+
+// The store that says whether those runs are on: the first it makes objects in
+static int object_runs_first(const gen *g, const decl *sys)
+{
+    int s = 0;
+    while (s + 1 < g->prog->shared_structs.count && !mask_has(sys->shared_allocs, s)) s++;
+    return s;
 }
 
 // What ends each of its rows, before its scratch memory goes
@@ -814,10 +936,10 @@ static void gen_far_field(const gen *g, sb *o, const decl *d, const int fi)
 static void gen_store_drop(gen *g, const decl *d, const bool local)
 {
     sb *o = &g->c;
-    sb_printf(o, "static void purr_sdrop_%s%s(void *ctx, const uint32_t id)\n{\n"
-                 "    const purr_store *st = &((const %s *)ctx)->purr_stores[%du];\n"
+    sb_printf(o, "static void purr_sdrop_%s%s(void *stores, const uint32_t id)\n{\n"
+                 "    const purr_store *st = &((const purr_store *)stores)[%du];\n"
                  "    const uint32_t idx = id - 1u, c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;\n",
-              local ? "local_" : "", type_cname(d), local ? "purr_local" : "purr_world", d->shared_index);
+              local ? "local_" : "", type_cname(d), d->shared_index);
     for (int fi = 0; fi < d->fields.count; fi++) {
         const type ft = d->fields.items[fi].type;
         if (!local && holds_match_task(g, ft)) sb_put(o, "    purr_task_touch();\n");
@@ -845,7 +967,7 @@ static void gen_store_row(sb *o, const decl *d)
         else sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = init.%s;\n", name, fn, name, fn);
     }
     sb_printf(o, "    return (%s){id};\n}\n\n", name);
-    sb_printf(o, "static void purr_sland_%s(void *ctx, const uint32_t id)\n{\n    purr_store *const st = &((purr_world *)ctx)->purr_stores[%du];\n",
+    sb_printf(o, "static void purr_sland_%s(void *stores, const uint32_t id)\n{\n    purr_store *const st = &((purr_store *)stores)[%du];\n",
               name, d->shared_index);
     for (int fi = 0; fi < d->fields.count; fi++) {
         const type ft = d->fields.items[fi].type;
@@ -861,10 +983,10 @@ static void gen_store_row(sb *o, const decl *d)
 // purr_svisit_<Type>: the objects one of `d`, which can be in a ring, holds that can be in it too
 static void gen_store_visit(sb *o, const decl *d, const bool local)
 {
-    sb_printf(o, "static void purr_svisit_%s%s(void *ctx, const uint32_t id, const purr_objects_edge_fn edge, void *cc)\n{\n"
-                 "    const purr_store *st = &((const %s *)ctx)->purr_stores[%du];\n"
+    sb_printf(o, "static void purr_svisit_%s%s(void *stores, const uint32_t id, const purr_objects_edge_fn edge, void *cc)\n{\n"
+                 "    const purr_store *st = &((const purr_store *)stores)[%du];\n"
                  "    const uint32_t idx = id - 1u, c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;\n",
-              local ? "local_" : "", type_cname(d), local ? "purr_local" : "purr_world", d->shared_index);
+              local ? "local_" : "", type_cname(d), d->shared_index);
     for (int fi = 0; fi < d->fields.count; fi++) {
         const type ft = d->fields.items[fi].type;
         if (!type_has_scc(ft, d->cycle_scc)) continue;
@@ -887,14 +1009,7 @@ static void gen_store_clock(const gen *g, sb *o, const char *pad, const char *w)
 // The objects system `sys` can have let go of, with nothing that has them any more, go as it ends
 static void gen_objects_go(gen *g, const decl *sys, const char *pad)
 {
-    sb *o = &g->c;
-    const comp_mask goes = mask_or(sys->shared_allocs, sys->shared_rcs);
-    int count = 0;
-    sb which = {0};
-    for (int s = 0; s < g->prog->shared_structs.count; s++) {
-        if (mask_has(goes, s)) sb_printf(&which, "%s%du", count++ ? ", " : "", s);
-    }
-    sb_printf(o, "%spurr_stores_reclaim(purr_w->purr_stores, purr_objects_cycles, (const uint16_t[]){%s}, %du, purr_w);\n", pad, which.data, count);
+    sb_printf(&g->c, "%spurr_stores_reclaim(purr_w->purr_stores, purr_objects_cycles, %s, purr_w->purr_stores);\n", pad, objects_gone(g, sys));
 }
 
 // Whether two places have one of the objects that have to be system `sys`'s entities' own, for it to go to threads
@@ -986,7 +1101,7 @@ static void gen_store_reclaim(gen *g, const bool local)
         sb drop_fn = {0};
         if (shared_drops(g, d)) sb_printf(&drop_fn, "purr_sdrop_%s%s", side, name);
         else sb_put(&drop_fn, "NULL");
-        sb_printf(o, "        if (%s->purr_stores[%du].zct_count) { again = true; purr_objects_reclaim_slow(&%s->purr_stores[%du], &purr_objects_desc_%s, %s, %s); }\n",
+        sb_printf(o, "        if (%s->purr_stores[%du].zct_count) { again = true; purr_objects_reclaim_slow(&%s->purr_stores[%du], &purr_objects_desc_%s, %s, %s->purr_stores); }\n",
                   w, s, w, s, name, drop_fn.data, w);
     }
     if (prog->uses_cycles) {
@@ -1000,7 +1115,7 @@ static void gen_store_reclaim(gen *g, const bool local)
             sb_printf(&cond, "%s%s->purr_stores[%du].live_count", cond.len ? " + " : "", w, s);
         }
         sb_printf(o, "            if (purr_objects_collect_due(&%s->purr_stores[%du].collect_at, %s)) {\n"
-                     "                if (purr_objects_collect_cycles(%s->purr_stores, %du, purr_%sobjects_cycles, %s)) again = true;\n"
+                     "                if (purr_objects_collect_cycles(%s->purr_stores, %du, purr_%sobjects_cycles, %s->purr_stores)) again = true;\n"
                      "            }\n"
                      "        }\n"
                      "#endif\n",
@@ -1868,6 +1983,7 @@ static bool stored_place(gen *g, sb *o, const expr *place, stored_places *out, c
         once_own(g, o, found, sm);
         sb_printf(o, "%s *%s = %s; ", ct, at, found->write);
     } else {
+        once_beside(g, d, sm);
         sb_printf(o, "%s *%s = purr_smut_%s_%s(", ct, at, type_cname(d), field_cname(sm->field));
         gen_store_ptr(g, o, d->shared_index);
         sb_put(o, ", ");
@@ -2004,6 +2120,7 @@ static void gen_shared_assign_direct(gen *g, sb *o, const stmt *s, const decl *d
     const char *name = type_cname(d);
     const char *fn = field_cname(s->target->field);
     expr cur = *s->target;
+    once_beside(g, d, s->target);
     indent(g, o);
     if (s->op != T_ASSIGN && !type_needs_own(ft)) {
         sb_printf(o, "{ %s *purr_sp = purr_smut_%s_%s(", c_type(ft), name, fn);

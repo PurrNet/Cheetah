@@ -185,6 +185,92 @@ PURR_TEST(store_copy_hash_pack_delta)
 
 // A world that was loaded from another has that one's pages where they're the same, and that one goes on being written: so
 // does one whose pages were hashed to say what it lacks. Neither may write what the other has, or keep the hash of what was
+static uint32_t chunks_of_its_own(const purr_store *st)
+{
+    uint32_t n = 0u;
+    for (uint32_t c = 0; c < st->chunks; c++) n += !st->none || st->pages[c * slot_desc.total_cols + slot_desc.data_cols] != st->none[slot_desc.data_cols];
+    return n;
+}
+
+static void same_store(const purr_store *a, const purr_store *b)
+{
+    PURR_CHECK(a->count == b->count && a->live_count == b->live_count && a->chunks == b->chunks);
+    PURR_CHECK(purr_objects_hash(PURR_HASH_START, a, &slot_desc) == purr_objects_hash(PURR_HASH_START, b, &slot_desc));
+    for (uint32_t id = 1u; id <= a->count; id++) {
+        if (purr_objects_is_alive(a, &slot_desc, id) != purr_objects_is_alive(b, &slot_desc, id) || slot_count_of(a, id) != slot_count_of(b, id)) {
+            PURR_CHECK(!"another object");
+            return;
+        }
+    }
+}
+
+// A chunk that no object is in takes no memory, costs a copy nothing and isn't in what's packed, and is a chunk as any
+// for whoever makes one there
+PURR_TEST(store_chunks_with_no_object)
+{
+    purr_store st = {0}, copy = {0}, back = {0}, next = {0};
+    for (uint32_t i = 0; i < 9000u; i++) slot_set(&st, purr_objects_alloc_owned(&st, &slot_desc), (int32_t)i, (int32_t)i + 3, 2.0f);
+    purr_objects_copy(&copy, &st, &slot_desc);
+    const uint32_t whole = purr_objects_packed_size(&st, &slot_desc);
+    PURR_CHECK(whole == 8u + 8u + 8u * 128u + 104u + 9000u * 20u);
+    // All but the first 5, every third of those around 5000, and the last
+    for (uint32_t id = 6u; id < 9000u; id++) if (id < 4990u || id >= 5020u || id % 3u) purr_objects_release(&st, &slot_desc, id);
+    purr_objects_reclaim(&st, &slot_desc, NULL, NULL);
+    PURR_CHECK(st.count == 9000u && st.chunks == 9u && st.live_count == 16u);
+    PURR_CHECK(chunks_of_its_own(&st) == 3u && chunks_of_its_own(&copy) == 9u);
+    const uint32_t small = purr_objects_packed_size(&st, &slot_desc);
+    PURR_CHECK(small == 8u + 8u + 2u * 128u + 104u + 16u * 20u);
+
+    static uint8_t bytes[1u << 20];
+    purr_writer w = {bytes, sizeof bytes, 0u, false, false};
+    purr_objects_pack(&st, &slot_desc, &w);
+    PURR_CHECK(!w.overflow && w.size == small);
+    for (uint32_t cut = 0; cut < small; cut += cut < 40u ? 1u : 37u) { // Bytes that end early are none
+        purr_store none = {0};
+        purr_reader r = {bytes, cut, 0u, false};
+        PURR_CHECK(!purr_objects_unpack(&none, &slot_desc, &r));
+        purr_objects_free(&none, &slot_desc);
+    }
+    purr_reader r = {bytes, small, 0u, false};
+    PURR_REQUIRE(purr_objects_unpack(&back, &slot_desc, &r));
+    PURR_CHECK(r.at == small && chunks_of_its_own(&back) == 3u);
+    same_store(&st, &back);
+    purr_objects_reset_refs(&back, &slot_desc);
+    PURR_CHECK(chunks_of_its_own(&back) == 3u);
+
+    // ...as a delta
+    purr_delta_writer d;
+    purr_delta_begin(&d, true, NULL, 0u, 1u);
+    purr_objects_pack_delta(&st, &copy, &slot_desc, &d);
+    uint32_t delta_size = 0u;
+    uint8_t *const delta = purr_delta_end(&d, &delta_size);
+    purr_delta_reader in;
+    uint64_t said = 0u;
+    PURR_REQUIRE(purr_delta_open(&in, delta, delta_size, true, &said));
+    PURR_REQUIRE(purr_objects_unpack_delta(&next, &copy, &slot_desc, &in));
+    PURR_CHECK(chunks_of_its_own(&next) == 3u);
+    same_store(&st, &next);
+    free(delta);
+
+    // Another there, which the copy of the store made before it doesn't have
+    purr_objects_copy(&copy, &st, &slot_desc);
+    PURR_CHECK(copy.none[0] == st.none[0] && copy.pages[6u] == st.pages[6u]);
+    for (uint32_t i = 0; i < 1100u; i++) slot_set(&st, purr_objects_alloc_owned(&st, &slot_desc), 7, 8, 9.0f);
+    PURR_CHECK(chunks_of_its_own(&st) == 4u && chunks_of_its_own(&copy) == 3u && st.count == 9000u);
+    PURR_CHECK(purr_objects_is_alive(&st, &slot_desc, 1030u) && slot_count_of(&st, 1030u) == 8);
+    PURR_CHECK(!purr_objects_is_alive(&copy, &slot_desc, 1030u) && slot_count_of(&copy, 1030u) == 0);
+    same_store(&copy, &back);
+    // The last of them gone, all after them are
+    for (uint32_t id = 1u; id <= st.count; id++) if (id > 5u && purr_objects_is_alive(&st, &slot_desc, id)) purr_objects_release(&st, &slot_desc, id);
+    purr_objects_reclaim(&st, &slot_desc, NULL, NULL);
+    PURR_CHECK(st.count == 5u && st.chunks == 1u);
+
+    purr_objects_free(&st, &slot_desc);
+    purr_objects_free(&copy, &slot_desc);
+    purr_objects_free(&back, &slot_desc);
+    purr_objects_free(&next, &slot_desc);
+}
+
 PURR_TEST(store_a_deltas_base_goes_on)
 {
     purr_store base = {0}, now = {0}, loaded = {0};
@@ -464,6 +550,309 @@ static void cycle_reclaim_all(cycle_ctx *c, const bool rings)
             if (purr_objects_collect_cycles(c->stores, 3u, hooks, c)) again = true;
         }
     }
+}
+
+// ---- A system's runs on threads: rows that make objects, whatever task each is in
+
+static const uint32_t bag_sizes[3] = {4u, 4u, 4u};
+static const purr_objects_desc bag_desc = {.data_cols = 3u, .col_sizes = bag_sizes, .total_cols = 5u, .name = "Bag", .rows = true};
+enum { SLOTS, BAGS, BAG_SLOT = 0, BAG_NEXT, BAG_SAYS, MOST_ENTITIES = 700, HAS = 4 };
+
+static uint32_t *bag_at(purr_store *stores, const uint32_t id, const uint32_t col)
+{
+    return (uint32_t *)(void *)purr_objects_write_at(&stores[BAGS], &bag_desc, col, 4u, id);
+}
+
+static uint32_t bag_has(const purr_store *stores, const uint32_t id, const uint32_t col)
+{
+    return *(const uint32_t *)(const void *)purr_objects_read_at(&stores[BAGS], col, 4u, id);
+}
+
+static void bag_land(void *ctx, const uint32_t id)
+{
+    purr_store *const stores = ctx;
+    purr_objects_retain(&stores[SLOTS], &slot_desc, bag_has(stores, id, BAG_SLOT));
+    purr_objects_retain(&stores[BAGS], &bag_desc, bag_has(stores, id, BAG_NEXT));
+}
+
+static void bag_drop(void *ctx, const uint32_t id)
+{
+    purr_store *const stores = ctx;
+    purr_objects_release(&stores[SLOTS], &slot_desc, bag_has(stores, id, BAG_SLOT));
+    purr_objects_release(&stores[BAGS], &bag_desc, bag_has(stores, id, BAG_NEXT));
+}
+
+static const purr_objects_cycle_hooks runs_hooks[2] = {{&slot_desc, NULL, NULL, -1, NULL}, {&bag_desc, NULL, bag_drop, -1, bag_land}};
+static const purr_objects_part runs_part = {.makes = (const uint16_t[]){SLOTS, BAGS}, .make_count = 2u, .stores = 2u};
+
+typedef struct runs_world {
+    purr_store stores[2];
+    uint32_t count, tick, most;
+    uint32_t bags[MOST_ENTITIES][HAS], slots[MOST_ENTITIES][HAS];
+    uint32_t lent[MOST_ENTITIES]; // What no row changes, and any may read: a slot each
+} runs_world;
+
+static uint32_t rolled(uint32_t *seed, const uint32_t below)
+{
+    *seed = *seed * 1664525u + 1013904223u;
+    return (uint32_t)((uint64_t)(*seed ^ *seed >> 15) * below >> 32);
+}
+
+static uint32_t slot_made(purr_store *stores, const uint32_t says)
+{
+    const uint32_t id = purr_objects_alloc(&stores[SLOTS], &slot_desc);
+    slot_set(&stores[SLOTS], id, (int32_t)says, (int32_t)says + 1, 0.0f);
+    return id;
+}
+
+static uint32_t bag_made(purr_store *stores, const uint32_t slot, const uint32_t next, const uint32_t says)
+{
+    const uint32_t id = purr_objects_alloc_row(&stores[BAGS], &bag_desc);
+    *bag_at(stores, id, BAG_SLOT) = slot;
+    *bag_at(stores, id, BAG_NEXT) = next;
+    *bag_at(stores, id, BAG_SAYS) = says;
+    return id;
+}
+
+static void runs_one_row(runs_world *w, purr_store *stores, const uint32_t e)
+{
+    uint32_t seed = e * 7919u + w->tick * 104729u;
+    for (uint32_t n = rolled(&seed, 6u); n-- > 0u;) {
+        uint32_t *const bag = &w->bags[e][rolled(&seed, HAS)], *const slot = &w->slots[e][rolled(&seed, HAS)];
+        switch (rolled(&seed, 9u)) {
+        case 0: purr_objects_assign(&stores[SLOTS], &slot_desc, slot, slot_made(stores, seed)); break;
+        case 1: (void)slot_made(stores, seed); break; // Nothing has it
+        case 2: purr_objects_assign(&stores[BAGS], &bag_desc, bag, bag_made(stores, *slot, 0u, seed)); break;
+        case 3: { // One in the other, and only the first has the rest
+            uint32_t next = rolled(&seed, 2u) ? *bag : 0u;
+            for (uint32_t k = rolled(&seed, w->most); k-- > 0u;) next = bag_made(stores, rolled(&seed, 2u) ? slot_made(stores, k) : *slot, next, k);
+            if (rolled(&seed, 3u)) purr_objects_assign(&stores[BAGS], &bag_desc, bag, next);
+            break;
+        }
+        case 4: purr_objects_assign(&stores[BAGS], &bag_desc, bag, 0u); break;
+        case 5: purr_objects_assign(&stores[SLOTS], &slot_desc, slot, w->lent[rolled(&seed, w->count)]); break; // Another's, that it can't change
+        case 6: purr_objects_assign_now(&stores[SLOTS], &slot_desc, slot, 0u); break;
+        case 7: { // Given, taken back and given again
+            const uint32_t made = bag_made(stores, slot_made(stores, seed), *bag, seed);
+            purr_objects_assign(&stores[BAGS], &bag_desc, bag, made);
+            const uint32_t held = *bag;
+            purr_objects_assign(&stores[BAGS], &bag_desc, bag, 0u);
+            if (rolled(&seed, 2u)) purr_objects_assign(&stores[BAGS], &bag_desc, bag, held);
+            break;
+        }
+        default: if (*bag) purr_objects_assign(&stores[BAGS], &bag_desc, bag, bag_has(stores, *bag, BAG_NEXT)); break;
+        }
+    }
+}
+
+static void runs_no_heap(void *world) { (void)world; }
+
+// A tick of it in runs, as `tasks` tasks whose rows take turns. (Of 700 entities' objects enough go for runs of their own)
+static uint32_t runs_tick(runs_world *w, const uint32_t tasks, uint32_t turns)
+{
+    purr_store *views[PURR_HEAP_RUNS];
+    uint32_t at[PURR_HEAP_RUNS], left = 0u;
+    static const uint16_t rows[] = {BAGS}, later[] = {SLOTS};
+    purr_stores_runs_begin(w->stores, runs_hooks, &runs_part);
+    for (uint32_t t = 0; t < tasks; t++) {
+        views[t] = purr_stores_run_enter(w->stores, runs_hooks, &runs_part);
+        purr_stores_rows(views[t], rows, 1u, later, 1u, true);
+        at[t] = 0u;
+    }
+    left = w->count;
+    const uint32_t was = purr_heap_run_enter(0u);
+    while (left) {
+        const uint32_t t = rolled(&turns, tasks), from = PURR_HEAP_RUNS * t / tasks, to = PURR_HEAP_RUNS * (t + 1u) / tasks;
+        while (at[t] < w->count && (at[t] * 2654435761u >> 27 < from || at[t] * 2654435761u >> 27 >= to)) at[t]++;
+        if (at[t] == w->count) continue;
+        (void)purr_heap_run_enter(at[t] * 2654435761u >> 27);
+        runs_one_row(w, views[t], at[t]++);
+        purr_stores_run_row(views[t], runs_hooks, &runs_part);
+        left--;
+    }
+    purr_heap_run_leave(was);
+    purr_scratch_rows = false;
+    for (uint32_t t = 0; t < tasks; t++) purr_stores_run_leave(views[t], &runs_part);
+    purr_stores_runs_end(w->stores, runs_hooks, &runs_part);
+    static const uint16_t all[] = {SLOTS, BAGS};
+    const purr_objects_heaps heaps = {w, runs_no_heap, runs_no_heap};
+    const uint32_t gone = w->stores[SLOTS].zct_count + w->stores[BAGS].zct_count;
+    purr_stores_runs_reclaim(w->stores, runs_hooks, &runs_part, &heaps, all, 2u);
+    PURR_CHECK(!w->stores[SLOTS].in_runs && !w->stores[BAGS].in_runs);
+    w->tick++;
+    return gone;
+}
+
+// ...and with too little to do for it
+static void few_tick(runs_world *w)
+{
+    static const uint16_t rows[] = {BAGS}, later[] = {SLOTS};
+    purr_stores_rows(w->stores, rows, 1u, later, 1u, true);
+    for (uint32_t e = 0; e < w->count; e++) {
+        runs_one_row(w, w->stores, e);
+        purr_stores_land(w->stores, runs_hooks, rows, 1u, w->stores);
+    }
+    purr_stores_rows(w->stores, rows, 1u, later, 1u, false);
+    purr_stores_reclaim(w->stores, runs_hooks, NULL, 2u, w->stores);
+    w->tick++;
+}
+
+static uint64_t runs_hash(const runs_world *w)
+{
+    uint64_t h = purr_hash_more(PURR_HASH_START, w->bags, sizeof w->bags);
+    h = purr_hash_more(h, w->slots, sizeof w->slots);
+    return purr_objects_hash(purr_objects_hash(h, &w->stores[SLOTS], &slot_desc), &w->stores[BAGS], &bag_desc);
+}
+
+static void runs_copy(runs_world *to, const runs_world *from)
+{
+    for (uint32_t s = 0; s < 2u; s++) purr_objects_copy(&to->stores[s], &from->stores[s], runs_hooks[s].desc);
+    memcpy(&to->count, &from->count, sizeof *to - offsetof(runs_world, count));
+}
+
+static void runs_free_world(runs_world *w)
+{
+    for (uint32_t s = 0; s < 2u; s++) purr_objects_free(&w->stores[s], runs_hooks[s].desc);
+}
+
+static bool runs_from_bytes(runs_world *to, const runs_world *from, uint8_t *bytes, const uint32_t room)
+{
+    memset(to, 0, sizeof *to);
+    memcpy(&to->count, &from->count, sizeof *to - offsetof(runs_world, count));
+    for (uint32_t s = 0; s < 2u; s++) {
+        purr_writer out = {bytes, room, 0u, false, false};
+        purr_objects_pack(&from->stores[s], runs_hooks[s].desc, &out);
+        PURR_CHECK(!out.overflow && out.size == purr_objects_packed_size(&from->stores[s], runs_hooks[s].desc));
+        purr_reader in = {bytes, out.size, 0u, false};
+        if (!purr_objects_unpack(&to->stores[s], runs_hooks[s].desc, &in) || in.at != in.size) return false;
+        purr_objects_reset_refs(&to->stores[s], runs_hooks[s].desc);
+    }
+    bool ok = true;
+    for (uint32_t e = 0; e < to->count; e++) {
+        for (uint32_t k = 0; k < HAS; k++) {
+            ok &= purr_objects_add_ref_checked(&to->stores[BAGS], &bag_desc, to->bags[e][k]);
+            ok &= purr_objects_add_ref_checked(&to->stores[SLOTS], &slot_desc, to->slots[e][k]);
+        }
+        ok &= purr_objects_add_ref_checked(&to->stores[SLOTS], &slot_desc, to->lent[e]);
+    }
+    for (uint32_t id = 1u; id <= to->stores[BAGS].count; id++) {
+        if (!purr_objects_is_alive(&to->stores[BAGS], &bag_desc, id)) continue;
+        ok &= purr_objects_add_ref_checked(&to->stores[BAGS], &bag_desc, bag_has(to->stores, id, BAG_NEXT));
+        ok &= purr_objects_add_ref_checked(&to->stores[SLOTS], &slot_desc, bag_has(to->stores, id, BAG_SLOT));
+    }
+    return ok;
+}
+
+// Every object's count is how many places have it, and none has no place
+static void runs_check(const runs_world *w, const runs_world *counted)
+{
+    for (uint32_t s = 0; s < 2u; s++) {
+        const purr_store *const a = &w->stores[s], *const b = &counted->stores[s];
+        const uint32_t counts = runs_hooks[s].desc->data_cols + 1u;
+        PURR_CHECK(a->count == b->count && a->live_count == b->live_count && a->twice == b->twice && a->chunks == b->chunks);
+        PURR_CHECK(a->first_free_chunk == b->first_free_chunk && (a->chunks < 2u || !memcmp(a->chunk_free_mask, b->chunk_free_mask, 2u * (a->chunks - 1u))));
+        uint32_t wrong = 0u;
+        for (uint32_t id = 1u; id <= a->count; id++) {
+            const uint32_t ours = *(const uint32_t *)(const void *)purr_objects_read_at(a, counts, 4u, id);
+            const uint32_t theirs = *(const uint32_t *)(const void *)purr_objects_read_at(b, counts, 4u, id);
+            wrong += ours != theirs || (theirs == 0u) == purr_objects_is_alive(a, runs_hooks[s].desc, id);
+        }
+        PURR_CHECK(wrong == 0u);
+    }
+}
+
+// What an entity has, whatever numbers its objects have
+static uint64_t runs_says(const runs_world *w)
+{
+    uint64_t h = PURR_HASH_START;
+    for (uint32_t e = 0; e < w->count; e++) {
+        for (uint32_t k = 0; k < HAS; k++) {
+            h = purr_hash_u64(h, (uint64_t)slot_count_of(&w->stores[SLOTS], w->slots[e][k]));
+            for (uint32_t id = w->bags[e][k]; id; id = bag_has(w->stores, id, BAG_NEXT)) {
+                h = purr_hash_u64(h, bag_has(w->stores, id, BAG_SAYS) ^ (uint64_t)slot_count_of(&w->stores[SLOTS], bag_has(w->stores, id, BAG_SLOT)) << 32);
+            }
+        }
+    }
+    return h;
+}
+
+PURR_TEST(store_objects_made_in_runs_are_the_same_in_any_tasks)
+{
+    static const uint32_t counts[] = {3u, 90u, 700u}, mosts[] = {4u, 60u, 12u};
+    static runs_world one, many, was, back, few;
+    static uint8_t bytes[1u << 23];
+    for (uint32_t game = 0; game < 3u; game++) {
+        one.count = counts[game];
+        one.most = mosts[game];
+        for (uint32_t e = 0; e < one.count; e++) {
+            one.lent[e] = slot_made(one.stores, 90000u + e);
+            purr_objects_retain(&one.stores[SLOTS], &slot_desc, one.lent[e]);
+        }
+        purr_stores_reclaim(one.stores, runs_hooks, NULL, 2u, one.stores);
+        runs_copy(&many, &one);
+        runs_copy(&few, &one);
+        uint32_t in_runs = 0u;
+        for (uint32_t t = 0; t < 40u; t++) {
+            runs_copy(&was, &one);
+            const uint64_t before = runs_hash(&was);
+            const bool little = t % 11u == 5u; // (A tick with too little to do, in between)
+            if (little) few_tick(&one);
+            else if (runs_tick(&one, 1u, t) >= PURR_OBJECTS_GONE_RUNS) in_runs++;
+            const uint64_t after = runs_hash(&one);
+            if (little) few_tick(&many);
+            else runs_tick(&many, t % 2u ? 2u : 8u, t * 31u + 7u);
+            PURR_REQUIRE(runs_hash(&many) == after);
+            PURR_CHECK(runs_hash(&was) == before);
+            PURR_REQUIRE(runs_from_bytes(&back, &was, bytes, sizeof bytes));
+            if (little) few_tick(&back);
+            else runs_tick(&back, 32u, t + 99u);
+            PURR_CHECK(runs_hash(&back) == after); // (And again, from the bytes of the tick before)
+            runs_free_world(&back);
+            PURR_REQUIRE(runs_from_bytes(&back, &many, bytes, sizeof bytes));
+            runs_check(&many, &back);
+            runs_free_world(&back);
+            few_tick(&few); // The same game in the entities' order, with numbers of its own
+            PURR_CHECK(runs_says(&few) == runs_says(&one) && few.stores[BAGS].live_count == one.stores[BAGS].live_count);
+        }
+        PURR_CHECK(game < 2u || in_runs > 10u);
+        runs_free_world(&one);
+        runs_free_world(&many);
+        runs_free_world(&was);
+        runs_free_world(&few);
+        memset(&one, 0, sizeof one);
+        memset(&many, 0, sizeof many);
+        memset(&was, 0, sizeof was);
+        memset(&few, 0, sizeof few);
+    }
+}
+
+// One entity that has all the objects there are: the numbers go far, and next to nothing is there for those between them
+PURR_TEST(store_one_run_that_makes_far_more_than_the_others)
+{
+    enum { MANY = 10000 };
+    purr_store stores[2] = {0};
+    static uint32_t has[MANY];
+    for (uint32_t t = 0; t < 30u; t++) {
+        purr_stores_runs_begin(stores, runs_hooks, &runs_part);
+        purr_store *const view = purr_stores_run_enter(stores, runs_hooks, &runs_part);
+        const uint32_t was = purr_heap_run_enter(31u);
+        for (uint32_t i = 0; i < MANY; i++) purr_objects_assign(&view[SLOTS], &slot_desc, &has[i], slot_made(view, i + t));
+        purr_stores_run_row(view, runs_hooks, &runs_part);
+        purr_heap_run_leave(was);
+        purr_stores_run_leave(view, &runs_part);
+        purr_stores_runs_end(stores, runs_hooks, &runs_part);
+        purr_stores_reclaim(stores, runs_hooks, NULL, 2u, stores);
+        PURR_CHECK(stores[SLOTS].live_count == MANY && stores[SLOTS].count <= (16u + 32u * 20u) * 1024u); // (As many again are made before those go)
+        PURR_CHECK(chunks_of_its_own(&stores[SLOTS]) <= 16u + 20u);
+        if (t == 0u) PURR_CHECK(stores[SLOTS].count <= (16u + 32u * 10u) * 1024u && chunks_of_its_own(&stores[SLOTS]) == 16u + 10u);
+        uint32_t wrong = 0u;
+        for (uint32_t i = 0; i < MANY; i++) wrong += slot_count_of(&stores[SLOTS], has[i]) != (int32_t)(i + t + 1u);
+        PURR_CHECK(wrong == 0u);
+    }
+    const uint32_t size = purr_objects_packed_size(&stores[SLOTS], &slot_desc);
+    PURR_CHECK(size < MANY * 20u + 8192u);
+    printf("    %u objects, numbers up to %u, %u chunks of its own, %u bytes packed\n", MANY, stores[SLOTS].count, chunks_of_its_own(&stores[SLOTS]), size);
+    for (uint32_t s = 0; s < 2u; s++) purr_objects_free(&stores[s], runs_hooks[s].desc);
 }
 
 PURR_TEST(store_cycle_collection_rings_and_large_cycle)

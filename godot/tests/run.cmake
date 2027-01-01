@@ -206,7 +206,7 @@ if(MODE STREQUAL "demo")
 endif()
 
 # A test rig as this copy's main scene
-if(MODE MATCHES "^(physics|aim|attributes|scenes|linked_csharp|crowd_csharp|members(_csharp)?|repair(_csharp)?|data|placed(_csharp)?|heard(_csharp)?|animator(2d)?(_csharp)?|looks(_csharp)?|readers_csharp)$")
+if(MODE MATCHES "^(physics|aim|attributes|scenes|linked_csharp|crowd_csharp|members(_csharp)?|repair(_csharp)?|data|placed(_csharp)?|heard(_csharp)?|animator(2d)?(_csharp)?|looks(_csharp)?|spaces|readers_csharp)$")
     string(REPLACE "_csharp" "" rig "${MODE}")
     file(GLOB arena_files "${project}/*.gd" "${project}/*.gd.uid" "${project}/*.cs" "${project}/*.tscn")
     file(REMOVE ${arena_files})   # the arena's game, which the rig doesn't have the scenes of
@@ -245,6 +245,8 @@ if(MODE MATCHES "^(physics|aim|attributes|scenes|linked_csharp|crowd_csharp|memb
         string(APPEND scene "\n[node name=\"Asks\" type=\"Node\" parent=\".\"]\nscript = ExtResource(\"asks\")\n")
         # Both frontends attach the addon's PurrAnimator scene node. The .NET API is a separate assembly.
         file(WRITE "${fixture}/rig.tscn" "${scene}")
+    elseif(MODE STREQUAL "spaces") # For its first launch, until make.gd makes it
+        file(WRITE "${project}/tests/spaces/rig.tscn" "[gd_scene format=3]\n\n[node name=\"World\" type=\"Node3D\"]\n")
     elseif(MODE STREQUAL "looks_csharp")
         set(fixture "${project}/tests/looks")
         file(REMOVE "${fixture}/poser.gd")
@@ -1134,6 +1136,10 @@ elseif(MODE MATCHES "^animator(_csharp)?$")
         godot("build the crowd" 300 --script res://tests/build_game.gd)
         godot("what poses cost" 120 --script res://tests/animator/pose_cost.gd -- run)
     endif()
+elseif(MODE STREQUAL "spaces")
+    godot("its scene" 60 --script res://tests/spaces/make.gd)
+    godot("build" 300 --script res://tests/build_game.gd)
+    godot("blend spaces, beside Godot's own" 120 --fixed-fps 240 --script res://tests/spaces/play.gd)
 elseif(MODE MATCHES "^looks(_csharp)?$")
     godot("build" 300 --script res://tests/build_game.gd)
     godot("the looks, beside Godot's own" 120 --fixed-fps 240 --script res://tests/looks/play.gd)

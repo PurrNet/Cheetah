@@ -1,12 +1,12 @@
 # A system's loops are written once for all the kinds of entity that are alike to it (row_kind in
 # compiler/src/codegen.c), and the C is what it is where each kind's are written anew (`--rows-apart`). Programs whose
 # systems tell kinds apart by what they ask: an Owner, a sparse component, being under a Transform, and by the range
-# of partial prediction.
+# of partial prediction; and with objects that are made in runs, of kinds that have objects and of ones that don't.
 #
 #   cmake -DPURRC=<purrc> -DPROGRAMS=<folder of the .purr files> -DOUT=<folder> -P rows_alike.cmake
 set(compared 0)
 foreach(program IN ITEMS rows input devices position_kept predict_rests predict_hierarchy_parity visibility_projection
-                         visibility_inputs many_kinds guarded_rows)
+                         visibility_inputs many_kinds guarded_rows objects_made_by_kind)
     file(READ "${PROGRAMS}/${program}.purr" source)
     foreach(mode IN ITEMS ALL RANGE)
         set(folder "${OUT}/${program}_${mode}")

@@ -1,0 +1,155 @@
+`new` of a class that one defineEntity has makes the whole entity: its other classes' constructors run first, with their defaults, and its own last.
+
+### WholeMade
+class ItLog extends Simulated { static said: string[] = []; static say(text: string): i32 { ItLog.said.push(text); return ItLog.said.length; } }
+class ItGlow extends Simulated {
+    strength: i32 = ItLog.say("glow field");
+    constructor(by: i32 = ItLog.say("glow default")) { super(); ItLog.say(`glow ${by} ${this.strength}`); }
+}
+class ItBullet extends Simulated {
+    hits: i32 = ItLog.say("bullet field");
+    constructor(public speed: i32, private spread: i32 = 6) { super(); ItLog.say(`bullet ${speed} ${this.spread} ${this.hits}`); }
+    tell(): string { return `${this.speed} ${this.hits}`; }
+}
+class ItSmoke extends Simulated { constructor() { super(); ItLog.say("smoke"); } }
+const ItBulletEntity = defineEntity({ bullet: ItBullet, glow: ItGlow, smoke: ItSmoke });
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const a = new ItBullet(ItLog.say("speed"), ItLog.say("given"));
+        ItLog.say("made");
+        new ItBullet(300);
+        ItLog.say("after");
+        this.out.push(a.tell(), new ItBullet(7).tell());
+        for (const said of ItLog.said) this.out.push(said);
+    }
+}
+
+### WholeBesideSpawn
+class ItLog extends Simulated { static said: string[] = []; static say(text: string): i32 { ItLog.said.push(text); return ItLog.said.length; } }
+class ItGlow extends Simulated { strength: i32 = ItLog.say("glow"); }
+class ItBullet extends Simulated { hits: i32; constructor(public speed: i32 = 2) { super(); this.hits = ItLog.say(`bullet ${speed}`); } }
+const ItBulletEntity = defineEntity({ bullet: ItBullet, glow: ItGlow });
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const spawned = ItBulletEntity.spawn({ bullet: { speed: 9 } });
+        const made = new ItBullet(4), own = ItBullet.spawn({ speed: ItLog.say("given") });
+        this.out.push(`${spawned.bullet.speed} ${spawned.bullet.hits} ${spawned.glow.strength}`, `${made.speed} ${made.hits}`, `${own.speed} ${own.hits}`, `${ItBullet.spawn().speed}`);
+        for (const said of ItLog.said) this.out.push(said);
+    }
+}
+
+### WholeSpawnBothSet
+class ItGlow extends Simulated { strength: i32 = 2; constructor() { super(); this.position = this.position.add(Vec3.one); } }
+class ItBullet extends Simulated {
+    hits: i32 = 3; most: i32; names: string[] = ["a"]; was = Vec3.zero;
+    constructor(public speed: i32 = 5) { super(); this.most = speed * 2; this.hits += 10; this.was = this.position; this.position = new Vec3(7, 7, 7); this.names.push(`${this.speed}`); }
+    tell(): string { return `${this.speed} ${this.most} ${this.hits} ${this.names.join("-")} at ${this.position.x} ${this.position.y} from ${this.was.x} ${this.was.y}`; }
+}
+const ItBulletEntity = defineEntity({ glow: ItGlow, bullet: ItBullet });
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        this.out.push(ItBullet.spawn({ speed: 9 }).tell(), ItBullet.spawn({ most: 1, hits: 0 }).tell(), ItBullet.spawn({ names: [], speed: 1 }).tell());
+        this.out.push(ItBullet.spawn({ position: new Vec3(3, 4, 5) }).tell(), ItBullet.spawn({ position: new Vec3(3, 4, 5), most: 8 }).tell(), ItBullet.spawn().tell());
+        this.out.push(ItBulletEntity.spawn({ bullet: { speed: 9, hits: 1 }, position: Vec3.one }).bullet.tell(), new ItBullet(9).tell());
+    }
+}
+
+### WholePlace
+class ItGlow extends Simulated { from = Vec3.zero; constructor() { super(); this.from = this.position; this.position = new Vec3(9, 9, 9); } }
+class ItBullet extends Simulated {
+    was = Vec3.zero;
+    constructor(at: Vec3 = new Vec3(1, 1, 1), moves = true) { super(); this.was = this.position; if (moves) this.position = at; }
+}
+const ItBulletEntity = defineEntity({ bullet: ItBullet, glow: ItGlow });
+export class It extends Simulated {
+    out: string[] = [];
+    tell(v: Vec3) { this.out.push(`${v.x} ${v.y} ${v.z}`); }
+    @on(Events.Spawned) run() {
+        const a = new ItBullet(new Vec3(1, 2, 3)), b = new ItBullet(Vec3.one, false), c = ItBulletEntity.spawn({ position: new Vec3(4, 5, 6) }), d = ItBulletEntity.spawn();
+        this.tell(a.position); this.tell(a.was); this.tell(b.position); this.tell(c.bullet.position); this.tell(c.glow.from); this.tell(d.bullet.position);
+        a.position = a.position.add(Vec3.one);
+        this.tell(a.position);
+    }
+}
+
+### WholeUnder
+class ItLog extends Simulated { static said: string[] = []; static say(text: string) { ItLog.said.push(text); } }
+class ItGlow extends Simulated { constructor() { super(); ItLog.say("glow"); } }
+class ItBullet extends Simulated { constructor(public speed: i32) { super(); ItLog.say(`bullet ${speed}`); } tell() { return `bullet ${this.speed}`; } }
+class ItFlare extends ItBullet { constructor() { super(8); ItLog.say("flare"); } tell() { return `flare ${this.speed}`; } }
+class ItRocket extends ItBullet { fuel: i32 = 3; }
+const ItBulletEntity = defineEntity({ bullet: ItBullet, glow: ItGlow }), ItRocketEntity = defineEntity({ glow: ItGlow, rocket: ItRocket });
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        const all: ItBullet[] = [new ItBullet(1), new ItFlare(), new ItRocket(2)];
+        for (const one of all) this.out.push(one.tell());
+        for (const said of ItLog.said) this.out.push(said);
+    }
+}
+
+### WholeEverywhere
+class ItLog extends Simulated { static said: string[] = []; static n: i32 = 0; static next(): i32 { return ++ItLog.n; } }
+class ItGlow extends Simulated { constructor() { super(); ItLog.said.push(`glow ${ItLog.next()}`); } }
+class ItBullet extends Simulated {
+    parts: ItBullet[] = [];
+    constructor(public speed: i32, splits: i32 = 0) {
+        super();
+        ItLog.said.push(`bullet ${speed} ${splits}`);
+        for (let i: i32 = 0; i < splits; i++) this.parts.push(new ItBullet(speed * 10 + i));
+    }
+    twice(): ItBullet { return new ItBullet(this.speed * 2); }
+    get half(): i32 { return Math.trunc(this.speed / 2); }
+}
+const ItBulletEntity = defineEntity({ glow: ItGlow, bullet: ItBullet });
+const itFire = (speed: i32): ItBullet => new ItBullet(speed);
+class ItPair extends Simulated { sum: i32; constructor(a: ItBullet, b: ItBullet, public by: i32) { super(); this.sum = a.speed * 100 + b.speed + by; } }
+class ItGun extends Simulated { first = new ItBullet(ItLog.next()); kept = [new ItBullet(50), new ItBullet(51)]; maybe: ItBullet | null = null; }
+export class It extends Simulated {
+    out: string[] = [];
+    count: i32 = 0;
+    bump(): i32 { return ++this.count; }
+    @on(Events.Spawned) run() {
+        const gun = new ItGun();
+        this.out.push(`${gun.first.speed} ${gun.kept.length} ${gun.kept[1]!.speed}`);
+        gun.maybe ??= new ItBullet(this.bump(), this.bump());
+        gun.maybe ??= new ItBullet(this.bump(), this.bump());
+        this.out.push(`${this.count} ${gun.maybe.parts.length} ${gun.maybe.parts[1]!.speed}`);
+        this.out.push(`${new ItBullet(7).twice().speed} ${new ItBullet(9).half} ${itFire(this.bump()).speed}`);
+        const { speed } = new ItBullet(this.bump());
+        const pair = new ItPair(new ItBullet(this.bump()), itFire(this.bump()), this.bump());
+        this.out.push(`${speed} ${pair.sum} ${this.count}`);
+        const some = this.count > 3 ? new ItBullet(1) : new ItBullet(2), none = this.count < 0 && new ItBullet(3).speed > 0;
+        this.out.push(`${some.speed} ${none}`);
+        [5, 6].forEach((n) => { new ItBullet(n); });
+        const made = [1, 2].map((n) => new ItBullet(n * 3));
+        for (const b of made) this.out.push(`${b.speed}`);
+        for (const said of ItLog.said) this.out.push(said);
+    }
+}
+
+### WholeNoConstructor
+class ItLog extends Simulated { static said: string[] = []; }
+class ItGlow extends Simulated { constructor() { super(); ItLog.said.push("glow"); } }
+class ItMine extends Simulated { armed = false; hp: i32 = 3; }
+class ItFlag extends Simulated { color: i32 = 2; }
+const ItMineEntity = defineEntity({ mine: ItMine, glow: ItGlow }), ItFlagEntity = defineEntity({ flag: ItFlag });
+export class It extends Simulated {
+    out: string[] = [];
+    @on(Events.Spawned) run() {
+        new ItMine();
+        new ItFlag();
+        new ItFlag().color = 5;
+        ItMine.spawn();
+        ItFlag.spawn();
+        ItFlag.spawn({ color: 4 }).color += 1;
+        this.out.push(`${ItMine.spawn({ hp: 9 }).hp} ${ItFlag.spawn({ color: 6 }).color}`);
+        const a = new ItMine(), b = new ItFlag();
+        a.armed = true;
+        this.out.push(`${a.armed} ${a.hp} ${b.color} ${new ItFlag().color + new ItMine().hp}`);
+        for (const said of ItLog.said) this.out.push(said);
+    }
+}

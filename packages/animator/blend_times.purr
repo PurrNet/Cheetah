@@ -1,0 +1,215 @@
+// A blend whose animations go on each by itself, as Godot's blend spaces do by their Sync Mode and Blend Mode: those alone
+// that it shows, or all of them, and one that takes another's place from its start, from where it was, or from where the
+// other is. Each one's time is in Animated.values, after the parameters: what a machine that joins has, and what goes back
+// with a state that's taken back. In a game with such a blend alone, whose file and rows say `blendClocks`.
+
+namespace Animator;
+
+#if PACKAGE_NAMED_blendClocks
+// How a blend's animations go on: as far through as each other, or each by itself. Then those go on that it shows, those
+// that it's between too, or all
+enum Goes { Together, Shown, Between, All }
+
+// Where one that takes another's place in a blend of the nearest alone starts: where it is itself, or at the other's
+// seconds, which aren't in its next round yet where that one's would be by then, and not as their state is entered
+enum Carries { None, Place, Seconds }
+
+// Whose time and length a blend's are: of all of them, blended, or the one's it shows most, and of two as much the last's or
+// the first's
+enum Reads { All, Last, First }
+
+const float SHOWN = 0.00001; // What Godot takes for no weight at all
+const int CLOCK = 3; // A child's: its normalized time, that before the last step, and what was lost of it in rounding
+
+// Where a blend's are in the values: first which child was shown most at its last step, from 1 on, and below 0 where its
+// state was entered in it
+int ClocksOf(Controller c, int motion) { return c.parameters.count + c.motions[motion].clock; }
+int ClockOf(int clocks, int child) { return clocks + 1 + child * CLOCK; }
+
+bool HasClocks(Controller c, int motion) { return motion >= 0 && c.motions[motion].clock >= 0; }
+
+// The child a blend shows most
+int MostShown(MotionNode m, List<float> w)
+{
+    mut int most = 0;
+    for (var i = 1; i < w.count; i++) if (w[i] > w[most] || (w[i] == w[most] && m.reads == Reads.Last)) most = i;
+    return most;
+}
+
+// The animation a state's time and length are read off: of a blend's, the one it shows most
+int Seen(Controller c, List<float> values, int motion)
+{
+    mut int at = motion;
+    for (var depth = 0; depth < 16 && at >= 0 && c.motions[at].reads != Reads.All && c.motions[at].children > 0; depth++)
+    {
+        var m = c.motions[at];
+        mut int most = m.clock >= 0 ? int(Math.Abs(values[ClocksOf(c, at)])) - 1 : -1;
+        if (most < 0)
+        {
+            mut List<float> w = [];
+            ChildWeights(c, values, m, w);
+            most = MostShown(m, w);
+        }
+        at = c.children[m.firstChild + most].motion;
+    }
+    return at;
+}
+
+// Where that one was before the last step
+float SeenBefore(Controller c, List<float> values, int motion, float last)
+{
+    if (!HasClocks(c, motion)) return last;
+    var clocks = ClocksOf(c, motion);
+    var most = int(Math.Abs(values[clocks])) - 1;
+    return most < 0 ? last : values[ClockOf(clocks, most) + 1];
+}
+
+// The nearest child alone: of two as near, the first
+void NearestWeights(Controller c, MotionNode m, float x, float y, mut List<float> w)
+{
+    mut int nearest = 0;
+    mut float best = 0;
+    for (var i = 0; i < m.children; i++)
+    {
+        var off = c.children[m.firstChild + i].position - float2(x, y);
+        var distance = m.parameterY < 0 ? Math.Abs(off.x) : Math.Dot(off, off);
+        if (i > 0 && !(distance < best)) continue;
+        nearest = i;
+        best = distance;
+    }
+    w[nearest] = 1;
+}
+
+// Which of a blend's children go on: with Goes.Between also those it would show next, the one above in a 1D one, and the
+// triangle's third
+void GoOn(Controller c, List<float> values, MotionNode m, List<float> w, mut List<bool> go)
+{
+    go.Clear();
+    mut int shown = 0;
+    for (var i = 0; i < m.children; i++)
+    {
+        go.Add(m.goes == Goes.All || w[i] >= (m.goes == Goes.Between ? 0.0000000001 : SHOWN));
+        if (go[i]) shown++;
+    }
+    if (m.goes != Goes.Between) return;
+    if (m.kind == MotionKind.Blend1D)
+    {
+        for (var i = 0; i + 1 < m.children; i++)
+            if (go[i] && values[m.parameterX] >= c.children[m.firstChild + i].position.x) go[i + 1] = true;
+        return;
+    }
+    if (m.kind != MotionKind.Triangles2D) return;
+    var plane = c.planes[m.plane];
+    for (var i = 0; i < plane.triangles; i++)
+    {
+        var at = plane.firstTriangle + i * 3;
+        mut int its = 0;
+        for (var k = 0; k < 3; k++) if (go[c.triangles[at + k]]) its++;
+        if (its < shown) continue;
+        for (var k = 0; k < 3; k++) go[c.triangles[at + k]] = true;
+        return;
+    }
+}
+
+void SetClock(mut Animated a, int at, float time, float last, float error)
+{
+    a.values[at] = time;
+    a.values[at + 1] = last;
+    a.values[at + 2] = error;
+}
+
+// Puts one of a blend's animations at a time, in seconds, in a step of `passes`
+void PutClock(mut Animated a, int at, int motion, float seconds, float passes, int depth)
+{
+    var c = a.controller;
+    mut float time = 0;
+    if (HasClocks(c, motion)) time = StepClocks(a, motion, seconds, passes, true, depth + 1);
+    else
+    {
+        var length = MotionLength(c, a.values, motion, 0);
+        time = length > 0 ? seconds / length : 0;
+    }
+    SetClock(a, at, time, time, 0);
+}
+
+// Steps a blend's animations by `passes`, or puts those that start with their state at some seconds, and gives the time of
+// the one that's shown most
+float StepClocks(mut Animated a, int motion, float seconds, float passes, bool enters, int depth = 0)
+{
+    var c = a.controller;
+    if (depth > 16) return 0;
+    var m = c.motions[motion];
+    var clocks = ClocksOf(c, motion);
+    mut List<float> w = [];
+    ChildWeights(c, a.values, m, w);
+    mut List<bool> go = [];
+    GoOn(c, a.values, m, w, go);
+    var most = MostShown(m, w);
+    var was = int(Math.Abs(a.values[clocks])) - 1;
+    var entered = a.values[clocks] < 0;
+    mut float at = 0; // Where the last one is, in seconds: what's shown from the step after its state was entered started there too
+    mut float on = 0; // ...and where what takes its place goes on
+    if (was >= 0)
+    {
+        var its = c.children[m.firstChild + was].motion;
+        var length = MotionLength(c, a.values, its, 0);
+        var time = a.values[ClockOf(clocks, was)];
+        var loops = MotionLoops(c, Seen(c, a.values, its));
+        at = (loops ? time - Math.Floor(time) : Math.Saturate(time)) * length;
+        on = at + passes;
+        if (m.carries == Carries.Place && length > 0) on = loops ? on - Math.Floor(on / length) * length : Math.Min(on, length);
+    }
+    var carried = was >= 0 && was != most && (m.carries == Carries.Place || (m.carries == Carries.Seconds && !enters));
+    for (var i = 0; i < m.children; i++)
+    {
+        var clock = ClockOf(clocks, i);
+        var child = c.children[m.firstChild + i].motion;
+        if (carried && i == most) PutClock(a, clock, child, on, passes, depth);
+        else if (!go[i])
+        {
+            if (a.values[clock + 1] != a.values[clock]) a.values[clock + 1] = a.values[clock];
+        }
+        else if (enters) PutClock(a, clock, child, seconds, passes, depth);
+        else
+        {
+            if (entered && m.goes != Goes.All) PutClock(a, clock, child, at, 0, depth);
+            var time = a.values[clock];
+            if (HasClocks(c, child)) SetClock(a, clock, StepClocks(a, child, 0, passes, false, depth + 1), time, 0);
+            else
+            {
+                var length = MotionLength(c, a.values, child, 0);
+                mut float error = a.values[clock + 2];
+                var now = length > 0 ? AdvanceClock(time, passes / length, error) : time;
+                SetClock(a, clock, now, time, error);
+            }
+        }
+    }
+    a.values[clocks] = enters ? -(most + 1) : most + 1;
+    return a.values[ClockOf(clocks, most)];
+}
+
+// A state's time where it's a blend of those, which is that of the one it shows most: as it's entered at a normalized time,
+// or after a step of some seconds
+float EnteredClocks(mut Animated a, int state, float time)
+{
+    var c = a.controller;
+    var motion = state < 0 ? -1 : Timed(c.states[state]);
+    if (!HasClocks(c, motion)) return time;
+    mut float at = 0;
+    if (time != 0)
+    {
+        mut List<float> w = [];
+        var m = c.motions[motion];
+        ChildWeights(c, a.values, m, w);
+        at = time * MotionLength(c, a.values, c.children[m.firstChild + MostShown(m, w)].motion, 0);
+    }
+    return StepClocks(a, motion, at, 0, true);
+}
+
+float SteppedClocks(mut Animated a, int state, float time, float scale)
+{
+    var c = a.controller;
+    var motion = state < 0 ? -1 : Timed(c.states[state]);
+    return HasClocks(c, motion) ? StepClocks(a, motion, 0, scale * StateSpeed(c, a.values, state), false) : time;
+}
+#endif

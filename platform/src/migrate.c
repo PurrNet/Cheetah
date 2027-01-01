@@ -19,8 +19,9 @@
 typedef struct old_store {
     const purr_layout_type *type; // What an object of it has: a column for each field
     uint32_t count, collect_at;
-    const uint8_t *alive;    // A bit for each object, by its number less one
-    const uint8_t **columns; // Each field's, `count` of them side by side
+    uint64_t *alive;         // A bit for each number less one that an object has
+    uint32_t *before;        // ...and by each 64 of those, how many objects have lower ones: where its values are in a column
+    const uint8_t **columns; // Each field's, its objects' side by side
     const uint8_t *lent;     // Which of the match's objects of the type the local state's places have (purr_objects_lent_pack)
     uint32_t lent_count;
 } old_store;
@@ -1058,7 +1059,51 @@ static void carry_value(carry *c, const int32_t to_type, const int32_t from_type
 // Whether the old store has an object of that number: 0 is none
 static bool had_object(const old_store *s, const uint32_t id)
 {
-    return id && id <= s->count && (s->alive[(id - 1u) / 8u] >> ((id - 1u) % 8u) & 1u);
+    return id && id <= s->count && (s->alive[(id - 1u) / 64u] >> ((id - 1u) % 64u) & 1u);
+}
+
+// Where what object `id`, which it has, has in field `field` is
+static const uint8_t *old_value(const old_store *s, const uint32_t id, const uint32_t field)
+{
+    const uint32_t word = (id - 1u) / 64u, lower = (uint32_t)__builtin_popcountll(s->alive[word] & ((UINT64_C(1) << ((id - 1u) % 64u)) - 1u));
+    return s->columns[field] + (size_t)(s->before[word] + lower) * s->type->fields[field].size;
+}
+
+// A store of this build's, as purr_objects_pack writes one. With no `w`, its bytes alone
+static uint64_t write_store(const new_store *s, purr_writer *w)
+{
+    const uint32_t chunks = (s->count + PURR_STORE_CHUNK - 1u) / PURR_STORE_CHUNK;
+    uint64_t bytes = 8u + (chunks > 1u ? (chunks + 63u) / 64u * 8u : 0u), some = 0u, objects = 0u;
+    if (w) {
+        purr_write_u32(w, s->count);
+        purr_write_u32(w, s->was ? s->was->collect_at : 0u);
+    }
+    for (int pass = 0; pass < 2; pass++) { // Which chunks have any, then which places there do
+        for (uint32_t c = 0; c < chunks; c++) {
+            const uint32_t left = s->count - c * PURR_STORE_CHUNK, rows = left < PURR_STORE_CHUNK ? left : PURR_STORE_CHUNK;
+            const uint8_t *const alive = s->alive + (size_t)c * (PURR_STORE_CHUNK / 8u);
+            uint32_t here = 0u;
+            for (uint32_t row = 0; row < rows; row++) here += alive[row / 8u] >> (row % 8u) & 1u;
+            if (!pass) {
+                some |= (uint64_t)(here || c + 1u == chunks) << (c % 64u);
+                objects += here;
+                if (w && chunks > 1u && (c % 64u == 63u || c + 1u == chunks)) purr_write_u64(w, some);
+                if (c % 64u == 63u) some = 0u;
+            } else if (here || c + 1u == chunks) {
+                const uint32_t size = (rows + 63u) / 64u * 8u;
+                bytes += size;
+                if (w) purr_write_bytes(w, alive, size);
+            }
+        }
+    }
+    for (uint32_t i = 0; i < s->type->field_count; i++) {
+        const purr_layout_field *const f = &s->type->fields[i];
+        bytes += objects * f->size;
+        for (uint32_t row = 0; w && row < s->count; row++) {
+            if (s->alive[row / 8u] >> (row % 8u) & 1u) purr_write_bytes(w, s->rows + (size_t)row * s->type->size + f->offset, f->size);
+        }
+    }
+    return bytes;
 }
 
 // What the old store's object `id` has, gathered from its columns
@@ -1066,7 +1111,7 @@ static void object_at(const old_store *s, const uint32_t id, uint8_t *data)
 {
     for (uint32_t i = 0; i < s->type->field_count; i++) {
         const purr_layout_field *f = &s->type->fields[i];
-        memcpy(data + f->offset, s->columns[i] + (size_t)(id - 1u) * f->size, f->size);
+        memcpy(data + f->offset, old_value(s, id, i), f->size);
     }
 }
 
@@ -1205,7 +1250,7 @@ static void lend_now(const carry *c, new_store *s, const uint32_t id)
     }
     lent_now *const one = &s->more[s->more_count++];
     one->id = id;
-    memcpy(&one->key, from->columns[key - s->type->fields] + (size_t)(id - 1u) * sizeof one->key, sizeof one->key);
+    memcpy(&one->key, old_value(from, id, (uint32_t)(key - s->type->fields)), sizeof one->key);
 }
 
 // What the new build has of which of the match's objects the local state's places have, in store `s`: those the old one's
@@ -1462,7 +1507,7 @@ static void tell_key(carry *c, const purr_layout_field *tf, const uint8_t *at)
         return;
     }
     uint64_t of = made_key(c, s->type, id);
-    if (had && had_object(s->was, id)) memcpy(&of, s->was->columns[had - s->was->type->fields] + (size_t)(id - 1u) * sizeof of, sizeof of);
+    if (had && had_object(s->was, id)) memcpy(&of, old_value(s->was, id, (uint32_t)(had - s->was->type->fields)), sizeof of);
     c->binding->carry->object(c->heaps, store, id, of);
 }
 
@@ -1854,7 +1899,11 @@ static void free_old(old_world *w)
     free(w->attached_counts);
     free(w->resident_parts);
     free(w->resident_sizes);
-    for (uint32_t i = 0; i < w->store_count; i++) free(w->stores[i].columns);
+    for (uint32_t i = 0; i < w->store_count; i++) {
+        free(w->stores[i].alive);
+        free(w->stores[i].before);
+        free(w->stores[i].columns);
+    }
     free(w->stores);
 }
 
@@ -1909,13 +1958,29 @@ static bool read_store(purr_reader *r, old_store *s)
 {
     s->count = purr_read_u32(r);
     s->collect_at = purr_read_u32(r);
-    const uint64_t bits = ((uint64_t)s->count + 63u) / 64u * 8u;
-    if (r->failed || bits > r->size - r->at) return false;
-    s->alive = purr_read_bytes(r, (uint32_t)bits);
+    if (r->failed || s->count >= PURR_STORE_KEPT) return false; // (More than a number has room for)
+    const uint32_t words = (s->count + 63u) / 64u, chunks = (s->count + PURR_STORE_CHUNK - 1u) / PURR_STORE_CHUNK;
+    const uint8_t *const some = chunks > 1u ? purr_read_bytes(r, (chunks + 63u) / 64u * 8u) : NULL;
+    s->alive = calloc(words + 1u, sizeof *s->alive);
+    s->before = calloc(words + 1u, sizeof *s->before);
     s->columns = calloc(s->type->field_count + 1u, sizeof *s->columns);
-    if (!s->columns) return false;
+    if (r->failed || !s->alive || !s->before || !s->columns) return false;
+    for (uint32_t c = 0; c < chunks; c++) {
+        if (some && !(some[c / 8u] >> (c % 8u) & 1u)) continue;
+        const uint32_t first = c * PURR_STORE_BITMAP_WORDS, left = words - first;
+        const uint32_t bytes = (left < PURR_STORE_BITMAP_WORDS ? left : PURR_STORE_BITMAP_WORDS) * 8u;
+        const uint8_t *const bits = purr_read_bytes(r, bytes);
+        if (r->failed) return false;
+        memcpy(s->alive + first, bits, bytes);
+    }
+    if (s->count % 64u) s->alive[words - 1u] &= (UINT64_C(1) << s->count % 64u) - 1u;
+    uint32_t objects = 0u;
+    for (uint32_t w = 0; w < words; w++) {
+        s->before[w] = objects;
+        objects += (uint32_t)__builtin_popcountll(s->alive[w]);
+    }
     for (uint32_t i = 0; i < s->type->field_count; i++) {
-        const uint64_t bytes = (uint64_t)s->count * s->type->fields[i].size;
+        const uint64_t bytes = (uint64_t)objects * s->type->fields[i].size;
         if (r->failed || bytes > r->size - r->at) return false;
         s->columns[i] = purr_read_bytes(r, (uint32_t)bytes);
     }
@@ -2388,8 +2453,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     uint64_t rest = 0;
     for (uint32_t k = 0; k < c.store_count; k++) {
         const new_store *s = &c.stores[k];
-        rest += 8u + ((uint64_t)s->count + 63u) / 64u * 8u;
-        for (uint32_t i = 0; i < s->type->field_count; i++) rest += (uint64_t)s->count * s->type->fields[i].size;
+        rest += write_store(s, NULL);
         rest += carry_lent(&c, s, NULL);
     }
     const uint32_t heap_size = c.failed || !tw->heap ? 0u : c.heaps ? c.binding->carry->size(c.heaps) : fw->heap ? old.heap_size : empty_heap;
@@ -2399,16 +2463,7 @@ static bool migrate(const purr_layout *from_layout, const purr_layout_world *fw,
     else if (!c.failed) snprintf(m->failed, sizeof m->failed, "there wasn't enough memory");
     if (grown) memset(to + w.size, 0, (size_t)all - w.size);
     w = (purr_writer){to, grown ? (uint32_t)all : w.size, w.size, false, false};
-    for (uint32_t k = 0; grown && k < c.store_count; k++) { // As purr_objects_pack writes one
-        const new_store *s = &c.stores[k];
-        purr_write_u32(&w, s->count);
-        purr_write_u32(&w, s->was ? s->was->collect_at : 0u);
-        purr_write_bytes(&w, s->alive, (s->count + 63u) / 64u * 8u);
-        for (uint32_t i = 0; i < s->type->field_count; i++) {
-            const purr_layout_field *f = &s->type->fields[i];
-            for (uint32_t row = 0; row < s->count; row++) purr_write_bytes(&w, s->rows + (size_t)row * s->type->size + f->offset, f->size);
-        }
-    }
+    for (uint32_t k = 0; grown && k < c.store_count; k++) (void)write_store(&c.stores[k], &w);
     for (uint32_t k = 0; grown && k < c.store_count; k++) (void)carry_lent(&c, &c.stores[k], &w);
     const uint32_t heap_at = w.size;
     if (c.heaps) c.binding->carry->end(c.heaps, grown ? take(&w, heap_size) : NULL);
