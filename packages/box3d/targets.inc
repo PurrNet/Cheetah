@@ -126,6 +126,8 @@ static void land_targets(const world *w, const int32_t count)
         if (l->sent) wake(id);
         l->awake = b3Body_IsAwake(id);
         if (!l->awake) continue;
+        // One that fell asleep with a body code put to sleep wasn't in the step: what's noted of it is an older step's
+        l->sleep_time = b3GetBodyFullId(b3GetWorld(w->id.index1 - 1), id)->sleepTime;
         const b3WorldTransform at = b3Body_GetTransform(id);
         if (!same(float3(b3ToVec3(at.p)), float3(b3ToVec3(a->target.p))) || !same_turn(turn(at.q), turn(a->target.q)))
             b3Body_SetTransform(id, a->target.p, a->target.q);
