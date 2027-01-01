@@ -952,8 +952,10 @@ typedef struct build {
     uint64_t headers; // The installed headers, which every compiled file can include
     int jobs;         // How many files compile at once
     bool engine_built;
-    bool editor_libraries;   // Native editor with the installed compiler's default options
+    bool editor_libraries;   // Native, with the installed compiler's default options: it takes what came compiled with purr
     bool installed_engine;   // engine holds the shipped constructor objects and static archive
+    file_list build_engine;  // The shipped engine for build code's program (engine_of_this_machine)
+    const char *build_engine_files[4]; // ...as that is told it, NULL-terminated
     bool generated_lto; // The current generated manifest contains ThinLTO partitions.
     // The game's own code starts compiling as soon as a generate has written it (game_written), into `early`:
     struct compiles *early;   // ...the build's list, NULL for a generate that compiles nothing ahead
@@ -1616,6 +1618,8 @@ static bool ships_universal(const build *b)
     return (cpus & both) == both;
 }
 
+static bool editor_defaults(const build_options *o);
+
 // Finds the compiler and makes the game's .purr folder. False after saying
 // what's wrong.
 static bool setup(build *b, const char *root, const build_options *opts, const bool library)
@@ -1623,6 +1627,7 @@ static bool setup(build *b, const char *root, const build_options *opts, const b
     b->root = root;
     b->opts = opts;
     b->library = library;
+    b->editor_libraries = !opts->web && !opts->android && !opts->ios && editor_defaults(opts);
     b->folder = path_absolute(opts->folder);
     b->name = game_name(b->folder);
     b->include = path_join(root, "include");
@@ -2599,6 +2604,33 @@ static char *page_imports_flag(const char *output, const char *platform_lib)
     return flag;
 }
 
+// What makes a Windows program's paths and arguments UTF-8, as purr's own are (purr.manifest), so that a game runs from
+// a folder of any name: otherwise they're in this PC's code page, which has no way to write most of them. It's a manifest
+// in a resource file (.res), which the linker takes as it is. Returns its path, to free(). Its language is 0: the linker
+// leaves one of that out where a library of the game's brings a manifest of its own.
+static char *utf8_program(const build *b)
+{
+    static const char manifest[] =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+        "<assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\">"
+        "<application xmlns=\"urn:schemas-microsoft-com:asm.v3\"><windowsSettings>"
+        "<activeCodePage xmlns=\"http://schemas.microsoft.com/SMI/2019/WindowsSettings\">UTF-8</activeCodePage>"
+        "</windowsSettings></application></assembly>\n";
+    enum { SIZE = sizeof manifest - 1, PADDED = (SIZE + 3) & ~3 };
+    // Two resources, each a header of 32 bytes and its data: an empty one, which every such file starts with, and the
+    // manifest (kind 24) of a program (name 1)
+    uint8_t file[64 + PADDED] = {[4] = 32, [8] = 0xFF, 0xFF, [12] = 0xFF, 0xFF,
+                                 [32] = SIZE & 255, SIZE >> 8, [36] = 32, [40] = 0xFF, 0xFF, 24, 0, 0xFF, 0xFF, 1, 0};
+    memcpy(file + 64, manifest, SIZE);
+    char *path = path_join(b->cache, "utf8.res");
+    size_t size = 0;
+    char *there = sys_read_file(path, &size);
+    const bool same = there && size == sizeof file && memcmp(there, file, size) == 0; // A link stands while it does
+    free(there);
+    if (!same && !sys_write_file(path, (const char *)file, sizeof file)) say_error("can't write %s", path);
+    return path;
+}
+
 // On the web, a C function of the game's that nothing defines: natively a
 // library did, of a kind the web doesn't have.
 static void explain_web_externs(const char *text, const char *externs)
@@ -2830,6 +2862,7 @@ static bool link_objects(build *b, const file_list *objects, const c_side *c, co
     char *pdb_flag = NULL;
     char *ld_flag = NULL;
     char *imports_flag = NULL;
+    char *utf8 = NULL;
     char *mingw_lib = NULL, *dllcrt = NULL, *crtbegin = NULL, *crtend = NULL, *mingw_L = NULL;
 #ifdef _WIN32
     // Invoke ld.lld directly for Windows MinGW shared libraries (hot-reload game DLLs) to skip clang driver startup
@@ -2954,6 +2987,7 @@ static bool link_objects(build *b, const file_list *objects, const c_side *c, co
                     arg(&a, "-Xlinker"); // Not -Wl, which would split a path at its commas
                     arg(&a, natvis);
                 }
+                if (!shared) arg(&a, utf8 = utf8_program(b));
                 if (shared) {
                     if (pdb) {
                         pdb_flag = format("-Wl,--pdb=%s", pdb, NULL);
@@ -2998,6 +3032,7 @@ static bool link_objects(build *b, const file_list *objects, const c_side *c, co
     free(pdb_flag);
     free(ld_flag);
     free(imports_flag);
+    free(utf8);
     free(natvis);
     free(lto_cache);
     free(lto_jobs);
@@ -4280,6 +4315,7 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
                                      .split_code_part_bytes = 512u * 1024u,
                                      .build_cc = build_cc, .build_flags = native_flags, .build_libs = build_libs,
                                      .build_include = b->include, .build_engine = engine_src,
+                                     .build_engine_made = engine_of_this_machine, .build_engine_user = b,
                                      .visualizers = b->views != NULL,
                                      .embed = b->opts->embed, .embed_players = b->opts->embedded_clients,
                                      .externs = &externs,
@@ -8167,7 +8203,6 @@ static void remove_older_builds(const run *r)
 static int purr_unity_declared(const char *root, const build_options *opts)
 {
     run r = {0};
-    r.b.editor_libraries = editor_defaults(opts); // Before setup, as the build it's for has it: one engine, compiled once
     if (!build_setup(&r.b, root, opts, true)) return 1;
     if (!opts->watch) made_by(&r.b, r.b.made_by_cached); // One installation stamp for the whole build
     r.dir = path_absolute(opts->output);
@@ -8295,7 +8330,6 @@ static int unity_desktop(const char *root, const build_options *opts, file_list 
 {
     run r = {0};
     double step = generation_clock();
-    r.b.editor_libraries = editor_defaults(opts); // Before setup selects the default Apple SDK
     if (!build_setup(&r.b, root, opts, true)) return 1;
     generation_time("setup", step);
     step = generation_clock();

@@ -38,7 +38,7 @@ public class Deal
 
 // What the Inspector shows and where the asset is made from change nothing the build holds
 [CreateAssetMenu(menuName = "Turrets/Blueprint", fileName = "Blueprint")]
-public class TurretBlueprint : ScriptableObject
+public partial class TurretBlueprint : ScriptableObject
 {
     [Header("Price"), Tooltip("What the turret costs")]
     [Range(0, 1000)] public int cost = 100;
@@ -64,9 +64,14 @@ public class TurretBlueprint : ScriptableObject
             int sum = cost;
             foreach (var step in upgradeCosts)
                 sum += step;
+            int raised = 0;
+            if (sum > cost) raised = sum - cost;
+            Priced(raised);
             return sum;
         }
     }
+
+    partial void Priced(int raised); // It has no body, so C# leaves out its calls
 
     public int CostAt(int level) => level < upgradeCosts.Length ? cost + upgradeCosts[level] : Total;
 

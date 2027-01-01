@@ -27,6 +27,7 @@ typedef struct animated_clip {
     int legacy; // 1 for one only an Animation plays, 0 for one only an Animator does, -1 where the file doesn't say
     animated_curve *curves; // Those that move, those that turn, those that size
     int count, capacity;
+    clip_sets sets; // ...and what it sets that may be the match's (unity_clip_sets.inc)
 } animated_clip;
 
 typedef struct animated_id {
@@ -91,11 +92,47 @@ static void animated_modified(const id_table *ids, const char *guid, const int64
 // ---------------------------------------------------------------------------
 // The files
 
-// The text of one, NULL where it isn't text. A clip's places, turns and sizes come first in its file, and all its other
-// curves after them, many times as long for a person's: those aren't read
+// What a curve that isn't a place, a turn or a size is on, by Unity's number of its class: NULL for what the match has
+// nothing of, such as a renderer
+static const char *animated_set_on(const long class_id)
+{
+    static const struct {
+        int id;
+        const char *name;
+    } known[] = {{1, "GameObject"}, {58, "CircleCollider2D"}, {60, "PolygonCollider2D"}, {61, "BoxCollider2D"}, {64, "MeshCollider"}, {65, "BoxCollider"},
+                 {66, "CompositeCollider2D"}, {68, "EdgeCollider2D"}, {70, "CapsuleCollider2D"}, {114, "MonoBehaviour"}, {135, "SphereCollider"},
+                 {136, "CapsuleCollider"}, {143, "CharacterController"}, {154, "TerrainCollider"}, {19719996, "TilemapCollider2D"}};
+    for (size_t i = 0; i < sizeof known / sizeof known[0]; i++) {
+        if (known[i].id == class_id) return known[i].name;
+    }
+    return NULL;
+}
+
+// Leaves of a clip's text from `at`, its list of such curves, those on what the match may have: a person's has hundreds of
+// others, as long as all the rest
+static void animated_text_sets(char *at)
+{
+    char *to = strchr(at, '\n'), *from = to;
+    while (from && strncmp(from, "\n  - ", 5) == 0) {
+        char *end = from + 1;
+        do end = strchr(end + 1, '\n');
+        while (end && strncmp(end, "\n    ", 5) == 0);
+        const size_t length = end ? (size_t)(end - from) : strlen(from);
+        const char *class_id = strstr(from, "\n    classID: ");
+        if (class_id && class_id < from + length && animated_set_on(strtol(class_id + 14, NULL, 10))) {
+            memmove(to, from, length);
+            to += length;
+        }
+        from = end;
+    }
+    if (to && *to) strcpy(to, "\n");
+}
+
+// The text of one, NULL where it isn't text. A clip's places, turns and sizes come first in its file, then its other curves,
+// and after those the editor's own copy of them all, which isn't read
 static char *animated_text(const asset *a)
 {
-    static const char rest[] = "\n  m_FloatCurves:";
+    static const char rest[] = "\n  m_PPtrCurves:";
     FILE *f = disk_open(a->path);
     if (!f) return NULL;
     const bool clip = ends_with(a->path, ".anim");
@@ -116,7 +153,11 @@ static char *animated_text(const asset *a)
         }
     } while (got == PIECE && n < ANIMATED_MOST);
     fclose(f);
-    if (n) return s;
+    if (n) {
+        char *sets = clip ? strstr(s, "\n  m_FloatCurves:") : NULL;
+        if (sets) animated_text_sets(sets + 1);
+        return s;
+    }
     free(s);
     return NULL;
 }
@@ -163,6 +204,25 @@ static void animated_curves(animated_clip *clip, const yaml_node *list, const an
     }
 }
 
+static void animated_sets(animated_clip *clip, const yaml_node *list)
+{
+    for (int i = 0; list && list->kind == YAML_SEQ && i < list->count; i++) {
+        const yaml_node *one = list->items[i], *keys = yaml_get(yaml_get(one, "curve"), "m_Curve");
+        const char *on = animated_set_on((long)yaml_number(one, "classID", 0));
+        if (!on || !keys || keys->kind != YAML_SEQ || !keys->count) continue;
+        char script[33];
+        yaml_reference(yaml_get(one, "script"), script);
+        clip_set s = {.path = dup(yaml_text(one, "path", "")), .type = dup(script[0] ? script : on), .property = dup(yaml_text(one, "attribute", "")),
+                      .least = yaml_number(keys->items[0], "value", 0)};
+        s.most = s.least;
+        for (int k = 1; k < keys->count; k++) {
+            s.least = fmin(s.least, yaml_number(keys->items[k], "value", 0));
+            s.most = fmax(s.most, yaml_number(keys->items[k], "value", 0));
+        }
+        clip_sets_put(&clip->sets, s);
+    }
+}
+
 static void animated_clip_read(animated_file *f, const yaml_document *d)
 {
     grow((void **)&f->clips, &f->capacity, f->count, sizeof *f->clips);
@@ -173,6 +233,7 @@ static void animated_clip_read(animated_file *f, const yaml_document *d)
     animated_curves(clip, yaml_get(d->body, "m_RotationCurves"), ANIMATED_TURNS, false);
     animated_curves(clip, yaml_get(d->body, "m_EulerCurves"), ANIMATED_TURNS, true);
     animated_curves(clip, yaml_get(d->body, "m_ScaleCurves"), ANIMATED_SIZES, false);
+    animated_sets(clip, yaml_get(d->body, "m_FloatCurves"));
 }
 
 static void animated_put(animated_ids *ids, const animated_id one)
@@ -239,6 +300,7 @@ static void animated_free(asset *a)
     for (int i = 0; i < f->count; i++) {
         for (int k = 0; k < f->clips[i].count; k++) free(f->clips[i].curves[k].path);
         free(f->clips[i].curves);
+        clip_sets_free(&f->clips[i].sets);
         free(f->clips[i].name);
     }
     free(f->clips);
@@ -310,22 +372,6 @@ static const animated_clip *animated_clip_of(project *p, const animated_id *at)
 
 // ---------------------------------------------------------------------------
 // What a clip does to the match's colliders
-
-// The object a curve is of, as Unity finds it: down from the animator's by the names in its path, the first of each name.
-// NULL for none, or for one the match hasn't
-static const node *animated_object(const node *n, const char *path)
-{
-    while (n && *path) {
-        const size_t length = strcspn(path, "/");
-        const node *found = NULL;
-        for (int i = 0; i < n->child_count && !found; i++) {
-            if (strncmp(n->children[i]->name, path, length) == 0 && !n->children[i]->name[length]) found = n->children[i];
-        }
-        n = found && in_match(found) ? found : NULL;
-        path += length + (path[length] == '/');
-    }
-    return n;
-}
 
 typedef struct animated_search {
     const emitter *e;
@@ -405,21 +451,24 @@ static void animated_warn(const node *n, const owned *o, const animated_clip *cl
     physics_warn(s->e, n, what, why);
 }
 
-// Once for each: the first of its clips that moves a collider
+// Once for each: the first of its clips that moves a collider. And each clip that sets something of the match's, said at the
+// clip itself
 static void animated_said_of(const emitter *e, const node *n, const owned *o)
 {
     const animated_search any = {.e = e, .here = physics_said_here(e, o), .instance = n->instance};
     animated_search s = any;
-    if (!animated_meets(&s, n)) return; // (before a file is read for it)
+    const bool meets = animated_meets(&s, n);
+    if (!meets && !clip_sets_matter(n)) return; // (before a file is read for it)
     const bool animator = o->component == &unitys_animator;
     animated_ids plays = animated_played(e->p, o);
-    bool said = false;
-    for (int i = 0; i < plays.count && !said; i++) {
+    bool said = !meets;
+    for (int i = 0; i < plays.count; i++) {
         const animated_clip *clip = animated_clip_of(e->p, &plays.items[i]);
         if (!clip || clip->legacy == animator) continue;
+        if (clip->sets.count) clip_sets_said(n, &clip->sets, asset_lookup(e->p, plays.items[i].guid)->local, clip->name, false);
         for (int k = 0; k < clip->count && !said; k++) {
             const animated_curve *c = &clip->curves[k];
-            const node *moved = animated_object(n, c->path);
+            const node *moved = clip_object(n, c->path, false);
             if (!moved) continue;
             // One that stays where it starts still takes the object there, but the animator's own with Apply Root Motion,
             // which goes and turns as far as a clip does from where it is
@@ -437,10 +486,12 @@ static void animated_said_of(const emitter *e, const node *n, const owned *o)
     free(plays.items);
 }
 
-// Said of each that's on from `n` down. One beside a PurrAnimator is Unity's to show what the match plays
+// Said of each that's on from `n` down, and of each PurrAnimator what its clips set. An Animator beside one is Unity's to show
+// what the match plays
 static void animated_said(const emitter *e, const node *n)
 {
     if (!in_match(n)) return;
+    clip_sets_played(n);
     for (int i = 0; i < n->owned_count; i++) {
         const owned *o = &n->owned[i];
         if (!o->removed && animated_component(o->component) && physics_number(o, "m_Enabled", 1) != 0 && !animator_owned(n)) animated_said_of(e, n, o);

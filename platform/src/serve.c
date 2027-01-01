@@ -130,7 +130,7 @@ static bool serve_read_opening(const purr_game *game, const char *path)
         fputs("purr: --opening: this game's matches start with nothing, so there's nothing to open them with\n", stderr);
         return false;
     }
-    FILE *f = fopen(path, "rb" PURR_OWN_FILE);
+    FILE *f = purr_own_file_open(path, "rb");
     if (!f) {
         fprintf(stderr, "purr: --opening: can't open %s\n", path);
         return false;
@@ -195,7 +195,7 @@ static bool serve_load(const purr_serve_desc *desc)
     if (!desc->assets) return true;
     char path[4096];
     if (!serve_beside(desc->pack_name, "pack", path, sizeof path)) return false;
-    FILE *f = fopen(path, "rb" PURR_OWN_FILE);
+    FILE *f = purr_own_file_open(path, "rb");
     if (!f) { fprintf(stderr, "purr: cannot open server assets at %s\n", path); return false; }
     bool ok = fseek(f, 0, SEEK_END) == 0;
     const long size = ok ? ftell(f) : -1;
@@ -436,7 +436,7 @@ static void serve_checkpoint(void *user, const uint8_t *data, const uint32_t siz
     char path[4096], next[4096];
     serve_path(path, sizeof path, j->folder, "checkpoint");
     serve_path(next, sizeof next, j->folder, "checkpoint.next");
-    FILE *f = fopen(next, "wb" PURR_OWN_FILE);
+    FILE *f = purr_own_file_open(next, "wb");
     const bool written = f && fwrite(data, 1, size, f) == size && serve_sync(f);
     if (f) fclose(f);
 #ifdef _WIN32
@@ -467,7 +467,7 @@ static bool serve_write(const char *folder, const char *name, const uint8_t *dat
 {
     char path[4096];
     serve_path(path, sizeof path, folder, name);
-    FILE *f = fopen(path, "wb" PURR_OWN_FILE);
+    FILE *f = purr_own_file_open(path, "wb");
     const bool written = f && fwrite(data, 1, size, f) == size && serve_sync(f);
     if (f) fclose(f);
     if (!written) remove(path);
@@ -489,7 +489,7 @@ static serve_got serve_read(const char *path, uint8_t **bytes, uint32_t *size, c
     *bytes = NULL;
     *size = 0;
     errno = 0;
-    FILE *f = fopen(path, "rb" PURR_OWN_FILE);
+    FILE *f = purr_own_file_open(path, "rb");
     if (!f) {
         if (errno == ENOENT) return SERVE_ABSENT;
         *why = errno ? strerror(errno) : "it couldn't be opened";
@@ -1053,7 +1053,7 @@ int purr_serve(const purr_serve_desc *desc)
         return 2;
     }
     if (!command && !host.allow_anonymous_create && serve_beside(NULL, "authenticator", beside, sizeof beside)) {
-        FILE *there = fopen(beside, "rb" PURR_OWN_FILE);
+        FILE *there = purr_own_file_open(beside, "rb");
         if (there) fclose(there);
         else beside[0] = 0;
     }

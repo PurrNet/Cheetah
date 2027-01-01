@@ -50,7 +50,7 @@
 #define AGED_PAIR AGED "_9100000_" AVATAR "_9000000"
 #define JAB_CLIP JAB "_7400000_" AVATAR "_9000000"
 #define WALK_CLIP WALK "_7400000_" AVATAR "_9000000"
-#define EXPORTED "PURRANIM 2 0123456789abcdef0123456789abcdef\n" // The first line of a pair's .txt
+#define EXPORTED "PURRANIM 4 0123456789abcdef0123456789abcdef\n" // The first line of a pair's .txt
 #define TO(id, guid, type) "{fileID: " #id ", guid: " guid ", type: " #type "}"
 
 // A root GameObject of the scene, `id` its number (its documents id00, id01, ...); its PurrAnimator, and a script
@@ -381,6 +381,89 @@ PURR_TEST(unity_animators_leave_out_events_the_game_has_no_struct_for)
     PURR_CHECK(has(declared, "case 377071061: this.Send(Game.HitboxOn {"));
     PURR_CHECK(lacks(declared, "Stepped") && lacks(declared, "Waved"));
     unity_sources_free(&s);
+}
+
+// What a controller has that the match makes nothing of, as its export lists it: a warning of each kind at its file, once for
+// the avatars it's played on
+PURR_TEST(unity_animators_say_what_a_controller_has_that_does_nothing)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX));
+#define IGNORED "in Assets/Fighter.controller\nadditiveReference Flinch\nikPass Upper Body\nwriteDefaults Jab\nbehaviour Combo on Jab\nwriteDefaults Big Walk\n" \
+                "behaviour Steps on Big Walk\nbehaviour Steps on Base Layer\n"
+    write_export(PAIR, ".txt", EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\n" IGNORED);
+    write_export(AGED_PAIR, ".txt", EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\n" IGNORED);
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, false));
+    PURR_CHECK(has(said, "Assets/Fighter.controller: warning: Fighter has Write Defaults off in the state Jab and 1 more, which does "
+                         "nothing in the match. Turn it on\n"));
+    PURR_CHECK(has(said, "Assets/Fighter.controller: warning: Fighter has IK Pass on in the layer Upper Body, which does nothing in the "
+                         "match. Turn it off, and set IK goals in a [Simulate] method\n"));
+    PURR_CHECK(has(said, "Assets/Fighter.controller: warning: Fighter has the behaviour Combo on Jab and 2 more, which never run. Check "
+                         "the state in a [Simulate] method instead\n"));
+    PURR_CHECK(has(said, "Assets/Fighter.controller: warning: Fighter has an Additive Reference Pose on the clip Flinch, which does "
+                         "nothing in the match. Make that pose the clip's first frame\n"));
+    PURR_CHECK(times(said, "Fighter.controller: warning: ") == 4);
+    unity_sources_free(&s);
+    // None of one that's in no PurrAnimator the match plays, or that has nothing of it
+    write_export(PAIR, ".txt", EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\nin Assets/Fighter.controller\n");
+    write_export(AGED_PAIR, ".txt", EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\n");
+    PURR_CHECK(bake_saying(&s, said, sizeof said, false));
+    PURR_CHECK(lacks(said, "Fighter.controller: warning: "));
+    unity_sources_free(&s);
+}
+
+// What a clip of a PurrAnimator sets on the match's objects, as its export lists its curves: a warning at the clip, once for
+// all that play it, where the object has what it sets, on or off
+PURR_TEST(unity_animators_say_what_a_clip_sets_that_does_nothing)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX));
+#define CURVE(clip, type, property, least, most, path) "curve\t" clip "\tAssets/" clip ".anim\t" type "\t" property "\t" least "\t" most "\t" path "\n"
+#define PLAYS(curves) EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\nin Assets/Fighter.controller\n" curves
+    // Fist, saved off under Fighter and Twin's hand, with a hitbox
+#define A_FIST(id, above) \
+    "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n  - component: {fileID: " #id "04}\n  m_Name: Fist\n" \
+    "  m_IsActive: 0\n--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n" \
+    "  m_LocalPosition: {x: 0, y: 1, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: " #above "01}\n" \
+    "--- !u!65 &" #id "04\nBoxCollider:\n  m_GameObject: {fileID: " #id "00}\n  m_IsTrigger: 1\n  m_Enabled: 1\n  m_Size: {x: 1, y: 1, z: 1}\n" \
+    "  m_Center: {x: 0, y: 0, z: 0}\n"
+#define HANDED(id, name, hand) \
+    "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n  m_Name: " name "\n  m_IsActive: 1\n" \
+    "--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n" \
+    "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children:\n  - {fileID: " #hand "01}\n  m_Father: {fileID: 0}\n"
+    static const char *const ring[] = {
+        HANDED(10, "Fighter", 20) ANIMATOR(10, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1") SCRIPT(10, BRAWLER) A_FIST(20, 10),
+        HANDED(11, "Twin", 21) ANIMATOR(11, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0") A_FIST(21, 11),
+        NULL,
+    };
+    write_scene("Arena.unity", "a41e0000000000000000000000000100", ring);
+    static const struct {
+        const char *curves, *said[3];
+    } cases[] = {
+        {PLAYS(CURVE("Jab", "GameObject", "m_IsActive", "0", "1", "Fist")),
+         {"Assets/Jab.anim: warning: Jab turns Fist on and off, which does nothing in the match. Turn it on and off in a [Simulate] method or with an event of the clip\n"}},
+        {PLAYS(CURVE("Jab", "BoxCollider", "m_Enabled", "0", "1", "Fist") CURVE("Jab", "Brawler", "m_Enabled", "0", "0", "")
+               CURVE("Walk", "BoxCollider", "m_Size.x", "1", "2", "Fist") CURVE("Walk", "BoxCollider", "m_Size.y", "1", "2", "Fist")),
+         {"Assets/Jab.anim: warning: Jab turns Fist's BoxCollider and 1 more on and off, which does nothing in the match. Turn them on and off in a [Simulate] method "
+          "or with an event of the clip\n",
+          "Assets/Walk.anim: warning: Walk changes the Size of Fist's BoxCollider, which does nothing in the match. Set it in a [Simulate] method or with an event of "
+          "the clip\n"}},
+        // None of what is as the clip has it, of what isn't there, and of another script's
+        {PLAYS(CURVE("Jab", "GameObject", "m_IsActive", "0", "0", "Fist") CURVE("Jab", "GameObject", "m_IsActive", "0", "1", "Foot")
+               CURVE("Jab", "Game.Rig", "m_Weight", "0", "1", "Fist") CURVE("Walk", "BoxCollider", "m_Size.x", "1", "1", "Fist")), {NULL}},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        write_export(PAIR, ".txt", cases[i].curves);
+        unity_sources s;
+        static char said[32768];
+        unity_assets_set_meshes(false);
+        PURR_CHECK(bake_saying(&s, said, sizeof said, 1));
+        int count = 0;
+        for (; cases[i].said[count]; count++) PURR_CHECK(has(said, cases[i].said[count]));
+        PURR_CHECK(times(said, ".anim: warning: ") == count);
+        unity_sources_free(&s);
+    }
 }
 
 // Two parameters whose names have one hash, which code finds them by, are an error at the controller, and two clip events'

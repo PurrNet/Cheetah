@@ -1214,6 +1214,20 @@ PURR_TEST(animator_a_bool_is_a_trigger_where_one_sets_it)
     purr_world_free(&w);
 }
 
+// Entry's transitions are asked as a layer begins, or from its first Exit on
+PURR_TEST(animator_begins_by_entry_or_in_its_default_state)
+{
+    static purr_world w;
+    init(&w);
+    PURR_CHECK(w.StartProbe.byEntry == 1 && w.StartProbe.inDefault == 0);
+    ticks(&w, 6);
+    PURR_CHECK(w.StartProbe.inDefault == 0);
+    // Calm is 8 ticks long, and goes to Exit as it ends
+    ticks(&w, 2);
+    PURR_CHECK(w.StartProbe.byEntry == 1 && w.StartProbe.inDefault == 1);
+    purr_world_free(&w);
+}
+
 // ---------------------------------------------------------------- sync groups and marks, as Unreal's
 
 static void stride(purr_world *w, int parameter, float value)

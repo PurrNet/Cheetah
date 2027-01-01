@@ -12,12 +12,31 @@ using static PurrNet.Cheetah.Match;
 
 public struct Main : IScene { }
 
-public static class Rules
+public struct PackRow : IRow { public Entity entity; public Pack pack; }
+
+public static partial class Rules
 {
     [On<Events.EarlySpawned>, With<Main>]
     static void Setup(Events.EarlySpawned spawned)
     {
         Spawn(new Board());
         Spawn(new Pack(), new Transform { localPosition = new float3(3, 0, 0) });
+    }
+
+    [Simulate]
+    static void Charge(ref Toll toll) => toll.paid += 2;
+
+    static partial void Passed(int asked);
+    static int Twice(int n) => n * 2;
+
+    // A query's row that a call with no body names, which is no local in the match
+    [Simulate]
+    static void Count(Query<PackRow> packs, ref Toll toll)
+    {
+        foreach (var row in packs)
+        {
+            if (row.pack.asked > 1000) toll.paid++;
+            Passed(Twice(row.pack.asked));
+        }
     }
 }

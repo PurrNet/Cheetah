@@ -131,6 +131,8 @@ namespace PurrNet.Cheetah.Editor
             foreach (var wheel in wheels) replaced[wheel] = Replacement(wheel, undo, true);
             foreach (var joint in joints) replaced[joint] = Replacement(joint, undo, false);
             var made = 0;
+            var layered = new List<(GameObject on, string set)>();
+            var turned = new List<(GameObject on, string kind)>();
             var swaps = new List<PurrReplaced.Swap>();
             foreach (var pair in replaced)
             {
@@ -142,6 +144,21 @@ namespace PurrNet.Cheetah.Editor
                 if (tensor != null && tensor.propertyType == SerializedPropertyType.Boolean && !tensor.boolValue)
                     Debug.LogWarning($"Purr: {pair.Key.name}'s Rigidbody had a custom Inertia Tensor, which isn't supported. Its PurrRigidbody computes it from its colliders. " +
                                      "Change the colliders to adjust it.", pair.Value.gameObject);
+                var set = LayersSet((Component)pair.Key);
+                if (set != "") layered.Add((pair.Value.gameObject, set));
+                if (Turned((Component)pair.Key)) turned.Add((pair.Value.gameObject, pair.Key.GetType().Name));
+            }
+            foreach (var alike in layered.GroupBy(l => l.set))
+            {
+                var first = alike.First().on;
+                Debug.LogWarning($"Purr: {first.name}'s Rigidbody{(alike.Count() > 1 ? $" and {alike.Count() - 1} more" : "")} had {alike.Key} set, which the match has no equal of. " +
+                                 "Use the Layer Collision Matrix (Project Settings > Physics) instead.", first);
+            }
+            foreach (var alike in turned.GroupBy(t => t.kind))
+            {
+                var first = alike.First().on;
+                Debug.LogWarning($"Purr: {first.name}'s {alike.Key}{(alike.Count() > 1 ? $" and {alike.Count() - 1} more" : "")} had Auto Configure Connected Orientation off, which the match has no equal of. " +
+                                 "Turn the two objects as the joint should hold them instead.", first);
             }
             // A prefab's variants, and those of it placed in scenes, keep what they changed on each
             using var going = PurrOverrides.Replacing(swaps);
@@ -166,6 +183,22 @@ namespace PurrNet.Cheetah.Editor
                 made++;
             }
             return made;
+        }
+
+        // Which of a Rigidbody's Layer Overrides are set, that a PurrRigidbody has none of: "Exclude Layers", or "" for none
+        static string LayersSet(Component body)
+        {
+            if (body.GetType().Name != "Rigidbody") return ""; // (a type of a module the project can be without)
+            using var saved = new SerializedObject(body);
+            return string.Join(" and ", new[] { ("m_IncludeLayers.m_Bits", "Include Layers"), ("m_ExcludeLayers.m_Bits", "Exclude Layers") }
+                .Where(one => saved.FindProperty(one.Item1) is SerializedProperty bits && bits.longValue != 0).Select(one => one.Item2));
+        }
+
+        // Whether a joint has a Connected Orientation of its own (Unity 7)
+        static bool Turned(Component joint)
+        {
+            using var saved = new SerializedObject(joint);
+            return saved.FindProperty("m_AutoConfigureConnectedOrientation") is SerializedProperty auto && !auto.boolValue;
         }
 
         // Whether a component is one of Unity's of the kinds named that the package has one for

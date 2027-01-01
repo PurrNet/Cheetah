@@ -1,0 +1,9 @@
+// expect: an indexed element is a copy, so the mut method 'Bump' can't change it in place
+[InPlace]
+struct Counted { int n; mut void Bump() { n += 1; } }
+singleton Field { List<Counted> rows; }
+system Step(mut Field field)
+{
+    parallel (var i in field.rows) { field.rows[i].Bump(); }
+}
+scene Main { }

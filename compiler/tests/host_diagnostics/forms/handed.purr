@@ -32,6 +32,14 @@ event(Spawned) Pup_Begin(World world, mut Pup pup)
 {
 }
 
+event(Changed<Pup.low> purrChange) Pup_Lower(mut Pup pup)
+{
+    int before = pup.hp;
+    int kept = pup.changes;
+    pup.changes++;
+    //purr:read kept before
+}
+
 event(Changed<Pup.hp> purrChange) Pup_Changed(mut Pup pup)
 {
     int was = purrChange.old;

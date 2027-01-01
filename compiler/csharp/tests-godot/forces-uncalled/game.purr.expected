@@ -1,0 +1,26 @@
+settings
+{
+    title = "ForcesUncalledTest";
+    tickRate = 60;
+}
+
+component Barge { }
+
+component Buoy { }
+
+component Raft { }
+
+scene Main { }
+
+component Rocket { }
+
+event(EarlySpawned) Rocket_Setup(with Main)
+{
+    Spawn(Rocket, Box3D.Body);
+    Spawn(Tug, Rocket, Box3D.Body);
+    Spawn(Buoy, Box3D.Body);
+    Spawn(Raft, Buoy, Box3D.Body);
+    Spawn(Barge, Raft, Buoy, Box3D.Body);
+}
+
+component Tug { }

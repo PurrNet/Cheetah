@@ -79,8 +79,8 @@ static uint64_t play(const purr_jobs *tick, const purr_jobs *frame, const purr_j
     purr_world_init(&world, 1.0f);
     purr_local_init(&local);
     views.jobs = work;
-    int hp[100], read[100] = {0}, got[100] = {0}, dots[100], nums[103], cells[16] = {0}, saw[100], mine[100];
-    for (int i = 0; i < 100; i++) hp[i] = dots[i] = nums[i] = mine[i] = i;
+    int hp[100], read[100] = {0}, got[100] = {0}, dots[100], nums[103], cells[16] = {0}, tiles[100], saw[100], mine[100];
+    for (int i = 0; i < 100; i++) hp[i] = dots[i] = nums[i] = tiles[i] = mine[i] = i;
     cells[15] = 1;
     int count = 100;
     for (int t = 1; t < 9; t++) {
@@ -94,6 +94,7 @@ static uint64_t play(const purr_jobs *tick, const purr_jobs *frame, const purr_j
                 hp[i] += 2;
                 got[i] = hp[i] + 2 * i;
             }
+            for (int i = 0; i < 100; i++) tiles[i] = (i + t + 1) * 2 + i + t;
             for (int i = 0; i < 100; i++) hp[i % 10] += 1;
         }
         if (t == 3) {
@@ -121,6 +122,7 @@ static uint64_t play(const purr_jobs *tick, const purr_jobs *frame, const purr_j
         PURR_CHECK(said(world.Said.dots, dots, 100));
         PURR_CHECK(said(world.Said.nums, nums, count));
         PURR_CHECK(said(world.Said.cells, cells, 16));
+        PURR_CHECK(said(world.Said.tiles, tiles, 100));
 
         const uint64_t hash = purr_world_hash(&world);
         const purr_jobs *const were = purr_loops_enter(frame);

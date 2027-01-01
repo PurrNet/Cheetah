@@ -207,6 +207,8 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | A `CompositeCollider2D` on a body that moves | One body of its merged shapes: give the object a `PurrRigidbody2D` (Make Simulated does). Unity's `Rigidbody2D` stays beside it, because the composite requires one, and the match doesn't use it |
 | **Fixed Timestep** (Project Settings > Time) | Nothing: it is only for Unity's own physics. The match steps at [its tick rate](settings.md#the-tick-rate) |
 | **Gravity** and **Bounce Threshold** (Project Settings > Physics 2D) | The same, set as the match starts |
+| **Max Translation Speed** and **Max Rotation Speed** (Project Settings > Physics 2D) | How far a body moves and turns in a step at most, as in Unity, up to a quarter of a turn and 400 meters a second |
+| **Linear Sleep Tolerance** (Project Settings > Physics 2D), where you changed it | The speed a body falls asleep below, but at least 5 centimeters a second where you raised it |
 | The object's **Layer**, and Physics 2D's **Layer Collision Matrix** | The same: each collider meets what its layer's row meets (Layers, below) |
 | `PurrHingeJoint2D`, `PurrDistanceJoint2D`, `PurrSpringJoint2D`, `PurrFixedJoint2D`, `PurrSliderJoint2D`, `PurrWheelJoint2D`, `PurrFrictionJoint2D` | The same joint, between the same bodies or the body and the world (Joints, below) |
 
@@ -254,7 +256,8 @@ and plays):
 | A `PolygonCollider2D` whose path crosses itself or another | It's cut into convex pieces as far as can be, and some of what it fills may be left out. Make each path one that crosses no path |
 | A `PolygonCollider2D` no wider anywhere than a centimeter | Box2D makes nothing of it: it's left out. Give it a path around some room |
 | An `EdgeCollider2D`'s **Use Adjacent Start Point** or **End Point** | Not read: a body sliding off an end can catch on its corner. Turn them off |
-| **Layer Overrides** (Include and Exclude Layers), on a collider or a `PurrRigidbody2D` | It meets what its layer's row of the Layer Collision Matrix says. Set both to Nothing, and put the object on a layer that meets what it should |
+| **Layer Overrides**, on a collider or a `PurrRigidbody2D` | It meets what its layer's row of the Layer Collision Matrix says. Set Include and Exclude Layers to Nothing and the others to Everything, and put the object on a layer that meets what it should |
+| Any other setting you changed that does nothing in the match, such as the project's **Velocity Iterations** | It does nothing. Reset it |
 | **Use Full Kinematic Contacts** | The kinematic body meets dynamic bodies alone. Turn it off |
 | A `PurrRigidbody2D` on an object turned about X or Y | It starts where Unity has it, and as it moves its object shows its turn about z alone. Flip its sprite (the `SpriteRenderer`'s Flip) or a child object rather than turn the body's |
 
@@ -1682,8 +1685,8 @@ true` to the query.
   side alone), so a body sliding fast across the joint of two segments in a line can catch on it. Leave no point in
   the middle of a flat stretch.
 - **Sleep comes at Box2D's speeds**: a body sleeps once it and everything touching it has moved slower than 5
-  centimeters a second for half a second. Unity's **Time To Sleep**, **Linear Sleep Tolerance** and **Angular Sleep
-  Tolerance** aren't read.
+  centimeters a second for half a second, where Unity's default is 1 centimeter. Set another speed with **Linear Sleep
+  Tolerance**. Unity's **Time To Sleep** and **Angular Sleep Tolerance** aren't read.
 - **Damping is given in Box2D's four steps a tick**, so a damped body slows a hair more each tick than in Unity (two
   thousandths of its speed more at a damping of 4, 50 ticks a second).
 - **A Dynamic body sent to a place** (`MovePosition`) falls 5/8 of what Unity's does in that step (Box2D's four steps
@@ -1701,9 +1704,7 @@ true` to the query.
   reads the mass it last had in the Inspector.
 - **The tick an object is made, `inertia` is worked out by the build**, as the physics would, and can be a millionth
   from what it reads the next tick: 0.666666687 then 0.666666746 for a box a meter across that weighs 4.
-- **Solver settings aren't read**: Velocity and Position Iterations, Max Translation Speed, Baumgarte and the rest of
-  Physics 2D's settings but Gravity, Bounce Threshold, Max Rotation Speed, the Layer Collision Matrix and the queries' two,
-  which are taken as on.
+- **Solver settings aren't read**, such as Velocity and Position Iterations and Baumgarte. The queries' two are taken as on.
 - **A cast's `point` can be a centimeter from Unity's along a face.** `BoxCast`, `CircleCast`, `CapsuleCast` and a
   collider's or a body's `Cast` give the middle of where the two shapes meet, as Unity's do, with Unity's skin on boxes
   and polygons. Where a box's face lies along another's and runs past its end (a box half over a ledge's end), Unity's

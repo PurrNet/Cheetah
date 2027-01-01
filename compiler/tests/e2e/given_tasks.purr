@@ -1,10 +1,10 @@
 // Tasks started for another entity by a call `at` it: each is that entity's, with every
 // component it takes, whether it changes it or only reads it, started by the call itself or by a function it calls; and
-// Task.CancelAll and Task.Count name one that's given what it needs
+// Task.CancelAll and Task.Count name one that's given what it needs. A task keeps names that start with `_` too
 
 settings { title = "given tasks"; }
 scene Main { }
-component Fighter { int hp; int falls; float seen; int ticks; }
+component Fighter { int hp; int falls; float seen; int ticks; int cheers; }
 component Armor { int left; }
 singleton Said { List<int> all; }
 component Trap { Entity<Fighter> fighter; }
@@ -32,6 +32,14 @@ async void Looking() given (Transform transform, mut Fighter fighter, Armor armo
     fighter.seen = transform.localPosition.y * 10 + armor.left;
 }
 void Look() given (Fighter fighter) { if (fighter.hp > 0) Looking(); }
+int Cheered() given (mut Fighter fighter) { return ++fighter.cheers; }
+async void Cheer(int _by) given (mut Fighter fighter)
+{
+    _ = Cheered();
+    int _step = _by * 10;
+    await Wait.Ticks(1);
+    fighter.cheers += _step + _by;
+}
 async int Counting() given (mut Fighter fighter)
 {
     while (true)
@@ -60,6 +68,7 @@ event(EarlySpawned) Start(with Main)
         Say(Task.Count(trap.fighter, Counting));
     }
     if (tick == 15) Task.CancelAll(trap.fighter, Counting);
+    if (tick == 16) (Cheer(4) at trap.fighter);
 }
 
 [Tick, After(Springs)] system Tells(Fighter fighter, Transform transform)
@@ -74,4 +83,5 @@ event(EarlySpawned) Start(with Main)
         Say(int(fighter.seen));
         Say(fighter.ticks);
     }
+    if (tick == 19) Say(fighter.cheers);
 }
