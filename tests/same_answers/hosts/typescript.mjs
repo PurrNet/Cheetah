@@ -116,6 +116,7 @@ class Quat {}
 const entities = [];
 let making = null, start = null;
 class Simulated {
+    #at; // (Private: a case may have a method at of its own)
     static spawn({ position, ...given } = {}) {
         start = position ?? null;
         const made = new this();
@@ -123,14 +124,14 @@ class Simulated {
         return Object.assign(made, given);
     }
     constructor() {
-        this.at = making ?? [start ?? new Vec3()];
+        this.#at = making ?? [start ?? new Vec3()];
         start = null;
         const whole = making ? [] : entities.filter(e => Object.values(e).includes(new.target));
         if (whole.length > 1) throw Error("Which entity?");
-        for (const of of Object.values(whole[0] ?? {}).filter(of => of !== new.target)) together(this.at, () => new of());
+        for (const of of Object.values(whole[0] ?? {}).filter(of => of !== new.target)) together(this.#at, () => new of());
     }
-    get position() { return this.at[0]; }
-    set position(to) { this.at[0] = to; }
+    get position() { return this.#at[0]; }
+    set position(to) { this.#at[0] = to; }
     get alive() { return true; } // (No case destroys one)
 }
 function together(at, make) {
