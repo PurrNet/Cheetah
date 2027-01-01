@@ -2604,6 +2604,33 @@ static char *page_imports_flag(const char *output, const char *platform_lib)
     return flag;
 }
 
+// What makes a Windows program's paths and arguments UTF-8, as purr's own are (purr.manifest), so that a game runs from
+// a folder of any name: otherwise they're in this PC's code page, which has no way to write most of them. It's a manifest
+// in a resource file (.res), which the linker takes as it is. Returns its path, to free(). Its language is 0: the linker
+// leaves one of that out where a library of the game's brings a manifest of its own.
+static char *utf8_program(const build *b)
+{
+    static const char manifest[] =
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n"
+        "<assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\">"
+        "<application xmlns=\"urn:schemas-microsoft-com:asm.v3\"><windowsSettings>"
+        "<activeCodePage xmlns=\"http://schemas.microsoft.com/SMI/2019/WindowsSettings\">UTF-8</activeCodePage>"
+        "</windowsSettings></application></assembly>\n";
+    enum { SIZE = sizeof manifest - 1, PADDED = (SIZE + 3) & ~3 };
+    // Two resources, each a header of 32 bytes and its data: an empty one, which every such file starts with, and the
+    // manifest (kind 24) of a program (name 1)
+    uint8_t file[64 + PADDED] = {[4] = 32, [8] = 0xFF, 0xFF, [12] = 0xFF, 0xFF,
+                                 [32] = SIZE & 255, SIZE >> 8, [36] = 32, [40] = 0xFF, 0xFF, 24, 0, 0xFF, 0xFF, 1, 0};
+    memcpy(file + 64, manifest, SIZE);
+    char *path = path_join(b->cache, "utf8.res");
+    size_t size = 0;
+    char *there = sys_read_file(path, &size);
+    const bool same = there && size == sizeof file && memcmp(there, file, size) == 0; // A link stands while it does
+    free(there);
+    if (!same && !sys_write_file(path, (const char *)file, sizeof file)) say_error("can't write %s", path);
+    return path;
+}
+
 // On the web, a C function of the game's that nothing defines: natively a
 // library did, of a kind the web doesn't have.
 static void explain_web_externs(const char *text, const char *externs)
@@ -2835,6 +2862,7 @@ static bool link_objects(build *b, const file_list *objects, const c_side *c, co
     char *pdb_flag = NULL;
     char *ld_flag = NULL;
     char *imports_flag = NULL;
+    char *utf8 = NULL;
     char *mingw_lib = NULL, *dllcrt = NULL, *crtbegin = NULL, *crtend = NULL, *mingw_L = NULL;
 #ifdef _WIN32
     // Invoke ld.lld directly for Windows MinGW shared libraries (hot-reload game DLLs) to skip clang driver startup
@@ -2959,6 +2987,7 @@ static bool link_objects(build *b, const file_list *objects, const c_side *c, co
                     arg(&a, "-Xlinker"); // Not -Wl, which would split a path at its commas
                     arg(&a, natvis);
                 }
+                if (!shared) arg(&a, utf8 = utf8_program(b));
                 if (shared) {
                     if (pdb) {
                         pdb_flag = format("-Wl,--pdb=%s", pdb, NULL);
@@ -3003,6 +3032,7 @@ static bool link_objects(build *b, const file_list *objects, const c_side *c, co
     free(pdb_flag);
     free(ld_flag);
     free(imports_flag);
+    free(utf8);
     free(natvis);
     free(lto_cache);
     free(lto_jobs);
