@@ -117,7 +117,7 @@ func _transitions() -> void:
 
 func _blends() -> void:
 	for blend: Array in [["interpolated", AnimationNodeBlendSpace1D.BLEND_MODE_INTERPOLATED], ["discrete", AnimationNodeBlendSpace1D.BLEND_MODE_DISCRETE], ["carry", AnimationNodeBlendSpace1D.BLEND_MODE_DISCRETE_CARRY]]:
-		_scenario("blend_1d_%s" % blend[0], 2.0, "A BlendSpace1D of three clips, its Blend Mode %s, by a parameter that goes from 0 to 1." % (blend[0] as String).capitalize())
+		_scenario("blend_1d_%s" % blend[0], 2.0, "A BlendSpace1D of three clips, its Blend Mode %s, by a parameter that goes from 0 to 1." % (blend[0] as String).capitalize(), 2.0 if blend[0] == "interpolated" else 1.0)
 		var line := AnimationNodeBlendSpace1D.new()
 		line.blend_mode = blend[1]
 		for point: Array in [["Idle", 0.0], ["Walk", 0.4], ["Run", 1.0]]:
@@ -131,11 +131,11 @@ func _blends() -> void:
 		synced.add_blend_point(on.plays(point[0]), point[1])
 	on.dancer({"Idle": on.slide(1.0, ROUND, 0, 0), "Walk": on.slide(1.0, ROUND, 1, 2), "Run": on.slide(1.0, ROUND, 4, 6)}, on.machine({"Move": synced}, [["Start", "Move"]]),
 		"dancer_speeds", {"rate": 0.5}, {"blend_parameters": {"Move": "speed"}})
-	_scenario("blend_1d_lengths", 2.0, "A BlendSpace1D of a clip of a second and one of half a second.")
+	_scenario("blend_1d_lengths", 2.0, "A BlendSpace1D of a clip of a second and one of half a second, each a bit off so that no loop ends on a tick.")
 	var two := AnimationNodeBlendSpace1D.new()
 	two.add_blend_point(on.plays("Walk"), 0.0)
 	two.add_blend_point(on.plays("Run"), 1.0)
-	on.dancer({"Walk": on.slide(1.0, ROUND, 0, 1), "Run": on.slide(0.5, ROUND, 0, 2)}, on.machine({"Move": two}, [["Start", "Move"]]), "dancer_speeds", {"rate": 0.5}, {"blend_parameters": {"Move": "speed"}})
+	on.dancer({"Walk": on.slide(0.97, ROUND, 0, 1), "Run": on.slide(0.52, ROUND, 0, 2)}, on.machine({"Move": two}, [["Start", "Move"]]), "dancer_speeds", {"rate": 0.5}, {"blend_parameters": {"Move": "speed"}})
 	if "sync_mode" in two:   # (from Godot 4.7 on)
 		_scenario("blend_1d_lengths_in_step", 2.0, "The same with its Sync Mode at Cyclic Mutable.")
 		two = two.duplicate()
