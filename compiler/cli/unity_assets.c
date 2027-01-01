@@ -5713,6 +5713,7 @@ static bool entity_itself(const node *n) { return entity_besides(n) || obstacle_
 #include "unity_hints.inc"
 #include "unity_referenced.inc"
 #include "unity_hides.inc"
+#include "unity_clip_sets.inc"
 #include "unity_animated.inc"
 #include "unity_navmeshes.inc"
 #include "unity_links.inc"
@@ -6759,6 +6760,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     }
     meshes_begin(&p); // What the MeshColliders it reads name (unity_meshes.inc)
     animators_begin(&p); // ...and the PurrAnimators (unity_animators.inc)
+    clip_sets_told.n = 0;
     navmeshes_begin(&p); // ...and the NavMeshSurfaces (unity_navmeshes.inc)
     tilemaps_begin(&p); // ...and the Tilemaps (unity_tilemaps.inc)
     if (!unity_mappings_read(packages, package_count, &p.mappings)) p.failed = true;
