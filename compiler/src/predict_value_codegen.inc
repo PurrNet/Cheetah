@@ -103,16 +103,51 @@ static void gen_near_values(gen *g, const client_codec *types)
             gen_near_field(o, types, et, "*x", "*y", "        ");
             sb_put(o, "    }\n");
         } else if (t.kind == TY_MAP || t.kind == TY_SET) {
-            sb_printf(o, "    if (a->live != b->live || a->last_order != b->last_order) return false;\n"
-                         "    int32_t j = 0, k = 0;\n"
-                         "    for (uint32_t i = 0; i < a->live; i++) {\n"
-                         "        const purr_map%d_entry *x, *y;\n"
-                         "        do x = purr_list_read(&p->heap, a->entries, j++, sizeof *x); while (x && x->purr_order <= 0);\n"
-                         "        do y = purr_list_read(&q->heap, b->entries, k++, sizeof *y); while (y && y->purr_order <= 0);\n"
-                         "        if (!x || !y || x->purr_order != y->purr_order) return false;\n", t.decl->index);
-            gen_near_field(o, types, et, "x->key", "y->key", "        ");
-            if (t.kind == TY_MAP) gen_near_field(o, types, t.decl->fields.items[1].type, "x->value", "y->value", "        ");
-            sb_put(o, "    }\n");
+            const bool plain_entries = !type_has_text(et) && (t.kind == TY_SET || !type_has_text(t.decl->fields.items[1].type));
+            if (plain_entries) {
+                sb_printf(o, "    if (a->live != b->live || a->last_order != b->last_order) return false;\n"
+                             "    if (!a->live) return true;\n"
+                             "    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];\n"
+                             "    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];\n"
+                             "    purr_list_view va, vb;\n"
+                             "    purr_text_use((purr_heaps *)(uintptr_t)&p->heap, saved_local);\n"
+                             "    purr_list_view_find(&va, a->entries, sizeof(purr_map%d_entry));\n"
+                             "    purr_text_use((purr_heaps *)(uintptr_t)&q->heap, saved_local);\n"
+                             "    purr_list_view_find(&vb, b->entries, sizeof(purr_map%d_entry));\n"
+                             "    purr_text_use(saved_match, saved_local);\n"
+                             "    uint32_t j = 0u, k = 0u;\n"
+                             "    while (j < va.count || k < vb.count) {\n"
+                             "        if (j == k) {\n"
+                             "            const uint32_t run = purr_list_view_shared(&va, &vb, j, sizeof(purr_map%d_entry));\n"
+                             "            if (run) { j += run; k += run; continue; }\n"
+                             "        }\n"
+                             "        const purr_map%d_entry *x = NULL, *y = NULL;\n"
+                             "        while (j < va.count) {\n"
+                             "            const purr_map%d_entry *e = purr_list_view_at(&va, j++, sizeof *e);\n"
+                             "            if (e && e->purr_order > 0) { x = e; break; }\n"
+                             "        }\n"
+                             "        while (k < vb.count) {\n"
+                             "            const purr_map%d_entry *e = purr_list_view_at(&vb, k++, sizeof *e);\n"
+                             "            if (e && e->purr_order > 0) { y = e; break; }\n"
+                             "        }\n"
+                             "        if (!x && !y) break;\n"
+                             "        if (!x || !y || x->purr_order != y->purr_order) return false;\n",
+                          t.decl->index, t.decl->index, t.decl->index, t.decl->index, t.decl->index, t.decl->index);
+                gen_near_field(o, types, et, "x->key", "y->key", "        ");
+                if (t.kind == TY_MAP) gen_near_field(o, types, t.decl->fields.items[1].type, "x->value", "y->value", "        ");
+                sb_put(o, "    }\n");
+            } else {
+                sb_printf(o, "    if (a->live != b->live || a->last_order != b->last_order) return false;\n"
+                             "    int32_t j = 0, k = 0;\n"
+                             "    for (uint32_t i = 0; i < a->live; i++) {\n"
+                             "        const purr_map%d_entry *x, *y;\n"
+                             "        do x = purr_list_read(&p->heap, a->entries, j++, sizeof *x); while (x && x->purr_order <= 0);\n"
+                             "        do y = purr_list_read(&q->heap, b->entries, k++, sizeof *y); while (y && y->purr_order <= 0);\n"
+                             "        if (!x || !y || x->purr_order != y->purr_order) return false;\n", t.decl->index);
+                gen_near_field(o, types, et, "x->key", "y->key", "        ");
+                if (t.kind == TY_MAP) gen_near_field(o, types, t.decl->fields.items[1].type, "x->value", "y->value", "        ");
+                sb_put(o, "    }\n");
+            }
         } else if (t.kind == TY_GRID) {
             sb_printf(o, "    if (!a->at || !b->at) return a->at == b->at;\n"
                          "    const purr_heap *u = purr_heaps_read(&p->heap, a->at), *v = purr_heaps_read(&q->heap, b->at);\n"
