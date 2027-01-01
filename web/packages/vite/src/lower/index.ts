@@ -36,6 +36,7 @@ import { handedType, handsOf } from "./params.js";
 import { unsetOf, type Unset } from "./unset.js";
 import { packetsOf, type PacketBinding } from "./packets.js";
 import { Tree, type Dispatch, type Picked, type Region, type Variant } from "./tree.js";
+import { giveParts } from "./handed-parts.js";
 import { Helpers, MATCH_CLOCKS } from "./helpers.js";
 import { Sharing } from "./sharing.js";
 import { Taken } from "./taken.js";
@@ -369,6 +370,7 @@ export class Frontend {
         }
         const before = classes.problems.length;
         const tree = new Tree(classes.all, classes.functions), helpers = new Helpers(checker, classes, tree, sources);
+        giveParts(checker, classes, helpers);
         const writer = new Writer(checker, classes, tree, helpers, problems, settings);
         const out = writer.write();
         problems.push(...helpers.problems());

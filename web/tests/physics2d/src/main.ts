@@ -19,6 +19,7 @@ import {
     Pendulum,
     Physics2DWorld,
     SensorZone,
+    Shuttle,
     Trapdoor,
     Wedge,
     shown,
@@ -173,6 +174,16 @@ try {
         && pit.ground === pit.ground && shown.pit === "1010true", `y=${marbles.slice(10)}, cells=${cells}, drawn=${shown.pit}`);
     const coin = sim.entities(Coin)[0]!.state;
     check("a body spins no faster than the world has them", Math.abs(coin.spin - 20) < 0.01, `spin=${coin.spin}`);
+
+    const [own, given] = sim.entities(Shuttle).map(s => s.state);
+    check("a constructor places a 2D body where the spawn gives no place, and a helper moves the body it's handed",
+        own!.started.x === 40 && own!.started.y === 9 && given!.started.x === 60 && given!.started.y === 1 && own!.fastest === 3
+        && Math.abs(own!.left - 42.95) < 0.02 && own!.position.x === 50 && own!.position.y === 3 && own!.position.z === 0,
+        `started=${own!.started.x},${own!.started.y} ${given!.started.x},${given!.started.y}, left=${own!.left}, fastest=${own!.fastest}, at=${own!.position.x},${own!.position.y},${own!.position.z}`);
+    const shuttle = sim.entities(Shuttle)[0]!;
+    check("a Quat turns a 2D body about z, and reading it gives its angle back",
+        Math.abs(shuttle.body.angle - (4 - 2 * Math.PI)) < 1e-4 && Math.abs(Math.abs(own!.turned.z) - Math.sin(2)) < 1e-4 && own!.turned.x === 0 && own!.turned.y === 0,
+        `angle=${shuttle.body.angle}, turned=${own!.turned.x},${own!.turned.y},${own!.turned.z},${own!.turned.w}`);
 
     // 8. Three.js Object3D syncing (x, y, 0) and rotation.z from Box2D.Body
     const crateModel = sim.modelOf(crate)!;

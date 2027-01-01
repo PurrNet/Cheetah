@@ -1,0 +1,107 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "body2d-rotation";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component CrateState
+{
+    quaternion turn = quaternion.identity;
+    float heading;
+}
+
+component Magnet
+{
+    quaternion turn = quaternion.identity;
+    Entity last;
+}
+
+component Crate { }
+
+void CrateState_constructor(float? heading)
+{
+    float purrOwn_heading = heading ?? 0.0;
+    CrateState_turnTo(purrOwn_heading);
+}
+
+void CrateState_turnTo(float heading) given (mut CrateState purrSelf, mut Body purrBody)
+{
+    purrSelf.heading = heading;
+    purrBody.angle = purrBodyAngle(quaternion.AxisAngle(float3(0, 0, 1), heading));
+}
+
+[Tick]
+system CrateState_look(mut CrateState purrSelf, Body purrBody)
+{
+    purrSelf.turn = quaternion.AxisAngle(float3(0, 0, 1), purrBody.angle);
+}
+
+[Tick]
+system CrateState_spin(with CrateState, mut Body body)
+{
+    body.angle = purrBodyAngle((quaternion.AxisAngle(float3(0, 0, 1), body.angle) * quaternion.AxisAngle(float3(0, 0, 1), 0.1)));
+    body.spin = 0.0;
+}
+
+event(EarlySpawned) CrateState_start(with Main)
+{
+    Crate_spawn(Spawn(Crate, CrateState, Body { position = float2(0.0, 3.0) }, Box { size = float2(1.0, 1.0) }));
+    Spawn(Magnet, Transform);
+}
+
+[Tick]
+system Magnet_pull(mut Magnet purrSelf, Transform purrTransform, query (with CrateState) purrAllCrateState, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllCrateState)
+    {
+        purrSelf.turn = quaternion.AxisAngle(float3(0, 0, 1), purrWorld.Get<Body>(purrRow1.entity).angle);
+        float purrValue2 = purrBodyAngle(purrTransform.localRotation);
+        purrWorld.Edit<Body>(purrRow1.entity, purrEdit2)
+        {
+            purrEdit2.angle = purrValue2;
+        }
+        purrSelf.last = purrRow1.entity;
+    }
+    if (purrWorld.Exists(purrSelf.last) && purrWorld.Exists(purrSelf.last))
+    {
+        purrSetRotation(purrWorld, purrSelf.last, (purrReadRotation(purrWorld, purrSelf.last) * purrSelf.turn));
+    }
+}
+
+Entity<Crate> Crate_spawn(Entity<Crate> purrMade) given (mut World purrWorld)
+{
+    Body purrPlace = purrWorld.Get<Body>(purrMade);
+    CrateState_constructor(null) at Entity<CrateState>(purrMade);
+    purrWorld.Edit<Body>(purrMade, purrAt) { purrAt.position = purrPlace.position; }
+    return purrMade;
+}
+
+// A rotation's turn about z, in radians from -pi to pi, as the Box2D package reads a Transform's.
+float purrBodyAngle(quaternion rotation)
+{
+    var q = rotation.value;
+    var sign = q.w < 0 ? -1.0 : 1.0;
+    return 2 * Math.Atan2(q.z * sign, q.w * sign);
+}
+
+quaternion purrReadRotation(World world, Entity entity)
+{
+    Expected(entity);
+    if (world.TryGet<Body>(entity, out var body)) return quaternion.AxisAngle(float3(0, 0, 1), body.angle);
+    return world.Get<Transform>(entity).localRotation;
+}
+
+void purrSetRotation(mut World world, Entity entity, quaternion value)
+{
+    if (world.Has<Body>(entity))
+    {
+        world.Edit<Body>(entity, body) { body.angle = purrBodyAngle(value); }
+        return;
+    }
+    world.Edit<Transform>(entity, at) { at.localRotation = value; }
+}
