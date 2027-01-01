@@ -36,6 +36,9 @@
 // - What the last predicted tick made is tagged as far where predict_far would tag it, and only there (check_born).
 // - Then what the two draw must be the same, and the events local handlers hear.
 //
+// - In the game of things under others, every tree of every world must hold: no ring, each entity once among the children of
+//   what it is under, and in a split world a tree wholly one shard's (check_trees, in the clients' worlds and each shard's).
+//
 // By design, and so not wrong:
 // - What a predicted tick makes too far away to be predicted is tagged as far at once, and drawn once it is confirmed. A
 //   confirmed tick may then have it, or not, with the predicted ticks kept.
@@ -1096,6 +1099,25 @@ static bool singletons_hold(const seen *k, const seen *a)
     return is;
 }
 
+#if KEPT_KIND_CARRIED
+#if KEPT_SHARDS
+#define TREES_IN_SHARDS
+#endif
+#include "../world_trees.h"
+
+static void check_trees(const char *what, const void *world, const uint32_t tick)
+{
+    purr_entity who = {0};
+    const char *const is = world ? trees_wrong(world, &who) : NULL;
+    if (!is) return;
+    char name[64];
+    snprintf(name, sizeof name, "entity %llu/%llu", (unsigned long long)who.birth, (unsigned long long)who.lineage);
+    wrong(what, tick, is, name);
+}
+#else
+static void check_trees(const char *what, const void *world, const uint32_t tick) { (void)what, (void)world, (void)tick; }
+#endif
+
 // The confirmed tick all that is far in a predicted world is as of: NULL where there is none in the ring
 static const seen *far_of(watched *w, const seen *s, const uint32_t verified, const uint32_t only)
 {
@@ -1980,6 +2002,9 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     purr_game_api.free_world(tagged);
     free(tagged);
     const purr_view_worlds vk = purr_client_view(ck), va = purr_client_view(ca);
+    check_trees("confirmed", sure, k.verified_tick);
+    check_trees("predicted", vk.current, k.predicted_tick);
+    check_trees("run again", va.current, k.predicted_tick);
     seen *const nk = &w->now[0], *const na = &w->now[1], *const bk = &w->before[0], *const ba = &w->before[1];
     const uint32_t ahead = k.predicted_tick - k.verified_tick;
     if (ahead) {
@@ -2310,6 +2335,8 @@ static void play(const uint64_t seed)
             purr_loopback_set_conditions(s->net, net);
 #if KEPT_SHARDS
             purr_shards_update(s->shards, now);
+            now_client = -1;
+            for (uint32_t i = 0; i < purr_shards_count(s->shards); i++) check_trees("a shard's", purr_shards_world(s->shards, i), (uint32_t)f);
             for (uint32_t i = 0; i < players; i++) {
                 if (s->players[i] && (uint32_t)f == leaves[i]) {
                     purr_shard_client_destroy(s->players[i]);

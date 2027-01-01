@@ -7,11 +7,13 @@ static void gen_shard_receive(gen *g)
     const program *prog = g->prog;
     sb *o = &g->c;
     const client_codec *codec = &g->value_codec;
+    const bool trees = prog->hierarchy[0] != 0;
     // What changed of a tree this shard holds a ghost of, `n` bytes of runs (GHOSTS): its
     // bytes as this shard packs its ghost, which are what the sender sent it,
     // with the changes on them, taken as a whole tree would be. A base that
-    // isn't the one it was sent changes nothing, and asks for the tree whole
-    sb_put(o, "PURR_SHARD_FN bool purr_shard_take_changes(purr_world *w, purr_reader *r, const uint32_t n, const uint32_t from)\n{\n"
+    // isn't the one it was sent changes nothing, and asks for the tree whole.
+    // Where entities go under others, the trees are read first (`trees`): taking one changes another's
+    sb_printf(o, "PURR_SHARD_FN bool purr_shard_take_changes(purr_world *w, purr_reader *r, const uint32_t n, const uint32_t from%s)\n{\n"
               "    purr_entity root;\n    root.birth = purr_read_varint64(r);\n    root.lineage = purr_read_u64(r);\n"
               "    const uint64_t hash = purr_read_u64(r);\n"
               "    const uint8_t *changes = purr_read_bytes(r, n);\n"
@@ -30,15 +32,18 @@ static void gen_shard_receive(gen *g)
               "                const uint32_t changed = (run & 7u) + more;\n"
               "                at += same;\n"
               "                for (uint32_t i = 0; i < changed; i++) was.data[at++] ^= purr_read_u8(&c);\n            }\n"
-              "            if (!c.failed) {\n"
-              "                purr_reader tree = {was.data, was.size, 0, false};\n"
-              "                took = purr_shard_take_tree(w, &tree, true, (int32_t)from, NULL) && tree.at == tree.size;\n            }\n        }\n"
+              "%s        }\n"
               "        free(was.data);\n    }\n"
               "    if (!took) { // Asked for whole\n"
               "        purr_writer m = purr_shard_begin(w, PURR_SHARD_STALE, true);\n"
               "        purr_write_u64(&m, root.birth);\n        purr_write_u64(&m, root.lineage);\n"
               "        purr_shard_post(w, PURR_SHARD_TO_SHARD, from, (purr_entity){0}, &m);\n    }\n"
-              "    return true;\n}\n\n");
+              "    return true;\n}\n\n",
+              trees ? ", purr_writer *trees" : "",
+              trees ? "            if (!c.failed) {\n                purr_write_bytes(trees, was.data, was.size);\n                took = true;\n            }\n"
+                    : "            if (!c.failed) {\n"
+                      "                purr_reader tree = {was.data, was.size, 0, false};\n"
+                      "                took = purr_shard_take_tree(w, &tree, true, (int32_t)from, NULL) && tree.at == tree.size;\n            }\n");
     const char *use = prog->assets.count ? "    purr_pack_use();\n" : "";
     sb_printf(o, "// A message for the coming tick (purr/shard.h), applied before it on the server and on each of its\n"
                  "// players, in the order the server took them\n"
@@ -90,15 +95,34 @@ static void gen_shard_receive(gen *g)
               shard_singleton_count(prog) >= 64 ? "UINT64_MAX" : "((UINT64_C(1) << PURR_SHARD_SINGLETONS) - 1u)");
     // GHOSTS: copies near the border, what went from it, and the singletons
     sb_put(o, "    case PURR_SHARD_GHOSTS: {\n"
-              "        const uint32_t trees = purr_read_u32(&r);\n"
-              "        for (uint32_t i = 0; i < trees && !r.failed; i++) {\n"
-              "            const uint32_t form = purr_read_varint(&r); // 0: a tree whole; else what changed of one, in so many bytes and 1\n"
-              "            if (r.failed || !(form == 0u ? purr_shard_take_tree(w, &r, true, (int32_t)from, NULL)\n"
-              "                                         : purr_shard_take_changes(w, &r, form - 1u, from))) return false;\n        }\n"
-              "        const uint32_t drops = purr_read_u32(&r);\n"
+              "        const uint32_t trees = purr_read_u32(&r);\n");
+    if (trees) {
+        sb_put(o, "        purr_writer all = {.grows = true};\n"
+                  "        bool took = true;\n"
+                  "        for (uint32_t i = 0; i < trees && took; i++) {\n"
+                  "            const uint32_t form = purr_read_varint(&r); // 0: a tree whole; else what changed of one, in so many bytes and 1\n"
+                  "            if (form) took = !r.failed && purr_shard_take_changes(w, &r, form - 1u, from, &all);\n"
+                  "            else {\n"
+                  "                const uint32_t at = r.at;\n"
+                  "                for (uint32_t left = purr_read_u32(&r); left-- && !r.failed;) purr_read_bytes(&r, purr_read_u32(&r));\n"
+                  "                took = !r.failed;\n"
+                  "                if (took) purr_write_bytes(&all, r.data + at, r.at - at);\n            }\n        }\n"
+                  "        if (all.overflow) purr_out_of_memory();\n"
+                  "        purr_reader each = {all.data, all.size, 0, false};\n"
+                  "        while (took && each.at < each.size) took = purr_shard_take_tree(w, &each, true, (int32_t)from, NULL);\n"
+                  "        free(all.data);\n"
+                  "        if (!took) return false;\n");
+    } else {
+        sb_put(o, "        for (uint32_t i = 0; i < trees && !r.failed; i++) {\n"
+                  "            const uint32_t form = purr_read_varint(&r); // 0: a tree whole; else what changed of one, in so many bytes and 1\n"
+                  "            if (r.failed || !(form == 0u ? purr_shard_take_tree(w, &r, true, (int32_t)from, NULL)\n"
+                  "                                         : purr_shard_take_changes(w, &r, form - 1u, from))) return false;\n        }\n");
+    }
+    sb_printf(o, "        const uint32_t drops = purr_read_u32(&r);\n"
               "        if (r.failed || drops > (r.size - r.at) / 16u) return false;\n"
               "        for (uint32_t i = 0; i < drops; i++) {\n"
               "            purr_entity e;\n            e.birth = purr_read_u64(&r);\n            e.lineage = purr_read_u64(&r);\n"
+              "%s"
               "            if (purr_entity_alive(&w->entities, e) && purr_has_purr_ghost(w, e) && purr_get_purr_ghost(w, e).source == (int32_t)from) {\n"
               "                purr_shard_remove_tree(w, e, true);\n            }\n        }\n"
               "        if (r.at < r.size && purr_read_u8(&r)) {\n"
@@ -117,7 +141,8 @@ static void gen_shard_receive(gen *g)
               "                    purr_shard_bytes_set(&s->shared, shared, n, PURR_IN_MATCH);\n"
               "                    purr_shard_apply_shared(w);\n                }\n            }\n"
               "        }\n"
-              "        return !r.failed;\n    }\n");
+              "        return !r.failed;\n    }\n",
+              trees ? "            if (!purr_entity_is_null(purr_parent_of(w, e))) continue; // No tree of its own any more: in another, that came\n" : "");
     // ARRIVE: an entity this shard owns from now on
     sb_put(o, "    case PURR_SHARD_ARRIVE: {\n"
               "        const uint8_t flags = purr_read_u8(&r);\n        purr_read_u32(&r);\n"
@@ -126,8 +151,11 @@ static void gen_shard_receive(gen *g)
               "        purr_shard_mark_tree(w, root, false, 0);\n"
               "        if (!purr_shard_take_tasks(w, &r)) return false;\n");
     if (shard_tells_any(prog)) sb_put(o, "        if (!purr_shard_take_heard(w, &r, from, number, root)) return false;\n");
-    sb_put(o, "        purr_shard_unask_ref(w, purr_shard_key(root));\n"
-              "        if (flags & PURR_SHARD_BORROWED) purr_shard_pin(w, purr_shard_key(root));\n"
+    if (trees) {
+        sb_put(o, "        uint64_t left = purr_shard_tree_links(w);\n"
+                  "        for (purr_entity e = root; !purr_entity_is_null(e); e = purr_shard_tree_next(w, e, root, &left)) purr_shard_unask_ref(w, purr_shard_key(e));\n");
+    } else sb_put(o, "        purr_shard_unask_ref(w, purr_shard_key(root));\n");
+    sb_put(o, "        if (flags & PURR_SHARD_BORROWED) purr_shard_pin(w, purr_shard_key(root));\n"
               "        return true;\n    }\n");
     // BORROW: lent once this tick has run and nothing holds it, or the request goes on to its owner
     sb_put(o, "    case PURR_SHARD_BORROW:\n    case PURR_SHARD_BORROW_SINGLETON: {\n"
@@ -251,7 +279,8 @@ static void gen_shard_receive(gen *g)
 static void gen_shard_lending(gen *g)
 {
     sb *o = &g->c;
-    sb_put(o, "PURR_HELPER void purr_shard_wait_to_lend(purr_world *w, const purr_shard_ref key, const int32_t asker)\n{\n"
+    const bool trees = g->prog->hierarchy[0] != 0;
+    sb_printf(o, "PURR_HELPER void purr_shard_wait_to_lend(purr_world *w, const purr_shard_ref key, const int32_t asker)\n{\n"
               "    purr_writer r = {.grows = true};\n"
               "    purr_write_u32(&r, 44u);\n    purr_write_u32(&r, PURR_SHARD_LEND);\n"
               "    purr_shard_write_ref(&r, key);\n"
@@ -264,7 +293,7 @@ static void gen_shard_lending(gen *g)
               // asks for, so code waiting on several shards' entities can't wait
               // on each other forever
               "PURR_HELPER bool purr_shard_keeps(const purr_world *w, const purr_shard_ref key, const int32_t asker)\n{\n"
-              "    return asker > purr_shard_self(w) && (purr_shard_pinned(w, key) || purr_shard_find(w->purr_shard_state.held, key, 1) >= 0);\n}\n\n"
+              "%s}\n\n"
               // An entity asked for as a tick's messages are applied goes after that tick: it hears what they
               // said the match was told, and code that waited for it goes on, before it leaves
               "PURR_SHARD_FN void purr_shard_ask_of(purr_world *w, const purr_shard_ref key, const int32_t asker, const bool applying)\n{\n"
@@ -281,7 +310,13 @@ static void gen_shard_lending(gen *g)
               // Another shard has it: the request goes on there, still the asker's
               "    purr_writer m = purr_shard_begin(w, PURR_SHARD_BORROW, true);\n"
               "    purr_write_u32(&m, (uint32_t)asker);\n    purr_write_u64(&m, e.birth);\n    purr_write_u64(&m, e.lineage);\n"
-              "    purr_shard_post(w, PURR_SHARD_TO_OWNER, 0u, e, &m);\n}\n\n");
+              "    purr_shard_post(w, PURR_SHARD_TO_OWNER, 0u, e, &m);\n}\n\n",
+              trees ? "    if (asker <= purr_shard_self(w)) return false;\n"
+                      "    if (key.singleton) return purr_shard_pinned(w, key) || purr_shard_find(w->purr_shard_state.held, key, 1) >= 0;\n"
+                      "    uint32_t count; // Its tree goes whole\n    purr_entity *const kept = purr_shard_kept(w, &count);\n"
+                      "    const bool keeps = purr_shard_kept_has(kept, count, purr_shard_top(w, key.entity));\n"
+                      "    free(kept);\n    return keeps;\n"
+                    : "    return asker > purr_shard_self(w) && (purr_shard_pinned(w, key) || purr_shard_find(w->purr_shard_state.held, key, 1) >= 0);\n");
 }
 
 // After each tick: what code that waited touched is asked for, what others
@@ -483,9 +518,10 @@ static void gen_shard_queries(gen *g)
         if (!shard_placed(g, a)) shard_named(g, a, &named);
         if (named.len) { // With no position: near where what it goes with is
             sb_printf(o, "        if (!near && !placed && !root) {\n"
-                         "            const purr_entity first = purr_shard_first_named_%d(w, e, true);\n"
+                         "            const purr_entity first = %spurr_shard_first_named_%d(w, e, true)%s;\n"
                          "            bool first_placed;\n"
-                         "            near = !purr_entity_is_null(first) && purr_shard_near(w, first, box, &first_placed);\n        }\n", a);
+                         "            near = !purr_entity_is_null(first) && purr_shard_near(w, first, box, &first_placed);\n        }\n",
+                      prog->hierarchy[0] ? "purr_shard_top(w, " : "", a, prog->hierarchy[0] ? ")" : "");
         }
         sb_put(o, "        if (!near && (placed || !root)) continue;\n"
                   "        purr_writer out = {.grows = true};\n        purr_shard_put_tree(&out, w, e);\n"

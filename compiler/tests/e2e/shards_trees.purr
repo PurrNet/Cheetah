@@ -1,0 +1,114 @@
+// Things under things in a world of four shards (tests/e2e/shards_trees_test.c): carts that drive across the borders with
+// boxes on them, labels on the boxes, carts on carts and heroes who ride them. All the time one is put under another,
+// wherever that is, put down somewhere else, made under another or destroyed with all that is under it. Then it's calm
+// for a while, and each shard has to have the same of what it has copies of as the one that owns it.
+settings
+{
+    shards = true;
+    reach = 12;
+    maxPlayers = 4;
+    tickRate = 60;
+}
+
+input Controls { float2 move; }
+
+component Hero { [Position] float2 at; }
+component Cart { [Position] float2 at; float2 way; int number; }
+component Box { [Position] float2 at; int moved; }
+component Label { [Position] float2 at; int moved; }
+
+scene Main { }
+
+float2 Anywhere(mut Random random, float side) { return float2(random.NextFloat() * 2 - 1, random.NextFloat() * 2 - 1) * side; }
+bool Calm(Time time) { return time.tick % 480 > 300; }
+
+void Load(Entity cart, int boxes)
+{
+    for (var k = 0; k < boxes; k++)
+    {
+        var box = Spawn(Box { at = float2(k, 0) });
+        box.SetParent(cart, false);
+        if (k % 2 == 0) Spawn(Label { at = float2(0, 1) }).SetParent(box, false);
+    }
+}
+
+event(EarlySpawned) Fill(with Main)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    for (var i = 0; i < 16; i++) Load(Spawn(Cart { at = Anywhere(random, 34), way = Anywhere(random, 0.3), number = i }), i % 4);
+}
+
+event(PlayerJoined joined) Join() { Spawn(Hero { at = float2(Random.NextInt(20), 1) }, Owner { player = joined.player }); }
+
+system Roll(mut Cart cart, Time time)
+{
+    if (Calm(time)) return;
+    cart.at += cart.way;
+    if (Math.Abs(cart.at.x) > 38) cart.way.x = -cart.way.x;
+    if (Math.Abs(cart.at.y) > 38) cart.way.y = -cart.way.y;
+}
+
+// A box goes to another cart, or is put down far off; or it gets a box or a label on it, or ends
+[After(Roll)]
+system MoveBox(mut Box box, query (with Cart) carts, Time time)
+{
+    if (Calm(time) || Random.NextInt(60) != 0) return;
+    mut var left = Random.NextInt(20);
+    box.moved += 1;
+    if (left == 19) { this.Destroy(); return; }
+    if (left == 18) { Spawn(Box { at = box.at }).SetParent(this, false); return; }
+    if (left == 17) { Spawn(Label { at = box.at }).SetParent(this, false); return; }
+    if (left > 14) { box.at = float2(Random.NextInt(70) - 35, Random.NextInt(70) - 35); this.SetParent(default, false); return; }
+    foreach (var row in carts) { if (left == 0) this.SetParent(row.entity, false); left -= 1; }
+}
+
+[After(MoveBox)]
+system MoveLabel(mut Label label, query (with Box) boxes, Time time)
+{
+    if (Calm(time) || Random.NextInt(80) != 0) return;
+    mut var left = Random.NextInt(26);
+    label.moved += 1;
+    if (left == 25) { this.Destroy(); return; }
+    foreach (var row in boxes) { if (left == 0) this.SetParent(row.entity, false); left -= 1; }
+}
+
+// A cart goes onto another, or off it and to somewhere else in the same tick; or one breaks another, with all on it,
+// wherever that one is, and a new one comes
+[After(MoveLabel)]
+system MoveCart(mut Cart cart, query (with Cart) carts, Time time)
+{
+    if (Calm(time) || Random.NextInt(150) != 0) return;
+    mut var left = Random.NextInt(28);
+    if (left > 15 && left < 24) { cart.at = float2(Random.NextInt(70) - 35, Random.NextInt(70) - 35); this.SetParent(default, false); return; }
+    var breaks = left >= 24;
+    if (breaks) left = Random.NextInt(16);
+    foreach (var row in carts)
+    {
+        if (left == 0 && row.entity != this)
+        {
+            if (!breaks) this.SetParent(row.entity, false);
+            else
+            {
+                row.entity.Destroy();
+                Load(Spawn(Cart { at = float2(Random.NextInt(70) - 35, Random.NextInt(70) - 35), way = cart.way * -1, number = cart.number }), 2);
+            }
+        }
+        left -= 1;
+    }
+}
+
+// A hero takes a box, gets on a cart, or off it somewhere else
+[After(MoveCart)]
+system Ride(mut Hero hero, query (with Cart) carts, query (with Box) boxes, Time time)
+{
+    if (Calm(time) || Random.NextInt(50) != 0) return;
+    mut var left = Random.NextInt(30);
+    if (left > 24) { hero.at = float2(Random.NextInt(70) - 35, Random.NextInt(70) - 35); this.SetParent(default, false); return; }
+    if (left > 14)
+    {
+        left -= 14;
+        foreach (var row in boxes) { if (left == 0) row.entity.SetParent(this, false); left -= 1; }
+        return;
+    }
+    foreach (var row in carts) { if (left == 0) this.SetParent(row.entity, false); left -= 1; }
+}

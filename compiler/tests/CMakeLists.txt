@@ -2260,6 +2260,7 @@ purr_e2e_test(shards_events) # What's told to the match, heard by every region's
 purr_e2e_test(shards_flood) # ...and far more events than that: those crossing the borders don't wait behind them
 purr_e2e_test(shards_crossing) # A walker crossing into the next region in a crowd, and how long it stands still
 purr_e2e_test(shards_guess) # A tick kept by its hash, and another player's guessed input that goes on past it
+purr_e2e_test(shards_trees) # Things under things, put under others, made and destroyed across every border
 purr_e2e_test(shards_visibility) # A visibility group the root keeps, read on every shard and changed from a region
 purr_e2e_test(prefabs SOURCES e2e/prefabs.purr e2e/prefabs.tprefab)
 purr_e2e_test(prefab_loose SOURCES e2e/prefab_loose.purr e2e/prefab_loose.tprefab) # Made with the tree, under nothing
@@ -4251,7 +4252,7 @@ if(kept_kinds) # ...and things under others in a world cut in four, where a neig
         target_link_libraries(${target} PRIVATE purr_platform)
         target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
     endif()
-    add_test(NAME ${target} COMMAND ${target} --seed 1 --frames 300)
+    add_test(NAME ${target} COMMAND ${target} --seeds 5 --frames 300)
 endif()
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path
 purr_e2e_test(tracked) # TrackedTransform: in steps, the same everywhere, followed on in a guess
