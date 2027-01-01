@@ -578,8 +578,13 @@ static void gen_shard_queries(gen *g)
             sb_printf(o, "        const purr_entity e = *%s;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
             sb_printf(o, "        const %s owner = purr_get_%s(w, e);\n", owner, owner);
             sb_printf(o, "        if (!owner.%s.id) continue;\n", player);
-            sb_put(o, "        double p[3];\n        const bool placed = purr_shard_where(w, e, p);\n"
-                      "        uint32_t i = 0;\n");
+            if (prog->hierarchy[0]) { // One on a cart is where the cart is, and goes with it if that's the player's too
+                sb_printf(o, "        double p[3];\n        const purr_entity top = purr_shard_top(w, e);\n"
+                             "        const bool placed = purr_shard_where(w, top, p)\n"
+                             "            && (purr_entity_equal(top, e) || !purr_has_%s(w, top) || purr_get_%s(w, top).%s.id != owner.%s.id);\n",
+                          owner, owner, player, player);
+            } else sb_put(o, "        double p[3];\n        const bool placed = purr_shard_where(w, e, p);\n");
+            sb_put(o, "        uint32_t i = 0;\n");
             sb_printf(o, "        while (i < count && i < capacity && out[i].player.id != owner.%s.id) i++;\n", player);
             sb_printf(o, "        if (i == count) {\n            if (count < capacity) out[count] = (purr_shard_presence){owner.%s, 0u, {{0}, {0}}};\n"
                          "            count++;\n        }\n", player);

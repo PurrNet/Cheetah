@@ -11,13 +11,13 @@
 
 // e2e/shards_trees.purr: the servers of a world of four shards. After each tick, every tree of every shard has to hold,
 // and nothing may be two shards' own. Once it's calm, what a shard has copies of has to be as the shard that owns it has it.
-// Then the same trees read by views, and as a client has them that predicts two shards
+// Then the same trees read by views, and as a client has them that predicts two shards, and where a player is who rides one
 
 enum { CALM = 480, PLAYERS = 4 };
 
 static purr_shards *shards;
 static uint64_t playing;
-static uint32_t alive, copies, handed, pulled, seen;
+static uint32_t alive, copies, handed, pulled, seen, rode;
 
 static void say(const char *what, const uint32_t shard, const purr_entity e)
 {
@@ -271,6 +271,36 @@ static bool pulls_are_right(void)
     return true;
 }
 
+// A player is where their hero is, also one who rides a cart: what their home and the shards they follow go by
+static bool players_are_where_they_are(void)
+{
+    for (uint32_t i = 0; i < purr_shards_count(shards); i++) {
+        const purr_world *const w = purr_shards_world(shards, i);
+        if (!w) continue;
+        purr_shard_presence has[PLAYERS];
+        const uint32_t count = purr_game_api.shards->presence(w, has, PLAYERS);
+        uint32_t slots;
+        tree_node *const nodes = tree_nodes(w, &slots);
+        bool right = true;
+        for (uint32_t k = 0; k < slots && right; k++) {
+            const purr_entity e = purr_entity_in_slot(&w->entities, k);
+            if (!owned(w, e) || !purr_has_Hero(w, e)) continue;
+            uint32_t top = k, p = 0;
+            while (!purr_entity_is_null(nodes[top].links.parent)) top = tree_slot(w, nodes[top].links.parent, slots);
+            const purr_entity on = purr_entity_in_slot(&w->entities, top);
+            const purr_float2 at = top == k ? purr_get_Hero(w, e).at : purr_get_Cart(w, on).at;
+            while (p < count && has[p].player.id != purr_get_Owner(w, e).player.id) p++;
+            rode += top != k;
+            right = p < count && has[p].count == 1u && has[p].box.lo[0] == at.x && has[p].box.hi[0] == at.x
+                && has[p].box.lo[1] == at.y && has[p].box.hi[1] == at.y;
+            if (!right) say("is a hero, and its player isn't where it is", i, e);
+        }
+        free(nodes);
+        if (!right) return false;
+    }
+    return true;
+}
+
 // `calm`: what has to be right once it's calm; `busy`: what has to be right at any time, looked at now and then
 static void play(const uint64_t seed, const uint32_t ticks, bool (*calm)(void), bool (*busy)(void))
 {
@@ -296,7 +326,7 @@ static void play(const uint64_t seed, const uint32_t ticks, bool (*calm)(void), 
 
 static uint32_t play_all(bool (*calm)(void), bool (*busy)(void))
 {
-    alive = copies = handed = pulled = seen = 0;
+    alive = copies = handed = pulled = seen = rode = 0;
     const char *const from = getenv("PURR_SHARDS_TREES_FROM"), *const many = getenv("PURR_SHARDS_TREES_SEEDS");
     const uint64_t first = from ? strtoull(from, NULL, 10) : 1u, seeds = many ? strtoull(many, NULL, 10) : 4u;
     for (uint64_t seed = first; seed < first + seeds; seed++) play(seed, 2u * CALM, calm, busy);
@@ -327,4 +357,10 @@ PURR_TEST(shards_trees_are_pulled_as_they_are)
 {
     play_all(NULL, pulls_are_right);
     PURR_CHECK(pulled > 10u);
+}
+
+PURR_TEST(shards_know_where_a_player_is_who_rides)
+{
+    play_all(NULL, players_are_where_they_are);
+    PURR_CHECK(rode > 100u);
 }
