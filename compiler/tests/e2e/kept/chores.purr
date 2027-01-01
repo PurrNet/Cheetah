@@ -143,3 +143,12 @@ system Ring(Controls input, mut Hero hero, with Owner, mut Bell bell, Time time)
 }
 
 view LookWorkers(Worker it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+
+#if FILTERS
+// The game's own filter goes by what the chores change, or by the clock, which turns while all else may stand still (checker.c
+// asks the same, in says_of)
+predict Busy(Worker worker, Time time, PlayerID player)
+{
+    return worker.begun % 3 == 0 ? time.tick / 70 % 2 == 0 : worker.done % 2 == 0;
+}
+#endif

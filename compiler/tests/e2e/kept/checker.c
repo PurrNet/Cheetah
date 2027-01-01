@@ -1265,6 +1265,11 @@ static int says_of(const seen *s, uint32_t place, const void *world, const purr_
 #elif KEPT_KIND_CARRIED
         if (purr_has_Cart(world, e)) return (((const purr_world *)world)->Time.tick / 50 + purr_get_Cart(world, e).number) % 3 != 0;
         if (purr_has_Label(world, e)) return purr_get_Label(world, e).moved % 2 == 0;
+#elif KEPT_KIND_CHORES
+        if (purr_has_Worker(world, e)) {
+            const Worker it = purr_get_Worker(world, e);
+            return it.begun % 3 == 0 ? ((const purr_world *)world)->Time.tick / 70 % 2 == 0 : it.done % 2 == 0;
+        }
 #elif KEPT_KIND_MANAGERS
         if (purr_has_Lamp(world, e)) return purr_get_Lamp(world, e).times % 2 == 0;
         if (purr_has_Leaf(world, e)) return purr_get_Leaf(world, e).at.x > 0.0f;

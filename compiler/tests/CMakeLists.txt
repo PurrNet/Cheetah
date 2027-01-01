@@ -4212,7 +4212,8 @@ endforeach()
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
 # They read their game's C, which a phone's build leaves on this machine.
 set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps hunts carried broods chores pauses
-    crowd_filters managers_filters sight_filters balls_filters shards_filters bags_filters naps_filters carried_filters)
+    crowd_filters managers_filters sight_filters balls_filters shards_filters bags_filters naps_filters carried_filters
+    chores_filters pauses_filters)
 if(PURR_ANDROID OR PURR_IOS)
     set(kept_kinds)
 endif()
