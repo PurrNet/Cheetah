@@ -4923,6 +4923,22 @@ export class Code {
         case "trim":
             this.args(node, 0);
             return { code: `${text.code}.Trim()`, type: TEXT };
+        case "split": {
+            const [by, most] = this.args(node, [1, 2]), type: PType = { k: "list", of: TEXT }, from = node.expression.getText();
+            if (most) throw this.refuse("PTS0002", most, `split can't take a limit here. Use ${from}(${by!.getText()}).slice(0, ${most.getText()}).`);
+            if (!isAll(this.checker.getTypeAtLocation(by!), ts.TypeFlags.StringLike)) throw this.refuse("PTS0002", by!, `split needs a text here. Use ${from}(" ").`);
+            if (textOf(by!)) return { code: `${text.code}.Split(${of(0)})`, type };
+            this.support.add("purrSplit");
+            return { code: `purrSplit(${text.code}, ${of(0)})`, type };
+        }
+        case "repeat":
+            return { code: `${text.code}.Repeat(${this.index(this.args(node, 1)[0]!)})`, type: TEXT };
+        case "padStart": case "padEnd": {
+            const [width, fill] = this.args(node, [1, 2]), purr = name === "padStart" ? "purrPadStart" : "purrPadEnd";
+            this.support.add("purrPadding");
+            this.support.add(purr);
+            return { code: `${purr}(${text.code}, ${this.index(width!)}, ${fill ? of(1) : '" "'})`, type: TEXT };
+        }
         case "toString":
             this.args(node, 0);
             return text;
@@ -11194,6 +11210,26 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
         "    return text.Substring(from, Math.Max(to - from, 0));",
         "}",
     ],
+    purrSplit: [
+        "/// TypeScript's text.split(by): each character where `by` is empty.",
+        "List<string> purrSplit(string text, string by)",
+        "{",
+        "    if (by != \"\") return text.Split(by);",
+        "    mut List<string> all = [];",
+        "    foreach (var c in text) all.Add(\"\" + c);",
+        "    return all;",
+        "}",
+    ],
+    purrPadding: [
+        "/// What goes beside `text` to have `width` characters.",
+        "string purrPadding(string text, int width, string fill)",
+        "{",
+        "    int more = width - text.length;",
+        "    return more <= 0 || fill == \"\" ? \"\" : fill.Repeat(more / fill.length + 1).Substring(0, more);",
+        "}",
+    ],
+    purrPadStart: ["string purrPadStart(string text, int width, string fill) { return purrPadding(text, width, fill) + text; }"],
+    purrPadEnd: ["string purrPadEnd(string text, int width, string fill) { return text + purrPadding(text, width, fill); }"],
     purrPlaces: [
         "/// 0, 1 and on to count - 1, as TypeScript's Array(count).keys().",
         "List<int> purrPlaces(int count)",
