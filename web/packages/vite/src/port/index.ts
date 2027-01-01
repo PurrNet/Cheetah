@@ -189,9 +189,9 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     const plain = new Set<ts.Node>(), whole = new Set<ts.Node>();
     let wrote = write(plain, whole);
     for (let again = 0; again <= AGAIN; again++) {
-        const wrong = wrote.views.flatMap(({ view, file }) => {
+        const isInside = insides(frontend.instead), wrong = wrote.views.flatMap(({ view, file }) => {
             // (With TypeScript's errors of before too: the same lines are taken by a second run)
-            const own = wrote.edits.get(file)!, within = (from: number, to: number) => wrote.problems.filter(p => p.file === file.fileName && p.line >= from && p.line <= to);
+            const own = wrote.edits.get(file)!, within = (from: number, to: number) => wrote.problems.filter(p => p.file === file.fileName && p.line >= from && p.line <= to && isInside(p));
             const said = within(own.line(view.lines[0]!.getStart(file) - 1), own.line(view.lines.at(-1)!.end));
             if (!said.length) return [];
             const lines = view.lines.filter(l => within(own.line(l.getStart(file)), own.line(l.end - 1)).length);
@@ -419,6 +419,17 @@ function depth(line: Line, tick: ts.MethodDeclaration): number {
     let n = 0;
     for (let at = line.all.find(one => one.node === tick.parent)?.above; at && n < line.all.length; at = at.above) n++;
     return n;
+}
+
+/** Whether a problem of `texts` is in a View, and not beside one on its line: `{ this.setVelocityX(1); this.flipX = true; }`. */
+function insides(texts: ReadonlyMap<string, string>): (p: Problem) => boolean {
+    const files = new Map<string, ts.SourceFile>();
+    return ({ file: name, line, column }) => {
+        const file = files.get(name) ?? files.set(name, ts.createSourceFile(name, texts.get(name) ?? "", ts.ScriptTarget.Latest, false)).get(name)!, starts = file.getLineStarts();
+        if (line > starts.length) return true;
+        const pos = starts[line - 1]! + column - 1, look = (n: ts.Node): boolean => n.getStart(file) <= pos && pos < n.end && (ts.isCallExpression(n) && /^(?:Purr)?View$/.test(n.expression.getText(file)) || !!ts.forEachChild(n, look));
+        return look(file);
+    };
 }
 
 /** The same said of several lines of a file, once. */
