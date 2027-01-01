@@ -2391,8 +2391,10 @@ static void gen_far_reads(gen *g)
         const int nodes = p->hierarchy[0]->fields.items[0].type.decl->index;
         sb_printf(o, "// What's far is drawn as confirmed, and so is what it's under: a predicted tick can have put it elsewhere, or ended it.\n"
                      "// Where what it's under has ended, it's drawn as the predicted ticks left it. What's near is drawn with what it's\n"
-                     "// under, which can be far and not confirmed yet. With no `draw`, whether any of what's far is under another\n"
-                     "PURR_HELPER bool purr_draw_parents(purr_world *draw, const purr_world *w, const purr_world *q)\n{\n"
+                     "// under, which can be far and not confirmed yet. With no `draw`, whether any of what's far is under another, and in\n"
+                     "// `moved`, if given, whether any row is drawn from a world its own mark doesn't say\n"
+                     "PURR_HELPER bool purr_draw_parents(purr_world *draw, const purr_world *w, const purr_world *q, bool *moved)\n{\n"
+                     "    if (moved) *moved = false;\n"
                      "    const purr_list a = w->purr_hierarchy.nodes.entries, b = q->purr_hierarchy.nodes.entries;\n"
                      "    if (!a.at && !b.at) return false;\n"
                      "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
@@ -2405,7 +2407,7 @@ static void gen_far_reads(gen *g)
                      "    const purr_world *const now = draw ? draw : w;\n"
                      "    bool any = false;\n", nodes, nodes);
         sb_printf(o, "    for (uint32_t link = 0; link < (draw ? 2u : 1u); link++) { // All are taken from where they are first\n"
-                     "        for (uint32_t i = 0; (i < had.count || i < has.count) && (draw || !any); i++) {\n"
+                     "        for (uint32_t i = 0; (i < had.count || i < has.count) && (draw || !any || (moved && !*moved)); i++) {\n"
                      "            const uint32_t run = i < had.count && i < has.count ? purr_list_view_shared(&had, &has, i, sizeof(purr_map%d_entry)) : 0;\n"
                      "            if (run) { i += run - 1u; continue; }\n"
                      "            const purr_map%d_entry *const of[2] = {i < had.count ? purr_list_view_at(&had, i, sizeof **of) : NULL,\n"
@@ -2419,6 +2421,11 @@ static void gen_far_reads(gen *g)
                      "                const purr_entity to = purr_far_parent(far ? q : w, child);\n"
                      "                if (far && purr_entity_equal(purr_far_parent(now, child), to)) continue;\n"
                      "                any |= far;\n"
+                     "                if (!draw && moved) {\n"
+                     "                    if (far) *moved |= !purr_entity_is_null(to) && !purr_entity_alive(&w->entities, to);\n"
+                     "                    for (purr_entity up = far ? (purr_entity){0} : to; !*moved && purr_entity_alive(&w->entities, up); up = purr_far_parent(w, up))\n"
+                     "                        *moved = purr_has_purr_far(w, up) && !purr_entity_alive(&q->entities, up);\n"
+                     "                }\n"
                      "                if (!draw) continue;\n"
                      "                const bool ended = far && !purr_entity_is_null(to) && !purr_entity_alive(&draw->entities, to);\n"
                      "                if (ended) purr_draw_put(draw, w, child, 0u);\n"
@@ -2506,7 +2513,8 @@ static void gen_far_reads(gen *g)
               "    if (!w || !q || w == q || !local) return NULL;\n");
     if (members) {
         sb_printf(o, "    const bool changed = !purr_same_places(w, q)%s;\n", sparse ? " || !purr_draw_presence(NULL, w, q)" : "");
-        if (parents) sb_put(o, "    const bool parents = purr_draw_parents(NULL, w, q);\n");
+        if (parents) sb_printf(o, "%s    const bool parents = purr_draw_parents(NULL, w, q, %s);\n", draw_rows_only(g) ? "    bool moved;\n" : "",
+                               draw_rows_only(g) ? "packet ? NULL : &moved" : "NULL");
         const char *const moved = parents ? " && !parents" : "";
         sb_printf(o, "    if (!changed%s%s) return NULL;\n", moved, (lookups || far_cameras(p)) ? " && packet" : "");
         if (!far_cameras(p) && !avail_singletons && !rich_lookups && plain_lookups > 0) {
@@ -2532,8 +2540,8 @@ static void gen_far_reads(gen *g)
         }
         sb_printf(o, "    const purr_player_id player = local->%s.%s;\n", type_cname(p->session), field_cname(&p->session->fields.items[1]));
     }
-    if (draw_rows_only(g)) sb_put(o, "    if (!packet && purr_draw_subset(w, q, player)) {\n"
-                                      "        purr_draw_filtered = w;\n        purr_draw_ahead = purr_far_ahead_of(w, q, player);\n        return NULL;\n    }\n");
+    if (draw_rows_only(g)) sb_printf(o, "    if (!packet%s && purr_draw_subset(w, q, player)) {\n"
+                                      "        purr_draw_filtered = w;\n        purr_draw_ahead = purr_far_ahead_of(w, q, player);\n        return NULL;\n    }\n", parents ? " && !moved" : "");
     sb_put(o, "    purr_draw_cache *cache = local->purr_draw[side];\n"
               "    if (!cache) local->purr_draw[side] = cache = purr_alloc_zeroed(1, sizeof *cache);\n"
               "    purr_world *draw = &cache->draw;\n    purr_world_copy(draw, w);\n");
@@ -2549,7 +2557,7 @@ static void gen_far_reads(gen *g)
                              "            cache->player = player;\n            cache->valid = true;\n"
                              "        }\n    }\n");
         else sb_put(o, "    if (changed) purr_draw_members(draw, w, q, player);\n");
-        if (parents) sb_put(o, "    if (changed || parents) purr_draw_parents(draw, w, q);\n");
+        if (parents) sb_put(o, "    if (changed || parents) purr_draw_parents(draw, w, q, NULL);\n");
         sb_put(o, "    if (packet) return draw;\n    w = draw;\n");
     }
     if (kept_heap) sb_put(o, "    purr_heaps *heap = purr_world_heaps[PURR_IN_MATCH];\n    purr_world_heaps[PURR_IN_MATCH] = &draw->heap;\n");
