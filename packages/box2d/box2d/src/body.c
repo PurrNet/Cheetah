@@ -1923,6 +1923,13 @@ void b2Body_Disable( b2BodyId bodyId )
 			continue;
 		}
 
+		// Purr: one that isn't dynamic is awake with what it's joined to held (b2World_HoldBodies), which wakes as what
+		// touches it does
+		if ( world->holding && set->setIndex != b2_staticSet && joint->setIndex >= b2_firstSleepingSet && joint->setIndex != set->setIndex )
+		{
+			b2WakeSolverSet( world, joint->setIndex );
+		}
+
 		B2_ASSERT( joint->setIndex == set->setIndex || set->setIndex == b2_staticSet || joint->setIndex == b2_staticSet );
 
 		// Remove joint from island

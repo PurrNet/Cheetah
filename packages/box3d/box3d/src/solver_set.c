@@ -71,6 +71,36 @@ static void b3RelinkHeldContacts( b3World* world, const int* contactIds, int cou
 	}
 }
 
+// Purr: whether a joint is between two islands: one whose other body isn't dynamic and stayed awake as this one was held
+static inline bool b3IsPartedJoint( b3World* world, const b3Joint* joint )
+{
+	int islandIdA = world->bodies.data[joint->edges[0].bodyId].islandId;
+	int islandIdB = world->bodies.data[joint->edges[1].bodyId].islandId;
+	return joint->islandId != B3_NULL_INDEX && islandIdA != B3_NULL_INDEX && islandIdB != B3_NULL_INDEX && islandIdA != islandIdB;
+}
+
+// Purr: ...which makes them one island again, as the joint did when it was made. The bodies that woke are the awake
+// set's `count` from `first` on.
+static void b3RelinkHeldJoints( b3World* world, int first, int count )
+{
+	for ( int i = 0; i < count; ++i )
+	{
+		// Linking wakes the other body where it fell asleep since, whose bodies come after these
+		int bodyId = world->solverSets.data[b3_awakeSet].bodySims.data[first + i].bodyId;
+		int jointKey = world->bodies.data[bodyId].headJointKey;
+		while ( jointKey != B3_NULL_INDEX )
+		{
+			b3Joint* joint = b3Array_Get( world->joints, jointKey >> 1 );
+			jointKey = joint->edges[jointKey & 1].nextKey;
+			if ( b3IsPartedJoint( world, joint ) )
+			{
+				b3UnlinkJoint( world, joint );
+				b3LinkJoint( world, joint );
+			}
+		}
+	}
+}
+
 // Wake a solver set. Does not merge islands.
 // Contacts can be in several places:
 // 1. non-touching contacts in the disabled set
@@ -86,6 +116,11 @@ void b3WakeSolverSet( b3World* world, int setIndex )
 
 	// Purr: how many contacts its bodies have with awake ones that took them as static ones (b3World_HoldBodies)
 	int heldCount = 0;
+
+	// Purr: where the bodies that wake come in the awake set, and how many joints they have with one of another island
+	int firstWoken = awakeSet->bodySims.count;
+	int wokenCount = set->bodySims.count;
+	int partedJoints = 0;
 
 	b3Body* bodies = world->bodies.data;
 
@@ -213,6 +248,7 @@ void b3WakeSolverSet( b3World* world, int setIndex )
 			B3_ASSERT( joint->setIndex == setIndex );
 			b3AddJointToGraph( world, jointSim, joint );
 			joint->setIndex = b3_awakeSet;
+			partedJoints += b3IsPartedJoint( world, joint ) ? 1 : 0;
 		}
 	}
 
@@ -242,6 +278,10 @@ void b3WakeSolverSet( b3World* world, int setIndex )
 	{
 		b3RelinkHeldContacts( world, heldContacts, heldCount );
 		b3FreeScratch( heldContacts, (size_t)heldCount * sizeof( int ) );
+	}
+	if ( partedJoints > 0 )
+	{
+		b3RelinkHeldJoints( world, firstWoken, wokenCount );
 	}
 }
 

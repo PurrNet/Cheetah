@@ -164,7 +164,9 @@ contact the awake body's island, where upstream took any body with an island:
 the same for a world that holds nothing. What is for the whole world leaves a
 held set asleep (2027-01-01): sleeping turned off (`b2World_EnableSleeping`)
 and another way to mix (`b2World_SetMixing`). A body that leaves a held one in a step
-leaves it asleep (`b2DestroyContact`'s `wakeBodies`, as Box3D has it). What else wakes one, as a floor
+leaves it asleep (`b2DestroyContact`'s `wakeBodies`, as Box3D has it). A joint of a held body with one that isn't dynamic and stayed awake sleeps with
+the held one: as that wakes they're one island again (`b2RelinkHeldJoints`), and it wakes when the other is turned off
+(`b2Body_Disable`). What else wakes one, as a floor
 turned off does, has the bridge give the far bodies again in that step.
 
 Each change is marked `Purr:` where it is. Most are for one thing: a world's

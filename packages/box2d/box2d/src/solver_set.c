@@ -61,6 +61,36 @@ static void b2RelinkHeldContacts( b2World* world, b2HeldContact* contacts, int c
 	}
 }
 
+// Purr: whether a joint is between two islands: one whose other body isn't dynamic and stayed awake as this one was held
+static inline bool b2IsPartedJoint( b2World* world, const b2Joint* joint )
+{
+	int islandIdA = world->bodies.data[joint->edges[0].bodyId].islandId;
+	int islandIdB = world->bodies.data[joint->edges[1].bodyId].islandId;
+	return joint->islandId != B2_NULL_INDEX && islandIdA != B2_NULL_INDEX && islandIdB != B2_NULL_INDEX && islandIdA != islandIdB;
+}
+
+// Purr: ...which makes them one island again, as the joint did when it was made. The bodies that woke are the awake
+// set's `count` from `first` on.
+static void b2RelinkHeldJoints( b2World* world, int first, int count )
+{
+	for ( int i = 0; i < count; ++i )
+	{
+		// Linking wakes the other body where it fell asleep since, whose bodies come after these
+		int bodyId = world->solverSets.data[b2_awakeSet].bodySims.data[first + i].bodyId;
+		int jointKey = world->bodies.data[bodyId].headJointKey;
+		while ( jointKey != B2_NULL_INDEX )
+		{
+			b2Joint* joint = b2Array_Get( world->joints, jointKey >> 1 );
+			jointKey = joint->edges[jointKey & 1].nextKey;
+			if ( b2IsPartedJoint( world, joint ) )
+			{
+				b2UnlinkJoint( world, joint );
+				b2LinkJoint( world, joint );
+			}
+		}
+	}
+}
+
 // Wake a solver set. Does not merge islands.
 // Contacts can be in several places:
 // 1. non-touching contacts in the disabled set
@@ -73,6 +103,11 @@ void b2WakeSolverSet( b2World* world, int setIndex )
 	b2SolverSet* set = b2Array_Get( world->solverSets, setIndex );
 	b2SolverSet* awakeSet = b2Array_Get( world->solverSets, b2_awakeSet );
 	b2SolverSet* disabledSet = b2Array_Get( world->solverSets, b2_disabledSet );
+
+	// Purr: where the bodies that wake come in the awake set, and how many joints they have with one of another island
+	int firstWoken = awakeSet->bodySims.count;
+	int wokenCount = set->bodySims.count;
+	int partedJoints = 0;
 
 	b2Body* bodies = world->bodies.data;
 
@@ -204,6 +239,7 @@ void b2WakeSolverSet( b2World* world, int setIndex )
 			B2_ASSERT( joint->setIndex == setIndex );
 			b2AddJointToGraph( world, jointSim, joint );
 			joint->setIndex = b2_awakeSet;
+			partedJoints += b2IsPartedJoint( world, joint ) ? 1 : 0;
 		}
 	}
 
@@ -233,6 +269,10 @@ void b2WakeSolverSet( b2World* world, int setIndex )
 
 	b2RelinkHeldContacts( world, heldContacts.data, heldContacts.count );
 	b2Array_Destroy( heldContacts );
+	if ( partedJoints > 0 )
+	{
+		b2RelinkHeldJoints( world, firstWoken, wokenCount );
+	}
 }
 
 static void b2SleepIsland( b2World* world, int islandId );

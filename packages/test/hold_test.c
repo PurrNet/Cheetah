@@ -233,6 +233,45 @@ TEST(a_held_body_sleeps_on_when_near_ones_leave_it)
     B(DestroyWorld)(world);
 }
 
+// A far body joined to a near one that isn't dynamic is held, and the joint with it. Once it wakes the two are one again:
+// it goes where the near one goes, also after both came to rest.
+TEST(a_held_body_that_wakes_goes_with_what_it_is_joined_to)
+{
+    const B(WorldId) world = world_new();
+    const B(BodyId) lift = ball(world, 0, 0, 0), far[2] = {ball(world, 1.5f, 0, 0), ball(world, 30, 0, 0)};
+    B(Body_SetType)(lift, B(_kinematicBody));
+    join(world, lift, far[0]);
+    steps(world, 1);
+    B(World_HoldBodies)(world, far, 2);
+    PURR_CHECK(B(World_GetAwakeBodyCount)(world) == 1);
+    B(Body_SetAwake)(far[0], true);
+    steps(world, 60);
+    PURR_CHECK(B(World_GetAwakeBodyCount)(world) == 0);
+    B(Body_SetLinearVelocity)(lift, VEC(-3, 0));
+    steps(world, 40);
+    PURR_CHECK(x_of(lift) < -1.9f && x_of(far[0]) < 0.5f);
+    PURR_CHECK(x_of(far[1]) == 30.0f);
+    B(DestroyWorld)(world);
+}
+
+// ...and what the near one held up wakes as it's turned off, as what lies on one does
+TEST(a_held_body_wakes_when_what_it_is_joined_to_is_turned_off)
+{
+    const B(WorldId) world = world_new();
+    const B(BodyId) lift = ball(world, 0, 0, 0), far[2] = {ball(world, 1.5f, 0, 0), ball(world, 30, 0, 0)};
+    B(Body_SetType)(lift, B(_kinematicBody));
+    join(world, lift, far[0]);
+    steps(world, 1);
+    B(World_HoldBodies)(world, far, 2);
+    B(Body_Disable)(lift);
+    PURR_CHECK(B(Body_IsAwake)(far[0]) && !B(Body_IsAwake)(far[1]));
+    PURR_CHECK(!B(World_IsHolding)(world)); // To be held again
+    B(World_HoldBodies)(world, far, 2);
+    steps(world, 2);
+    PURR_CHECK(B(World_IsHolding)(world) && B(World_GetAwakeBodyCount)(world) == 0);
+    B(DestroyWorld)(world);
+}
+
 // The world as a client that let go of it makes it again from the match's image, which has the held bodies asleep
 static void image_again(const B(WorldId) world)
 {

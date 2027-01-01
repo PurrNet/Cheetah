@@ -372,7 +372,9 @@ merging its island, in the awake body's island alone: the solver already takes
 a body that isn't awake as one with no mass (`b3DecodeAwakeIndex`).
 What is for the whole world leaves a held set asleep (2027-01-01): sleeping
 turned off (`b3World_EnableSleeping`) and another way to mix
-(`b3World_SetMixing`). What else wakes one, as a floor turned off does, has the
+(`b3World_SetMixing`). A joint of a held body with one that isn't dynamic and stayed awake sleeps with
+the held one: as that wakes they're one island again (`b3RelinkHeldJoints`), and it wakes when the other is turned off
+(`b3Body_Disable`). What else wakes one, as a floor turned off does, has the
 bridge give the far bodies again in that step.
 `b3TrySleepIsland` leaves an island that touches a held body awake.
 `b3SplitIsland` connects only the base island's own bodies, and gives a contact
