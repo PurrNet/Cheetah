@@ -11,13 +11,13 @@
 
 // e2e/shards_trees.purr: the servers of a world of four shards. After each tick, every tree of every shard has to hold,
 // and nothing may be two shards' own. Once it's calm, what a shard has copies of has to be as the shard that owns it has it.
-// Then the same trees read by views
+// Then the same trees read by views, and as a client has them that predicts two shards
 
 enum { CALM = 480, PLAYERS = 4 };
 
 static purr_shards *shards;
 static uint64_t playing;
-static uint32_t alive, copies, handed, seen;
+static uint32_t alive, copies, handed, pulled, seen;
 
 static void say(const char *what, const uint32_t shard, const purr_entity e)
 {
@@ -219,6 +219,58 @@ static bool packets_are_right(void)
 }
 #endif
 
+typedef struct held { // What a world has of another shard's
+    purr_entity e[4096];
+    uint32_t count, from;
+} held;
+
+static void each_held(void *context, const purr_entity e, const int32_t source)
+{
+    held *const h = context;
+    if ((uint32_t)source == h->from && h->count < 4096u) h->e[h->count++] = e;
+}
+
+// What a client predicting two shards has of one in the other's world (session_arriving.h): taken from the first one's, while
+// things are put under others there. What it is under comes with it, and the trees hold
+static bool pulls_are_right(void)
+{
+    const purr_shard_game *const api = purr_game_api.shards;
+    const uint32_t count = purr_shards_count(shards);
+    static held h;
+    for (uint32_t to = 1; to < count; to++) {
+        const purr_world *const w = purr_shards_world(shards, to);
+        if (!w) continue;
+        purr_player_id player = {0};
+        for (uint32_t k = 0; k < purr_entity_slots_used(&w->entities); k++) {
+            const purr_entity e = purr_entity_in_slot(&w->entities, k);
+            if (purr_entity_alive(&w->entities, e) && purr_has_Hero(w, e)) player = purr_get_Owner(w, e).player;
+        }
+        if (api->pull_border && !player.id) continue; // Nothing is near a player who has nothing there
+        for (h.from = 0; h.from < count; h.from++) {
+            const purr_world *const home = purr_shards_world(shards, h.from);
+            if (h.from == to || !home) continue;
+            pulled += !same_links(w, home);
+            purr_world copy = {0};
+            purr_world_copy(&copy, w);
+            h.count = 0;
+            if (api->pull_border) api->pull_border(&copy, home, h.from, player, NULL);
+            else {
+                api->held(w, each_held, &h);
+                for (uint32_t i = 0; i < h.count; i++) api->pull(&copy, &copy, home, h.e[i], h.from);
+            }
+            purr_entity who = {0};
+            const char *wrong = trees_wrong(&copy, &who);
+            if (!wrong && !same_links(&copy, home)) wrong = "or another is under another than where it's from";
+            purr_world_free(&copy);
+            if (!wrong) continue;
+            fprintf(stderr, "pulled from shard %u, ", h.from);
+            say(wrong, to, who);
+            return false;
+        }
+    }
+    return true;
+}
+
 // `calm`: what has to be right once it's calm; `busy`: what has to be right at any time, looked at now and then
 static void play(const uint64_t seed, const uint32_t ticks, bool (*calm)(void), bool (*busy)(void))
 {
@@ -244,7 +296,7 @@ static void play(const uint64_t seed, const uint32_t ticks, bool (*calm)(void), 
 
 static uint32_t play_all(bool (*calm)(void), bool (*busy)(void))
 {
-    alive = copies = handed = seen = 0;
+    alive = copies = handed = pulled = seen = 0;
     const char *const from = getenv("PURR_SHARDS_TREES_FROM"), *const many = getenv("PURR_SHARDS_TREES_SEEDS");
     const uint64_t first = from ? strtoull(from, NULL, 10) : 1u, seeds = many ? strtoull(many, NULL, 10) : 4u;
     for (uint64_t seed = first; seed < first + seeds; seed++) play(seed, 2u * CALM, calm, busy);
@@ -270,3 +322,9 @@ PURR_TEST(shards_draw_each_thing_under_what_it_is_under)
     PURR_CHECK(seen > 1000u);
 }
 #endif
+
+PURR_TEST(shards_trees_are_pulled_as_they_are)
+{
+    play_all(NULL, pulls_are_right);
+    PURR_CHECK(pulled > 10u);
+}

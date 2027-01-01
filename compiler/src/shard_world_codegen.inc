@@ -698,6 +698,29 @@ static void gen_shard_pull(gen *g)
               "                const uint32_t i = (uint32_t)(p - tags);\n"
               "                if (!purr_row_gone(es + i)) each(context, es[i], from[i]);\n"
               "            }\n        }\n    }\n}\n\n");
+    if (p->hierarchy[0]) { // Each world's links are on its own heap
+        sb_put(o, "// Whether an entity is linked in its tree here as it is at home\n"
+                  "PURR_HELPER bool purr_shard_linked_as(const purr_world *w, const purr_world *s, const purr_entity e)\n{\n"
+                  "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
+                  "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n"
+                  "    const purr_hierarchy_node here = purr_hierarchy_get(w, e);\n"
+                  "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&s->heap;\n"
+                  "    const purr_hierarchy_node there = purr_hierarchy_get(s, e);\n"
+                  "    purr_world_heaps[PURR_IN_MATCH] = match;\n"
+                  "    return !memcmp(&here, &there, sizeof here);\n}\n\n");
+    }
+    sb_put(o, "// The tree an entity is in at home, whole, as a copy here\n"
+              "PURR_HELPER bool purr_shard_pull_tree(purr_world *w, const purr_world *s, const purr_entity e, const uint32_t source)\n{\n"
+              "    purr_writer tree = {.grows = true};\n"
+              "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
+              "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&s->heap;\n");
+    sb_printf(o, "    purr_shard_put_tree(&tree, s, %s);\n", p->hierarchy[0] ? "purr_shard_top(s, e)" : "e");
+    sb_put(o, "    if (tree.overflow) purr_out_of_memory();\n"
+              "    purr_world_heaps[PURR_IN_MATCH] = &w->heap;\n"
+              "    purr_reader in = {tree.data, tree.size, 0, false};\n"
+              "    const bool took = purr_shard_take_tree(w, &in, true, (int32_t)source, NULL);\n"
+              "    purr_world_heaps[PURR_IN_MATCH] = match;\n"
+              "    free(tree.data);\n    return took;\n}\n\n");
     sb_put(o, "PURR_SHARD_FN int purr_shard_pull(void *to, const void *here, const void *home, purr_entity e, uint32_t source)\n{\n"
               "    const purr_world *w = here, *s = home;\n"
               "    const purr_location x = purr_entity_location(&w->entities, e), y = purr_entity_location(&s->entities, e);\n"
@@ -708,6 +731,7 @@ static void gen_shard_pull(gen *g)
         sb_put(o, "    if (to && (purr_has_purr_far_at(w, x) || purr_has_purr_far_at(s, y))) return -1;\n"
                   "    const uint32_t far = purr_comp_col_purr_far[a];\n");
     } else sb_put(o, "    const uint32_t far = UINT16_MAX;\n");
+    if (p->hierarchy[0]) sb_put(o, "    if (!purr_shard_linked_as(w, s, e)) return !to || purr_shard_pull_tree(to, s, e, source) ? 1 : -1;\n");
     sb_put(o, "    const purr_table *left = purr_arch_table_c(w, a), *right = purr_arch_table_c(s, a);\n"
               "    const purr_columns *cols = purr_arches[a].columns;\n"
               "    const uint32_t snaps = purr_entity_snaps(&s->entities, e);\n"
@@ -804,32 +828,34 @@ static void gen_shard_pull_border(gen *g)
               "                if (held && (!purr_has_purr_ghost(w, e) || purr_has_purr_far(w, e)\n"
               "                             || (uint32_t)purr_get_purr_ghost(w, e).source != source)) continue;\n"
               "                bool placed = false;\n"
-              "                purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&s->heap; // Who it's under there\n"
-              "                const bool inside = region");
-    if (p->hierarchy[0]) sb_put(o, " && purr_entity_is_null(purr_parent_of(s, e))");
-    sb_put(o, " && purr_shard_near(s, e, &box, &placed);\n"
+              "                purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&s->heap; // Who it's under there\n");
+    sb_printf(o, "                const purr_entity top = %s;\n", p->hierarchy[0] ? "purr_shard_top(s, e)" : "e");
+    sb_put(o, "                const bool inside = region && purr_shard_near(s, top, &box, &placed);\n"
               "                purr_world_heaps[PURR_IN_MATCH] = &w->heap;\n"
-              "                if (held) {\n"
-              "                    if (placed && !inside) {\n"
-              "                        purr_shard_remove_tree(w, e, true);\n                        changed = true;\n"
-              "                    } else if (purr_shard_pull(w, w, s, e, source) > 0) changed = true;\n"
+              "                if (held && placed && !inside) {\n"
+              "                    purr_shard_remove_tree(w, e, true);\n                    changed = true;\n"
+              "                    continue;\n                }\n");
+    sb_printf(o, "                if (held%s) {\n", p->hierarchy[0] ? " && purr_shard_linked_as(w, s, e)" : "");
+    sb_put(o, "                    if (purr_shard_pull(w, w, s, e, source) > 0) changed = true;\n"
               "                    continue;\n                }\n"
-              "                if (!placed || !inside) continue;\n"
+              "                if (!held && (!placed || !inside)) continue;\n"
               "                if (!ready) { range = purr_far_bounds_of(w, player); ready = true; }\n"
               "                if (purr_beyond(s, e, &range)) continue;\n"
-              "                purr_writer tree = {.grows = true};\n"
-              "                purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&s->heap;\n"
-              "                purr_shard_put_tree(&tree, s, e);\n"
-              "                purr_world_heaps[PURR_IN_MATCH] = &w->heap;\n"
-              "                purr_reader in = {tree.data, tree.size, 0, false};\n"
-              "                changed |= purr_shard_take_tree(w, &in, true, (int32_t)source, NULL);\n"
-              "                free(tree.data);\n");
+              "                changed |= purr_shard_pull_tree(w, s, e, source);\n");
     if (p->owner && p->owner->index >= 0 && comp_stored_count(g, p->owner->index)) {
         const char *name = type_cname(p->owner);
-        sb_printf(o, "                if (near && purr_has_%s(w, e)) {\n"
-                     "                    const int32_t who = purr_player_index(purr_get_%s(w, e).%s);\n"
-                     "                    if (who >= 0) purr_players_add(near, (uint32_t)who);\n                }\n",
-                  name, name, field_cname(&p->owner->fields.items[0]));
+        const char *const player = field_cname(&p->owner->fields.items[0]);
+        sb_put(o, "                if (!near) continue;\n");
+        if (p->hierarchy[0]) {
+            sb_printf(o, "                const purr_entity root = purr_shard_top(w, e);\n"
+                         "                uint64_t left = purr_shard_tree_links(w);\n"
+                         "                for (purr_entity m = root; !purr_entity_is_null(m); m = purr_shard_tree_next(w, m, root, &left)) {\n"
+                         "                    const int32_t who = purr_has_%s(w, m) ? purr_player_index(purr_get_%s(w, m).%s) : -1;\n"
+                         "                    if (who >= 0) purr_players_add(near, (uint32_t)who);\n                }\n", name, name, player);
+        } else {
+            sb_printf(o, "                const int32_t who = purr_has_%s(w, e) ? purr_player_index(purr_get_%s(w, e).%s) : -1;\n"
+                         "                if (who >= 0) purr_players_add(near, (uint32_t)who);\n", name, name, player);
+        }
     }
     sb_put(o, "            }\n        }\n    }\n    purr_world_heaps[PURR_IN_MATCH] = match;\n    return changed;\n}\n\n");
 }
