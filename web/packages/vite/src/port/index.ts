@@ -269,6 +269,7 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
         if (isCalls.has(`${p.file}|${p.line}`) && (p.code === "PTS0007" || ASKS.test(p.message))) continue;
         if (p.code !== "PTS0010" && frames.some(({ loop, file }) => loop && p.file === file.fileName && p.line >= lineNow(file, loop.getStart(file)) && p.line <= lineNow(file, loop.end))) continue; // (All of it is the page's)
         if (p.code === "PTS0010" && /^TypeScript says: Expected \d+ arguments?, but got/.test(p.message) && isCalls.has(`${p.file}|${p.line}`)) continue; // (Of a call that goes)
+        if (p.code === "PTS0010" && /^TypeScript says: Cannot assign to '\w+' because it is a read-only/.test(p.message) && problemsIn(p.file).some(q => q.line === p.line && q.message.startsWith("Can't set a field of"))) continue; // (The same, and how to)
         const was = `${p.file}|${p.message.replace(/^TypeScript says: /, "")}`;
         (p.code === "PTS0010" && (known.has(was) || byName.has(p.file) && errorsOf(p.file).includes(was)) ? typescript : left).push(said);
     }

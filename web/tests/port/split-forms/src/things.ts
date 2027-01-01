@@ -48,7 +48,7 @@ export class Sign extends GameObjects.Text {
     super(scene, x, y, label, { fontSize: size, color: '#fff' })
     scene.add.existing(this)
   }
-  update() {
+  override update() {
     this.count += 1
     if (this.count % 60 === 0) this.text = `${this.count / 60}`
     this.setText(this.text + '!')
@@ -87,6 +87,7 @@ export class Early extends GameObjects.Image {
     this.setAngle(this.angle + 1)
     if (this.angle > 90) this.setRotation(Math.sin(this.rotation))
     if (this.isPast()) this.x = 0
+    this.angle > 0 ? this.y-- : this.y++
   }
 
   isPast(): boolean {

@@ -1,7 +1,7 @@
 src/things.ts: ported
 --- src/things.ts
 +++ src/things.ts (ported)
-@@ -1,95 +1,151 @@
+@@ -1,96 +1,152 @@
 +import { Quat, simulate, Simulated, Vec3, View } from '@purrnet/cheetah'
  import { GameObjects, Scene } from 'phaser'
  
@@ -100,7 +100,7 @@ src/things.ts: ported
 +    this.label = label
 +    this.size = size
    }
--  update() {
+-  override update() {
 +  @simulate update() {
      this.count += 1
 -    if (this.count % 60 === 0) this.text = `${this.count / 60}`
@@ -177,10 +177,12 @@ src/things.ts: ported
 -    this.setAngle(this.angle + 1)
 -    if (this.angle > 90) this.setRotation(Math.sin(this.rotation))
 -    if (this.isPast()) this.x = 0
+-    this.angle > 0 ? this.y-- : this.y++
 +  @simulate update() {
 +    this.turnTo(this.turn + Math.PI / 180)
 +    if (this.turn * 180 / Math.PI > 90) this.turnTo(Math.sin(this.turn))
 +    if (this.isPast()) this.position = new Vec3(0, this.position.y, 0)
++    this.turn * 180 / Math.PI > 0 ? this.position.y-- : this.position.y++
    }
  
    isPast(): boolean {
@@ -224,7 +226,7 @@ Stays as it is:
 Check these:
   src/things.ts:24,75,101: These lines run once a tick now. Check their speed.
 
-Left for you (14 things):
+Left for you (15 things):
   src/scene.ts:12: The page can't make a Crab. Make it in a @simulate, @on or @command method.
   src/scene.ts:13: The page can't make a Sign. Make it in a @simulate, @on or @command method.
   src/scene.ts:14: The page can't make a Cart. Make it in a @simulate, @on or @command method.
@@ -238,7 +240,8 @@ Left for you (14 things):
   src/things.ts:112: Tile is a Phaser Image. Put its game part in a class that extends Simulated.
   src/things.ts:119: The page shows no Early yet. Add sim.models(Early, early => earlySprite(this, early)) to its scene.
   src/things.ts:124: PTS0003: A constructor can't use console. Use it in a @view.
-  src/things.ts:135: The canvas isn't as large on each machine. Write its width as a number.
+  src/things.ts:132: PTS0002: Can't set a field of this.position (a Vec3). Assign a whole new value.
+  src/things.ts:136: The canvas isn't as large on each machine. Write its width as a number.
 
 Nothing was written. Run it again with `--write` to write these changes.
 (code 4)

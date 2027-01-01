@@ -298,6 +298,9 @@ class Splitter {
         const empty = this.emptied(parts), made = one === plan.line.top ? this.handedOn(parts) : null;
         for (const m of one.node.members) if (ts.isMethodDeclaration(m) && m.body && !empty.has(m)) this.hands(parts, m, empty);
         for (const m of one.node.members) {
+            // (What it has of the engine's no class above it has any more)
+            const over = one === plan.line.top && ts.canHaveModifiers(m) ? ts.getModifiers(m)?.find(w => w.kind === ts.SyntaxKind.OverrideKeyword) : undefined;
+            if (over && !empty.has(m) && !this.isHolder(m)) own.put(over.getStart(), over.end + /^\s*/.exec(own.text.slice(over.end))![0].length, "");
             if (empty.has(m) || this.isHolder(m)) own.cut(m);
             else if (ts.isConstructorDeclaration(m) && m.body) this.construct(parts, m, empty, made);
             else if (ts.isMethodDeclaration(m) && m.body && m.name.getText() === "preUpdate") this.preUpdate(plan, m);

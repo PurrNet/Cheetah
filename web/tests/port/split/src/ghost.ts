@@ -50,7 +50,7 @@ export class Boss extends Ghost {
     this.crown = scene.add.image(0, 0, "crown").setDepth(2);
   }
 
-  update(time: number, delta: number) {
+  override update(time: number, delta: number) {
     super.update(time, delta);
     this.crown.setPosition(this.x, this.y - this.displayHeight);
     if (Phaser.Math.Distance.BetweenPoints(this, { x: 0, y: 0 }) < 50) this.rotation = 0;
