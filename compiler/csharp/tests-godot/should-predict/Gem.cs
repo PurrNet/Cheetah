@@ -9,6 +9,7 @@ public partial class Gem : SimulatedIdentity
     {
         var camera = PlayerCamera.Of(player);
         var to = GlobalPosition - camera.Position;
+        if (to.Length() > 90) GD.Print("far from ", camera.Position); // (A line in the log changes nothing)
         return to.Length() < 30 && (camera.Rotation * Vector3.Forward).Dot(to.Normalized()) > 0.5f;
     }
 }

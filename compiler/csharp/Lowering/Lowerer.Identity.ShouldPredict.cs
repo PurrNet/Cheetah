@@ -289,8 +289,6 @@ namespace PurrNet.Cheetah.CSharp
                     written(on);
                 else if (Has(original, "ViewCall") || original.Name == "View" && (IsPurrApi(original) || IsIdentityBase(original.ContainingType)))
                     refuse(call, "run", "Show things in a [View] method.");
-                else if (IsLog(original))
-                    refuse(call, "run", "Log in a [Simulate] or a [View] method.");
                 else if (Has(original, "Command") || CommandOf(original) != null)
                     refuse(call, "be sent", "Call it from a [Simulate] or a [View] method.");
                 else if (Has(original, "Worker") || original.IsAsync || IsEnumerator(original.ReturnType))
@@ -314,9 +312,10 @@ namespace PurrNet.Cheetah.CSharp
             var of = method.ContainingType;
             if (of.TypeKind == TypeKind.Delegate)
                 return false;
-            return !(method.Name == "Assert" && of.Name == "Debug" || NamespaceUnder(of.ContainingNamespace, "System") && of.Name != "Console");
+            return !(IsLog(method) || method.Name == "Assert" && of.Name == "Debug" || NamespaceUnder(of.ContainingNamespace, "System") && of.Name != "Console");
         }
 
+        // A line in the log: it changes nothing of the match
         static bool IsLog(IMethodSymbol method) =>
             method.IsStatic && (method.ContainingType.Name == "Debug" && method.Name.StartsWith("Log", StringComparison.Ordinal) || method.ContainingType.Name == "Console" && method.Name.StartsWith("Write", StringComparison.Ordinal)
                 || method.ContainingType.Name == "GD" && (method.Name.StartsWith("Print", StringComparison.Ordinal) || method.Name.StartsWith("Push", StringComparison.Ordinal)));

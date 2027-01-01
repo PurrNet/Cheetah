@@ -58,7 +58,7 @@
         { "name": "grudge", "key": "grudge", "kind": "state", "serialized": true, "shape": 12 }
       ],
       "requires": ["Health"],
-      "methods": [{ "purr": "Guard_SeesMine", "method": "SeesMine", "kind": "predict", "line": 20 }, { "purr": "Guard_HatesMe", "method": "HatesMe", "kind": "predict", "line": 26 }, { "purr": "Guard_HuntsMe", "method": "HuntsMe", "kind": "predict", "line": 28 }, { "purr": "Guard_AnyOfMine", "method": "AnyOfMine", "kind": "predict", "line": 30 }, { "purr": "Guard_MineIsFar", "method": "MineIsFar", "kind": "predict", "line": 32 }, { "purr": "Guard_ByRange", "method": "ByRange", "kind": "predict", "line": 35 }, { "purr": "Guard_NearestIsMine", "method": "NearestIsMine", "kind": "predict", "line": 41 }, { "purr": "Guard_Healthy", "method": "Healthy", "kind": "predict", "line": 53 }, { "purr": "Guard_Strong", "method": "Strong", "kind": "predict", "line": 55 }, { "purr": "Guard_Late", "method": "Late", "kind": "predict", "line": 57 }, { "purr": "Guard_FirstIsMine", "method": "FirstIsMine", "kind": "predict", "line": 60 }, { "purr": "Guard_OnTeamTwo", "method": "OnTeamTwo", "kind": "predict", "line": 67 }, { "purr": "Guard_LastIsMine", "method": "LastIsMine", "kind": "predict", "line": 73 }],
+      "methods": [{ "purr": "Guard_SeesMine", "method": "SeesMine", "kind": "predict", "line": 20 }, { "purr": "Guard_HatesMe", "method": "HatesMe", "kind": "predict", "line": 26 }, { "purr": "Guard_HuntsMe", "method": "HuntsMe", "kind": "predict", "line": 28 }, { "purr": "Guard_AnyOfMine", "method": "AnyOfMine", "kind": "predict", "line": 30 }, { "purr": "Guard_MineIsFar", "method": "MineIsFar", "kind": "predict", "line": 32 }, { "purr": "Guard_ByRange", "method": "ByRange", "kind": "predict", "line": 35 }, { "purr": "Guard_NearestIsMine", "method": "NearestIsMine", "kind": "predict", "line": 41 }, { "purr": "Guard_Healthy", "method": "Healthy", "kind": "predict", "line": 53 }, { "purr": "Guard_Strong", "method": "Strong", "kind": "predict", "line": 55 }, { "purr": "Guard_Watched", "method": "Watched", "kind": "predict", "line": 59 }, { "purr": "Guard_Late", "method": "Late", "kind": "predict", "line": 66 }, { "purr": "Guard_FirstIsMine", "method": "FirstIsMine", "kind": "predict", "line": 69 }, { "purr": "Guard_OnTeamTwo", "method": "OnTeamTwo", "kind": "predict", "line": 76 }, { "purr": "Guard_LastIsMine", "method": "LastIsMine", "kind": "predict", "line": 82 }],
       "commands": [] },
     { "name": "Health", "class": "Health", "file": "Health.cs", "line": 3, "transform": false,
       "fields": [
@@ -122,7 +122,8 @@
     { "class": "Guard", "method": "Healthy", "file": "Guard.cs", "line": 53 },
     { "class": "Guard", "method": "MineIsFar", "file": "Guard.cs", "line": 32 },
     { "class": "Guard", "method": "NearestIsMine", "file": "Guard.cs", "line": 41 },
-    { "class": "Guard", "method": "SeesMine", "file": "Guard.cs", "line": 20 }
+    { "class": "Guard", "method": "SeesMine", "file": "Guard.cs", "line": 20 },
+    { "class": "Guard", "method": "Watched", "file": "Guard.cs", "line": 59 }
   ],
   "classes": [
     { "name": "Game", "class": "Game", "file": "Game.cs", "line": 15, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 18 }, { "purr": "Game_Joined", "method": "Joined", "kind": "on", "line": 31 }], "commands": [] },

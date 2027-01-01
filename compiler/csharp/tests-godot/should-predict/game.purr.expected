@@ -171,6 +171,7 @@ bool Gem_IsInView(PlayerID player) given (Transform transform)
 {
     var camera = PurrPlayerCamera.Of(player);
     var to = transform.position - camera.position;
+    if (Math.Length(to) > 90) Debug.Log("far from " + $"{camera.position}");
     return Math.Length(to) < 30 && Math.Dot((Math.Rotate(PurrCameraLookingBack(camera.rotation), float3(0, 0, -1))), Math.Normalize(to)) > 0.5;
 }
 

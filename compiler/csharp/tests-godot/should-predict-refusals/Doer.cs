@@ -33,7 +33,6 @@ public partial class Doer : SimulatedCharacterBody3D
     [ShouldPredict] bool Emits(PlayerID player) { EmitSignal(SignalName.Hit, 3); return true; } // expect: PCS0621
     [ShouldPredict] bool Rolls(PlayerID player) => GD.Randf() > 0.5f; // expect: PCS0621
     [ShouldPredict] bool RollsRange(PlayerID player) => GD.RandRange(0, 3) == 1; // expect: PCS0621
-    [ShouldPredict] bool Prints(PlayerID player) { GD.Print("asked"); return true; } // expect: PCS0621
     [ShouldPredict] bool Plays(PlayerID player) { Player.Play("hit"); return true; } // expect: PCS0621
     [ShouldPredict] bool Hides(PlayerID player) { Visible = false; return true; } // expect: PCS0621
 

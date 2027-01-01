@@ -52,7 +52,6 @@ public class Doer : SimulatedIdentity
     [ShouldPredict] bool Commands(PlayerID player) { rocket.Refuel(); return true; } // expect: PCS0621
     [ShouldPredict] bool Rolls(PlayerID player) => UnityEngine.Random.value > 0.5f; // expect: PCS0621
     [ShouldPredict] bool RollsRange(PlayerID player) => UnityEngine.Random.Range(0, 3) == 1; // expect: PCS0621
-    [ShouldPredict] bool Logs(PlayerID player) { Debug.Log("asked"); return true; } // expect: PCS0621
     [ShouldPredict] bool Starts(PlayerID player) { StartCoroutine(Later()); return true; } // expect: PCS0621
     [ShouldPredict] bool Shows(PlayerID player) { View(() => Debug.Log("x")); return true; } // expect: PCS0621
     [ShouldPredict] bool Plays(PlayerID player) { sound.Play(); return true; } // expect: PCS0621

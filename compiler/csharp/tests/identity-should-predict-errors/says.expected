@@ -17,7 +17,6 @@ PCS0621 `hp` can't change here, because [ShouldPredict] `Bumps` calls `Bump`. Ch
 PCS0621 `Instantiate(prefab)` can't run here, because `Spawns` is [ShouldPredict]. Do it in a [Simulate] method.
 PCS0621 `rocket.Refuel()` can't be sent here, because `Commands` is [ShouldPredict]. Call it from a [Simulate] or a [View] method.
 PCS0621 `UnityEngine.Random.value` can't roll here, because `Rolls` is [ShouldPredict]. Roll in a [Simulate] method and keep the result in a field.
-PCS0621 `Debug.Log("asked")` can't run here, because `Logs` is [ShouldPredict]. Log in a [Simulate] or a [View] method.
 PCS0621 `sound.Play()` can't run here, because `Plays` is [ShouldPredict]. Show things in a [View] method.
 PCS0621 `onHit?.Invoke(3)` can't run here, because `RaisesEvent` is [ShouldPredict]. Do it in a [Simulate] method.
 PCS0621 `items.Parallel()` can't run here, because `Spreads` is [ShouldPredict]. Use an ordinary loop.

@@ -54,6 +54,15 @@ public class Guard : SimulatedIdentity
 
     [ShouldPredict] bool Strong(PlayerID player) => GetComponent<Health>().hp > 3 && target == player;
 
+    // A line in the log changes nothing
+    [ShouldPredict]
+    bool Watched(PlayerID player)
+    {
+        if (home.y > 50) Debug.Log($"asked at {transform.position}");
+        if (range < 0) Debug.LogWarning("a range below nothing");
+        return target == player;
+    }
+
     [ShouldPredict] bool Late(PlayerID player) => Match.time > 3 && Match.tick > 90 && grudge.HasValue && grudge.Value > 1 && Hero.rounds < 3;
 
     [ShouldPredict]

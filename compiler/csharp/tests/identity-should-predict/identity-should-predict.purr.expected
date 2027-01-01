@@ -217,6 +217,11 @@ predict Guard_Strong(PlayerID player, with Guard)
     return Guard_Strong(player);
 }
 
+predict Guard_Watched(PlayerID player, with Guard)
+{
+    return Guard_Watched(player);
+}
+
 predict Guard_Late(PlayerID player, with Guard)
 {
     return Guard_Late(player);
@@ -519,6 +524,13 @@ bool Guard_Healthy(PlayerID player) given (Guard guard, World world, Entity self
 bool Guard_Strong(PlayerID player) given (Guard guard, Health health)
 {
     return health.hp > 3 && guard.target == player;
+}
+
+bool Guard_Watched(PlayerID player) given (Transform transform, Guard guard)
+{
+    if (guard.home.y > 50) Debug.Log($"asked at {transform.position}");
+    if (guard.range < 0) Debug.Log("Warning: " + "a range below nothing");
+    return guard.target == player;
 }
 
 bool Guard_Late(PlayerID player) given (Guard guard, Time time, HeroStatics heroStatics)
