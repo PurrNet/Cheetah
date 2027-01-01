@@ -9,6 +9,9 @@
 //     simulated calls itself stays that class's to call.
 //   - `super(...)` passes nothing. A field of the engine's or the browser's types needs no mark.
 //
+// web_marked.mjs has those marks on every class with a tick, in place of `purr port`: more scripts of the same projects, so it
+// says more of what a change to the lowering refuses.
+//
 // Everything else stays as its author wrote it. Then @purrnet/vite's lowering takes the project, as its plugin does, and
 // `purr schedule` checks the Purr it wrote. The project's packages aren't installed and nothing of it runs: TypeScript has
 // the types of Phaser and three.js that this repository's own packages are built with, and an error it says of the project
@@ -74,6 +77,12 @@ export async function port({ folder, chosen }) {
     const marked = (answer?.ported ?? []).filter(({ path }) => !has.has(path)).map(({ path, why }) => ({ path, why: `marked, as it extends an engine's object: ${why}` }));
     const ported = [...own, ...marked], plain = [...tool.stays, ...answer?.plain ?? []].filter(({ path }) => !ported.some((one) => one.path === path));
     return { faults, ported, plain: plain.map(({ path, why }) => ({ path, why })), changed: [...new Set([...has, ...answer?.changed ?? []])] };
+}
+
+/** The marks alone, on every class with a tick */
+export async function marked({ folder, chosen }) {
+    const { answer, faults } = await take(folder, { do: "mark", chosen, every: true });
+    return { faults, ported: answer?.ported ?? [], plain: answer?.plain ?? [], changed: answer?.changed ?? [] };
 }
 
 export async function build({ project, folder, tools }) {

@@ -1,7 +1,7 @@
 // What web.mjs asks of a project's TypeScript, in a process of its own, which a hang or a crash ends alone:
-//   node take.mjs <asked.json>   { do: "look" | "mark" | "lower", folder, vite, out, chosen, purr }
+//   node take.mjs <asked.json>   { do: "look" | "mark" | "lower", folder, vite, out, chosen, every, purr }
 // look: its scripts with a class the match could have, and TypeScript's own errors. mark: web.mjs's marks written, on the classes
-// that extend an engine's object.
+// that extend an engine's object, or on every one.
 // lower: @purrnet/vite's lowering of it, with its Purr in the folder `purr`.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -58,7 +58,7 @@ function driven(program, all) {
 }
 
 function mark({ all: program, files }) {
-    const all = lines(files), isEngines = (one) => !!one.top.base && !/Simulated$/.test(one.top.base);
+    const all = lines(files), isEngines = (one) => asked.every || !!one.top.base && !/Simulated$/.test(one.top.base);
     const whole = asked.chosen.includes("."), tops = new Set(all.filter((one) => one.ticks && !one.plain && isEngines(one) && (whole || asked.chosen.includes(at(one.file.fileName)))).map((one) => one.top.name));
     const taken = all.filter((one) => tops.has(one.top.name) && one.ticks), calledByAnother = driven(program, all), edits = new Map(), ported = new Map();
     for (const { node, file, base, top, name } of taken) {

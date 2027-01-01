@@ -32,7 +32,7 @@ import { compare, packed, summary, unpacked } from "./baseline.mjs";
 import { run } from "../../tools/test_program.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const FRONTENDS = { unity: "Unity C#", godot: "Godot GDScript", "godot-csharp": "Godot C#", unreal: "Unreal C++", web: "web TypeScript" };
+const FRONTENDS = { unity: "Unity C#", godot: "Godot GDScript", "godot-csharp": "Godot C#", unreal: "Unreal C++", web: "web TypeScript", "web-marked": "web TypeScript, by marks alone" };
 
 const { values: options } = parseArgs({
     options: {
@@ -55,7 +55,7 @@ if (options.purr && !existsSync(join(dirname(resolve(options.purr)), "../src/pac
 }
 const work = resolve(options.work ?? join(tmpdir(), "purr-real-projects")), jobs = Number(options.jobs ?? Math.max(1, availableParallelism() - 1));
 const list = JSON.parse(readFileSync(options.mine ? resolve(options.mine) : join(here, "projects.json"), "utf8"))
-    .filter((project) => project.frontend === options.frontend && (!options.only || project.id.includes(options.only)));
+    .filter((project) => project.frontend === (frontend.projects ?? options.frontend) && (!options.only || project.id.includes(options.only)));
 if (!list.length) fail(`no project of ${options.frontend}${options.only ? ` has "${options.only}" in its id` : ""}`);
 
 // So many programs at once, whichever project they are for
