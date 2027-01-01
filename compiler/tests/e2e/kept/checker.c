@@ -20,6 +20,8 @@
 //   every singleton that predicted ticks write must be the same in the two worlds it was asked about, and no near entity may be in one
 //   alone: of those only the confirmed one has, by where that world has them. Nothing marked is left out of this: how
 //   something far changed what's near is known once the tick is confirmed.
+// - In the balls' matches, a predicted tick that isn't as confirmed, though the one before was and the inputs of all near are,
+//   must be as confirmed in every near row that isn't marked: the two clients may be wrong together (check_guess).
 // - What each client draws is made as an engine makes it, a frame (purr_frame) and then its view packet, with a purr_local
 //   of its player's that stays from frame to frame. A drawn world is one of its own, of near things from the predicted
 //   worlds and far ones from the confirmed, so nothing in it has a place of either's: all goes by what an entity is, its
@@ -178,7 +180,7 @@ static bool purr_has_purr_far(const void *world, purr_entity e)
 #elif KEPT_KIND_BAGS
 #define EACH_MARKED(X) X(Hero) X(Carrier) X(Rack) X(Chain) X(Purse) X(Dropped) X(Shelf)
 #elif KEPT_KIND_BALLS
-#define EACH_MARKED(X) X(Hero) X(Ball) X(Pusher) X(Floor)
+#define EACH_MARKED(X) X(Hero) X(Ball) X(Pusher) X(Floor) X(Strip)
 #endif
 
 static int frames_each = 480, tell_most = 6;
@@ -307,7 +309,7 @@ static void learn_types(void)
     for (uint32_t i = 0; i < purr_game_layout.match.singleton_count; i++) of_match[purr_game_layout.match.singletons[i].type] = true;
     purr_local_init(&quiet);
     // A package's own handles, which its C keeps ([Native]), and the marks
-    static const char *const natives[] = {"tainted", "touched", "run", "id", "cache", "settingsApplied", "box", "sphere", "capsule", "mesh", "hull",
+    static const char *const natives[] = {"tainted", "unsure", "touched", "run", "id", "cache", "settingsApplied", "box", "sphere", "capsule", "mesh", "hull",
                                           "heightField", "body"};
     for (uint32_t t = 0; t < packets->type_count; t++) {
         const purr_layout_type *type = &packets->types[t];
@@ -325,7 +327,7 @@ static void learn_types(void)
             }
             for (uint32_t n = 0; n < sizeof natives / sizeof *natives; n++) {
                 if (!strcmp(type->fields[f].name, natives[n]) && type->fields[f].kind == PURR_LAYOUT_LONG) skipped_field[t][f] = true;
-                if ((n == 4u || n == 5u) && !strcmp(type->fields[f].name, natives[n])) skipped_field[t][f] = true;
+                if ((n == 5u || n == 6u) && !strcmp(type->fields[f].name, natives[n])) skipped_field[t][f] = true;
             }
             own |= !strcmp(type->name, "Box3D.Physics") && !strcmp(type->fields[f].name, "bodies");
             own |= !strcmp(type->name, "purr_shard_state"); // What a shard has for others, of far things too: a client sends none
@@ -451,7 +453,7 @@ typedef struct tally {
 } tally;
 
 typedef struct found {
-    uint64_t seeds, frames, rows, far_rows, edge, marked, marked_off, views, inputs, events, confirmed, kept, newer, plain, given, later, waiting, apart, said, two, births, births_out, objects, pairs, pairs_off;
+    uint64_t seeds, frames, rows, far_rows, edge, marked, marked_off, views, inputs, events, confirmed, kept, newer, plain, given, later, waiting, apart, said, guessed, two, births, births_out, objects, pairs, pairs_off;
     uint64_t wrong, wrong_seeds, first_seed;
     uint32_t oldest;
     uint64_t waited, waited_ticks, waited_drawn; // Rows that waited, the ticks kept with one, and frames that drew one elsewhere
@@ -1126,6 +1128,7 @@ typedef struct starts {
         uint32_t again_at; // The confirmed tick it started from
         struct waiting { purr_entity entity; uint32_t since; } waits[WAITING]; // At the edge, and not as confirmed in the last tick kept
         uint32_t wait_count;
+        uint32_t right; // The last confirmed tick that came out as predicted, or the one it started from
         void *held; // --broken-edge long: the predicted world they were in
     } runs[RING];
     int32_t numbers;
@@ -1172,7 +1175,7 @@ static struct run *run_starts(starts *of, void *world, const uint32_t tick)
         purr_game_api.free_world(at->held);
         free(at->held);
     }
-    *at = (struct run){.number = of->numbers, .again_at = tick};
+    *at = (struct run){.number = of->numbers, .again_at = tick, .right = tick};
     run_in(world, of->numbers);
     return at;
 }
@@ -1515,6 +1518,47 @@ static void gives_none(void *world, const uint32_t slot, const void *input) // -
 }
 #endif
 
+// Where a predicted tick isn't as confirmed though the tick before was and the inputs are, something far did it, which marks what
+// it may have changed. All else that is near in both is as the match has it
+static void check_guess(const struct run *of, const void *predicted, const void *sure, const purr_player_set *near, const purr_player_id me)
+{
+#if KEPT_KIND_BALLS
+    static seen worlds[2];
+    static uint8_t *how;
+    static uint32_t room;
+    seen *const x = &worlds[0], *const y = &worlds[1];
+    const uint32_t tick = (uint32_t)((const purr_world *)sure)->Time.tick;
+    if (of->right + 1u != tick || of->wait_count) return;
+    for (uint32_t i = 0; i < PLAYERS; i++) {
+        Controls was, is;
+        purr_game_api.world_input(predicted, i, &was);
+        purr_game_api.world_input(sure, i, &is);
+        if (((near && purr_players_has(near, i)) || purr_player_equal(purr_player_from_index(i), me)) && !same_input(&was, &is)) return;
+    }
+    see(x, predicted, tick, 0);
+    void *tagged = tagged_copy(sure, me);
+    see(y, tagged, tick, 0);
+    let_go(tagged);
+    for (uint32_t j = 0; j < y->count; j++) { // Who came or left in it has moved others
+        if (place_in(x, purr_packet_entity(y->match.bytes, y->match.size, j, NULL)) == UINT32_MAX) return;
+    }
+    if (room < x->count + 1u) {
+        room = x->count * 2u + 1u;
+        how = realloc(how, room);
+        MUST(how);
+    }
+    for (uint32_t i = 0; i < x->count; i++) {
+        const uint32_t j = place_in(y, purr_packet_entity(x->match.bytes, x->match.size, i, NULL));
+        if (j == UINT32_MAX) return;
+        how[i] = !x->far[i] && !y->far[j] && !x->marked[i] && !y->marked[j];
+    }
+    all.guessed++;
+    same_rows(x, &x->match, y, &y->match, how, false, "guessed with the right inputs");
+#else
+    (void)of; (void)predicted; (void)sure; (void)near; (void)me;
+#endif
+}
+
 // The one place that goes by the arguments of purr_game.near_same. All it says is looked at where things may wait at the
 // edge, as what the predicted ticks do from there on goes by that, and each third time where none may
 static bool said_same(const void *predicted, const void *confirmed_world, const purr_player_set *near, const purr_player_id player)
@@ -1524,8 +1568,12 @@ static bool said_same(const void *predicted, const void *confirmed_world, const 
     if (!broken && !purr_game_api.near_same(predicted, confirmed_world, near, player)
         && !(edges == EDGE_INSIDE && run && check_said(run, predicted, confirmed_world, near, player, 2.0 * EDGE, WITHIN, true))
         && !(edges == EDGE_ASTRAY && run && check_said(run, predicted, confirmed_world, near, player, EDGE, RANGE, true))
-        && !(cameras == CAMERA_READ && same_but_turned(predicted, confirmed_world, near, player))) return false;
+        && !(cameras == CAMERA_READ && same_but_turned(predicted, confirmed_world, near, player))) {
+        if (run && of_home(confirmed_world)) check_guess(run, predicted, confirmed_world, near, player);
+        return false;
+    }
     if (!run || !of_home(confirmed_world)) return true;
+    run->right = (uint32_t)((const purr_world *)confirmed_world)->Time.tick;
     started->last = run;
     for (uint32_t i = 0; near && purr_game_api.world_input && i < PLAYERS; i++) {
         Controls was, is;
@@ -2405,6 +2453,7 @@ int main(const int argc, char **argv)
            (unsigned long long)all.newer, (unsigned long long)all.plain,
            (unsigned long long)all.marked, (unsigned long long)all.marked_off);
     printf("  %.2f%% of the near rows compared\n", all.rows ? 100.0 * (double)all.rows / (double)(all.rows + all.marked) : 0.0);
+    if (all.guessed) printf("  %llu predicted ticks that weren't as confirmed, with the right inputs, held against the match\n", (unsigned long long)all.guessed);
     if (all.waited) {
         printf("  %llu waited at the edge, in %llu ticks kept, %u ticks at most; %llu drawn elsewhere, %.3f at most (seed %llu), for %.2f s, %.2f of them with ticks coming,\n"
                "  %llu by over 0.1, the nearest %.1f from the player, %llu by over 0.5, %llu by over 1; the player's own by %.3f\n",

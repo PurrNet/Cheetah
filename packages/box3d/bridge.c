@@ -2190,27 +2190,47 @@ typedef struct tuning {
 // once: the ticks after it find the world holding, and give none either.
 static b3BodyId *far_bodies;
 static int32_t far_count, far_room;
+static bool far_held; // Whether the world held them already when HoldFar looked
 static int32_t holds, held; // For tests: holds made, and awake bodies they put to sleep
 
 int32_t b3t_holds(void) { return holds; }
 int32_t b3t_held(void) { return held; }
 
+static void give_far(const int64_t id)
+{
+    if (far_count == far_room) {
+        const int32_t room = far_room ? far_room * 2 : 256;
+        far_bodies = purr_realloc(far_bodies, (size_t)far_room * sizeof *far_bodies, (size_t)room * sizeof *far_bodies);
+        far_room = room;
+    }
+    far_bodies[far_count++] = body_of(active, id);
+}
+
 void b3t_hold_far(purr_rows *rows, physics *p)
 {
     (void)p;
-    if (!active || !active->made || b3World_IsHolding(active->id)) return;
+    if (!active || !active->made) return;
+    far_held = b3World_IsHolding(active->id);
+    if (far_held) return;
     const uint32_t count = purr_rows_count(rows);
     const int32_t *ids = purr_rows_ints(rows, 0, offsetof(body, id));
     const int32_t *ids_high = purr_rows_ints(rows, 0, offsetof(body, id) + 4);
     for (uint32_t i = 0; i < count; i++) {
-        if (ids[i] == 0) continue; // Not made yet
-        if (far_count == far_room) {
-            const int32_t room = far_room ? far_room * 2 : 256;
-            far_bodies = purr_realloc(far_bodies, (size_t)far_room * sizeof *far_bodies, (size_t)room * sizeof *far_bodies);
-            far_room = room;
-        }
-        far_bodies[far_count++] = body_of(active, (int64_t)((uint64_t)(uint32_t)ids[i] | (uint64_t)(uint32_t)ids_high[i] << 32));
+        if (ids[i] != 0) give_far((int64_t)((uint64_t)(uint32_t)ids[i] | (uint64_t)(uint32_t)ids_high[i] << 32)); // Else not made yet
     }
+}
+
+// Whether the world held them when HoldFar looked, and something since woke one: a near body it lies on was turned off, or is
+// a belt that goes another way or mixes otherwise now. Simulate then gives them again
+bool b3t_hold_lost(void)
+{
+    return far_held && active && !b3World_IsHolding(active->id);
+}
+
+void b3t_hold_again(const int64_t body, purr_resident *state)
+{
+    (void)state;
+    if (body != 0) give_far(body);
 }
 
 // The kinematic bodies MoveTargets sent to a place this tick (targets.inc): how many, with none sent from here on,
@@ -2347,6 +2367,7 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     // for a step there's something to step in.
     const int32_t far = far_count;
     far_count = 0;
+    far_held = false;
     const int32_t aimed = aims_taken();
     const int32_t laid = belts_taken();
     const int32_t owned_limits = own_spin_count;
