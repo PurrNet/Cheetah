@@ -645,6 +645,10 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 				ordered.append(c)
 				waiting.erase(c)
 				declared = true
+	for c in waiting:
+		if _systems.has(c.extends):
+			_file = c.file
+			_error(c.line, 1, "PGD0098", "%s can't extend %s, which is a system itself. Write `extends SimulatedSystem`, and keep what both need in a simulated node's script as a `static func`." % [c.name, c.extends])
 	# A value that names a class declared after its own, `var season := Calendar.Season.SPRING`, and one that names that one
 	var inferred := true
 	while inferred:

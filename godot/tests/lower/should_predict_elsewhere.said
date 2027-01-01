@@ -1,5 +1,6 @@
 late_guest.gd:10:1 `_kind` has `#@should_predict` in Kind, and something else runs it. Give each a function of its own.
 look.gd:7:2 Look is the player's input, and only nodes are predicted. Put `#@should_predict` in a node's script.
+more_rules.gd:1:1 MoreRules can't extend Rules, which is a system itself. Write `extends SimulatedSystem`, and keep what both need in a simulated node's script as a `static func`.
 rules.gd:6:1 Make `not_static` a `static func`. Rules extends SimulatedSystem.
 rules.gd:11:1 `of_nobody` must take the player whose machine asks. Add a parameter, `player: int`.
 rules.gd:16:47 `of_two` is asked about one player. Remove `other`.
