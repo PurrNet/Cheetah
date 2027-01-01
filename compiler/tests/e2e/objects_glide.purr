@@ -1,0 +1,264 @@
+// What a frame shows of an object the match has in several places goes by the place it's read from: one that a component's or
+// a singleton's own field holds is between the last two ticks, as a value there is, with what its own fields hold, from what
+// the field showed the tick before; and in a list, an array, a map or a set the same one is as the last tick left it
+struct Core
+{
+    float heat;
+    [Snap] float charge;
+}
+
+shared struct Part
+{
+    float2 at;
+    [Snap] float flash;
+    int steps;
+    Core core;
+    [Snap] Core still;
+    List<Core> spares;
+}
+
+struct Mount
+{
+    Part part;
+    float angle;
+}
+
+component Rider
+{
+    Part part;
+    [Snap] Part fixed;
+    Part? maybe;
+    Mount mount;
+    Core heart;
+}
+
+component Other
+{
+    Part part;
+}
+
+singleton Bag
+{
+    int ticks;
+    List<Part> parts;
+    Part[2] pair;
+    Map<int, Part> byId;
+    Map<Part, int> names;
+    Set<Part> all;
+    List<Core> cores;
+    Part lead;
+}
+
+local singleton Seen
+{
+    Part kept;
+    int frames;
+    float field;
+    float whole;
+    float mount;
+    float angle;
+    float fixed;
+    float maybe;
+    float flash;
+    int steps;
+    float heat;
+    float heart;
+    float coreList;
+    float partList;
+    float charge;
+    float still;
+    float spare;
+    float lead;
+    float list;
+    float pair;
+    float map;
+    float set;
+    float key;
+    float row;
+    float got;
+    float sure;
+    float sureHeat;
+    float sureList;
+    float keptAt;
+    List<float> many;
+    float least;
+    float most;
+    int alike;
+    float gotAngle;
+    Part last;        // What the field had in the frame before
+    List<Part> lasts;
+    float lastAt;
+    float lastHeat;
+    float copied;
+    float copiedHeat;
+    int same;
+}
+
+scene Main;
+
+event(EarlySpawned) Setup(with Main, mut Bag bag)
+{
+    for (int i = 0; i < 3; i++)
+    {
+        Core core = Core { heat = i * 100 };
+        bag.cores.Add(core);
+        mut Part part = Part { at = float2(i * 1000, 0), core = core, still = core };
+        part.spares.Add(core);
+        bag.parts.Add(part);
+        bag.byId[i] = part;
+        bag.names[part] = i + 10;
+        bag.all.Add(part);
+    }
+    Part first = bag.parts[0];
+    bag.pair[0] = first;
+    bag.lead = first;
+    Spawn(Rider { part = first, fixed = first, maybe = first, mount = Mount { part = first }, heart = bag.cores[0] }, Other { part = first });
+}
+
+[Tick]
+system Move(mut Bag bag)
+{
+    bag.ticks += 1;
+    foreach (var part in bag.parts)
+    {
+        part.at += float2(4, 0);
+        part.flash += 4;
+        part.steps += 1;
+        part.core.heat += 8;
+        part.core.charge += 8;
+    }
+}
+
+[Tick]
+system Change(mut Rider rider, mut Bag bag)
+{
+    rider.mount.angle += 4;
+    if (bag.ticks == 3) rider.part = bag.parts[1]; // One the match had
+    if (bag.ticks == 4) // A new one, which was nowhere
+    {
+        Part made = Part { at = float2(5000, 0), core = Core { heat = 5 }, still = Core { } };
+        bag.parts.Add(made);
+        rider.part = made;
+    }
+    if (bag.ticks == 6) this.Snap();
+    if (bag.ticks == 7) rider.part.Snap();
+    if (bag.ticks == 8) bag.lead.Snap();
+    if (bag.ticks == 9) bag.Snap();
+    if (bag.ticks != 10) return;
+    bag.parts.RemoveAt(3);
+    rider.part = bag.parts[2]; // Nothing has the one that was made
+}
+
+[Tick]
+system Again(mut Rider rider, Bag bag)
+{
+    if (bag.ticks == 10) rider.part = Part { at = float2(7000, 0), core = Core { heat = 70 }, still = Core { } }; // At the same place of the store
+}
+
+float At(Part part) { return part.at.x; }
+
+float Field(Rider rider) { return rider.part.at.x; }
+
+view Look(Rider rider, Other other, Bag bag, World world, mut Seen seen)
+{
+    if (seen.frames == 0) seen.kept = rider.part;
+    seen.frames += 1;
+    seen.field = rider.part.at.x;
+    seen.whole = Field(rider);
+    seen.mount = At(rider.mount.part);
+    seen.angle = rider.mount.angle;
+    seen.fixed = rider.fixed.at.x;
+    seen.maybe = rider.maybe!.at.x;
+    seen.flash = rider.part.flash;
+    seen.steps = rider.part.steps;
+    seen.heat = rider.part.core.heat;
+    seen.heart = rider.heart.heat;
+    seen.coreList = bag.cores[0].heat;
+    seen.partList = bag.parts[0].core.heat; // A field of an object in a list
+    seen.charge = rider.part.core.charge;
+    seen.still = rider.part.still.heat;
+    if (rider.part.spares.count > 0) seen.spare = rider.part.spares[0].heat;
+    seen.lead = bag.lead.at.x;
+    seen.list = bag.parts[0].at.x;
+    seen.pair = At(bag.pair[0]);
+    seen.map = bag.byId[0].at.x;
+    seen.set = 0;
+    foreach (var one in bag.all) if (one == other.part) seen.set = one.at.x;
+    foreach (var entry in bag.names) if (entry.value == 10) seen.key = entry.key.at.x;
+    seen.got = world.Get<Other>(this).part.at.x;
+    seen.gotAngle = world.Get<Rider>(this).mount.angle;
+    seen.keptAt = seen.kept.at.x;
+    // The same object, whichever way each place says to read it
+    seen.alike = 0;
+    if (other.part == bag.parts[0]) seen.alike += 1;
+    if (bag.parts.Contains(other.part) && bag.parts.IndexOf(other.part) == 0) seen.alike += 10;
+    if (bag.all.Has(other.part)) seen.alike += 100;
+    if (bag.names[other.part] == 10) seen.alike += 1000;
+    if (other.part != bag.parts[1] && seen.kept == other.part) seen.alike += 10000;
+}
+
+// ...and the one the field has, on its way from another one or not
+view Same(Rider rider, Bag bag, mut Seen seen)
+{
+    if (seen.lasts.count > 0)
+    {
+        seen.lastAt = seen.last.at.x;
+        seen.lastHeat = seen.lasts[0].core.heat;
+    }
+    seen.last = rider.part;
+    seen.lasts.Clear();
+    seen.lasts.Add(rider.part);
+    Part copy = Part { at = rider.part.at, core = rider.part.core };
+    seen.copied = copy.at.x;
+    seen.copiedHeat = copy.core.heat;
+    int at = bag.parts.IndexOf(rider.part);
+    if (at < 0) return;
+    Part one = bag.parts[at];
+    seen.same = at * 10000;
+    if (rider.part == one && one == rider.part && seen.last == one && seen.lasts[0] == rider.part && copy != rider.part) seen.same += 1;
+    if (at > 2) return;
+    if (bag.all.Has(rider.part) && bag.names[rider.part] == at + 10) seen.same += 10;
+    mut Set<Part> met = default;
+    met.Add(one);
+    met.Add(rider.part);
+    met.Add(seen.last);
+    if (met.count == 1 && met.Has(rider.part)) seen.same += 100;
+    mut Map<Part, int> counts = [rider.part: 5];
+    counts[one] += 2;
+    if (counts.count == 1 && counts[rider.part] == 7) seen.same += 1000;
+}
+
+int Work(int seed)
+{
+    mut int sum = seed;
+    for (int i = 0; i < 2000; i++) sum = (sum * 31 + i) % 1009;
+    return sum;
+}
+
+// A loop whose steps go to the frame's threads, which read the same as the thread that started it
+view Many(Other other, verified Bag bag, mut Seen seen)
+{
+    if (seen.many.count == 0) for (int i = 0; i < 100; i++) seen.many.Add(0);
+    parallel (var i in seen.many) seen.many[i] = At(other.part) * 10000 + bag.lead.at.x * 100 + bag.parts[0].at.x + Work(i) - Work(i);
+    seen.least = seen.many[0];
+    seen.most = seen.many[0];
+    foreach (var one in seen.many)
+    {
+        if (one < seen.least) seen.least = one;
+        if (one > seen.most) seen.most = one;
+    }
+}
+
+view Rows(mut Seen seen, query (Other other) others)
+{
+    foreach (var row in others) seen.row = row.other.part.at.x;
+}
+
+view Sure(verified Other other, verified Bag bag, mut Seen seen)
+{
+    seen.sure = other.part.at.x;
+    seen.sureHeat = other.part.core.heat;
+    seen.sureList = bag.parts[0].at.x;
+}
+
+// plain values:

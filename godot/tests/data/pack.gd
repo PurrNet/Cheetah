@@ -29,6 +29,10 @@ class Slot:
 		return count * reward.gold
 
 
+class Bag:
+	var best := Slot.new(0)
+
+
 const PRICES := {"apple": 3, "axe": 12}
 
 static var shared := Reward.new()
@@ -38,6 +42,10 @@ var paid := 0
 var slots: Array[Slot] = []
 var by_id: Dictionary[int, Slot] = {}
 var held: Slot
+var worn := Slot.new(0)   # `slots[1]` too, and what the bags have
+var maybe: Slot           # ...and so is this, which can be null
+var pouch := Bag.new()
+var bags: Array[Bag] = []
 var first := Slot.new(7)
 var ticks := 0
 var zone := Rect2(1, 2, 3, 4)
@@ -62,6 +70,7 @@ func _step(_delta: float) -> void:
 	if ticks == 1:
 		for i in 3:
 			slots.append(Slot.new(i))
+		bags.append(Bag.new())
 		by_id[4] = Slot.new(4, 40)
 	if ticks == 30:
 		slots.remove_at(0)
@@ -88,6 +97,10 @@ func _step(_delta: float) -> void:
 	rooms = [AABB(Vector3(ticks, 1, 2), Vector3(3, 4, 5))]
 	plots["home"] = zone.grow(1.0)
 	slot.room = rooms[0]
+	worn = slot
+	maybe = slot
+	pouch.best = slot
+	bags[0].best = slot
 	var box := rooms[0]
 	Simulated.view(func(): _said = "%d %d %d" % [slot.count, slot.worth(), slots.size()])
 	Simulated.view(func(): _seen = "%s %s" % [box, zone.end])

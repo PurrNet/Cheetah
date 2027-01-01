@@ -92,7 +92,7 @@ system AWearer_Work(mut AWearer self, mut ASimulatedActor self_ASimulatedActor, 
 void AWearer_Say(string What) given (ASimulatedActor self_ASimulatedActor)
 {
     mut string All = "";
-    foreach (var One in self_ASimulatedActor.Tags)
+    foreach (purr_ref var One in self_ASimulatedActor.Tags)
     {
         All += UnrealNameText(One) + " ";
     }

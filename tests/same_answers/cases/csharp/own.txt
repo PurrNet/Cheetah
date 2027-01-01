@@ -59,11 +59,11 @@ public class ItCase : object { public int N; public Stack<int> Pile = new(); pub
 public abstract class ItMachine : object { public int Made; public abstract bool Accept(int n); public virtual int Gives() => 0; public virtual string Told() => $"{Made}"; }
 public class ItBelt : ItMachine { public Queue<int> Items = new(); public override bool Accept(int n) { if (Items.Count >= 3) return false; Items.Enqueue(n); return true; } public override int Gives() => Items.Count == 0 ? 0 : Items.Dequeue(); }
 public class ItPile : ItMachine { public Stack<int> Pieces = new(); public override bool Accept(int n) { Pieces.Push(n); return true; } public override int Gives() => Pieces.Pop(); }
-public class ItCrate : ItMachine { public ItCase Case = new(); public ItClock Clock = new ItClock { Left = 3 }; public override bool Accept(int n) { Case.Put(n); return Clock.Step(); } public override string Told() => $"{Case.N} {Case.Pile.Peek()} {Clock.Left}"; }
+public class ItChest : ItMachine { public ItCase Case = new(); public ItClock Clock = new ItClock { Left = 3 }; public override bool Accept(int n) { Case.Put(n); return Clock.Step(); } public override string Told() => $"{Case.N} {Case.Pile.Peek()} {Clock.Left}"; }
 public class ItSeen : ItMachine { public HashSet<int> Seen = new(); public override bool Accept(int n) => Seen.Add(n % 2); public override string Told() => $"{Seen.Count}"; }
 public class It
 {
-    List<ItMachine> all = new() { new ItBelt(), new ItPile(), new ItCrate(), new ItSeen() };
+    List<ItMachine> all = new() { new ItBelt(), new ItPile(), new ItChest(), new ItSeen() };
     void Run()
     {
         for (int i = 1; i < 6; i++) foreach (var m in all) if (!m.Accept(i)) Say($"no {i}");

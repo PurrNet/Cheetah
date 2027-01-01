@@ -139,15 +139,14 @@ system Hoard_Tick(mut Hoard hoard)
     mut int lightLastAt = -1;
     for (int dAt = hoard.drops.count - 1; dAt >= 0; dAt--)
     {
-        mut int count = 0;
-        if (hoard.drops[dAt].weight % 3 == 0)
-        {
+        if (!(hoard.drops[dAt].weight % 3 == 0 && purr_value {
+            mut int count = 0;
             foreach (var m in hoard.drops[dAt].marks)
             {
                 if (m % 2 == 0) count += 1;
             }
-        }
-        if (!(hoard.drops[dAt].weight % 3 == 0 && count < 3)) continue;
+            return count;
+        } < 3)) continue;
         lightLastAt = dAt;
         break;
     }
@@ -180,20 +179,22 @@ system Hoard_Tick(mut Hoard hoard)
         hoard.sortedDown = hoard.sortedDown * 3 + hoard.drops[dearAt].id;
         hoard.drops[dearAt].marks.Add(1);
     }
-    mut bool leastTaken = false;
-    mut float leastKey = default;
-    mut Drop least = default;
-    foreach (var d in hoard.drops)
-    {
-        var key = d.worth;
-        if (!leastTaken || key < leastKey)
+    hoard.least = hoard.least * 3 + purr_value {
+        mut bool leastTaken = false;
+        mut float leastKey = default;
+        mut Drop least = default;
+        foreach (var d in hoard.drops)
         {
-            leastTaken = true;
-            leastKey = key;
-            least = d;
+            var key = d.worth;
+            if (!leastTaken || key < leastKey)
+            {
+                leastTaken = true;
+                leastKey = key;
+                least = d;
+            }
         }
-    }
-    hoard.least = hoard.least * 3 + least.id;
+        return least;
+    }.id;
     mut int richAt = -1;
     mut float richKey = default;
     for (int dAt = 0; dAt < hoard.drops.count; dAt++)
@@ -274,25 +275,29 @@ system Hoard_Tick(mut Hoard hoard)
         hoard.removed = hoard.removed * 3 + hoard.drops[goneAt].id;
         if (goneAt >= 0) hoard.drops.RemoveAt(goneAt);
     }
-    mut int sum = 0;
-    foreach (var d in hoard.drops)
-    {
-        sum += d.weight;
-    }
-    hoard.total = sum;
+    hoard.total = purr_value {
+        mut int sum = 0;
+        foreach (var d in hoard.drops)
+        {
+            sum += d.weight;
+        }
+        return sum;
+    };
     hoard.marks = 0;
     foreach (var d in hoard.drops)
     {
         foreach (int m in d.marks) hoard.marks = hoard.marks * 3 + m;
     }
-    mut double sum2Total = 0;
-    mut float sum2 = 0;
-    foreach (var d in hoard.drops)
-    {
-        sum2Total += double(d.worth);
-    }
-    sum2 = float(sum2Total);
-    hoard.worth = sum2;
+    hoard.worth = purr_value {
+        mut double sum2Total = 0;
+        mut float sum2 = 0;
+        foreach (var d in hoard.drops)
+        {
+            sum2Total += double(d.worth);
+        }
+        sum2 = float(sum2Total);
+        return sum2;
+    };
 }
 
 component Rota

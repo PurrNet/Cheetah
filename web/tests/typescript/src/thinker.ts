@@ -30,6 +30,9 @@ export class Thinker extends Simulated {
     static get kinds(): i32 { return 3; }
 
     @simulate think() {
+        this.left.warmth++;
+        for (const mind of this.more) mind.warmth++;
+        this.named.get("gone")!.warmth++;
         if (this.done) return;
         if (this.next > 9) return;
         this.left.tick(this);

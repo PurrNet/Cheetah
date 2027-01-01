@@ -25,3 +25,6 @@ bool program_simulation_digests(const program *prog, uint8_t out[32], bool conse
 // makes), its code and everything that reads, its files' contents included, hashed: what it made is the same while
 // this is. *reads gets the other assets and constants build code makes that it reads (arena memory), which run first.
 void program_build_key(const program *prog, const decl *root, uint8_t out[32], const decl ***reads, int *read_count);
+// What the game's code says of a constant's value, `e`, a number: the same in another build of the game while it says the same,
+// whatever else changed (objects_constants.inc). `made`: the function the match makes it with, or NULL.
+uint64_t program_value_said(const program *prog, const expr *e, const decl *made);

@@ -104,3 +104,5 @@ local singleton GodotActions
     // Input.is_action_pressed("move_left") (bullet.gd line 27)
     [Gather] bool action0;
 }
+
+// plain values: 

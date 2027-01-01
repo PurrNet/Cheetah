@@ -65,12 +65,12 @@ static int gen_placed_loop(gen *g, stmt *const *run, const int count)
 {
     const expr *first = run[0]->kind == S_EXPR ? placed_spawn(run[0]) : NULL;
     if (!first) return 0;
-    const uint32_t site = first->local_world ? 0u : causal_at(g, first->causal_site);
+    const uint32_t site = first->local_world ? 0u : cause_place(g, first);
     int many = 1;
     for (; many < count && run[many]->kind == S_EXPR; many++) {
         const expr *e = placed_spawn(run[many]);
         if (!e || e->spawn_archetype != first->spawn_archetype || e->local_world != first->local_world) break;
-        if (!e->local_world && causal_at(g, e->causal_site) != site + (uint32_t)many) break;
+        if (!e->local_world && cause_place(g, e) != site + (uint32_t)many) break;
     }
     if (many < PLACED_LOOP) return 0;
     sb *o = &g->c;

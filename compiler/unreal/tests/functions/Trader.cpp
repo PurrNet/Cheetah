@@ -193,6 +193,14 @@ void ATrader::Others()
 	ATrader& Them = *Other;
 	Swap(Coins, Them.Coins);
 	Say(FString::Printf(TEXT("after %d %d"), Coins, Other->Coins));
+	Coins += Far(*Other);
+	Other->Coins += Far(*Other);
+	Say(FString::Printf(TEXT("far %d %d"), Coins, Other->Coins));
+}
+
+int32 ATrader::Far(ATrader& Of) const
+{
+	return Of.Coins;
 }
 
 ATrader::FPrices ATrader::Prices(const FGoods& Goods) const

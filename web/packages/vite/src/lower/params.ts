@@ -31,28 +31,45 @@ function wider(a: PType, b: PType): PType | null {
     return sameType(valueOf(a), valueOf(b)) ? a.k === "maybe" ? a : b : null;
 }
 
-/** The method `name` of each class that stands in for the same one: the topmost's first. */
-function standingIn(tree: Tree, method: SimMethod): SimMethod[] {
-    if (method.isStatic || method.kind !== "helper" || method.owner.kind === "plain" || method.begins) return [method];
+/** The methods that stand in for one, the topmost's first, and for each place the first that has a parameter there, and what all that do can be handed: null for nothing. */
+interface Standing {
+    readonly all: readonly SimMethod[];
+    readonly places: readonly { readonly first: SimParam; readonly type: PType | null }[];
+}
+
+/** Of the topmost method: looked for once, as every call of any of them asks. */
+const standing = new WeakMap<Tree, Map<SimMethod, Standing>>();
+
+/** The method `name` of each class that stands in for the same one. */
+function standingIn(tree: Tree, method: SimMethod): Standing {
     const own = (cls: SimMethod["owner"]) => cls.methods.find(m => m.name === method.name && !m.isStatic && m.kind === "helper");
+    const isAlone = method.isStatic || method.kind !== "helper" || method.owner.kind === "plain" || !!method.begins;
     let root = method;
-    for (let at = method.owner.base; at; at = at.base) root = own(at) ?? root;
-    return tree.subtree(root.owner).flatMap(cls => own(cls) ?? []);
+    if (!isAlone) for (let at = method.owner.base; at; at = at.base) root = own(at) ?? root;
+    let roots = standing.get(tree);
+    if (!roots) standing.set(tree, roots = new Map());
+    let found = roots.get(root);
+    if (!found) {
+        const all = isAlone ? [method] : tree.subtree(root.owner).flatMap(cls => own(cls) ?? []), most = Math.max(...all.map(m => m.params.length));
+        roots.set(root, found = { all, places: Array.from({ length: most }, (_, i) => {
+            const those = all.flatMap(m => m.params[i] ?? []), first = those[0]!;
+            return { first, type: those.reduce<PType | null>((type, p) => type && wider(type, handedType(p)), handedType(first)) };
+        }) });
+    }
+    return found;
 }
 
 /** What every call of `method`, or of one that stands in for it, hands over. */
 export function handsOf(tree: Tree, method: SimMethod): Hand[] {
-    const all = standingIn(tree, method), most = Math.max(...all.map(m => m.params.length));
-    return Array.from({ length: most }, (_, i): Hand => {
-        const own = method.params[i] ?? null, others = all.flatMap(m => m.params[i] ?? []);
-        const type = others.reduce<PType | null>((type, p) => type && wider(type, handedType(p)), own ? handedType(own) : leftOut(others[0]!.type));
-        return { name: own?.name ?? `purrMore${i}`, type: type ?? handedType(own ?? others[0]!), of: own };
+    return standingIn(tree, method).places.map(({ first, type }, i): Hand => {
+        const own = method.params[i] ?? null, left = own ? null : leftOut(first.type);
+        return { name: own?.name ?? `purrMore${i}`, type: (own ? type : type && left && wider(left, type)) ?? handedType(own ?? first), of: own };
     });
 }
 
 /** The parameter of `method` that needs a value where a call may leave it out: a call goes by the method above it, which says so. */
 export function neededBelow(tree: Tree, method: SimMethod): { readonly needs: SimParam; readonly above: SimMethod } | null {
-    for (const above of standingIn(tree, method)) {
+    for (const above of standingIn(tree, method).all) {
         if (above === method || !tree.isUnder(method.owner, above.owner)) continue;
         const needs = method.params.find((p, i) => !p.loose && above.params[i]?.loose);
         if (needs) return { needs, above };

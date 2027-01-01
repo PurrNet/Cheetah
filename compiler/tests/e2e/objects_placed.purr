@@ -1,0 +1,96 @@
+// A prefab whose class is the match's in another place too, placed on this machine alone: that one's objects are its own. A
+// task of this machine's that waits with one of the match's, and a function given one object by two names
+struct Row
+{
+    int count;
+}
+
+component Enemy
+{
+    List<int> marks;
+    Row best;
+    int n;
+}
+
+prefab Foe
+{
+    Enemy { marks = [5], best = Row { count = 2 }, n = 9 };
+}
+
+singleton Bag
+{
+    int ticks;
+    List<int> steps;
+    Row row;
+}
+
+local singleton Seen
+{
+    int marks;
+    int own;
+    int twice;
+    int waited;
+    int later;
+    bool placed;
+}
+
+[Tick]
+system Fill(mut Bag bag, Enemy enemy, Time time)
+{
+    if (time.tick == 1)
+    {
+        bag.steps = enemy.marks;
+        bag.row = enemy.best;
+    }
+    bag.steps.Add(time.tick);
+    mut Row row = bag.row;
+    row.count += 1;
+}
+
+void Twice(List<int> x, mut List<int> y)
+{
+    y.Add(x.count);
+    y.Add(x.count);
+}
+
+async void Read(mut Seen seen, List<int> t)
+{
+    int before = t.count;
+    await Wait.Frames(2);
+    seen.waited = before;
+    seen.later = t.count;
+}
+
+view Both(mut Seen seen)
+{
+    mut List<int> mine = [1];
+    Twice(mine, mine);
+    seen.twice = mine.count * 100 + mine[1] * 10 + mine[2];
+}
+
+view Start(mut Seen seen, Enemy enemy)
+{
+    if (seen.placed) return;
+    seen.placed = true;
+    local Spawn(Foe);
+    Read(seen, enemy.marks);
+}
+
+view Theirs(Enemy enemy, mut Seen seen)
+{
+    seen.marks = enemy.marks.count * 100 + enemy.best.count;
+}
+
+view Mine(mut local Enemy enemy, mut Seen seen)
+{
+    enemy.marks.Add(1);
+    enemy.best.count += 10;
+    seen.own = enemy.marks.count * 1000 + enemy.best.count + enemy.n * 100000;
+}
+
+event(EarlySpawned) Setup(with Main) { Spawn(Foe); }
+
+scene Main
+{
+}
+// plain values:

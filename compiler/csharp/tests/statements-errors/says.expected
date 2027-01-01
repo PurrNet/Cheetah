@@ -51,5 +51,5 @@ PCS0200 `math.hash` of a `bool2` has no simulated version. Use `PurrNet.Cheetah.
 PCS0300 `ulong` isn't supported in simulated code. Write it as a `long`: `1L`.
 
 # Assignments used as values
-PCS0200 `at = box.total` can't be used as a value in the middle of a line in simulated code. Write `at = box.total;` on its own line first, then use `at`.
+PCS0200 `cells[box.total++] = 3` can't be used as a value in the middle of a line in simulated code. Write `cells[box.total++] = 3;` on its own line first, then use `cells[box.total++]`.
 PCS0133 `cells[at]` depends on `at`, which this line also assigns. Assign them one at a time.

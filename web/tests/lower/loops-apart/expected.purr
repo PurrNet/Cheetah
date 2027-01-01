@@ -1,0 +1,140 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "loops-apart";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Maze
+{
+    List<int> path = [1, 2, 3, 4];
+    int open;
+    int at;
+}
+
+event(EarlySpawned) Maze_start(with Main)
+{
+    Spawn(Maze, Transform);
+}
+
+event(Spawned) Maze_walk(mut Maze purrSelf)
+{
+    {
+        mut float i = 0.0;
+        mut int j = purrSelf.path.count - 1;
+        for (; i < j; j--)
+        {
+            {
+                int first = purrSelf.path[int(i)];
+                purrSelf.path[int(i)] = purrSelf.path[j];
+                purrSelf.path[j] = first;
+            }
+            i += 1.0;
+        }
+    }
+    {
+        mut int i = 0;
+        int n = purrSelf.path.count;
+        mut bool given1 = true;
+        while (true)
+        {
+            if (given1)
+            {
+                given1 = false;
+            }
+            else
+            {
+                i += 1;
+                purrSelf.at += 2;
+            }
+            if (!(i < n))
+            {
+                break;
+            }
+            {
+                if ((i >= 0 && i < purrSelf.path.count) && purrSelf.path[i] == 2)
+                {
+                    continue;
+                }
+                purrSelf.open += i;
+            }
+        }
+    }
+    {
+        purrSelf.at = 0;
+        for (; purrSelf.at < 3; )
+        {
+            purrSelf.open += 1;
+            purrSelf.at += 1;
+        }
+    }
+    {
+        mut bool given2 = false;
+        mut bool given3 = false;
+        foreach (var row in purrConst_WALLS())
+        {
+            {
+                foreach (var wall in row)
+                {
+                    if (wall == 0)
+                    {
+                        given2 = true;
+                        break;
+                    }
+                    if (purrSelf.open > 90)
+                    {
+                        given3 = true;
+                        break;
+                    }
+                }
+                if (given2)
+                {
+                    given2 = false;
+                    continue;
+                }
+                if (given3)
+                {
+                    given3 = false;
+                    break;
+                }
+            }
+            purrSelf.open += 10;
+        }
+    }
+}
+
+List<List<int>> purrConst_WALLS()
+{
+    return [purrConst_WALLS_0, purrConst_WALLS_1, purrConst_WALLS_2];
+}
+
+const List<int> purrConst_WALLS_0 = [0, 1, 0];
+
+const List<int> purrConst_WALLS_1 = [1, 1, 1];
+
+const List<int> purrConst_WALLS_2 = [0, 0, 1];
+
+List<int> purrConst_WALLS_at(int i)
+{
+    return i switch
+    {
+        0 => purrConst_WALLS_0,
+        1 => purrConst_WALLS_1,
+        2 => purrConst_WALLS_2,
+        _ => default
+    };
+}
+
+int purrConst_WALLS_at_at(int i, int j)
+{
+    return i switch
+    {
+        0 => purrConst_WALLS_0[j],
+        1 => purrConst_WALLS_1[j],
+        2 => purrConst_WALLS_2[j],
+        _ => 0
+    };
+}

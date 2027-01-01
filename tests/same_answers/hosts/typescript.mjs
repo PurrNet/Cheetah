@@ -150,7 +150,7 @@ export default async function typescript(options) {
                 if (said !== undefined) answers.set(name, said);
             }
             if (run.status === 0 && !run.over) return answers;
-            if (at === null) throw Error(`Node (${page}) ended with ${run.status}:\n${run.said.slice(-3000)}`);
+            if (at === null) throw Error(`Node (${page}) ${run.over ? "went over " + run.over : "ended with " + run.status}:\n${run.said.slice(-3000)}`);
             answers.set(at, run.over ? { over: run.over } : { error: `it ended with ${run.status}: ${run.said.slice(-300)}` });
             left = left.filter(c => !answers.has(c.name));
         }
@@ -211,7 +211,8 @@ export default async function typescript(options) {
             }
             // What each has to say, once it ran: in Purr, as the page has no console here
             const says = left.map(({ name }) => `[Tick]\nsystem PurrSays_${name}(${name} it, Time time)\n{\n    if (time.tick != 3) return;\n    Debug.Log("@@${name}");\n    foreach (var line in it.out) Debug.Log("@@${name}|" + line);\n}\n`);
-            writeFileSync(join(game, "game.purr"), lowered.purr + "\n" + says.join("\n"));
+            const last = /\n\/\/ plain values: .*\n$/.exec(lowered.purr)?.[0] ?? ""; // Stays the file's last line
+            writeFileSync(join(game, "game.purr"), lowered.purr.slice(0, lowered.purr.length - last.length) + "\n" + says.join("\n") + last);
             writeFileSync(join(game, "game.purr.map"), lowered.map);
             const { said, status, over } = await limited(options.purr, ["run", game, "--frames", "8"], { begins: "purr: starting game", env: { ...process.env, PURR_HIDDEN: "1" } });
             const leaks = new Map();

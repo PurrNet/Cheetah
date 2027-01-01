@@ -219,12 +219,14 @@ system Idioms_Groups(mut Idioms idioms)
     {
         var k = entry.key;
         var v = entry.value;
-        mut int sum = 0;
-        foreach (var item in v)
-        {
-            sum += item;
-        }
-        idioms.grouped += sum * k;
+        idioms.grouped += purr_value {
+            mut int sum = 0;
+            foreach (var item in v)
+            {
+                sum += item;
+            }
+            return sum;
+        } * k;
     }
 }
 
@@ -362,39 +364,47 @@ system Idioms_Think(mut Idioms idioms)
         if (!(n % 2 == 1)) continue;
         all.Add(n * n);
     }
-    mut int sum = 0;
-    foreach (var item in all)
-    {
-        sum += item;
-    }
-    mut bool any = false;
-    foreach (var n in all)
-    {
-        if (n > 50)
+    idioms.linq = purr_value {
+        mut int sum = 0;
+        foreach (var item in all)
         {
-            any = true;
-            break;
+            sum += item;
         }
-    }
-    mut bool firstTaken = false;
-    mut int firstKey = default;
-    mut int first = default;
-    foreach (var n in all)
-    {
-        var key = n % 7;
-        if (!firstTaken || key > firstKey)
+        return sum;
+    } + all.count * 1000 + (purr_value {
+        mut bool any = false;
+        foreach (var n in all)
         {
-            firstTaken = true;
-            firstKey = key;
-            first = n;
+            if (n > 50)
+            {
+                any = true;
+                break;
+            }
         }
-    }
-    mut int greatest = -2147483647 - 1;
-    foreach (var item in all)
-    {
-        greatest = Math.Max(greatest, item);
-    }
-    idioms.linq = sum + all.count * 1000 + (any ? 1 : 0) + first + all[all.count - 1] + greatest;
+        return any;
+    } ? 1 : 0) + purr_value {
+        mut bool firstTaken = false;
+        mut int firstKey = default;
+        mut int first = default;
+        foreach (var n in all)
+        {
+            var key = n % 7;
+            if (!firstTaken || key > firstKey)
+            {
+                firstTaken = true;
+                firstKey = key;
+                first = n;
+            }
+        }
+        return first;
+    } + all[all.count - 1] + purr_value {
+        mut int greatest = -2147483647 - 1;
+        foreach (var item in all)
+        {
+            greatest = Math.Max(greatest, item);
+        }
+        return greatest;
+    };
 }
 
 struct Slot

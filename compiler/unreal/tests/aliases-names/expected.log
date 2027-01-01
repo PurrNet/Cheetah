@@ -1,0 +1,13 @@
+heal: hp 12 mp 7 ages 1 2 gold 1 gems 1
+its heal: hp 12 mp 7 ages 1 2 gold 1 gems 1
+its set: hp 5 mp 7 ages 1 2 gold 1 gems 1
+its hit: hp 0 mp 7 ages 1 2 gold 1 gems 1
+both: hp 5 mp 7 ages 6 2 gold 1 gems 1
+first: hp 6 mp 7 ages 6 2 gold 1 gems 1
+merge: hp 6 mp 7 ages 6 2 gold 2 gems 3
+least: hp 1 mp 1 ages 6 2 gold 2 gems 3
+show: hp 5 mp 1 ages 6 5 gold 2 gems 3
+pay: hp 11 mp 1 ages 6 5 gold 2 gems 3
+left 9, best 11
+each 11
+each 3

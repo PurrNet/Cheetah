@@ -1,0 +1,10 @@
+// expect: a local handler can't read a player's camera
+// expect: 'Seen' reads a player's camera, so a local handler can't call it
+// expect: call it in a view
+input Aim { int held; }
+event Shot { PlayerID by; }
+local singleton Shown { float wide; }
+float Seen(PlayerID player) { return PurrPlayerCamera.Of(player).fieldOfView; }
+local event(Shot shot) Flash(mut Shown shown) { shown.wide = PurrPlayerCamera.Of(shot.by).fieldOfView; }
+local event(Shot shot) Smoke(mut Shown shown) { shown.wide = Seen(shot.by); }
+scene Main { }

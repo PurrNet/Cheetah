@@ -48,7 +48,7 @@ system ASorter_Step(mut ASorter self)
         return;
     }
     ASorter_Work();
-    foreach (var One in self.Said)
+    foreach (purr_ref var One in self.Said)
     {
         Debug.Log($"{One}");
     }
@@ -1092,7 +1092,7 @@ void ASorter_Actors() given (mut ASorter self, Entity purrMe, mut World purrWorl
         Named = Named * 10 + One;
     }
     List<string> purrAmong22 = ["a", "b"];
-    foreach (var One in purrAmong22)
+    foreach (purr_ref var One in purrAmong22)
     {
         ASorter_Say(One + $"{Named}");
     }
@@ -1125,12 +1125,12 @@ int ASorter_Shelve() given (mut ASorter self)
     return self.Shelves;
 }
 
-void ASorter_Say(string What) given (mut ASorter self)
+void ASorter_Say(purr_ref string What) given (mut ASorter self)
 {
     self.Said.Add(What);
 }
 
-void ASorter_Show(string What, List<int> All)
+void ASorter_Show(string What, purr_ref List<int> All)
 {
     mut string Line = What;
     foreach (var One in All)
@@ -1140,7 +1140,7 @@ void ASorter_Show(string What, List<int> All)
     ASorter_Say(Line);
 }
 
-void ASorter_ShowNames(string What, List<string> All)
+void ASorter_ShowNames(string What, purr_ref List<string> All)
 {
     ASorter_Say($"{What} {UnrealJoin(All, ",")}");
 }
@@ -1148,7 +1148,7 @@ void ASorter_ShowNames(string What, List<string> All)
 void ASorter_ShowStacks(string What) given (ASorter self)
 {
     mut string Line = What;
-    foreach (var One in self.Stacks)
+    foreach (purr_ref var One in self.Stacks)
     {
         Line += $" {One.Name}:{One.Count}";
     }

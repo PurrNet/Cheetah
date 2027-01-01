@@ -1,0 +1,554 @@
+### LoopArr
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopArrCopy
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.ToArray()) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopArrList
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.ToList()) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopRev
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.Reverse()) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopRevToArr
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.Reverse().ToArray()) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopToArrRev
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.ToArray().Reverse()) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopFilter
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.Where(v => v > 0)) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopFilterCopy
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.Where(v => v > 0).ToArray()) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopFilterRev
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.Where(v => v > 0).Reverse()) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopSelectCopy
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.Select(v => v + 1).ToArray()) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopCopySelect
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.ToArray().Select(v => v + 1)) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopSkip
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.Skip(1).ToArray()) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopTake
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.Take(2).ToArray()) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopSort
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.OrderBy(v => -v)) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopList
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in l.ToArray()) { sum = sum*10+x; l.Add(9); l[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopListCopy
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in l.ToList()) { sum = sum*10+x; l.Add(9); l[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopListRev
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in l.ToArray().Reverse()) { sum = sum*10+x; l.Add(9); l[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopIndirect
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in a.ToArray()) { sum = sum*10+x; Set(); }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopAlias
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int[] mine = a; int sum = 0;
+		foreach (int x in mine.ToArray()) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### LoopParens
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	void Set() { a[2] = 8; }
+	void Run() {
+		int sum = 0;
+		foreach (int x in (a.ToArray())) { sum = sum*10+x; a[0] = 7; a[1] = 8; a[2] = 9; }
+		Say($"{sum} {a[2]} {l.Count}");
+	}
+}
+
+### MoreRevSet
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		foreach(int x in a.Reverse()){ Set(); n=n*10+x; }
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreRevLocal
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		var t=a; foreach(int x in t.Reverse()){ a[0]=9; n=n*10+x; }
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreRevCond
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		foreach(int x in (n==0?a:b).Reverse()){ a[0]=9; n=n*10+x; }
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreRevFilter
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		foreach(int x in a.Where(y=>y>0).Reverse()){ a[0]=9; n=n*10+x; }
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreRevCount
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		foreach(int x in a.Reverse().Take(2)){ a[1]=9; n=n*10+x; }
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreRevIndex
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		foreach(int x in a.Reverse().Skip(1)){ a[0]=9; n=n*10+x; }
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreClone
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		foreach(int x in (int[])a.Clone()){ a[1]=9; n=n*10+x; }
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreArrayCast
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		foreach(int x in (int[])a.ToArray()){ a[1]=9; n=n*10+x; }
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreForeachInit
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		foreach (int x in new[]{i=Next(),i=Next(),i=Next()}) n=n*10+x;
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreAssignBody
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		foreach(int x in a.ToArray()){ n+=a[i++]=x+1; }
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreForeachResult
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		foreach(int x in a.Where(v => (n=n*10+v) > 0).ToArray()) i+=x;
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreTryOrder
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		var d=new Dictionary<int,int>();d.TryAdd(i++,i++); d.TryAdd(0, i++); n=d[0];
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreTryKey
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		var d=new Dictionary<int,int>();d.TryAdd(i,i=Next());n=d[0];
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreTryNested
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		var d=new Dictionary<int,int>();if(d.TryAdd(i+=1,i+=1)) n=d[1];
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreTryExpr
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		var d=new Dictionary<int,int>();d.TryAdd(i,i++); n=d[0];
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreOverload
+public struct ItVec {public int v; public static ItVec operator -(ItVec t){return new ItVec { v=7-t.v };}}
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		var t=-default(ItVec); n=t.v;
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreDefaultArray
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		var t=new[]{-default(int), +default(int), ~default(int)}; n=t[2];
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreDefaultBool
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		if(!default(bool))n=1;
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreChainArray
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		a[i++] = b[i++] = Next(); n=a[0]+b[1];
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreChainPlus
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		a[i++] += b[i++] = Next(); n=a[0]+b[1];
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}
+
+### MoreChainMethod
+public class It
+{
+	int[] a={1,2,3},b={4,5,6};
+	int i,n,log;
+	int Next(){ return ++i; }
+	int Read(int v){log=log*10+v; return v;}
+	void Set(){a[0]=9;}
+	void Run(){
+		a[Next()-1] = b[Next()-1] = Next(); n=a[0]+b[1];
+		Say($"{n} {i} {log} {a[0]} {a[1]} {b[1]}");
+	}
+}

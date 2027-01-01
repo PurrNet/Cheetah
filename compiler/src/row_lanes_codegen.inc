@@ -110,7 +110,7 @@ static bool guard_value(const type t)
 {
     switch (t.kind) {
     case TY_STRING: case TY_LIST: case TY_MAP: case TY_SET: case TY_GRID: case TY_QUERY: case TY_WORLD: return false;
-    default: return !type_has_text(t);
+    default: return !type_needs_own(t);
     }
 }
 
@@ -155,6 +155,15 @@ static bool guard_term(const expr *e)
     return guard_plain(e) && e->type.kind == TY_BOOL;
 }
 
+// ...and one that reads no object the system changes: two rows can have the same one, so what a row's test finds there is
+// what the rows before it left, and a guard is asked before they run
+static bool guard_reads_changed(const decl *sys, const expr *e)
+{
+    if (!e) return false;
+    if (e->kind == E_MEMBER && stored_field(e) && mask_has(sys->shared_writes, e->object->type.decl->shared_index)) return true;
+    return guard_reads_changed(sys, e->object) || guard_reads_changed(sys, e->lhs) || guard_reads_changed(sys, e->rhs);
+}
+
 // The tests system `sys`'s code starts with, any of which true returns before it does anything: each leading
 // `if (a || b) return;`, as its `a` and `b`, up to the first that isn't plain. How many there are.
 static int system_guard_terms(const decl *sys, const expr **terms)
@@ -176,7 +185,7 @@ static int system_guard_terms(const decl *sys, const expr **terms)
         }
         chain[links++] = e;
         for (int k = links - 1; k >= 0; k--) {
-            if (!guard_term(chain[k]) || n == GUARD_TERMS_MOST) return n;
+            if (!guard_term(chain[k]) || guard_reads_changed(sys, chain[k]) || n == GUARD_TERMS_MOST) return n;
             terms[n++] = chain[k];
         }
     }

@@ -1,0 +1,20 @@
+// expect: 'Seen' reads a player's camera, so Sanitize can't call it
+// expect: 'Seen' reads a player's camera, so Extrapolate can't call it
+// expect: 'Seen' reads a player's camera, so Interpolate can't call it
+// expect: 'Seen' reads a player's camera, so an operator can't call it
+input Aim
+{
+    float yaw;
+
+    Sanitize() { yaw = Seen(); }
+    Extrapolate() { yaw = Seen(); }
+}
+struct Angle
+{
+    float degrees;
+    Angle Interpolate(Angle from, Angle to, float t) { return Angle { degrees = from.degrees + Seen() }; }
+    Angle operator +(Angle a, int n) { return Angle { degrees = a.degrees + Seen() * n }; }
+}
+component Turret { Angle angle; }
+float Seen() { return PurrPlayerCamera.Of(PlayerID(0)).fieldOfView; }
+scene Main { }

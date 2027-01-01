@@ -16,7 +16,7 @@ export class Stays extends Simulated {
     still!: Phaser.Physics.Arcade.StaticBody; // expect: PTS0001 includes: Phaser.Physics.Arcade.StaticBody isn't supported in simulated code. Use Physics2D.Body.
     matter: MatterJS.BodyType | null = null; // expect: PTS0001 includes: Use Physics2D.Body.
     either: THREE.Mesh | string = ""; // expect: PTS0001 includes: The match can't hold THREE.Mesh | string. Pick one type.
-    whatever: any; // expect: PTS0001 includes: any isn't supported here
+    whatever: any; // expect: PTS0001 includes: whatever has the type any. Give it one.
     done: () => void = () => {}; // expect: PTS0001 includes: () => void isn't supported in simulated code
     handed?: Handed;
     raw = new Float32Array(3); // expect: PTS0001 includes: Float32Array<ArrayBuffer> isn't supported in simulated code

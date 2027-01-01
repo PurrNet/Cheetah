@@ -1,0 +1,124 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "rest";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Chest
+{
+    List<Item> all = [Item { kind = 1, hp = 1 }, Item { kind = 2, hp = 2, power = 2 }];
+    List<int> rows = [0, 2, 0];
+    string said;
+    int n;
+}
+
+int Chest_next() given (mut Chest purrSelf)
+{
+    return ++purrSelf.n;
+}
+
+void Chest_say(List<string> words) given (mut Chest purrSelf)
+{
+    purrSelf.said += purrJoinText(" ", words);
+}
+
+int Chest_at(int? by, List<int> more)
+{
+    return ((by ?? 0)) + more.count;
+}
+
+Item Chest_find(int hp) given (Chest purrSelf)
+{
+    return (purrSelf.all.First(i) { return i.hp == hp; } ?? Item { });
+}
+
+int? Chest_hpOf(int hp)
+{
+    var purrOnce1 = Chest_find(hp);
+    return (purrOnce1.kind != 0 ? purrOnce1.hp : null);
+}
+
+event(EarlySpawned) Chest_start(with Main)
+{
+    Spawn(Chest, Transform);
+}
+
+event(Spawned) Chest_fill(mut Chest purrSelf)
+{
+    Chest_say(["a", "b"]);
+    Chest_say([]);
+    purrSelf.n = Chest_at(null, []) + Chest_at(1, []) + Chest_at(1, purrJoined<int>([2], purrSelf.rows));
+    mut Bag bag = Bag_constructor(1, [2, 3]);
+    int held = Bag_put(bag, [4, Chest_next()]);
+    purrSelf.n += Chest_fill_twice([1, 2]) + held + game_most(1, [5, 3]);
+    var purrOnce1 = Chest_find(2);
+    var hp = (purrOnce1.kind != 0 ? purrOnce1.hp : null);
+    bool isRing = Chest_find(2).kind == 2;
+    Chest_say(["" + (purrSelf.n) + " " + (purrTextOr(Chest_hpOf(1), "undefined")) + " " + ((hp != null ? $"{hp!}" : "undefined")), isRing ? "ring" : "item"]);
+    int purrAt2 = Chest_next() % 3;
+    purrSelf.n = (((purrAt2 >= 0 && purrAt2 < purrSelf.rows.count) ? purrSelf.rows[purrAt2] : 0) != 0 ? purrSelf.rows[purrAt2] : purrSetAt<int>(purrSelf.rows, purrAt2, 9));
+    int first = purrSetAt<int>(purrSelf.rows, purrSelf.n % 3, purrSelf.rows[purrSelf.n % 3] + (Chest_next()));
+    var purrOnce3 = Chest_find(first);
+    purrSelf.n = Math.Max(3, (purrOnce3.kind != 0 ? purrOnce3.hp : 0));
+}
+
+int Chest_fill_twice(List<int> on)
+{
+    return on.count * 2;
+}
+
+Bag Bag_constructor(int first, List<int> more)
+{
+    mut Bag purrMe = Bag { };
+    purrMe.items = purrJoined<int>([first], more);
+    return purrMe;
+}
+
+int Bag_put(mut Bag purrMe, List<int> more)
+{
+    List<int> purrMore1 = more;
+    foreach (int purrItem in purrMore1) purrMe.items.Add(purrItem);
+    return purrMe.items.count;
+}
+
+int game_most(int least, List<int> all)
+{
+    return all.Fold<int>(least, a, b) { return Math.Max(a, b); };
+}
+
+/// TypeScript's all.join(between).
+string purrJoinText(string between, List<string> all)
+{
+    mut string text = "";
+    for (mut int i = 0; i < all.count; i++) text = i == 0 ? all[i] : text + between + all[i];
+    return text;
+}
+
+/// TypeScript's [...all, ...more].
+List<purrItem> purrJoined<purrItem>(List<purrItem> all, List<purrItem> more)
+{
+    mut List<purrItem> joined = all;
+    foreach (var item in more) joined.Add(item);
+    return joined;
+}
+
+T purrSetAt<T>(mut List<T> of, int at, T value) { of[at] = value; return value; }
+
+string purrTextOr<T>(T? x, string none) { return x == null ? none : $"{x!}"; }
+
+struct Item
+{
+    /// Which it is: 1 for Item, 2 for Ring, 0 for null. The fields are every class's, zero where its class has none
+    [Kind("Item", "Ring")] int kind;
+    int hp;
+    int power;
+}
+
+struct Bag
+{
+    List<int> items;
+}

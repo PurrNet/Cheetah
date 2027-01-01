@@ -61,27 +61,31 @@ system Inventory_Stock(mut Inventory inventory)
     inventory.carried = 0;
     foreach (var held in inventory.slots) inventory.carried += held.count;
     inventory.carried += inventory.slots.count;
-    mut int count = 0;
-    foreach (var s in inventory.slots)
-    {
-        if (s.count > 4) count += 1;
-    }
-    inventory.heavy = count;
+    inventory.heavy = purr_value {
+        mut int count = 0;
+        foreach (var s in inventory.slots)
+        {
+            if (s.count > 4) count += 1;
+        }
+        return count;
+    };
     inventory.valued = inventory.prices.Has(1) ? inventory.prices[1] : -1;
     if (inventory.prices.TryGet(2, out var two)) inventory.valued += two;
     inventory.sorts = inventory.kinds.count + (inventory.kinds.Has(3) ? 100 : 0);
     var kept = inventory.hotbar;
-    var sought = 2;
-    mut bool has = false;
-    foreach (var item in inventory.hotbar)
-    {
-        if (item == sought)
+    inventory.bar = kept.count * 1000 + kept[inventory.ticks % 4] + (purr_value {
+        var sought = 2;
+        mut bool has = false;
+        foreach (var item in inventory.hotbar)
         {
-            has = true;
-            break;
+            if (item == sought)
+            {
+                has = true;
+                break;
+            }
         }
-    }
-    inventory.bar = kept.count * 1000 + kept[inventory.ticks % 4] + (has ? 100 : 0);
+        return has;
+    } ? 100 : 0);
 }
 
 scene Main { }
@@ -109,12 +113,14 @@ system Shopper_Browse(mut Shopper shopper, World world)
 {
     if (!world.Has<Inventory>(shopper.inventory)) return;
     shopper.seen = world.Get<Inventory>(shopper.inventory).slots.count;
-    mut int sum = 0;
-    foreach (var s in world.Get<Inventory>(shopper.inventory).slots)
-    {
-        sum += s.count;
-    }
-    shopper.total = sum;
+    shopper.total = purr_value {
+        mut int sum = 0;
+        foreach (var s in world.Get<Inventory>(shopper.inventory).slots)
+        {
+            sum += s.count;
+        }
+        return sum;
+    };
     shopper.priced = 0;
     foreach (var price in world.Get<Inventory>(shopper.inventory).prices) shopper.priced += price.value;
     shopper.kinds = world.Get<Inventory>(shopper.inventory).kinds.count;

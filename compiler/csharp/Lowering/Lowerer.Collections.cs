@@ -125,11 +125,11 @@ namespace PurrNet.Cheetah.CSharp
             if (args.Count == 1 && from?.SpecialType == SpecialType.System_Int32)
                 return WithRoom(creation, type, args[0].Expression, name + " { }");
             if (args.Count == 1 && (IsCollection(from, "List") || from is IArrayTypeSymbol))
-                return name + " { items = " + Expression(args[0].Expression) + " }";
+                return name + " { items = " + Copied(Expression(args[0].Expression)) + " }";
             // A queue's copy holds the other's elements in its order. A stack's holds them upside down in C#, which
             // pushes what a foreach over the other gives, from its top: no one line of the simulation's is that
             if (args.Count == 1 && from is INamedTypeSymbol same && Same(same.OriginalDefinition, type.OriginalDefinition))
-                return IsQueue(type) ? Expression(args[0].Expression)
+                return IsQueue(type) ? Copied(args[0].Expression)
                     : RefuseAt(creation, "PCS0551", $"Copying a Stack this way reverses it. Push each item instead: `var copy = new Stack<...>(); foreach (var item in {Short(args[0].Expression)}) copy.Push(item);`");
             return RefuseAt(creation, "PCS0551", $"A {type.Name} can't be made from `{Short(args[0].Expression)}`, which is {Described(from)}. Create it empty and `{(IsQueue(type) ? "Enqueue" : "Push")}` each item in a loop.");
         }
@@ -281,8 +281,10 @@ namespace PurrNet.Cheetah.CSharp
             bool Asks(SyntaxNode step) => EachTime(step).Any(Reads);
             // What reads the list a chain is added to reads it as C# does: with what is in it by then, and as it was where
             // the chain is worked out first, by its `.ToList()`, or by its sort for the steps up to that
-            bool first = false;
-            if (ChainOf(other, model) is LinqChain read && ChainLooped(read) && read.Steps.Append(read.End).Any(Asks))
+            // (A `[..]` is worked out first too)
+            var made = ChainOf(other, model);
+            bool first = OfListed(made?.End) && HandedTo(made).Prepend(made.Source).Any(e => !Calm(e) && Reads(e));
+            if (!first && made is LinqChain read && ChainLooped(read) && read.Steps.Append(read.End).Any(Asks))
             {
                 int held = read.Steps.FindLastIndex(step => StepName(step, model) is var name && (IsOrder(name) || IsThen(name) || name is "Reverse" or "GroupBy"));
                 bool late = read.Steps.Skip(held + 1).Any(Asks), early = read.Steps.Take(held + 1).Any(Asks);
@@ -291,22 +293,9 @@ namespace PurrNet.Cheetah.CSharp
                 if (!first && AddRest(read, held, early, on, verb, other, depth))
                     return;
             }
-            // (A chain of more than one loop, and one that groups: Lowerer.Linq.Many.cs)
-            if (!first && SpreadEach(on, verb, other, depth))
+            // A chain's rows go in as its loop finds them, with no list between (Lowerer.Linq.Many.cs)
+            if (!first && ChainEach(on, verb, other, depth))
                 return;
-            // A chain's rows go in as its loop finds them, with no list between
-            if (!first && ChainOf(other, model) is LinqChain chain && ChainLooped(chain) && !(chain.End != null && chain.Steps.Count == 0)
-                && !chain.Steps.Any(step => IsOrder(StepName(step, model)) || StepName(step, model) == "Concat"))
-            {
-                var steps = new LinqChain { Source = chain.Source };
-                steps.Steps.AddRange(chain.Steps);
-                // A chain that reads the list it is added to is made first: the loop would meet what it added
-                if (RangeOf(chain.Source) != null || Expression(chain.Source) != on)
-                {
-                    AddEach(steps, on, verb, other, depth);
-                    return;
-                }
-            }
             string source;
             // A chain that reads the list it is added to, or is sorted, is made into a list first, which is then
             // gone through (`ChainLines` says what the list costs, on the line)
@@ -396,25 +385,55 @@ namespace PurrNet.Cheetah.CSharp
 
         // `foreach (var foe in foes) { ...; foes = foes.Where(f => f.hp > 0).ToList(); }`: C# goes on over the list it began
         // with, which the simulation keeps in a local. False for any other loop. (One that changes its elements is DataLoop's)
-        bool LoopOverOld(ForEachStatementSyntax fe, int depth)
+        bool LoopOverOld(CommonForEachStatementSyntax fe, int depth)
         {
-            if (LoopCopied(fe) is ExpressionSyntax copied)
+            if (fe is ForEachStatementSyntax one && LoopCopied(one) is ExpressionSyntax copied)
             {
                 HeldLoop(fe, copied, ((MemberAccessExpressionSyntax)((InvocationExpressionSyntax)copied).Expression).Expression, depth);
                 return true;
             }
-            var place = LoopStart(fe);
-            if (dataTaken.ContainsKey(place) || GivenOther(fe, place) is not SyntaxNode given)
-                return false;
-            // (The old one's own elements, changed: once the place has another, they are nowhere)
-            if (model.GetDeclaredSymbol(fe) is ILocalSymbol each && (IsShared(each.Type) && RowChanged(fe, place, each) || MapValue(place) is ITypeSymbol value && DataEvents(fe.Statement).Any(e => MayChangeValue(e, value, each)) || OldChanged(fe, place, given)))
+            // (A list the query is made into before the loop is held already: `foes.ToList()`)
+            bool made = ChainOf(fe.Expression, model) is LinqChain { End: { } };
+            foreach (var place in LoopStarts(fe.Expression))
             {
-                var kind = model.GetTypeInfo(place).Type;
-                RefuseAt(given, HoldsChanged(each.Type) ? "PCS0536" : "PCS0403", $"`{Brief(given)}` gives `{place}` another {(IsCollection(kind, "Dictionary") ? "dictionary" : kind is IArrayTypeSymbol ? "array" : "list")} while `foreach` is looping over it and changing what is in it. Do that after the loop.");
+                if (dataTaken.ContainsKey(fe.Expression) || dataTaken.ContainsKey(Strip(fe.Expression)) || dataTaken.ContainsKey(place))
+                    continue;
+                // (`Foes => foes`, which is read as `foes`)
+                bool property = !IsPlace(place) && IsShared(model.GetTypeInfo(place).Type) && model.GetSymbolInfo(place).Symbol is IPropertySymbol { DeclaringSyntaxReferences: { Length: > 0 } };
+                var given = property ? fe.Statement.DescendantNodesAndSelf().FirstOrDefault(n => n is AssignmentExpressionSyntax or InvocationExpressionSyntax && LoopEnds(n, fe) == null && GivesAnother(n, place)) : GivenOther(fe, place);
+                if (given == null)
+                    continue;
+                // (The old one's own elements, changed: once the place has another, they are nowhere)
+                var named = LoopNames(fe).ToList();
+                bool changes(ILocalSymbol each) => fe is ForEachStatementSyntax loop
+                    ? IsShared(each.Type) && RowChanged(loop, place, each) || MapValue(place) is ITypeSymbol value && DataEvents(fe.Statement).Any(e => MayChangeValue(e, value, each))
+                    : (IsShared(each.Type) || IsDataClass(each.Type as INamedTypeSymbol)) && DataEvents(fe.Statement).Any(e => MayChangeValue(e, each.Type, each));
+                if (named.Any(each => changes(each) || property && (IsShared(each.Type) || IsDataClass(each.Type as INamedTypeSymbol))) || named.Count > 0 && !made && !property && OldChanged(fe, place, given))
+                {
+                    var kind = model.GetTypeInfo(place).Type;
+                    RefuseAt(given, named.Any(each => HoldsChanged(each.Type)) ? "PCS0536" : "PCS0403", $"`{Brief(given)}` gives `{place}` another {(IsCollection(kind, "Dictionary") ? "dictionary" : kind is IArrayTypeSymbol ? "array" : "list")} while `foreach` is looping over it and changing what is in it. Do that after the loop.");
+                    return true;
+                }
+                if (made)
+                    continue;
+                HeldLoop(fe, place, place, depth);
                 return true;
             }
-            HeldLoop(fe, place, place, depth);
-            return true;
+            return false;
+        }
+
+        // Whether a loop's lines change what the place has as it begins, and not only what `given` puts there: an array C# goes
+        // on over has the change, and a copy made before it doesn't
+        bool OldChanged(CommonForEachStatementSyntax fe, ExpressionSyntax place, SyntaxNode given)
+        {
+            var at = KeptAt(place);
+            if (at.Of == null)
+                return false;
+            var line = given is AssignmentExpressionSyntax set && SamePlace(set.Left, place) ? given.FirstAncestorOrSelf<StatementSyntax>() : null;
+            bool before(SyntaxNode node) => line == null || line.Parent != fe.Statement || node.SpanStart < line.Span.End;
+            return ChangedPlaces(fe.Statement).Any(change => ReachOf(change.Place, change.Set, at.Of) >= at.Level && before(change.Node))
+                || IsKeptOutside(at.Of) && ReachAnywhere(at.Of) >= at.Level && fe.Statement.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>().Any(call =>
+                    model.GetSymbolInfo(call).Symbol is IMethodSymbol { DeclaringSyntaxReferences: { Length: > 0 } } && before(call) && CollectionChangedIn(call, at.Of, new HashSet<ISymbol>(SymbolEqualityComparer.Default)));
         }
 
         // Whether a loop's lines change what the place has as it begins, and not only what `given` puts there: an array C# goes
@@ -432,14 +451,16 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The loop, over what `place`, which is as `of` is, has as it begins
-        void HeldLoop(ForEachStatementSyntax fe, ExpressionSyntax place, ExpressionSyntax of, int depth)
+        void HeldLoop(CommonForEachStatementSyntax fe, ExpressionSyntax place, ExpressionSyntax of, int depth)
         {
             string local = LoopLocal(fe);
+            for (int n = 2; dataTaken.ContainsValue(local); n++) // (`foes.Concat(more)`: a list each)
+                local = LoopLocal(fe) + n;
             Line(depth, "{");
             var type = model.GetTypeInfo(of).Type;
             if (place != of && !(type is IArrayTypeSymbol || IsCollection(type, "List")))
                 of = place; // (`pile.ToArray()`: the array it makes, which is no Stack)
-            Line(depth + 1, TypeName(model.GetTypeInfo(of).Type, of) + " " + local + " = " + Expression(place) + ";");
+            Line(depth + 1, TypeName(model.GetTypeInfo(of).Type, of) + " " + local + " = " + (place != of && ChainOf(place, model) is LinqChain ? Copied(Expression(of)) : Expression(place)) + ";");
             dataTaken[place] = local;
             Statement(fe, depth + 1);
             dataTaken.Remove(place);
@@ -460,16 +481,27 @@ namespace PurrNet.Cheetah.CSharp
                 || Writes(fe.Statement).Any(target => target.DescendantNodesAndSelf().Any(n => n is ElementAccessExpressionSyntax) || IsShared(model.GetTypeInfo(target).Type)) ? copied : null;
         }
 
-        // The list or dictionary a loop goes over, or a chain on: `foes` of `foes.Where(...)`, `byId` of `byId.Values`.
-        ExpressionSyntax LoopStart(ForEachStatementSyntax fe) => LoopStart(fe.Expression);
+        ExpressionSyntax LoopStart(ForEachStatementSyntax fe) => BeginsWith(fe.Expression);
 
-        ExpressionSyntax LoopStart(ExpressionSyntax over)
+        // What a loop names of each item: `foe`, or the parts of `var (id, foe)`.
+        IEnumerable<ILocalSymbol> LoopNames(CommonForEachStatementSyntax fe) => fe is ForEachStatementSyntax ? new[] { model.GetDeclaredSymbol(fe) as ILocalSymbol }.Where(each => each != null)
+            : ((ForEachVariableStatementSyntax)fe).Variable.DescendantNodesAndSelf().OfType<SingleVariableDesignationSyntax>().Select(part => model.GetDeclaredSymbol(part)).OfType<ILocalSymbol>();
+
+        // The lists and dictionaries a loop goes over that C# reads once, as it starts: the one it or its query begins with
+        // (`foes` of `foes.Where(...)`, `byId` of `byId.Values`), and those joined to it (`more` of `foes.Concat(more)`).
+        IEnumerable<ExpressionSyntax> LoopStarts(ExpressionSyntax e)
         {
-            var place = Strip(over);
-            while (place is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax on } call && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && IsLinq(method) && method.ReducedFrom != null)
-                place = Strip(on.Expression);
-            return place is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Keys" or "Values" } } } part && model.GetSymbolInfo(part).Symbol is IPropertySymbol view && IsCollection(view.ContainingType, "Dictionary")
-                ? Strip(part.Expression) : place;
+            e = Strip(e);
+            yield return BeginsWith(e);
+            foreach (var part in e.DescendantNodesAndSelf(at => !(at is LambdaExpressionSyntax)))
+                if (part is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax } call && model.GetSymbolInfo(call).Symbol is IMethodSymbol { ReducedFrom: { } } method && IsLinq(method))
+                {
+                    foreach (var argument in call.ArgumentList.Arguments)
+                        if (IsShared(model.GetTypeInfo(argument.Expression).Type))
+                            yield return BeginsWith(argument.Expression);
+                }
+                else if (part is JoinClauseSyntax join)
+                    yield return BeginsWith(join.InExpression);
         }
 
         // The line in a loop's body that gives the place it goes over another list, where the loop goes on after it. Null for none.

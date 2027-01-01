@@ -18,6 +18,19 @@
 #define WORLD_SPINS
 #endif
 
+// How shapes mix their friction and bounce (Mixing), only in a game where one of them says how
+#if PACKAGE_NAMED_Mixing
+#define MIXES
+#endif
+// ...and how the others do (Physics.frictionMix, bounceMix), only in one that says so, as most engines' bakes do
+#if PACKAGE_NAMED_frictionMix || PACKAGE_NAMED_bounceMix
+#define WORLD_MIXES
+#endif
+// Bodies whose surface goes while they stay where they are (Belt), only in a game that has one
+#if PACKAGE_NAMED_Belt
+#define BELTS
+#endif
+
 namespace Box3D;
 
 // Where the package's systems are in a tick: all of them are one stage, in
@@ -203,6 +216,40 @@ component CollisionFilter
 // Part, the wheel's `category` and `mask` do, but for the ones code gave the wheel itself (SetWheelCategory, SetWheelMask).
 [Sparse] component FiltersAsBody { }
 
+// How the friction, or the bounce, of two shapes that touch becomes one. Where the two ask for different ways, the later
+// here counts, as in Unity and Unreal.
+enum Mix
+{
+    // As the world has it (Physics.frictionMix, bounceMix), and where that is Usual too, the square root of the one friction
+    // times the other, and the larger bounce
+    Usual,
+    Average,
+    Minimum,
+    Multiply,
+    Maximum,
+    Added, // The two together, 1 at most (Godot's bounce)
+    Own, // This shape's, whatever the other's is: the larger where both ask for it (Godot's Rough)
+    Taken // This shape's taken from the other's, from 0 to 1, and none where both ask for it (Godot's Absorbent)
+}
+
+// How the entity's shapes mix with those they touch, where it isn't as usual. A Part's shapes go by the Part's own.
+[Before(PhysicsStages.Step)]
+component Mixing
+{
+    Mix friction;
+    Mix bounce;
+}
+
+// The surface of a static or a kinematic body goes this fast, and the body doesn't: a conveyor belt, a turntable. What touches it
+// is rubbed, held and pushed as by a body that moves so, on top of how fast this one does. What fell asleep on it wakes as it
+// starts, and with each change of it. A Part's own is for its shapes alone, in place of its body's.
+[Before(PhysicsStages.Step)]
+component Belt
+{
+    float3 velocity; // Along the world's axes, whichever way the body is turned
+    float3 spin; // Around the body's place, in radians a second
+}
+
 // An indexed triangle surface on a static body: its points and triangles, or a mesh
 // the engine's editor exported (`baked`), not both.
 // Indices are zero-based triples, counterclockwise from the front. Scale, then
@@ -384,6 +431,7 @@ struct ShapeRecord
     List<byte> source;
     int kind;
 }
+struct Went { float3 velocity; float3 spin; } // How a Belt went
 struct ShapeSlots { int box; int sphere; int capsule; int mesh; int hull; int heightField; }
 struct ShapeChange { Entity owner; long body; long before; long after; int kind; bool sensor; }
 
@@ -441,12 +489,22 @@ singleton Physics
     [Native] List<HullGeometry> pendingHulls;
     [Native] List<byte> topology;
     [Native] bool topologyChanged; // Entities changed, or came or went: what's Box3D's is looked over
+    [Native] bool mixed; // A shape was told to mix otherwise than usual (Mixing) at some time
     [Native] long shardMoves; // How many entities came to this shard or left it, as the last tick had it (purr_shard_moves_now)
     // In a sharded world: Box3D's copies of other shards' bodies near this
     // one's border, by entity, and whose each copy is (CopyBodies)
     [Native] Map<Entity, Copy> copies;
     [Native] Map<long, Entity> copyOf;
     [Native] Map<Entity, CopyPart> copiedParts;
+#if BELTS
+    [Native] Map<Entity, Went> belts; // What went as one in the last step
+#endif
+#if WORLD_MIXES
+    // How two shapes that say nothing of it themselves (Mixing) mix, for a host whose engine mixes otherwise than Box3D. A
+    // change wakes every body
+    Mix frictionMix;
+    Mix bounceMix;
+#endif
 #if WORLD_SPINS
     // The fastest a dynamic body with no limit of its own spins as a step starts, in radians a second, and none where negative. What
     // it touches and is joined to can spin it faster until the next step. A body turns by an eighth of a turn a step at most, or by
@@ -1147,7 +1205,7 @@ extern float LengthUnits();
 
 [NativeName("b3t_step")]
 extern long StepWorld(mut Resident state, float dt, int substeps, float3 gravity, float contactStiffness, float contactDamping, float contactSpeed,
-                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce, bool dampFirst, float spinLimit);
+                      float bounceSpeed, float hitSpeed, bool sleeping, bool dampOnce, bool dampFirst, float spinLimit, Mix frictionMix, Mix bounceMix);
 
 
 [NativeName("b3t_touches")]
@@ -1370,6 +1428,9 @@ struct CopyPart
     Entity of;
     long body;
     int tick;
+#if BELTS
+    List<long> shapes;
+#endif
 }
 
 [NativeName("b3t_copy")]
@@ -1389,9 +1450,18 @@ extern long CopyHeightField(long body, List<float> heights, int heightCount, Lis
                             int bakedCount, int columns, int rows, float3 scale, float minimumHeight, float maximumHeight,
                             float friction, float bounce);
 
+[NativeName("b3t_copy_shapes")]
+extern int CountCopied(long body);
+
+[NativeName("b3t_copied_shapes")] // ...and the shapes a copy was given past its first `had`
+extern void CopiedShapes(long body, int had, out List<long> shapes);
+
 // The shapes an entity has, on a copy
 void CopyShapes(World world, Entity entity, long body)
 {
+#if MIXES
+    int had = CountCopied(body);
+#endif
     if (world.TryGet<Box>(entity, out var box) && !box.off) AttachBox(body, box);
     if (world.TryGet<Sphere>(entity, out var sphere) && !sphere.off) AttachSphere(body, sphere);
     if (world.TryGet<Capsule>(entity, out var capsule) && !capsule.off) AttachCapsule(body, capsule);
@@ -1405,6 +1475,9 @@ void CopyShapes(World world, Entity entity, long body)
         CopyHeightField(body, height.heights, height.heights.count, height.holes, height.holes.count, height.baked,
                         height.baked.count, height.columns, height.rows, height.scale, height.minimumHeight,
                         height.maximumHeight, height.friction, height.bounce);
+#if MIXES
+    if (world.TryGet<Mixing>(entity, out var mixing)) MixCopied(body, had, mixing);
+#endif
 }
 
 [NativeName("b3t_drop_copy")]
@@ -1467,8 +1540,21 @@ system CopyParts(World world, Time time, mut Physics physics, query (Part part) 
     foreach (var row in parts)
     {
         if (Shards.Owns(row.entity) || !physics.copies.TryGet(row.part.of, out var copy) || copy.body == 0) continue;
+#if BELTS
+        if (physics.copiedParts.TryGet(row.entity, out var on) && on.body == copy.body)
+        {
+            physics.copiedParts[row.entity].tick = time.tick;
+            physics.copiedParts[row.entity].of = row.part.of;
+            continue;
+        }
+        int had = CountCopied(copy.body);
+        CopyShapes(world, row.entity, copy.body);
+        CopiedShapes(copy.body, had, out var shapes);
+        physics.copiedParts[row.entity] = CopyPart { of = row.part.of, body = copy.body, tick = time.tick, shapes = shapes };
+#else
         if (!physics.copiedParts.TryGet(row.entity, out var on) || on.body != copy.body) CopyShapes(world, row.entity, copy.body);
         physics.copiedParts[row.entity] = CopyPart { of = row.part.of, body = copy.body, tick = time.tick };
+#endif
     }
 }
 
@@ -1660,6 +1746,16 @@ float StepSpinLimit(Physics physics)
 #endif
 }
 
+// How the friction, or the bounce, of shapes that don't say it mixes in the step
+Mix StepMix(Physics physics, bool bounce)
+{
+#if WORLD_MIXES
+    return bounce ? physics.bounceMix : physics.frictionMix;
+#else
+    return Mix.Usual;
+#endif
+}
+
 #if OWN_SPINS
 // ...and the ones that have their own, for the step
 [Stage(PhysicsStages.Step, 19)]
@@ -1673,7 +1769,7 @@ system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(physics.state, time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
                            physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampOnce,
-                           physics.dampFirst, StepSpinLimit(physics));
+                           physics.dampFirst, StepSpinLimit(physics), StepMix(physics, false), StepMix(physics, true));
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;
@@ -2854,6 +2950,100 @@ extern system CheckTopology(mut Physics physics);
 [ByChunk]
 [NativeName("b3t_apply_filters")]
 extern system ApplyFilters(CollisionFilter filter, mut Physics physics);
+
+#if BELTS
+[NativeName("b3t_lay_belt")]
+extern void LayBelt(Entity entity, long body, long shape, float3 velocity, float3 spin, mut Resident state);
+
+bool Goes(Belt belt) { return !(belt.velocity == float3(0, 0, 0) && belt.spin == float3(0, 0, 0)); }
+
+// The body of an entity this step has, which is a copy of another shard's
+long SteppedBody(Entity entity, long own, Physics physics)
+{
+    if (!Shards.on || Shards.Owns(entity)) return own;
+    return physics.copies.TryGet(entity, out var copy) ? copy.body : 0;
+}
+
+// The belt of one of an entity's shapes, by its record
+void LayOn(Entity entity, long body, int slot, Belt belt, mut Physics physics)
+{
+    if (slot > 0 && physics.colliders[slot - 1].shape != 0) LayBelt(entity, body, physics.colliders[slot - 1].shape, belt.velocity, belt.spin, physics.state);
+}
+
+[NativeName("b3t_wake_on")]
+extern void WakeOn(long body, mut Resident state);
+
+// Whether a belt goes in this step. What's on it wakes where that isn't as it was in the last
+bool Runs(Entity entity, long body, Belt belt, mut Physics physics)
+{
+    bool goes = Goes(belt);
+    bool went = physics.belts.TryGet(entity, out var last);
+    if (goes == went && (!goes || last.velocity == belt.velocity && last.spin == belt.spin)) return goes;
+    if (goes) physics.belts[entity] = Went { velocity = belt.velocity, spin = belt.spin };
+    else physics.belts.Remove(entity);
+    WakeOn(body, physics.state);
+    return goes;
+}
+
+// The step's belts, of which it's told anew each time (belts.inc)
+[Stage(PhysicsStages.Step, 19)]
+system LayBelts(World world, mut Physics physics, query (Belt belt, Body body) belts, query (Belt belt, Part part) parts)
+{
+    foreach (var row in belts)
+    {
+        long body = SteppedBody(row.entity, row.body.id, physics);
+        if (body != 0 && Runs(row.entity, body, row.belt, physics)) LayBelt(row.entity, body, 0, row.belt.velocity, row.belt.spin, physics.state);
+    }
+    foreach (var row in parts)
+    {
+        Entity of = row.part.of;
+        if (!world.TryGet<Body>(of, out var on)) continue;
+        long body = SteppedBody(of, on.id, physics);
+        if (body == 0 || !Runs(row.entity, body, row.belt, physics) && !world.Has<Belt>(of)) continue;
+        if (physics.colliderIndex.TryGet(row.entity, out var slots))
+        {
+            LayOn(row.entity, body, slots.box, row.belt, physics);
+            LayOn(row.entity, body, slots.sphere, row.belt, physics);
+            LayOn(row.entity, body, slots.capsule, row.belt, physics);
+            LayOn(row.entity, body, slots.mesh, row.belt, physics);
+            LayOn(row.entity, body, slots.hull, row.belt, physics);
+            LayOn(row.entity, body, slots.heightField, row.belt, physics);
+        }
+        else if (physics.copiedParts.TryGet(row.entity, out var copied))
+        {
+            foreach (long shape in copied.shapes) LayBelt(row.entity, body, shape, row.belt.velocity, row.belt.spin, physics.state);
+        }
+    }
+    foreach (var belt in physics.belts) if (!world.Has<Belt>(belt.key)) physics.belts.Remove(belt.key);
+}
+#endif
+
+#if MIXES
+// Each shape told how it mixes before the step: written only where it isn't so already (mixing.inc)
+[Stage(PhysicsStages.Step, 19)]
+[ByChunk]
+[NativeName("b3t_keep_mixing")]
+extern system KeepMixing(Mixing mixing, mut Physics physics);
+
+[NativeName("b3t_mixes")]
+extern bool Mixes(long shape);
+[NativeName("b3t_unmix")]
+extern void Unmix(long shape, mut Resident state);
+[NativeName("b3t_mix_copied")]
+extern void MixCopied(long body, int had, in Mixing mixing);
+
+// ...and the usual way again, where the entity's Mixing was taken away
+[Stage(PhysicsStages.Step, 19)]
+system ForgetMixing(World world, mut Physics physics)
+{
+    if (!physics.mixed || !physics.topologyChanged) return;
+    for (int i = 0; i < physics.colliders.count; i++)
+    {
+        long shape = physics.colliders[i].shape;
+        if (shape != 0 && Mixes(shape) && !world.Has<Mixing>(physics.colliders[i].owner)) Unmix(shape, physics.state);
+    }
+}
+#endif
 
 // A remove/add can return an entity to exactly the same archetype and row.
 // Its fresh Body still has id zero, so the old owner must be pruned.

@@ -120,6 +120,79 @@ static void b2IntegrateVelocitiesTask( b2SolverBlock block, b2StepContext* conte
 	b2TracyCZoneEnd( integrate_velocity );
 }
 
+// Purr: a state for each belt (b2World_MoveBelts) past those of the bodies that are awake, which no body has: a contact's solve
+// reads it in place of the belt's own, or of the none a static body has. So the belt pushes and rubs as one that moves, and is
+// itself moved by nothing of it.
+static void b2LayBelts( b2StepContext* context, b2SolverSet* awakeSet )
+{
+	int base = awakeSet->bodyStates.count;
+	context->beltStates = base;
+	if ( context->beltCount == 0 )
+	{
+		return;
+	}
+	int count = base + context->beltCount;
+	if ( awakeSet->bodyStates.capacity < count )
+	{
+		b2Array_Reserve( awakeSet->bodyStates, count + count / 2 );
+	}
+	const b2Body* bodies = context->world->bodies.data;
+	for ( int i = 0; i < context->beltCount; ++i )
+	{
+		const b2Belt* belt = context->belts + i;
+		B2_ASSERT( 0 <= belt->body && belt->body < context->world->bodies.count );
+		B2_ASSERT( i == 0 || context->belts[i - 1].body < belt->body || ( context->belts[i - 1].body == belt->body && context->belts[i - 1].shape < belt->shape ) );
+		const b2Body* body = bodies + belt->body;
+		b2BodyState* state = awakeSet->bodyStates.data + base + i;
+		*state = b2_identityBodyState;
+		if ( body->setIndex == b2_awakeSet && body->type == b2_kinematicBody )
+		{
+			*state = awakeSet->bodyStates.data[body->localIndex];
+		}
+		state->linearVelocity = b2Add( state->linearVelocity, belt->velocity );
+		state->angularVelocity = state->angularVelocity + belt->spin;
+	}
+}
+
+// The first of the belts that isn't before this body's shape, by which they're in order
+static int b2BeltFrom( const b2StepContext* context, int body, int shape )
+{
+	int from = 0, to = context->beltCount;
+	while ( from < to )
+	{
+		int middle = ( from + to ) / 2;
+		const b2Belt* belt = context->belts + middle;
+		if ( belt->body < body || ( belt->body == body && belt->shape < shape ) )
+		{
+			from = middle + 1;
+		}
+		else
+		{
+			to = middle;
+		}
+	}
+	return from;
+}
+
+static bool b2IsBelt( const b2StepContext* context, int at, int body, int shape )
+{
+	return at < context->beltCount && context->belts[at].body == body && context->belts[at].shape == shape;
+}
+
+int b2FindBeltState( const b2StepContext* context, int contactId, int side, int awakeIndex )
+{
+	const b2Contact* contact = context->world->contacts.data + contactId;
+	int body = contact->edges[side].bodyId;
+	int all = b2BeltFrom( context, body, -1 );
+	if ( all == context->beltCount || context->belts[all].body != body )
+	{
+		return awakeIndex;
+	}
+	int shape = side == 0 ? contact->shapeIdA : contact->shapeIdB;
+	int own = b2BeltFrom( context, body, shape );
+	return b2IsBelt( context, own, body, shape ) ? context->beltStates + own : b2IsBelt( context, all, body, -1 ) ? context->beltStates + all : awakeIndex;
+}
+
 static void b2IntegratePositionsTask( b2SolverBlock block, b2StepContext* context )
 {
 	b2TracyCZoneNC( integrate_positions, "IntPos", b2_colorDarkSeaGreen, true );
@@ -174,6 +247,15 @@ static void b2IntegratePositionsTask( b2SolverBlock block, b2StepContext* contex
 		state->angularVelocity = spin;
 		state->deltaPosition = b2MulAdd( state->deltaPosition, h, state->linearVelocity );
 		state->deltaRotation = b2IntegrateRotation( state->deltaRotation, h * w );
+	}
+
+	// Purr: a belt's state goes as a body's does until the step ends, whatever its body does (b2LayBelts): one that goes up lifts
+	// what's on it, which goes on up from there
+	for ( int i = 0; i < context->beltCount && block.startIndex == 0; ++i )
+	{
+		b2BodyState* state = states + context->beltStates + i;
+		state->deltaPosition = b2MulAdd( state->deltaPosition, h, state->linearVelocity );
+		state->deltaRotation = b2IntegrateRotation( state->deltaRotation, h * state->angularVelocity );
 	}
 
 	b2TracyCZoneEnd( integrate_positions );
@@ -1716,6 +1798,7 @@ void b2Solve( b2World* world, b2StepContext* stepContext )
 		b2GraphColor* colors = graph->colors;
 
 		stepContext->sims = awakeSet->bodySims.data;
+		b2LayBelts( stepContext, awakeSet );
 		stepContext->states = awakeSet->bodyStates.data;
 
 		// count contacts, joints, and colors

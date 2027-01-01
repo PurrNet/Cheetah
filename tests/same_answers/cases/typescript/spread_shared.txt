@@ -99,3 +99,20 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { const c: ItBag = { gem: this.bag.gem, items: this.bag.items, n: this.grow() }; this.out.push(`${c.items.length} ${c.gem.v} ${c.n}`); }
     grow(): i32 { this.bag.items.push(5); this.bag.gem.v = 4; return 2; }
 }
+
+### SpreadWrittenAfter
+type ItCfg = { n: i32; gaps: i32[]; more: i32[] };
+export class It extends Simulated {
+    out: string[] = []; cfg: ItCfg = { n: 1, gaps: [1, 2], more: [7] }; own: ItCfg = { n: 0, gaps: [], more: [] };
+    @on(Events.Spawned) run() {
+        this.own = { ...this.cfg, gaps: [1] }; this.own.gaps.push(3); this.out.push(`${this.own.gaps.length} ${this.cfg.gaps.length} ${this.own.more[0]!}`);
+        this.own = { ...this.cfg, more: [4, 5], "gaps": [...this.cfg.gaps, 6] }; this.own.gaps.push(8); this.out.push(`${this.own.gaps.length} ${this.cfg.gaps.length} ${this.own.more.length} ${this.cfg.more.length}`);
+    }
+}
+
+### SpreadWrittenBefore: refused PTS0002
+type ItCfg = { n: i32; gaps: i32[] };
+export class It extends Simulated {
+    out: string[] = []; cfg: ItCfg = { n: 1, gaps: [1, 2] }; own: ItCfg = { n: 0, gaps: [] };
+    @on(Events.Spawned) run() { this.own = { gaps: [1], ...this.cfg }; this.own.gaps.push(3); this.out.push(`${this.own.gaps.length} ${this.cfg.gaps.length}`); }
+}

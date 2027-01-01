@@ -52,6 +52,14 @@ finds. A list's own `Find`, `FindLast`, `FindAll`, `FindIndex`, `Exists` and `Tr
 
 A method by its name does for a lambda: `log.Count(char.IsDigit)` is `log.Count(c => char.IsDigit(c))`.
 
+A chain can stand anywhere in a line: in an `if` or a `while`, under `?:` or `??`, in another chain's lambda. It runs
+when .NET runs it, and so do its lambdas, once for each element they reach.
+
+A lambda can change something where each element goes through in turn: after `Where`, `Select`, `Take`, `TakeWhile` and
+`SkipWhile` alone, to an end that takes them all or stops at the one it looks for (`foes.Where(f => f.Hit(5)).ToList()`,
+`foes.All(f => f.Hit(5))`), and in a sort with nothing after it: `units.OrderBy(u => Random.value).ToList()` is a shuffle.
+It can't change the list it goes through: `foreach (var foe in foes.ToList())` can.
+
 ## What each one is
 
 | You write | It is |
@@ -74,7 +82,7 @@ A method by its name does for a lambda: `log.Count(char.IsDigit)` is `log.Count(
 | `ToList()`, `ToArray()`, a sorted chain you keep or loop over | one list made, with a hint on the line that says what it costs |
 | `units.OrderBy(u => u.hp).Take(3)`, `.OrderBy(...).Where(...).Select(...).ToList()`, `.OrderBy(...).ElementAt(2)` | the sorted list, then a loop over it with the steps after the sort (a hint on the line) |
 | `ToDictionary(...)`, `ToHashSet()` | one dictionary (set) made, filled in the chain's loop |
-| `bins.SelectMany(b => b.items)`, `from b in bins from i in b.items` | the loop over `bins`, with a loop over each one's items inside it (a `foreach` over it whose body breaks goes through a list, with a hint) |
+| `bins.SelectMany(b => b.items)`, `from b in bins from i in b.items` | the loop over `bins`, with a loop over each one's items inside it |
 | `a.Zip(b, (x, y) => x + y)`, `a.Zip(b)` | the loop over `a`, reading `b` by place: it ends where the shorter does |
 | `items.Chunk(3)` | a list of three filled in the loop and handed on when it is full; the last, shorter, after the loop |
 | `ids.Append(9)`, `Prepend(0)`, `DefaultIfEmpty(-1)` | the loop, and what comes after the step run once more for that one value: after the loop (before it, for `Prepend`; only where nothing came, for `DefaultIfEmpty`) |
@@ -158,10 +166,12 @@ agree.
 | `reaches.Distinct()`, a `ToHashSet()` or `ToDictionary(...)` keyed by a float, a bool or a struct | sets and dictionaries are keyed by whole numbers, chars, enums, text, entities, `PlayerID`s and whole-number vectors | `.Select(x => (int)(x * 100))`, or key by a field |
 | `set.Reverse()`, `FindAll<T>().Reverse()` | they come in no order to turn round | `.ToList()`, and loop from its end |
 | `a.Where(...).Concat(b)`, `a.Concat(b.Where(...))` | `Concat` is written first, over sources the loop is written for | make that part a list where it is joined: `a.Concat(b.Where(...).ToList())` |
-| a lambda that changes something, a block `{ ... }` lambda, a function kept in a field | the chain is one loop written before its line | write the loop; an expression; the method by its name |
+| a lambda that changes something in any other chain: `foes.Select(f => f.Hit(5)).Last()`, `.Any()`, `.Skip(1)`, `.Reverse()`, a sort's `.First()` | .NET leaves some elements' lambdas out there, or runs them all first, and not the same in each version | `.ToList()` right after the lambda, and the rest on that list; or a loop |
+| a lambda that adds to the list it goes through, takes from it or gives it another: `foes.Sum(f => Split(f))`, where `Split` does `foes.Add(...)` | .NET throws there in one version and not in another, and goes on over the old list | go through a copy: `foes.ToList().Sum(f => Split(f))` |
+| `units.Sort((a, b) => Order(a, b))`, where `Order` changes something | how often a sort compares is not the same in each version | change it before or after the sort |
+| a block `{ ... }` lambda, a function kept in a field | a lambda is written into the chain's loop as one expression | an expression; the method by its name |
 | a comparer (`Distinct(comparer)`, `ToHashSet(comparer)`, `GroupBy`, `Join`, `Except`, `SequenceEqual`) | a comparer is .NET's own | take it off: values are compared as they are. For text, `StringComparer.Ordinal` and `StringComparer.OrdinalIgnoreCase` are taken |
 | `OrderBy(u => u, new ByHealth())`, `OrderBy(u => u.hp, Comparer<int>.Create(...))` | a sort step orders its keys by their own order | sort a copy in that order: `var sorted = units.ToList(); sorted.Sort(new ByHealth());` (or `sorted.Sort((a, b) => ...)`) |
-| `OrderBy(u => Random.Range(0f, 1f))` | a shuffle: the simulation's sort works a key out at each comparison, so it would roll again each time | shuffle in a loop: `var shuffled = units.ToList(); for (int i = shuffled.Count - 1; i > 0; i--) { int j = Random.Range(0, i + 1); (shuffled[i], shuffled[j]) = (shuffled[j], shuffled[i]); }` |
 | `Comparison<Unit> by = ...; units.Sort(by);`, a comparer kept in a field or a local, .NET's own (`Comparer<Unit>.Default` of a struct) | the order is written into the sort where the sort is | the comparison in the call, `units.Sort((a, b) => ...)`, or `new ByHealth()` there |
 | `units.Sort(Weigh)`, where `Weigh` is no `static` method | the sort is handed an order of two elements alone | make it `static`, or `units.Sort((a, b) => Weigh(a, b))` |
 | `units.Sort(new ByHealth())`, where `ByHealth` keeps a field, is made from arguments, comes from another class, or its `Compare` calls its own methods | its `Compare` is written into the sort with no object | the order in the call, `(a, b) => ...`, with what `Compare` works out |
@@ -171,7 +181,6 @@ agree.
 | `string.Compare(a, b, ignore)`, `string.Compare(a, b, culture, options)`, `string.Compare(a, i, b, j, n)` | how to compare is a constant; a culture is .NET's own; pieces are written | `ignore ? string.Compare(a, b, true) : string.Compare(a, b)`; take the culture off; `a.Substring(i, n).CompareTo(b.Substring(j, n))` |
 | a query that sorts after its second `from` | the sorted order of what a query gives is in a list alone | `var found = (from ... select ...).ToList();` and sort that list, or read the query's `.First()` |
 | `var near = from u in units where ... select u;` | a query is worked out where it is read, each time | take it at once (`(from ...).ToList()`, `.Count()`), or loop over it |
-| a query clause with a chain inside it, or one that changes something | the query is one loop written before its line | write the loops, or put the inner chain in a method |
 | `items.GroupBy(...).ToList()`, `.First()` of the groups, `.Distinct()` of them | a group is its key and its list of rows in the loop over the groups, not a value kept | read what you need of each in a `Select` (`.Select(g => (g.Key, g.Count()))`), or `.First().Key` |
 | `GroupBy(x => x.team, (team, rows) => ...)` | what each group gives is a `Select` after it | `.GroupBy(x => x.team).Select(g => (g.Key, g.Count()))` |
 | `.GroupBy(...).OrderBy(g => g.Sum(...))` kept or looped over | the loop over a group would run at each comparison | `.Select(g => (g.Key, total: g.Sum(...)))`, then `.OrderBy(t => t.total)` |

@@ -45,7 +45,7 @@ static bool (*reload_refused)(const char *why);
 // `local` and `match` are what carrying each over did (a sharded match's: its first world's).
 static void say_carried(const purr_layout *from, const purr_layout *to, const purr_migration *local, const purr_migration *match)
 {
-    const uint32_t reset = purr_layout_fields_reset(from, to);
+    const uint32_t reset = purr_layout_fields_reset(from, to) + local->fields_reset + match->fields_reset;
     const uint32_t dropped = local->entities_dropped + match->entities_dropped;
     const uint32_t tasks = local->tasks_dropped + match->tasks_dropped, commands = local->commands_dropped;
     char parts[5][288] = {{0}, {0}, {0}, {0}, {0}};
@@ -71,14 +71,18 @@ static void say_carried(const purr_layout *from, const purr_layout *to, const pu
 
 // A world, or local state, carried over to a new build's layout from its bytes
 // (purr_world_pack, purr_local_pack): made in `to`, zeroed, by the new build's
-// `unpack`. False, with `done->failed` saying why, if it can't be.
+// `unpack`. False, with `done->failed` saying why, if it can't be. `match`: for local state, the bytes of the match it was
+// shown with, or NULL (purr_migrate_local).
 static bool carry_bytes(const purr_layout *old, const purr_layout_world *old_world, const void *bytes,
                         const uint32_t size, const purr_layout *now, const purr_layout_world *now_world,
-                        bool (*unpack)(void *, const uint8_t *, uint32_t), void *to, purr_migration *done)
+                        bool (*unpack)(void *, const uint8_t *, uint32_t), void *to, const void *match, const uint32_t match_size,
+                        purr_migration *done)
 {
     void *carried = NULL;
     uint32_t carried_size = 0;
-    bool ok = purr_migrate_world(old, old_world, bytes, size, now, now_world, &carried, &carried_size, done);
+    bool ok = now_world == &now->local
+                  ? purr_migrate_local(old, bytes, size, match, match_size, now, &carried, &carried_size, done)
+                  : purr_migrate_world(old, old_world, bytes, size, now, now_world, &carried, &carried_size, done);
     if (ok && !unpack(to, carried, carried_size)) {
         snprintf(done->failed, sizeof done->failed, "the new build couldn't take what was carried over");
         ok = false;
@@ -588,21 +592,30 @@ typedef struct match_carry {
     int worlds;
 } match_carry;
 
+// A world's or local state's bytes, its size in `size`: NULL where there wasn't the memory
+static uint8_t *packed(uint32_t (*pack)(const void *, uint8_t *, uint32_t), const void *from, uint32_t *size)
+{
+    *size = pack(from, NULL, 0);
+    uint8_t *bytes = malloc(*size);
+    if (bytes) pack(from, bytes, *size);
+    return bytes;
+}
+
 // A world, or local state, of the old build, packed by `pack` and carried over
 // to the new one's (see carry_bytes).
 static bool carry_world(uint32_t (*pack)(const void *, uint8_t *, uint32_t), const void *from, const purr_layout *old,
                         const purr_layout_world *old_world, const purr_layout *now, const purr_layout_world *now_world,
-                        bool (*unpack)(void *, const uint8_t *, uint32_t), void *to, purr_migration *done)
+                        bool (*unpack)(void *, const uint8_t *, uint32_t), void *to, const void *match, const uint32_t match_size,
+                        purr_migration *done)
 {
     *done = (purr_migration){0};
-    const uint32_t size = pack(from, NULL, 0);
-    uint8_t *bytes = malloc(size);
+    uint32_t size;
+    uint8_t *bytes = packed(pack, from, &size);
     if (!bytes) {
         snprintf(done->failed, sizeof done->failed, "there wasn't enough memory");
         return false;
     }
-    pack(from, bytes, size);
-    const bool ok = carry_bytes(old, old_world, bytes, size, now, now_world, unpack, to, done);
+    const bool ok = carry_bytes(old, old_world, bytes, size, now, now_world, unpack, to, match, match_size, done);
     free(bytes);
     return ok;
 }
@@ -612,7 +625,7 @@ static bool carry_match(void *user, const void *from, void *to)
     match_carry *m = user;
     purr_migration done;
     const bool ok = carry_world(m->from->game->pack_world, from, m->from->layout, &m->from->layout->match, m->to->layout,
-                                &m->to->layout->match, m->to->game->unpack_world, to, &done);
+                                &m->to->layout->match, m->to->game->unpack_world, to, NULL, 0u, &done);
     if (m->worlds++ == 0) m->first = done;
     if (!ok) m->failed = done;
     return ok;
@@ -628,13 +641,28 @@ static const char *carries_nothing(const purr_host_game *next)
     return NULL;
 }
 
+// What `local` keeps of the match's objects is as the match is now. `alone`: those of the confirmed world too, by the world
+// that's shown
+static void lent_now(const purr_host_game *game, void *local, const bool alone)
+{
+    const purr_view_worlds shown = purr_run_session ? purr_session_view(purr_run_session) : (purr_view_worlds){0};
+    if (game->local_lent) game->local_lent(local, shown.current, alone ? shown.current : shown.verified);
+}
+
 // The local state, carried over to `next`'s data layout into `local`, zeroed
 static bool carry_local(const purr_host_game *next, void *local, purr_migration *done)
 {
     const purr_host_game *old = purr_run_game;
     purr_run_bind_io(next, local);
-    return carry_world(old->local_pack, purr_run_local, old->layout, &old->layout->local, next->layout, &next->layout->local,
-                       next->local_unpack, local, done);
+    lent_now(old, purr_run_local, true);
+    // Its places can have objects of the match's, which the next build may have as values of its own
+    const void *const shown = purr_run_session && purr_layout_local_objects(old->layout) ? purr_session_view(purr_run_session).current : NULL;
+    uint32_t match_size = 0;
+    uint8_t *const match = shown ? packed(old->game->pack_world, shown, &match_size) : NULL;
+    const bool ok = carry_world(old->local_pack, purr_run_local, old->layout, &old->layout->local, next->layout, &next->layout->local,
+                                next->local_unpack, local, match, match_size, done);
+    free(match);
+    return ok;
 }
 
 // The match and the local state, carried over to `next`'s data layout by
@@ -662,6 +690,7 @@ static bool carry_over(const purr_host_game *next)
         free(start);
         return false;
     }
+    lent_now(next, local, false);
     old->local_free(purr_run_local);
     free(purr_run_local);
     free(purr_run_start);

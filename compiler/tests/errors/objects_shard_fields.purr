@@ -1,0 +1,38 @@
+// expect: another server of the match can't hold 'Mover.own', because another place has it too
+// expect: another server of the match can't hold 'Hit.item', because another place has it too
+// expect: another server of the match can't hold 'Library.item', because another place has it too
+// expect: another server of the match can't hold 'Library.boxes', because another place has it too
+settings
+{
+    shards = true;
+    reach = 4;
+}
+
+struct Item { int hp; }
+
+component Mover { [Position] float2 position; Item own; Item same; }
+
+event Hit { Item item; }
+
+// Each server keeps what the library has ([Native]), and is sent the rest
+singleton Library { [Native] int handle; [Native] Item mine; Item item; Item[2] boxes; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Library library)
+{
+    Item one = Item { hp = 10 };
+    Spawn(Mover { own = one, same = one });
+    library.item = one;
+    library.mine = one;
+    library.boxes[1] = one;
+}
+
+system Move(mut Mover mover)
+{
+    mover.own.hp += 1;
+    this.Send(Hit { item = mover.own });
+}
+
+event(Hit hit) Heard(mut Mover mover) { mover.same = hit.item; }
+// plain values:

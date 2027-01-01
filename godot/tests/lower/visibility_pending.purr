@@ -102,3 +102,5 @@ void VisResetComp_Weight(mut World world, Entity e)
         e.PatchVisibility<Weight>(Visibility);
     }
 }
+
+// plain values: 

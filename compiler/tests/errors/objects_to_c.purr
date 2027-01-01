@@ -1,0 +1,16 @@
+// expect: 'c_add' is C and can't change an object of the match's
+// expect: hand it a local, then set the fields from that
+struct Total { int count; }
+singleton Bag { Total one; Total two; int n; }
+extern void c_add(mut Total total, int by);
+
+[Tick]
+system Play(mut Bag bag)
+{
+    bag.two = bag.one;
+    c_add(bag.one, 2);
+    bag.n = bag.two.count;
+}
+
+scene Main { }
+// plain values:

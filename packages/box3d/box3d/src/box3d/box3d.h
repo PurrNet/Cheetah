@@ -260,6 +260,11 @@ B3_API void b3World_DampOnce( b3WorldId worldId, bool first );
 /// A limit over the step's own (B3_MAX_ROTATION) raises that too, up to B3_MAX_FAST_ROTATION.
 B3_API void b3World_LimitSpin( b3WorldId worldId, float limit, const float* limits, int count );
 
+/// Purr: the static and kinematic bodies that are belts in the next step, and in no other. What touches one is rubbed, held and
+/// pushed as by a body that goes this fast, on top of how fast it does go. By their bodies and then their shapes, the lowest first, each once. The array
+/// is the caller's, and must hold until the step returns. None of the world's state: no image has it. It wakes nothing.
+B3_API void b3World_MoveBelts( b3WorldId worldId, const b3Belt* belts, int count );
+
 /// Purr: damps a dynamic body now, for the step that follows, which has to be one damped `first` (b3World_DampOnce) and
 /// leaves this one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes
 /// the body.
@@ -1103,6 +1108,21 @@ B3_API float b3Shape_GetRestitution( b3ShapeId shapeId );
 
 /// Set the shape base surface material. Does not change per triangle materials.
 B3_API void b3Shape_SetSurfaceMaterial( b3ShapeId shapeId, b3SurfaceMaterial surfaceMaterial );
+
+/// Purr: how the shape's friction and restitution become one with another shape's (b3SurfaceMaterial::mixing), of every
+/// material it has. What touches it is woken, and mixed anew at the next step.
+B3_API void b3Shape_SetMixing( b3ShapeId shapeId, uint32_t mixing );
+
+/// Purr: b3SurfaceMaterial::mixing
+B3_API uint32_t b3Shape_GetMixing( b3ShapeId shapeId );
+
+/// Purr: how the shapes that say nothing of it themselves mix (b3SurfaceMaterial::mixing), for a host whose engine mixes two
+/// materials otherwise than Box3D. A world is made with 0. Another one wakes every body, and has each contact mixed anew at
+/// the next step.
+B3_API void b3World_SetMixing( b3WorldId worldId, uint32_t mixing );
+
+/// Purr: what b3World_SetMixing was told last
+B3_API uint32_t b3World_GetMixing( b3WorldId worldId );
 
 /// Get the base shape surface material.
 B3_API b3SurfaceMaterial b3Shape_GetSurfaceMaterial( b3ShapeId shapeId );

@@ -181,8 +181,8 @@ static void find_trees(lowering *l)
             tree->run = tree_method(tree, f, "Run", says);
             tree->reset = tree_method(tree, f, "Reset", &t_void);
             if (!tree->run || !tree->reset) continue;
-            vec_push(d->methods, tree->run);
-            vec_push(d->methods, tree->reset);
+            cpp_add_method(&l->prog, d, tree->run);
+            cpp_add_method(&l->prog, d, tree->reset);
             vec_push(l->trees, tree);
         }
     }

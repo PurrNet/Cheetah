@@ -56,7 +56,9 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 	var raw_id := node_key if node_key != "" else name_
 	if tree.tree_root.resource_path != "":
 		raw_id = tree.tree_root.resource_path.get_file().get_basename()
-	d["id"] = _sanitize_ident(raw_id) + "_" + str(_hash31(raw_id + "|" + name_ + ("" if rig.is_empty() else str(rig))))
+	var far := skeleton.motion_scale if skeleton != null else 1.0
+	var still := _still_bones(skeleton)
+	d["id"] = _sanitize_ident(raw_id) + "_" + str(_hash31(raw_id + "|" + name_ + ("" if rig.is_empty() else str(rig)) + ("" if far == 1.0 and still.is_empty() else str(far, still))))
 	d["purr_name"] = "K_" + d.id
 	d["player"] = player
 	d["blend"] = _blend_parameters(_read_prop(purr_anim, "blend_parameters", "BlendParameters", {}))
@@ -71,6 +73,8 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 		_rig_2d(d, node as Node2D, sm)
 	else:
 		d["bones"] = _extract_skeleton(skeleton)
+		d["motion_scale"] = far
+		d["still"] = still
 		for i: int in d.bones.size():
 			d.bone_of[d.bones[i].name] = i
 	d["root"] = {} if d.flat else _root_motion(d, node, tree, skeleton)
@@ -152,6 +156,39 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 	if skeleton != null:
 		d.controller.merge(_human_of(d.bones, skeleton))
 	return d
+
+
+## What `describe` said, by a name of its own among `baked` ({name: what it said}), where it's put: nodes of one name can share
+## an AnimationTree and have clips or parameters of their own. Those that are alike all through share one controller
+static func apart(desc: Dictionary, baked: Dictionary) -> Dictionary:
+	var id: String = desc.get("id", "")
+	var at := 1
+	while id != "" and baked.has(desc.purr_name) and not _alike(desc, baked[desc.purr_name]):
+		at += 1
+		desc = _with_id(desc, "%s_%d" % [id, at])
+	if id != "":
+		baked[desc.purr_name] = desc
+	return desc
+
+
+static func _alike(a: Dictionary, b: Dictionary) -> bool:
+	return a.clips == b.clips and _of_where(a.controller) == _of_where(b.controller)
+
+
+# (what's said of a controller is of the first node that has it)
+static func _of_where(controller: Dictionary) -> Dictionary:
+	return controller.merged({"called": "", "at": ""}, true)
+
+
+static func _with_id(desc: Dictionary, id: String) -> Dictionary:
+	var out := desc.duplicate()
+	var renamed := func(clip: String) -> String: return "C_" + id + clip.trim_prefix("C_" + desc.id)
+	out.merge({"id": id, "purr_name": "K_" + id}, true)
+	out["clips"] = desc.clips.map(func(clip: Dictionary) -> Dictionary:
+		return clip.merged({"name": renamed.call(clip.name)}, true).merged({"file": "clips/%s.clip" % renamed.call(clip.name)} if clip.has("file") else {}, true))
+	out["controller"] = {} if desc.controller.is_empty() else desc.controller.merged({"name": out.purr_name,
+		"motions": desc.controller.motions.map(func(m: Dictionary) -> Dictionary: return m.merged({"clip": renamed.call(m.clip)}, true) if m.has("clip") else m)}, true)
+	return out
 
 
 ## The `Animator.Animated { ... }` component of a node with what `describe` said of it, or of none
@@ -254,11 +291,71 @@ static func _loop_of(state: AnimationNode, player: AnimationPlayer, called: Stri
 	return anim.loop_mode if anim != null else Animation.LOOP_NONE
 
 
+## What the match plays of the AnimationTree of a node's PurrAnimator that has settings of its own (PurrBuildSettings): {its name, for a
+## warning: [it]}
+static func parts_of(node: Node, who: String) -> Dictionary:
+	var tree := _tree_of(node)
+	var sm := _find_state_machine(tree.tree_root) if tree != null else null
+	if sm == null:
+		return {}
+	var out := {"%s's AnimationTree" % who: [tree, sm]}
+	for name in _collect_state_names(sm):
+		out["%s's state %s" % [who, name]] = [sm.get_node(name)]
+	for i in sm.get_transition_count():
+		if str(sm.get_transition_from(i)) != "Start" and str(sm.get_transition_to(i)) != "End":
+			out["%s's transition from %s to %s" % [who, sm.get_transition_from(i), sm.get_transition_to(i)]] = [sm.get_transition(i)]
+	return out
+
+
+## The states of a node's PurrAnimator whose animations Godot doesn't play in step, as the match does: {its name, for a warning: what it has}
+static func out_of_step(node: Node, who: String) -> Dictionary:
+	var tree := _tree_of(node)
+	var sm := _find_state_machine(tree.tree_root) if tree != null else null
+	var out := {}
+	for name in (_collect_state_names(sm) if sm != null else []):
+		var what := _out_of_step(sm.get_node(name), name, _find_animation_player(node, tree))
+		if what != "":
+			out["%s's state %s" % [who, name]] = what
+	return out
+
+
+const CYCLIC_MUTABLE := 2   # a blend space's Sync Mode, which Godot has from 4.7 on: as the match has them all
+const CYCLIC_CONSTANT := 3
+
+static func _out_of_step(space: AnimationNode, called: String, player: AnimationPlayer) -> String:
+	if not (space is AnimationNodeBlendSpace1D or space is AnimationNodeBlendSpace2D):
+		return ""
+	for i: int in space.call("get_blend_point_count"):
+		var under := _out_of_step(space.call("get_blend_point_node", i), "%s_%d" % [called, i], player)
+		if under != "":
+			return under
+	var mode: Variant = space.get("sync_mode")
+	var lengths := _lengths(space, called, player)
+	if mode == CYCLIC_MUTABLE or lengths.is_empty():
+		return ""
+	if not is_equal_approx(lengths.min(), lengths.max()):
+		return "animations of different lengths, which only the match keeps in step. %s." % ("Make them the same length" if mode == null else "Set Sync Mode to Cyclic Mutable")
+	if mode == CYCLIC_CONSTANT and not is_equal_approx(space.get("cyclic_length"), lengths[0]):
+		return "Cyclic Length set, which does nothing in the match. Set Sync Mode to Cyclic Mutable."
+	return ""
+
+
+static func _lengths(state: AnimationNode, called: String, player: AnimationPlayer) -> Array:
+	var out := []
+	if state is AnimationNodeBlendSpace1D or state is AnimationNodeBlendSpace2D:
+		for i: int in state.call("get_blend_point_count"):
+			out.append_array(_lengths(state.call("get_blend_point_node", i), "%s_%d" % [called, i], player))
+	elif state is AnimationNodeAnimation:
+		var anim := _lookup_animation(player, _animation_of(state, called))
+		if anim != null:
+			out.append(_pieces(state, anim)[-1][1])
+	return out
+
+
 ## What to say of a node's transitions Godot never takes by itself, and that a condition says were meant to be taken
 static func never_taken(node: Node) -> Array[String]:
 	var said: Array[String] = []
-	var purr_anim := _find_purr_animator(node)
-	var tree := _find_animation_tree(node, purr_anim) if purr_anim != null else null
+	var tree := _tree_of(node)
 	var sm := _find_state_machine(tree.tree_root) if tree != null else null
 	for i in (sm.get_transition_count() if sm != null else 0):
 		var tr := sm.get_transition(i)
@@ -431,7 +528,7 @@ static func _bake_clip(d: Dictionary, anim: Animation, anim_name: String, node: 
 	var length: float = pieces[-1][1]
 	var loops := (node.loop_mode if node.use_custom_timeline else anim.loop_mode) != Animation.LOOP_NONE
 	var clip := {"name": row, "called": anim_name, "length": length, "loop": loops, "events": _extract_clip_events(anim, pieces, loops)}
-	clip.merge(_sample_clip(anim, pieces, d.bones, _moves_2d(d, anim, anim_name) if d.flat else _moves_3d(anim, d.bones, d.bone_of, d.root), d.root))
+	clip.merge(_sample_clip(anim, pieces, d.bones, _moves_2d(d, anim, anim_name) if d.flat else _moves_3d(anim, d, d.root), d.root))
 	if clip.has("bytes"):
 		clip["file"] = "clips/%s.clip" % row
 	d.clips.append(clip)
@@ -531,8 +628,14 @@ static func _extract_skeleton(skel: Skeleton3D) -> Array:
 	return bones
 
 
+# The bones no animation moves, by name: those that are off, or all of them with Show Rest Only
+static func _still_bones(skeleton: Skeleton3D) -> Array:
+	var bones := range(skeleton.get_bone_count()) if skeleton != null else []
+	return bones.filter(func(i: int) -> bool: return skeleton.show_rest_only or not skeleton.is_bone_enabled(i)).map(func(i: int) -> String: return skeleton.get_bone_name(i))
+
+
 # What the AnimationTree's Root Motion Track says: {path, above (where that bone's or node's parent is, in the object), rest
-# (where it is under that, where a clip doesn't say)}. {} for none. As in Godot, that track moves no bone: it's what the object goes by
+# (where it is under that, where a clip doesn't say), far (what its positions are taken by, _moves_3d)}. {} for none. As in Godot, that track moves no bone: it's what the object goes by
 static func _root_motion(d: Dictionary, node: Node, tree: AnimationTree, skeleton: Skeleton3D) -> Dictionary:
 	var path := tree.root_motion_track
 	if path.is_empty():
@@ -559,7 +662,7 @@ static func _root_motion(d: Dictionary, node: Node, tree: AnimationTree, skeleto
 		if at is Node3D:
 			above = (at as Node3D).transform * above
 		at = at.get_parent()
-	return {"path": path, "above": above, "rest": rest.orthonormalized()}
+	return {"path": path, "above": above, "rest": rest.orthonormalized(), "far": d.motion_scale if path.get_subname_count() > 0 else 1.0}
 
 
 # How a character's node walks by root motion: as far as a capsule in its shape goes, over the floors it may stand on. ""
@@ -906,21 +1009,25 @@ static func _fmt_turn(q: Quaternion) -> String:
 
 
 # The bones an animation moves in 3D: {bone: how it's placed at a time, a Callable that gives [position, rotation, scale]}, as it
-# rests where no track says. The root motion's track moves no bone
-static func _moves_3d(anim: Animation, bones: Array, bone_of: Dictionary, root: Dictionary) -> Dictionary:
+# rests where no track says. The root motion's track moves no bone, and none moves one that's off. Godot takes the positions of
+# the bones' tracks by the skeleton's Motion Scale
+static func _moves_3d(anim: Animation, d: Dictionary, root: Dictionary) -> Dictionary:
+	var bones: Array = d.bones
+	var bone_of: Dictionary = d.bone_of
+	var far: float = d.motion_scale
 	var by := {}   # bone: {type: track}
 	for t in anim.get_track_count():
 		var path := anim.track_get_path(t)
 		var type := anim.track_get_type(t)
 		if anim.track_is_enabled(t) and type in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] and path.get_subname_count() > 0 \
-				and bone_of.has(str(path.get_subname(0))) and (root.is_empty() or path != root.path):
+				and bone_of.has(str(path.get_subname(0))) and not d.still.has(str(path.get_subname(0))) and (root.is_empty() or path != root.path):
 			by.get_or_add(bone_of[str(path.get_subname(0))], {})[type] = t
 	var out := {}
 	for bi: int in by:
 		var tracks: Dictionary = by[bi]
 		var rest: Dictionary = bones[bi]
 		out[bi] = func(time: float) -> Array:
-			return [anim.position_track_interpolate(tracks[Animation.TYPE_POSITION_3D], time) if tracks.has(Animation.TYPE_POSITION_3D) \
+			return [anim.position_track_interpolate(tracks[Animation.TYPE_POSITION_3D], time) * far if tracks.has(Animation.TYPE_POSITION_3D) \
 					else Vector3(rest.position[0], rest.position[1], rest.position[2]),
 				anim.rotation_track_interpolate(tracks[Animation.TYPE_ROTATION_3D], time).normalized() if tracks.has(Animation.TYPE_ROTATION_3D) \
 					else Quaternion(rest.rotation[0], rest.rotation[1], rest.rotation[2], rest.rotation[3]),
@@ -978,14 +1085,14 @@ static func _sample_clip(anim: Animation, pieces: Array, bones: Array, moves: Di
 		var under := above.affine_inverse()
 		var before := Transform3D.IDENTITY   # how far the pieces before this one took it
 		var piece: Array = pieces[0]
-		var start := _root_at(anim, goes, root.rest, piece[2]).affine_inverse()
+		var start := _root_at(anim, goes, root, piece[2]).affine_inverse()
 		for f in frames:
 			var clock := length * f / (frames - 1)
 			while clock >= piece[1] and piece != pieces[-1]:
-				before = before * _root_at(anim, goes, root.rest, piece[3]) * start
+				before = before * _root_at(anim, goes, root, piece[3]) * start
 				piece = pieces[pieces.find(piece) + 1]
-				start = _root_at(anim, goes, root.rest, piece[2]).affine_inverse()
-			var gone := above * before * _root_at(anim, goes, root.rest, _time_in(piece, clock)) * start * under
+				start = _root_at(anim, goes, root, piece[2]).affine_inverse()
+			var gone := above * before * _root_at(anim, goes, root, _time_in(piece, clock)) * start * under
 			var turned := gone.basis.get_rotation_quaternion().normalized()
 			for v: float in [gone.origin.x, gone.origin.y, gone.origin.z, turned.x, turned.y, turned.z, turned.w]:
 				samples[o] = v
@@ -998,11 +1105,12 @@ static func _sample_clip(anim: Animation, pieces: Array, bones: Array, moves: Di
 
 
 # Where the root motion's tracks have the root at a time, under its parent
-static func _root_at(anim: Animation, goes: Dictionary, rest: Transform3D, time: float) -> Transform3D:
+static func _root_at(anim: Animation, goes: Dictionary, root: Dictionary, time: float) -> Transform3D:
+	var rest: Transform3D = root.rest
 	if goes.has(Animation.TYPE_ROTATION_3D):
 		rest.basis = Basis(anim.rotation_track_interpolate(goes[Animation.TYPE_ROTATION_3D], time).normalized())
 	if goes.has(Animation.TYPE_POSITION_3D):
-		rest.origin = anim.position_track_interpolate(goes[Animation.TYPE_POSITION_3D], time)
+		rest.origin = anim.position_track_interpolate(goes[Animation.TYPE_POSITION_3D], time) * float(root.far)
 	return rest
 
 
@@ -1104,6 +1212,12 @@ static func _find_purr_animator(node: Node) -> Node:
 		if sc != null and (sc.resource_path.ends_with("/purr_animator.gd") or sc.resource_path.ends_with("/PurrAnimator.cs")):
 			return child
 	return null
+
+
+# The AnimationTree a node's PurrAnimator plays, null for a node with none
+static func _tree_of(node: Node) -> AnimationTree:
+	var purr_anim := _find_purr_animator(node)
+	return _find_animation_tree(node, purr_anim) if purr_anim != null else null
 
 
 static func _find_animation_tree(node: Node, purr_anim: Node) -> AnimationTree:

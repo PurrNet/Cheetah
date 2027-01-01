@@ -1,0 +1,113 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component WaitingArrays
+{
+    List<int> targets;
+    List<int> road;
+    Map<int, int> marks;
+    int fired = 0;
+}
+
+[Tick]
+system WaitingArrays__tick(mut WaitingArrays waitingArrays)
+{
+    WaitingArrays_volley(waitingArrays.targets);
+    WaitingArrays_marked(waitingArrays.marks);
+    WaitingArrays_named(waitingArrays.targets);
+    WaitingArrays_fire(waitingArrays.targets);
+    WaitingArrays_emptied(waitingArrays.targets);
+    mut List<int> mine = [1, 2];
+    WaitingArrays_emptied(mine);
+    waitingArrays.fired += mine.count;
+    mut List<int> other = [1, 2];
+    WaitingArrays_volley(other);
+    other.Add(3);
+    waitingArrays.targets.Remove(3);
+    waitingArrays.marks[1] = 2;
+}
+
+[Tick]
+system WaitingArrays__after(mut WaitingArrays waitingArrays)
+{
+    WaitingArrays_volley(waitingArrays.road);
+    WaitingArrays_volley(waitingArrays.targets.Copy());
+    WaitingArrays_counted(waitingArrays.targets);
+    mut List<int> gone = [1, 2];
+    WaitingArrays_emptied(gone);
+    mut List<int> picked = [];
+    picked.Add(4);
+    WaitingArrays_volley(picked);
+    waitingArrays.road = [];
+}
+
+async void WaitingArrays_volley(List<int> at) given (mut WaitingArrays waitingArrays)
+{
+    for (mut int i = 0; i < 5; i++)
+    {
+        if (i < at.count)
+        {
+            waitingArrays.fired += at[i];
+        }
+        await Wait.Seconds(0.2);
+    }
+}
+
+async void WaitingArrays_marked(Map<int, int> by) given (mut WaitingArrays waitingArrays)
+{
+    await Wait.Steps(1);
+    waitingArrays.fired += by.count;
+}
+
+async void WaitingArrays_named(List<int> at) given (mut WaitingArrays waitingArrays)
+{
+    List<int> all = at;
+    await Wait.Steps(1);
+    waitingArrays.fired += all.count;
+}
+
+void WaitingArrays_fire(List<int> at)
+{
+    WaitingArrays_volley(at);
+}
+
+async void WaitingArrays_emptied(mut List<int> at) given (mut WaitingArrays waitingArrays)
+{
+    at.Add(1);
+    await Wait.Steps(1);
+    waitingArrays.fired += 1;
+}
+
+async void WaitingArrays_counted(List<int> at) given (mut WaitingArrays waitingArrays)
+{
+    int count = at.count;
+    await Wait.Steps(1);
+    waitingArrays.fired += count;
+}
+
+async void WaitingArrays_both()
+{
+    mut List<int> some = [1];
+    await WaitingArrays_volley(some);
+    some.Add(2);
+    await WaitingArrays_volley(some);
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

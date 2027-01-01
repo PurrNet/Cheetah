@@ -47,6 +47,9 @@ typedef struct purr_migration {
     uint32_t entities_dropped;
     uint32_t tasks_dropped;
     uint32_t commands_dropped; // The local world's, waiting to be sent
+    // Places that have their defaults, as what they had holds itself and is no object of its own in this build, but a plain
+    // value. (More than those whose types changed, which purr_layout_fields_reset counts.)
+    uint32_t fields_reset;
     // Whose the dropped tasks were: the async functions and handlers they waited in, each once, in the old build's
     // order ("Burn, Wander"), with "..." after those that fit
     char tasks_named[96];
@@ -67,7 +70,15 @@ bool purr_migrate_world(const purr_layout *from_layout, const purr_layout_world 
                         uint32_t from_size, const purr_layout *to_layout, const purr_layout_world *to_world, void **to,
                         uint32_t *to_size, purr_migration *m);
 
-// The same, but for a world whose scene is gone: the entities of a scene the new build doesn't have are dropped
+// The local state's, where its places can have objects of the match's (purr_layout_local_objects): `match`, the bytes of the
+// match it was shown with, which the old build packed too, once its places said what they have by that one, those of the
+// confirmed world too (purr_local_lent, given it and no other). A place the new build has a plain value in gets what the object
+// had there. NULL: it gets its default.
+bool purr_migrate_local(const purr_layout *from_layout, const void *from, uint32_t from_size, const void *match,
+                        uint32_t match_size, const purr_layout *to_layout, void **to, uint32_t *to_size, purr_migration *m);
+bool purr_layout_local_objects(const purr_layout *layout);
+
+// The same as purr_migrate_world, but for a world whose scene is gone: the entities of a scene the new build doesn't have are dropped
 // (counted in `entities_dropped`, the scene named in `scene_dropped`), and the rest carried over. For a checkpoint
 // loaded anyway (purr/checkpoint.h), where some of a world is better than none.
 bool purr_migrate_world_forced(const purr_layout *from_layout, const purr_layout_world *from_world, const void *from,

@@ -1,0 +1,84 @@
+// Objects in what a player sends with a command (objects_commands_test.c). What's sent is their values. In the match an argument
+// is one object, which all that keeps it has. And a Main that starts with one starts with another each time it loads.
+
+settings { maxPlayers = 3; }
+
+struct Item { int hp; int power; }
+struct Pair { Item left; Item right; }
+
+component Open { Item first; Item last; Item? maybe; List<Item> kept; Read read; }
+struct Read { int first; int last; int left; int rest; int maybe; }
+component Den { List<Item> kept; }
+
+scene Main { Item item = Item { hp = 3 }; }
+
+local singleton UI { int ask; int many; }
+
+event(EarlySpawned) Setup(mut Main main)
+{
+    var second = Visibility.CreateGroup(Audience.Only(PlayerID(1)));
+    Spawn(Den { }, Owner { player = PlayerID(1) }, Visibility { group = second });
+    Spawn(Open { first = main.item }, Owner { player = PlayerID(0) });
+    main.item.hp += 1;                                     // The entity's too
+}
+
+command(Item item, List<Item> list, Pair pair, Item? maybe = default) Give(mut Open open, with ownership)
+{
+    open.last = item;
+    open.maybe = maybe;
+    open.kept = [item, pair.left, pair.right];
+    foreach (var one in list) open.kept.Add(one);
+    mut Item own = item;
+    own.hp += 100;                                         // `last` and the first that's kept
+    open.kept[1].power = 7;                                // Nobody's but the pair's left
+}
+
+command(int many, Item one) Hide(mut Den den, with ownership)
+{
+    for (int i = 0; i < many; i++) den.kept.Add(Item { hp = i });
+    den.kept.Add(one);
+}
+
+// The hidden player's, before what everyone sees
+[Before(Change)]
+system Burn(mut Den den)
+{
+    if (den.kept.count > 0) den.kept[0] = Item { hp = den.kept[0].hp + 1 };
+}
+
+system Change(mut Open open)
+{
+    open.read.first = open.first.hp;
+    if (open.kept.count != 5) return;
+    open.read.last = open.last.hp * 1000 + open.kept[0].hp;
+    open.read.left = open.kept[1].hp * 10 + open.kept[1].power;
+    open.read.rest = open.kept[2].hp * 1000 + open.kept[3].hp * 100 + open.kept[3].power * 10 + open.kept[4].hp;
+    if (open.maybe is Item one) open.read.maybe = one.hp * 10 + one.power;
+    open.first = Item { hp = open.last.hp, power = open.first.power + 1 };
+}
+
+// The match has no scene then, and loads Main again
+system Leave(Time time, with Main)
+{
+    if (time.tick == 20) this.Destroy();
+}
+
+view Submit(mut UI ui, with Open)
+{
+    if (ui.ask == 1)
+    {
+        mut Item one = Item { hp = 1, power = 2 };
+        mut Pair pair = Pair { left = one, right = Item { hp = 4 } };
+        this.Give(one, [one, Item { hp = 5 }], pair, one);
+        one.hp = 50;                                       // It's been sent
+    }
+    ui.ask = 0;
+}
+
+view SubmitHidden(mut UI ui, with Den)
+{
+    if (ui.many > 0) this.Hide(ui.many, Item { hp = 9 });
+    ui.many = 0;
+}
+
+// plain values: Pair,Read

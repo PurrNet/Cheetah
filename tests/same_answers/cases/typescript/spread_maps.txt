@@ -1,0 +1,78 @@
+A set, and a map's keys and values, as a list: `[...this.seen]`, `[...this.ammo.values()]`, `Array.from(this.seen)`; and a list's items once: `new Set(this.names)`.
+
+### SpreadMaps
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8, 8, 9]; ts: string[] = ["b", "a", "b"]; m = new Map<string, i32>(); q = new Map<i32, number>(); s = new Set<i32>([3, 1, 2]); w = new Set<string>(); mates = new Map<i32, It>(); us = new Set<It>();
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.m.set("b", 2); this.m.set("a", 1); this.m.set("c", 5); this.m.delete("b"); this.m.set("b", 4); this.q.set(5, 0.5); this.q.set(2, 1.5); this.w.add("z"); this.w.add("y"); this.s.delete(3); this.s.add(3); this.mates.set(1, this); this.us.add(this);
+        const a = [...this.s]; a.push(9); this.out.push(`${a.join()} ${this.s.size}`); this.out.push([...this.m.keys()].join()); this.out.push([...this.m.values()].join());
+        this.out.push(`${[...this.q.keys()].join()} ${[...this.q.values()].join()} ${[...this.w].join()} ${[...this.s.values()].join()} ${[...this.s.keys()].join()}`);
+        this.out.push([...this.m.values()].filter(v => v > 1).map(v => v * 2).join()); this.out.push([...this.w].sort().join()); this.out.push(`${[...this.m.values()].reduce((a, b) => a + b, 0)}`);
+        this.out.push(`${Array.from(this.s).join()} ${Array.from(this.m.keys()).join()} ${Array.from(this.m.values()).length} ${Array.from("abc").join()} ${Array.from(this.w.values()).join()}`);
+        this.out.push(`${Array.from(this.l, v => v * 2).join()} ${Array.from(this.s, (v, i) => v + i).join()} ${Array.from(this.m.keys(), k => k + "!").join()}`);
+        this.out.push([...this.s, ...this.l, this.next()].join()); this.out.push([0, ...this.m.values()].join()); this.out.push(`${Math.max(0, ...this.m.values())}`); this.l.push(...this.s); this.out.push(this.l.concat([...this.s]).join());
+        this.out.push(`${[...this.s].length} ${[...this.m.keys()].includes("a")} ${[...this.s][0]} ${[...this.m.values()][9]}`); const [x, y] = [...this.s]; this.out.push(`${x} ${y}`);
+        const all = [...this.mates.values()]; this.out.push(`${all.length} ${all[0] === this} ${all[0]!.n}`); const us = [...this.us]; this.out.push(`${us[0]!.n} ${us.includes(this)}`);
+        [...this.m.keys()].forEach(k => { this.out.push(k); }); for (const k of [...this.m.keys()]) if (k !== "a") this.m.delete(k); this.out.push(`${this.m.size}`); for (const k of [...this.s]) this.s.delete(k); this.out.push(`${this.s.size}`);
+    }
+}
+
+### SpreadsChangedByALaterItem
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8]; m = new Map<string, i32>(); s = new Set<i32>([2, 1]);
+    add(): i32 { this.n += 1; this.s.add(5 + this.n); this.l.push(6); this.m.set("z", 4); return this.n; }
+    drop(): i32 { this.n += 1; this.s.delete(2); this.l.pop(); this.m.delete("b"); return this.n; }
+    @on(Events.Spawned) run() {
+        this.m.set("b", 2); this.m.set("a", 1);
+        this.out.push([...this.s, 3].join());
+        this.out.push([...this.s, this.add()].join());
+        this.out.push([this.add(), ...this.s].join());
+        this.out.push([this.drop(), ...this.s, this.add(), ...this.s].join());
+        const all: i32[] = [...this.s, this.drop(), ...this.m.values()]; this.out.push(all.join());
+        this.out.push([...this.m.values(), this.add()].join());
+        this.out.push([...this.m.values(), this.drop(), ...this.m.values()].join());
+        this.out.push([...this.m.keys(), `${this.add()}`, ...this.m.keys()].join());
+        this.out.push([...this.l, this.add(), ...this.l].join());
+        const t = new Set<i32>([...this.s, this.drop(), ...this.s]); this.out.push([...t].join());
+        this.l.push(...this.s, this.add()); this.out.push(this.l.join());
+        this.l = [...this.s, this.drop()]; this.out.push(this.l.join());
+        this.out.push(`${Math.max(...this.s, this.drop())}`);
+        this.out.push(`${[...this.s, this.add()].length} ${this.n}`);
+        this.out.push([...this.s].concat(this.add()).join());
+        this.out.push(`${[...this.s].length + this.add() + [...this.s].length}`);
+    }
+}
+
+### SpreadSetAfterWait: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; s = new Set<i32>([2, 1]);
+    async one(): Promise<i32> { await Match.nextTick(); return 5; }
+    async go() { const all: i32[] = [...this.s, await this.one()]; this.out.push(`${all.length}`); }
+    @on(Events.Spawned) run() { this.go(); this.s.add(4); }
+}
+
+### SetOfAList
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7, 8, 8, 9]; ts: string[] = ["b", "a", "b"]; m = new Map<string, i32>(); s = new Set<i32>([3, 1, 2]);
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        const s = new Set(this.l); this.out.push(`${s.size} ${s.has(8)} ${s.has(1)}`); this.out.push([...new Set(this.l)].join()); this.out.push([...new Set(this.ts)].join()); this.m.set("a", 1);
+        this.out.push(`${new Set(this.l.map(v => v % 2)).size}`); const t = new Set<string>(this.ts); t.add("c"); this.out.push(`${t.size} ${this.ts.length}`); this.s = new Set(this.l); this.out.push(`${this.s.size}`);
+        const k = new Set(this.m.keys()); this.out.push(`${k.size} ${k.has("a")}`); const c = new Set(this.s); c.delete(8); this.out.push(`${this.s.size} ${c.size} ${new Set("abca").size}`);
+        const j = new Set<i32>([...this.l, 1, this.next(), ...this.s, this.next()]); this.out.push(`${j.size} ${[...j].join()} ${this.n}`); for (const v of new Set(this.l)) this.out.push(`${v}`);
+    }
+}
+
+### SpreadPairs: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; m = new Map<string, i32>();
+    @on(Events.Spawned) run() { this.out.push(`${[...this.m].length}`); }
+}
+
+### SpreadOwnObjects: refused PTS0002
+type ItSlot = { n: i32 };
+export class It extends Simulated {
+    out: string[] = []; m = new Map<string, ItSlot>();
+    @on(Events.Spawned) run() { const all = [...this.m.values()]; this.out.push(`${all.length}`); }
+}

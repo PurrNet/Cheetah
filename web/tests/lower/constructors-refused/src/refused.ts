@@ -32,7 +32,7 @@ export class Whole extends Simulated {
 }
 export class Many extends Simulated {
     count: i32;
-    constructor(...all: i32[]) { super(); this.count = all.length; } // expect: PTS0002 includes: A constructor can't take ...all. Take a list: all: i32[].
+    constructor(...all: [i32, i32]) { super(); this.count = all.length; } // expect: PTS0002 includes: A constructor can't take ...all. Take a list: all: i32[].
 }
 export class Bodied extends Simulated {
     constructor(body: Physics3D.Body) { super(); body.velocity = Vec3.up; } // expect: PTS0001 includes: A constructor can't take a Physics3D.Body. Ask for it in an @on(Events.Spawned) method.
@@ -85,11 +85,11 @@ export class Uses extends Simulated {
 // What a list and a Map start with is written another way
 export class Filled extends Simulated {
     first: Map<string, i32> = new Map([["a", 1]]); // expect: PTS0002 includes: Add entries with .set(k, v).
-    second: i32[] = new Array(3); // expect: PTS0002 includes: new Array doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).
-    third: i32[] = Array(3).fill(0); // expect: PTS0002 includes: Array(...) doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).
+    second: i32[] = new Array(3); // expect: PTS0002 includes: new Array doesn't work here. Push each item to [] in a loop.
+    third: i32[] = Array(3).concat([0]); // expect: PTS0002 includes: Array(...) doesn't work here. Push each item to [] in a loop.
     fourth: i32[] = [];
     @on(Events.Spawned) fill() {
-        this.fourth = Array.from({ length: 4 }, () => 0); // expect: PTS0002 includes: Array.from doesn't work here. Write [] or [1, 2], or push to [] in a loop: for (let i = 0; i < 4; i++) list.push(0).
+        this.fourth = Array.from({ length: 4 }, (none, i) => none ? i : 0); // expect: PTS0002 includes: Array.from doesn't work here. Push each item to [] in a loop.
     }
 }
 

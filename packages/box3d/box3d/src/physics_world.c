@@ -1262,6 +1262,24 @@ void b3World_LimitSpin( b3WorldId worldId, float limit, const float* limits, int
 	b3_spinLimits[world->worldId] = (b3SpinLimits){ limit, limits, limits != NULL ? count : 0, true };
 }
 
+// Purr: the belts of each world's next step (b3World_MoveBelts), kept the same way
+typedef struct b3Belts
+{
+	const b3Belt* belts;
+	int count;
+} b3Belts;
+static b3Belts b3_belts[B3_MAX_WORLDS];
+
+void b3World_MoveBelts( b3WorldId worldId, const b3Belt* belts, int count )
+{
+	b3World* world = b3GetUnlockedWorldFromId( worldId );
+	if ( world == NULL )
+	{
+		return;
+	}
+	b3_belts[world->worldId] = (b3Belts){ belts, count };
+}
+
 void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 {
 	b3World* world = b3GetUnlockedWorldFromId( worldId );
@@ -1281,6 +1299,9 @@ void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 	// ...and this (b3World_LimitSpin)
 	b3SpinLimits spinLimits = b3_spinLimits[world->worldId];
 	b3_spinLimits[world->worldId].asked = false;
+	// ...and this (b3World_MoveBelts)
+	b3Belts belts = b3_belts[world->worldId];
+	b3_belts[world->worldId] = (b3Belts){ 0 };
 
 	B3_REC( world, Step, worldId, timeStep, subStepCount );
 
@@ -1378,6 +1399,8 @@ void b3World_Step( b3WorldId worldId, float timeStep, int subStepCount )
 	context.spinLimit = spinLimits.asked ? spinLimits.limit : -1.0f;
 	context.spinLimits = spinLimits.limits;
 	context.spinLimitCount = spinLimits.asked ? spinLimits.count : 0;
+	context.belts = belts.belts;
+	context.beltCount = belts.count;
 
 	// Narrow phase : update contacts
 	{
@@ -2263,6 +2286,37 @@ void b3World_EnableSleeping( b3WorldId worldId, bool flag )
 			}
 		}
 	}
+}
+
+// Purr: everything is woken, as a contact that rests keeps what it mixed (the recycling in b3CollideTask), and none is recycled
+void b3World_SetMixing( b3WorldId worldId, uint32_t mixing )
+{
+	b3World* world = b3GetUnlockedWorldFromId( worldId );
+	if ( world == NULL || mixing == world->mixing )
+	{
+		return;
+	}
+
+	B3_REC( world, WorldSetMixing, worldId, mixing );
+	world->mixing = mixing;
+	for ( int i = b3_firstSleepingSet; i < world->solverSets.count; ++i )
+	{
+		if ( world->solverSets.data[i].bodySims.count > 0 )
+		{
+			b3WakeSolverSet( world, i );
+		}
+	}
+	for ( int i = 0; i < world->contacts.count; ++i )
+	{
+		// One that's free is made again before it's used
+		world->contacts.data[i].flags &= ~b3_relativeTransformValid;
+	}
+	b3SnapTouchAll( world );
+}
+
+uint32_t b3World_GetMixing( b3WorldId worldId )
+{
+	return b3GetWorldFromId( worldId )->mixing;
 }
 
 bool b3World_IsSleepingEnabled( b3WorldId worldId )

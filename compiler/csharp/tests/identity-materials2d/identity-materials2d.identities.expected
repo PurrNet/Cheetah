@@ -25,11 +25,24 @@
       "requires": ["Box2D.Body", "UnityCollider2DShape"],
       "methods": [{ "purr": "Bouncer_Bounce", "method": "Bounce", "kind": "simulate", "line": 14 }],
       "commands": [] },
+    { "name": "Combiner", "class": "Combiner", "file": "Combiner.cs", "line": 8, "transform": false,
+      "fields": [
+        { "name": "mode", "key": "mode", "kind": "state", "serialized": true, "shape": 4, "default": "3" },
+        { "name": "twice", "key": "twice", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "friction", "key": "friction", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "bounce", "key": "bounce", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "least", "key": "least", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 5 }
+      ],
+      "requires": ["Box2D.Body", "UnityCollider2DShape"],
+      "methods": [{ "purr": "Combiner_Slide", "method": "Slide", "kind": "simulate", "line": 18 }],
+      "commands": [] },
     { "name": "Lifter", "class": "Lifter", "file": "Lifter.cs", "line": 7, "transform": false,
       "fields": [
         { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
-        { "name": "before", "key": "before", "kind": "state", "serialized": true, "shape": 4 },
-        { "name": "after", "key": "after", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "before", "key": "before", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "after", "key": "after", "kind": "state", "serialized": true, "shape": 5 },
         { "name": "foundLow", "key": "foundLow", "kind": "state", "serialized": true, "shape": 2 },
         { "name": "foundHigh", "key": "foundHigh", "kind": "state", "serialized": true, "shape": 2 },
         { "name": "box", "key": "box", "kind": "unity", "serialized": false }
@@ -40,7 +53,7 @@
     { "name": "Mover", "class": "Mover", "file": "Mover.cs", "line": 7, "transform": false,
       "fields": [
         { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
-        { "name": "center", "key": "center", "kind": "state", "serialized": true, "shape": 4 }
+        { "name": "center", "key": "center", "kind": "state", "serialized": true, "shape": 5 }
       ],
       "requires": ["Box2D.Body", "UnityCollider2DShape"],
       "methods": [{ "purr": "Mover_Move", "method": "Move", "kind": "simulate", "line": 13 }],
@@ -61,7 +74,7 @@
         { "name": "friction", "key": "friction", "kind": "state", "serialized": true, "shape": 3 },
         { "name": "bounciness", "key": "bounciness", "kind": "state", "serialized": true, "shape": 3 },
         { "name": "iceFriction", "key": "iceFriction", "kind": "state", "serialized": true, "shape": 3 },
-        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 4 }
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 5 }
       ],
       "requires": ["Box2D.Body", "UnityCollider2DShape"],
       "methods": [{ "purr": "Skater_Skate", "method": "Skate", "kind": "simulate", "line": 18 }],
@@ -72,8 +85,8 @@
         { "name": "ticks", "key": "ticks", "kind": "state", "serialized": true, "shape": 1 },
         { "name": "friction", "key": "friction", "kind": "state", "serialized": true, "shape": 3 },
         { "name": "bounciness", "key": "bounciness", "kind": "state", "serialized": true, "shape": 3 },
-        { "name": "offset", "key": "offset", "kind": "state", "serialized": true, "shape": 4 },
-        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 4 }
+        { "name": "offset", "key": "offset", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "place", "key": "place", "kind": "state", "serialized": true, "shape": 5 }
       ],
       "requires": ["Box2D.Body", "UnityCollider2DShape"],
       "methods": [{ "purr": "Wild_Go", "method": "Go", "kind": "simulate", "line": 18 }],
@@ -84,11 +97,12 @@
     { "form": "number", "type": "int" },
     { "form": "bool", "type": "bool" },
     { "form": "number", "type": "float" },
+    { "form": "number", "type": "int", "cs": "UnityEngine.PhysicsMaterialCombine2D" },
     { "form": "float2", "type": "float2", "cs": "UnityEngine.Vector2" }
   ],
   "enums": [],
   "collidersApart2D": true,
   "namesColliderParts": true,
   "classes": [
-    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 25, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 28 }], "commands": [] }
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 27, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 30 }], "commands": [] }
   ] }

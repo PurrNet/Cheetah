@@ -112,7 +112,7 @@ view Entities_Ground(mut Pointing pointing)
     pointing.status = $"{pointing.balls} entities, {pointing.poisoned} with Poisoned";
 }
 
-float2 Entities_ToWorld(Camera camera, float2 place)
+float2 Entities_ToWorld(purr_ref Camera camera, float2 place)
 {
     return camera.center + (place - camera.screen * 0.5) * (camera.size * 2 / camera.screen.y);
 }

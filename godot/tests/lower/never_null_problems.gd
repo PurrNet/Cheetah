@@ -14,10 +14,6 @@ var other: NeverNull
 var seen := 0
 
 
-func held() -> Array[int]:
-	return gems
-
-
 #@simulate
 func _step(_delta: float) -> void:
 	if title == null:
@@ -33,6 +29,4 @@ func _step(_delta: float) -> void:
 	if owner_id == null:
 		seen += 1
 	if other == null and pups.get(3) == null:
-		seen += 1
-	if held().pop_back() == null:
 		seen += 1

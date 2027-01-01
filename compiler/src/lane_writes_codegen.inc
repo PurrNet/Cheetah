@@ -145,6 +145,7 @@ static writes_place writes_place_of(const expr *e, const param *root)
             return (writes_place){true, p.off + lo * each, (hi - lo + 1) * each, false};
         }
         if (!e->field || (ot.kind != TY_STRUCT && ot.kind != TY_COMPONENT && ot.kind != TY_SINGLETON) || !ot.decl) return p;
+        if (ot.kind == TY_STRUCT && ot.decl->is_shared) return none;
         const int at = writes_field_offset(ot.decl, e->field);
         if (at < 0) return p;
         return (writes_place){true, p.off + at, type_layout(e->field->type).size, false};
@@ -211,11 +212,11 @@ static void expr_writes(const expr *e, const param *root, byte_writes *w)
     expr_writes(e->rhs, root, w);
     expr_writes(e->cond, root, w);
     for (int i = 0; i < e->args.count; i++) expr_writes(e->args.items[i], root, w);
-    for (int i = 0; i < e->written.count; i++) expr_writes(e->written.items[i], root, w);
+    for (int i = 0; i < e->written.count; i++) if (!written_in_args(e, i)) expr_writes(e->written.items[i], root, w);
     for (int i = 0; i < e->inits.count; i++) expr_writes(e->inits.items[i].value, root, w);
     expr_writes(e->lambda_body, root, w);
     expr_writes(e->priority_arg, root, w);
-    expr_writes(e->callable_receiver, root, w);
+    if (!receiver_in_args(e)) expr_writes(e->callable_receiver, root, w);
     expr_writes(e->task_source, root, w);
     stmt_writes(e->block, root, w);
     stmt_writes(e->step, root, w);

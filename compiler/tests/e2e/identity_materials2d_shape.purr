@@ -14,4 +14,5 @@ event(EarlySpawned) ShapeShifters(with Shifter, Box2D.Body body)
     else if (body.position.x == 80) this.Add(UnityCollider2DShape { x = float2(2, 0), y = float2(0, 2) });
     else this.Add(UnityCollider2DShape { });
 }
+event(EarlySpawned) ShapeCombiners(with Combiner) { this.Add(UnityCollider2DShape { }); }
 event(EarlySpawned) ShapeBares(with Bare) { this.Add(UnityCollider2DShape { friction = 0.9, bounce = 0.3 }); }

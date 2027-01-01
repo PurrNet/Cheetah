@@ -23,7 +23,7 @@ public class Bag : SimulatedIdentity
         total = Sum([1, 2]); // expect: PCS0102
         SortedSet<int> sorted = [..items]; // expect: PCS0300 PCS0102
         foreach (int i in sorted) total += i;
-        List<int> picked = total switch { 0 => [..items, 1], _ => [] }; // expect: PCS0550
+        List<int> picked = total switch { 0 => [..items, 1], _ => [] }; // expect: PCS0916
         total += picked.Count;
     }
 }

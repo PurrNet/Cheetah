@@ -80,10 +80,11 @@ static uint32_t kept(const int each, const bool still, const bool spreads, uint3
 #ifndef EARLY
 PURR_TEST(predict_camera)
 {
-    PURR_REQUIRE(purr_game_api.give_unread && purr_game_api.near_same);
+    PURR_CHECK(purr_game_api.give_unread && purr_game_api.near_same);
     for (int spreads = 0; spreads < 2; spreads++) {
         uint32_t behind, ran;
         const uint32_t looking = kept(0, false, spreads, &behind, &ran);
+        printf("    beside one who looks about, %u of 200 confirmed ticks left the predicted ones as they were, and %u ticks ran\n", looking, ran);
         PURR_CHECK(looking > 180u); // All but the run again each quarter second
         PURR_CHECK(behind == 0u);   // What it draws of the other's camera is the last the server said, or later
         const uint32_t pressing = kept(40, false, spreads, &behind, &ran); // Another value each 40 ticks is a wrong guess, once

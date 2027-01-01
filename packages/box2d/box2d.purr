@@ -13,6 +13,19 @@
 #if PACKAGE_NAMED_Pieces || PACKAGE_TILES || PACKAGE_DECLARED
 #define PIECES
 #endif
+// How shapes mix their friction and bounce (Mixing), only in a game where one of them says how
+#if PACKAGE_NAMED_Mixing
+#define MIXES
+#endif
+// ...and how the others do (Physics.frictionMix, bounceMix), only in one that says so, as most engines' bakes do
+#if PACKAGE_NAMED_frictionMix || PACKAGE_NAMED_bounceMix
+#define WORLD_MIXES
+#endif
+// Bodies whose surface goes while they stay where they are (Belt), only in a game that has one
+#if PACKAGE_NAMED_Belt
+#define BELTS
+#endif
+
 namespace Box2D;
 
 // Where the package's systems are in a tick: all of them are one stage, in
@@ -337,6 +350,7 @@ singleton Physics
     [Native] Map<Entity, Fixtures> fixtures;
     [Native] List<byte> topology;
     [Native] bool topologyChanged; // Entities changed, or came or went: what's Box2D's is looked over
+    [Native] bool mixed; // A shape was told to mix otherwise than usual (Mixing) at some time
     [Native] long shardMoves; // How many entities came to this shard or left it, as the last tick had it (purr_shard_moves_now)
     // In a sharded world: Box2D's copies of other shards' bodies near this
     // one's border, by entity, and whose each copy is (CopyBodies)
@@ -355,6 +369,12 @@ singleton Physics
 #if PACKAGE_NAMED_engineTurnLimit // Only in a game that has one, which only an engine's bake writes
     // Unity's Max Rotation Speed: how far a body turns in a step at most, in degrees, where maxSpin is negative
     float engineTurnLimit = -1; // The package's own
+#endif
+#if WORLD_MIXES
+    // How two shapes that say nothing of it themselves (Mixing) mix, for a host whose engine mixes otherwise than Box2D. A
+    // change wakes every body
+    Mix frictionMix;
+    Mix bounceMix;
 #endif
 
     // A prepared, read-only scene: opted-in bodies at the presented time,
@@ -1543,7 +1563,7 @@ extern float LengthUnits();
 
 [NativeName("b2t_step")]
 extern long StepWorld(float dt, int substeps, float2 gravity, float contactStiffness, float contactDamping, float contactSpeed, float bounceSpeed,
-                      float hitSpeed, bool sleeping, bool dampFirst, float spinLimit);
+                      float hitSpeed, bool sleeping, bool dampFirst, float spinLimit, Mix frictionMix, Mix bounceMix);
 
 [NativeName("b2t_image")]
 extern int WriteImage(out List<byte> image);
@@ -1868,6 +1888,9 @@ struct CopyPart
 // The shapes an entity has, on a copy
 void CopyShapes(World world, Entity entity, long body)
 {
+#if MIXES
+    int had = CountCopied(body);
+#endif
     if (world.TryGet<Box>(entity, out var box) && !box.off) CopyBox(body, box);
     if (world.TryGet<Circle>(entity, out var circle) && !circle.off) CopyCircle(body, circle);
     if (world.TryGet<Capsule>(entity, out var capsule) && !capsule.off) CopyCapsule(body, capsule);
@@ -1881,6 +1904,9 @@ void CopyShapes(World world, Entity entity, long body)
         CollisionFilter open = default;
         MakePieces(default, body, group.points, group.points.count, group.all, group.all.count, none, LikeOf(pieces), open, false, out _);
     }
+#endif
+#if MIXES
+    if (world.TryGet<Mixing>(entity, out var mixing)) MixCopied(body, had, mixing);
 #endif
 }
 
@@ -2458,6 +2484,16 @@ float SpinLimit(Physics physics, float dt)
     return -1;
 }
 
+// How the friction, or the bounce, of shapes that don't say it mixes in the step
+Mix StepMix(Physics physics, bool bounce)
+{
+#if WORLD_MIXES
+    return bounce ? physics.bounceMix : physics.frictionMix;
+#else
+    return Mix.Usual;
+#endif
+}
+
 // The step, and Box2D's state after it into the match. It isn't named Step,
 // so that a game's [Before(Step)] is an error and not a place in the middle of
 // these, after what code wrote has gone to Box2D: the stage is what to name.
@@ -2466,7 +2502,7 @@ system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
                            physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampFirst,
-                           SpinLimit(physics, time.dt));
+                           SpinLimit(physics, time.dt), StepMix(physics, false), StepMix(physics, true));
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;
@@ -3767,6 +3803,41 @@ component CollisionFilter
 // none): the step has it say what the body's entity's says. A part without this has a filter of its own.
 [Sparse]
 component FiltersAsBody { }
+// How the friction, or the bounce, of two shapes that touch becomes one. Where the two ask for different ways, the later
+// here counts, as in Unity's 2D physics.
+enum Mix
+{
+    // As the world has it (Physics.frictionMix, bounceMix), and where that is Usual too, Mean for friction and Maximum for
+    // bounce, and it ranks as they do
+    Usual,
+    Average,
+    Mean, // The square root of the one times the other
+    Multiply,
+    Minimum,
+    Maximum,
+    Added, // The two together, 1 at most (Godot's bounce)
+    Own, // This shape's, whatever the other's is: the larger where both ask for it (Godot's Rough)
+    Taken // This shape's taken from the other's, from 0 to 1, and none where both ask for it (Godot's Absorbent)
+}
+
+// How the entity's shapes mix with those they touch, where it isn't as usual. A Part's shapes go by the Part's own.
+[Before(PhysicsStages.Step)]
+component Mixing
+{
+    Mix friction;
+    Mix bounce;
+}
+
+// The surface of a static or a kinematic body goes this fast, and the body doesn't: a conveyor belt, a turntable. What touches it
+// is rubbed, held and pushed as by a body that moves so, on top of how fast this one does. It wakes nothing: what fell asleep on it
+// before it started stays as it is till something else wakes it. A Part's own is for its shapes alone, in place of its body's.
+[Before(PhysicsStages.Step)]
+component Belt
+{
+    float2 velocity; // Along the world's axes, whichever way the body is turned
+    float spin; // Around the body's place, in radians a second
+}
+
 // A one-way platform (Unity's PlatformEffector2D): the entity's shapes are solid to a shape that touches them from
 // within `arc` about their up, which is their body's up turned `angle` (both in radians, counterclockwise), edges
 // included; one that comes at them from anywhere else passes through, and goes on passing through for as long as it
@@ -3993,6 +4064,79 @@ extern system ConfigureBodies(Body body, mut Physics physics);
 [Stage(PhysicsStages.Step, 19)]
 [NativeName("b2t_keep_one_way")]
 extern system KeepOneWay(OneWay oneWay, mut Physics physics);
+
+#if BELTS
+[NativeName("b2t_lay_belt")]
+extern void LayBelt(Entity entity, long body, long shape, float2 velocity, float spin, mut long stamp);
+
+bool Goes(Belt belt) { return !(belt.velocity == float2(0, 0) && belt.spin == 0); }
+
+// The body of an entity this step has, which is a copy of another shard's
+long SteppedBody(Entity entity, long own, Physics physics)
+{
+    if (!Shards.on || Shards.Owns(entity)) return own;
+    return physics.copies.TryGet(entity, out var copy) ? copy.body : 0;
+}
+
+// The step's belts, of which it's told anew each time (belts.inc)
+[Stage(PhysicsStages.Step, 19)]
+system LayBelts(World world, mut Physics physics, query (Belt belt, Body body) belts, query (Belt belt, Part part) parts)
+{
+    foreach (var row in belts)
+    {
+        long body = SteppedBody(row.entity, row.body.id, physics);
+        if (body != 0 && Goes(row.belt)) LayBelt(row.entity, body, 0, row.belt.velocity, row.belt.spin, physics.stamp);
+    }
+    foreach (var row in parts)
+    {
+        Entity of = row.part.of;
+        if (!world.TryGet<Body>(of, out var on) || !Goes(row.belt) && !world.Has<Belt>(of)) continue;
+        long body = SteppedBody(of, on.id, physics);
+        if (body == 0) continue;
+        if (physics.fixtures.TryGet(row.entity, out var held))
+        {
+            foreach (var kind in held.shapes) foreach (long shape in kind.shapes) LayBelt(row.entity, body, shape, row.belt.velocity, row.belt.spin, physics.stamp);
+        }
+        else if (physics.copiedParts.TryGet(row.entity, out var copied))
+        {
+            foreach (long shape in copied.shapes) LayBelt(row.entity, body, shape, row.belt.velocity, row.belt.spin, physics.stamp);
+        }
+    }
+}
+#endif
+
+#if MIXES
+// Each shape told how it mixes before the step: written only where it isn't so already (mixing.inc)
+[Stage(PhysicsStages.Step, 19)]
+[ByChunk]
+[NativeName("b2t_keep_mixing")]
+extern system KeepMixing(Mixing mixing, mut Physics physics);
+
+[NativeName("b2t_mixes")]
+extern bool Mixes(long shape);
+[NativeName("b2t_unmix")]
+extern void Unmix(long shape, mut long stamp);
+[NativeName("b2t_mix_copied")]
+extern void MixCopied(long body, int had, in Mixing mixing);
+
+// ...and the usual way again, where the entity's Mixing was taken away
+[Stage(PhysicsStages.Step, 19)]
+system ForgetMixing(World world, mut Physics physics)
+{
+    if (!physics.mixed || !physics.topologyChanged) return;
+    foreach (var entry in physics.fixtures)
+    {
+        if (world.Has<Mixing>(entry.key)) continue;
+        foreach (var fixture in entry.value.shapes)
+        {
+            foreach (long shape in fixture.shapes)
+            {
+                if (Mixes(shape)) Unmix(shape, physics.stamp);
+            }
+        }
+    }
+}
+#endif
 
 // The body of an entity that's off out of the world (off.inc): seen by TurnOff every tick its entity is off, and taken
 // out the first, after what code wrote has gone to Box2D. Taking it out changes C's world, which the world's stamp is

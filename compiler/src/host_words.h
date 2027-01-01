@@ -70,6 +70,10 @@ typedef enum host_word {
     HW_PARENT,               // What an object is under, after its dot: no arguments
     HW_CHILD,                // ...and what is under it: (%s) which
     HW_LIST_COUNT,           // How many a list has, after its dot: no arguments
+    HW_COPY_LIST,            // What to do where a second place can't have one: a list, an array, a map or a set
+    HW_COPY_OBJECT,          // ...or an object, which no language but Purr has a call for
+    HW_HAND_LIST,            // ...and where a call hands one over
+    HW_HAND_OBJECT,
     HW_COUNT
 } host_word;
 

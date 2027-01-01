@@ -1,0 +1,153 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "fields-again";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Enemy
+{
+    int hp = 1;
+    float speed = 2.0;
+    List<string> names = ["enemy"];
+    Object_hits_reach stats = Object_hits_reach { reach = 1.5 };
+    Entity<Enemy> target;
+    int first;
+    int legs;
+}
+
+component Rat
+{
+    int bites;
+}
+
+component King
+{
+}
+
+/// With no constructor above it, nor of its own.
+component Box
+{
+    int hp = 5;
+    string name = "box";
+}
+
+component Crate
+{
+    int size = 1;
+}
+
+component Den
+{
+    Bag sack = Bag { kind = 2, size = 9 };
+}
+
+component Pile { }
+
+void Enemy_constructor(int? more) given (mut Enemy purrSelf)
+{
+    int purrOwn_more = more ?? 0;
+    purrSelf.first = purrSelf.hp + Enemy_peek() + purrOwn_more;
+}
+
+int Enemy_peek() given (Enemy purrSelf)
+{
+    return purrSelf.hp;
+}
+
+void Rat_constructor(int? more) given (mut Rat purrSelf, mut Enemy purrEnemy)
+{
+    Enemy_constructor(more);
+    purrEnemy.hp = 3;
+    purrEnemy.speed = 4.0;
+    purrEnemy.names = ["rat"];
+    purrEnemy.stats = Object_hits_reach { hits = 1.0, reach = 2.5 };
+    purrEnemy.legs = 4;
+    purrSelf.bites = purrEnemy.hp + 1;
+}
+
+void King_constructor(int first, float? speed) given (mut Enemy purrEnemy)
+{
+    float purrOwn_speed = speed ?? 6.0;
+    Rat_constructor(first);
+    purrEnemy.hp = purrEnemy.legs * 5;
+    purrEnemy.first = first;
+    purrEnemy.speed = purrOwn_speed;
+}
+
+int King_chase() given (Enemy purrEnemy, World purrWorld)
+{
+    return purrWorld.Exists(purrEnemy.target) ? purrWorld.Get<Rat>(Entity<Rat>(purrEnemy.target)).bites : 0;
+}
+
+void Crate_constructor() given (mut Box purrBox)
+{
+    purrBox.hp = 10;
+}
+
+event(EarlySpawned) Den_open(with Main)
+{
+    Spawn(Den, Transform);
+}
+
+event(Spawned) Den_begin(Den purrSelf, mut World purrWorld)
+{
+    Entity<Rat> rat = Rat_spawn_hp_legs(8, 3, Spawn(Rat, Enemy, Transform));
+    Entity<King> king = King_new(2, null, Spawn(King, Rat, Enemy, Transform));
+    Entity<Enemy> purrValue1 = Entity<Enemy>(rat);
+    purrWorld.Edit<Enemy>(Entity<Enemy>(king), purrEdit1)
+    {
+        purrEdit1.target = purrValue1;
+    }
+    int purrValue2 = purrWorld.Get<Enemy>(Entity<Enemy>(rat)).hp + ((King_chase() at king) + purrSelf.sack.size);
+    purrWorld.Edit<Enemy>(Entity<Enemy>(rat), purrEdit2)
+    {
+        purrEdit2.hp = purrValue2;
+    }
+    Crate_spawn_hp(7, Spawn(Crate, Box, Transform));
+    Pile_spawn(Spawn(Pile, Crate, Box, Transform));
+}
+
+Entity<Crate> Crate_spawn_hp(int hp, Entity<Crate> purrMade) given (mut World purrWorld)
+{
+    Crate_constructor() at purrMade;
+    purrWorld.Edit<Box>(purrMade, purrSet) { purrSet.hp = hp; }
+    return purrMade;
+}
+
+Entity<King> King_new(int first, float? speed, Entity<King> purrMade)
+{
+    King_constructor(first, speed) at purrMade;
+    return purrMade;
+}
+
+Entity<Pile> Pile_spawn(Entity<Pile> purrMade)
+{
+    Crate_constructor() at Entity<Crate>(purrMade);
+    return purrMade;
+}
+
+Entity<Rat> Rat_spawn_hp_legs(int hp, int legs, Entity<Rat> purrMade) given (mut World purrWorld)
+{
+    Rat_constructor(null) at purrMade;
+    purrWorld.Edit<Enemy>(purrMade, purrSet) { purrSet.hp = hp; purrSet.legs = legs; }
+    return purrMade;
+}
+
+struct Object_hits_reach
+{
+    float hits;
+    float reach;
+}
+
+/// A plain one, whose family has one struct.
+struct Bag
+{
+    /// Which it is: 1 for Bag, 2 for Sack, 0 for null. The fields are every class's, zero where its class has none
+    [Kind("Bag", "Sack")] int kind;
+    int size;
+    List<int> items;
+}

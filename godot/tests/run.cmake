@@ -830,6 +830,8 @@ if(MODE STREQUAL "lower")
     godot("TileMapLayers code changes" 120 --script res://tests/tiles_cases.gd -- "${OUT}/tiles")
     godot("scenes code loads by their paths" 120 --script res://tests/found_cases.gd -- "${OUT}/found")
     godot("values set in the Inspector" 120 --script res://tests/inspector_cases.gd -- "${OUT}/inspector")
+    # Every setting this Godot has of what the match plays: it's used, or it's said
+    godot("Godot's settings" 300 --script res://tests/settings_cases.gd -- "${OUT}/settings")
     set(cases "")
     foreach(kind IN ITEMS spawner shapes carried pointed rays tiles inspector found)
         file(GLOB of_kind "${OUT}/${kind}/*.purr")

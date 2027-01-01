@@ -1,0 +1,79 @@
+using Box3D;
+
+// Bodies whose surface goes while they stay where they are (Belt; belts_test.c)
+scene Main { }
+
+// What lies on belt number `on`, and where it began
+component Rider
+{
+    int on;
+    float3 from;
+}
+
+// A belt whose speed is set and taken away as the match runs
+component Switched { }
+
+// ...and one that goes along itself, the other way
+component Carried { float3 way; }
+
+Entity Lay(int on, float3 place, float3 size)
+{
+    return Spawn(Body { type = BodyType.Static, position = place }, Box { size = size });
+}
+
+void Ride(int on, float3 place)
+{
+    Spawn(Body { position = place }, Box { size = float3(1, 1, 1) }, Rider { on = on, from = place });
+}
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.gravity = float3(0, -10, 0);
+    // 0: along; 1: none; 2: up; 3: turned round its middle; 4: starts under one that sleeps; 5: carried along
+    // itself; 6: along a floor of triangles or segments; 7: tilted, up the slope; 8: along the body's own shape, and 9: back along its part's
+    Lay(0, float3(0, -0.5, 0), float3(60, 1, 6)).Add(Belt { velocity = float3(2, 0, 0) });
+    Ride(0, float3(0, 0.5, 0));
+    Lay(1, float3(0, -0.5, 20), float3(60, 1, 6));
+    Ride(1, float3(0, 0.5, 20));
+    Lay(2, float3(0, -0.5, 40), float3(60, 1, 6)).Add(Belt { velocity = float3(0, 3, 0) });
+    Ride(2, float3(0, 1.5, 40));
+    Lay(3, float3(0, -0.5, 60), float3(60, 1, 12)).Add(Belt { spin = float3(0, 1, 0) });
+    Ride(3, float3(2, 0.5, 60));
+    Lay(4, float3(0, -0.5, 80), float3(60, 1, 6)).Add(Switched);
+    Ride(4, float3(0, 0.5, 80));
+    Spawn(Body { type = BodyType.Kinematic, position = float3(0, -0.5, 100) }, Target { position = float3(0, -0.5, 100) }, Box { size = float3(60, 1, 6) }, Belt { velocity = float3(2, 0, 0) }, Carried { way = float3(-0.5, 0, 0) });
+    Ride(5, float3(0, 0.5, 100));
+    mut List<float3> corners = [float3(-30, 0, -3), float3(-30, 0, 3), float3(30, 0, 3), float3(30, 0, -3)];
+    mut List<int> by = [0, 1, 2, 0, 2, 3];
+    Spawn(Body { type = BodyType.Static, position = float3(0, 0, 120) }, MeshCollider { vertices = corners, indices = by }, Belt { velocity = float3(2, 0, 0) });
+    Ride(6, float3(0, 0.5, 120));
+    quaternion ramp = quaternion.AxisAngle(float3(0, 0, 1), 0.2);
+    float3 along = ramp * float3(1, 0, 0);
+    float3 out = ramp * float3(0, 1, 0);
+    Spawn(Body { type = BodyType.Static, position = float3(0, 0, 140), rotation = ramp }, Box { size = float3(60, 1, 6) }, Belt { velocity = along * 2.0 });
+    Spawn(Body { position = float3(0, 0, 140) + out * 1.0, rotation = ramp }, Box { size = float3(1, 1, 1) }, Rider { on = 7, from = float3(0, 0, 140) + out * 1.0 });
+}
+
+event(EarlySpawned) SetupParts(with Main)
+{
+    Entity both = Lay(8, float3(-15, -0.5, 160), float3(30, 1, 6));
+    both.Add(Belt { velocity = float3(2, 0, 0) });
+    Spawn(Part { of = both }, Box { size = float3(30, 1, 6), offset = float3(30, 0, 0) }, Belt { velocity = float3(-1, 0, 0) });
+    Ride(8, float3(-10, 0.5, 160));
+    Ride(9, float3(10, 0.5, 160));
+}
+
+[Before(PhysicsStages.Step)]
+system Goes(Carried carried, mut Target target, Time time)
+{
+    target.position += carried.way * time.dt;
+    target.moves = true;
+}
+
+// A body falls asleep on belt 4, and wakes as it starts (belts_test.c). It stops once its Belt is gone
+[Before(PhysicsStages.Step)]
+system Switch(with Switched, Time time)
+{
+    if (time.tick == 100) this.Add(Belt { velocity = float3(2, 0, 0) });
+    if (time.tick == 300) this.Remove(Belt);
+}

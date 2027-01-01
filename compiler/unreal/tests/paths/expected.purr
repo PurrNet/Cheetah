@@ -140,6 +140,15 @@ component UPurrPathFollowing
     float StoodFor = 0;
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
+{
+    if ((body.type != Box3D.BodyType.Dynamic || body.asleep) && !world.Has<UPurrCharacterMovement>(e)) return false;
+    return at.position.z < bounds.killZ;
+}
+
 component PurrPlainActor { long Which; int stream; } // An Actor of the level whose class isn't simulated
 
 event(Spawned) AChaser_Begin(AChaser self)
@@ -210,14 +219,14 @@ void AChaser_Told(EMoveRequestResult Is) given (Entity purrMe)
     {
         All += " part of the way";
     }
-    foreach (var Point in Points)
+    foreach (purr_ref var Point in Points)
     {
         All += $" ({double(Point.x):F0} {double(Point.y):F0} {double(Point.z):F0})";
     }
     AChaser_Say(All);
 }
 
-void AChaser_Say(string What) given (AChaser self, Transform purrPlace, Time purrTime)
+void AChaser_Say(purr_ref string What) given (AChaser self, Transform purrPlace, Time purrTime)
 {
     float3 At = purrPlace.localPosition;
     Debug.Log($"{self.Lane} {What} at {double(At.x):F0} {double(At.y):F0} {double(At.z):F0}, tick {purrTime.tick}");
@@ -754,6 +763,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.hitSpeed = 100;
     Box3D.SetSpinLimit(physics, 62.831852);
     physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
 }
 
 // What a character stands on, from its own move to the end of the tick's methods
@@ -1014,6 +1025,12 @@ quaternion UnrealRotator(float3 turn) // FRotator::Quaternion: its pitch, yaw an
 float UnrealDistSquared2D(float3 a, float3 b) { return Math.LengthSq(a.xy - b.xy); }
 float3 UnrealProjectOnToNormal(float3 v, float3 normal) { return normal * Math.Dot(v, normal); }
 float3 UnrealPlaneProject(float3 v, float3 normal) { return v - UnrealProjectOnToNormal(v, normal); }
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
+}
+
 void UnrealTurnUp(mut Geometry.Mesh mesh, int vertex, int index)
 {
     for (var i = vertex; i < mesh.vertices.count; i++)

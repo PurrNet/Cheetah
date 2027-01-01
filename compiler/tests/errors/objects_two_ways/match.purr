@@ -1,0 +1,6 @@
+struct Hull { int plates; }
+struct Ship { Hull hull; Hull spare; }
+singleton Dock { Ship ship; }
+scene Main { }
+event(EarlySpawned) Setup(with Main, mut Dock dock) { dock.ship.spare = dock.ship.hull; }
+// plain values:

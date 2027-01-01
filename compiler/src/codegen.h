@@ -66,6 +66,11 @@ typedef struct codegen_options {
     bool replay_reactor;     // No page exports, refusal diagnostics or application metadata in a private replay.
     bool no_loop_indexes;    // Every loop gone through plainly, none through an index: for comparisons.
     bool no_call_merging;    // Every call as written, a pure function's repeated ones too: for comparisons.
+    int objects;             // Every list, map and class of the game's languages is an object in a store (objects.h): for comparisons.
+    const struct stored_types *stored_types; // ...or those of these types: what compiling it the first time found
+    bool again; // It's that second time
+    bool no_objects; // Every one is a plain value, whatever the game's files say: for comparisons
+    const struct sharing_options *sharing; // If set, which types' objects are in the store is written there (mentions.h)
     bool no_cached;          // `cached` functions run every time they're called, remembering nothing: for comparisons.
     bool keep_transforms;    // Every Transform a prefab offers is kept, reached or not (transform_kept.inc): for comparisons.
     bool server; // Preserve the client compatibility identity; emit server build metadata.

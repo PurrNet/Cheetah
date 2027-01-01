@@ -1,0 +1,29 @@
+// expect: an input's code can't read the Row here: there's no match yet
+// expect: read it in a view and keep what you need
+struct Row { int count; }
+singleton Bag { Row a; Row b; }
+local singleton Fx { Row? picked; int count; }
+
+input Controls
+{
+    int count;
+
+    Sample(Fx fx)
+    {
+        count = fx.count;
+        if (fx.picked is Row row) count = row.count;
+    }
+}
+
+[Tick]
+system Grow(mut Bag bag, Time time)
+{
+    if (time.tick == 1) bag.b = bag.a;
+    mut Row row = bag.a;
+    row.count += 1;
+}
+
+view Pick(Bag bag, mut Fx fx) { fx.picked = bag.a; fx.count = bag.a.count; }
+
+scene Main;
+// plain values:

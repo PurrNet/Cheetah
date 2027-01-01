@@ -1,6 +1,6 @@
 // Two players side by side who only look about, and one far off who presses another thing each tick, in a game whose match
 // reads no camera: every input has one, and it's another each tick, that no one hears before the tick has run, but with
-// EARLY (predict_camera_test.c)
+// EARLY (predict_camera_test.c). HELPED: the view reads a camera in a function it calls
 settings
 {
     maxPlayers = 4;
@@ -28,4 +28,9 @@ system Drift(mut Marker marker) { marker.at.y += 0.1; }
 
 local singleton Drawn { float3 place; }
 
+#if HELPED
+float3 PlaceOf(PlayerID player) { return PurrPlayerCamera.Of(player).position; }
+view Draw(mut Drawn drawn) { drawn.place = PlaceOf(PlayerID(2)); }
+#else
 view Draw(mut Drawn drawn) { drawn.place = PurrPlayerCamera.Of(PlayerID(2)).position; }
+#endif

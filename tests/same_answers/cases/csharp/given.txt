@@ -1,0 +1,267 @@
+A list, a dictionary or an array handed to a method, while something changes the one it is. In C# both are one.
+The match's method gets a copy today; with `--shared yes` it has the same one, and those marked wrong are right there.
+
+### HandedLocal: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Grown(List<int> x) { l.Add(9); return x.Count; }
+    void Run() { var a = l; Say($"{Grown(a)}"); }
+}
+
+### HandedLocalTwice: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Grown(List<int> x) { l.Add(9); return x.Count; }
+    void Run() { var a = l; var b = a; Say($"{Grown(b)}"); }
+}
+
+### HandedLocalOther
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    public List<int> m = new List<int> { 7 };
+    int Grown(List<int> x) { l.Add(9); return x.Count; }
+    int First(List<int> x) { int n = x.Count; l.Add(9); return n; }
+    void Run() { var a = m; Say($"{Grown(a)} {First(l)}"); }
+}
+
+### HandedLocalFirst
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int First(List<int> x) { int n = x.Count; l.Add(9); return n; }
+    void Run() { var a = l; Say($"{First(a)}"); }
+}
+
+### HandedLocalNamed: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Named(List<int> x) { var b = l; b.Add(9); return x.Count; }
+    void Run() { var a = l; Say($"{Named(a)}"); }
+}
+
+### HandedFieldNamed: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Named(List<int> x) { var b = l; b.Add(9); return x.Count; }
+    void Run() { Say($"{Named(l)}"); }
+}
+
+### HandedLocalDeep: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Deep(List<int> x) { Bump(); return x.Count; }
+    int Bump() { l.Add(9); return 1; }
+    void Run() { var a = l; Say($"{Deep(a)}"); }
+}
+
+### HandedLocalFresh
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Fresh(List<int> x) { l = new List<int> { 5, 6, 7, 8 }; return x.Count; }
+    void Run() { var a = l; Say($"{Fresh(a)}"); }
+}
+
+### HandedFieldFresh
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Fresh(List<int> x) { l = new List<int> { 5, 6, 7, 8 }; return x.Count; }
+    void Run() { Say($"{Fresh(l)}"); }
+}
+
+### HandedLater: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Bump() { l.Add(9); return 1; }
+    int Read(List<int> x, int n) => x.Count * 10 + n;
+    void Run() { var a = l; Say($"{Read(a, Bump())}"); }
+}
+
+### HandedLaterDirect: refused PCS0528
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Fill(List<int> x) { x.Add(9); return 1; }
+    int Read(List<int> x, int n) => x.Count * 10 + n;
+    void Run() { var a = l; Say($"{Read(a, Fill(a))}"); }
+}
+
+### HandedLaterOther: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Fill(List<int> x) { x.Add(9); return 1; }
+    int Read(List<int> x, int n) => x.Count * 10 + n;
+    void Run() { var a = l; Say($"{Read(l, Fill(a))}"); }
+}
+
+### HandedLaterOther2: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Fill(List<int> x) { x.Add(9); return 1; }
+    int Read(List<int> x, int n) => x.Count * 10 + n;
+    void Run() { var a = l; Say($"{Read(a, Fill(l))}"); }
+}
+
+### HandedLaterFirst
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    public List<int> m = new List<int> { 7 };
+    int Bump() { l.Add(9); return 1; }
+    int Read(List<int> x, int n) => x.Count * 10 + n;
+    void Run() { var a = l; Say($"{Read(m, Bump())} {Read(a, 1)}"); }
+}
+
+### HandedOld
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Grown(List<int> x) { l.Add(9); return x.Count; }
+    int Bump() { l.Add(9); return 1; }
+    int Read(List<int> x, int n) => x.Count * 10 + n;
+    void Run() { var old = l; l = new List<int>(); Say($"{Grown(old)} {l.Count}"); Say($"{Read(old, Bump())}"); }
+}
+
+### HandedCopied
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Grown(List<int> x) { l.Add(9); return x.Count; }
+    int Bump() { l.Add(9); return 1; }
+    int Read(List<int> x, int n) => x.Count * 10 + n;
+    void Run() { var a = l.ToList(); Say($"{Grown(a)} {Read(a, Bump())}"); }
+}
+
+### HandedCopiedNew
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Grown(List<int> x) { l.Add(9); return x.Count; }
+    int Bump() { l.Add(9); return 1; }
+    int Read(List<int> x, int n) => x.Count * 10 + n;
+    void Run() { var a = new List<int>(l); Say($"{Grown(a)} {Read(a, Bump())}"); }
+}
+
+### HandedPicked: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    public List<int> m = new List<int> { 7 };
+    int Grown(List<int> x) { l.Add(9); return x.Count; }
+    void Run() { var a = l.Count > 1 ? l : m; Say($"{Grown(a)}"); }
+}
+
+### HandedPickedHere: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    public List<int> m = new List<int> { 7 };
+    int Grown(List<int> x) { l.Add(9); return x.Count; }
+    void Run() { Say($"{Grown(l.Count > 1 ? l : m)}"); }
+}
+
+### HandedPickedNone: refused PCS0103
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Grown(List<int> x) { l.Add(9); return x.Count; }
+    void Run() { List<int> none = null; Say($"{Grown(none ?? l)}"); }
+}
+
+### HandedMapLocal: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public Dictionary<int, int> d = new Dictionary<int, int> { { 1, 1 } };
+    int Map(Dictionary<int, int> x) { d[5] = 5; return x.Count; }
+    void Run() { var a = d; Say($"{Map(a)}"); }
+}
+
+### HandedArrLocal: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public int[] arr = { 1, 2 };
+    int Arr(int[] x) { arr[0] = 9; return x[0]; }
+    void Run() { var a = arr; Say($"{Arr(a)}"); }
+}
+
+### HandedRowLocal: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<List<int>> rows = new List<List<int>> { new List<int> { 1, 2 }, new List<int> { 3 } };
+    int Row(List<int> x) { rows[0].Add(9); return x.Count; }
+    void Run() { var a = rows[0]; Say($"{Row(a)}"); }
+}
+
+### HandedRowOther
+public class It
+{
+    public List<List<int>> rows = new List<List<int>> { new List<int> { 1, 2 }, new List<int> { 3 } };
+    int Row(List<int> x) { rows[0].Add(9); return x.Count; }
+    void Run() { var a = rows[1]; Say($"{Row(a)}"); }
+}
+
+### HandedRowEach: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<List<int>> rows = new List<List<int>> { new List<int> { 1, 2 }, new List<int> { 3 } };
+    int Row(List<int> x) { rows[0].Add(9); return x.Count; }
+    void Run() { foreach (var a in rows) Say($"{Row(a)}"); }
+}
+
+### HandedRowField: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<List<int>> rows = new List<List<int>> { new List<int> { 1, 2 }, new List<int> { 3 } };
+    int Row(List<int> x) { rows[0].Add(9); return x.Count; }
+    void Run() { Say($"{Row(rows[0])}"); }
+}
+
+### HandedSetLocal
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Set(List<int> x) { x.Add(1); return l.Count; }
+    void Run() { var a = l; Say($"{Set(a)}"); }
+}
+
+### HandedSetField
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Set(List<int> x) { x.Add(1); return l.Count; }
+    void Run() { Say($"{Set(l)}"); }
+}
+
+### HandedPattern: refused PCS0149
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Grown(List<int> x) { l.Add(9); return x.Count; }
+    void Run() { if (l is { Count: > 0 } a) Say($"{Grown(a)}"); }
+}
+
+### HandedAssigned: refused PCS0402
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Grown(List<int> x) { l.Add(9); return x.Count; }
+    void Run() { List<int> a; a = l; Say($"{Grown(a)}"); }
+}
+
+### HandedVar: wrong, Lowerer.Collections.Methods.cs CollectionArguments
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    int Grown(List<int> x) { l.Add(9); return x.Count; }
+    void Run() { var (a, n) = (l, 1); Say($"{Grown(a)} {n}"); }
+}

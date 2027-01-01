@@ -29,12 +29,14 @@ system Inventory_Step(mut Inventory inventory, Time time)
         int id = Godot.RandRangeInt(0, 10);
         inventory.Items.Add(id);
         inventory.Tags.Add(id);
-        mut int count = 0;
-        foreach (var x in inventory.Items)
-        {
-            if (x == id) count += 1;
-        }
-        inventory.Counts[id] = count;
+        inventory.Counts[id] = purr_value {
+            mut int count = 0;
+            foreach (var x in inventory.Items)
+            {
+                if (x == id) count += 1;
+            }
+            return count;
+        };
         inventory.Tags.Add(Godot.RandRangeInt(id, inventory.Items.count * 2));
     }
     inventory.Aim = Math.Normalize(Math.Lerp(inventory.Aim, float3(1, 0, 0), Math.Clamp(time.delta, 0.0, 1.0)));

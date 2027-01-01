@@ -11,6 +11,40 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### Bodies whose surface goes while they stay (2026-12-31)
+
+Upstream's own conveyor belt is `b3SurfaceMaterial::tangentVelocity`, a speed along a shape's surface. Godot's Constant Linear and Angular Velocity are a body's
+speeds in the world, about its place, which a turntable needs too, and code sets them from one tick to the next.
+
+- **`b3World_MoveBelts( worldId, belts, count )`** (`box3d.h`, `physics_world.c`) says which bodies are belts in the next step, and in
+  no other: `b3Belt` (`types.h`) is a body, one of its shapes or all, and the two speeds. None of the world's state: no image has it.
+- **`b3LayBelts`** (`solver.c`) gives each a `b3BodyState` of its own behind those of the awake bodies, with the body's speed and the
+  belt's. A contact of one is prepared with that state's index (`b3ContactState`, `contact_solver.c` and `contact_solver_wide.inl`) in
+  place of its body's, so the solve itself is untouched. Its mass is none there, so nothing writes it.
+- **`b3IntegratePositionsTask`** has the state of a belt that moves itself go as far as its body does, and no further: a speed
+  along the contact's normal throws nothing, as with Jolt.
+
+What it must keep: a step with no belts has the same bits, and what it costs is a count that's 0. `purr_box3d_belts` holds it.
+
+### How two materials make one friction and one bounce (2026-12-31)
+
+Upstream mixes by the world's two callbacks alone: the square root of the two frictions' product, and the larger bounce. Engines let a material
+say how, go by the one of the two whose way ranks higher, and mix those that say nothing in a way of their own.
+
+- **`b3SurfaceMaterial::mixing`** (`types.h`) is a shape's way, `b3MixingWay`: the low byte for the friction, the byte above it
+  for the bounce. It takes the place of the struct's named padding, so no struct is larger.
+- **`b3MixMaterials`** (`physics_world.h`) makes the pair's two numbers wherever a contact is updated: the callbacks' as before,
+  and the later way of the two in the enum where a shape has one.
+- **`b3Shape_SetMixing`** and `b3Shape_GetMixing`. Setting it wakes what the shape touches and has each of its contacts mixed
+  again at the next step, which a contact at rest would otherwise reuse (`b3_relativeTransformValid`). It sets every material the shape has.
+
+- **`b3World_SetMixing`** says it for every shape whose own is 0, and `b3World_GetMixing` what it was told. Another way wakes every
+  body and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
+
+What it must keep: where the two shapes and the world all have 0, a pair goes the way it did, so a world that says none has the
+same bits, and its images the same bytes. `purr_box3d_mixing` holds every two ways, in a world of each, to what a sliding and a
+falling body need, across images and changes as a match runs.
+
 ### What a joint says it holds (2026-12-30)
 
 `b3Joint_GetConstraintForce`, `b3Joint_GetConstraintTorque` and the start of a wheel's solve, as upstream repaired them in

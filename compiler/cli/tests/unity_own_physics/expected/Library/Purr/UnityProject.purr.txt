@@ -3,13 +3,16 @@
 namespace UnityEngine
 {
     // Gravity, Bounce Threshold and Default Max Angular Speed (ProjectSettings/DynamicsManager.asset), as the match starts:
-    // code that sets one goes over it. And Linear and Angular Damping slow a body once a step, as in Unity
+    // code that sets one goes over it. And Linear and Angular Damping slow a body once a step, and
+    // two Physics Materials average their friction and their bounciness, as in Unity
     event(EarlySpawned) ProjectPhysics(with Main, mut Box3D.Physics physics)
     {
         physics.gravity = float3(0, -20, 0);
         physics.bounceSpeed = 3;
         Box3D.SetSpinLimit(physics, 50);
         physics.dampOnce = true;
+        physics.frictionMix = Box3D.Mix.Average;
+        physics.bounceMix = Box3D.Mix.Average;
     }
 }
 

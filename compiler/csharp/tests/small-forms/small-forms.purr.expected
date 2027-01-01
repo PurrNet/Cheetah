@@ -147,20 +147,22 @@ void Board_Lists() given (mut Board board)
     part[0]++;
     board.middle = all[1] * 1000 + part.count * 100 + part[0] * 10 + part[1];
     board.counted = Bag_CountOf([1, 2]);
-    List<int> others = [board.lower, 1, 4];
-    mut bool same = true;
-    mut int matched = 0;
-    foreach (var item in [3, 1, 4])
-    {
-        if (matched >= others.count || !(item == others[matched]))
+    if (purr_value {
+        List<int> others = [board.lower, 1, 4];
+        mut bool same = true;
+        mut int matched = 0;
+        foreach (var item in [3, 1, 4])
         {
-            same = false;
-            break;
+            if (matched >= others.count || !(item == others[matched]))
+            {
+                same = false;
+                break;
+            }
+            matched += 1;
         }
-        matched += 1;
-    }
-    if (matched < others.count) same = false;
-    if (same) board.same++;
+        if (matched < others.count) same = false;
+        return same;
+    }) board.same++;
     board.sums = Board_Sum([1, 2]) * 10 + Board_Sum_ListInt32([1, 2]);
 }
 
@@ -354,51 +356,61 @@ void Pack_Kept() given (mut Pack pack)
     pack.needs.Add(1);
     pack.needs.Add(2);
     pack.needs.Add(3);
-    mut int count = 0;
-    foreach (var id in pack.needs)
-    {
-        if ((pack.bag.Has(id) ? pack.bag[id] : 9) > 3) count += 1;
-    }
-    pack.counted = count;
-    mut bool all = true;
-    foreach (var id in pack.needs)
-    {
-        if (!pack.bag.TryGet(id, out _))
+    pack.counted = purr_value {
+        mut int count = 0;
+        foreach (var id in pack.needs)
         {
-            all = false;
-            break;
+            if ((pack.bag.Has(id) ? pack.bag[id] : 9) > 3) count += 1;
         }
-    }
-    if (all) pack.needed++;
-    mut bool any = false;
-    foreach (var id in pack.needs)
-    {
-        if (pack.bag.TryGet(id, out var has2) && has2 >= 5)
+        return count;
+    };
+    if (purr_value {
+        mut bool all = true;
+        foreach (var id in pack.needs)
         {
-            any = true;
-            break;
+            if (!pack.bag.TryGet(id, out _))
+            {
+                all = false;
+                break;
+            }
         }
-    }
-    if (any) pack.needed += 10;
-    mut int sum = 0;
-    foreach (var id in pack.needs)
-    {
-        if (!(pack.bag.TryGet(id, out int has3) && has3 >= 1)) continue;
-        sum += pack.bag.TryGet(id, out int has4) ? has4 : 100;
-    }
-    pack.had = sum;
+        return all;
+    }) pack.needed++;
+    if (purr_value {
+        mut bool any = false;
+        foreach (var id in pack.needs)
+        {
+            if (pack.bag.TryGet(id, out var has2) && has2 >= 5)
+            {
+                any = true;
+                break;
+            }
+        }
+        return any;
+    }) pack.needed += 10;
+    pack.had = purr_value {
+        mut int sum = 0;
+        foreach (var id in pack.needs)
+        {
+            if (!(pack.bag.TryGet(id, out int has3) && has3 >= 1)) continue;
+            sum += pack.bag.TryGet(id, out int has4) ? has4 : 100;
+        }
+        return sum;
+    };
     foreach (var id in pack.needs)
     {
         if (!(!pack.bag.TryGet(id, out int has5) || has5 < 2)) continue;
         int has = id;
         pack.missing = pack.missing * 10 + has;
     }
-    mut int count2 = 0;
-    foreach (var id in pack.needs)
-    {
-        if (DotNetIntTryParse($"{id}", out int read) && read > 1) count2 += 1;
-    }
-    pack.twice = count2;
+    pack.twice = purr_value {
+        mut int count2 = 0;
+        foreach (var id in pack.needs)
+        {
+            if (DotNetIntTryParse($"{id}", out int read) && read > 1) count2 += 1;
+        }
+        return count2;
+    };
 }
 
 void Pack_Friends() given (Transform transform, mut Pack pack, World world, Entity self)
@@ -430,12 +442,14 @@ void Pack_Asked() given (Transform transform, mut Pack pack, World world, Entity
     if (!(ValueNamed(pack.asked, out int h))) return;
     pack.named += h * 1000;
     if (ValueNamed(pack.side, out Side s) && s == Side.Left) pack.named += 1000000;
-    mut int count = 0;
-    foreach (var x in pack.needs)
-    {
-        if (pack.needs.count > 2 && ValueNamed(x, out int id) && id > 1) count += 1;
-    }
-    pack.named += count;
+    pack.named += purr_value {
+        mut int count = 0;
+        foreach (var x in pack.needs)
+        {
+            if (pack.needs.count > 2 && ValueNamed(x, out int id) && id > 1) count += 1;
+        }
+        return count;
+    };
     if (Pack_Odd(3)) pack.named += 10000000;
     pack.slot.count = 3;
     pack.slot.at = float3(2, 5, 0);
@@ -449,18 +463,22 @@ void Pack_Asked() given (Transform transform, mut Pack pack, World world, Entity
     Tuple2<int, int> pair = Tuple2<int, int> { Item1 = 7, Item2 = 8 };
     if (pair.Item1 == 7 && ValueNamed(pair.Item2, out int second)) pack.parted += second * 1000;
     if (ValueNamed(UnityTurn(world.ParentTurn(self), world.ParentFlips(self), transform.localRotation), out quaternion value) && value.value.w > 0.5) pack.parted += 10000;
-    mut int count2 = 0;
-    foreach (var x in pack.needs)
-    {
-        if (x > 1) count2 += 1;
-    }
-    if (ValueNamed(count2, out int value2) && value2 > 1 && value2 < 3) pack.parted += 20000;
-    mut int count3 = 0;
-    foreach (var x in pack.needs)
-    {
-        if (x > 1) count3 += 1;
-    }
-    if (ValueNamed(count3, out int value3) && !(value3 > 1 && value3 < 3)) pack.parted += 40000;
+    if (ValueNamed(purr_value {
+        mut int count2 = 0;
+        foreach (var x in pack.needs)
+        {
+            if (x > 1) count2 += 1;
+        }
+        return count2;
+    }, out int value2) && value2 > 1 && value2 < 3) pack.parted += 20000;
+    if (ValueNamed(purr_value {
+        mut int count3 = 0;
+        foreach (var x in pack.needs)
+        {
+            if (x > 1) count3 += 1;
+        }
+        return count3;
+    }, out int value3) && !(value3 > 1 && value3 < 3)) pack.parted += 40000;
     if (ValueNamed(Pack_Next(), out _)) pack.unnamed += pack.asked;
     if (pack.best != null) pack.unnamed += 1000;
     pack.best = 2;

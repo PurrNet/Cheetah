@@ -60,3 +60,5 @@ bool None_Coin(query (with Coin) rows)
     foreach (var row in rows) return false;
     return true;
 }
+
+// plain values: 

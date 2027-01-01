@@ -1,0 +1,84 @@
+// What isn't the match's yet (JSON, a function that can fail, a data type's rows with nothing in some) goes into two places
+
+struct Row
+{
+    int n;
+    List<int> xs;
+}
+
+enum Wrong { Empty }
+
+data Kind
+{
+    Row? row;
+}
+
+data Kind Full { row = Row { n = 4, xs = [1] } }
+data Kind Bare { }
+
+singleton Bag
+{
+    Row one;
+    Row two;
+    List<byte> bytes;
+    List<byte> same;
+    List<int> made;
+    List<int> also;
+    Row of_kind;
+    int read;
+    int grown;
+    int failed;
+    int kinds;
+    int length;
+}
+
+List<int> Numbers(int count) fails Wrong
+{
+    if (count == 0) fail Wrong.Empty;
+    mut List<int> all = [];
+    for (int i = 0; i < count; i++) all.Add(i);
+    return all;
+}
+
+command(Row given, List<int>? given_xs) Take(mut Bag bag, PlayerID sender)
+{
+    bag.one = given;
+    bag.two = given;
+    if (given_xs is List<int> given_xs) bag.one.xs = given_xs;
+}
+
+[Tick]
+system Play(mut Bag bag, Time time)
+{
+    if (time.tick > 0) return;
+    bag.bytes = "{\"n\": 3, \"xs\": [5, 6]}".ToBytes();
+    bag.same = bag.bytes;
+    if (Json.Read<Row>(bag.same) is Row row)
+    {
+        bag.one = row;
+        bag.two = row;
+        bag.one.n++;
+        bag.one.xs.Add(7);
+    }
+    bag.read = bag.two.n * 10 + bag.two.xs.count;
+    bag.length = (string.FromBytes(bag.bytes) ?? "").length;
+
+    if (Numbers(2) is List<int> made)
+    {
+        bag.made = made;
+        bag.also = made;
+        made.Add(9);
+    }
+    bag.grown = bag.made.count * 10 + bag.also.count;
+    if (Numbers(0) is Wrong.Empty) bag.failed = 1;
+
+    if (Kind.Full.row is Row full)
+    {
+        bag.of_kind = full;
+        bag.of_kind.n = 8;
+    }
+    bag.kinds = (Kind.Full.row!).n * 10 + (Kind.Bare.row == null ? 1 : 0);
+}
+
+scene Main { }
+// plain values:

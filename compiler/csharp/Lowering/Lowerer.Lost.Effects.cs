@@ -46,7 +46,7 @@ namespace PurrNet.Cheetah.CSharp
                     return true;
                 // (an initializer's `{ a = 1 }` is part of what it makes)
                 case SyntaxKind.SimpleAssignmentExpression:
-                    return !(node.Parent is InitializerExpressionSyntax);
+                    return !SetsMember(node);
                 default:
                     return node is AssignmentExpressionSyntax;
             }
