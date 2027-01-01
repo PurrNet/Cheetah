@@ -1491,7 +1491,7 @@ export class It extends Simulated {
         } this.out.push(`${this.n} ${this.i}`); }
 }
 
-### CutOff26: refused PTS0002
+### CutOff26
 type ItP = { x: f32; y: f32 }; const HALF = 2.5;
 export class It extends Simulated {
     n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
