@@ -711,6 +711,13 @@ void b2MergeSolverSets( b2World* world, int setId1, int setId2 )
 		}
 	}
 
+	// Purr: a held set joined with one that isn't holds nothing from here on: what's to be held is held again
+	if ( set1->held != set2->held )
+	{
+		set1->held = false;
+		world->heldWoke = true;
+	}
+
 	// destroy the merged set
 	b2DestroySolverSet( world, setId2 );
 

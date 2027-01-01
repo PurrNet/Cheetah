@@ -734,6 +734,13 @@ void b3MergeSolverSets( b3World* world, int setId1, int setId2 )
 		}
 	}
 
+	// Purr: a held set joined with one that isn't holds nothing from here on: what's to be held is held again
+	if ( set1->held != set2->held )
+	{
+		set1->held = false;
+		world->heldWoke = true;
+	}
+
 	// destroy the merged set
 	// Warning: need to be careful not to destroy things that got transferred, like triangle caches.
 	b3DestroySolverSet( world, setId2 );
