@@ -1,0 +1,137 @@
+// A game's own filters say what a client predicts (`predict Chases(Enemy enemy, PlayerID player)`), in place of what the
+// settings say for the same thing: whatever is counted here ran in a client's predicted ticks or is as the server
+// confirmed it (predict_filter_test.c). What no filter matches goes by the settings: everything, the range, or Owned.
+
+settings
+{
+#if OWNED
+    prediction = Prediction.Owned;
+#elif RANGE
+    predictionRange = 10;
+#endif
+}
+
+component Body { [Position] float2 position; }
+
+// What each thing is for the test, and how many ticks it was simulated
+component Ran
+{
+    int id;
+    int ticks;
+}
+
+component Enemy
+{
+    int seat; // The player it goes after: the first who joins, or the second
+    PlayerID target;
+}
+
+component Marked { bool on; }
+component Dead { }
+component Rocket { Entity at; }
+component Banner { int team; }
+component Turret { }
+
+singleton Teams
+{
+    PlayerID first;
+    PlayerID second;
+    int joined;
+}
+
+input Controls { float2 move; }
+
+scene Main { }
+
+predict Chases(Enemy enemy, PlayerID player)
+{
+    return enemy.target == player;
+}
+
+// Two filters for one thing: either one's yes is enough
+predict Shown(Marked marked, PlayerID player, with Enemy)
+{
+    return marked.on;
+}
+
+// Reads another entity
+predict Follows(Rocket rocket, World world, PlayerID player, without Dead)
+{
+    if (!world.Exists(rocket.at)) return false;
+    return Goes(world.Get<Enemy>(rocket.at), player);
+}
+
+bool Goes(Enemy enemy, PlayerID player)
+{
+    return enemy.target == player;
+}
+
+// ...and a singleton, and what a query finds
+predict Waves(Banner banner, Teams teams, PlayerID player, query (Enemy enemy, with Dead) fallen)
+{
+    foreach (var one in fallen)
+    {
+        if (one.enemy.target == player) return true;
+    }
+    return banner.team == 1 && teams.first == player;
+}
+
+// Nobody predicts a turret, its owner neither
+predict Never(PlayerID player, with Turret)
+{
+    return false;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    var chaser = Spawn(Ran { id = 1 }, Enemy { seat = 1 }, Body { position = float2(100, 0) });
+    var other = Spawn(Ran { id = 2 }, Enemy { seat = 2 }, Body { position = float2(1, 0) });
+    Spawn(Ran { id = 3 }, Enemy { seat = 1 }, Marked { on = true });
+    Spawn(Ran { id = 4 }, Enemy { seat = 2 }, Marked { on = true });
+    Spawn(Ran { id = 5 }, Enemy { seat = 2 }, Marked { on = false });
+
+    // Parts of them, which no filter matches: as the nearest thing above that one does
+    var limb = Spawn(Ran { id = 6 });
+    limb.SetParent(chaser, false);
+    Spawn(Ran { id = 7 }).SetParent(limb, false);
+    Spawn(Ran { id = 8 }).SetParent(other, false);
+    Spawn(Ran { id = 9 }, Turret).SetParent(chaser, false); // Its own filter counts, not the one above
+    Spawn(Ran { id = 10 }, Enemy { seat = 1 }).SetParent(other, false);
+
+    Spawn(Ran { id = 11 }, Rocket { at = chaser });
+    Spawn(Ran { id = 12 }, Rocket { at = other });
+    Spawn(Ran { id = 13 }, Rocket { at = chaser }, Dead); // No filter matches it
+    Spawn(Ran { id = 14 }, Banner { team = 1 });
+    Spawn(Ran { id = 15 }, Banner { team = 2 });
+    Spawn(Ran { id = 16 }, Enemy { seat = 2 }, Dead);
+
+    // No filter matches these: no position, near the players, and far from them
+    Spawn(Ran { id = 17 });
+    Spawn(Ran { id = 18 }, Body { position = float2(2, 0) });
+    Spawn(Ran { id = 19 }, Body { position = float2(100, 0) });
+}
+
+// A player has a body, and a turret that no one predicts
+event(PlayerJoined joined) Join(mut Teams teams)
+{
+    teams.joined += 1;
+    if (teams.joined == 1) teams.first = joined.player;
+    else teams.second = joined.player;
+    Spawn(Ran { id = 18 + teams.joined * 2 }, Body, Owner { player = joined.player });
+    Spawn(Ran { id = 19 + teams.joined * 2 }, Turret, Body, Owner { player = joined.player });
+}
+
+system Aim(mut Enemy enemy, Teams teams)
+{
+    enemy.target = enemy.seat == 1 ? teams.first : teams.second;
+}
+
+system Drive(Controls input, mut Body body, with Owner)
+{
+    body.position += input.move;
+}
+
+system Count(mut Ran ran)
+{
+    ran.ticks += 1;
+}

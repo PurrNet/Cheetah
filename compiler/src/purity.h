@@ -20,6 +20,9 @@ void infer_purity(program *prog);
 // (decl.rests_still), once what is above an entity is settled (check.c, settle_position_walks).
 void infer_rests(program *prog);
 
+// An error for each filter (`predict Name(...)`) that does more than read the match, itself or through what it calls.
+void check_filters(const program *prog);
+
 // Standalone calls, once attributes have been checked.
 void check_native_entries(const program *prog);
 

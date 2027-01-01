@@ -478,7 +478,7 @@ static int prefab_rows(const graph_json *entity)
 
 static void measure_decls(board_items *items, const graph_json *decls)
 {
-    static const char *const code[] = {"function", "system", "view", "handler", "command", NULL};
+    static const char *const code[] = {"function", "system", "view", "predict", "handler", "command", NULL};
     static const char *const member_code[] = {"method", "operator", "sample", "sanitize", "extrapolate", "prepare", NULL};
     for (int i = 0; decls && decls->kind == GJ_ARRAY && i < decls->count; i++) {
         const graph_json *d = decls->items[i];

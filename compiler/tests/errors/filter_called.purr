@@ -1,0 +1,6 @@
+// expect: unknown function 'Chases'
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, PlayerID player) { return true; }
+system Ask(mut Enemy enemy) { if (Chases(enemy, default)) enemy.hp += 1; }

@@ -1,0 +1,7 @@
+// expect: and a filter can only read the match
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+event Seen { int by; }
+event(Seen seen) Hear(mut Enemy enemy) { enemy.hp -= seen.by; }
+predict Chases(Enemy enemy, PlayerID player) { this.Send(Seen { by = 1 }); return true; }

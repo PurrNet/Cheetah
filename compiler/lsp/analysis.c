@@ -2364,7 +2364,7 @@ static const char *decl_keyword(const decl *d)
     case DECL_ASSET: return "asset";
     case DECL_ALIAS: return "using";
     case DECL_SETTINGS: return "settings";
-    case DECL_SYSTEM: return d->is_view ? "view" : d->is_handler ? d->is_command ? "command" : "event" : "system";
+    case DECL_SYSTEM: return d->is_view ? "view" : d->is_filter ? "predict" : d->is_handler ? d->is_command ? "command" : "event" : "system";
     }
     return "";
 }
@@ -3864,6 +3864,8 @@ static void describe(const occurrence *o, sb *out)
             }
         } else {
             sb_put(out, o->decl->is_view ? "\n\nRuns once per frame. It reads the match and changes local state, never the match."
+                      : o->decl->is_filter ? "\n\nWhether a player's machine predicts an entity, or shows it as the server confirmed it. Its answer "
+                                             "replaces what the settings say. Where several filters match an entity, one `true` is enough."
                                          : o->decl->per_entity ? "\n\nRuns once per tick for every matching entity."
                                          : "\n\nRuns once per tick.");
         }
@@ -4032,7 +4034,7 @@ static void describe(const occurrence *o, sb *out)
             }
             sb_printf(out, "\n\nA second set of entities, separate from the one this %s runs for. `foreach` gives "
                            "rows with `entity` and the named components, in storage order, not sorted.",
-                      of && of->is_view ? "view" : command_code(of) ? "command" : of && of->is_handler ? "handler" : "system");
+                      of && of->is_view ? "view" : of && of->is_filter ? "filter" : command_code(of) ? "command" : of && of->is_handler ? "handler" : "system");
             // Local code reads the match as it sees it, or this machine's own entities as they are
             if (o->param->query_local && of && (of->is_view || of->is_local)) {
                 sb_put(out, " These are this machine's own entities.");
@@ -4094,6 +4096,7 @@ static void describe(const occurrence *o, sb *out)
                 : "\n\nThe input of the player who owns the entity, or the server's for unowned entities and once-only code.");
         }
         else if (o->param->mode == PARAM_EVENT) sb_put(out, of && of->is_command ? "\n\nThe untrusted command payload being handled, read-only." : "\n\nThe event being handled, read-only.");
+        else if (o->param->mode == PARAM_SENDER && of && of->is_filter) sb_put(out, "\n\nThe player whose machine asks: the one this machine plays.");
         else if (o->param->mode == PARAM_SENDER) sb_put(out, "\n\nThe PlayerID of the player who sent the command, "
                                                              "verified by the connection. Check its permissions "
                                                              "before changing the match. It's `default` when match "
@@ -4648,6 +4651,7 @@ static void describe_order(const decl *d, sb *out)
         sb_put(out, ".");
         return;
     }
+    if (d->is_filter) return;
     const int count = d->is_view ? A.prog->views.count : A.prog->systems.count;
     sb_printf(out, "\n\nRuns %s of %d %s", ordinal(d->index + 1), count,
               d->is_view ? "views each frame" : "systems each tick");
@@ -8582,7 +8586,7 @@ static void complete_systems(completion *c, const bool views)
     for (int i = 0; i < A.prog->decls.count; i++) {
         const decl *d = A.prog->decls.items[i];
         // A command's code is its one handler: nothing runs before or after it by name
-        if (d->kind == DECL_SYSTEM && d->is_view == views && has_name(d) && !command_code(d)) {
+        if (d->kind == DECL_SYSTEM && d->is_view == views && !d->is_filter && has_name(d) && !command_code(d)) {
             item(c, name_for(d), CK_FUNCTION, views ? "view" : "system", NULL, NULL);
         }
     }
@@ -9073,6 +9077,14 @@ static void complete_expression(completion *c, const loc at, const bool statemen
     }
 }
 
+static void complete_filter(completion *c)
+{
+    item(c, "predict", CK_SNIPPET, "predict Name(parameters, PlayerID player) { ... }",
+         "Whether a player's machine predicts an entity, or shows it as the server confirmed it. It replaces what the "
+         "settings say: everything, 'predictionRange' or 'Prediction.Owned'.",
+         "predict ${1:Name}($2, PlayerID player)\n{\n    return $0;\n}");
+}
+
 static void complete_declarations(completion *c)
 {
     item(c, "component", CK_SNIPPET, "component Name { fields }", NULL, "component ${1:Name}\n{\n    $0\n}");
@@ -9094,6 +9106,7 @@ static void complete_declarations(completion *c)
     item(c, "view", CK_SNIPPET, "view Name(parameters) { ... }",
          "Runs once per frame on this machine. It reads the match and writes local state.",
          "view ${1:Name}($2)\n{\n    $0\n}");
+    complete_filter(c);
     item(c, "input", CK_SNIPPET, "input Name { fields; Sample }", "What a player sends each tick.",
          "input ${1:Name}\n{\n    $0\n\n    Sample(Devices devices)\n    {\n    }\n}");
     item(c, "event", CK_SNIPPET, "event Name { fields }", "Something that happened, sent with Send.",
@@ -9157,6 +9170,7 @@ static void complete_code_declarations(completion *c)
     item(c, "view", CK_SNIPPET, "view Name(parameters) { ... }",
          "Runs once per frame on this machine. It reads the match and writes local state.",
          "view ${1:Name}($2)\n{\n    $0\n}");
+    complete_filter(c);
     item(c, "event handler", CK_SNIPPET, "event(Event e) Name(parameters) { ... }", NULL,
          "event(${1:Event} ${2:e}) ${3:Name}($4)\n{\n    $0\n}");
     item(c, "local event handler", CK_SNIPPET, "local event(Event e) Name(parameters) { ... }", NULL,
@@ -9259,7 +9273,7 @@ static void complete_overrides(completion *c)
                 sb_put(&header, ") ");
                 first = 1;
             } else if (v->kind == DECL_SYSTEM) {
-                sb_put(&header, v->is_view ? "view " : "system ");
+                sb_put(&header, v->is_view ? "view " : v->is_filter ? "predict " : "system ");
             } else {
                 sb_printf(&header, "%s%s%s", v->is_worker ? "local worker " : v->is_async ? "async " : "", v->is_cached ? "cached " : "",
                           v->is_mut_method ? "mut " : "");
@@ -9339,7 +9353,7 @@ static header_kind top_header(const int i)
     if (first < 1) return HEADER_ROUTINE;
     const token *keyword = &DOC->toks[first - 1];
     if (keyword->kind == T_RPAREN || keyword->kind == T_SYSTEM) return HEADER_SYSTEM; // event(Hit hit) TakeHit(
-    return keyword->kind == T_IDENT && str_eq_c(keyword->text, "view") ? HEADER_SYSTEM : HEADER_ROUTINE;
+    return keyword->kind == T_IDENT && (str_eq_c(keyword->text, "view") || str_eq_c(keyword->text, "predict")) ? HEADER_SYSTEM : HEADER_ROUTINE;
 }
 
 // Whether the handler whose trigger opens at token `open` is local: `local
@@ -9441,7 +9455,7 @@ static bool starts_declaration(const int i)
     if (starts_replace_word(i)) return true;
     if (t->kind == T_LBRACKET && t->at.col == decl_col_at(t->at)) return !attributes_before_field(DOC->toks, i); // Attributes
     if (t->kind == T_IDENT && t->at.col == decl_col_at(t->at) && DOC->toks[i + 1].kind == T_IDENT
-        && (str_eq_c(t->text, "input") || str_eq_c(t->text, "view") || str_eq_c(t->text, "struct")
+        && (str_eq_c(t->text, "input") || str_eq_c(t->text, "view") || str_eq_c(t->text, "predict") || str_eq_c(t->text, "struct")
             || str_eq_c(t->text, "event") || str_eq_c(t->text, "command") || str_eq_c(t->text, "enum") || str_eq_c(t->text, "scene")
             || str_eq_c(t->text, "local") || str_eq_c(t->text, "namespace")
             || str_eq_c(t->text, "using") || str_eq_c(t->text, "extern"))) {

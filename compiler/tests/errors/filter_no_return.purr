@@ -1,0 +1,6 @@
+// expect: filter 'Chases' doesn't return on every path
+// expect: end it with a return, like 'return false;'
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, PlayerID player) { if (enemy.target == player) return true; }
