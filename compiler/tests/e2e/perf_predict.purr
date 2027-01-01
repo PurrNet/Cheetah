@@ -20,6 +20,11 @@ settings
 #if LISTS
 component History { List<int> values; }
 #endif
+#if PARENTS
+component Part { int ticks; }
+component Weapon { int swings; }
+component Relic { int held; }
+#endif
 component Unit { float3 goal; float speed; int walked; int bumps; }
 #if BLOCK
 component Hero { int steps; float health; int hits; }
@@ -103,6 +108,8 @@ system Fill(mut Field field)
 #if HIDDEN
         Spawn(Transform { localPosition = Place(field.random, field.side) + float3(100, 0, 0) },
             Visibility { group = Visibility.CreateGroup(Audience.All) },
+#elif PARENTS
+        var unit = Spawn(Transform { localPosition = Place(field.random, field.side) },
 #else
         Spawn(Transform { localPosition = Place(field.random, field.side) },
 #endif
@@ -110,12 +117,30 @@ system Fill(mut Field field)
             History { },
 #endif
             Unit { goal = Place(field.random, field.side), speed = 1 + field.random.NextFloat() * 3 });
+#if PARENTS
+        if (field.made % 4 == 0)
+        {
+            var kids = field.made % 8 == 0 ? 2 : 1;
+            for (var c = 0; c < kids; c++)
+            {
+                var part = Spawn(Transform { localPosition = float3(0, 1 + float(c), 0) }, Part { });
+                part.SetParent(unit, false);
+            }
+        }
+#endif
         field.made += 1;
     }
 }
 event(PlayerJoined joined) Join(mut Field field)
 {
+#if PARENTS
+    var hero = Spawn(Transform { localPosition = float3(field.joined * field.apart, 0, 0) }, Hero { }, Owner { player = joined.player });
+    var weapon = Spawn(Transform { localPosition = float3(0.5, 0, 0) }, Weapon { });
+    weapon.SetParent(hero, false);
+    Spawn(Transform { localPosition = float3(field.joined * field.apart + 1.0, 0, 0) }, Relic { });
+#else
     Spawn(Transform { localPosition = float3(field.joined * field.apart, 0, 0) }, Hero { }, Owner { player = joined.player });
+#endif
     field.joined += 1;
 }
 #if BLOCK
@@ -237,7 +262,7 @@ system Hunt(mut Transform transform, mut Unit unit, query (Transform at, with He
 }
 #endif
 
-#if WALK || CROWD || SHOTS || HUNT || CENSUS
+#if WALK || CROWD || SHOTS || HUNT || CENSUS || PARENTS
 system Walk(mut Transform transform, mut Unit unit, Time time)
 {
     var way = unit.goal - transform.localPosition;
@@ -282,6 +307,42 @@ system Fly(mut Transform transform, mut Shot shot)
     transform.localPosition += shot.way;
     shot.left -= 1;
     if (shot.left <= 0) this.Destroy();
+}
+#endif
+
+#if PARENTS
+system Spin(mut Transform transform, mut Part part)
+{
+    part.ticks += 1;
+    transform.localPosition.y = 1.0 + float(part.ticks % 10) * 0.05;
+}
+system Swing(mut Transform transform, mut Weapon weapon)
+{
+    weapon.swings += 1;
+    transform.localPosition.z = float(weapon.swings % 8) * 0.1;
+}
+system Equip(Hero hero, Transform at, query (Transform at, with Relic) relics, mut World world)
+{
+    if (hero.steps % 30 == 15)
+    {
+        foreach (var row in relics)
+        {
+            if (world.Parent(row.entity) != default) continue;
+            if (Math.LengthSq(row.at.localPosition - at.localPosition) > 25) continue;
+            row.entity.SetParent(this, false);
+            world.Edit<Relic>(row.entity, r) { r.held += 1; }
+            return;
+        }
+    }
+    else if (hero.steps > 0 && hero.steps % 30 == 0)
+    {
+        foreach (var row in relics)
+        {
+            if (world.Parent(row.entity) != this) continue;
+            row.entity.SetParent(default, true);
+            return;
+        }
+    }
 }
 #endif
 
