@@ -2642,7 +2642,7 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each, and
     # what a game's own filter says, in one
-    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS BAGS LISTED CHORES BROODS ENEMIES)
+    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D JOINTS JOINTS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS BAGS LISTED CHORES BROODS ENEMIES)
         set(modes ALL RANGE OWNED)
         if(kind STREQUAL "ENEMIES")
             list(APPEND modes FILTER)
@@ -2652,9 +2652,9 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
             set(bridge)
             set(package)
             set(physics)
-            if(kind MATCHES "^PHYSICS" OR kind STREQUAL "LOOT")
+            if(kind MATCHES "^PHYSICS|^JOINTS" OR kind STREQUAL "LOOT")
                 set(dimension 3)
-                if(kind STREQUAL "PHYSICS2D")
+                if(kind MATCHES "2D$")
                     set(dimension 2)
                 endif()
                 set(physics purr_box${dimension}d)

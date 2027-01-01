@@ -1,9 +1,9 @@
 // Kinds of games, one by a define, for what a client pays to predict everything, what's near its player (RANGE), what is
 // its own (OWNED) or what the game's filter says (FILTER): perf_predict.c plays them.
-#if PHYSICS || LOOT
+#if PHYSICS || LOOT || JOINTS
 using Box3D;
 #endif
-#if PHYSICS2D
+#if PHYSICS2D || JOINTS2D
 using Box2D;
 #endif
 settings
@@ -53,16 +53,31 @@ singleton Field { int wanted; int made; float side; Random random; int alive; fl
 scene Main { }
 float3 Place(mut Random random, float side) { return float3(random.NextFloat() * 2 - 1, 0, random.NextFloat() * 2 - 1) * side; }
 
-#if PHYSICS || LOOT
+#if PHYSICS || LOOT || JOINTS
 event(EarlySpawned) Ground(with Main) { Spawn(Body { type = BodyType.Static, position = float3(0, -1, 0) }, Box { size = float3(4000, 2, 4000) }); }
 system Fill(mut Field field)
 {
+#if JOINTS
+    while (field.made < field.wanted) // Chains of four balls
+    {
+        var at = Place(field.random, field.side);
+        mut Entity last = default;
+        for (var i = 0; i < 4; i++)
+        {
+            var ball = Spawn(Body { position = float3(at.x + i * 1.2, 0.5, at.z), velocity = Place(field.random, 3) }, Sphere { radius = 0.5 }, Unit { speed = 1 });
+            if (i > 0) Spawn(Joint { a = last, b = ball }, DistanceJoint { length = 1.2 });
+            last = ball;
+        }
+        field.made += 4;
+    }
+#else
     while (field.made < field.wanted)
     {
         var at = Place(field.random, field.side);
         Spawn(Body { position = float3(at.x, 0.5, at.z), velocity = Place(field.random, 3) }, Sphere { radius = 0.5 }, Unit { speed = 1 });
         field.made += 1;
     }
+#endif
 }
 event(PlayerJoined joined) Join(mut Field field)
 {
@@ -88,11 +103,26 @@ system Roll(mut Body body, mut Unit unit, Time time)
     body.velocity -= Math.Normalize(float3(body.position.x, 0, body.position.z)) * (unit.speed * time.dt);
     unit.walked += 1;
 }
-#elif PHYSICS2D
+#elif PHYSICS2D || JOINTS2D
 // The same seen from above: nothing pulls the balls down
 event(EarlySpawned) Flat(with Main, mut Physics physics) { physics.gravity = float2(0, 0); }
 system Fill(mut Field field)
 {
+#if JOINTS2D
+    while (field.made < field.wanted) // Chains of four balls
+    {
+        var at = Place(field.random, field.side);
+        mut Entity last = default;
+        for (var i = 0; i < 4; i++)
+        {
+            var way = Place(field.random, 3);
+            var ball = Spawn(Body { position = float2(at.x + i * 1.2, at.z), velocity = float2(way.x, way.z) }, Circle { radius = 0.5 }, Unit { speed = 1 });
+            if (i > 0) Spawn(Joint { a = last, b = ball }, DistanceJoint { length = 1.2 });
+            last = ball;
+        }
+        field.made += 4;
+    }
+#else
     while (field.made < field.wanted)
     {
         var at = Place(field.random, field.side);
@@ -100,6 +130,7 @@ system Fill(mut Field field)
         Spawn(Body { position = float2(at.x, at.z), velocity = float2(way.x, way.z) }, Circle { radius = 0.5 }, Unit { speed = 1 });
         field.made += 1;
     }
+#endif
 }
 event(PlayerJoined joined) Join(mut Field field)
 {
@@ -435,7 +466,7 @@ system Equip(Hero hero, Transform at, query (Transform at, with Relic) relics, m
 
 // What a game draws of it: where each thing is
 local singleton Drawn { float x; int things; }
-#if PHYSICS || PHYSICS2D || LOOT
+#if PHYSICS || PHYSICS2D || LOOT || JOINTS || JOINTS2D
 view Look(Body body, mut Drawn drawn) { drawn.x += body.position.x; drawn.things += 1; }
 #else
 view Look(Transform transform, mut Drawn drawn) { drawn.x += transform.localPosition.x; drawn.things += 1; }
