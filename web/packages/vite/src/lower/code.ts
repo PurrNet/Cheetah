@@ -4299,6 +4299,7 @@ export class Code {
         if (known) return known;
         const none = nothing(node);
         if (want?.k === "maybe") this.ask(node); // (Where it goes may have none, so a none is not to be a zero there)
+        if (want?.k === "maybe" && ts.isNonNullExpression(node)) return this.expression(node.expression, want); // `const name: string | undefined = this.names[i]!`
         if (none && want?.k === "maybe") return { code: "null", type: want.of, optional: none };
         if (none === "undefined" && want && namesNone(want)) return { code: want.k === "struct" ? `${want.of.name} { }` : "default", type: want };
         // (What is written in one of these is written in the place itself)
@@ -7271,6 +7272,7 @@ export class Code {
                 if (!this.steadily(at.expression)) continue;
                 const of = this.asItIs(at.expression);
                 if (of.optional) tests.unshift(this.isNone(of, false).code); // this.path?.length
+                else if (this.unsaid(at.expression, of.type)) throw this.neverOther(at.expression, of.type, "?.");
                 continue;
             }
             const picks = alone && ts.isCallExpression(node) && skipOuter(node.expression) === at && ts.isPropertyAccessExpression(at) && (this.classes.plainRuns(at.name)?.cases.length ?? 0) > 1;
@@ -10188,7 +10190,7 @@ export class Code {
 
     /** Whether `node` always has a value, here and in TypeScript: `??` never gives its other side, and it is never undefined. */
     private always(node: ts.Expression, type: PType): boolean {
-        return this.classes.outside.value(node) !== undefined || alwaysThere(this.checker, this.classes.options, node, type);
+        return this.classes.outside.value(node) !== undefined || alwaysThere(this.checker, this.classes.options, node, type) && !this.classes.nones.unsaid(node);
     }
 
     /** `is`, the answer to what is asked of `node`, once what `node` calls has run: `this.bump() !== undefined` is true, and bumps. */
@@ -10207,17 +10209,26 @@ export class Code {
     }
 
     /** ...with `node ?? other` and `node ??= other`. */
-    private neverOther(node: ts.Expression, type: PType, operator: "??" | "??=" | "||"): Refused {
+    private neverOther(node: ts.Expression, type: PType, operator: "??" | "??=" | "||" | "?."): Refused {
         return this.refuse("PTS0002", node, this.unsetSaid(node, type) ?? (type.k === "player" ? `${node.getText()} is noPlayer when empty, never undefined. Check === noPlayer instead of ${operator}.`
             : `${operator} doesn't work on ${spoken(type)}. Use an if.`));
     }
 
     /** What is wrong with asking whether `node` has a value where it's declared as one that has, and nothing gives it one: `hp!: i32`. */
     private unsetSaid(node: ts.Expression, type: PType): string | null {
-        const made = unsetAt(this.checker, this.classes.options, node);
-        if (!made) return null;
+        const made = unsetAt(this.checker, this.classes.options, node), unsaid = made ? null : this.unsaid(node, type);
+        if (!made) return unsaid;
         const name = made.name.getText(), as = made.type?.getText() ?? this.checker.typeToString(this.checker.getTypeAtLocation(made));
         return `${node.getText()} is ${startOf(type)} until it's set, never undefined. Write ${ts.isPropertyDeclaration(made) ? `${name}?: ${as}` : `${name}: ${as} | undefined`}.`;
+    }
+
+    /** ...where a line gives it what may be missing, and its type doesn't say so: `const name: string = this.names[i]!`. */
+    private unsaid(node: ts.Expression, type: PType): string | null {
+        const none = alwaysThere(this.checker, this.classes.options, node, type) && this.classes.nones.unsaid(node), at = skipOuter(node);
+        if (!none) return null;
+        const made = ts.isCallExpression(at) ? this.checker.getResolvedSignature(at)?.declaration : this.checker.getSymbolAtLocation(ts.isPropertyAccessExpression(at) ? at.name : at)?.valueDeclaration;
+        const as = (made as ts.VariableDeclaration | undefined)?.type?.getText() ?? this.checker.typeToString(this.checker.getTypeAtLocation(node));
+        return `${node.getText()} can't be ${none} by its type. Declare it ${as} | ${none}.`;
     }
 
     /** `left op right` of two values: arithmetic, a comparison, text joined. */
