@@ -1064,6 +1064,7 @@ typedef VEC(expr *) stored_places;
 static expr *stored_field_of(const gen *g, const expr *e);
 static bool stored_place(gen *g, sb *o, const expr *place, stored_places *out, const comp_mask *makes);
 static const once_place *once_at(const gen *g, const expr *field);
+static void once_beside(const gen *g, const decl *d, const expr *field);
 static bool once_open(gen *g, const struct stmt *loop, bool block);
 static void once_say(gen *g, const struct stmt *loop, const char *counts, const char *of);
 static void once_close(gen *g, int before, bool block);

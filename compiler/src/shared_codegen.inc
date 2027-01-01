@@ -1983,6 +1983,7 @@ static bool stored_place(gen *g, sb *o, const expr *place, stored_places *out, c
         once_own(g, o, found, sm);
         sb_printf(o, "%s *%s = %s; ", ct, at, found->write);
     } else {
+        once_beside(g, d, sm);
         sb_printf(o, "%s *%s = purr_smut_%s_%s(", ct, at, type_cname(d), field_cname(sm->field));
         gen_store_ptr(g, o, d->shared_index);
         sb_put(o, ", ");
@@ -2119,6 +2120,7 @@ static void gen_shared_assign_direct(gen *g, sb *o, const stmt *s, const decl *d
     const char *name = type_cname(d);
     const char *fn = field_cname(s->target->field);
     expr cur = *s->target;
+    once_beside(g, d, s->target);
     indent(g, o);
     if (s->op != T_ASSIGN && !type_needs_own(ft)) {
         sb_printf(o, "{ %s *purr_sp = purr_smut_%s_%s(", c_type(ft), name, fn);

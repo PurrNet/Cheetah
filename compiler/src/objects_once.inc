@@ -531,6 +531,24 @@ static const once_place *once_at(const gen *g, const expr *field)
     return NULL;
 }
 
+// `field` of `d` is written by what isn't the address a loop around it found: that loop would read the page it had before
+// from there on, which no error says. once_unwritten keeps a loop from finding one it has such a write to, so there's none:
+// a compiler that isn't a released one (PURRC_CHECKS, compiler/CMakeLists.txt) stops at it, and with that its tests
+static void once_beside(const gen *g, const decl *d, const expr *field)
+{
+#ifdef PURRC_CHECKS
+    for (int i = 0; i < g->once.count; i++) {
+        const once_place *const p = &g->once.items[i];
+        if (p->of != d || p->field != field->field || p->routine != g->routine || p->code != g->code || p->frame != g->frame) continue;
+        say_error("line %d writes '%s' of a " STR_FMT ", and not through the address that the loop around it found for '%s'",
+                  field->at.line, field_cname(field->field), STR_ARG(d->name), p->key);
+        exit(3);
+    }
+#else
+    (void)g, (void)d, (void)field;
+#endif
+}
+
 // Before a write through it: its page made this world's, at the loop's first
 static void once_own(gen *g, sb *o, const once_place *p, const expr *field)
 {
