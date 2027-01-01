@@ -531,6 +531,11 @@ purr_add_game(purrc_e2e_transform_named_embed EMBED SOURCES e2e/transform_named.
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/transform_named_embed_test.c")
 target_include_directories(purrc_e2e_transform_named_embed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_transform_named_embed COMMAND purrc_e2e_transform_named_embed)
+purr_add_game(purrc_e2e_transform_named_embed_stored EMBED OBJECTS_STORED SOURCES e2e/transform_named.purr e2e/transform_named.tprefab NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/transform_named_embed_test.c")
+target_include_directories(purrc_e2e_transform_named_embed_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_transform_named_embed_stored PRIVATE PURR_TRANSFORM_NAMED_STORED=1)
+add_test(NAME purrc_e2e_transform_named_embed_stored COMMAND purrc_e2e_transform_named_embed_stored)
 # ...where any code that writes the field makes it name any entity, and keeps every one
 add_test(NAME purrc_transform_kept_written
     COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/transform_kept_written"

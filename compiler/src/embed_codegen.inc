@@ -2177,7 +2177,7 @@ static void gen_embed_match_writes(gen *g, const decl_list *matched)
                 embed_make_value(o, said, "made", "&from", "        ", 0);
                 sb_put(o, "        if (!ok) break;\n");
             }
-            if (f->places) embed_check_places(o, f->type, "made");
+            if (f->places) embed_check_places(o, said, "made");
             if (component) {
                 sb_printf(o, "        %s held;\n        if (!purr_load_%s(w, e, &held)) {\n            ok = false;\n            break;\n        }\n"
                              "        %s *cell = &held;\n",

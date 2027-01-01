@@ -204,6 +204,12 @@ static bool is_box(const type t)
     return t.kind == TY_STRUCT && t.decl && t.decl->is_box;
 }
 
+// What a new box is made with (new_object), or `e` where it's something else
+static const expr *unboxed(const expr *e)
+{
+    return e->kind == E_LITERAL && is_box(e->type) && e->inits.count == 1 ? e->inits.items[0].value : e;
+}
+
 // Whether a `t` is the number of an object: a box, or a class's twin
 static bool is_kept(const type t)
 {
@@ -423,6 +429,8 @@ static void moved_expr(checker *c, const expr *e, expr *to)
 }
 
 // The checked expression `e`, a plain value nobody has a name for, as a new object of the type `kept`
+static bool gives_entities(type t);
+static void note_give(const checker *c, const void *to, str field, const expr *value, const expr *under);
 static type new_object(checker *c, expr *e, const type kept)
 {
     c->prog->uses_text = true; // Made in the scratch area, and then the match's own
@@ -452,7 +460,9 @@ static type new_object(checker *c, expr *e, const type kept)
     const field_init value = {.name = d->is_box ? d->fields.items[0].name : str_from(""), .at = held->at, .value = held,
                               .field = d->is_box ? &d->fields.items[0] : NULL};
     vec_push(e->inits, value);
-    for (int i = 0; i < d->fields.count; i++) d->fields.items[i].code_writes = true;
+    if (d->is_box && gives_entities(held->type)) note_give(c, d, value.name, held, NULL); // ...which any list of its type can be
+    // (Of a box it says that code changes what is in one where it is: kept_list_alone)
+    for (int i = 0; !d->is_box && i < d->fields.count; i++) d->fields.items[i].code_writes = true;
     return kept;
 }
 
