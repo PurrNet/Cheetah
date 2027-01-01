@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const COUNT = 700, all = Array.from({ length: COUNT }, (_, i) => i); // (Two types each)
+const all = Array.from({ length: 1100 }, (_, i) => i);
 const folder = mkdtempSync(join(tmpdir(), "purr-many-"));
 writeFileSync(join(folder, "game.purr"), `${all.map((i) => `struct Row${i} { int hp; List<int> items; }`).join("\n")}
 singleton Bag
