@@ -121,7 +121,7 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     };
     let lines = linesOf(checker, sources), calls = callsOf(checker, sources), chose = choose(checker, lines, calls, picked, at);
     /** The scripts with their classes parted, and what is said of that, each at its place there. */
-    const base = new Map<string, string>(), parting = chose.things.length ? part(chose, lines, { checker, calls, isWhole, ...edited() }) : null;
+    const base = new Map<string, string>(), parting = chose.things.length ? part(chose, lines, { root, checker, calls, isWhole, ...edited() }) : null;
     if (parting) {
         for (const [file, by] of parting.edits) if (by.any) base.set(file.fileName, by.done());
         for (const [name, text] of base) frontend.instead.set(name, text);
@@ -230,7 +230,7 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     };
     const inView = (at: Note) => viewsIn(at.file.fileName).some(({ view, file }) => lineNow(at.file, at.at) >= lineNow(file, view.lines[0]!.getStart(file)) && lineNow(at.file, at.at) <= lineNow(file, view.lines.at(-1)!.end));
     const problemsIn = listed(problems, p => p.file), callsOfIn = listed(problems.filter(p => USED.test(p.message)), p => USED.exec(p.message)![1]!), baseOf = (file: string) => file.slice(file.lastIndexOf("/") + 1);
-    const leftOf = placed(parting?.left ?? []).filter(({ note, drawn }) => !drawn || !inView(note) && [...problemsIn(drawn.note.file.fileName), ...callsOfIn(baseOf(drawn.note.file.fileName))].some(p => isOn(p, drawn))), covered = placed(parting?.covered ?? []), pictures = parting?.done.length ? noPictures(parting, disks, program, calls) : [], isShown = new Set(pictures.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}|TypeScript says: ${n.said}`));
+    const leftOf = placed(parting?.left ?? []).filter(({ note, drawn }) => !drawn || !inView(note) && [...problemsIn(drawn.note.file.fileName), ...callsOfIn(baseOf(drawn.note.file.fileName))].some(p => isOn(p, drawn))), covered = placed(parting?.covered ?? []), pictures = parting?.done.length ? noPictures(parting, disks, program, calls).filter(n => !leftOf.some(({ note, to }) => note.file.fileName === n.file.fileName && lineNow(n.file, n.at) >= lineNow(note.file, note.at) && lineNow(n.file, n.at) <= lineNow(to.file, to.at))) : [], isShown = new Set(pictures.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}|TypeScript says: ${n.said}`));
     /** Where the porter says of a split class's line what is left: the front end's word on it is another of the same. */
     const leftIn = listed(leftOf, n => n.note.file.fileName), coveredIn = listed(covered, n => n.note.file.fileName), leftAt = listed(leftOf, n => baseOf(n.note.file.fileName)), hidden = listed(parting?.hidden ?? [], h => h.one.file.fileName), isPictures = new Set(pictures.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}`));
     const isSplits = (p: Problem) => [...leftIn(p.file), ...coveredIn(p.file), ...leftAt(USED.exec(p.message)?.[1] ?? "")].some(n => isOn(p, n))
@@ -286,7 +286,7 @@ interface Parting extends Omit<Split, "why" | "whole" | "sprites"> {
 }
 
 /** Parts each of `chose`'s things that can be. */
-function part(chose: ReturnType<typeof choose>, lines: readonly Line[], given: { readonly checker: ts.TypeChecker; readonly calls: ReturnType<typeof callsOf>; readonly isWhole: (file: ts.SourceFile) => boolean; readonly edits: ReadonlyMap<ts.SourceFile, Edits>; readonly editsOf: (file: ts.SourceFile) => Edits }): Parting {
+function part(chose: ReturnType<typeof choose>, lines: readonly Line[], given: { readonly root: string; readonly checker: ts.TypeChecker; readonly calls: ReturnType<typeof callsOf>; readonly isWhole: (file: ts.SourceFile) => boolean; readonly edits: ReadonlyMap<ts.SourceFile, Edits>; readonly editsOf: (file: ts.SourceFile) => Edits }): Parting {
     const isMatchs = new Set(chose.stays.filter(s => s.isMatchs).map(s => s.made)), others = [...chose.ported, ...chose.already, ...lines.filter(line => line.all.some(one => isMatchs.has(one)))].flatMap(line => [...line.all]).filter(one => given.isWhole(one.file));
     const made = split(chose.things, { ...given, others });
     return { ...made, edits: given.edits, parted: { done: new Set(made.done.map(line => keyOf(line.top))), whole: new Map([...made.whole].map(([top, why]) => [keyOf(top), why])), sprites: new Map([...made.sprites].map(([top, name]) => [keyOf(top), name])) },

@@ -98,6 +98,11 @@ export class Edits {
             && s.importClause.namedBindings && ts.isNamedImports(s.importClause.namedBindings) ? [s.importClause.namedBindings] : []);
     }
 
+    /** What its lines are moved in by. */
+    get unit(): string {
+        return /\n(\t| {2,8})[^\s*]/.exec(this.text)?.[1] ?? "    ";
+    }
+
     /** The space that the line of `at` starts with. */
     indentOf(at: number): string {
         const start = this.text.lastIndexOf("\n", at - 1) + 1;

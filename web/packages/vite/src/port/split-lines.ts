@@ -8,6 +8,7 @@ import { memberDeclaration } from "./calls.js";
 import type { Line } from "./classes.js";
 import { bare } from "./draws.js";
 import type { Edits } from "./edits.js";
+import type { Bodies, BodyPlan } from "./split-bodies.js";
 
 /** How the classes of one line are split. */
 export interface Plan {
@@ -26,6 +27,8 @@ export interface Plan {
     readonly show: string;
     /** Which of `turn`, `active` and `visible` a line needs, and whether one reads the turn for itself: Phaser's is within half a turn. */
     readonly needs: Set<"turn" | "active" | "visible" | "half">;
+    /** What its code does with its Arcade body. Null where it has none. */
+    readonly body: BodyPlan | null;
 }
 
 /** A parameter of a split class's constructor, a member of what it's handed, or a field, that goes: the scene, which its sprite has, or a frame that nobody gives. */
@@ -41,6 +44,8 @@ export interface Into {
     readonly scene: string;
     /** What the constructor is handed and a field keeps for it, by its text. */
     readonly kept: ReadonlyMap<string, string>;
+    /** It goes to another method of the match's, where there is a body: what it asks of the page is what it asked in its own. */
+    readonly isMatchs?: true;
 }
 
 const A = ts.SyntaxKind;
@@ -52,6 +57,14 @@ const SETTERS: Readonly<Record<string, string>> = { alpha: "setAlpha", tint: "se
 /** The engine's own that are no look: its events, its data, its body and its scene. */
 export const OTHERS: ReadonlySet<string> = new Set(["on", "once", "off", "emit", "addListener", "removeListener", "removeAllListeners", "setData", "getData", "incData", "toggleData", "data", "body", "scene", "destroy", "active", "x", "y", "z", "w", "rotation", "angle", "scale", "scaleX", "scaleY",
     "setInteractive", "setImmovable", ...PLACES]);
+
+/** What an Arcade sprite's own methods do with its body. */
+const BODIES = /^(?:setVelocity[XY]?|disableBody|enableBody|setCollideWorldBounds)$/;
+/** How large it's shown, which the match has no word for where there is a body. */
+const SCALES = /^(?:setScale|scale[XY]?)$/;
+
+/** Whether `name`, one of the engine's own, is no look of `plan`'s. */
+export const isOther = (name: string, plan: Plan): boolean => OTHERS.has(name) && !(plan.body && SCALES.test(name)) || !!plan.body && BODIES.test(name);
 
 /** What a line on lines of their own is written with between them: `; ` where its whole function is on one line. */
 export function between(own: Edits, at: ts.Node): string {
@@ -75,12 +88,12 @@ function isBuiltIn(checker: ts.TypeChecker, e: ts.CallExpression | ts.NewExpress
 }
 
 /** `text` where more is multiplied with it. */
-const factor = (e: ts.Expression, text: string): string => ts.isBinaryExpression(e) || ts.isConditionalExpression(e) || ts.isArrowFunction(e) ? `(${text})` : text;
+export const factor = (e: ts.Expression, text: string): string => ts.isBinaryExpression(e) || ts.isConditionalExpression(e) || ts.isArrowFunction(e) ? `(${text})` : text;
 /** ...and where it's taken away. */
-const term = (e: ts.Expression, text: string): string => ts.isBinaryExpression(e) && ![A.AsteriskToken, A.SlashToken, A.PercentToken].includes(e.operatorToken.kind) || ts.isConditionalExpression(e) || ts.isArrowFunction(e) ? `(${text})` : text;
+export const term = (e: ts.Expression, text: string): string => ts.isBinaryExpression(e) && ![A.AsteriskToken, A.SlashToken, A.PercentToken].includes(e.operatorToken.kind) || ts.isConditionalExpression(e) || ts.isArrowFunction(e) ? `(${text})` : text;
 
 /** Whether `e` can be written twice: `this`, `this.target`, `bullets[i]`. */
-function isPath(e: ts.Expression): boolean {
+export function isPath(e: ts.Expression): boolean {
     e = bare(e);
     return e.kind === A.ThisKeyword || ts.isIdentifier(e) || ts.isPropertyAccessExpression(e) && !e.questionDotToken && isPath(e.expression)
         || ts.isElementAccessExpression(e) && !e.questionDotToken && isPath(e.expression) && (isPath(e.argumentExpression) || ts.isLiteralExpression(e.argumentExpression));
@@ -106,7 +119,8 @@ export class Lines {
         /** A line that the match needs none of: `super.preUpdate(time, delta);`. */
         private readonly isDropped: (s: ts.Statement) => boolean,
         /** What the developer has to do at a line, in the porter's words. */
-        private readonly say: (at: ts.Node, message: string, isDrawn?: boolean) => void) {}
+        private readonly say: (at: ts.Node, message: string, isDrawn?: boolean) => void,
+        private readonly bodies: () => Bodies) {}
 
     /** The plan of what `e` is, where that is one of the classes that are split. */
     planOf(e: ts.Node): Plan | undefined {
@@ -136,7 +150,7 @@ export class Lines {
 
     /** Whether `name`, a method of the engine's, sets what the match has of such a thing. */
     isPlaces(name: string, plan: Plan): boolean {
-        return PLACES.has(name) || name === "setVisible" && plan.needs.has("visible");
+        return PLACES.has(name) && !(plan.body && SCALES.test(name)) || name === "setVisible" && plan.needs.has("visible") || !!plan.body && BODIES.test(name);
     }
 
     /** Whether `of.name` is the engine's, or the project's word for one of its own: `body: Phaser.Physics.Arcade.Body;`. */
@@ -179,7 +193,12 @@ export class Lines {
             if (made) own.put(n.body.getStart(), n.body.end, made.length === 1 ? made[0]! : `{ ${made.join("; ")}; }`);
             else this.visit(n.body, into);
         } else if (ts.isPropertyAccessExpression(n)) this.access(n, into);
-        else if (!into && ts.isCallExpression(n) && this.maths(n)) return;
+        else if ((!into || into.isMatchs) && ts.isCallExpression(n) && this.maths(n)) return;
+        else if (ts.isCallExpression(n) && this.bodies().skips.has(n)) { // .setImmovable(true), which its entity says
+            const from = (bare(n.expression) as ts.PropertyAccessExpression).expression;
+            this.visit(from, into);
+            own.put(from.end, n.end, "");
+        } else if (ts.isCallExpression(n) && this.bodies().call(n, into)) return;
         else if (ts.isNewExpression(n) || ts.isCallExpression(n) && n.expression.kind === A.SuperKeyword) this.handed(n, into);
         else if (n.kind === A.ThisKeyword || ts.isIdentifier(n)) this.named(n as ts.Expression, into);
         else if (ts.isShorthandPropertyAssignment(n)) {
@@ -191,7 +210,7 @@ export class Lines {
     /** `statements`, two that say where the thing is as one: `this.x += a; this.y += b;`. */
     list(statements: readonly ts.Statement[], into: Into | null = null): void {
         for (let i = 0; i < statements.length; i++) {
-            const one = statements[i]!, next = statements[i + 1], own = this.editsOf(one.getSourceFile()), both = next && this.both(one, next, into);
+            const one = statements[i]!, next = statements[i + 1], own = this.editsOf(one.getSourceFile()), both = next && (this.both(one, next, into) ?? this.bodies().both(one, next, into));
             if (this.isDropped(one)) own.cut(one);
             else if (both) own.put(one.getStart(), (next as ts.ExpressionStatement).expression.end, both), i++;
             else this.visit(one, into);
@@ -247,6 +266,8 @@ export class Lines {
     /** What stands for the line `e`, each a statement. Null where it stays one, and only what it names changes. */
     private made(e: ts.Expression, into: Into | null): string[] | null {
         e = bare(e);
+        const own = this.bodies().line(e, into);
+        if (own) return own;
         if (ts.isBinaryExpression(e) && e.operatorToken.kind === A.CommaToken) { // this.x++, this.y--
             const both = [e.left, e.right].map(one => this.made(one, into));
             return both.some(Boolean) ? both.flatMap((one, i) => one ?? [this.text([e.left, e.right][i]!, into)]) : null;
@@ -267,6 +288,7 @@ export class Lines {
         const { text: name } = to.name;
         if (!isPath(to.expression)) return null;
         if (op === A.EqualsToken && Object.hasOwn(SETTERS, name) && by && !(name === "visible" && plan.needs.has("visible"))) return [`${this.spriteOf(to.expression, plan, into)}.${SETTERS[name]}(${this.text(by, into)})`];
+        if (plan.body && SCALES.test(name)) return op === A.EqualsToken && name === "scale" && by ? [`${this.spriteOf(to.expression, plan, into)}.setScale(${this.text(by, into)})`] : null;
         const is = this.place(name, this.on(to.expression, into), plan, op, by, into, to);
         return is === null ? null : [is];
     }
@@ -318,15 +340,20 @@ export class Lines {
             at = bare(at);
             const on = ts.isCallExpression(at) ? bare(at.expression) : null;
             if (!on || !ts.isPropertyAccessExpression(on)) return links;
-            links.unshift({ name: on.name.text, call: at as ts.CallExpression });
+            if (!this.bodies().skips.has(at)) links.unshift({ name: on.name.text, call: at as ts.CallExpression });
             at = on.expression;
         }
     }
 
+    /** `e` without what its class's entity says of it: `this` of `this.setImmovable(true)`. */
+    private unskipped(e: ts.Expression): ts.Expression {
+        for (let at = bare(e); ; at = bare((bare(at.expression) as ts.PropertyAccessExpression).expression)) if (!ts.isCallExpression(at) || !this.bodies().skips.has(at)) return at;
+    }
+
     /** The calls of `e` that say how it looks, where others of it say where it is: `setTint(red)` of `this.setScale(2).setTint(red)`. */
     looksOf(e: ts.Expression): readonly ts.CallExpression[] {
-        const links = this.links(e), first = links[0] && bare(links[0].call.expression) as ts.PropertyAccessExpression, plan = first && bare(first.expression).kind === A.ThisKeyword && this.planOf(first.expression);
-        if (!plan || !links.some(l => this.isPlaces(l.name, plan)) || !links.every(l => this.isPlaces(l.name, plan) || !OTHERS.has(l.name))) return [];
+        const links = this.links(e), first = links[0] && bare(links[0].call.expression) as ts.PropertyAccessExpression, of = first && this.unskipped(first.expression), plan = of?.kind === A.ThisKeyword && this.planOf(of);
+        if (!plan || !links.some(l => this.isPlaces(l.name, plan)) || !links.every(l => this.isPlaces(l.name, plan) || !isOther(l.name, plan))) return [];
         return links.filter(l => !this.isPlaces(l.name, plan)).map(l => l.call);
     }
 
@@ -338,32 +365,45 @@ export class Lines {
     /** `this.setPosition(1, 2).setTint(red)`: where it is by itself, and its look by itself. */
     private called(e: ts.CallExpression, into: Into | null): string[] | null {
         const links = this.links(e);
-        const first = links[0] && bare(links[0].call.expression) as ts.PropertyAccessExpression, plan = first && this.planOf(first.expression);
-        if (!plan || !this.isEngines(first)) {
+        const first = links[0] && bare(links[0].call.expression) as ts.PropertyAccessExpression, of = first && this.unskipped(first.expression), plan = of && this.planOf(of);
+        if (!plan || !this.isEngines(first!)) {
             const start = this.start(e);
             if (start) this.soft.add(start);
             return null;
         }
-        if (links.length === 1 && links[0]!.name === "destroy") return [`${this.on(first.expression, into)}.destroy()`]; // (Simulated has its own)
+        if (links.length === 1 && links[0]!.name === "destroy") return [`${this.on(of!, into)}.destroy()`]; // (Simulated has its own)
         if (!links.some(l => this.isPlaces(l.name, plan))) {
-            this.soft.add(first);
+            this.soft.add(first!);
             return null;
         }
-        if (!isPath(first.expression)) return null;
-        const all: string[] = [], on = this.on(first.expression, into), args = (call: ts.CallExpression) => call.arguments.map(a => this.text(a, into)).join(", ");
+        if (!isPath(of!)) return null;
+        const all: string[] = [], on = this.on(of!, into), args = (call: ts.CallExpression) => call.arguments.map(a => this.text(a, into)).join(", ");
         let look = "";
         for (const { name, call } of links) {
             if (!this.isPlaces(name, plan)) {
                 if (this.lookless.has(e)) continue;
-                look = `${look || this.spriteOf(first.expression, plan, into)}.${name}(${args(call)})`;
+                look = `${look || this.spriteOf(of!, plan, into)}.${name}(${args(call)})`;
                 continue;
             }
             if (look) all.push(look), look = "";
-            const made = this.placed(name, call, on, plan, into);
+            const made = BODIES.test(name) ? this.bodied(name, call, of!, plan, into) : this.placed(name, call, on, plan, into);
             if (!made) return null;
-            all.push(made);
+            all.push(...typeof made === "string" ? [made] : made);
         }
         return look ? [...all, look] : all;
+    }
+
+    /** What an Arcade sprite's own `name` does with its body: `this.setVelocity(1, 2)`, `this.disableBody(true, true)`. */
+    private bodied(name: string, call: ts.CallExpression, on: ts.Expression, plan: Plan, into: Into | null): string[] | null {
+        if (on.kind !== A.ThisKeyword) {
+            this.say(call, `Only ${plan.line.top.name}'s own code has its body. Do this in ${plan.line.top.name}'s ${plan.line.ticks[0]?.name.getText() ?? "update"}.`);
+            return null;
+        }
+        if (name !== "disableBody" && name !== "enableBody") return this.bodies().does(call, name, into);
+        const isOn = name === "enableBody", [first, second, ...rest] = call.arguments, yes = (e: ts.Expression | undefined) => e?.kind === A.TrueKeyword, [goes, shows] = isOn ? rest.slice(1) : [first, second];
+        if (yes(goes)) plan.needs.add("active");
+        return [...isOn && yes(first) && second && rest[0] ? [`this.position = new ${this.use(call, "Vec3")}(${this.text(second, into)}, ${this.text(rest[0], into)}, 0)`, ...this.bodies().does(call, "stop", into)!] : [],
+            ...this.bodies().does(call, isOn ? "on" : "off", into)!, ...yes(goes) ? [`this.${plan.active} = ${isOn}`] : [], ...yes(shows) ? [`this.${plan.visible} = ${isOn}`] : []];
     }
 
     private placed(name: string, call: ts.CallExpression, on: string, plan: Plan, into: Into | null): string | null {
@@ -382,12 +422,13 @@ export class Lines {
     private access(e: ts.PropertyAccessExpression, into: Into | null): void {
         const own = this.editsOf(e.getSourceFile()), { name } = e, symbol = this.checker.getSymbolAtLocation(name), kept = this.handing.get(e) ?? into?.kept.get(e.getText());
         if (kept) return own.put(e.getStart(), e.end, kept);
-        if (!into) this.asks(e);
+        if (this.bodies().read(e, into)) return;
+        if (!into || into.isMatchs) this.asks(e);
         const gone = symbol && !this.planOf(e.expression) && this.goneText(symbol, into);
         if (gone) return own.put(e.getStart(), e.end, gone);
         // this.scene.time.now, how long the game runs in milliseconds
-        if (!into && name.text === "now" && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "time" && this.sceneOf(e.expression.expression)) return own.put(e.getStart(), e.end, this.within(e, `${own.use("Match")}.time * 1000`));
-        const plan = this.planOf(e.expression), isThis = bare(e.expression).kind === A.ThisKeyword;
+        if ((!into || into.isMatchs) && name.text === "now" && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "time" && this.sceneOf(e.expression.expression)) return own.put(e.getStart(), e.end, this.within(e, `${own.use("Match")}.time * 1000`));
+        const of = this.unskipped(e.expression), plan = this.planOf(of), isThis = of.kind === A.ThisKeyword;
         const isAlias = !!plan && !!symbol && this.gone.has(symbol);
         if (!plan || !isAlias && !this.isEngines(e)) {
             if (into && isThis) own.put(e.expression.getStart(), e.expression.end, into.self);
@@ -406,8 +447,9 @@ export class Lines {
         };
         switch (isAlias ? "scene" : name.text) {
             case "x": case "y": return write(`position.${name.text}`);
-            case "scale": case "scaleX": return write("localScale.x");
-            case "scaleY": return write("localScale.y");
+            case "scale": case "scaleX": case "scaleY":
+                if (!plan.body) return write(`localScale.${name.text === "scaleY" ? "y" : "x"}`);
+                break;
             case "destroy": return write("destroy");
             case "rotation": case "angle":
                 plan.needs.add("turn");
@@ -421,9 +463,9 @@ export class Lines {
                 break;
             case "scene": if (into && isThis) return own.put(e.getStart(), e.end, into.scene);
         }
-        const of = isAlias ? "scene" : name.text;
-        if (!into || !isThis) return write(`${plan.sprite}${this.soft.has(e) ? "?" : "!"}.${of}`);
-        own.put(name.getStart(), name.end, of);
+        const is = isAlias ? "scene" : name.text;
+        if (!into || !isThis) return write(`${plan.sprite}${this.soft.has(e) ? "?" : "!"}.${is}`);
+        own.put(name.getStart(), name.end, is);
         own.put(e.expression.getStart(), e.expression.end, into.sprite);
     }
 
@@ -432,7 +474,7 @@ export class Lines {
 
     /** Whether `e`, an angle, is asked for its sine or the like, which are the same a whole turn further. */
     private isRound(e: ts.Expression): boolean {
-        for (let n: ts.Node = e.parent; ts.isExpression(n); n = n.parent) if (ts.isCallExpression(n)) return /^Math\.(?:sin|cos|tan)$/.test(n.expression.getText());
+        for (let n: ts.Node = e.parent; ts.isExpression(n); n = n.parent) if (ts.isCallExpression(n)) return /^Math\.(?:sin|cos|tan)$|\bvelocityFrom(?:Rotation|Angle)$/.test(n.expression.getText());
         return false;
     }
 
@@ -457,6 +499,11 @@ export class Lines {
         return plan?.line.ticks[0]?.name.getText() ?? "update";
     }
 
+    /** ...in a function of the file's own, which is no class's: only its numbers by chance are the match's. */
+    chances(n: ts.Node): void {
+        if (!ts.isCallExpression(n) || !this.maths(n)) ts.forEachChild(n, c => this.chances(c));
+    }
+
     /** Phaser's own numbers by chance, which are another on each machine, as the match's: `Phaser.Math.Between(1, 6)`. */
     private maths(e: ts.CallExpression): boolean {
         const [, chance, name] = /^Phaser\s*\.\s*Math\s*\.\s*(RND\s*\.\s*)?(\w+)$/.exec(e.expression.getText()) ?? [], [a, b] = e.arguments, own = this.editsOf(e.getSourceFile());
@@ -468,10 +515,10 @@ export class Lines {
         }
         if (name === "frac") own.put(e.getStart(), e.end, "Math.random()");
         else {
-            const from = this.text(a!), to = this.text(b!), low = term(a!, from), numbers = [a!, b!].map(x => ts.isNumericLiteral(x) ? Number(x.text) : NaN), more = isWhole ? 1 : 0;
+            const from = this.text(a!), to = this.text(b!), low = term(a!, from), numbers = [a!, b!].map(x => ts.isNumericLiteral(x) ? Number(x.text) : ts.isPrefixUnaryExpression(x) && x.operator === A.MinusToken && ts.isNumericLiteral(x.operand) ? -Number(x.operand.text) : NaN), more = isWhole ? 1 : 0;
             // (From a whole number on, what is taken away and the one more are one number: `(this.width - 99)` from 100 on)
             const size = numbers[1]! - numbers[0]! + more, less = Number.isInteger(numbers[0]) ? numbers[0]! - more : null, top = ts.isBinaryExpression(b!) && ![A.PlusToken, A.MinusToken, A.AsteriskToken, A.SlashToken, A.PercentToken].includes(b!.operatorToken.kind) || ts.isConditionalExpression(b!) ? `(${to})` : to;
-            const by = Number.isInteger(size) ? `${size}` : less === 0 ? factor(b!, to) : less !== null ? `(${top} ${less > 0 ? "-" : "+"} ${Math.abs(less)})` : `(${top} - ${low}${isWhole ? " + 1" : ""})`, is = `Math.random() * ${by}${from === "0" ? "" : ` + ${from}`}`;
+            const by = Number.isInteger(size) ? `${size}` : less === 0 ? factor(b!, to) : less !== null ? `(${top} ${less > 0 ? "-" : "+"} ${Math.abs(less)})` : `(${top} - ${low}${isWhole ? " + 1" : ""})`, is = `Math.random() * ${by}${from === "0" ? "" : numbers[0]! < 0 ? ` - ${-numbers[0]!}` : ` + ${from}`}`;
             own.put(e.getStart(), e.end, isWhole ? `Math.floor(${is})` : from === "0" ? this.within(e, is) : ts.isBinaryExpression(e.parent) || ts.isPrefixUnaryExpression(e.parent) ? `(${is})` : is);
         }
         return true;
@@ -502,6 +549,7 @@ export class Lines {
         const by = e.parent, isValue = (ts.isCallExpression(by) || ts.isNewExpression(by)) && !!by.arguments?.includes(e) || ts.isPropertyAssignment(by) && by.initializer === e || ts.isArrayLiteralExpression(by)
             || ts.isBinaryExpression(by) && by.right === e || ts.isVariableDeclaration(by) && by.initializer === e || ts.isReturnStatement(by);
         if (kept) return own.put(e.getStart(), e.end, kept);
+        if (ts.isIdentifier(e) && this.bodies().read(e, into)) return;
         if (symbol && !(ts.isPropertyAccessExpression(by) && by.name === e) && !(ts.isBindingElement(by) || ts.isParameter(by) || ts.isPropertyAssignment(by) && by.name === e)) {
             const gone = this.goneText(symbol, into);
             if (gone) return own.put(e.getStart(), e.end, gone);

@@ -43,6 +43,7 @@ function project(name, as = name, change = text => Buffer.from(text)) {
     rmSync(to, { recursive: true, force: true });
     mkdirSync(join(to, 'src'), { recursive: true });
     for (const file of ['tsconfig.json', 'vite.config.ts']) if (existsSync(join(cases, name, file))) cpSync(join(cases, name, file), join(to, file));
+    if (existsSync(join(cases, name, 'public'))) cpSync(join(cases, name, 'public'), join(to, 'public'), { recursive: true });
     for (const file of readdirSync(join(cases, name, 'src'))) writeFileSync(join(to, 'src', file), change(readFileSync(join(cases, name, 'src', file), 'utf8').replaceAll('\r\n', '\n'), file));
     return to;
 }
