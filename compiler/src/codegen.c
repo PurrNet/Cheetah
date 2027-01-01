@@ -17483,6 +17483,26 @@ static void gen_far_drawn(gen *g, const decl *d)
     sb_put(o, "    *v = now;\n    return true;\n}\n\n");
     sb_printf(o, "PURR_HELPER bool purr_far_drawn_%s(const purr_world *w, purr_entity e, %s *v)\n{\n"
                  "    return purr_far_verified && purr_has_purr_far(w, e) && purr_far_value_%s(w, e, v);\n}\n\n", name, name, name);
+    sb conf = {0};
+    gen_confirmed_copy(&conf, d, "(*v)", "        ");
+    sb_printf(o, "PURR_HELPER __attribute__((always_inline)) void purr_draw_whole_%s(const purr_world *w, const purr_world *prev, float alpha, "
+                 "purr_entity e, purr_location loc, const purr_location *verified, %s *v)\n{\n%s"
+                 "    if (purr_far_verified && purr_has_purr_far_at(w, loc)) {\n"
+                 "        const purr_location at = verified && verified->archetype != UINT32_MAX ? *verified : purr_draw_location(purr_far_verified, e, loc);\n"
+                 "        if (purr_load_%s_at(purr_far_verified, at, v)) {\n"
+                 "            w = purr_far_verified; prev = purr_far_vprev; alpha = purr_far_valpha; loc = at;%s\n"
+                 "        }\n    }\n", name, name, conf.len ? "    bool from_far = false;\n" : "", name, conf.len ? " from_far = true;" : "");
+    if (decl_blends(d)) {
+        sb_printf(o, "    if (prev && alpha < 1.0f) {\n"
+                     "        %s before;\n"
+                     "        const %s *was = prev->entities.correction_marks || w->entities.correction_marks\n"
+                     "            ? purr_prev_blended_%s(prev, w, e, &before)\n"
+                     "            : purr_load_%s_at(prev, purr_draw_location(prev, e, loc), &before) ? &before : NULL;\n"
+                     "        %s(v, was, alpha%s);\n    }\n",
+                  name, name, name, name, view_blender(d), blend_reads_heap(d) ? ", prev, w" : "");
+    } else sb_put(o, "    (void)prev; (void)alpha;\n");
+    if (conf.len) sb_printf(o, "    if (from_far) {\n%s    }\n", conf.data);
+    sb_put(o, "}\n\n");
 }
 
 // ...and purr_far_drawn_some_<Component>, for the lanes a view reads alone: with predictionRange nearly every entity is
@@ -28659,10 +28679,12 @@ static void gen_row_copies(gen *g, const decl *sys, const int a, const char *pad
         if (keeps_read_copy(sys, p) && !g->row_guarded) sb_printf(o, "%spurr_v%d = purr_copy_%s(purr_v%d);\n", pad, i, c, i);
         const bool drawn = sys->is_view;
         if (drawn && !p->verified && far_drawn(g, p->type.decl)) {
-            sb_printf(o, "%s%spurr_far_drawn_%s(purr_w, purr_ent[purr_i], &purr_v%d)%s\n", pad, param_blends(p) ? "if (!" : "(void)", c, i,
-                      param_blends(p) ? ")" : ";");
-        }
-        if (drawn && param_blends(p)) {
+            sb_printf(o, "%spurr_draw_whole_%s(purr_w, %s, purr_ent[purr_i], (purr_location){", pad, c,
+                      param_blends(p) ? "purr_prev, purr_alpha" : "NULL, 1.0f");
+            if (g->row_shared) sb_printf(o, "%s, (purr_c << purr_cols->shift)", g->row_shared);
+            else sb_printf(o, "%du, (purr_c << %d)", a, arch_shift(g, a));
+            sb_printf(o, " + purr_i}, %s, &purr_v%d);\n", draw_rows_only(g) && !arch_local(g, a) ? "&purr_draw_at" : "NULL", i);
+        } else if (drawn && param_blends(p)) {
             sb_printf(o, "%sif (%s) { %s purr_p%d; %s(&purr_v%d, purr_prev_blended_%s(%s, %s, purr_ent[purr_i], "
                          "&purr_p%d), %s%s); }\n", pad, p->verified ? "purr_vblend" : "purr_blend", c, i, view_blender(p->type.decl), i, c,
                       p->verified ? "purr_vprev" : "purr_prev", p->verified ? "purr_verified" : "purr_w", i,
