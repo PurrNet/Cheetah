@@ -11,7 +11,7 @@
 import ts from "@typescript/typescript6";
 import { Accessors, decorated, marked, unmarked, type Accessor, type Said } from "./accessors.js";
 import { oneField } from "./again.js";
-import { CUT, cutOf, type Cut } from "./cuts.js";
+import { CUT, cutOf, isCut, type Cut } from "./cuts.js";
 import { writesIn } from "./effects.js";
 import { Forms, goesOn, hides, NAME, type Form } from "./forms.js";
 import { GivenAs } from "./given-as.js";
@@ -199,6 +199,8 @@ class Rewriter {
     private readonly taken = new Map<ts.ParameterDeclaration, string>();
     /** What the names of a function that is one expression are read as in it: `given1.x` */
     private readonly read = new Map<ts.Symbol, Piece[]>();
+    /** The variable that what a loop goes over is kept in first. */
+    private readonly keptAs = new Map<ts.Expression, string>();
     /** The returns of the `forEach` being written, which only end its turn. */
     private readonly turns = new Set<ts.Node>();
     /** The functions made in a class's methods, which are written after them. */
@@ -281,7 +283,7 @@ class Rewriter {
         if (this.outerAt(node) || node.kind === ts.SyntaxKind.ThisKeyword && this.selfAt(node)) return true;
         if (ts.isParameter(node) ? this.rests?.of(node.parent) === node : (ts.isCallExpression(node) || ts.isNewExpression(node)) && this.rests?.in(node)) return true;
         const is = ts.isVariableDeclaration(node) ? !ts.isIdentifier(node.name) && !!node.initializer && ts.isVariableStatement(node.parent.parent) && this.canRead(node.name)
-            : ts.isForOfStatement(node) ? this.canLoop(node)
+            : ts.isForOfStatement(node) ? this.canLoop(node) || this.takesObjects(node.expression)
             : ts.isExpressionStatement(node) ? !!this.eachOf(node) || this.canSet(node)
             : ts.isVariableStatement(node) ? this.putIn(node).length > 0 || !!this.cutAt(node)
             : ts.isFunctionDeclaration(node) ? !!this.functions?.of(node)
@@ -343,13 +345,15 @@ class Rewriter {
 
     /** `node` as it's read, with what is before it, `from` there on. */
     private of(node: ts.Node, from = node.pos): Piece[] {
-        if (!this.changes(node) && !this.read.size && !this.turns.size) return this.own(from, node.end);
+        if (!this.changes(node) && !this.read.size && !this.turns.size && !this.keptAs.size) return this.own(from, node.end);
         return [...this.own(from, node.getStart(this.file)), ...this.bare(node)];
     }
 
     private bare(node: ts.Node): Piece[] {
         if (ts.isIdentifier(node)) return this.changes(node) && this.isOther(node) && !this.isMember(node) ? this.hands(node, this.functions!.handed(node)!) : [...this.identifier(node), ...this.isSure(node) ? this.close(`${ts.isShorthandPropertyAssignment(node.parent) && !this.read.size ? `: ${node.text}` : ""}!`, node) : []];
         if (this.turns.has(node)) return this.turnEnds(node as ts.ReturnStatement);
+        const kept = this.keptAs.get(node as ts.Expression);
+        if (kept) return [...this.put(kept, node), ...this.ends(node.getStart(this.file), node.end)];
         const other = this.changed(node), all = other ?? this.within(node), made = ts.isStatement(node) ? this.made.get(node) : undefined;
         if (other && (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isBinaryExpression(node) || ts.isObjectLiteralExpression(node))) this.lines.push({ of: node, as: [...all] });
         for (let i = 0; made && i < made.length; i++) all.push(...this.madeMethod(made[i]!)); // (Which may make more)
@@ -377,7 +381,7 @@ class Rewriter {
             if (node.kind === ts.SyntaxKind.ThisKeyword) return this.put(this.selfAt(node)!, node);
             if (ts.isPropertyAccessExpression(node)) return this.hands(node, this.functions!.handed(node)!);
             if (ts.isVariableDeclaration(node)) return this.declared(node);
-            if (ts.isForOfStatement(node)) return this.loop(node);
+            if (ts.isForOfStatement(node)) return this.keptFirst(node, node.expression, () => this.canLoop(node) ? this.loop(node) : this.within(node));
             if (ts.isParameter(node)) return ts.isIdentifier(node.name) ? [...this.own(node.name.getStart(this.file), node.type!.pos), ...this.of(node.type!)] : this.parameter(node);
             const has = ts.isBinaryExpression(node) ? this.forms.has(node) : null;
             if (has) return this.formed(node as ts.Expression, has);
@@ -977,6 +981,22 @@ class Rewriter {
         return this.isList(type) ? "list" : /^(Readonly)?Map$/.test(name) ? "map" : /^(Readonly)?Set$/.test(name) ? "set" : null;
     }
 
+    /** Whether `list` is objects that a `splice` takes out, each of which a loop may change: `for (const hit of this.hits.splice(0))`. */
+    private takesObjects(list: ts.Expression): boolean {
+        const of = isCut(list) && this.kindOf(list) === "list" ? this.checker.getIndexTypeOfType(this.typeOf(list), ts.IndexKind.Number) : undefined;
+        return !!of && this.isObjects(this.checker.getNonNullableType(of));
+    }
+
+    /** The loop `node` over `list`, which is in a variable of its own where a `splice` gives it: `{ const given1 = this.hits.splice(0); for (const hit of given1) ... }`. */
+    private keptFirst(node: ts.Node, list: ts.Expression, loop: () => Piece[]): Piece[] {
+        if (!this.takesObjects(list)) return loop();
+        const name = this.name(list), made = [...this.put(`{ const ${name} = `, node), ...this.bare(list), ...this.put("; ", node)];
+        this.keptAs.set(list, name);
+        const all = [...made.map(p => p.own ? p : { ...p, text: p.text.replace(/\n/g, " ") }), ...loop(), ...this.close(" }", node)];
+        this.keptAs.delete(list);
+        return all;
+    }
+
     private loop(node: ts.ForOfStatement): Piece[] {
         const pattern = this.turned(node)!, start = node.getStart(this.file), at = pattern.getStart(this.file), object = ts.isArrayBindingPattern(pattern) ? this.forms.entries(node) : null;
         if (object) { // for (const [kind, stat] of Object.entries(STATS))
@@ -1070,6 +1090,11 @@ class Rewriter {
     }
 
     private each(node: ts.Node, each: Each): Piece[] {
+        const { list, maybe } = each;
+        return maybe ? this.eachLoop(node, each) : this.keptFirst(node, list, () => this.eachLoop(node, each));
+    }
+
+    private eachLoop(node: ts.Node, each: Each): Piece[] {
         const { over, list, maybe, body, value, key, leaves } = each;
         if (each.runs) return this.eachRuns(node, each, each.runs);
         const one = this.oneOf(value, body, list), count = this.countOf(over === "list" ? key : undefined, body);

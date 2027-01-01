@@ -31,6 +31,26 @@ export const WRITES_SUPPORT: Readonly<Record<string, readonly string[]>> = {
     purrPopOr: ["T purrPopOr<T>(mut List<T> of) { if (of.count == 0) return default; var it = of[of.count - 1]; of.RemoveAt(of.count - 1); return it; }"],
     purrShift: ["T? purrShift<T>(mut List<T> of) { if (of.count == 0) return null; var it = of[0]; of.RemoveAt(0); return it; }"],
     purrShiftOr: ["T purrShiftOr<T>(mut List<T> of) { if (of.count == 0) return default; var it = of[0]; of.RemoveAt(0); return it; }"],
+    // (`this.hand.push(...this.deck.splice(0, 4))`: a place under 0 counts from the end)
+    purrTaken: [
+        "List<T> purrTaken<T>(mut List<T> of, int at, int some)",
+        "{",
+        "    int from = at < 0 ? Math.Max(of.count + at, 0) : Math.Min(at, of.count);",
+        "    mut List<T> taken = [];",
+        "    for (mut int left = Math.Min(some, of.count - from); left > 0; left--) { taken.Add(of[from]); of.RemoveAt(from); }",
+        "    return taken;",
+        "}",
+    ],
+    purrTakenOf: ["List<T> purrTakenOf<T>(List<T> all, int at, int some) { mut List<T> of = all; return purrTaken<T>(of, at, some); }"],
+    purrTakenFor: [
+        "List<T> purrTakenFor<T>(mut List<T> of, int at, int some, List<T> more)",
+        "{",
+        "    int from = at < 0 ? Math.Max(of.count + at, 0) : Math.Min(at, of.count);",
+        "    List<T> taken = purrTaken<T>(of, from, some);",
+        "    for (mut int i = 0; i < more.count; i++) of.Insert(from + i, more[i]);",
+        "    return taken;",
+        "}",
+    ],
     // (this.hp-- of another entity: what it was)
     purrWas: ["T purrWas<T>(T was, T now) { return was; }"],
 };

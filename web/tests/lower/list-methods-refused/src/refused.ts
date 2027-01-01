@@ -15,12 +15,12 @@ export class Squad extends Simulated {
 
     near: Squad | null = null;
 
-    big(n: i32): boolean { return n > 5; }
+    big(n: i32): boolean { return n > 5; } all(): i32[] { return [...this.scores]; }
 
     /** What `splice` and a loop can't take, each with what to write. */
     cut(): void {
-        const a = this.scores.splice(0, 1), b = 2; // expect: PTS0002 includes: splice needs a line of its own here. Write const a = this.scores.splice(0, 1); apart.
-        const [c] = [...this.scores].splice(0, 1); // expect: PTS0002 includes: splice needs a list with a name here. Keep it in a variable first: const list = [...this.scores];
+        if (this.near) this.sum = this.near.scores.splice(0, 2).length; // expect: PTS0002 includes: Keep what splice gives in a variable first: const cut = this.near.scores.splice(0, 2);
+        const c = this.all().splice(0, 1).length; // expect: PTS0002 includes: Keep what this.all() gives in a variable first, and use that.
         const [d] = this.near?.scores.splice(0, 1) ?? []; // expect: PTS0002 includes: splice can't follow ?. here. Ask if this.near is there first.
         for (const [name, worth] of PRIZES) this.scores.push(worth); // expect: PTS0002 includes: Each item of PRIZES holds values of different types. Write it as an object: { name: ..., worth: ... }.
         for (const { id, ...rest } of this.slots) this.scores.push(id); // expect: PTS0002 includes: for ... of can't take { id, ...rest } apart. Write const item, and read item.id in the loop.

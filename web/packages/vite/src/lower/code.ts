@@ -10,7 +10,6 @@ import { LINK_DATA_FIELDS, LINK_DATA_REFUSED, LINK_ENDS, LINK_PART, LINK_SUPPORT
 import { isAll } from "./literals.js";
 import { isShown } from "./asks.js";
 import { askedFirst, givenToCut, takesOne } from "./cuts.js";
-import { outer } from "./changes.js";
 import { Effects, holdsChain, isAssignment, isEffect, readsState, skipOuter } from "./lost.js";
 import type { Runs } from "./families.js";
 import {
@@ -438,6 +437,8 @@ const PICKS: ReadonlySet<string> = new Set(["find", "findLast", "at", "pop", "sh
 const LIST_CHANGES = new Set(["push", "pop", "shift", "splice", "sort", "reverse", "fill"]);
 /** ...that put it in another order, and those that give a new one so. */
 const ORDERS: ReadonlySet<string> = new Set(["sort", "reverse"]), ORDERED: ReadonlySet<string> = new Set(["toSorted", "toReversed"]);
+/** ...that give a new one. */
+const NEW_LISTS: ReadonlySet<string> = new Set([...ORDERED, "slice", "filter", "map", "concat", "flat", "flatMap", "splice"]);
 /** A list's methods that take a function, as they're written: each is a block of Purr's list. */
 const LIST_BLOCKS: Readonly<Record<string, string>> = {
     filter: "items.filter(x => x > 0)", some: "items.some(x => x > 0)", every: "items.every(x => x > 0)",
@@ -5112,12 +5113,9 @@ export class Code {
             return { code: `${by}<${purrType(type.of)}>(${target.code})`, type: type.of, ...(none ? {} : { optional: "undefined" }), ...(list.rounded ? { rounded: true } : {}) };
         }
         case "splice": {
-            const chain = ts.isOptionalChain(node) ? askedFirst(node) : null, line = outer(node).parent, isMade = ts.isVariableDeclaration(line) && /^given\d+$/.test(line.name.getText());
-            const more = !isMade && ts.isVariableDeclaration(line) && ts.isVariableDeclarationList(line.parent) && line.parent.declarations.length > 1, from = (node.expression as ts.PropertyAccessExpression).expression;
+            const chain = ts.isOptionalChain(node) ? askedFirst(node) : null;
             if (chain) throw this.refuse("PTS0002", node, `splice can't follow ?. here. Ask if ${chain.getText()} is there first.`);
-            if (more) throw this.refuse("PTS0002", node, `splice needs a line of its own here. Write ${line.parent.getFirstToken()!.getText()} ${line.getText()}; apart.`);
-            if (isMade || ts.isVariableDeclaration(line)) throw this.refuse("PTS0002", node, `splice needs a list with a name here. Keep it in a variable first: const list = ${from.getText()};`);
-            throw this.refuse("PTS0002", node, `Keep what splice gives in a variable first: const ${takesOne(node) ? "[item]" : "cut"} = ${node.getText()};`);
+            return this.cutOut(node, place, type.of, !!list.rounded);
         }
         case "push": case "unshift": case "fill":
             throw this.refuse("PTS0002", node, `Put ${node.getText()}; on its own line because it changes the list`);
@@ -5553,6 +5551,26 @@ export class Code {
             throw this.refuse("PTS0002", node?.expression ?? place, `Lists don't support ${name} in simulated code`);
         }
         this.changeAt(target, n, indent, statement, () => lines);
+    }
+
+    /** `this.hand.push(...this.deck.splice(0, 4))`: a `splice` in the middle of a line, which gives what it takes out. */
+    private cutOut(node: ts.CallExpression, place: ts.Expression, of: PType, isWhole: boolean): Value {
+        const [from, some, ...put] = node.arguments, on = skipOuter(place), call = ts.isCallExpression(on) && ts.isPropertyAccessExpression(on.expression) ? on.expression.name.text : "";
+        if (from && !put.length && (ts.isArrayLiteralExpression(on) || NEW_LISTS.has(call) || ORDERS.has(call) && this.sortOfCopy(on))) { // [...this.deck].sort(...).splice(0, 3)
+            const list = this.expression(place);
+            this.support.add("purrTaken").add("purrTakenOf");
+            return { code: `purrTakenOf<${purrType(of)}>(${[list.code, this.index(from), some ? this.index(some) : "2147483647"].join(", ")})`, type: { k: "list", of }, ...isWhole ? { rounded: true } : {} };
+        }
+        this.staysDuring(place, node.arguments);
+        const target = this.target(place), local = ts.isIdentifier(skipOuter(place)) ? this.find((skipOuter(place) as ts.Identifier).text) : undefined;
+        if (target.kind !== "plain" || target.guard || local?.given || !from || node.arguments.slice(0, 2).some(ts.isSpreadElement) || put.length && !VALUES.has(valueOf(of).k)) {
+            throw this.refuse("PTS0002", node, `Keep what splice gives in a variable first: const ${takesOne(node) ? "[item]" : "cut"} = ${node.getText()};`);
+        }
+        this.notHadStill(node);
+        const type: PType = { k: "list", of }, given = [target.code, this.index(from), some ? this.index(some) : "2147483647"], by = put.length ? "purrTakenFor" : "purrTaken";
+        if (put.length) given.push(put.some(ts.isSpreadElement) ? this.listJoined(put, type).code : `[${put.map(e => this.stored(e, of)).join(", ")}]`);
+        this.support.add("purrTaken").add(by);
+        return { code: `${by}<${purrType(of)}>(${given.join(", ")})`, type, ...isWhole ? { rounded: true } : {} };
     }
 
     /** A Map's methods read in expression position: `has(k)`, `get(k)`, and `delete(k)` on a plain map. */
@@ -6855,6 +6873,8 @@ export class Code {
             if (at.questionDotToken && !ts.isCallExpression(at) && !this.steadily(at.expression)) asked.unshift(skipOuter(at.expression));
         }
         for (const e of asked) {
+            // `this.slots.splice(i, 1)[0]?.hp`, `this.slots.filter(...)[0]?.hp`: a list that only this line has
+            if (ts.isElementAccessExpression(e) && !this.keeps(e.expression) && !this.mayNotRun(e)) this.keptOnce(skipOuter(e.expression), this.expression(e.expression));
             if (ts.isElementAccessExpression(e)) { // `this.items[this.next()]?.hp`: found by its place, which says whether there is one
                 if (this.mayNotRun(e)) this.keptOnce(e, this.asItIs(e));
                 else this.holdStill(e);
@@ -7658,7 +7678,7 @@ export class Code {
             if (this.ownLines.has(at)) return true;
             if (ts.isConditionalExpression(up) && up.condition === at) continue;
             if (ts.isSpreadAssignment(up) || ts.isPropertyAssignment(up) || ts.isObjectLiteralExpression(up) && up.properties[0] === at) continue;
-            if (ts.isParenthesizedExpression(up) || ts.isNonNullExpression(up) || ts.isAsExpression(up) || ts.isPrefixUnaryExpression(up) || ts.isPostfixUnaryExpression(up)
+            if (ts.isParenthesizedExpression(up) || ts.isNonNullExpression(up) || ts.isAsExpression(up) || ts.isSpreadElement(up) || ts.isPrefixUnaryExpression(up) || ts.isPostfixUnaryExpression(up)
                 || (ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up) || ts.isCallExpression(up)) && up.expression === at) continue;
             if (ts.isCallExpression(up) && up.arguments[0] === at && !ts.isOptionalChain(up) && ts.isPropertyAccessExpression(up.expression)) {
                 // this.show({ ...this.slot, n: this.next() }), this.bag.push({ ...this.slot, n: this.next() }) where next() puts no other list there

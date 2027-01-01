@@ -84,7 +84,8 @@ export class Havings {
      * `to`: the variable it went to.
      */
     changedSince(by: ts.CallExpression, kept: ts.Symbol): Had & { readonly to: ts.Symbol | null } | null {
-        const held = this.checker.getNonNullableType(this.checker.getTypeAtLocation(by));
+        // (`splice` hands on a list of them)
+        const given = this.checker.getNonNullableType(this.checker.getTypeAtLocation(by)), held = (by.expression as ts.PropertyAccessExpression).name.text === "splice" ? this.checker.getTypeArguments(given as ts.TypeReference)[0]! : given;
         if (!this.classes.isKept(held)) return null;
         const places = this.helpers.naming.holders({ of: (by.expression as ts.PropertyAccessExpression).expression, each: false }), types = this.partsOf(held);
         let up: ts.Node = by;
@@ -161,7 +162,7 @@ export class Havings {
             if (ts.isConditionalExpression(at)) return [at.whenTrue, at.whenFalse].every(isNew);
             if (ts.isArrayLiteralExpression(at)) return at.elements.every(x => isNew(ts.isSpreadElement(x) ? x.expression : x));
             if (ts.isObjectLiteralExpression(at)) return at.properties.every(p => ts.isPropertyAssignment(p) && isNew(p.initializer) || ts.isShorthandPropertyAssignment(p) && isNew(p.name));
-            if (ts.isCallExpression(at)) return ts.isPropertyAccessExpression(at.expression) && ["pop", "shift"].includes(at.expression.name.text);
+            if (ts.isCallExpression(at)) return ts.isPropertyAccessExpression(at.expression) && ["pop", "shift", "splice"].includes(at.expression.name.text);
             const made = ts.isIdentifier(at) ? this.symbolOf(at)?.valueDeclaration : undefined;
             return !!made && of(made);
         };
