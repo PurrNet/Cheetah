@@ -67,12 +67,9 @@ event(Box3D.Touched touched) Coin_OnTriggerEnter(mut Coin coin, World world)
 event(Box3D.Parted parted) Coin_OnTriggerExit(Transform transform, mut Coin coin, Box3D.Physics physics)
 {
     if (!parted.sensor) return;
-    Entity other = parted.otherPart;
     coin.left += 1;
-    //purr:read other
-    if (UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, -1, 0) }, 10000, -5, true, out var hit))
+    if (UnityRaycast(physics, UnityRay { origin = transform.position, direction = float3(0, -1, 0) }, 10000, -5, true, out _))
     {
-        //purr:read hit
     }
 }
 

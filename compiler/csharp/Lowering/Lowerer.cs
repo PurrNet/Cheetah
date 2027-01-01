@@ -978,12 +978,7 @@ namespace PurrNet.Cheetah.CSharp
 
         static bool Same(ISymbol a, ISymbol b) => SymbolEqualityComparer.Default.Equals(a, b);
 
-        // (nothing is said of what C# leaves out, as none of it is written: Lowerer.Parts.cs)
-        void Report(SyntaxNode node, string id, string message, string summary = null)
-        {
-            if (!InCallLeftOut(node))
-                Report(node.GetLocation(), id, message, summary);
-        }
+        void Report(SyntaxNode node, string id, string message, string summary = null) => Report(node.GetLocation(), id, message, summary);
 
         void Report(SyntaxToken token, string id, string message, string summary = null) => Report(token.GetLocation(), id, message, summary);
 

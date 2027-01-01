@@ -20,11 +20,6 @@ namespace PurrNet.Cheetah.CSharp
         void Written(StatementSyntax s, int depth)
         {
             From(s);
-            if (s is ExpressionStatementSyntax left && IsLeftOut(left.Expression)) // (Lowerer.Parts.cs)
-            {
-                WithoutCall(left.Expression, depth);
-                return;
-            }
             // A line of a scene that is being made, in a branch of one line (Godot.Nodes)
             if (GodotSpawnLine(s, depth))
                 return;
@@ -153,8 +148,8 @@ namespace PurrNet.Cheetah.CSharp
                     // or the condition (`i-- > 0`)
                     bool changed = f.Declaration != null && model.GetDeclaredSymbol(f.Declaration.Variables[0]) is ILocalSymbol stepped
                         && (AssignedIn(f.Statement, stepped, model) || f.Condition != null && AssignedIn(f.Condition, stepped, model));
-                    string init = f.Declaration != null ? Declaration(f.Declaration, allowMut: changed) : string.Join(", ", WithoutLeftOut(f.Initializers, depth).Select(Expression));
-                    Embedded("for (" + init + "; " + (f.Condition != null ? Condition(f.Condition) : "") + "; " + string.Join(", ", WithoutLeftOut(f.Incrementors, depth).Select(Expression)) + ")", f.Statement, depth);
+                    string init = f.Declaration != null ? Declaration(f.Declaration, allowMut: changed) : string.Join(", ", f.Initializers.Select(Expression));
+                    Embedded("for (" + init + "; " + (f.Condition != null ? Condition(f.Condition) : "") + "; " + string.Join(", ", f.Incrementors.Select(Expression)) + ")", f.Statement, depth);
                     break;
                 // `foreach (Touch touch in Input.touches)`: a loop that counts the fingers (Identity.Touch)
                 case ForEachStatementSyntax fe when FingerLoop(fe, depth):
@@ -305,8 +300,6 @@ namespace PurrNet.Cheetah.CSharp
         // that go before it (Lowerer.Ahead.cs).
         string Simple(StatementSyntax s, List<string> before)
         {
-            if (s is ExpressionStatementSyntax left && IsLeftOut(left.Expression)) // Nothing (Lowerer.Parts.cs)
-                return null;
             if (IsGodotSpawnLine(s)) // A Spawn, or nothing (Godot.Nodes)
                 return null;
             if (IsRaise(s)) // A raise the simulation's code subscribes to is more than one line (Identity.Events)
@@ -374,11 +367,10 @@ namespace PurrNet.Cheetah.CSharp
                 return;
             }
             // A statement written with an element out of its list is a block of its own, and so is one written with
-            // the loop of its search. Not one that declares a name, which is a few lines, nor a call that C# leaves out,
-            // which is none: without braces the line after it would be the body
+            // the loop of its search. Not one that declares a name, which is a few lines
             if (DataTakes(body) || ArrayMakes(body) || SearchKept(body, out _) != null || LastSiblingCall(body) != null)
             {
-                bool one = TakenIn(body)?.Under<SingleVariableDesignationSyntax>().Any() != true && !(body is ExpressionStatementSyntax call && IsLeftOut(call.Expression));
+                bool one = !NamesOut(body) && TakenIn(body)?.Under<SingleVariableDesignationSyntax>().Any() != true;
                 Line(depth, head);
                 if (!one)
                     Line(depth, "{");
@@ -467,11 +459,6 @@ namespace PurrNet.Cheetah.CSharp
 
         void ExpressionStatement(ExpressionSyntax e, int depth)
         {
-            if (IsLeftOut(e)) // (Lowerer.Parts.cs)
-            {
-                WithoutCall(e, depth);
-                return;
-            }
             int had = wrote;
             ExpressionLines(e, depth);
             if (wrote > had)

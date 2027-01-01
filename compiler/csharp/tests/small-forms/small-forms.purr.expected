@@ -59,8 +59,8 @@ system Rules_Count(query (Pack pack) packs, mut Toll toll)
     foreach (var row in packs)
     {
         if (row.pack.asked > 1000) toll.paid++;
-        //purr:read row
     }
+    //purr:read row packs
 }
 
 component Pack
@@ -111,9 +111,8 @@ component Pack
         }
         set
         {
-            int was = loud;
+            _ = loud;
             loud = value;
-            //purr:read was
         }
     }
 }
@@ -540,22 +539,26 @@ void Pack_Asked() given (Transform transform, mut Pack pack, World world, Entity
 
 void Pack_Unheard() given (mut Transform transform, mut Pack pack)
 {
-    mut int first = default;
-    foreach (var id in pack.needs)
-    {
-        if (id > 1)
+    _ = purr_value {
+        mut int first = default;
+        foreach (var id in pack.needs)
         {
-            first = id;
-            break;
+            if (id > 1)
+            {
+                first = id;
+                break;
+            }
         }
-    }
-    int big = first;
-    mut int sum2 = 0;
-    foreach (var item in pack.needs)
-    {
-        sum2 += item;
-    }
-    int sum = sum2;
+        return first;
+    };
+    _ = purr_value {
+        mut int sum2 = 0;
+        foreach (var item in pack.needs)
+        {
+            sum2 += item;
+        }
+        return sum2;
+    };
     mut bool any = false;
     foreach (var id in pack.needs)
     {
@@ -565,56 +568,38 @@ void Pack_Unheard() given (mut Transform transform, mut Pack pack)
             break;
         }
     }
-    Pack_Heard(any ? big : sum);
-    mut List<int> two = [1, 2];
+    mut int[2] two = [1, 2];
     two[0] = pack.loud;
-    Pack_Counted(two);
-    var a = pack.needs.count;
-    var b = 2;
-    Pack_Heard(a + b);
-    if (Pack_Give(out int given) > 0) Pack_Heard(given);
+    _ = Pack_Both();
+    if (Pack_Give(out _) > 0)
+    {
+    }
     if (pack.bag.TryGet(1, out mut var has))
     {
         has++;
-        Pack_Heard(has);
     }
     {
         mut int i = 0;
         mut int n = 5;
-        mut bool first2 = true;
-        while (true)
-        {
-            if (!first2)
-            {
-                i++;
-                Pack_Heard(n);
-            }
-            first2 = false;
-            if (!(i < 2)) break;
-            n--;
-        }
+        for (; i < 2; i++) n--;
     }
     for (int i = 0; pack.loud < 4; i++)
     {
-        Pack_Heard(i);
         pack.loud++;
     }
     if (pack.loud > 2)
     {
-        var k = pack.loud;
-        Pack_Heard(k);
     }
     mut int late;
     if (pack.loud > 100) late = pack.loud;
-    //purr:read late
     mut int later;
     later = 3;
-    //purr:read x later c d
     pack.Loud += later;
     Pack_Louder(10);
     Pack_Handed();
     Pack_Renamed();
     Pack_Hushed(1);
+    //purr:read id sum2 any two has i n late later
 }
 
 int Bag_CountOf<T>(List<T> list)
@@ -659,9 +644,8 @@ struct Purse
 
     mut void Pay(int by)
     {
-        int had = gold;
+        _ = gold;
         gold -= by;
-        Changed(had);
         Count();
     }
 
@@ -681,10 +665,6 @@ struct Purse
     Purse Interpolate(Purse from, Purse to, float t)
     {
         return t < 0.5 ? from : to;
-    }
-
-    void Changed(int from)
-    {
     }
 
     mut void Count()
@@ -731,12 +711,9 @@ bool Pack_Odd(int v)
     return ValueNamed(v, out int k) && k % 2 == 1;
 }
 
-void Pack_Heard(int from)
+Tuple2<int, int> Pack_Both() given (mut Pack pack)
 {
-}
-
-void Pack_Counted(List<int> all)
-{
+    return Tuple2<int, int> { Item1 = ++pack.loud, Item2 = 2 };
 }
 
 int Pack_Give(out int one) given (mut Pack pack)
@@ -748,36 +725,25 @@ int Pack_Give(out int one) given (mut Pack pack)
 void Pack_Louder(int by) given (mut Transform transform, mut Pack own)
 {
     own.Loud += by;
-    //purr:read own
     transform.localPosition += float3(0, by, 0);
-    //purr:read at
     own.last = int(transform.localPosition.y);
-    var mate = own.friend;
-    //purr:read mate
-    var spot = own.friend;
-    //purr:read spot
+    _ = own.friend;
+    _ = own.friend;
+    //purr:read own
 }
 
 void Pack_Handed() given (Pack pack)
 {
-    List<Slot> slots = [Slot { count = pack.loud }];
-    var sack = Sack { };
-    int? most = pack.loud;
-    List<int> all = [pack.loud];
-    //purr:read slots sack most all
-    int few = 2;
-    //purr:read few
-    var purse = Purse_New(5);
-    //purr:read purse
-    //purr:read purse
-    //purr:read purse
-    //purr:read purse
-    var keys = MapKeys(pack.bag);
-    //purr:read keys
+    Slot[1] slots = [Slot { count = pack.loud }];
+    _ = Sack { };
+    _ = pack.loud;
+    List<int> all = [pack.loud]; _ = all;
+    _ = 2;
+    _ = Purse_New(5);
+    _ = MapKeys(pack.bag);
     mut var full = Sack { };
-    //purr:read full
     full.Fill(1);
-    //purr:read full
+    //purr:read slots all full
 }
 
 void Pack_Renamed() given (mut Pack pack)
@@ -791,39 +757,30 @@ void Pack_Renamed() given (mut Pack pack)
     for (int i = 0; i < rows.count; i++)
     {
         rows[i].Add(pack.over);
-        //purr:read rows i
         rows[0].Add(i);
-        //purr:read rows
     }
     for (int turn = 0; pack.over % 4 != 0; turn++)
     {
         pack.over++;
-        //purr:read turn
     }
     int kept = pack.over * 10;
     foreach (var of2 in rows)
     {
         rows[1].Add(of2.count);
-        //purr:read rows
     }
     pack.over += kept + rows[1].count;
     List<int> all = [pack.over];
-    //purr:read all
     mut var full = Sack { };
     full.Fill(1);
     full.Fill(2);
-    //purr:read full
     mut int first = 0;
     int tall = pack.over;
     var topIndex = first++;
-    //purr:read rows topIndex first
-    //purr:read Twice tall
+    //purr:read rows row spot i turn kept all full first tall topIndex
 }
 
 void Pack_Hushed(int by)
 {
-    mut int by2 = by;
-    //purr:read by2
 }
 
 int Pack_Renamed_Twice(int tall)

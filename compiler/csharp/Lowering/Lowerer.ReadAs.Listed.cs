@@ -7,8 +7,8 @@
 //     int[] copy = [..costs];                     costs.ToArray()
 //
 // C# takes its type from where it goes, and so does this: what is only read through an interface (`IReadOnlyList<int>`)
-// is a list. It is the first of the passes, so no other has to know the form. One that goes where the simulation has no
-// such collection (a `Span<int>`) is left as it is, and refused (Forms, NoFormOf).
+// is a list. It is the first of the passes that write another form, so no other has to know this one. One that goes where
+// the simulation has no such collection (a `Span<int>`) is left as it is, and refused (Forms, NoFormOf).
 
 using System.Collections.Generic;
 using System.Linq;
