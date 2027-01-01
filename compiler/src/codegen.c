@@ -36868,7 +36868,7 @@ static void gen_system_run(gen *g, const decl *sys)
             sb_put(o, "    if (!purr_w->Time.stepping) {\n        *purr_work = 0;\n        return 1u;\n    }\n");
         }
         const uint64_t cost = stmt_cost(sys->body);
-        bool all_cached = predicts_near(g) && sys->per_entity;
+        bool all_cached = predicts_near(g) && sys->per_entity && rows_cache_count(g);
         for (int a = 0; all_cached && a < prog->archetypes.count; a++) {
             if (runs_on(g, sys, a) && !rows_cacheable(g, sys, a)) all_cached = false;
         }

@@ -3922,6 +3922,18 @@ foreach(mode IN ITEMS RANGE OWNED)
     target_compile_definitions(purrc_e2e_predict_objects_${mode_name} PRIVATE ${mode}=1)
     add_test(NAME purrc_e2e_predict_objects_${mode_name} COMMAND purrc_e2e_predict_objects_${mode_name})
 endforeach()
+# ...and shapes that it once wrote wrong C for: what nothing has, what holds others of itself, no position
+foreach(mode IN ITEMS RANGE OWNED)
+    foreach(shape IN ITEMS PLACED PLACELESS)
+        string(TOLOWER "${mode}_${shape}" shape_name)
+        purr_add_game(purrc_e2e_predict_shapes_${shape_name} SOURCES e2e/predict_shapes.purr NAME game DEFINES ${mode} ${shape}
+            WARNINGS "system 'Haunt' never runs: no entity matches its parameters"
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_shapes_test.c)
+        target_include_directories(purrc_e2e_predict_shapes_${shape_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(purrc_e2e_predict_shapes_${shape_name} PRIVATE ${shape}=1 ${mode}=1)
+        add_test(NAME purrc_e2e_predict_shapes_${shape_name} COMMAND purrc_e2e_predict_shapes_${shape_name})
+    endforeach()
+endforeach()
 purr_e2e_test(predict_edge) # ...and what differs only at the edge of the range waits for them to run again for their age
 purr_e2e_test(predict_edge_tasks) # ...and what a task there holds, plain or in a list
 purr_add_game(purrc_e2e_predict_edge_tasks_lists SOURCES e2e/predict_edge_tasks.purr NAME game DEFINES LISTS

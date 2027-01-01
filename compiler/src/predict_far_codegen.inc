@@ -1563,7 +1563,7 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
     sb *o = &g->c;
     const int far = prog->predict_far->index;
     const bool fast_chunk = far_can_fast_chunk(g);
-    const bool hier = prog->hierarchy[0] != NULL && fast_chunk && prog->archetypes.count > 0;
+    const bool hier = prog->hierarchy[0] != NULL && fast_chunk && comp_stored_count(g, far) > 0; // (Or nothing can be far)
     const bool owner_stored = prog->owner && prog->owner->index >= 0 && comp_stored_count(g, prog->owner->index) > 0;
     const int hmap = hier ? prog->hierarchy[0]->fields.items[0].type.decl->index : -1;
     const char *bref = box_ptr ? "box" : "&box";

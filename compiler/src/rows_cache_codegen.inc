@@ -112,7 +112,7 @@ static bool gen_rows_cache_prefetchable(const gen *g, const decl *sys, const int
     int bytes = 0;
     bool writes = false;
     for (int c = 0; c < g->prog->components.count; c++) {
-        if (!rows_take(g, sys, a, c)) continue;
+        if (!rows_take(g, sys, a, c) || world_sets_component(sys, g->prog->components.items[c])) continue;
         const int size = decl_layout(g->prog->components.items[c]).size;
         if (size > 128 - bytes) return false;
         bytes += size;
@@ -133,6 +133,7 @@ static void gen_rows_cache_prefetch(gen *g, const decl *sys, const int a, const 
     for (int c = 0; c < g->prog->components.count; c++) {
         if (!rows_take(g, sys, a, c)) continue;
         const decl *d = g->prog->components.items[c];
+        if (world_sets_component(sys, d)) continue; // (Its rows are read anew each time: gen_rows_columns gives no column)
         const lane_mask used = system_comp_lanes(g, sys, a, c); // (row_lanes_codegen.inc)
         // Where the loop finds each (gen_rows_columns): of a component it changes, purr_col_ has those written alone,
         // and purr_in_ the ones its rows only read (in COW mode, purr_col_ may be NULL until owned, so prefetch purr_in_)
