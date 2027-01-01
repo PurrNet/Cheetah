@@ -22,4 +22,4 @@ asked.gd:140:13 `calls_another_file` calls `take`, which changes `left` (bag.gd 
 asked.gd:145:2 `asks_a_key` asks for a player's input or screen, and `#@should_predict` only reads the match. Read `PlayerCamera.of(player)`, or keep what you need in a field.
 asked.gd:150:2 `asks_the_mouse` asks for a player's input or screen, and `#@should_predict` only reads the match. Read `PlayerCamera.of(player)`, or keep what you need in a field.
 asked.gd:155:9 `_shown` is local. Read it in a view or remove the leading underscore to simulate it.
-asked.gd:160:2 `$` isn't supported here. For a collision shape, write `$CollisionShape3D.disabled` or give it a field with its type: `@onready var door: CollisionShape3D = $Door`. For another simulated node, assign an `@export` field in the Inspector or use `Simulated.find_all(Class)`. Access scene-only nodes in `_process`.
+asked.gd:160:2 `$Label.text` is what this machine shows, so simulated code can't use it. Use it in `Simulated.view(func(): ...)` or `_process`.
