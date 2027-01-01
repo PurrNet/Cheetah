@@ -2617,7 +2617,7 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each
-    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS)
+    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS)
         foreach(mode IN ITEMS ALL RANGE OWNED)
             set(target purr_perf_predict_${kind}_${mode})
             set(bridge)
@@ -3870,6 +3870,14 @@ foreach(mode IN ITEMS RANGE OWNED)
         target_compile_definitions(${parity} PRIVATE OWNED)
     endif()
     add_test(NAME ${parity} COMMAND ${parity})
+    set(hier_parity purrc_e2e_predict_hierarchy_parity_${mode})
+    purr_add_game(${hier_parity} SOURCES e2e/predict_hierarchy_parity.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_hierarchy_parity_test.c)
+    target_include_directories(${hier_parity} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    if(mode STREQUAL "OWNED")
+        target_compile_definitions(${hier_parity} PRIVATE OWNED)
+    endif()
+    add_test(NAME ${hier_parity} COMMAND ${hier_parity})
     set(live_parity purrc_e2e_predict_same_live_parity_${mode})
     purr_add_game(${live_parity} SOURCES e2e/predict_same_live_parity.purr NAME game DEFINES ${mode}
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_same_live_parity_test.c)
