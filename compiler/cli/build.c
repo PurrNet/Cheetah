@@ -952,8 +952,10 @@ typedef struct build {
     uint64_t headers; // The installed headers, which every compiled file can include
     int jobs;         // How many files compile at once
     bool engine_built;
-    bool editor_libraries;   // Native editor with the installed compiler's default options
+    bool editor_libraries;   // Native, with the installed compiler's default options: it takes what came compiled with purr
     bool installed_engine;   // engine holds the shipped constructor objects and static archive
+    file_list build_engine;  // The shipped engine for build code's program (engine_of_this_machine)
+    const char *build_engine_files[4]; // ...as that is told it, NULL-terminated
     bool generated_lto; // The current generated manifest contains ThinLTO partitions.
     // The game's own code starts compiling as soon as a generate has written it (game_written), into `early`:
     struct compiles *early;   // ...the build's list, NULL for a generate that compiles nothing ahead
@@ -1616,6 +1618,8 @@ static bool ships_universal(const build *b)
     return (cpus & both) == both;
 }
 
+static bool editor_defaults(const build_options *o);
+
 // Finds the compiler and makes the game's .purr folder. False after saying
 // what's wrong.
 static bool setup(build *b, const char *root, const build_options *opts, const bool library)
@@ -1623,6 +1627,7 @@ static bool setup(build *b, const char *root, const build_options *opts, const b
     b->root = root;
     b->opts = opts;
     b->library = library;
+    b->editor_libraries = !opts->web && !opts->android && !opts->ios && editor_defaults(opts);
     b->folder = path_absolute(opts->folder);
     b->name = game_name(b->folder);
     b->include = path_join(root, "include");
@@ -4280,6 +4285,7 @@ static bool generate_sources(build *b, const char *gen, const char *key, const b
                                      .split_code_part_bytes = 512u * 1024u,
                                      .build_cc = build_cc, .build_flags = native_flags, .build_libs = build_libs,
                                      .build_include = b->include, .build_engine = engine_src,
+                                     .build_engine_made = engine_of_this_machine, .build_engine_user = b,
                                      .visualizers = b->views != NULL,
                                      .embed = b->opts->embed, .embed_players = b->opts->embedded_clients,
                                      .externs = &externs,
@@ -8167,7 +8173,6 @@ static void remove_older_builds(const run *r)
 static int purr_unity_declared(const char *root, const build_options *opts)
 {
     run r = {0};
-    r.b.editor_libraries = editor_defaults(opts); // Before setup, as the build it's for has it: one engine, compiled once
     if (!build_setup(&r.b, root, opts, true)) return 1;
     if (!opts->watch) made_by(&r.b, r.b.made_by_cached); // One installation stamp for the whole build
     r.dir = path_absolute(opts->output);
@@ -8295,7 +8300,6 @@ static int unity_desktop(const char *root, const build_options *opts, file_list 
 {
     run r = {0};
     double step = generation_clock();
-    r.b.editor_libraries = editor_defaults(opts); // Before setup selects the default Apple SDK
     if (!build_setup(&r.b, root, opts, true)) return 1;
     generation_time("setup", step);
     step = generation_clock();

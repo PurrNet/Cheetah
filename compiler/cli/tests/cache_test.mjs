@@ -1070,10 +1070,12 @@ async function main() {
     try {
         const original = dirname(dirname(opts.purr));
         mkdirSync(installation);
-        for (const part of ["bin", "include", "src", "lib", "web", "mingw", "wasi", "VERSION"]) {
+        for (const part of ["bin", "include", "src", "lib", "web", "mingw", "linux", "wasi", "VERSION"]) {
             const path = join(original, part);
             if (existsSync(path)) cpSync(path, join(installation, part), { recursive: true, dereference: true });
         }
+        // A release's engine is compiled already, and a game's debug build takes that. These are of one that compiles it
+        rmSync(join(installation, "lib", "editor"), { recursive: true, force: true });
         const purr = join(installation, "bin", process.platform === "win32" ? "purr.exe" : "purr");
         cpSync(opts.purr, purr);
         checkEngineHeaders(installation);
