@@ -1,0 +1,244 @@
+src/things.ts: ported
+--- src/things.ts
++++ src/things.ts (ported)
+@@ -1,95 +1,151 @@
++import { Quat, simulate, Simulated, Vec3, View } from '@purrnet/cheetah'
+ import { GameObjects, Scene } from 'phaser'
+ 
+ // Phaser's classes one by one, no semicolons, and a brace on a line of its own
+-export class Crab extends GameObjects.Sprite
++export class Crab extends Simulated
+ {
++  sprite: GameObjects.Sprite | null = null
++  turn = 0
++  active = true
+   #steps = 0
+   static all = 0
+ 
+-  constructor(scene: Scene, x: number, y: number, private speed: number, readonly kind = 'crab')
++  constructor(x: number, y: number, public speed: number, readonly kind = 'crab')
+   {
+-    super(scene, x, y, kind, 2)
++    super()
++    this.position = new Vec3(x, y, 0)
+     Crab.all++
+-    this.setName(kind)
+-    if (speed > 3) this.setTint(0xff0000)
+-    else this.clearTint()
+-    this.play({ key: `${kind}-walk`, repeat: -1 })
+     this.#steps = 1
+-    this.setDepth(this.#steps)
+-    scene.add.existing(this)
++    this.sprite?.setDepth(this.#steps)
+   }
+ 
+-  update()
++  @simulate update()
+   {
+     this.#steps++
+-    this.x++, this.y--
+-    this.scaleX *= 1.01
+-    this.rotation -= 0.1
+-    if (this.active) this.setPosition(this.x + this.speed)
+-    else this.setScale(1, 2).setRotation().setVisible(false)
+-    for (let i = 0; i < 2; i++) this.y = this.step(i)
+-    const { x, y } = this
+-    if (x > y) this.play('crab-run')
++    this.position = this.position.add(new Vec3(1, 0, 0))
++    this.position = this.position.sub(new Vec3(0, 1, 0))
++    this.localScale = new Vec3(this.localScale.x * 1.01, this.localScale.y, 1)
++    this.turnTo(this.turn - 0.1)
++    if (this.active) this.position = new Vec3(this.position.x + this.speed, this.position.x + this.speed, 0)
++    else { this.localScale = new Vec3(1, 2, 1); this.turnTo(0); View(() => this.sprite?.setVisible(false)); }
++    for (let i = 0; i < 2; i++) this.position = new Vec3(0, this.step(i), 0).add(new Vec3(this.position.x, 0, 0))
++    const { x, y } = this.position
++    if (x > y) View(() => this.sprite?.play('crab-run'))
+     this.look(this)
+   }
+ 
+   step(by: number): number
+   {
+-    this.x += by
+-    return this.y + by
++    this.position = this.position.add(new Vec3(by, 0, 0))
++    return this.position.y + by
+   }
+ 
+-  look(at: Crab) { this.flipX = at.x < this.x }
++  look(at: Crab) { View(() => this.sprite?.setFlipX(at.position.x < this.position.x)) }
++
++  /** Turns it to `turn`, in radians. */
++  turnTo(turn: number) {
++    this.turn = turn
++    this.rotation = Quat.axisAngle(Vec3.forward, turn)
++  }
+ }
+ 
+-export class Sign extends GameObjects.Text {
++/** Makes what shows a Crab. */
++export function crabSprite(scene: Scene, crab: Crab) {
++  const sprite = scene.add.sprite(0, 0, crab.kind, 2)
++  crab.sprite = sprite
++  sprite.setName(crab.kind)
++  if (crab.speed > 3) sprite.setTint(0xff0000)
++  else sprite.clearTint()
++  sprite.play({ key: `${crab.kind}-walk`, repeat: -1 })
++  return sprite
++}
++
++export class Sign extends Simulated {
++  sprite: GameObjects.Text | null = null
++  label: string
++  size?: number
+   count = 0
+-  constructor(scene: Scene, x: number, y: number, label: string, size?: number) {
+-    super(scene, x, y, label, { fontSize: size, color: '#fff' })
+-    scene.add.existing(this)
++  constructor(x: number, y: number, label: string, size?: number) {
++    super()
++    this.position = new Vec3(x, y, 0)
++    this.label = label
++    this.size = size
+   }
+-  update() {
++  @simulate update() {
+     this.count += 1
+-    if (this.count % 60 === 0) this.text = `${this.count / 60}`
+-    this.setText(this.text + '!')
++    View(() => {
++      if (this.count % 60 === 0) this.sprite?.setText(`${this.count / 60}`)
++      this.sprite?.setText(this.sprite!.text + '!')
++    })
+   }
+ }
+ 
+-export class Cart extends GameObjects.Container {
+-  private wheel: GameObjects.Image
+-  constructor(scene: Scene) {
++/** Makes what shows a Sign. */
++export function signSprite(scene: Scene, sign: Sign) {
++  sign.sprite = scene.add.text(0, 0, sign.label, { fontSize: sign.size, color: '#fff' })
++  return sign.sprite
++}
++
++export class Cart extends Simulated {
++  sprite: GameObjects.Container | null = null
++  wheel!: GameObjects.Image
++  constructor() {
+     const at = 20
+-    super(scene, at, at)
+-    this.wheel = scene.add.image(0, 8, 'wheel')
+-    this.add(this.wheel)
+-    this.add([scene.add.image(0, 0, 'cart'), scene.add.rectangle(0, 4, at, 2, 0x222222)])
+-    this.setSize(at, at)
++    super()
++    this.position = new Vec3(at, at, 0)
++    this.sprite?.add([this.sprite!.scene.add.image(0, 0, 'cart'), this.sprite!.scene.add.rectangle(0, 4, at, 2, 0x222222)])
++    this.sprite?.setSize(at, at)
+   }
+-  update() {
+-    this.x += 1
+-    this.wheel.rotation += 0.1
++  @simulate update() {
++    this.position = this.position.add(new Vec3(1, 0, 0))
++    View(() => { this.wheel.rotation += 0.1 })
+   }
+ }
+ 
++/** Makes what shows a Cart. */
++export function cartSprite(scene: Scene, cart: Cart) {
++  const sprite = scene.add.container(0, 0)
++  cart.sprite = sprite
++  cart.wheel = scene.add.image(0, 8, 'wheel')
++  sprite.add(cart.wheel)
++  return sprite
++}
++
+ export class Tile<T> extends GameObjects.Image {
+   held: T | null = null
+   update() { this.x += 1 }
+ }
+ 
+-export class Early extends GameObjects.Image {
+-  constructor(scene: Scene, x?: number, y?: number) {
++export class Early extends Simulated {
++  sprite: GameObjects.Image | null = null
++  turn = 0
++
++  constructor(x?: number, y?: number) {
+     console.log('made')
+-    super(scene, x, y, 'early')
+-    scene.add.existing(this)
+-    for (const part of ['a', 'b']) scene.add.image(0, 0, part)
++    super()
++    this.position = new Vec3(x ?? 0, y ?? 0, 0)
+   }
+-  update() {
+-    this.setAngle(this.angle + 1)
+-    if (this.angle > 90) this.setRotation(Math.sin(this.rotation))
+-    if (this.isPast()) this.x = 0
++  @simulate update() {
++    this.turnTo(this.turn + Math.PI / 180)
++    if (this.turn * 180 / Math.PI > 90) this.turnTo(Math.sin(this.turn))
++    if (this.isPast()) this.position = new Vec3(0, this.position.y, 0)
+   }
+ 
+   isPast(): boolean {
+-    return this.x > this.scene.scale.width
++    return this.position.x > this.sprite!.scene.scale.width
+   }
++
++  /** Turns it to `turn`, in radians, and keeps that within half a turn. */
++  turnTo(turn: number) {
++    this.turn = turn - Math.round(turn / (2 * Math.PI)) * 2 * Math.PI
++    this.rotation = Quat.axisAngle(Vec3.forward, turn)
++  }
++}
++
++/** Makes what shows an Early. */
++export function earlySprite(scene: Scene, early: Early) {
++  const sprite = scene.add.image(0, 0, 'early')
++  early.sprite = sprite
++  for (const part of ['a', 'b']) scene.add.image(0, 0, part)
++  return sprite
+ }
+
+Done:
+  src/things.ts:5: split: Crab: its picture is in sprite, which crabSprite makes
+  src/things.ts:22: tick: update
+  src/things.ts:30: wrapped: `this.sprite?.setVisible(false)` in `View(() => ...)`: It only draws.
+  src/things.ts:33: wrapped: `this.sprite?.play('crab-run')` in `View(() => ...)`: It only draws.
+  src/things.ts:43: wrapped: `this.sprite?.setFlipX(at.position.x < this.position.x)` in `View(() => ...)`: It only draws.
+  src/things.ts:63: split: Sign: its picture is in sprite, which signSprite makes
+  src/things.ts:74: tick: update
+  src/things.ts:76: wrapped: `if (this.count % 60 === 0) this.sprite?.setText(`${this.c...` and the line after it in `View(() => { ... })`: It runs every tick. A @view method shows it every frame.
+  src/things.ts:89: split: Cart: its picture is in sprite, which cartSprite makes
+  src/things.ts:99: tick: update
+  src/things.ts:101: wrapped: `this.wheel.rotation += 0.1` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
+  src/things.ts:119: split: Early: its picture is in sprite, which earlySprite makes
+  src/things.ts:128: tick: update
+
+Stays as it is:
+  src/scene.ts:4: Beach is a Phaser Scene, so it stays the page's.
+
+Check these:
+  src/things.ts:24,75,101: These lines run once a tick now. Check their speed.
+
+Left for you (14 things):
+  src/scene.ts:12: The page can't make a Crab. Make it in a @simulate, @on or @command method.
+  src/scene.ts:13: The page can't make a Sign. Make it in a @simulate, @on or @command method.
+  src/scene.ts:14: The page can't make a Cart. Make it in a @simulate, @on or @command method.
+  src/scene.ts:16: The page can't make an Early. Make it in a @simulate, @on or @command method.
+  src/scene.ts:20: The match calls Crab.update each tick. Take this call out.
+  src/things.ts:5: The page shows no Crab yet. Add sim.models(Crab, crab => crabSprite(this, crab)) to its scene.
+  src/things.ts:19: There is no sprite yet when a Crab is made. Draw this in crabSprite.
+  src/things.ts:63: The page shows no Sign yet. Add sim.models(Sign, sign => signSprite(this, sign)) to its scene.
+  src/things.ts:89: The page shows no Cart yet. Add sim.models(Cart, cart => cartSprite(this, cart)) to its scene.
+  src/things.ts:96,97: There is no sprite yet when a Cart is made. Draw this in cartSprite.
+  src/things.ts:112: Tile is a Phaser Image. Put its game part in a class that extends Simulated.
+  src/things.ts:119: The page shows no Early yet. Add sim.models(Early, early => earlySprite(this, early)) to its scene.
+  src/things.ts:124: PTS0003: A constructor can't use console. Use it in a @view.
+  src/things.ts:135: The canvas isn't as large on each machine. Write its width as a number.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)
