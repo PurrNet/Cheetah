@@ -5,10 +5,13 @@
 using PurrNet.Cheetah;
 using UnityEngine;
 
-public class Coin : SimulatedIdentity
+public partial class Coin : SimulatedIdentity
 {
     public int entered, left, byPlayer;
     public bool byBall;
+
+    partial void Lost(Collider by);
+    partial void Fell(RaycastHit on, int times);
 
     [On<Events.Touched>]
     void OnTriggerEnter(Collider other)
@@ -24,5 +27,8 @@ public class Coin : SimulatedIdentity
     void OnTriggerExit(Collider other)
     {
         left += 1;
+        Lost(other); // It has no body, so C# leaves the call out
+        if (Physics.Raycast(transform.position, Vector3.down, out var hit))
+            Fell(hit, ++left); // ...and what it's handed
     }
 }

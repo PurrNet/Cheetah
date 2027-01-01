@@ -787,7 +787,7 @@ static void gen_near_carry(gen *g, const client_codec *types)
         snprintf(a, sizeof a, "p->%s", name);
         snprintf(b, sizeof b, "q->%s", name);
         const size_t before = o->len;
-        gen_near_same_fields(g, types, d, a, b, "    ", NEAR_VALUES); // (Its objects are the same, or near_same had said no)
+        gen_near_same_fields(g, types, d, a, b, "    ", NEAR_VALUES); // (Its objects are the same, or no predicted tick ever uses them)
         sb_put(o, o->len == before ? "    (void)p; (void)q;\n    return true;\n}\n\n" : "    return true;\n}\n\n");
     }
     sb_put(o, "static bool purr_game_near_carry(void *later_world, const void *predicted_world, const void *confirmed_world)\n{\n"
@@ -898,8 +898,8 @@ static void gen_near_same_prelude(gen *g, const client_codec *types, const bool 
         snprintf(b, sizeof b, "q->%s", type_cname(d));
         const bool held = selected && decl_has_shared(d);
         // Another world's objects can't be handed to the ticks after this one (purr_near_carry), whoever else has them: one
-        // that has others counts though nothing near used it
-        if (held) gen_near_same_fields(g, types, d, a, b, "    ", NEAR_OBJECTS);
+        // that has others counts though nothing near used it, as long as anything near ever can
+        if (held && !prediction_singleton_idle(g, d)) gen_near_same_fields(g, types, d, a, b, "    ", NEAR_OBJECTS);
         if (selected) gen_prediction_singleton_guard(g, d);
         gen_near_same_fields(g, types, d, a, b, "    ", held ? NEAR_VALUES : NEAR_ALL);
         if (selected) sb_put(o, "    }\n");

@@ -27,6 +27,11 @@ static int32_t worth(const purr_world *w, const int32_t id)
     return *(const int32_t *)(const void *)purr_objects_read_at(st, 0u, sizeof(int32_t), of);
 }
 
+static int32_t crates(const purr_world *w)
+{
+    return *(const int32_t *)(const void *)purr_objects_read_at(&w->purr_stores[1], 0u, sizeof(int32_t), w->Shop.crate.id);
+}
+
 // Whether the predicted ticks stand some ticks after the second player pressed something, which the first player's machine
 // couldn't know
 static bool stands(const Act act, const int32_t id)
@@ -36,9 +41,9 @@ static bool stands(const Act act, const int32_t id)
     purr_world_init(&q, 1.0f / 60.0f);
     for (int i = 0; i < 5; i++) purr_world_tick(&q);
     purr_world_copy(&p, &q);
-    PURR_CHECK(purr_game_api.predict_far(&p, me, &near));
     q.inputs[1] = (Controls){.act = act};
     for (int i = 0; i < 3; i++) {
+        PURR_CHECK(purr_game_api.predict_far(&p, me, &near)); // As a session has it before each
         purr_world_tick(&p);
         purr_world_tick(&q);
         q.inputs[1] = (Controls){0};
@@ -49,6 +54,8 @@ static bool stands(const Act act, const int32_t id)
     if (act != Act_Bank) PURR_CHECK(purr_get_Thing(&p, thing(&p, 0)).told == purr_get_Thing(&q, thing(&q, 0)).told);
     was_number = purr_get_Thing(&p, thing(&p, id)).node.id;
     is_number = purr_get_Thing(&q, thing(&q, id)).node.id;
+    // The shop's goes on in confirmed ticks alone, and has nothing run again
+    PURR_CHECK(crates(&q) == crates(&p) + 3);
     const bool same = purr_game_api.near_same(&p, &q, &near, me);
     purr_world_free(&p);
     purr_world_free(&q);

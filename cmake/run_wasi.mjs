@@ -135,9 +135,9 @@ function spawnThread(startArg) {
 }
 
 // Let a WebAssembly session test replay the same seed range as its native build.
-// Keep all other host environment variables private.
+// PURR_TASKS_CHECK has it check its task collector. Keep all other host environment variables private.
 const scenarioEnv = {};
-for (const name of ['PURR_SCENARIO_SEED', 'PURR_SCENARIOS']) {
+for (const name of ['PURR_SCENARIO_SEED', 'PURR_SCENARIOS', 'PURR_TASKS_CHECK']) {
     if (process.env[name] !== undefined) scenarioEnv[name] = process.env[name];
 }
 const wasi = new WASI({

@@ -1,0 +1,183 @@
+// `row.same++` whose value is used, where `same` is a property: its setter is called inside an expression, and changes what
+// `row.stored++` does. ByField and ByProperty run the same code, the one on a field and the other on a property of it, and
+// hold the same after each tick. property_steps_test.c
+scene Main { }
+
+// As big as the rows that a loop changes in their list rather than in a copy
+struct Row
+{
+    int stored;
+    int3 at;
+    int same { get { return stored; } set { stored = value; } }
+}
+
+struct Hand
+{
+    List<int> cards;
+    int second { get { return cards[1]; } set { cards[1] = value; } }
+}
+
+struct Rack
+{
+    int got;
+    int seen;
+    int turn;
+    List<Row> rows;
+    Map<int, Row> map;
+    Row[4] four;
+    Hand hand;
+}
+
+component Man
+{
+    int stored;
+    List<int> items;
+    int same { get { return stored; } set { stored = value; } }
+}
+
+component Mark { int team; int id; }
+
+event Set { int to; }
+
+component Teller
+{
+    int stored;
+    int told { get { return stored; } set { stored = value; Send(Set { to = value }); } } // Only ever set by a step below
+}
+
+singleton ByField { Rack r; }
+singleton ByProperty { Rack r; }
+singleton Said { int ticks; int wrong; int told; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Man { stored = 5 });
+    Spawn(Teller { });
+    for (var i = 0; i < 3000; i++) Spawn(Mark { team = i % 3 + 1, id = i });
+}
+
+int Next(mut int turn)
+{
+    turn += 1;
+    return turn;
+}
+
+Row Best(Rack r) purr_ref { return r.four[r.turn]; }
+
+void Fill(mut Rack r)
+{
+    r.rows = [Row { stored = 10 }, Row { stored = 20 }, Row { stored = 30 }];
+    r.hand.cards = [1, 2, 3];
+    r.map = default;
+    r.turn = 0;
+}
+
+system Fields(mut ByField own)
+{
+    Fill(own.r);
+    // In a loop, which may keep the list's elements at hand: as a value, in an if, and in what the loop goes on by
+    for (var i = 0; i < own.r.rows.count; i++) own.r.got += own.r.rows[0].stored++;
+    for (var i = 0; i < own.r.rows.count; i++) if (own.r.rows[i].stored-- > 15) own.r.seen += own.r.rows[i].stored;
+    for (var i = 0; own.r.rows[1].stored-- > 12; i++) own.r.seen += i;
+    while (--own.r.rows[2].stored > 20) own.r.seen += own.r.rows[2].stored;
+    // What the index changes is changed once
+    own.r.got += own.r.rows[Next(own.r.turn)].stored++ * 100;
+    own.r.got += own.r.four[Next(own.r.turn)].stored++ + ++own.r.map[Next(own.r.turn)].stored;
+    own.r.map[7].stored = own.r.map.count;
+    // A copy of an element that isn't put back leaves the list's as it was
+    for (var i = 0; i < own.r.rows.count; i++)
+    {
+        mut var row = own.r.rows[i];
+        if (row.stored > 12) own.r.got += row.stored++;
+        else { row.stored += 40; own.r.rows[i] = row; }
+    }
+    // So does one of a value with a list in it, and one made of it first keeps what it had
+    mut var hand = own.r.hand;
+    var before = hand;
+    own.r.got += hand.cards[1]++;
+    own.r.seen += before.cards[1] * 10 + hand.cards[1];
+    // An index that goes by another name of an element is read before the step changes one
+    own.r.four[3].at.x = 1;
+    purr_ref Row best = Best(own.r);
+    own.r.got += own.r.four[best.at.x].stored--;
+}
+
+system Properties(mut ByProperty own)
+{
+    Fill(own.r);
+    for (var i = 0; i < own.r.rows.count; i++) own.r.got += own.r.rows[0].same++;
+    for (var i = 0; i < own.r.rows.count; i++) if (own.r.rows[i].same-- > 15) own.r.seen += own.r.rows[i].stored;
+    for (var i = 0; own.r.rows[1].same-- > 12; i++) own.r.seen += i;
+    while (--own.r.rows[2].same > 20) own.r.seen += own.r.rows[2].stored;
+    own.r.got += own.r.rows[Next(own.r.turn)].same++ * 100;
+    own.r.got += own.r.four[Next(own.r.turn)].same++ + ++own.r.map[Next(own.r.turn)].same;
+    own.r.map[7].same = own.r.map.count;
+    for (var i = 0; i < own.r.rows.count; i++)
+    {
+        mut var row = own.r.rows[i];
+        if (row.stored > 12) own.r.got += row.same++;
+        else { row.stored += 40; own.r.rows[i] = row; }
+    }
+    mut var hand = own.r.hand;
+    var before = hand;
+    own.r.got += hand.second++;
+    own.r.seen += before.cards[1] * 10 + hand.cards[1];
+    own.r.four[3].at.x = 1;
+    purr_ref Row best = Best(own.r);
+    own.r.got += own.r.four[best.at.x].same--;
+}
+
+// The World has the component as the code left it
+system ManField(mut Man man, mut ByField own, World world)
+{
+    own.r.got += man.stored++ - man.stored;
+    own.r.seen += world.Get<Man>(this).stored - man.stored;
+}
+
+system ManProperty(mut Man man, mut ByProperty own, World world)
+{
+    own.r.got += man.same++ - man.stored;
+    own.r.seen += world.Get<Man>(this).stored - man.stored;
+}
+
+// Goes by what the loop itself changes, so not through an index made before it
+system MarksField(query (Mark mark) marks, mut ByField own)
+{
+    mut Row want = default;
+    want.stored = 1;
+    foreach (var row in marks)
+    {
+        if (row.mark.team != want.stored) continue;
+        own.r.seen += row.mark.id;
+        own.r.got += want.stored++;
+    }
+}
+
+system MarksProperty(query (Mark mark) marks, mut ByProperty own)
+{
+    mut Row want = default;
+    want.stored = 1;
+    foreach (var row in marks)
+    {
+        if (row.mark.team != want.stored) continue;
+        own.r.seen += row.mark.id;
+        own.r.got += want.same++;
+    }
+}
+
+// What the setter sends is sent
+system Tell(mut Teller teller, mut Said said)
+{
+    if (teller.told++ > 1000) said.wrong += 100;
+}
+
+event(Set set) Heard(mut Said said)
+{
+    said.told += set.to;
+}
+
+system Compare(ByField field, ByProperty property, mut Said said)
+{
+    said.ticks += 1;
+    if ($"{field.r}" != $"{property.r}") said.wrong += 1;
+}

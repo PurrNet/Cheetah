@@ -47,6 +47,19 @@ uint32_t purr_bytes_select(const uint8_t *const bytes, const uint32_t n, const b
         }
         if (bits) pass += (uint32_t)__builtin_popcount(bits);
     }
+#else
+    // Eight at a time past those that have none, which is most of them where little is near
+    for (; i + 8u <= n; i += 8u) {
+        uint64_t v;
+        memcpy(&v, bytes + i, 8u);
+        if (nonzero ? !v : !((v - UINT64_C(0x0101010101010101)) & ~v & UINT64_C(0x8080808080808080))) continue;
+        if (any_only) return 1u;
+        for (uint32_t k = i; k < i + 8u; k++) {
+            if ((bytes[k] != 0u) != nonzero) continue;
+            if (out && pass < cap) out[pass] = (uint16_t)k;
+            pass++;
+        }
+    }
 #endif
     for (; i < n; i++) {
         if ((bytes[i] != 0u) == nonzero) {

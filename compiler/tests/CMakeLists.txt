@@ -2557,6 +2557,11 @@ purr_e2e_test(maps)
 purr_e2e_test(slot_order) # rows[0].Add(Grow(rows)): a call that moves the element its statement changes runs first
 purr_e2e_test(nested_fields) # What an element's field holds, changed where it is: squads[i].men[j].hp = v
 purr_e2e_test(in_place) # An [InPlace] struct's mut methods on a list's element and a map's value
+purr_e2e_test(element_properties) # A property of an element, set where it is: rows[i].half = v
+add_test(NAME purrc_element_properties_codegen
+    COMMAND "${CMAKE_COMMAND}" "-DGAME_C=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_element_properties/game.c"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/element_properties_codegen.cmake")
+purr_e2e_test(property_steps) # A property's ++ and -- whose value is used: if (row.uses-- > 0)
 purr_e2e_test(nested) # Lists of lists, maps of lists, lists of maps and sets, structs with lists as elements
 target_compile_definitions(purrc_e2e_nested PRIVATE NESTED_HASH=9570809068599555149ull)
 purr_e2e_test(kept_lists) # A value kept with lists in it, in an array, a T? or a literal, has lists of its own; a task has too over its waits
@@ -2626,7 +2631,7 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each
-    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS BAGS)
+    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS BAGS LISTED)
         foreach(mode IN ITEMS ALL RANGE OWNED)
             set(target purr_perf_predict_${kind}_${mode})
             set(bridge)
@@ -3229,6 +3234,7 @@ purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its wor
 purr_e2e_test(objects_local_heap) # ...and only what a machine keeps of the match's state has some
 purr_e2e_test(objects_same)    # ...and which of all of them are one
 purr_e2e_test(objects_sorted)  # ...and lists of them put in order by what is in them, in each kind of code
+purr_e2e_test(objects_last_shown) # ...and what Hidden tells of one that has changed or gone since the last frame
 purr_e2e_test(objects_glide)   # What a frame shows of one a field holds, and of the same one in a list
 purr_test_parallel_work(purrc_e2e_objects_glide 20000000u) # (As objects_parallel's)
 purr_e2e_test(objects_glide_alike) # ...as of a class that stays a plain value, whatever becomes of the fields
@@ -3296,6 +3302,7 @@ purr_e2e_test(objects_operators) # A class's own operators, which are handed the
 purr_e2e_test(objects_operators_change)
 purr_e2e_test(objects_interpolate) # A class's own Interpolate, which works on plain values
 purr_e2e_test(objects_properties) # Setters used by a stored class's own methods; a list by a `using` name
+purr_e2e_test(objects_element_properties) # ...and a property of an element: rows[i].half = v
 purr_e2e_test(objects_cached) # Cached functions, which work on plain values: no object of the match's is one they gave before
 purr_e2e_test(objects_fetch) # Built-in tasks that give a list: one of the game's, as its own tasks' is
 purr_e2e_test(objects_constants_copies) # A constant that is a copy of another, and a field's default that is
@@ -3623,7 +3630,7 @@ endif()
 add_test(NAME purrc_many_kinds_codegen
     COMMAND "${CMAKE_COMMAND}" "-DRELEASE=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_many_kinds"
         "-DPLAY=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_many_kinds_play"
-        "-DPURRC=$<TARGET_FILE:purrc>"
+        "-DPURRC=${PURRC_PATH}"
         "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/e2e/many_kinds.purr"
         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purr/many_kinds_predict"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/many_kinds_codegen.cmake")
@@ -3904,6 +3911,22 @@ foreach(mode IN ITEMS RANGE OWNED)
         target_compile_definitions(${draw_shapes} PRIVATE OWNED)
     endif()
     add_test(NAME ${draw_shapes} COMMAND ${draw_shapes})
+    # Objects that several things have, in random worlds, as frames and packets show them: by rows alone, by what else
+    # asks for a far one's, and as this machine hears that it comes and goes
+    foreach(asks IN ITEMS rows queries looks)
+        set(draw_objects purrc_e2e_predict_draw_objects_${mode}_${asks})
+        set(defines)
+        if(asks STREQUAL "rows")
+            set(defines ROWS)
+        elseif(asks STREQUAL "looks")
+            set(defines LOOKS HEARS)
+        endif()
+        purr_add_game(${draw_objects} EMBED SOURCES e2e/predict_draw_objects.purr NAME game DEFINES ${mode} ${defines}
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_draw_objects_test.c)
+        target_include_directories(${draw_objects} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${draw_objects} PRIVATE purr_schema_json=drawn_schema_json ${mode} ${defines})
+        add_test(NAME ${draw_objects} COMMAND ${draw_objects})
+    endforeach()
     set(live_parity purrc_e2e_predict_same_live_parity_${mode})
     purr_add_game(${live_parity} SOURCES e2e/predict_same_live_parity.purr NAME game DEFINES ${mode}
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_same_live_parity_test.c)
@@ -4018,7 +4041,12 @@ foreach(mode IN ITEMS ALL RANGE OWNED)
 endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
-foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks turns bags naps)
+# They read their game's C, which a phone's build leaves on this machine.
+set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps)
+if(PURR_ANDROID OR PURR_IOS)
+    set(kept_kinds)
+endif()
+foreach(kind IN LISTS kept_kinds)
     set(game "${kind}")
     set(defines)
     if(kind MATCHES "^(looks|turns)$") # The crowd's again, with cameras that move in every input: the match reads none, or how one is turned
@@ -4049,6 +4077,10 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks
     foreach(mode IN LISTS modes)
         string(TOLOWER "${mode}" mode_name)
         set(target purrc_kept_ticks_${kind}_${mode_name})
+        set(kept_c "${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c")
+        if(PURR_WEB) # Node gives it the folder it's run in (cmake/run_wasi.mjs)
+            set(kept_c "purr/${target}/game.c")
+        endif()
         purr_add_game(${target} EMBED SOURCES e2e/kept/base.purr e2e/kept/${game}.purr ${bridge} NAME game DEFINES ${mode} ${defines}
             ${package} HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/kept/checker.c")
         if(bridge)
@@ -4057,7 +4089,7 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks
         target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
         purr_test_parallel_work(${target} 1u)
         target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"${kind} ${mode}\""
-            "KEPT_C=\"${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
+            "KEPT_C=\"${kept_c}\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
             $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
             $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1> $<$<IN_LIST:${kind},looks$<SEMICOLON>turns>:KEPT_LOOKS=1>
             $<$<STREQUAL:${kind},turns>:KEPT_TURNS=1>)

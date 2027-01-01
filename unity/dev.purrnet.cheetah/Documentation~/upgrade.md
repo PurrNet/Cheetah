@@ -107,6 +107,21 @@ hit can go.
 object, as in Unity, where it stayed behind before. Code that moved those bodies as well can go. To leave one behind, take it
 out first with `SetParent(null)`.
 
+**A `CharacterController`'s Material** now counts for what touches it, as in Unity, where it had a friction of 0.6 and no bounce.
+
+**More project settings** now count where you changed them: Physics' **Sleep Threshold**, and Physics 2D's **Linear Sleep
+Tolerance** and **Max Translation Speed**.
+
+**An Animator now starts in its default state**, as in Unity, where it followed an **Entry** transition whose conditions held at
+the start. Entry transitions still count each time the state machine is entered later. From Unity 6.4 the controller's
+**Evaluate Transitions On Start** decides.
+
+**Humanoid animation**: a state's **Foot IK** now counts, and a layer whose Avatar Mask has the root off leaves the hips to the
+layer under it, both as in Unity.
+
+**The build now warns of every physics and animator setting you changed that does nothing in the match**, such as **Exclude
+Layers** or **IK Pass**, and of a clip that turns a hitbox on and off. Nothing plays differently.
+
 **A player in a `.purr` file's component, event or struct** is a `PlayerID` in C#, where it was a `uint`.
 
 A program of your own in C that runs matches with `purr/session.h` sends packets where it sent local data. Each packet has a

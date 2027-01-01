@@ -2416,6 +2416,12 @@ static bool hears_visibility(const program *prog)
     return hears_arrivals(prog) || prog->hidden->listeners.count != 0;
 }
 
+// Whether what Shown and Hidden tell of a predicted frame can be of objects of the confirmed world, as what's far has
+static bool available_confirms(const gen *g)
+{
+    return hears_visibility(g->prog) && g->heard_objects && predicts_near(g) && !sharded(g);
+}
+
 static bool journals_clients(const program *prog)
 {
     return prog->visibility_state != NULL;
@@ -2650,12 +2656,6 @@ static void gen_tweaks_built(gen *g)
     sb_put(o, ";\n        purr_made = true;\n    }\n    return &purr_v;\n}\n\n");
 }
 
-// `place.Count++` where its value is taken, of a property: the call that sets it, which only the assignment it makes has
-static expr *step_setter(const expr *e)
-{
-    return e->kind == E_STEP ? e->step->property_set : NULL;
-}
-
 // Whether code rolls with Random, itself or through a function it calls: a
 // loop's steps and a comparison that do have a generator of their own.
 static bool stmt_rolls(const stmt *s);
@@ -2665,7 +2665,7 @@ static bool expr_rolls(const expr *e)
     if (!e) return false;
     if (e->call == CALL_ROLL) return true;
     if ((e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method && e->method->rolls) return true;
-    if (expr_rolls(step_setter(e)) || expr_rolls(e->object) || expr_rolls(e->lhs) || expr_rolls(e->rhs) || expr_rolls(e->cond)) return true;
+    if (expr_rolls(e->object) || expr_rolls(e->lhs) || expr_rolls(e->rhs) || expr_rolls(e->cond)) return true;
     for (int i = 0; i < e->args.count; i++) if (expr_rolls(e->args.items[i])) return true;
     for (int i = 0; i < e->inits.count; i++) if (expr_rolls(e->inits.items[i].value)) return true;
     return e->block && stmt_rolls(e->block);
@@ -2702,7 +2702,7 @@ static bool heard_expr(const expr *e)
     if (e->method && (e->method->acts[0] || e->method->acts[1] || e->method->is_async || e->method->starts_tasks) && !shows_only(e->method)) return false;
     for (int i = 0; i < e->args.count; i++) if (!heard_expr(e->args.items[i])) return false;
     for (int i = 0; i < e->inits.count; i++) if (!heard_expr(e->inits.items[i].value)) return false;
-    return heard_expr(step_setter(e)) && heard_expr(e->object) && heard_expr(e->lhs) && heard_expr(e->rhs) && heard_expr(e->cond) && heard_stmt(e->block);
+    return heard_expr(e->object) && heard_expr(e->lhs) && heard_expr(e->rhs) && heard_expr(e->cond) && heard_stmt(e->block);
 }
 static bool heard_stmt(const stmt *s)
 {
@@ -2783,7 +2783,7 @@ static bool expr_makes_keyed(const expr *e)
 {
     if (!e) return false;
     if (makes_keyed(e) || keyed_call(e->method)) return true;
-    if (expr_makes_keyed(step_setter(e)) || expr_makes_keyed(e->object) || expr_makes_keyed(e->lhs) || expr_makes_keyed(e->rhs) || expr_makes_keyed(e->cond)) return true;
+    if (expr_makes_keyed(e->object) || expr_makes_keyed(e->lhs) || expr_makes_keyed(e->rhs) || expr_makes_keyed(e->cond)) return true;
     for (int i = 0; i < e->args.count; i++) if (expr_makes_keyed(e->args.items[i])) return true;
     for (int i = 0; i < e->inits.count; i++) if (expr_makes_keyed(e->inits.items[i].value)) return true;
     return block_makes_keyed(e->block);
@@ -2834,8 +2834,9 @@ static void causal_expr(expr *e, uint32_t *sites)
 {
     if (!e) return;
     causal_own(e, sites);
-    if (step_setter(e)) causal_own(step_setter(e), sites); // (What's in it is in the step itself: what it sets, and one)
-    causal_expr(e->object, sites); causal_expr(e->lhs, sites); causal_expr(e->rhs, sites); causal_expr(e->cond, sites);
+    if (e->kind != E_STEP) causal_expr(e->object, sites);
+    else if (e->object) causal_own(e->object, sites); // A property's setter. (What's in it is in the step itself: what it sets, and one)
+    causal_expr(e->lhs, sites); causal_expr(e->rhs, sites); causal_expr(e->cond, sites);
     for (int i = 0; i < e->args.count; i++) {
         // What a call leaves out is its parameter's default, one expression for every call: each makes its objects itself
         expr **const arg = &e->args.items[i];
@@ -3604,6 +3605,7 @@ static void lv_expr(lv_scan *s, const expr *e, const lv_mode mode)
         return;
     case E_STEP:
         lv_expr(s, e->lhs, LVM_WHOLE);
+        lv_expr(s, e->object, LVM_READ); // A property's setter, which writes what it's called on
         return;
     default:
         s->stop = true; // What isn't known here is taken to change anything
@@ -3826,7 +3828,7 @@ static bool ip_expr(ip_ctx *c, const expr *e, const bool mutating, ip_state *st)
     case E_UNARY:
         return ip_expr(c, e->lhs, mutating, st);
     case E_STEP:
-        return ip_expr(c, e->lhs, true, st);
+        return ip_expr(c, e->lhs, true, st) && ip_expr(c, e->object, false, st); // (A property's setter too)
     case E_BINARY:
         return ip_expr(c, e->lhs, false, st) && ip_expr(c, e->rhs, false, st);
     case E_CONDITIONAL: {
@@ -5672,25 +5674,6 @@ static bool via_element_member(const expr *e)
     return false;
 }
 
-// Only compiler-checked array slots and field offsets become addresses. NULL
-// flows through the path and a setter ignores it; no writable zero sentinel.
-static void gen_property_address(gen *g, sb *o, const expr *e)
-{
-    if (e->hoisted) {
-        sb_printf(o, "&(%s)", e->hoisted);
-    } else if (e->kind == E_INDEX && e->object->type.kind == TY_ARRAY) {
-        sb_printf(o, "purr_array%d_slot(", e->object->type.decl->index);
-        gen_property_address(g, o, e->object);
-        sb_put(o, ", "); gen_expr(g, o, e->lhs); sb_put(o, ")");
-    } else if (e->kind == E_MEMBER && e->field) {
-        sb_put(o, "purr_property_field(");
-        gen_property_address(g, o, e->object);
-        sb_printf(o, ", offsetof(%s, %s))", c_type(e->object->type), field_cname(e->field));
-    } else {
-        sb_put(o, "&("); gen_expr(g, o, e); sb_put(o, ")");
-    }
-}
-
 static void gen_binary(gen *g, sb *o, tok_kind op, expr *l, expr *r, type result, const decl *overload);
 
 
@@ -7296,9 +7279,17 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         gen_slot(g, o, e->object);
         sb_put(o, "; if (!purr_at) memset(&purr_none, 0, sizeof purr_none); ");
     }
+    // rows[i].half = v: the element's slot, which a map makes, before v is worked out. NULL past the end, which a setter
+    // does nothing for: it has no value of its own to change. (An object of a store is handed as it is, below)
+    const bool set_in_place = m->is_mut_method && m->accessor && !m->owner->is_shared && e->kind == E_METHOD && is_slot(e->object);
+    if (set_in_place) {
+        sb_printf(o, "__extension__({ %s *purr_at = ", type_cname(m->owner));
+        gen_slot(g, o, e->object);
+        sb_put(o, "; ");
+    }
     // Shuffle(hands[i].cards), Swap(row[a], row[b]): each element's slot, as the receiver's above (arg_in_place in
     // check.c). No other argument writes once they're taken (in_slot).
-    int slots = in_place;
+    int slots = in_place || set_in_place;
     const char **slot_of = arena_alloc(sizeof *slot_of * ((size_t)e->args.count + 1)); // ...by what its names end with
     for (int i = 0; i < e->args.count; i++) {
         slot_of[i] = NULL;
@@ -7367,9 +7358,8 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
             sb_printf(o, "(%s[1]){", c_type(self));
             gen_expr(g, o, e->object);
             sb_put(o, "}, PURR_IN_SCRATCH");
-        } else if (m->accessor && m->is_mut_method && under_element(e->object)) {
-            gen_property_address(g, o, e->object);
-            sb_printf(o, ", %s", place_where(g, e->object));
+        } else if (set_in_place) {
+            sb_printf(o, "purr_at, %s", place_where(g, e->object));
         } else if (in_place) {
             sb_printf(o, "purr_at ? purr_at : &purr_none, purr_at ? %s : PURR_IN_SCRATCH", place_where(g, e->object));
         } else {
@@ -7396,7 +7386,8 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
     }
     // A read-only list argument is passed as it is, unless a mut argument, or
     // the value a mut method is called on, could change it during the call:
-    // then it's a copy. The pack's own list or map of meshes is never one.
+    // then it's a copy. So is one the element that's changed where it is could be in:
+    // `rows[0].from = rows`. The pack's own list or map of meshes is never one.
     for (int i = 0; i < e->args.count; i++) {
         maybe_one maybe = {0};
         bool copied = false;
@@ -7420,7 +7411,9 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
             if (ends) gen_ends_close(g, o, e, true);
         } else if (m->params.items[i].mode != PARAM_MUT && type_has_list(m->params.items[i].type)
                    && !lent_meshes(e->args.items[i])
-                   && ((copied = call_changes_lists_of(m, e, m->params.items[i].type, e->args.items[i], g->routine ? g->routine : g->code, false, &maybe))
+                   && ((copied = ((in_place || set_in_place) && value_contains_type(m->params.items[i].type, self)
+                                  && (!borrow_root(e->object) || borrow_overlaps(e->object, e->args.items[i])))
+                                 || call_changes_lists_of(m, e, m->params.items[i].type, e->args.items[i], g->routine ? g->routine : g->code, false, &maybe))
                        || maybe.count)) {
             if (copied) gen_value_of(g, o, e->args.items[i], e->arg_want.items[i]);
             else gen_kept_value(g, o, e->args.items[i], e->arg_want.items[i], &maybe);
@@ -9171,11 +9164,13 @@ static const char *task_slot_for(gen *g, const char *local, const type t)
         const task_slot *s = &ti->slots.items[i];
         if (strcmp(s->local, local) == 0 && s->type.kind == t.kind && s->type.decl == t.decl) return s->name;
     }
+    // (a field whose name starts with `_` gets another at its end where the frame is declared: `_ = Give();`, `int _step`)
+    const char *before = local[0] == '_' ? "its" : "";
     sb name = {0};
-    sb_put(&name, local);
+    sb_printf(&name, "%s%s", before, local);
     for (int n = 2; frame_has(ti->frame, name.data); n++) {
         name = (sb){0};
-        sb_printf(&name, "%s_%d", local, n);
+        sb_printf(&name, "%s%s_%d", before, local, n);
     }
     frame_fields_for(ti->frame, name.data, t);
     const task_slot s = {local, t, name.data};
@@ -11295,7 +11290,7 @@ static void declare_outs(gen *g, const expr *e)
         return;
     }
     if (e->kind == E_BLOCK) declare_given_outs(g, e->block);
-    declare_outs(g, e->object);
+    if (e->kind != E_STEP) declare_outs(g, e->object); // (A property's setter is called on what its getter is: lhs has it)
     if (e->kind == E_SWITCH) return; // Each arm owns the locals its out arguments declare.
     declare_outs(g, e->cond);
     declare_outs(g, e->lhs);
@@ -12584,7 +12579,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
     switch (s->kind) {
     case S_VAR: hoist_spawns(g, s->value); break;
     case S_EXPR:
-        if (!task_start(s->value)) hoist_spawns(g, s->value);
+        if (!bare && !task_start(s->value)) hoist_spawns(g, s->value);
         break;
     case S_ASSIGN:
         if (!bare && !is_inplace_skip(g, s)) hoist_assign(g, s);
@@ -14866,6 +14861,7 @@ static void gen_header(gen *g)
         sb_put(o, "    purr_world *purr_available_predicted; // Last delivered permitted presentation endpoints, never packed\n"
                   "    purr_world *purr_available_verified;\n"
                   "    purr_event_log purr_available_causes; // Private genuine-death metadata awaiting its presentation endpoint\n");
+        if (available_confirms(g)) sb_put(o, "    purr_world *purr_available_confirmed; // ...and the objects that what's far in the first of them has (its stores and heap alone)\n");
         // A sharded game's: each world a frame drew, by its shard, predicted and verified
         if (prog->shards) sb_put(o, "    purr_kept_worlds purr_available_shards[2];\n");
     }
@@ -20435,9 +20431,10 @@ static void gen_dispatch_prototypes(gen *g)
     const program *prog = g->prog;
     sb *o = &g->c;
     if (journals_clients(prog) || hears_visibility(prog)) sb_put(o, "static void purr_client_destroyed(purr_world *w, purr_entity target);\n\n");
-    if (hears_visibility(prog)) sb_put(o, "static void purr_world_hear_availability(const purr_world *w, const purr_world *had,\n"
-                                        "                                         const purr_entity *destroyed, uint32_t destroyed_count,\n"
-                                        "                                         purr_event_log *events, bool hide, const purr_player_id *player);\n\n");
+    if (hears_visibility(prog)) sb_printf(o, "static void purr_world_hear_availability(const purr_world *w, const purr_world *had,\n"
+                                          "                                         const purr_entity *destroyed, uint32_t destroyed_count,\n"
+                                          "                                         purr_event_log *events, bool hide, const purr_player_id *player%s);\n\n",
+                                          available_confirms(g) ? ", const purr_world *confirmed" : "");
     if (world_has_tasks(g, false)) sb_put(o, "// The match's tasks go on, at the end of the tick\nstatic void purr_run_tasks(purr_world *w);\n\n");
     for (int i = 0; i < prog->events.count; i++) {
         if (event_batched(prog, prog->events.items[i])) sb_printf(o, "%s;\n", run_dispatch_signature(prog->events.items[i]));
@@ -22792,6 +22789,7 @@ static void gen_hear_availability_phase(gen *g, const decl *event, const bool hi
     const char *name = type_cname(event);
     sb_printf(o, "    if (%s) { // %s reads only the state previously permitted to this machine\n", hidden ? "hide && had" : "w", name);
     sb_printf(o, "        const purr_world *const from = %s, *const other = %s;\n", hidden ? "had" : "w", hidden ? "w" : "had");
+    if (g->heard_objects) sb_put(o, "        purr_stores_use((purr_store *)(uintptr_t)from->purr_stores); // What's said of an object is what it was there\n");
     sb_put(o, "        const uint32_t purr_from = events->build == PURR_HEARD_BUILD ? events->size : 0u;\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (!heard_for(prog, event, a)) continue;
@@ -22886,27 +22884,38 @@ static void gen_hear_arrived(gen *g)
     const program *prog = g->prog;
     sb *o = &g->c;
     if (!hears_visibility(prog)) return;
+    const bool confirms = available_confirms(g);
     sb_put(o, "PURR_HELPER int purr_available_entity_compare(const void *a, const void *b)\n{\n"
               "    const purr_entity *x = a, *y = b;\n"
 
               "    return purr_entity_compare(*x, *y);\n}\n\n"
-              "// Local availability transitions. The caller supplies actual destruction causes; absence alone is concealment.\n"
-              "static void purr_world_hear_availability(const purr_world *w, const purr_world *had,\n"
+              "// Local availability transitions. The caller supplies actual destruction causes; absence alone is concealment.\n");
+    if (confirms) sb_put(o, "// `confirmed`: the objects of what was far in `had`, or NULL\n");
+    sb_printf(o, "static void purr_world_hear_availability(const purr_world *w, const purr_world *had,\n"
               "                                         const purr_entity *destroyed, uint32_t destroyed_count,\n"
-              "                                         purr_event_log *events, bool hide, const purr_player_id *player)\n{\n"
-              "    if (!events || (!w && !had)) return;\n"
+              "                                         purr_event_log *events, bool hide, const purr_player_id *player%s)\n{\n", confirms ? ", const purr_world *confirmed" : "");
+    sb_put(o, "    if (!events || (!w && !had)) return;\n"
               "    (void)destroyed; (void)destroyed_count; (void)hide; (void)player;\n"
               "    purr_entity *ordered = destroyed_count ? purr_alloc_zeroed(destroyed_count, sizeof *ordered) : NULL;\n"
               "    if (destroyed_count) memcpy(ordered, destroyed, (size_t)destroyed_count * sizeof *ordered);\n"
               "    if (destroyed_count > 1u) qsort(ordered, destroyed_count, sizeof *ordered, purr_available_entity_compare);\n"
               "    destroyed = ordered;\n"
               "    purr_listening = events;\n");
+    if (g->heard_objects) sb_put(o, "    purr_store *const purr_stores_were = purr_active_stores;\n");
+    const bool heap = confirms && world_heap(prog, false);
+    if (confirms) sb_printf(o, "    const purr_store *const purr_confirmed_were = purr_confirmed_stores;\n%s    if (confirmed) {\n"
+                               "        purr_stores_use_confirmed(confirmed->purr_stores);\n%s    }\n",
+                            heap ? "    purr_heaps *purr_heaps_were[PURR_WORLD_HEAPS];\n    purr_text_keep(purr_heaps_were);\n" : "",
+                            heap ? "        purr_text_use_verified(&confirmed->heap);\n" : "");
     gen_hear_availability_phase(g, prog->hidden, true);
+    if (confirms) sb_printf(o, "    purr_stores_use_confirmed(purr_confirmed_were);\n%s", heap ? "    purr_text_put_back(purr_heaps_were);\n" : "");
     gen_hear_availability_phase(g, prog->shown, false);
+    if (g->heard_objects) sb_put(o, "    purr_stores_use(purr_stores_were);\n");
     sb_put(o, "    purr_listening = NULL;\n    free(ordered);\n}\n\n");
     if (hears_arrivals(prog)) {
         sb_put(o, "static void purr_world_hear_arrived(const purr_world *w, const purr_world *had, purr_event_log *events)\n{\n"
-                  "    purr_world_hear_availability(w, had, NULL, 0, events, false, NULL);\n}\n\n");
+                  "    purr_world_hear_availability(w, had, NULL, 0, events, false, NULL");
+        sb_put(o, confirms ? ", NULL);\n}\n\n" : ");\n}\n\n");
     }
 }
 
@@ -32620,6 +32629,7 @@ static uint64_t expr_cost(const expr *e)
 {
     if (!e) return 0;
     if (e->kind == E_CALL && e->ctor == CTOR_ENTITY_OF && e->args.count == 1) return expr_cost(e->args.items[0]); // The same handle
+    if (e->kind == E_STEP && e->object) return 1u + expr_cost(e->object); // The setter's call, which the getter's is a part of
     uint64_t cost = 1u + expr_cost(e->object) + expr_cost(e->lhs) + expr_cost(e->rhs) + expr_cost(e->cond);
     for (int i = 0; i < e->args.count; i++) cost += expr_cost(e->args.items[i]);
     for (int i = 0; i < e->inits.count; i++) cost += expr_cost(e->inits.items[i].value);
@@ -35552,15 +35562,9 @@ static void gen_canonical_lanes(gen *g, const decl *sys, const bool done, const 
             char pe[64];
             sat_pres_expr(pe, sizeof pe, g, sat, a, far->index);
             if (sat->far_opt) {
-                sb_printf(o, "            if ((%s) != UINT16_MAX) { const uint8_t *far = purr_table_column(t, purr_cols, chunk, %s);\n"
-                             "                const uint32_t n = purr_table_rows(t, purr_cols->shift, chunk);\n"
-                             "                if (purr_bytes_all_nonzero(far, n)) continue;\n            }\n", pe, pe);
+                sb_printf(o, "            if ((%s) != UINT16_MAX && purr_bytes_all_nonzero(purr_table_column(t, purr_cols, chunk, %s), purr_table_rows(t, purr_cols->shift, chunk))) continue;\n", pe, pe);
             } else {
-                sb_printf(o, "            { const uint8_t *far = purr_table_column(t, purr_cols, chunk, %s);\n"
-                             "                const uint32_t n = purr_table_rows(t, purr_cols->shift, chunk);\n"
-                             "                bool all_far = true;\n"
-                             "                for (uint32_t i = 0; i < n; i++) if (!far[i]) { all_far = false; break; }\n"
-                             "                if (all_far) continue;\n            }\n", pe);
+                sb_printf(o, "            if (purr_bytes_all_nonzero(purr_table_column(t, purr_cols, chunk, %s), purr_table_rows(t, purr_cols->shift, chunk))) continue;\n", pe);
             }
         }
         for (int c = 0; c < g->prog->components.count; c++) {
@@ -35590,11 +35594,7 @@ static void gen_canonical_lanes(gen *g, const decl *sys, const bool done, const 
         // needs no writable lane preparation or finalization.
         const decl *far = g->prog->predict_far;
         if (far && arch_stores(g, a, far->index) && mask_has(sys->without_mask, far->index)) {
-            sb_printf(o, "            { const uint8_t *far = purr_table_column(t, %s, chunk, %d);\n"
-                         "                const uint32_t n = purr_table_rows(t, %d, chunk);\n"
-                         "                bool all_far = true;\n"
-                         "                for (uint32_t i = 0; i < n; i++) if (!far[i]) { all_far = false; break; }\n"
-                         "                if (all_far) continue;\n            }\n",
+            sb_printf(o, "            if (purr_bytes_all_nonzero(purr_table_column(t, %s, chunk, %d), purr_table_rows(t, %d, chunk))) continue;\n",
                       arch_columns(g, a), arch_presence(g, a, far->index), arch_shift(g, a));
         }
         for (int c = 0; c < g->prog->components.count; c++) {
@@ -41214,6 +41214,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (local && program_hears(prog)) sb_put(o, "    memset(&header->purr_heard, 0, sizeof header->purr_heard);\n");
     if (local && hears_visibility(prog)) sb_put(o, "    header->purr_available_predicted = header->purr_available_verified = NULL;\n"
                                                 "    memset(&header->purr_available_causes, 0, sizeof header->purr_available_causes);\n");
+    if (local && available_confirms(g)) sb_put(o, "    header->purr_available_confirmed = NULL;\n");
     if (local && hears_visibility(prog) && prog->shards) sb_put(o, "    memset(header->purr_available_shards, 0, sizeof header->purr_available_shards);\n");
     sb_put(o, "    memset(&header->entities, 0, sizeof header->entities);\n");
     for (int i = 0; i < resident_count; i++) { // Its pages are this machine's; its kind, stamp and digest go with the struct
@@ -41333,6 +41334,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (local && program_hears(prog)) sb_put(o, "    memset(&w->purr_heard, 0, sizeof w->purr_heard);\n");
     if (local && hears_visibility(prog)) sb_put(o, "    w->purr_available_predicted = w->purr_available_verified = NULL;\n"
                                                 "    memset(&w->purr_available_causes, 0, sizeof w->purr_available_causes);\n");
+    if (local && available_confirms(g)) sb_put(o, "    w->purr_available_confirmed = NULL;\n");
     if (local && hears_visibility(prog) && prog->shards) sb_put(o, "    memset(w->purr_available_shards, 0, sizeof w->purr_available_shards);\n");
     if (local) {
         for (int i = 0; i < prog->components.count; i++) {
@@ -42808,7 +42810,8 @@ static void gen_game_api(gen *g)
     if (hears_visibility(prog)) {
         sb_put(o, "static void purr_game_hear_visibility(const void *w, const void *had, const purr_entity *destroyed,\n"
                   "                                      uint32_t destroyed_count, purr_event_log *events)\n{\n"
-                  "    purr_world_hear_availability(w, had, destroyed, destroyed_count, events, true, NULL);\n}\n\n");
+                  "    purr_world_hear_availability(w, had, destroyed, destroyed_count, events, true, NULL");
+        sb_put(o, available_confirms(g) ? ", NULL);\n}\n\n" : ");\n}\n\n");
     }
     sb_put(o, "static void purr_game_copy(void *to, const void *from)\n{\n    purr_world_copy(to, from);\n}\n\n");
     sb_put(o, "static uint64_t purr_game_hash(const void *w)\n{\n    return purr_world_hash(w);\n}\n\n");

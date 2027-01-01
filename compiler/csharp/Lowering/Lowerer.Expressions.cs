@@ -983,8 +983,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // A struct's method is passed what its code needs with no parameter written (the tick's clock, for one that
                 // reads Match.deltaTime), before its own; any other is given it (Identity.Given)
-                bool says = IsMember(original) && Same(OwnToString(original.ContainingType), original); // (Lowerer.Text.Own.cs)
-                if (says)
+                // (Lowerer.Text.Own.cs, Lowerer.Parts.cs)
+                if (IsMember(original) && (Same(OwnToString(original.ContainingType), original) || IsHalf(original)))
                     Reach(original);
                 if (IsMember(original))
                     return Callee(call, method) + "(" + string.Join(", ", MemberArguments(FactsOf(original), call).Concat(CallArguments(call, method))) + ")";
@@ -1146,6 +1146,9 @@ namespace PurrNet.Cheetah.CSharp
                         RefuseAt(set.Left, "PCS0510", NotMade(field.Name, field));
                 }
             }
+            // A StringBuilder is text that grows: empty, or what it is given to start with (Lowerer.Text.cs)
+            if (IsBuilder(type))
+                return args.Count >= 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_String ? Expression(args[0].Expression) : "\"\"";
             if (IsShared(type))
                 return NewCollection(creation, type, args);
             if (IsUnity(type) && type.Name == "GameObject")
@@ -1155,9 +1158,6 @@ namespace PurrNet.Cheetah.CSharp
                 return model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_Single ? Expression(args[0].Expression) : "float(" + Expression(args[0].Expression) + ")";
             if (IsText(type))
                 return TextCreation(creation, args); // (Lowerer.Text.Methods.cs)
-            // A StringBuilder is text that grows: empty, or what it is given to start with (Lowerer.Text.cs)
-            if (IsBuilder(type))
-                return args.Count >= 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_String ? Expression(args[0].Expression) : "\"\"";
             if (args.Count == 0 && (creation.Initializer == null || creation.Initializer.Expressions.Count == 0) && MadeOfNothing(type, creation) is string zeros)
                 return zeros; // (Lowerer.Numbers.cs)
             if (PhysicsCreation(creation, type) is string physical)

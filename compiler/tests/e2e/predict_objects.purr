@@ -17,6 +17,8 @@ component Body { [Position] float2 position; }
 component Thing { int id; int told; Node node; List<Node> list; Map<int, Node> map; Set<Node> set; Map<Node, int> keys; }
 component Still { Node node; } // Nothing ever writes one
 singleton Bank { Node node; }
+shared struct Crate { int count; }
+singleton Shop { int ticks; Crate crate; } // No predicted tick can use it, so each leaves it as it was, and the confirmed ones don't
 
 enum Act
 {
@@ -89,6 +91,8 @@ system Grow(Bank bank) { mut var node = bank.node; node.worth += 1; }
 // ...and who goes by it
 [After(Grow)]
 system Tell(mut Thing thing, with Owner) { if (thing.id == 0) thing.told = thing.node.worth; }
+
+system Restock(mut Shop shop) { shop.ticks += 1; shop.crate = Crate { count = shop.ticks }; }
 
 system Leave(mut Thing thing, with Owner, Time time)
 {

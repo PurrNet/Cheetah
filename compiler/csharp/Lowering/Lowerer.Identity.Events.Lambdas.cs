@@ -122,7 +122,7 @@ namespace PurrNet.Cheetah.CSharp
         // Code on one line, cut to `max` characters, for a message
         static string OneLine(string code, int max)
         {
-            string text = string.Join(" ", code.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()));
+            string text = string.Join(" ", WithoutNotes(code).Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()));
             return text.Length <= max ? text : text.Substring(0, max - 3) + "...";
         }
 

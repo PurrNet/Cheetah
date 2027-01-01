@@ -188,6 +188,8 @@ uint8_t *purr_platform_pack_counted(size_t *size, uint64_t progress[2]);
 // A file read whole the same way, counting as it goes; NULL for one that
 // can't be read. Not on the web, which has no files to read this way.
 uint8_t *purr_platform_read_counted(const char *path, size_t *size, uint64_t progress[2]);
+// The file's first `size` bytes, or all of it where it has fewer, into `bytes`: how many, 0 where it can't be read.
+size_t purr_platform_read_start(const char *path, void *bytes, size_t size);
 // How many bytes are allocated at `bytes`, where they're what the last purr_platform_read_counted (or a pack read
 // through it) returned: more than the file's, so a pack can be loaded where it was read (purr_pack_give). 0 for
 // any other bytes.

@@ -23,6 +23,19 @@
 #define ROUND(at, def) b3CreateSphereShape(at, &(def), &(b3Sphere){{0, 0, 0}, 0.5f})
 #endif
 
+#ifdef __wasm__
+// The bridge's, which the solver's workers sleep by on the web. There are none here: one thread steps.
+#if HOLD_2D
+#define STAGE(name) b2t_stage_##name
+#else
+#define STAGE(name) b3t_stage_##name
+#endif
+bool STAGE(sleep)(const uint32_t *bits, uint32_t seen);
+void STAGE(wake)(const uint32_t *bits);
+bool STAGE(sleep)(const uint32_t *bits, const uint32_t seen) { return (void)bits, (void)seen, false; }
+void STAGE(wake)(const uint32_t *bits) { (void)bits; }
+#endif
+
 static B(WorldId) world_new(void)
 {
     B(WorldDef) def = B(DefaultWorldDef)();

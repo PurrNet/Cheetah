@@ -1,7 +1,8 @@
 // A game in a library of its own has a copy of the engine of its own (purr/engine.h), and what a host sets for the
 // game's code has to be set there: where the match's store takes its requests, the calculation a scene's preparation is
 // on, what a world somebody sent may take, and the pool a frame's loops have. embed_library.purr is linked into nothing
-// here: the first tests hand its table to the engine's own sessions, the last has the embed load it from a folder.
+// here: the first tests hand its table to the engine's own sessions, the last has the embed load it from a folder, one of
+// a name this PC's code page may not have.
 //
 //   purr_platform_embed_library <folder> <the game's library>
 
@@ -9,13 +10,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../src/own_file.h"
 #ifdef _WIN32
-#include <direct.h>
-#define make_folder(path) _mkdir(path)
 #define LIBRARY_SUFFIX ".dll"
 #else
 #include <sys/stat.h>
-#define make_folder(path) mkdir(path, 0777)
 #ifdef __APPLE__
 #define LIBRARY_SUFFIX ".dylib"
 #else
@@ -145,10 +144,20 @@ static void sent_worlds(void)
     purr_memory_set_world_most(0);
 }
 
+static void make_folder(const char *path)
+{
+#ifdef _WIN32
+    wchar_t wide[PURR_OWN_PATH];
+    if (purr_own_path(path, wide)) CreateDirectoryW(wide, NULL);
+#else
+    mkdir(path, 0777);
+#endif
+}
+
 static bool copy(const char *from, const char *to)
 {
     char bytes[65536];
-    FILE *in = fopen(from, "rb"), *out = in ? fopen(to, "wb") : NULL;
+    FILE *in = purr_own_file_open(from, "rb"), *out = in ? purr_own_file_open(to, "wb") : NULL;
     bool ok = out != NULL;
     for (size_t n; ok && (n = fread(bytes, 1, sizeof bytes, in)) > 0;) ok = fwrite(bytes, 1, n, out) == n;
     if (in) fclose(in);
@@ -158,9 +167,11 @@ static bool copy(const char *from, const char *to)
 
 // What the match's start, its scene's preparation and a tick save is there for a later tick, and the views' loops have
 // the pool
-static void embedded(const char *folder, const char *library)
+static void embedded(const char *root, const char *library)
 {
-    char path[2304], data[2304];
+    char folder[2048], path[2304], data[2304];
+    make_folder(root);
+    snprintf(folder, sizeof folder, "%s/Été 雪", root); // UTF-8, as the engines hand their projects' folders over
     snprintf(path, sizeof path, "%s/game-1" LIBRARY_SUFFIX, folder);
     snprintf(data, sizeof data, "%s/data", folder);
     make_folder(folder);

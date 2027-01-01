@@ -2175,7 +2175,8 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         if (angular != 0) physics_put(&values, "angularDamping", angular);
         // Sleeping Mode: 0 Never Sleep, 1 Start Awake, 2 Start Asleep
         const int sleeping = (int)physics_number(rb, "m_SleepingMode", 1);
-        if (sleeping == 0) physics_put(&values, "sleepSpeed", 0);
+        const double slow = sleeping == 0 ? 0 : type == 0 ? physics_sleep_speed(e->p, true) : -1;
+        if (slow >= 0) physics_put(&values, "sleepSpeed", slow);
         const long frozen = (long)physics_number(rb, "m_Constraints", 0);
         if (frozen & 4) physics2d_flag(&values, "fixedRotation"); // Freeze Rotation
         if (frozen & 1) physics2d_flag(&values, "lockPositionX"); // Freeze Position X
@@ -2275,13 +2276,6 @@ static void physics2d_write(emitter *e, node *n, const int depth)
 // ---------------------------------------------------------------------------
 // What the simulation can't carry yet, each said at the object, with what to do (physics_said runs it as it runs
 // 3D's physics_unsaid)
-
-// Whether a component has Layer Overrides (Include Layers or Exclude Layers), which the simulation doesn't read yet: its
-// colliders meet what their layers' rows of Physics 2D's matrix say (physics2d_filter)
-static bool physics2d_layered(const owned *o)
-{
-    return physics_number(o, "m_IncludeLayers.m_Bits", 0) != 0 || physics_number(o, "m_ExcludeLayers.m_Bits", 0) != 0;
-}
 
 // What's said of a TilemapCollider2D or a CompositeCollider2D the simulation leaves out, with what to do, or has from
 // an export older than its scene or prefab, in each file that has it, as each has an export of its own; and of its
@@ -2478,12 +2472,6 @@ static void physics2d_unsaid(const emitter *e, const node *n)
                 snprintf(what, sizeof what, "a %s that isn't Used By Effector beside a PlatformEffector2D", physics_keys[k]);
                 physics_warn(e, n, what, "so it's solid from every side. Turn on Used By Effector to make it one-way");
             }
-            if (physics2d_layered(o)) {
-                snprintf(what, sizeof what, "a %s with Layer Overrides", physics_keys[k]);
-                physics_warn(e, n, what, "which aren't supported yet. Set Include Layers and Exclude Layers to Nothing "
-                                         "and use the Layer Collision Matrix (Project Settings > Physics 2D), or add "
-                                         "UnityOnlyPhysics to keep Unity's physics");
-            }
         }
         free((void *)all);
     }
@@ -2511,11 +2499,6 @@ static void physics2d_unsaid(const emitter *e, const node *n)
     }
     physics2d_material_unsaid(e, n, rb, "a PurrRigidbody2D", "so its colliders use Unity's default (0.4 friction, no "
                                                          "bounce). Set it to a material in the project");
-    if (physics2d_layered(rb)) {
-        physics_warn(e, n, "a PurrRigidbody2D with Layer Overrides", "which aren't supported yet. Set Include "
-                           "Layers and Exclude Layers to Nothing and use the Layer Collision Matrix (Project Settings > "
-                           "Physics 2D), or add UnityOnlyPhysics to keep Unity's physics");
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2617,8 +2600,8 @@ static bool put_collider(const emitter *e, const node *n, const map_component *p
 // ---------------------------------------------------------------------------
 // The project's Physics 2D settings
 
-// With Box2D in the build, Physics 2D's gravity, Bounce Threshold (Velocity Threshold before Unity 6) and Max Rotation
-// Speed as the match starts, into what the project's settings say of it (physics_project_source). The simulation's 2D queries are
+// With Box2D in the build, Physics 2D's gravity, Bounce Threshold (Velocity Threshold before Unity 6), Max Rotation
+// Speed and Max Translation Speed as the match starts, into what the project's settings say of it (physics_project_source). The simulation's 2D queries are
 // as Unity's with Queries Hit Triggers and Queries Start In Colliders on, their defaults: a project that turned either
 // off is told, where its simulated code asks
 static void physics2d_settings(const project *p, text *t)
@@ -2631,9 +2614,10 @@ static void physics2d_settings(const project *p, text *t)
     const double g[3] = {yaml_number(gravity, "x", 0), yaml_number(gravity, "y", -9.81), 0};
     const double bounce = yaml_get(settings, "m_BounceThreshold") ? yaml_number(settings, "m_BounceThreshold", 1)
                                                                   : yaml_number(settings, "m_VelocityThreshold", 1);
-    const double turns = yaml_number(settings, "m_MaxRotationSpeed", 360);
+    const double turns = yaml_number(settings, "m_MaxRotationSpeed", 360), goes = yaml_number(settings, "m_MaxTranslationSpeed", 100);
     const bool hit_triggers = yaml_number(settings, "m_QueriesHitTriggers", 1) != 0;
     const bool start_inside = yaml_number(settings, "m_QueriesStartInColliders", 1) != 0;
+    project_settings_said(p, settings, true); // (unity_settings.inc)
     if (settings) yaml_free(&file);
     if (!hit_triggers || !start_inside) {
         // Each query it lowers asks through UnityQueryFilter2D (Lowerer.Unity.Physics2D.Queries.cs)
@@ -2658,6 +2642,11 @@ static void physics2d_settings(const project *p, text *t)
     number(t, bounce);
     puts_(t, ";\n        physics.engineTurnLimit = ");
     number(t, turns <= 0.0001 ? 0.0001 : turns <= NO_TOP_SPIN ? turns : NO_TOP_SPIN); // (as Unity takes it)
+    // Max Translation Speed is how far one goes in a step: at Unity's 100 that's past Box2D's own 400 meters a second
+    if (fabs(goes - 100) > 1e-3) {
+        puts_(t, ";\n        physics.engineSpeedLimit = ");
+        number(t, goes <= 0.0001 ? 0.0001 : goes <= NO_TOP_SPIN ? goes : NO_TOP_SPIN);
+    }
     puts_(t, ";\n    }\n}\n");
 }
 

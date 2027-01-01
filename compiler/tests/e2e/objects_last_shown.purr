@@ -1,0 +1,54 @@
+// What Hidden tells of an object is what it was in the last frame that showed it (objects_last_shown_test.c): the match may
+// have let it go since, given its place to another one, or changed it
+settings { maxPlayers = 2; }
+
+shared struct Core { int heat; }
+shared struct Bag { int coins; string name; Core core; }
+
+component Thing { int id; Bag bag; }
+singleton Ask { int kill; int make; int change; }
+
+scene Main { }
+
+Bag Filled(int coins, string name) { return Bag { coins = coins, name = name, core = Core { heat = coins / 10 } }; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 1; i < 5; i++) Spawn(Thing { id = i, bag = Filled(i * 10, $"name{i}") });
+}
+
+system Kill(Thing thing, mut Ask ask)
+{
+    if (thing.id != ask.kill) return;
+    ask.kill = 0;
+    this.Destroy();
+}
+
+[After(Kill)]
+system Change(mut Thing thing, Ask ask)
+{
+    if (thing.id != ask.change) return;
+    thing.bag.coins += 1000;
+    thing.bag.core.heat += 1000;
+    thing.bag.name = "changed";
+}
+
+[After(Change)]
+system Make(mut Ask ask)
+{
+    if (ask.make != 0) Spawn(Thing { id = ask.make, bag = Filled(990, "another") });
+    ask.make = 0;
+}
+
+local singleton Seen { int id; int coins; int letters; int heat; int shown; int times; }
+
+local event(Hidden) Leave(Thing thing, mut Seen seen)
+{
+    seen.times += 1;
+    seen.id = thing.id;
+    seen.coins = thing.bag.coins;
+    seen.letters = thing.bag.name.length;
+    seen.heat = thing.bag.core.heat;
+}
+
+local event(Shown) Arrive(Thing thing, mut Seen seen) { seen.shown += thing.bag.coins; }

@@ -370,6 +370,10 @@ singleton Physics
     // Unity's Max Rotation Speed: how far a body turns in a step at most, in degrees, where maxSpin is negative
     float engineTurnLimit = -1; // The package's own
 #endif
+#if PACKAGE_NAMED_engineSpeedLimit // ...and this
+    // Unity's Max Translation Speed: how far a body goes in a step at most, in meters, up to the 400 a second Box2D has
+    float engineSpeedLimit = -1; // The package's own
+#endif
 #if WORLD_MIXES
     // How two shapes that say nothing of it themselves (Mixing) mix, for a host whose engine mixes otherwise than Box2D. A
     // change wakes every body
@@ -1561,6 +1565,9 @@ extern float LengthUnits();
 
 
 
+[NativeName("b2t_limit_speed")]
+extern void LimitSpeed(float limit);
+
 [NativeName("b2t_step")]
 extern long StepWorld(float dt, int substeps, float2 gravity, float contactStiffness, float contactDamping, float contactSpeed, float bounceSpeed,
                       float hitSpeed, bool sleeping, bool dampFirst, float spinLimit, Mix frictionMix, Mix bounceMix);
@@ -2501,6 +2508,9 @@ Mix StepMix(Physics physics, bool bounce)
 system Simulate(Time time, mut Physics physics, query (Body body, with Far) far)
 {
     if (HoldLost()) foreach (var row in far) HoldAgain(row.body.id, physics.stamp);
+#if PACKAGE_NAMED_engineSpeedLimit
+    if (physics.engineSpeedLimit > 0 && time.dt > 0) LimitSpeed(Math.Min(physics.engineSpeedLimit / time.dt, 400));
+#endif
     long stamp = StepWorld(time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
                            physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampFirst,
                            SpinLimit(physics, time.dt), StepMix(physics, false), StepMix(physics, true));

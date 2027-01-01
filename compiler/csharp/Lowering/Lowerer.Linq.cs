@@ -500,7 +500,7 @@ namespace PurrNet.Cheetah.CSharp
 
         static string Short(string code)
         {
-            string text = string.Join(" ", code.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
+            string text = string.Join(" ", WithoutNotes(code).Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
             return text.Length > 60 ? text.Substring(0, 57) + "..." : text;
         }
 

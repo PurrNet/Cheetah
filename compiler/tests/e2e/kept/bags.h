@@ -214,6 +214,33 @@ static int64_t worth_in(const purr_world *w, const purr_entity e)
     return sum;
 }
 
+static float hue_of(const purr_world *w, const Bag_object it, const purr_world *had, const Bag_object was, const float t)
+{
+    const float is = *(const float *)HELD(w, Bag, 5, it.id);
+    return had ? purr_lerp_f(*(const float *)HELD(had, Bag, 5, was.id), is, t) : is;
+}
+
+// ...and of the decimals, which are on their way from what each field's object had in the tick before, `had`, whichever it was
+static double hue_in(const purr_world *w, const purr_world *had, const float t, const purr_entity e)
+{
+    double sum = 0;
+    if (t >= 1.0f) had = NULL;
+    if (purr_has_Carrier(w, e)) {
+        const Carrier it = purr_get_Carrier(w, e);
+        const purr_world *const from = had && purr_has_Carrier(had, e) ? had : NULL;
+        sum += (double)hue_of(w, it.bag, from, from ? purr_get_Carrier(from, e).bag : it.bag, t) * (1 + it.kind);
+    }
+    if (purr_has_Purse(w, e)) {
+        const purr_world *const from = had && purr_has_Purse(had, e) ? had : NULL;
+        sum += (double)hue_of(w, purr_get_Purse(w, e).bag, from, purr_get_Purse(from ? from : w, e).bag, t) * 9;
+    }
+    if (purr_has_Dropped(w, e)) {
+        const purr_world *const from = had && purr_has_Dropped(had, e) ? had : NULL;
+        sum += (double)hue_of(w, purr_get_Dropped(w, e).bag, from, purr_get_Dropped(from ? from : w, e).bag, t) * 11;
+    }
+    return sum;
+}
+
 static int32_t stock_of(const purr_world *w) { return *(const int32_t *)HELD(w, Crate, 0, w->Stock.crate.id) * 100 + w->Stock.count; }
 
 static int64_t worth_of_vault(const purr_world *w)

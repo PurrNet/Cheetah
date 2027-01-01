@@ -29,7 +29,8 @@ namespace PurrNet.Cheetah.Editor
 
         /// <summary>
         /// The object's PurrAnimator, with the Animator's Controller, Avatar and Apply Root Motion, off where the Animator
-        /// was, and the Animator removed; one that another component requires stays, turned off, and that is said.
+        /// was, and the Animator removed; one that another component requires stays, turned off, and that is said, as is an
+        /// Update Mode the match hasn't.
         /// </summary>
         internal static Component MakeSimulated(Animator animator, bool undo)
         {
@@ -43,6 +44,9 @@ namespace PurrNet.Cheetah.Editor
             to.FindProperty("m_ApplyRootMotion").boolValue = from.FindProperty("m_ApplyRootMotion").boolValue;
             to.FindProperty("m_Enabled").boolValue = from.FindProperty("m_Enabled").boolValue;
             to.ApplyModifiedPropertiesWithoutUndo();
+            if (animator.updateMode == AnimatorUpdateMode.UnscaledTime)
+                Debug.LogWarning($"Purr: {animator.name}'s Animator had Update Mode set to Unscaled Time, which the match has no equal of. " +
+                                 "Keep Unity's Animator on what plays while the match is paused.", animator.gameObject);
             var blocking = RequiredBy(animator);
             var fields = new[] { ("m_Controller", "m_Controller"), ("m_Avatar", "m_Avatar"), ("m_ApplyRootMotion", "m_ApplyRootMotion"), ("m_Enabled", "m_Enabled") };
             using var going = PurrOverrides.Replacing(new[] { PurrOverrides.Of(animator, made, fields, blocking != null) });

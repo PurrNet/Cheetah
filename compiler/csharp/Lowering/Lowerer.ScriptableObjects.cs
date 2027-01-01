@@ -109,7 +109,7 @@ namespace PurrNet.Cheetah.CSharp
                 return layout;
             }
             foreach (var owner in chain)
-                foreach (var field in owner.GetMembers().OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared))
+                foreach (var field in MembersInOrder(owner).OfType<IFieldSymbol>().Where(f => !f.IsStatic && !f.IsConst && !f.IsImplicitlyDeclared))
                 {
                     var entry = new AssetField { Member = field };
                     layout.Add(entry);
@@ -307,18 +307,21 @@ namespace PurrNet.Cheetah.CSharp
             Analyze(body);
             Line(0, TypeName(property.Type, syntax) + " " + PurrName(property) + (dispatched ? "_Own" : "") + "(" + RowParameter(property) + ")");
             Line(0, "{");
-            switch (body)
+            WholeBody(body, 1, () =>
             {
-                case ArrowExpressionClauseSyntax arrow:
-                    Line(1, "return " + Expression(arrow.Expression) + ";");
-                    break;
-                case AccessorDeclarationSyntax get when get.ExpressionBody != null:
-                    Line(1, "return " + Expression(get.ExpressionBody.Expression) + ";");
-                    break;
-                case AccessorDeclarationSyntax get when get.Body != null:
-                    Statements(get.Body.Statements, 1);
-                    break;
-            }
+                switch (body)
+                {
+                    case ArrowExpressionClauseSyntax arrow:
+                        Line(1, "return " + Expression(arrow.Expression) + ";");
+                        break;
+                    case AccessorDeclarationSyntax get when get.ExpressionBody != null:
+                        Line(1, "return " + Expression(get.ExpressionBody.Expression) + ";");
+                        break;
+                    case AccessorDeclarationSyntax get when get.Body != null:
+                        Statements(get.Body.Statements, 1);
+                        break;
+                }
+            });
             Line(0, "}");
         }
 

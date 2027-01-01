@@ -25,9 +25,17 @@ component Part { int ticks; }
 component Weapon { int swings; }
 component Relic { int held; }
 #endif
-#if BAGS
+#if BAGS || LISTED
 shared struct Bag { int coins; int spent; Bag? inner; }
 component Bearer { Bag bag; }
+#endif
+#if LISTED
+// BAGS, with a list of every bag there is. Something far changes one of them in each tick, and the list counts as used by
+// what's near: no prediction is kept, and each confirmed tick has the ones after it run again, where a game without a range
+// has that only when a guess was wrong. It costs time and nothing else: purrc_kept_ticks_bags_* have such a list too, and
+// check what it holds.
+singleton Every { List<Bag> all; }
+event(Spawned) Enter(Bearer bearer, mut Every every) { every.all.Add(bearer.bag); }
 #endif
 component Unit { float3 goal; float speed; int walked; int bumps; }
 #if BLOCK
@@ -120,7 +128,7 @@ system Fill(mut Field field)
 #if LISTS
             History { },
 #endif
-#if BAGS
+#if BAGS || LISTED
             Bearer { bag = Bag { coins = field.made, inner = field.made % 8 == 0 ? Bag { } : null } },
 #endif
             Unit { goal = Place(field.random, field.side), speed = 1 + field.random.NextFloat() * 3 });
@@ -180,7 +188,7 @@ system Drive(Controls input, mut Transform transform, mut Hero hero, with Owner)
 #endif
 #endif
 
-#if BAGS
+#if BAGS || LISTED
 // Each has a bag, one in eight another in it, and one in 512 gets a new one each tick
 system Earn(mut Bearer bearer)
 {
@@ -278,7 +286,7 @@ system Hunt(mut Transform transform, mut Unit unit, query (Transform at, with He
 }
 #endif
 
-#if WALK || CROWD || SHOTS || HUNT || CENSUS || PARENTS || BAGS
+#if WALK || CROWD || SHOTS || HUNT || CENSUS || PARENTS || BAGS || LISTED
 system Walk(mut Transform transform, mut Unit unit, Time time)
 {
     var way = unit.goal - transform.localPosition;
@@ -368,4 +376,7 @@ local singleton Drawn { float x; int things; }
 view Look(Body body, mut Drawn drawn) { drawn.x += body.position.x; drawn.things += 1; }
 #else
 view Look(Transform transform, mut Drawn drawn) { drawn.x += transform.localPosition.x; drawn.things += 1; }
+#endif
+#if LISTED
+view LookEvery(Every every, mut Drawn drawn) { foreach (var bag in every.all) drawn.things += bag.coins; }
 #endif

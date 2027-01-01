@@ -427,6 +427,31 @@ static bool prediction_singleton_varies(gen *g, const decl *d)
     return false;
 }
 
+// Whether no predicted tick can use `d`, whatever is near in it: nothing that runs in one, for itself or for what another
+// reads, has to do with it. Views have such a singleton from the confirmed world (purr_far_singleton_<name>)
+static bool prediction_singleton_idle(gen *g, const decl *d)
+{
+    if (d->builtin || !prediction_singleton_varies(g, d)) return false;
+    const program *p = g->prog;
+    const prediction_plan *plan = prediction_plan_of(g);
+    bool *const runs = arena_alloc((size_t)p->systems.count * sizeof *runs);
+    for (int i = 0; i < p->systems.count; i++) {
+        runs[i] = prediction_root(p->systems.items[i], &plan->uses[i]) || prediction_produces(&plan->uses[i], &plan->outside);
+    }
+    for (bool more = true; more;) {
+        more = false;
+        for (int i = 0; i < p->systems.count; i++) {
+            for (int k = 0; !runs[i] && k < p->systems.count; k++) {
+                if (runs[k] && prediction_produces(&plan->uses[i], &plan->uses[k])) runs[i] = more = true;
+            }
+        }
+    }
+    for (int i = 0; i < p->systems.count; i++) {
+        for (int k = 0; runs[i] && k < plan->uses[i].reads.count; k++) if (plan->uses[i].reads.items[k] == d) return false;
+    }
+    return true;
+}
+
 static void gen_prediction_singleton_guard(gen *g, const decl *d)
 {
     sb_put(&g->c, "    if (");

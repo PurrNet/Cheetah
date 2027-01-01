@@ -141,6 +141,8 @@ char *find_llvm_ar(const char *clang)
 }
 
 #ifdef __APPLE__
+bool macos_sdk_found;
+
 bool find_macos_sdk(void)
 {
     if (sys_env("SDKROOT")) return true;
@@ -150,6 +152,6 @@ bool find_macos_sdk(void)
     char sdk[4096] = {0};
     if (sys_capture(args, sdk, sizeof sdk) != 0) return false;
     sdk[strcspn(sdk, "\r\n")] = '\0';
-    return sdk[0] == '/' && sys_is_dir(sdk) && setenv("SDKROOT", sdk, 1) == 0;
+    return macos_sdk_found = sdk[0] == '/' && sys_is_dir(sdk) && setenv("SDKROOT", sdk, 1) == 0;
 }
 #endif
