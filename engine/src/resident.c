@@ -16,6 +16,18 @@
 #include <sys/mman.h>
 #endif
 
+// The address sanitizer stops what reads an arena's memory where it holds nothing, on every system: only Windows does by
+// itself, as the others' memory reads as zeros from the start
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#include <sanitizer/asan_interface.h>
+#endif
+#endif
+#if !defined(ASAN_POISON_MEMORY_REGION)
+#define ASAN_POISON_MEMORY_REGION(at, bytes) ((void)(at), (void)(bytes))
+#define ASAN_UNPOISON_MEMORY_REGION(at, bytes) ((void)(at), (void)(bytes))
+#endif
+
 // ---------------------------------------------------------------------------
 // The arena's memory, and the allocator in it.
 //
@@ -126,7 +138,8 @@ static uint8_t *reserve(size_t bytes)
 // touched. The arena's memory is zero the first time it's touched everywhere.
 static void commit_to(purr_arena *a, const size_t bytes)
 {
-    if (bytes <= a->committed) return;
+    const size_t was = a->committed;
+    if (bytes <= was) return;
 #if defined(_WIN32)
     const size_t step = 1u << 20;
     const size_t to = (bytes + step - 1u) / step * step < a->bytes ? (bytes + step - 1u) / step * step : a->bytes;
@@ -135,6 +148,7 @@ static void commit_to(purr_arena *a, const size_t bytes)
 #else
     __atomic_store_n(&a->committed, bytes, __ATOMIC_RELAXED);
 #endif
+    ASAN_UNPOISON_MEMORY_REGION(a->base + was, a->committed - was);
 }
 
 // The pages the arena has ever used: none past them was touched or committed,
@@ -185,6 +199,7 @@ static purr_arena *arena_new(const uint64_t kind, const char *name, const size_t
     a->kind = kind;
     snprintf(a->name, sizeof a->name, "%s", name);
     a->number = 1;
+    ASAN_POISON_MEMORY_REGION(a->base, a->bytes);
     fresh(a);
     return a;
 }
@@ -674,10 +689,14 @@ void purr_residents_adopt(purr_residents *t)
     if (!t) return;
     bool empty = true;
     for (uint32_t i = 0; i < PURR_RESIDENT_KINDS; i++) empty = empty && !t->arena[i];
-    if (empty) *t = own_table; // What this process has already is what the host keeps from here
-    else own_table = *t;
+    if (empty) {
+        *t = own_table; // What this process has already is what the host keeps from here
+    } else {
+        // An arena this build has already stays its own: only one that another build left is taken over
+        for (uint32_t i = 0; i < PURR_RESIDENT_KINDS; i++) relinked[i] = relinked[i] && own_table.arena[i] == t->arena[i];
+        own_table = *t;
+    }
     if (t == table) return;
-    memset(relinked, 0, sizeof relinked);
     if (table != &own_table) under = table;
     table = t;
 }
@@ -692,7 +711,8 @@ void purr_residents_release(purr_residents *t)
     }
 }
 
-purr_arena *purr_resident_arena(const uint64_t kind)
+// The kind's place in the registry, or the one it's to have
+static uint32_t place_of(const uint64_t kind)
 {
     uint32_t i = 0;
     while (i < PURR_RESIDENT_KINDS && own_table.arena[i] && own_table.kind[i] != kind) i++;
@@ -701,6 +721,12 @@ purr_arena *purr_resident_arena(const uint64_t kind)
         fflush(stderr);
         abort();
     }
+    return i;
+}
+
+purr_arena *purr_resident_arena(const uint64_t kind)
+{
+    const uint32_t i = place_of(kind);
     const purr_resident_kind *k = kind_at(kind);
     if (!own_table.arena[i]) {
         char name[64];
@@ -755,15 +781,17 @@ static bool missed(purr_arena *first, const purr_arena *into, const purr_residen
 // were copied out of it have pointers into it. One that's still used after that stops the program, there and then
 static void let_go(purr_arena *a)
 {
+    const size_t held = a->committed;
     const uint32_t end = reached(a);
     for (uint32_t i = 0; i < end; i++) set_live(a, i, NULL);
     memset(a->touched, 0, end);
 #if defined(_WIN32)
     if (VirtualFree(a->base, a->committed, MEM_DECOMMIT)) a->committed = 0;
 #elif !defined(__wasm__)
-    if (mmap(a->base, a->bytes, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) != MAP_FAILED) {
+    if (mmap(a->base, held, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0) != MAP_FAILED) {
         a->committed = 0;
     }
+    if (mprotect(a->base, a->bytes, PROT_NONE)) purr_out_of_memory();
     if (mprotect(a->base, PURR_ARENA_PAGE, PROT_READ | PROT_WRITE)) purr_out_of_memory();
 #endif
     fresh(a);
@@ -771,6 +799,8 @@ static void let_go(purr_arena *a)
     // (It commits more than the page at a time)
     if (VirtualFree(a->base + PURR_ARENA_PAGE, a->committed - PURR_ARENA_PAGE, MEM_DECOMMIT)) a->committed = PURR_ARENA_PAGE;
 #endif
+    // (What's past `held` is as arena_new left it: marking a whole arena takes the sanitizer longer than a tick)
+    if (held > a->committed) ASAN_POISON_MEMORY_REGION(a->base + a->committed, held - a->committed);
     a->touched[0] = 0;
     a->stamp = 0;
     a->idle = true;
@@ -835,6 +865,7 @@ purr_arena *purr_resident_arena_for(const uint64_t kind, const purr_resident *r)
 
 void purr_resident_arenas_drop(const uint64_t kind)
 {
+    relinked[place_of(kind)] = true; // Nothing is left to take over: a library told of what goes would think it has it
     purr_arena *const first = purr_resident_arena(kind);
     for (purr_arena *a = first; a; a = a->next) if (!a->idle) let_go(a);
     open_again(first);

@@ -281,6 +281,46 @@ PURR_TEST(box3d_joins)
     purr_world_free(&b);
 }
 
+// Bytes of a world that end early are refused, and leave nothing of it behind: the match that starts next has a world of
+// its own, and not what was read by then
+PURR_TEST(box3d_a_world_cut_short_leaves_nothing)
+{
+    b3t_forget();
+    start(&a, 12);
+    tick(&a, 30);
+    const uint64_t went = purr_world_hash(&a);
+    const purr_resident *state = &a.Box3D_Physics.state;
+    const uint32_t size = purr_resident_packed_size(state);
+    uint8_t *bytes = malloc(size), *cut = malloc(size);
+    PURR_REQUIRE(bytes && cut);
+    purr_writer w = {bytes, size, 0, false, false};
+    purr_resident_pack(state, &w);
+    enum { IMAGE_SIZE = 8 + 4 + 8, IMAGE = IMAGE_SIZE + 4 }; // After the kind, the bytes' count and the stamp
+    uint32_t image;
+    memcpy(&image, bytes + IMAGE_SIZE, sizeof image);
+    int refused = 0;
+    for (uint32_t less = 4; less <= 64; less += 12) {
+        const uint32_t kept = image - less, count = size - less - 8 - 4;
+        memcpy(cut, bytes, IMAGE + kept);
+        memcpy(cut + 8, &count, sizeof count);
+        memcpy(cut + IMAGE_SIZE, &kept, sizeof kept);
+        memcpy(cut + IMAGE + kept, bytes + IMAGE + image, size - IMAGE - image);
+        purr_resident read = {0};
+        purr_reader rd = {cut, size - less, 0, false};
+        refused += !purr_resident_unpack(&read, &rd);
+        purr_resident_free(&read);
+        purr_world_free(&b);
+        start(&b, 12);
+        tick(&b, 30);
+        PURR_CHECK(purr_world_hash(&b) == went);
+    }
+    PURR_CHECK(refused == 6);
+    free(bytes);
+    free(cut);
+    purr_world_free(&a);
+    purr_world_free(&b);
+}
+
 // What a tick costs, and where it goes, with everything moving, with a little
 // moving, and at rest: nothing checked but that rest costs next to nothing,
 // as times are the machine's.
