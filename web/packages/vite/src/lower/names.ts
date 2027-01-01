@@ -167,6 +167,11 @@ export class Names {
         const found: Holder[] = [];
         let path: readonly string[] = named.each ? ["[]"] : [];
         for (let at = bare(named.of); ;) {
+            // for (const slot of [this.top, ...this.bag])
+            if (ts.isArrayLiteralExpression(at)) {
+                const [first, ...rest] = path;
+                return first !== "[]" ? found : [...found, ...at.elements.flatMap(e => this.holders({ of: ts.isSpreadElement(e) ? e.expression : e, each: ts.isSpreadElement(e) }).map(h => ({ kept: h.kept, path: [...h.path, ...rest] })))];
+            }
             const symbol = ts.isPropertyAccessExpression(at) ? this.checker.getSymbolAtLocation(at.name) : ts.isIdentifier(at) ? this.checker.getSymbolAtLocation(at) : undefined;
             if (symbol) found.push({ kept: symbol, path });
             if (ts.isPropertyAccessExpression(at)) {
@@ -346,11 +351,11 @@ export class Names {
     }
 
     /**
-     * The first thing in the loop over what is picked of a list, whose variable is `made`, that may move what the list has or take
-     * it out before another turn: not one that adds to it, nor a line that takes out the one the loop is at.
+     * The first thing in the `loop` over some objects by where they are, which are `of`, that may move one or take it out before another
+     * turn: not one that adds to a list of them, nor a line that takes out the one the loop is at.
      */
-    regrouped(made: ts.VariableDeclaration): ts.Node | undefined {
-        const holders = this.holders(this.classes.named(made.name)!), loop = made.parent.parent as ts.ForOfStatement, lines = this.linesOut(made);
+    regrouped(loop: ts.ForOfStatement, of: NamedPlace): ts.Node | undefined {
+        const holders = this.holders(of), lines = this.linesOut((loop.initializer as ts.VariableDeclarationList).declarations[0]!);
         return this.helpers.doing(loop.statement, n => this.does(n, holders).moves, holders.map(h => h.kept))
             .find(n => !lines.some(l => n.pos >= l.pos && n.end <= l.end) && runsAfter(n, loop, [loop.statement]));
     }

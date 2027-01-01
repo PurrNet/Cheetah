@@ -52,7 +52,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsOver5: refused PTS0002
+### TurnsOver5
 interface ItP { x: i32; y: i32 }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
@@ -78,7 +78,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsOver7: refused PTS0002
+### TurnsOver7
 interface ItP { x: i32; y: i32 }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
@@ -195,7 +195,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsOver16: refused PTS0002
+### TurnsOver16
 interface ItP { x: i32; y: i32 }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];

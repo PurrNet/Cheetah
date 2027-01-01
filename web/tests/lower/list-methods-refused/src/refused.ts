@@ -42,8 +42,8 @@ export class Squad extends Simulated {
             this.slots.shift(); // expect: PTS0002 includes: This may move what this.slots has while the loop goes over it. Do it after the loop.
         }
         for (const s of [this.best, this.other]) {
-            this.sum += s.weight;
-            this.other.weight = 1; // expect: PTS0002 includes: This changes this.other, and the loop goes over a copy of it. Change it before or after the loop.
+            s.weight += 1;
+            this.other = { ...this.other }; // expect: PTS0002 includes: This may give this.other another Slot while the loop goes over it. Do it after the loop.
         }
     }
 

@@ -44,7 +44,7 @@ import { isConstant, type Helpers, type Use } from "./helpers.js";
 import { instead, madeIn, notInMatch } from "./page-types.js";
 import { emptyUntilMade, makerOf, makersOf, setsPose, writerOf, writtenOf } from "./making.js";
 import { CARVING_OPTIONS, OBSTACLE_SIZES, OBSTACLE_SUPPORT } from "./obstacles.js";
-import { pickOf, REORDERS, type Picks } from "./picks.js";
+import { partsOf, pickOf, REORDERS, sourcesOf, type Part, type Picks } from "./picks.js";
 import { isReplaced, returnsOf, type Halved, type Sharing } from "./sharing.js";
 import type { Dispatch, Picked, Tree, Variant } from "./tree.js";
 import { functionOf, LocalFunctions } from "./lifted.js";
@@ -1545,25 +1545,25 @@ export class Code {
         let found = false;
         // What a write changes: items[i], items.length, and struct list fields like nav.vertices change their root.
         // runner.hp changes the runner, whatever names it: no variable
-        const root = (e: ts.Expression): ts.Expression | null => {
+        const isOfIt = (e: ts.Expression): boolean => {
             e = skipOuter(e);
             for (;;) {
                 // const slot = bag[0]!; slot.count += 1; and brains.get(key)!.go(): what has it is changed
-                const named = this.checker.getSymbolAtLocation(e) === symbol ? null : this.named(e);
+                const named = this.checker.getSymbolAtLocation(e) === symbol ? null : this.named(e), listed = named && sourcesOf(named.of);
+                if (listed) return listed.some(isOfIt);
                 if (named) e = skipOuter(named.of);
                 else if (ts.isElementAccessExpression(e) || ts.isPropertyAccessExpression(e)) {
                     e = skipOuter(e.expression);
-                    if (this.classes.isReference(e)) return null;
+                    if (this.classes.isReference(e)) return false;
                 } else if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["get", "find", "values"].includes(e.expression.name.text)) e = skipOuter(e.expression.expression);
-                else return e;
+                else return ts.isIdentifier(e) && this.checker.getSymbolAtLocation(e) === symbol;
             }
         };
         const visit = (node: ts.Node): void => {
             if (found) return;
             const changed = this.classes.changed(node, method => LIST_CHANGES.has(method) || MAP_CHANGES.has(method)
                 || SET_CHANGES.has(method) || GEO_MESH_CHANGES.has(method) || VALUE_CHANGES.has(method), plain => this.ctx.helpers.changesOwn(plain));
-            const target = changed ? root(changed) : null;
-            if (target && ts.isIdentifier(target) && this.checker.getSymbolAtLocation(target) === symbol) found = true;
+            found = !!changed && isOfIt(changed);
             node.forEachChild(visit);
         };
         visit(this.root);
@@ -1707,7 +1707,9 @@ export class Code {
             if (!name || !ts.isIdentifier(name)) throw this.refuse("PTS0002", node.initializer, name ? this.notApart(name, iterated) : `for ... of makes its own variable. Write for (const ${node.initializer.getText()} of ${iterated.getText()}).`);
             if (saysCopies && !this.named(name) && this.assigned(name) && this.forOfNamed(node, name, indent)) return;
             if (this.named(name) && (this.ctx.helpers.naming.plan(name).how !== "copy" || this.ctx.helpers.naming.looksUp(name) || this.turnsStale(node, name))) {
-                this.forOfPlace(node, name, indent);
+                const parts = this.named(name)!.copied ? null : partsOf(iterated, e => this.classes.heldAt(e));
+                if (parts) this.forOfListed(node, name, parts, indent);
+                else this.forOfPlace(node, name, indent);
                 return;
             }
             if (this.assigned(name)) throw this.refuse("PTS0002", name, `${name.text} can't be changed. Copy it to a new variable first.`);
@@ -1838,8 +1840,8 @@ export class Code {
 
     /** Whether a turn of the loop `node` over what is picked of a list changes what a later one reads: `for (const p of [...this.ps]) { sum += p.x; this.ps[1]!.x = 50; }`. */
     private turnsStale(node: ts.ForOfStatement, name: ts.Identifier): boolean {
-        const named = this.named(name);
-        return !!named?.copied && !!this.ctx.helpers.staleTurn(node.statement, this.checker.getSymbolAtLocation(name)!, named.of);
+        const named = this.named(name)!, parts = named.copied ? [named] : partsOf(named.of, e => this.classes.heldAt(e)), symbol = this.checker.getSymbolAtLocation(name)!;
+        return !!parts?.some(({ of, each }) => this.ctx.helpers.staleTurn(node.statement, symbol, of, each));
     }
 
     /**
@@ -1852,7 +1854,9 @@ export class Code {
         const { of: over, copied } = this.named(name)!, made = name.parent as ts.VariableDeclaration, naming = this.ctx.helpers.naming;
         const picked = copied ? pickOf(node.expression) : null, picks = !!picked && (!copyOf(node.expression) || !naming.oneByOne(made));
         if (!this.keeps(over)) {
-            const from = this.listsOf(node.expression)[0]?.getText() ?? "the list";
+            const from = this.listsOf(node.expression)[0]?.getText(), listed = skipOuter(node.expression), copy = ts.isArrayLiteralExpression(listed) && listed.elements.find(e => !this.classes.heldAt(ts.isSpreadElement(e) ? e.expression : e));
+            if (copy) throw this.refuse("PTS0002", copy, `${copy.getText()} gives the match a copy, so changing ${name.text} would be lost. Write where it's kept in its place, like this.items[0]!.`);
+            if (!from) throw this.refuse("PTS0002", node.expression, `${node.expression.getText()} gives the match a copy, so changing ${name.text} would be lost. Keep it in a variable first, and loop over that: const all = ${node.expression.getText()};`);
             throw this.refuse("PTS0002", name, `${name.text} is one of ${from}'s own in TypeScript, and a copy in ${node.expression.getText()}, so changing it here wouldn't change ${from}. ` +
                 `Loop over ${from} itself, and ask inside: for (const ${name.text} of ${from}) if (...) { ... }`);
         }
@@ -1865,7 +1869,7 @@ export class Code {
                 "Move this loop there and call it.");
         }
         const text = skipOuter(over).getText(), kept = this.placeName(over);
-        const regrouped = picks && (naming.movesIn(node.expression, over) ?? naming.regrouped(made));
+        const regrouped = picks && (naming.movesIn(node.expression, over) ?? naming.regrouped(node, { of: over, each: true }));
         if (regrouped) throw this.refuse("PTS0002", regrouped, `This may move what ${text} has while the loop goes over it. Do it after the loop.`);
         // (JavaScript's loop goes on over the one it began with)
         const moved = naming.movesIn(node.statement, over);
@@ -1912,6 +1916,66 @@ export class Code {
             this.each(ts.isBlock(node.statement) ? node.statement.statements : [node.statement], indent + 1);
             this.out.line(indent, "}", null);
         });
+    }
+
+    /**
+     * `for (const p of [this.a, ...this.ps]) p.hp = 3;`, over the objects of a list written there, where its lines change them or what a
+     * later turn reads. The loop has its lines once for each thing in the list, and there the variable is a name for where that is kept.
+     */
+    private forOfListed(node: ts.ForOfStatement, name: ts.Identifier, parts: readonly Part[], indent: number): void {
+        const { helpers } = this.ctx, { naming } = helpers, plan = naming.plan(name), said = this.classes.structAt(name)?.said ?? "list", body = ts.isBlock(node.statement) ? node.statement.statements : [node.statement];
+        if (plan.how === "renamed") throw this.refuse("PTS0002", plan.by, `${name.text} can't be given another ${said}. Copy it to a new variable first.`);
+        for (const { of, each } of parts) {
+            const text = of.getText(), moved = each && naming.movesIn(node.statement, of) || naming.regrouped(node, { of, each });
+            if (moved) throw this.refuse("PTS0002", moved, `This may ${each ? `move what ${text} has` : `give ${text} another ${said}`} while the loop goes over it. Do it after the loop.`);
+            if (plan.how !== "copy") this.ownRoot(name, of, undefined);
+        }
+        if (plan.how === "moved") throw this.movedOn(name.text, said, node.expression, plan.by, plan.use);
+        const { elements } = skipOuter(node.expression) as ts.ArrayLiteralExpression, by = elements.slice(1).find(e => this.acts(e));
+        if (by) throw this.refuse("PTS0002", by, `${by.getText()} may change what is before it in this list. Do it on a line before: const last = ${by.getText()};`);
+        const n = ++this.temps, at = `purrAt${n}`, turns: { readonly place: Local; readonly until: string; readonly from: string }[] = [];
+        let count = 0, before = "";
+        const upTo = (): string => before ? count ? `${before} + ${count}` : before : String(count);
+        for (const { of, each } of parts) {
+            const from = upTo();
+            if (!each) {
+                const { code, target: { guard, ...target }, element } = this.keepPlace(of), { type } = target, whole = this.staysWhole(name, type, of);
+                count++;
+                turns.push({ from, until: upTo(), place: { purr: code, type, target: target as Target, ...(element ? { element } : {}), ...(whole ? { rounded: true } : {}) } });
+                continue;
+            }
+            this.holdStill(of);
+            const list = this.target(of);
+            if (list.type.k !== "list" || list.kind !== "plain") throw this.refuse("PTS0002", of, `${of.getText()} is another entity's. Loop over it in a method of its own, and call that.`);
+            const { of: type } = list.type, code = `${list.code}[${from === "0" ? at : `purrPlace${n}`}]`, whole = this.staysWhole(name, type, of), until = `purrUntil${++this.temps}`;
+            this.ahead(`int ${until} = ${from === "0" ? "" : `${from} + `}${list.code}.count;`);
+            before = until;
+            count = 0;
+            turns.push({ from, until, place: { purr: code, type, element: of, target: { ...list, code, type, element: "is" }, ...(whole ? { rounded: true } : {}) } });
+        }
+        this.out.line(indent, `for (mut int ${at} = 0; ${at} < ${upTo()}; ${at}++)`, node);
+        this.out.line(indent, "{", null);
+        turns.forEach(({ place, from, until }, i) => {
+            if (turns.length > 1) this.out.line(indent + 1, `${i ? "else" : ""}${i && i < turns.length - 1 ? " " : ""}${i < turns.length - 1 ? `if (${at} < ${until})` : ""}`, node);
+            this.out.line(indent + 1, "{", null);
+            if (i) this.afresh(node.statement);
+            this.scoped(() => {
+                this.checkName(name.text, name);
+                if (place.purr.includes(`[purrPlace${n}]`)) this.out.line(indent + 2, `int purrPlace${n} = ${at} - ${/ /.test(from) ? `(${from})` : from};`, null);
+                if (plan.how !== "copy") this.scopes[this.scopes.length - 1]!.set(name.text, place);
+                else this.out.line(indent + 2, `${purrType(place.type)} ${this.declare(name.text, place.type, name, !!place.rounded, true)} = ${place.purr};`, node);
+                this.each(body, indent + 2);
+            });
+            this.out.line(indent + 1, "}", null);
+        });
+        this.out.line(indent, "}", null);
+    }
+
+    /** Forgets what was worked out of `node`'s lines, which are lowered again. */
+    private afresh(node: ts.Node): void {
+        for (const known of [this.done, this.made, this.places, this.takings, this.stepsBack, this.indexes]) {
+            for (const n of known.keys()) if (n.pos >= node.pos && n.end <= node.end && n.getSourceFile() === node.getSourceFile()) (known as Map<ts.Node, unknown>).delete(n);
+        }
     }
 
     /** The variable with the places in `list`, which is what `over` has, of those that `picked` picks: written on the lines before the loop over them. */

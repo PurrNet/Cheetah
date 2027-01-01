@@ -23,7 +23,7 @@ import { Families, isNull, type Declared, type Runs } from "./families.js";
 import { Nones } from "./nones.js";
 import { whyNameless } from "./objects.js";
 import { Outside } from "./outside.js";
-import { pickOf } from "./picks.js";
+import { pickOf, sourcesOf } from "./picks.js";
 import { isAll, listed, literalType } from "./literals.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, LINK_DATA, LINK_SETTINGS, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
@@ -1038,7 +1038,8 @@ export class Classes {
     /** Whether `e`, in a plain class's method, is the object it's called on or something in it. */
     ownPlace(e: ts.Expression): boolean {
         for (;;) {
-            const named = this.named(e);
+            const named = this.named(e), from = named && sourcesOf(named.of);
+            if (from) return from.some(one => this.ownPlace(one)); // for (const p of [this.a, this.b]) p.hp = 1;
             if (named) e = named.of;
             else if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e)) e = e.expression;
             else if (e.kind === ts.SyntaxKind.ThisKeyword || e.kind === ts.SyntaxKind.SuperKeyword) return true;
