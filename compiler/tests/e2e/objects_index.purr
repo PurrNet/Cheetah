@@ -1,0 +1,34 @@
+// A place in an object, by an index that makes one of that type: making it can move the others, so the index is worked out
+// before the place is reached
+struct Row { int n; List<int> ores; }
+
+shared struct Bag { int n; List<Row> rows; }
+
+component Digger { Bag bag; }
+
+singleton Seen { int ores; int n; int first; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Digger { bag = Bag { rows = [Row { ores = [1] }, Row { ores = [2] }] } });
+}
+
+int Of(Bag from) { return from.n; }
+void Put(mut List<int> to, int n) { to.Add(n); }
+void Say(out int to, int n) { to = n; }
+
+[Tick]
+system Dig(mut Digger digger, mut Seen seen)
+{
+    for (int i = 0; i < 50; i++) {
+        digger.bag.rows[Of(Bag { n = 1 })].ores.Add(i);
+        Put(digger.bag.rows[Of(Bag { n = 1 })].ores, i);
+        Say(out digger.bag.rows[Of(Bag { n = 1 })].n, i);
+        digger.bag.rows[Of(Bag { n = 0 })] = Row { n = i, ores = [i] };
+    }
+    seen.ores = digger.bag.rows[1].ores.count;
+    seen.n = digger.bag.rows[1].n;
+    seen.first = digger.bag.rows[0].ores[0];
+}

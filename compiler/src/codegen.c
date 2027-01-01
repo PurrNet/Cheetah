@@ -10374,6 +10374,14 @@ static bool moves_objects(const expr *e)
     return false;
 }
 
+// ...as an index of the place `e` in an object is worked out: `bag.rows[Of(Bag { })].ores`, whose slot is reached by the address
+// of bag's list
+static bool index_moves(const expr *e)
+{
+    for (; !stored_field(e); e = e->object) if (e->kind == E_INDEX && moves_objects(e->lhs)) return true;
+    return false;
+}
+
 static void operand_push(operand_list *ops, expr *e, const operand_role role)
 {
     const operand op = {e, role};
@@ -10506,6 +10514,7 @@ static void collect_operands(ordering *out, const operand_list *ops, const bool 
             if ((ops->items[i].role == USED || in_slot(e)) && first >= 0 && (first != i || last != i)) out->forced = true;
             // (bag.items.Add(Item { }): the new item is made before bag's list is reached)
             if (ops->items[i].role == PLACE && in_object(e)) {
+                out->forced |= index_moves(e);
                 for (int k = 0; k < ops->count; k++) if (k != i && moves_objects(ops->items[k].e)) out->forced = true;
             }
             continue;
@@ -10970,7 +10979,7 @@ static void hoist_assign(gen *g, const stmt *s)
     if (target_writes && !waits && !settled(s->value)) ordered.forced = true;
     // rows[0].x = Grow(rows): the target's slot is found once the value's calls have run
     if (value_writes && (s->target->kind == E_MEMBER || s->target->kind == E_INDEX) && in_slot(s->target->object)) ordered.forced = true;
-    if (in_object(s->target) && moves_objects(s->value)) ordered.forced = true; // bag.items[0] = Item { }
+    if (in_object(s->target) && (moves_objects(s->value) || index_moves(s->target))) ordered.forced = true; // bag.items[0] = Item { }
     hoist_ordered(g, &ordered);
 }
 
