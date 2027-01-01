@@ -180,6 +180,30 @@ PURR_TEST(simulation_identity_tracks_early_inputs_where_they_are_used)
     }
 }
 
+// Which things a client predicts is its own business: two builds that differ only in their filters play together. In plain
+// Rollback a kind that no filter could leave out before has a mark more in its world, and that's another one
+PURR_TEST(simulation_identity_ignores_what_a_filter_says)
+{
+    static const char *const settings[] = {"", "settings { predictionRange = 30; }", "settings { prediction = Prediction.Owned; }"};
+    static const char *const filters[] = {"", "predict Aims(Enemy enemy, PlayerID player) { return enemy.target == player; }",
+        "predict Near(Enemy enemy, PlayerID player) { return enemy.at.x < 5; }\npredict Held(Enemy enemy, PlayerID player) { return enemy.held; }"};
+    for (int i = 0; i < 3; i++) {
+        uint8_t ids[3][32];
+        for (int k = 0; k < 3; k++) {
+            char text[1024];
+            snprintf(text, sizeof text, "%s\nscene Main { }\ncomponent Enemy { [Position] float2 at; PlayerID target; bool held; }\n"
+                     "event(PlayerJoined joined) Join() { Spawn(Enemy { target = joined.player }); }\n"
+                     "system Walk(mut Enemy enemy, Time time) { enemy.at.x += time.dt; }\n%s\n", settings[i], filters[k]);
+            const program *p = checked(text);
+            PURR_REQUIRE(p != NULL);
+            program_simulation_id(p, ids[k], false);
+        }
+        PURR_CHECK(memcmp(ids[1], ids[2], sizeof ids[1]) == 0);
+        PURR_CHECK((memcmp(ids[0], ids[1], sizeof ids[0]) == 0) == (i != 0));
+    }
+    done();
+}
+
 PURR_TEST(simulation_identity_preserves_recipient_listener_wire_contract)
 {
     static const char prefix[] =
