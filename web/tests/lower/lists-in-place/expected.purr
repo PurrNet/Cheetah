@@ -22,9 +22,11 @@ component Lister
 
 component Ball { }
 
+component Bare { }
+
 event(EarlySpawned) Lister_start(with Main)
 {
-    Spawn(Lister, Transform);
+    Spawn(Bare, Lister, Transform);
     Spawn(Ball, Lister, Body { type = BodyType.Dynamic });
 }
 

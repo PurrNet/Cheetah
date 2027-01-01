@@ -21,7 +21,7 @@ component LinkEntity { }
 
 event(PlayerJoined) Floor_joined()
 {
-    Spawn(Floor, Transform);
+    Spawn(LinkEntity, Floor, Transform, Navigation.Link { info = Navigation.LinkInfo { end = float3(1, 0, 0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
     Spawn(LinkEntity, Floor, Transform, Navigation.Link { info = Navigation.LinkInfo { end = float3(1, 0, 0), mask = 1, area = 0, reach = -1.0, rise = -1.0, sized = false } });
 }
 
