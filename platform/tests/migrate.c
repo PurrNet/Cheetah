@@ -1666,12 +1666,36 @@ PURR_TEST(a_checkpoint_loads_into_a_build_of_another_layout)
                    && memcmp(checkpoint_loaded, same ? old.bytes : expected, checkpoint_loaded_size) == 0);
         free(world);
     }
-    // One of another version is none this build reads, as what it says of a world can be laid out otherwise
+    // One of the version before, which wrote a store's objects otherwise: read where the world has no store
     memcpy(copy, saved, size);
     copy[4]--;
+    PURR_REQUIRE(purr_checkpoint_unpack(copy, size, "arena", &old_layout, &saving, false, &world, &player, &loaded));
+    PURR_CHECK(loaded.same && checkpoint_loaded_size == old.size && memcmp(checkpoint_loaded, old.bytes, old.size) == 0);
+    free(world);
+    memcpy(copy, saved, size);
+    copy[4]--;
+    PURR_REQUIRE(purr_checkpoint_unpack(copy, size, "arena", &new_layout, &loading, false, &world, &player, &loaded));
+    PURR_CHECK(!loaded.same && checkpoint_loaded_size == expected_size && memcmp(checkpoint_loaded, expected, expected_size) == 0);
+    free(world);
+    memcpy(copy, saved, size);
+    copy[4]++; // One that comes after
     PURR_CHECK(!purr_checkpoint_unpack(copy, size, "arena", &old_layout, &saving, false, &world, &player, &loaded));
     PURR_CHECK(!world && strcmp(loaded.carried.failed, "arena was saved by another version of purr") == 0);
     free(copy);
+    const purr_layout_place store = {0, PURR_LAYOUT_STORE, false};
+    purr_layout stored = old_layout;
+    stored.match.attached_count = 1;
+    stored.match.attached = &store;
+    for (int before = 0; before < 2; before++) {
+        uint32_t stored_size = 0;
+        uint8_t *const with_store = purr_checkpoint_pack(&stored, &saving, old.bytes, 0, 41, &stored_size);
+        PURR_REQUIRE(with_store != NULL);
+        with_store[4] -= (uint8_t)before;
+        PURR_CHECK(purr_checkpoint_unpack(with_store, stored_size, "arena", &stored, &saving, false, &world, &player, &loaded) == !before);
+        PURR_CHECK(strcmp(loaded.carried.failed, before ? "arena was saved by another version of purr" : "") == 0);
+        free(world);
+        free(with_store);
+    }
     free(saved);
     free(expected);
 
