@@ -34,7 +34,8 @@ namespace PurrNet.Cheetah
 
         // The PurrAnimators enabled, which the runner shows the match's pose on each frame (PurrAnimatorsShown)
         internal static readonly List<PurrAnimator> Enabled = new List<PurrAnimator>();
-        internal static Action<PurrAnimator> OnDisabled;
+        internal static Action<PurrAnimator> OnDisabled, OnGone;
+        internal static readonly List<PurrAnimator> Woken = new List<PurrAnimator>(); // ...and since the frame's poses were shown
 
         // What the runner keeps of showing the pose: the bones by the match's order, the names they were found by,
         // the last pose bits written to each bone (10 uints: pos, rot, scale), and any PurrEntity on a bone
@@ -45,6 +46,10 @@ namespace PurrNet.Cheetah
         [NonSerialized] internal bool PosePrimed;
         [NonSerialized] internal object BoneEntities;
         [NonSerialized] internal Component Entity; // Its PurrEntity, kept once found
+        [NonSerialized] internal object Shows; // What plays its clips' sprites, colours and lights (PurrLooks)
+        [NonSerialized] internal object Sight; // ...and whether a camera sees it (PurrSeen)
+        [NonSerialized] internal bool Unseen; // What the match's row was last told of that
+        [NonSerialized] internal (ulong birth, ulong lineage) UnseenOf; // ...and whose
 
         // Cached bone indices for view-side IK setters, invalidated when Bones changes
         [NonSerialized] int[] limbIndex;
@@ -59,11 +64,18 @@ namespace PurrNet.Cheetah
         [NonSerialized] Transform[] human;
         [NonSerialized] Avatar humanOf;
 
-        void OnEnable() => Enabled.Add(this);
+        void OnEnable()
+        {
+            Enabled.Add(this);
+            Woken.Add(this);
+        }
+
+        void OnDestroy() => OnGone?.Invoke(this);
 
         void OnDisable()
         {
             Enabled.Remove(this);
+            Woken.Remove(this);
             PosePrimed = false;
             OnDisabled?.Invoke(this);
             if (Aimed)

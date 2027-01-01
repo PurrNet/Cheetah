@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import type { Port, PortFile, PortLeft } from "./index.js";
 
-const WORDS = { simulated: "simulated", tick: "tick", view: "wrapped", fix: "fixed" } as const;
+const WORDS = { split: "split", simulated: "simulated", tick: "tick", view: "wrapped", fix: "fixed" } as const;
 
 const isSimulated = (port: Port) => !port.files.length && !port.left.length;
 

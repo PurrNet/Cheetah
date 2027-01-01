@@ -1,0 +1,303 @@
+src/buoy.ts: ported
+--- src/buoy.ts
++++ src/buoy.ts (ported)
+@@ -1,17 +1,19 @@
++import { Quat, simulate, Simulated, Vec3, View } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ 
+ export interface BuoyConfig {
+-  scene: Phaser.Scene;
+   x: number;
+   y: number;
+   texture: string;
+-  frame?: string | number;
+   speed?: number;
+ }
+ 
+ /** Swims from side to side, and shows how much of it is left. */
+-export class Buoy extends Phaser.GameObjects.Image {
+-  body!: Phaser.Physics.Arcade.Body;
++export class Buoy extends Simulated {
++  sprite: Phaser.GameObjects.Image | null = null;
++  texture: string;
++  turn = 0;
++  active = true;
+ 
+   // what it does
+   private speed: number;
+@@ -18,43 +20,55 @@
+   private life = 1;
+ 
+   // what it looks like
+-  private paint = 0x66ccff;
+-  private bar!: Phaser.GameObjects.Graphics;
++  paint = 0x66ccff;
++  bar!: Phaser.GameObjects.Graphics;
+ 
+   constructor(config: BuoyConfig) {
+-    super(config.scene, config.x, config.y, config.texture, config.frame);
++    super();
++    this.position = new Vec3(config.x, config.y, 0);
++    this.texture = config.texture;
+ 
+     this.speed = config.speed ?? 2;
+-
+-    // its picture
+-    this.setOrigin(0.5, 1).setTint(this.paint);
+-    this.bar = config.scene.add.graphics();
+-    this.drawBar();
+-
+-    config.scene.add.existing(this);
+-    config.scene.physics.add.existing(this);
+-    this.body.setSize(20, 20);
+   }
+ 
+-  update(): void {
+-    this.x += this.speed;
+-    this.y += Math.sin(this.x / 20);
+-    this.angle += 3;
+-    if (this.x > 180 || this.x < 20) this.speed = -this.speed;
+-    this.setFlipX(this.speed < 0);
+-    this.bar.setPosition(this.x, this.y);
+-    if (this.life < 0.5) this.setScale(this.life * 2);
++  @simulate update(): void {
++    this.position = this.position.add(new Vec3(this.speed, 0, 0));
++    this.position = this.position.add(new Vec3(0, Math.sin(this.position.x / 20), 0));
++    this.turnTo(this.turn + 3 * Math.PI / 180);
++    if (this.position.x > 180 || this.position.x < 20) this.speed = -this.speed;
++    View(() => {
++      this.sprite?.setFlipX(this.speed < 0);
++      this.bar.setPosition(this.position.x, this.position.y);
++    });
++    if (this.life < 0.5) this.localScale = Vec3.one.scale(this.life * 2);
+   }
+ 
+   hit(): void {
+     this.life -= 0.15;
+-    this.drawBar();
+-    if (this.life <= 0) this.setActive(false).setAlpha(0.5);
++    View(() => this.drawBar(this.life));
++    if (this.life <= 0) { this.active = false; View(() => this.sprite?.setAlpha(0.5)); }
+   }
+ 
+-  private drawBar(): void {
++  drawBar(life = this.life): void {
+     this.bar.clear();
+     this.bar.fillStyle(0xffffff);
+-    this.bar.fillRect(-this.width / 2, 4, this.width * this.life, 3);
++    this.bar.fillRect(-this.sprite!.width / 2, 4, this.sprite!.width * life, 3);
+   }
++
++  /** Turns it to `turn`, in radians. */
++  turnTo(turn: number) {
++    this.turn = turn;
++    this.rotation = Quat.axisAngle(Vec3.forward, turn);
++  }
++}
++
++/** Makes what shows a Buoy. */
++export function buoySprite(scene: Phaser.Scene, buoy: Buoy) {
++  const sprite = scene.add.image(0, 0, buoy.texture);
++  buoy.sprite = sprite;
++  // its picture
++  sprite.setOrigin(0.5, 1).setTint(buoy.paint);
++  buoy.bar = scene.add.graphics();
++  buoy.drawBar();
++  return sprite;
+ }
+src/ghost.ts: ported
+--- src/ghost.ts
++++ src/ghost.ts (ported)
+@@ -1,32 +1,36 @@
++import { Match, Quat, simulate, Simulated, Vec3, View } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ 
+-export class Ghost extends Phaser.GameObjects.Image {
++export class Ghost extends Simulated {
++  sprite: Phaser.GameObjects.Image | null = null;
++  texture: string;
++  turn = 0;
+   protected lives = 2;
+   private points: Phaser.GameObjects.Group;
+   private timer: Phaser.Time.TimerEvent;
+-  private scene2: Phaser.Scene;
+ 
+-  constructor(scene: Phaser.Scene, x: number, y: number, texture = "ghost") {
+-    super(scene, x, y, texture);
+-    this.scene2 = scene;
+-    this.points = scene.add.group();
+-    this.timer = scene.time.addEvent({ delay: 1000, callback: () => this.blink(), loop: true });
+-    scene.add.existing(this);
++  constructor(x: number, y: number, texture = "ghost") {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.texture = texture;
++    this.points = this.sprite!.scene.add.group();
++    this.timer = this.sprite!.scene.time.addEvent({ delay: 1000, callback: () => this.blink(), loop: true });
+     this.float();
+   }
+ 
+   /** It goes on while the ghost dies, whatever update does. */
+   private float() {
+-    this.scene2.tweens.add({ targets: this, y: this.y - 20, duration: 500, yoyo: true, repeat: -1 });
++    this.sprite?.scene.tweens.add({ targets: this.sprite, y: this.position.y - 20, duration: 500, yoyo: true, repeat: -1 });
+   }
+ 
+-  update(time: number, delta: number) {
++  @simulate update() {
++    const delta = Match.deltaTime * 1000;
+     if (this.lives > 0) {
+-      this.x = (this.x + delta / 10) % this.scene.scale.width;
++      this.position = new Vec3((this.position.x + delta / 10) % this.sprite!.scene.scale.width, this.position.y, 0);
+       return;
+     }
+-    this.scene.tweens.add({ targets: this, alpha: 0, duration: 300 });
+-    this.scene.registry.inc("score", 10);
++    View(() => this.sprite?.scene.tweens.add({ targets: this.sprite, alpha: 0, duration: 300 }));
++    this.sprite?.scene.registry.inc("score", 10);
+     this.destroy();
+   }
+ 
+@@ -36,23 +40,41 @@
+   }
+ 
+   blink() {
+-    this.setVisible(!this.visible);
++    View(() => this.sprite?.setVisible(!this.sprite!.visible));
+   }
++
++  /** Turns it to `turn`, in radians. */
++  turnTo(turn: number) {
++    this.turn = turn;
++    this.rotation = Quat.axisAngle(Vec3.forward, turn);
++  }
+ }
+ 
++/** Makes what shows a Ghost. */
++export function ghostSprite(scene: Phaser.Scene, ghost: Ghost) {
++  ghost.sprite = scene.add.image(0, 0, ghost.texture);
++  return ghost.sprite;
++}
++
+ export class Boss extends Ghost {
+-  private crown!: Phaser.GameObjects.Image;
++  crown!: Phaser.GameObjects.Image;
+ 
+-  constructor(scene: Phaser.Scene, x: number, y: number) {
+-    super(scene, x, y, "boss");
++  constructor(x: number, y: number) {
++    super(x, y, "boss");
+     this.lives = 10;
+-    this.setScale(2);
+-    this.crown = scene.add.image(0, 0, "crown").setDepth(2);
++    this.localScale = Vec3.one.scale(2);
+   }
+ 
+-  override update(time: number, delta: number) {
+-    super.update(time, delta);
+-    this.crown.setPosition(this.x, this.y - this.displayHeight);
+-    if (Phaser.Math.Distance.BetweenPoints(this, { x: 0, y: 0 }) < 50) this.rotation = 0;
++  override update() {
++    super.update();
++    View(() => this.crown.setPosition(this.position.x, this.position.y - this.sprite!.displayHeight));
++    if (Phaser.Math.Distance.BetweenPoints(this.position, { x: 0, y: 0 }) < 50) this.turnTo(0);
+   }
++}
++
++/** Makes what shows a Boss. */
++export function bossSprite(scene: Phaser.Scene, boss: Boss) {
++  const sprite = ghostSprite(scene, boss);
++  boss.crown = scene.add.image(0, 0, "crown").setDepth(2);
++  return sprite;
+ }
+src/lamp.ts: ported
+--- src/lamp.ts
++++ src/lamp.ts (ported)
+@@ -1,12 +1,21 @@
++import { Match, simulate, Simulated, Vec3, View } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ 
+ // It has a sprite of its own already, and no constructor
+-export class Lamp extends Phaser.GameObjects.Sprite {
++export class Lamp extends Simulated {
++  sprite2: Phaser.GameObjects.Sprite | null = null;
++  texture: string;
+   sprite = "lamp";
+   private age = 0;
+ 
+-  preUpdate(time: number, delta: number): void {
+-    super.preUpdate(time, delta);
++  constructor(x: number, y: number, texture: string) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.texture = texture;
++  }
++
++  @simulate update(): void {
++    const delta = Match.deltaTime * 1000;
+     this.age += delta;
+     if (this.age > 500) this.turnOn();
+   }
+@@ -13,7 +22,13 @@
+ 
+   turnOn() {
+     this.age = 0;
+-    this.setPosition(Phaser.Math.Between(0, 200), this.y);
+-    this.setFrame(this.sprite === "lamp" ? 1 : 0);
++    this.position = new Vec3(Math.floor(Math.random() * 201), this.position.y, 0);
++    View(() => this.sprite2?.setFrame(this.sprite === "lamp" ? 1 : 0));
+   }
++}
++
++/** Makes what shows a Lamp. */
++export function lampSprite(scene: Phaser.Scene, lamp: Lamp) {
++  lamp.sprite2 = scene.add.sprite(0, 0, lamp.texture);
++  return lamp.sprite2;
+ }
+
+Done:
+  src/buoy.ts:12: split: Buoy: its picture is in sprite, which buoySprite makes
+  src/buoy.ts:34: tick: update
+  src/buoy.ts:39: wrapped: `this.sprite?.setFlipX(this.speed < 0)` and the line after it in `View(() => { ... })`: It runs every tick. A @view method shows it every frame.
+  src/buoy.ts:48: wrapped: `this.drawBar(this.life)` in `View(() => ...)`: It only draws.
+  src/buoy.ts:49: wrapped: `this.sprite?.setAlpha(0.5)` in `View(() => ...)`: It only draws.
+  src/ghost.ts:4: split: Ghost: its picture is in sprite, which ghostSprite makes
+  src/ghost.ts:26: tick: update: delta was in milliseconds
+  src/ghost.ts:32: wrapped: `this.sprite?.scene.tweens.add({ targets: this.sprite, alp...` in `View(() => ...)`: It only draws.
+  src/ghost.ts:43: wrapped: `this.sprite?.setVisible(!this.sprite!.visible)` in `View(() => ...)`: It only draws.
+  src/ghost.ts:59: split: Boss: its picture is in sprite, which bossSprite makes
+  src/ghost.ts:68: tick: update
+  src/ghost.ts:70: wrapped: `this.crown.setPosition(this.position.x, this.position.y -...` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
+  src/lamp.ts:5: split: Lamp: its picture is in sprite2, which lampSprite makes
+  src/lamp.ts:17: split: preUpdate to update: Phaser calls it each frame
+  src/lamp.ts:17: tick: update
+  src/lamp.ts:26: wrapped: `this.sprite2?.setFrame(this.sprite === "lamp" ? 1 : 0)` in `View(() => ...)`: It only draws.
+
+Stays as it is:
+  src/scene.ts:7: Harbor is a Phaser Scene, so it stays the page's.
+
+Left for you (21 things):
+  src/buoy.ts:12: The page shows no Buoy yet. Add sim.models(Buoy, buoy => buoySprite(this, buoy)) to its scene.
+  src/buoy.ts:12: Buoy had an Arcade body. Give it a Physics2D.Body and a collider.
+  src/crate.ts:3: Crate moves by its Arcade body. Put its game part in a class that extends Simulated.
+  src/crate.ts:10: Barrel moves by its Arcade body. Put its game part in a class that extends Simulated.
+  src/ghost.ts:4: The page shows no Ghost yet. Add sim.models(Ghost, ghost => ghostSprite(this, ghost)) to its scene.
+  src/ghost.ts:9: points is a Phaser group, which is this machine's. Make it a list.
+  src/ghost.ts:17: A timer of the scene runs on this machine alone. Count the time down in update.
+  src/ghost.ts:23: This tween moves Ghost whatever update does. Move it at the top of update.
+  src/ghost.ts:29: The canvas isn't as large on each machine. Write its width as a number.
+  src/ghost.ts:33: The scene's registry is this machine's. Keep the number in a field of the match.
+  src/ghost.ts:59: The page shows no Boss yet. Add sim.models(Boss, boss => bossSprite(this, boss)) to its scene, above Ghost's.
+  src/ghost.ts:71: PTS0003: Phaser belongs to the page. Use it in View(() => ...).
+  src/lamp.ts:5: The page shows no Lamp yet. Add sim.models(Lamp, lamp => lampSprite(this, lamp)) to its scene.
+  src/scene.ts:13: The page can't make a Buoy. Make it in a @simulate, @on or @command method.
+  src/scene.ts:14: The page can't make a Ghost. Make it in a @simulate, @on or @command method.
+  src/scene.ts:14: The page can't make a Boss. Make it in a @simulate, @on or @command method.
+  src/scene.ts:15: The page can't make a Lamp. Make it in a @simulate, @on or @command method.
+  src/scene.ts:23: The match calls Buoy.update each tick. Take this call out.
+  src/scene.ts:25: The match calls Ghost.update each tick. Take this call out.
+  src/scene.ts:26: Buoy isn't a Phaser object any more. Use its sprite or its position.
+  src/scene.ts:26: Ghost isn't a Phaser object any more. Use its sprite or its position.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

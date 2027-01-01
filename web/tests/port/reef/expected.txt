@@ -1,0 +1,219 @@
+src/eel.ts: ported
+--- src/eel.ts
++++ src/eel.ts (ported)
+@@ -1,26 +1,35 @@
++import { simulate, Simulated, Vec3, View } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ 
+ /** Swims from side to side, with a tail that wags. */
+-export class Eel extends Phaser.GameObjects.Container {
++export class Eel extends Simulated {
++    sprite: Phaser.GameObjects.Container | null = null;
+     age = 0;
+     private speed = 3;
+-    private tail: Phaser.GameObjects.Image;
++    tail!: Phaser.GameObjects.Image;
+ 
+-    constructor(scene: Phaser.Scene, private middle: number, y: number, private reach: number) {
+-        super(scene, middle, y);
+-        this.tail = scene.add.image(-18, 0, "tail").setOrigin(1, 0.5);
+-        this.add(this.tail);
+-        this.add(scene.add.image(0, 0, "eel"));
+-        scene.add.existing(this);
++    constructor(private middle: number, y: number, private reach: number) {
++        super();
++        this.position = new Vec3(middle, y, 0);
+     }
+ 
+-    update(): void {
++    @simulate update(): void {
+         this.age++;
+-        this.x += this.speed;
+-        if (Math.abs(this.x - this.middle) > this.reach) {
++        this.position = this.position.add(new Vec3(this.speed, 0, 0));
++        if (Math.abs(this.position.x - this.middle) > this.reach) {
+             this.speed = -this.speed;
+-            this.scaleX = -this.scaleX;
++            this.localScale = new Vec3(-this.localScale.x, this.localScale.y, 1);
+         }
+-        this.tail.rotation = Math.sin(this.age / 6) * 0.5;
++        View(() => { this.tail.rotation = Math.sin(this.age / 6) * 0.5; });
+     }
++}
++
++/** Makes what shows an Eel. */
++export function eelSprite(scene: Phaser.Scene, eel: Eel) {
++    const sprite = scene.add.container(0, 0);
++    eel.sprite = sprite;
++    eel.tail = scene.add.image(-18, 0, "tail").setOrigin(1, 0.5);
++    sprite.add(eel.tail);
++    sprite.add(scene.add.image(0, 0, "eel"));
++    return sprite;
+ }
+src/fish.ts: ported
+--- src/fish.ts
++++ src/fish.ts (ported)
+@@ -1,34 +1,36 @@
++import { Match, Quat, simulate, Simulated, Vec3, View } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ import type { Keys } from "./keys";
+ 
+-export class Fish extends Phaser.GameObjects.Image {
++export class Fish extends Simulated {
++    sprite: Phaser.GameObjects.Image | null = null;
++    turn = 0;
+     score = 0;
+     private stunned = 0;
+ 
+-    constructor(scene: Phaser.Scene, x: number, y: number, private keys: Keys) {
+-        super(scene, x, y, "fish");
+-        this.setDepth(2).setTint(0xffb347);
+-        scene.add.existing(this);
++    constructor(x: number, y: number, private keys: Keys) {
++        super();
++        this.position = new Vec3(x, y, 0);
+     }
+ 
+-    update(time: number, delta: number): void {
++    @simulate update(): void {
++        const delta = Match.deltaTime * 1000;
+         if (this.stunned > 0) {
+             this.stunned -= delta;
+-            if (this.stunned <= 0) this.setAlpha(1);
++            if (this.stunned <= 0) View(() => this.sprite?.setAlpha(1));
+             return;
+         }
+-        if (this.keys.left) this.angle -= 4;
+-        if (this.keys.right) this.angle += 4;
++        if (this.keys.left) this.turnTo(this.turn - 4 * Math.PI / 180);
++        if (this.keys.right) this.turnTo(this.turn + 4 * Math.PI / 180);
+         if (this.keys.forward) {
+-            this.x += Math.cos(this.rotation) * 6;
+-            this.y += Math.sin(this.rotation) * 6;
++            this.position = this.position.add(new Vec3(Math.cos(this.turn) * 6, Math.sin(this.turn) * 6, 0));
+         }
+-        this.setFlipY(Math.abs(this.angle) > 90);
++        View(() => this.sprite?.setFlipY(Math.abs(this.turn * 180 / Math.PI) > 90));
+     }
+ 
+     eat(): void {
+         this.score++;
+-        this.setScale(1 + this.score * 0.1);
++        this.localScale = Vec3.one.scale(1 + this.score * 0.1);
+     }
+ 
+     bitten(): void {
+@@ -35,7 +37,22 @@
+         if (this.stunned > 0) return;
+         this.score--;
+         this.stunned = 510;
+-        this.setAlpha(0.4).setScale(1);
+-        this.x -= 40;
++        View(() => this.sprite?.setAlpha(0.4));
++        this.localScale = Vec3.one;
++        this.position = this.position.sub(new Vec3(40, 0, 0));
+     }
++
++    /** Turns it to `turn`, in radians, and keeps that within half a turn. */
++    turnTo(turn: number) {
++        this.turn = turn - Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
++        this.rotation = Quat.axisAngle(Vec3.forward, turn);
++    }
++}
++
++/** Makes what shows a Fish. */
++export function fishSprite(scene: Phaser.Scene, fish: Fish) {
++    const sprite = scene.add.image(0, 0, "fish");
++    fish.sprite = sprite;
++    sprite.setDepth(2).setTint(0xffb347);
++    return sprite;
+ }
+src/pearl.ts: ported
+--- src/pearl.ts
++++ src/pearl.ts (ported)
+@@ -1,28 +1,37 @@
++import { Match, simulate, Simulated, Vec3, View } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ 
+-export class Pearl extends Phaser.GameObjects.Image {
++export class Pearl extends Simulated {
++    sprite: Phaser.GameObjects.Image | null = null;
+     taken = false;
+     private age = 0;
+     private wait = 0;
+ 
+-    constructor(scene: Phaser.Scene, x: number, private floor: number) {
+-        super(scene, x, floor, "pearl");
+-        scene.add.existing(this);
++    constructor(x: number, private floor: number) {
++        super();
++        this.position = new Vec3(x, floor, 0);
+     }
+ 
+-    update(time: number, delta: number): void {
++    @simulate update(): void {
++        const delta = Match.deltaTime * 1000;
+         this.age += delta;
+-        this.y = this.floor + Math.sin(this.age / 500) * 8;
++        this.position = new Vec3(this.position.x, this.floor + Math.sin(this.age / 500) * 8, 0);
+         if (!this.taken) return;
+         this.wait -= delta;
+         if (this.wait > 0) return;
+         this.taken = false;
+-        this.setVisible(true);
++        View(() => this.sprite?.setVisible(true));
+     }
+ 
+     take(): void {
+         this.taken = true;
+         this.wait = 2010;
+-        this.setVisible(false);
++        View(() => this.sprite?.setVisible(false));
+     }
++}
++
++/** Makes what shows a Pearl. */
++export function pearlSprite(scene: Phaser.Scene, pearl: Pearl) {
++    pearl.sprite = scene.add.image(0, 0, "pearl");
++    return pearl.sprite;
+ }
+
+Done:
+  src/eel.ts:5: split: Eel: its picture is in sprite, which eelSprite makes
+  src/eel.ts:16: tick: update
+  src/eel.ts:23: wrapped: `this.tail.rotation = Math.sin(this.age / 6) * 0.5` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
+  src/fish.ts:5: split: Fish: its picture is in sprite, which fishSprite makes
+  src/fish.ts:16: tick: update: delta was in milliseconds
+  src/fish.ts:20: wrapped: `this.sprite?.setAlpha(1)` in `View(() => ...)`: It only draws.
+  src/fish.ts:28: wrapped: `this.sprite?.setFlipY(Math.abs(this.turn * 180 / Math.PI)...` in `View(() => ...)`: It only draws.
+  src/fish.ts:40: wrapped: `this.sprite?.setAlpha(0.4)` in `View(() => ...)`: It only draws.
+  src/pearl.ts:4: split: Pearl: its picture is in sprite, which pearlSprite makes
+  src/pearl.ts:15: tick: update: delta was in milliseconds
+  src/pearl.ts:23: wrapped: `this.sprite?.setVisible(true)` in `View(() => ...)`: It only draws.
+  src/pearl.ts:29: wrapped: `this.sprite?.setVisible(false)` in `View(() => ...)`: It only draws.
+
+Stays as it is:
+  src/reef.ts:7: Reef is a Phaser Scene, so it stays the page's.
+
+Check these:
+  src/eel.ts:17: These lines run once a tick now. Check their speed.
+
+Left for you (15 things):
+  src/eel.ts:5: The match counts in meters, with y up. Write purr({ pixels: true }) in your Vite config.
+  src/eel.ts:5: The page shows no Eel yet. Add sim.models(Eel, eel => eelSprite(this, eel)) to its scene.
+  src/fish.ts:5: The page shows no Fish yet. Add sim.models(Fish, fish => fishSprite(this, fish)) to its scene.
+  src/fish.ts:11: Keys reads this machine's keyboard. Make it a class that extends Input.
+  src/pearl.ts:4: The page shows no Pearl yet. Add sim.models(Pearl, pearl => pearlSprite(this, pearl)) to its scene.
+  src/reef.ts:22: The page can't make a Fish. Make it in a @simulate, @on or @command method.
+  src/reef.ts:23: The page can't make a Pearl. Make it in a @simulate, @on or @command method.
+  src/reef.ts:24: The page can't make an Eel. Make it in a @simulate, @on or @command method.
+  src/reef.ts:30: The match calls Fish.update each tick. Take this call out.
+  src/reef.ts:32: The match calls Pearl.update each tick. Take this call out.
+  src/reef.ts:33,39: Fish isn't a Phaser object any more. Use its sprite or its position.
+  src/reef.ts:34: PTS0007: The page can't call take: it changes taken (pearl.ts:27), which only the match can. Call it in a @simulate, @on or @command method.
+  src/reef.ts:35: PTS0007: The page can't call eat: it changes score (fish.ts:32), which only the match can. Call it in a @simulate, @on or @command method.
+  src/reef.ts:38: The match calls Eel.update each tick. Take this call out.
+  src/reef.ts:39: PTS0007: The page can't call bitten: it changes score (fish.ts:38), which only the match can. Call it in a @simulate, @on or @command method.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

@@ -1,0 +1,98 @@
+// What stays of the looks a state's clips changed, where the next one leaves them be (packages/animator/looks.purr):
+// looks_test.c plays states and checks what the machine is told to show.
+
+using Animator;
+
+scene Main;
+
+data Clip Both { length = 1, loop = true, hash = 1 } // a sprite, set 0, and a colour, set 1
+data Clip Sprite { length = 1, loop = true, hash = 2 }
+data Clip Colour { length = 1, loop = true, hash = 3 }
+data Clip Nothing { length = 1, loop = true, hash = 4 }
+
+// A layer over it with the colour, and one that adds to it
+data Controller Unitys
+{
+    layers = [Layer { machine = 0 }, Layer { weight = 0, machine = 1 }, Layer { weight = 0, machine = 2, blending = LayerBlending.Additive }],
+    machines = [Machine { defaultState = 0 }, Machine { defaultState = 6 }, Machine { defaultState = 8 }],
+    states = [
+        State { motion = 0, leaves = true }, State { motion = 1, leaves = true }, State { motion = 2, leaves = true }, State { motion = 3, leaves = true },
+        State { motion = 3 }, // writes defaults
+        State { motion = 4, leaves = true },
+        State { machine = 1, motion = 3, leaves = true }, State { machine = 1, motion = 2, leaves = true },
+        State { machine = 2, motion = 0, leaves = true },
+        State { motion = 3, leaves = true, firstTransition = 0, transitions = 1 },
+        State { motion = 0, leaves = true, firstTransition = 0, transitions = 1 }
+    ],
+    transitions = [Transition { destination = 3, hasExitTime = true, exitTime = 1 }],
+    motions = [
+        MotionNode { clip = Clip.Both }, MotionNode { clip = Clip.Sprite }, MotionNode { clip = Clip.Colour }, MotionNode { clip = Clip.Nothing },
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 0, children = 2 }
+    ],
+    children = [Child { motion = 1 }, Child { motion = 2, position = float2(1, 0) }],
+    parameters = [Parameter { value = 0.25 }],
+    parameterNames = ["x"],
+    looks = [LookSet { clip = Clip.Both, set = 0, swaps = true }, LookSet { clip = Clip.Sprite, set = 0, swaps = true }, LookSet { clip = Clip.Both, set = 1 }, LookSet { clip = Clip.Colour, set = 1 }],
+    lookSets = 2,
+    mixesLooks = true,
+    tellsClips = true
+}
+
+// Godot's tree mixes what plays itself: it's told that, and what was left beside it
+data Controller Godots
+{
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0 }],
+    states = [State { motion = 0, leaves = true }, State { motion = 1, leaves = true }, State { motion = 2, leaves = true }, State { motion = 3, leaves = true }],
+    motions = [MotionNode { clip = Clip.Both }, MotionNode { clip = Clip.Sprite }, MotionNode { clip = Clip.Colour }, MotionNode { clip = Clip.Nothing }],
+    looks = [LookSet { clip = Clip.Both, set = 0, swaps = true }, LookSet { clip = Clip.Sprite, set = 0, swaps = true }, LookSet { clip = Clip.Both, set = 1 }, LookSet { clip = Clip.Colour, set = 1 }],
+    lookSets = 2,
+    tellsClips = true
+}
+
+component Who { int index; }
+
+// What the test asks for before a tick
+singleton Asked { int who; int state; float fade; int layer; float weight; float x; }
+
+local singleton Screen { List<ShownClip> unitys; List<ShownClip> godots; }
+
+event(EarlySpawned) Setup(with Main, mut Asked asked)
+{
+    asked.state = -1;
+    asked.x = 0.25;
+    Spawn(Who { }, Animated { controller = Controller.Unitys });
+    Spawn(Who { index = 1 }, Animated { controller = Controller.Godots });
+}
+
+[Before(AnimatorStages.Step)]
+system Ask(mut Asked asked, mut Animated a, Who who)
+{
+    if (who.index == 0)
+    {
+        if (a.values.count > 0) a.values[0] = asked.x;
+        if (asked.layer > 0) SetLayerWeight(a, asked.layer, asked.weight);
+    }
+    if (asked.state < 0 || who.index != asked.who) return;
+    if (asked.fade > 0) CrossFade(a, asked.state, asked.fade, true, -1, 0);
+    else Play(a, asked.state, -1, 0);
+    asked.state = -1;
+}
+
+[After(Shown)]
+view See(mut Screen s, Animated a, Who who)
+{
+    if (who.index == 0) s.unitys = a.shownClips;
+    else s.godots = a.shownClips;
+}
+
+// What was left, as the match has it
+singleton Seen { int kept; float last; }
+
+[After(AnimatorStages.Step)]
+system Count(mut Seen seen, Animated a, Who who)
+{
+    if (who.index != 0) return;
+    seen.kept = a.kept.count;
+    if (a.kept.count > 0) seen.last = a.kept[0].time;
+}

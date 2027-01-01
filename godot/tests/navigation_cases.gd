@@ -694,7 +694,7 @@ func _links_by_path() -> void:
 	_case("...a list of them", there.call("if details.owner in ways:\n\t\tn += 1", "@onready var ways := [$Ladder, $Rig/Jump]\n"), ["caseNavWho.ways.Contains(told.overLink.link)"])
 	_case("...in a view, which reads the node itself", there.call("Simulated.view(func(): print($Ladder))"), [], [], ["godot_nav_"])
 	_case("a path of no node", there.call("if details.owner == $Nobody:\n\t\tn += 1"), [], ["PGD0206 No .tscn of the project has a node at `$Nobody`. Name a NavigationLink3D by its path from this node."])
-	_case("...that a local is to hold", there.call("var way := get_node(\"Rig/Nobody\")\n\tif details.owner == way:\n\t\tn += 1"), [], ["PGD0021 No .tscn of the project has a node at `get_node(\"Rig/Nobody\")`. Cannot call "])
+	_case("...that a local is to hold", there.call("var way := get_node(\"Rig/Nobody\")\n\tif details.owner == way:\n\t\tn += 1"), [], ["PGD0209 `get_node(\"Rig/Nobody\")` names no node in "])
 	_case("...of a node that's no link", there.call("if details.owner in [$Ladder, $Other]:\n\t\tn += 1"), [], ["PGD0206 `$Other` is no NavigationLink3D, and `details.owner` is one. Name the link by its path from this node."])
 	_case("...of a region", there.call("if details.owner == $Bank:\n\t\tn += 1"), [], ["PGD0206 `$Bank` is a NavigationRegion3D, and `details.owner` is a NavigationLink3D, so they are never the same node."])
 	for path: String in ["$Jump", "get_node_or_null(\"Jump\")"]:

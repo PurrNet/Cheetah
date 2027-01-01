@@ -5,6 +5,7 @@
 import ts from "@typescript/typescript6";
 import type { Calls } from "./calls.js";
 import { Loops } from "./loops.js";
+import type { Whole } from "./split.js";
 import { isSupers, engineBase, engineClass } from "./units.js";
 
 export const TICKS: readonly string[] = ["update", "tick", "fixedUpdate"];
@@ -40,6 +41,8 @@ export interface Chosen {
     /** Those of the scripts chosen that are simulated already. */
     readonly already: readonly Line[];
     readonly stays: readonly Stays[];
+    /** Those that extend an engine's object and are a thing of the game's: what may be split (split.ts). */
+    readonly things: readonly Line[];
     /** Who calls a tick from inside the match's classes. */
     readonly loops: Loops;
 }
@@ -109,11 +112,21 @@ function engines(checker: ts.TypeChecker, line: Line): { readonly is: string; re
     return { is: `${engine ? `${engine} ` : ""}${name.split(".").at(-1)!}`, isScreen: SCREENS.test(name) };
 }
 
+/** What split.ts did, by each class's name in its file (`keyOf`): those it made the match's, and why another stays whole. */
+export interface Parted {
+    readonly done: ReadonlySet<string>;
+    readonly whole: ReadonlyMap<string, Whole>;
+    /** The name of the field that has the sprite. */
+    readonly sprites: ReadonlyMap<string, string>;
+}
+
+export const keyOf = (one: Made): string => `${one.file.fileName}|${one.name}`;
+
 /** `chosen`: the scripts named and those found in a folder, where one that shows things stays plain. `at`: a file's path in the project. */
-export function choose(checker: ts.TypeChecker, lines: readonly Line[], calls: Calls, chosen: ReadonlyMap<string, "named" | "found">, at: (file: string) => string): Chosen {
-    const stays: Stays[] = [], ported: Line[] = [], already: Line[] = [], lineOf = new Map<ts.Node, Line>(lines.flatMap(line => line.all.map(one => [one.node, line] as const)));
+export function choose(checker: ts.TypeChecker, lines: readonly Line[], calls: Calls, chosen: ReadonlyMap<string, "named" | "found">, at: (file: string) => string, parted?: Parted): Chosen {
+    const stays: Stays[] = [], ported: Line[] = [], already: Line[] = [], things: Line[] = [], lineOf = new Map<ts.Node, Line>(lines.flatMap(line => line.all.map(one => [one.node, line] as const)));
     const isNamed = (line: Line) => line.all.some(one => chosen.get(one.file.fileName) === "named"), isChosen = (line: Line) => line.all.some(one => chosen.has(one.file.fileName));
-    const hasTick = (line: Line) => line.ticks.some(m => m.body);
+    const hasTick = (line: Line) => line.ticks.some(m => m.body), isFramed = (line: Line) => hasTick(line) || line.all.some(one => one.node.members.some(m => m.name?.getText() === "preUpdate"));
     const base = new Map(lines.map(line => [line, engineClass(checker, line.top.node)])), isOurs = (line: Line) => !!base.get(line) && isSimulated(base.get(line)!);
     const engine = new Map(lines.map(line => [line, isOurs(line) ? null : engines(checker, line)])), page = new Map(lines.map(line => [line, hasTick(line) ? pages(checker, line, at) : null]));
     /** One that seems the page's is asked for by its file's name only where it's the one with a tick there. */
@@ -144,13 +157,23 @@ export function choose(checker: ts.TypeChecker, lines: readonly Line[], calls: C
         }
         return undefined;
     };
+    /** Whether a thing with no tick is made, or kept in a field, by the match's own code: `private activeChest?: Chest`. */
+    const isKept = (line: Line) => line.all.some(one => calls.made(one.node).some(n => inMatch(line)(n)));
     for (const line of lines.filter(isChosen)) {
         // (Said of the class that was chosen, where that isn't the first of its line: `class Goomba extends Enemy`)
         const { top } = line, made = chosen.has(top.file.fileName) ? top : line.all.find(one => chosen.has(one.file.fileName))!, { name } = made, stay = (why: string, todo = false, isMatchs = false) => stays.push({ made, why, todo, isMatchs }), is = engine.get(line);
-        if (isOurs(line)) already.push(line);
+        if (isOurs(line)) (parted?.done.has(keyOf(top)) ? ported : already).push(line);
         else if (is?.isScreen) stay(`${name} is ${a(is.is)}, so it stays the page's.`);
-        else if (is && (hasTick(line) || line.all.some(one => one.node.members.some(m => m.name?.getText() === "preUpdate")))) stay(`${name} is ${a(is.is)}. Put its game part in a class that extends Simulated.`, true);
-        else if (!hasTick(line)) {
+        else if (is && (isFramed(line) || isKept(line))) {
+            const shown = hasTick(line) && !isAsked(line) ? page.get(line) : null;
+            if (shown) stay(ticking.get(top.file) === 1 ? `${shown} Name its file to make it simulated.` : shown);
+            else {
+                things.push(line);
+                const whole = parted?.whole.get(keyOf(top)), one = whole && line.all.find(one => keyOf(one) === keyOf(whole.one));
+                if (whole && one) stays.push({ made: one, why: whole.why, todo: true });
+                else stay(`${name} is ${a(is.is)}. Put its game part in a class that extends Simulated.`, true);
+            }
+        } else if (!hasTick(line)) {
             const held = line.all.flatMap(one => one.node.members.filter(m => ts.isPropertyDeclaration(m) && TICKS.includes(m.name.getText()) && m.initializer && ts.isFunctionLike(m.initializer)).map(m => ({ one, tick: m.name!.getText() })))[0];
             if (held && (isNamed(line) || !pages(checker, line, at))) stay(`${held.one.name}'s ${held.tick} is a field. Write it as a method: ${held.tick}() { ... }.`, true);
             else if (isNamed(line)) stay(`${name} has no update, tick or fixedUpdate, so it stays as it is.`);
@@ -183,7 +206,7 @@ export function choose(checker: ts.TypeChecker, lines: readonly Line[], calls: C
             }
         }
     }
-    return { ported, already, stays, loops };
+    return { ported, already, stays, things, loops };
 }
 
 /** `type`, and what is in it where it's a list, a Map, a Set or one that may be missing. */

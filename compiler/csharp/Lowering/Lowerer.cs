@@ -385,6 +385,7 @@ namespace PurrNet.Cheetah.CSharp
             // The singletons of the classes' statics, once every method that names one is written; what their
             // fields reach (an enum, a struct) is written after them
             StaticsDeclarations(); Did?.Invoke("StaticsDeclarations");
+            ReachedDeclaration(); // (Godot.Found)
             WokenKeeps(); Did?.Invoke("WokenKeeps"); // What an `Awake` of Unity's keeps across scene loads (Identity.Woken)
             MatchResultUnset();
             WriteReached(); Did?.Invoke("WriteReached");

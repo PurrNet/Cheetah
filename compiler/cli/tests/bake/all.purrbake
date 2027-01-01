@@ -107,6 +107,7 @@
      {
       "name": "Idle",
       "motion": 0,
+      "leaves": true,
       "transitions": [
        {
         "destination": 1,
@@ -315,6 +316,22 @@
     "startsInDefault": true,
     "groups": 1,
     "tellsClips": true,
+    "lookSets": [
+     {
+      "clip": "C_idle",
+      "set": 0
+     },
+     {
+      "clip": "C_walk",
+      "set": 0
+     },
+     {
+      "clip": "C_walk",
+      "set": 1,
+      "swaps": true
+     }
+    ],
+    "mixesLooks": true,
     "stacked": true,
     "forward": [
      0,
