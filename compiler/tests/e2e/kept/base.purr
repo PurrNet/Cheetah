@@ -107,14 +107,15 @@ system Drive(Controls input, mut Hero hero, with Owner)
 #if LOOKS
 local singleton Looked { int rows; long sum; int camera0; int camera1; int camera2; int camera3; }
 
-// How many times each player's camera has moved (look in checker.c). Read in the view itself: a function that isn't
-// local counts as the match's code, and the match reads no camera here
+// How many times each player's camera has moved (look in checker.c). Read in a function of the view's, which makes it no
+// part of what the match goes by
+int MovedOf(PlayerID player) { return int(PurrPlayerCamera.Of(player).position.x); }
 view LookCameras(mut Looked looked)
 {
-    looked.camera0 = int(PurrPlayerCamera.Of(PlayerID(0)).position.x);
-    looked.camera1 = int(PurrPlayerCamera.Of(PlayerID(1)).position.x);
-    looked.camera2 = int(PurrPlayerCamera.Of(PlayerID(2)).position.x);
-    looked.camera3 = int(PurrPlayerCamera.Of(PlayerID(3)).position.x);
+    looked.camera0 = MovedOf(PlayerID(0));
+    looked.camera1 = MovedOf(PlayerID(1));
+    looked.camera2 = MovedOf(PlayerID(2));
+    looked.camera3 = MovedOf(PlayerID(3));
 }
 #else
 local singleton Looked { int rows; long sum; }
