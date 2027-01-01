@@ -13,6 +13,7 @@ import { oneEach } from "../lower/symbols.js";
 import { callsOf } from "./calls.js";
 import { a, choose, linesOf, type Line } from "./classes.js";
 import { Edits } from "./edits.js";
+import { Paces } from "./pace.js";
 import { simulate, type Note } from "./ticks.js";
 import { Units } from "./units.js";
 
@@ -145,7 +146,7 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     }));
     const notes = (all: readonly Note[]) => gathered(all.map(n => ({ path: at(n.file.fileName), lines: [lineNow(n.file, n.at)], code: "", message: n.message })));
     const asked = done.flatMap(one => one.left);
-    left.push(...notes(asked), ...notes(pages([...made, ...already], calls)));
+    left.push(...notes(asked), ...notes(pages([...made, ...already], calls, new Paces(checker, calls, units))));
     const typescript: PortLeft[] = [], ofOurs = new Set([...made, ...already].flatMap(line => line.all.map(one => one.file.fileName)));
     for (const p of problems) {
         const said = { path: at(p.file), lines: [p.line], code: p.code, message: p.message };
@@ -153,7 +154,7 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
         if (p.code === "PTS0004" && asked.some(n => n.file.fileName === p.file && lineNow(n.file, n.at) === p.line && p.message.startsWith(`@simulate can't take ${n.name}:`))) continue; // (Said in the porter's words)
         (p.code === "PTS0010" && known.has(`${p.file}|${p.message.replace(/^TypeScript says: /, "")}`) ? typescript : left).push(said);
     }
-    const steps = gathered(done.flatMap(one => one.steps).map(n => ({ path: at(n.file.fileName), lines: [lineNow(n.file, n.at)], code: "", message: "These lines ran once a frame, and run once a tick now. Check their speed." })));
+    const steps = gathered(done.flatMap(one => one.steps).map(n => ({ path: at(n.file.fileName), lines: [lineNow(n.file, n.at)], code: "", message: "These lines run once a tick now. Check their speed." })));
     return { root, files, stays, check: steps, left: gathered(left), typescript: gathered(typescript) };
 }
 
@@ -163,7 +164,7 @@ function disk(before: string, after: string): { readonly before: string; readonl
 }
 
 /** What the page does that the match does now: its calls of a tick, and the objects it makes. */
-function pages(lines: readonly Line[], calls: ReturnType<typeof callsOf>): readonly Note[] {
+function pages(lines: readonly Line[], calls: ReturnType<typeof callsOf>, paces: Paces): readonly Note[] {
     const ours = new Set<ts.Node>(lines.flatMap(line => line.all.map(one => one.node))), isPage = (n: ts.Node) => !ts.findAncestor(n, p => ours.has(p)), all: Note[] = [];
     for (const line of lines) {
         // (Once for a call of several, `thing.update(dt)`: by the first that has the tick)
@@ -171,13 +172,21 @@ function pages(lines: readonly Line[], calls: ReturnType<typeof callsOf>): reado
         for (const m of first) for (const call of calls.of(m)) {
             if (!isPage(call) || said.has(call)) continue;
             said.add(call);
-            all.push({ file: call.getSourceFile(), at: (call.expression as ts.PropertyAccessExpression).name?.getStart() ?? call.getStart(), message: `The match calls ${(m.parent as ts.ClassDeclaration).name!.text}.${m.name.getText()} each tick. Take this call out.` });
+            const name = m.name.getText(), pace = line.ticks.some(t => t.name.getText() === name && isTimed(t)) ? null : paces.of(call), other = pace && `, not ${pace.ms === null ? "only now and then" : `every ${Math.round(pace.ms)} ms`}`;
+            all.push({ file: call.getSourceFile(), at: (call.expression as ts.PropertyAccessExpression).name?.getStart() ?? call.getStart(),
+                message: `The match calls ${(m.parent as ts.ClassDeclaration).name!.text}.${name} each tick${other ?? ""}. Take this call out${other ? `, and count the time in ${name}` : ""}.` });
         }
         for (const { node, name } of line.all) for (const made of calls.made(node)) {
             if (isPage(made)) all.push({ file: made.getSourceFile(), at: made.getStart(), message: `The page can't make ${a(name)}. Make it in a @simulate, @on or @command method.` });
         }
     }
     return [...new Map(all.map(n => [`${n.file.fileName}|${n.at}|${n.message}`, n])).values()];
+}
+
+/** Whether `tick` reads how long it has been, by a parameter or from the match. */
+function isTimed(tick: ts.MethodDeclaration): boolean {
+    const names = new Set(["deltaTime", ...tick.parameters.map(p => p.name.getText())]), look = (n: ts.Node): boolean => ts.isIdentifier(n) && names.has(n.text) || !!ts.forEachChild(n, look);
+    return !!tick.body && look(tick.body);
 }
 
 /** How many of the project's classes the one of `tick` extends. */

@@ -34,7 +34,7 @@ Stays as it is:
   src/game.ts:13: Player keeps it, and it has no tick of its own. Bag stays a plain class.
 
 Check these:
-  src/game.ts:25: These lines ran once a frame, and run once a tick now. Check their speed.
+  src/game.ts:25: These lines run once a tick now. Check their speed.
 
 Left for you (3 things):
   src/game.ts:27: Tree is a Three.js Object3D. Put its game part in a class that extends Simulated.

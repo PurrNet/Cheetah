@@ -26,7 +26,7 @@ Done:
   src/fight.ts:9: tick: update
 
 Check these:
-  src/fight.ts:10: These lines ran once a frame, and run once a tick now. Check their speed.
+  src/fight.ts:10: These lines run once a tick now. Check their speed.
 
 Left for you (1 thing):
   src/fight.ts:12: PTS0002: this.name is "" until it's set, never undefined. Write name?: string.

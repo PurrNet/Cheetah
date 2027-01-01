@@ -1,0 +1,106 @@
+src/snake.ts: ported
+--- src/snake.ts
++++ src/snake.ts (ported)
+@@ -1,53 +1,56 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
++
+ /** Its page calls it every 150 ms, and the match each tick. */
+-export class Snake {
++export class Snake extends Simulated {
+   x = 0;
+ 
+-  tick(): void {
++  @simulate tick(): void {
+     this.x += 1;
+   }
+ }
+ 
+ /** In a frame's turn, eight times a second. */
+-export class Grid {
++export class Grid extends Simulated {
+   turn = 0;
+ 
+-  update(): void {
++  @simulate update(): void {
+     this.turn += 1;
+   }
+ }
+ 
+ /** Every tenth frame. */
+-export class Torch {
++export class Torch extends Simulated {
+   lit = false;
+ 
+-  update(): void {
++  @simulate update(): void {
+     this.lit = !this.lit;
+   }
+ }
+ 
+ /** When a key goes down. */
+-export class Rogue {
++export class Rogue extends Simulated {
+   turns = 0;
+ 
+-  tick(): void {
++  @simulate tick(): void {
+     this.turns += 1;
+   }
+ }
+ 
+ /** Each frame, by a timer. */
+-export class Steady {
++export class Steady extends Simulated {
+   age = 0;
+ 
+-  update(): void {
++  @simulate update(): void {
+     this.age += 1;
+   }
+ }
+ 
+ /** It reads how long it has been, so how often it's called changes nothing. */
+-export class Slow {
++export class Slow extends Simulated {
+   age = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     this.age += dt;
+   }
+ }
+
+Done:
+  src/snake.ts:4: simulated: Snake
+  src/snake.ts:7: tick: tick
+  src/snake.ts:13: simulated: Grid
+  src/snake.ts:16: tick: update
+  src/snake.ts:22: simulated: Torch
+  src/snake.ts:25: tick: update
+  src/snake.ts:31: simulated: Rogue
+  src/snake.ts:34: tick: tick
+  src/snake.ts:40: simulated: Steady
+  src/snake.ts:43: tick: update
+  src/snake.ts:49: simulated: Slow
+  src/snake.ts:52: tick: update: dt was in seconds
+
+Check these:
+  src/snake.ts:8,17,35,44: These lines run once a tick now. Check their speed.
+
+Left for you (12 things):
+  src/main.ts:3: The page can't make a Snake. Make it in a @simulate, @on or @command method.
+  src/main.ts:3: The page can't make a Grid. Make it in a @simulate, @on or @command method.
+  src/main.ts:3: The page can't make a Torch. Make it in a @simulate, @on or @command method.
+  src/main.ts:3: The page can't make a Rogue. Make it in a @simulate, @on or @command method.
+  src/main.ts:3: The page can't make a Steady. Make it in a @simulate, @on or @command method.
+  src/main.ts:3: The page can't make a Slow. Make it in a @simulate, @on or @command method.
+  src/main.ts:6: The match calls Snake.tick each tick, not every 150 ms. Take this call out, and count the time in tick.
+  src/main.ts:13: The match calls Torch.update each tick, not only now and then. Take this call out, and count the time in update.
+  src/main.ts:17: The match calls Grid.update each tick, not every 125 ms. Take this call out, and count the time in update.
+  src/main.ts:18: The match calls Slow.update each tick. Take this call out.
+  src/main.ts:22: The match calls Rogue.tick each tick, not only now and then. Take this call out, and count the time in tick.
+  src/main.ts:23: The match calls Steady.update each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

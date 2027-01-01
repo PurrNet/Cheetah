@@ -53,6 +53,11 @@ export class Units {
         return this.parameter(methods, index) ?? null;
     }
 
+    /** What `e` is, where that is known. */
+    is(e: ts.Expression): Time | null {
+        return this.of(e) ?? null;
+    }
+
     private parameter(methods: readonly ts.SignatureDeclaration[], index: number): Told {
         const all: Told[] = [], calls = new Set(methods.flatMap(m => [...this.calls.of(m)]));
         for (const method of methods) {
@@ -233,7 +238,7 @@ function isRate(e: ts.BinaryExpression, checker: ts.TypeChecker): boolean {
 }
 
 /** A number as written, or a constant's. */
-function number(e: ts.Expression, checker: ts.TypeChecker): number | null {
+export function number(e: ts.Expression, checker: ts.TypeChecker): number | null {
     e = bare(e);
     if (ts.isNumericLiteral(e)) return Number(e.text);
     const made = ts.isIdentifier(e) ? named(checker, e)?.valueDeclaration : undefined;
