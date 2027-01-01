@@ -1,0 +1,171 @@
+// Blends whose animations go on each by itself (packages/animator/blend_times.purr): blend_times_test.c moves their
+// parameters and plays their states, and checks what shows, and when, against how Godot's blend spaces do it.
+
+using Animator;
+
+scene Main;
+
+data Clip Walk { length = 1, loop = true, hash = 1 }
+data Clip Run { length = 0.5625, loop = true, hash = 2 }
+data Clip Slide { length = 1.75, loop = true, hash = 3 }
+data Clip Fall { length = 0.8125, hash = 4 } // once
+
+// A state that's a blend of three along x, and one of Walk alone
+data Controller Shows
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }, State { motion = 1 }],
+    motions = [MotionNode { kind = MotionKind.Blend1D, parameterX = 0, children = 3, clock = 0, goes = Goes.Shown, reads = Reads.Last },
+        MotionNode { clip = Clip.Walk }, MotionNode { clip = Clip.Run }, MotionNode { clip = Clip.Fall }],
+    children = [Child { motion = 1 }, Child { motion = 2, position = float2(1, 0) }, Child { motion = 3, position = float2(2, 0) }],
+    parameters = [Parameter { }], parameterNames = ["x"], blendClocks = 10, tellsClips = true
+}
+
+data Controller Nears // as Godot 4.5's, whose next one up goes on too
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }, State { motion = 1 }],
+    motions = [MotionNode { kind = MotionKind.Blend1D, parameterX = 0, children = 3, clock = 0, goes = Goes.Between, reads = Reads.First },
+        MotionNode { clip = Clip.Walk }, MotionNode { clip = Clip.Run }, MotionNode { clip = Clip.Fall }],
+    children = [Child { motion = 1 }, Child { motion = 2, position = float2(1, 0) }, Child { motion = 3, position = float2(2, 0) }],
+    parameters = [Parameter { }], parameterNames = ["x"], blendClocks = 10, tellsClips = true
+}
+
+data Controller Alls
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }, State { motion = 1 }],
+    motions = [MotionNode { kind = MotionKind.Blend1D, parameterX = 0, children = 3, clock = 0, goes = Goes.All, reads = Reads.Last },
+        MotionNode { clip = Clip.Walk }, MotionNode { clip = Clip.Run }, MotionNode { clip = Clip.Slide }],
+    children = [Child { motion = 1 }, Child { motion = 2, position = float2(1, 0) }, Child { motion = 3, position = float2(2, 0) }],
+    parameters = [Parameter { }], parameterNames = ["x"], blendClocks = 10, tellsClips = true
+}
+
+data Controller Jumps
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }, State { motion = 1 }],
+    motions = [MotionNode { kind = MotionKind.Nearest, parameterX = 0, children = 3, clock = 0, goes = Goes.Shown, reads = Reads.Last },
+        MotionNode { clip = Clip.Walk }, MotionNode { clip = Clip.Run }, MotionNode { clip = Clip.Fall }],
+    children = [Child { motion = 1 }, Child { motion = 2, position = float2(1, 0) }, Child { motion = 3, position = float2(2, 0) }],
+    parameters = [Parameter { }], parameterNames = ["x"], blendClocks = 10, tellsClips = true
+}
+
+data Controller Carried
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }, State { motion = 1 }],
+    motions = [MotionNode { kind = MotionKind.Nearest, parameterX = 0, children = 3, clock = 0, goes = Goes.Shown, carries = Carries.Place, reads = Reads.Last },
+        MotionNode { clip = Clip.Walk }, MotionNode { clip = Clip.Run }, MotionNode { clip = Clip.Fall }],
+    children = [Child { motion = 1 }, Child { motion = 2, position = float2(1, 0) }, Child { motion = 3, position = float2(2, 0) }],
+    parameters = [Parameter { }], parameterNames = ["x"], blendClocks = 10, tellsClips = true
+}
+
+data Controller AllCarried
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }, State { motion = 1 }],
+    motions = [MotionNode { kind = MotionKind.Nearest, parameterX = 0, children = 3, clock = 0, goes = Goes.All, carries = Carries.Place, reads = Reads.Last },
+        MotionNode { clip = Clip.Walk }, MotionNode { clip = Clip.Run }, MotionNode { clip = Clip.Fall }],
+    children = [Child { motion = 1 }, Child { motion = 2, position = float2(1, 0) }, Child { motion = 3, position = float2(2, 0) }],
+    parameters = [Parameter { }], parameterNames = ["x"], blendClocks = 10, tellsClips = true
+}
+
+data Controller Seconded // as Godot 4.5's Discrete
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }, State { motion = 1 }],
+    motions = [MotionNode { kind = MotionKind.Nearest, parameterX = 0, children = 3, clock = 0, goes = Goes.Shown, carries = Carries.Seconds, reads = Reads.Last },
+        MotionNode { clip = Clip.Walk }, MotionNode { clip = Clip.Run }, MotionNode { clip = Clip.Fall }],
+    children = [Child { motion = 1 }, Child { motion = 2, position = float2(1, 0) }, Child { motion = 3, position = float2(2, 0) }],
+    parameters = [Parameter { }], parameterNames = ["x"], blendClocks = 10, tellsClips = true
+}
+
+data Controller Constant // all in step, a round in 1.25 s
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }, State { motion = 1 }],
+    motions = [MotionNode { kind = MotionKind.Blend1D, parameterX = 0, children = 3, cycle = 1.25, reads = Reads.Last },
+        MotionNode { clip = Clip.Walk }, MotionNode { clip = Clip.Run }, MotionNode { clip = Clip.Slide }],
+    children = [Child { motion = 1 }, Child { motion = 2, position = float2(1, 0) }, Child { motion = 3, position = float2(2, 0) }],
+    parameters = [Parameter { }], parameterNames = ["x"], blendClocks = 0, tellsClips = true
+}
+
+// A blend at the far end of another, each with times of its own, and a 2D one's two triangles
+data Controller Within
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }, State { motion = 1 }],
+    motions = [MotionNode { kind = MotionKind.Blend1D, parameterX = 0, children = 2, clock = 0, goes = Goes.Shown, reads = Reads.Last },
+        MotionNode { clip = Clip.Walk }, MotionNode { kind = MotionKind.Blend1D, parameterX = 1, firstChild = 2, children = 2, clock = 7, goes = Goes.Shown, reads = Reads.Last },
+        MotionNode { clip = Clip.Run }, MotionNode { clip = Clip.Slide }],
+    children = [Child { motion = 1 }, Child { motion = 2, position = float2(1, 0) }, Child { motion = 3 }, Child { motion = 4, position = float2(1, 0) }],
+    parameters = [Parameter { }, Parameter { }], parameterNames = ["x", "y"], blendClocks = 14, tellsClips = true
+}
+
+data Controller Flat
+{
+    layers = [Layer { machine = 0 }], machines = [Machine { defaultState = 0 }], states = [State { motion = 0 }, State { motion = 1 }],
+    motions = [MotionNode { kind = MotionKind.Triangles2D, parameterX = 0, parameterY = 1, children = 4, plane = 0, clock = 0, goes = Goes.Between, reads = Reads.Last },
+        MotionNode { clip = Clip.Walk }, MotionNode { clip = Clip.Run }, MotionNode { clip = Clip.Slide }, MotionNode { clip = Clip.Fall }],
+    children = [Child { motion = 1 }, Child { motion = 2, position = float2(1, 0) }, Child { motion = 3, position = float2(0, 1) }, Child { motion = 4, position = float2(1, 1) }],
+    planes = [Plane { low = float2(-16, -16), high = float2(17, 17), triangles = 2 }], triangles = [0, 1, 2, 1, 3, 2],
+    parameters = [Parameter { }, Parameter { }], parameterNames = ["x", "y"], blendClocks = 13, tellsClips = true
+}
+
+component Who { int index; }
+
+// What the test asks for before a tick
+singleton Asked { float x; float y; int state; float at; float fade; }
+
+event(EarlySpawned) Setup(with Main, mut Asked asked)
+{
+    asked.state = -1;
+    Spawn(Who { }, Animated { controller = Controller.Shows });
+    Spawn(Who { index = 1 }, Animated { controller = Controller.Nears });
+    Spawn(Who { index = 2 }, Animated { controller = Controller.Alls });
+    Spawn(Who { index = 3 }, Animated { controller = Controller.Jumps });
+    Spawn(Who { index = 4 }, Animated { controller = Controller.Carried });
+    Spawn(Who { index = 5 }, Animated { controller = Controller.AllCarried });
+    Spawn(Who { index = 6 }, Animated { controller = Controller.Seconded });
+    Spawn(Who { index = 7 }, Animated { controller = Controller.Constant });
+    Spawn(Who { index = 8 }, Animated { controller = Controller.Within });
+    Spawn(Who { index = 9 }, Animated { controller = Controller.Flat });
+}
+
+[Before(AnimatorStages.Step)]
+system Ask(Asked asked, mut Animated a)
+{
+    SetValue(a, 0, asked.x);
+    if (a.controller.parameters.count > 1) SetValue(a, 1, asked.y);
+    if (asked.state < 0) return;
+    if (asked.fade > 0) CrossFade(a, asked.state, asked.fade, true, 0, asked.at);
+    else Play(a, asked.state, 0, asked.at);
+}
+
+local singleton Screen { List<ShownClip> clips0; List<ShownClip> clips1; List<ShownClip> clips2; List<ShownClip> clips3; List<ShownClip> clips4; List<ShownClip> clips5; List<ShownClip> clips6; List<ShownClip> clips7; List<ShownClip> clips8; List<ShownClip> clips9; }
+
+// The state's own time and length, as code reads them
+singleton Said { List<float> times; List<float> lengths; }
+
+[After(AnimatorStages.Step)]
+system Say(mut Said said, Animated a, Who who)
+{
+    while (said.times.count <= who.index)
+    {
+        said.times.Add(0);
+        said.lengths.Add(0);
+    }
+    var info = Info(a, 0, false);
+    said.times[who.index] = info.normalizedTime;
+    said.lengths[who.index] = info.length;
+}
+
+[After(Shown)]
+view See(mut Screen s, Animated a, Who who)
+{
+    switch (who.index)
+    {
+        case 0: s.clips0 = a.shownClips; break;
+        case 1: s.clips1 = a.shownClips; break;
+        case 2: s.clips2 = a.shownClips; break;
+        case 3: s.clips3 = a.shownClips; break;
+        case 4: s.clips4 = a.shownClips; break;
+        case 5: s.clips5 = a.shownClips; break;
+        case 6: s.clips6 = a.shownClips; break;
+        case 7: s.clips7 = a.shownClips; break;
+        case 8: s.clips8 = a.shownClips; break;
+        default: s.clips9 = a.shownClips; break;
+    }
+}
