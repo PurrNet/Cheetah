@@ -2638,12 +2638,6 @@ static void gen_tweaks_built(gen *g)
     sb_put(o, ";\n        purr_made = true;\n    }\n    return &purr_v;\n}\n\n");
 }
 
-// `place.Count++` where its value is taken, of a property: the call that sets it, which only the assignment it makes has
-static expr *step_setter(const expr *e)
-{
-    return e->kind == E_STEP ? e->step->property_set : NULL;
-}
-
 // Whether code rolls with Random, itself or through a function it calls: a
 // loop's steps and a comparison that do have a generator of their own.
 static bool stmt_rolls(const stmt *s);
@@ -2653,7 +2647,7 @@ static bool expr_rolls(const expr *e)
     if (!e) return false;
     if (e->call == CALL_ROLL) return true;
     if ((e->call == CALL_FUNCTION || e->call == CALL_METHOD) && e->method && e->method->rolls) return true;
-    if (expr_rolls(step_setter(e)) || expr_rolls(e->object) || expr_rolls(e->lhs) || expr_rolls(e->rhs) || expr_rolls(e->cond)) return true;
+    if (expr_rolls(e->object) || expr_rolls(e->lhs) || expr_rolls(e->rhs) || expr_rolls(e->cond)) return true;
     for (int i = 0; i < e->args.count; i++) if (expr_rolls(e->args.items[i])) return true;
     for (int i = 0; i < e->inits.count; i++) if (expr_rolls(e->inits.items[i].value)) return true;
     return e->block && stmt_rolls(e->block);
@@ -2690,7 +2684,7 @@ static bool heard_expr(const expr *e)
     if (e->method && (e->method->acts[0] || e->method->acts[1] || e->method->is_async || e->method->starts_tasks) && !shows_only(e->method)) return false;
     for (int i = 0; i < e->args.count; i++) if (!heard_expr(e->args.items[i])) return false;
     for (int i = 0; i < e->inits.count; i++) if (!heard_expr(e->inits.items[i].value)) return false;
-    return heard_expr(step_setter(e)) && heard_expr(e->object) && heard_expr(e->lhs) && heard_expr(e->rhs) && heard_expr(e->cond) && heard_stmt(e->block);
+    return heard_expr(e->object) && heard_expr(e->lhs) && heard_expr(e->rhs) && heard_expr(e->cond) && heard_stmt(e->block);
 }
 static bool heard_stmt(const stmt *s)
 {
@@ -2771,7 +2765,7 @@ static bool expr_makes_keyed(const expr *e)
 {
     if (!e) return false;
     if (makes_keyed(e) || keyed_call(e->method)) return true;
-    if (expr_makes_keyed(step_setter(e)) || expr_makes_keyed(e->object) || expr_makes_keyed(e->lhs) || expr_makes_keyed(e->rhs) || expr_makes_keyed(e->cond)) return true;
+    if (expr_makes_keyed(e->object) || expr_makes_keyed(e->lhs) || expr_makes_keyed(e->rhs) || expr_makes_keyed(e->cond)) return true;
     for (int i = 0; i < e->args.count; i++) if (expr_makes_keyed(e->args.items[i])) return true;
     for (int i = 0; i < e->inits.count; i++) if (expr_makes_keyed(e->inits.items[i].value)) return true;
     return block_makes_keyed(e->block);
@@ -2822,8 +2816,9 @@ static void causal_expr(expr *e, uint32_t *sites)
 {
     if (!e) return;
     causal_own(e, sites);
-    if (step_setter(e)) causal_own(step_setter(e), sites); // (What's in it is in the step itself: what it sets, and one)
-    causal_expr(e->object, sites); causal_expr(e->lhs, sites); causal_expr(e->rhs, sites); causal_expr(e->cond, sites);
+    if (e->kind != E_STEP) causal_expr(e->object, sites);
+    else if (e->object) causal_own(e->object, sites); // A property's setter. (What's in it is in the step itself: what it sets, and one)
+    causal_expr(e->lhs, sites); causal_expr(e->rhs, sites); causal_expr(e->cond, sites);
     for (int i = 0; i < e->args.count; i++) {
         // What a call leaves out is its parameter's default, one expression for every call: each makes its objects itself
         expr **const arg = &e->args.items[i];
@@ -3592,6 +3587,7 @@ static void lv_expr(lv_scan *s, const expr *e, const lv_mode mode)
         return;
     case E_STEP:
         lv_expr(s, e->lhs, LVM_WHOLE);
+        lv_expr(s, e->object, LVM_READ); // A property's setter, which writes what it's called on
         return;
     default:
         s->stop = true; // What isn't known here is taken to change anything
@@ -3814,7 +3810,7 @@ static bool ip_expr(ip_ctx *c, const expr *e, const bool mutating, ip_state *st)
     case E_UNARY:
         return ip_expr(c, e->lhs, mutating, st);
     case E_STEP:
-        return ip_expr(c, e->lhs, true, st);
+        return ip_expr(c, e->lhs, true, st) && ip_expr(c, e->object, false, st); // (A property's setter too)
     case E_BINARY:
         return ip_expr(c, e->lhs, false, st) && ip_expr(c, e->rhs, false, st);
     case E_CONDITIONAL: {
@@ -5660,25 +5656,6 @@ static bool via_element_member(const expr *e)
     return false;
 }
 
-// Only compiler-checked array slots and field offsets become addresses. NULL
-// flows through the path and a setter ignores it; no writable zero sentinel.
-static void gen_property_address(gen *g, sb *o, const expr *e)
-{
-    if (e->hoisted) {
-        sb_printf(o, "&(%s)", e->hoisted);
-    } else if (e->kind == E_INDEX && e->object->type.kind == TY_ARRAY) {
-        sb_printf(o, "purr_array%d_slot(", e->object->type.decl->index);
-        gen_property_address(g, o, e->object);
-        sb_put(o, ", "); gen_expr(g, o, e->lhs); sb_put(o, ")");
-    } else if (e->kind == E_MEMBER && e->field) {
-        sb_put(o, "purr_property_field(");
-        gen_property_address(g, o, e->object);
-        sb_printf(o, ", offsetof(%s, %s))", c_type(e->object->type), field_cname(e->field));
-    } else {
-        sb_put(o, "&("); gen_expr(g, o, e); sb_put(o, ")");
-    }
-}
-
 static void gen_binary(gen *g, sb *o, tok_kind op, expr *l, expr *r, type result, const decl *overload);
 
 
@@ -7284,9 +7261,17 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
         gen_slot(g, o, e->object);
         sb_put(o, "; if (!purr_at) memset(&purr_none, 0, sizeof purr_none); ");
     }
+    // rows[i].half = v: the element's slot, which a map makes, before v is worked out. NULL past the end, which a setter
+    // does nothing for: it has no value of its own to change. (An object of a store is handed as it is, below)
+    const bool set_in_place = m->is_mut_method && m->accessor && !m->owner->is_shared && e->kind == E_METHOD && is_slot(e->object);
+    if (set_in_place) {
+        sb_printf(o, "__extension__({ %s *purr_at = ", type_cname(m->owner));
+        gen_slot(g, o, e->object);
+        sb_put(o, "; ");
+    }
     // Shuffle(hands[i].cards), Swap(row[a], row[b]): each element's slot, as the receiver's above (arg_in_place in
     // check.c). No other argument writes once they're taken (in_slot).
-    int slots = in_place;
+    int slots = in_place || set_in_place;
     const char **slot_of = arena_alloc(sizeof *slot_of * ((size_t)e->args.count + 1)); // ...by what its names end with
     for (int i = 0; i < e->args.count; i++) {
         slot_of[i] = NULL;
@@ -7355,9 +7340,8 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
             sb_printf(o, "(%s[1]){", c_type(self));
             gen_expr(g, o, e->object);
             sb_put(o, "}, PURR_IN_SCRATCH");
-        } else if (m->accessor && m->is_mut_method && under_element(e->object)) {
-            gen_property_address(g, o, e->object);
-            sb_printf(o, ", %s", place_where(g, e->object));
+        } else if (set_in_place) {
+            sb_printf(o, "purr_at, %s", place_where(g, e->object));
         } else if (in_place) {
             sb_printf(o, "purr_at ? purr_at : &purr_none, purr_at ? %s : PURR_IN_SCRATCH", place_where(g, e->object));
         } else {
@@ -7384,7 +7368,8 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
     }
     // A read-only list argument is passed as it is, unless a mut argument, or
     // the value a mut method is called on, could change it during the call:
-    // then it's a copy. The pack's own list or map of meshes is never one.
+    // then it's a copy. So is one the element that's changed where it is could be in:
+    // `rows[0].from = rows`. The pack's own list or map of meshes is never one.
     for (int i = 0; i < e->args.count; i++) {
         maybe_one maybe = {0};
         bool copied = false;
@@ -7408,7 +7393,9 @@ static void gen_routine_call(gen *g, sb *o, const expr *e)
             if (ends) gen_ends_close(g, o, e, true);
         } else if (m->params.items[i].mode != PARAM_MUT && type_has_list(m->params.items[i].type)
                    && !lent_meshes(e->args.items[i])
-                   && ((copied = call_changes_lists_of(m, e, m->params.items[i].type, e->args.items[i], g->routine ? g->routine : g->code, false, &maybe))
+                   && ((copied = ((in_place || set_in_place) && value_contains_type(m->params.items[i].type, self)
+                                  && (!borrow_root(e->object) || borrow_overlaps(e->object, e->args.items[i])))
+                                 || call_changes_lists_of(m, e, m->params.items[i].type, e->args.items[i], g->routine ? g->routine : g->code, false, &maybe))
                        || maybe.count)) {
             if (copied) gen_value_of(g, o, e->args.items[i], e->arg_want.items[i]);
             else gen_kept_value(g, o, e->args.items[i], e->arg_want.items[i], &maybe);
@@ -11285,7 +11272,7 @@ static void declare_outs(gen *g, const expr *e)
         return;
     }
     if (e->kind == E_BLOCK) declare_given_outs(g, e->block);
-    declare_outs(g, e->object);
+    if (e->kind != E_STEP) declare_outs(g, e->object); // (A property's setter is called on what its getter is: lhs has it)
     if (e->kind == E_SWITCH) return; // Each arm owns the locals its out arguments declare.
     declare_outs(g, e->cond);
     declare_outs(g, e->lhs);
@@ -12573,7 +12560,7 @@ static void gen_stmt_now(gen *g, const stmt *s)
     switch (s->kind) {
     case S_VAR: hoist_spawns(g, s->value); break;
     case S_EXPR:
-        if (!task_start(s->value)) hoist_spawns(g, s->value);
+        if (!bare && !task_start(s->value)) hoist_spawns(g, s->value);
         break;
     case S_ASSIGN:
         if (!bare && !is_inplace_skip(g, s)) hoist_assign(g, s);
@@ -32167,6 +32154,7 @@ static uint64_t expr_cost(const expr *e)
 {
     if (!e) return 0;
     if (e->kind == E_CALL && e->ctor == CTOR_ENTITY_OF && e->args.count == 1) return expr_cost(e->args.items[0]); // The same handle
+    if (e->kind == E_STEP && e->object) return 1u + expr_cost(e->object); // The setter's call, which the getter's is a part of
     uint64_t cost = 1u + expr_cost(e->object) + expr_cost(e->lhs) + expr_cost(e->rhs) + expr_cost(e->cond);
     for (int i = 0; i < e->args.count; i++) cost += expr_cost(e->args.items[i]);
     for (int i = 0; i < e->inits.count; i++) cost += expr_cost(e->inits.items[i].value);
