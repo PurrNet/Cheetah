@@ -264,13 +264,15 @@ system Moves_Tick(mut Moves moves)
         }
         moves.hand.RemoveAll(c2) { return c2.power < 5; };
     }
-    mut List<Card> list = moves.deck;
-    list.Sort(a, b)
-    {
-        if (a.power != b.power) return a.power < b.power;
-        return a.id > b.id;
-    }
-    moves.deck = list;
+    moves.deck = purr_value {
+        mut List<Card> list = moves.deck;
+        list.Sort(a, b)
+        {
+            if (a.power != b.power) return a.power < b.power;
+            return a.id > b.id;
+        }
+        return list;
+    };
     mut List<Card> few = [];
     foreach (var c in moves.deck)
     {
@@ -278,8 +280,7 @@ system Moves_Tick(mut Moves moves)
         few.Add(c);
     }
     moves.deck = few;
-    if (moves.deck.count > 9)
-    {
+    if (moves.deck.count > 9) moves.deck = purr_value {
         mut List<Card> list2 = [];
         mut int taken = 0;
         foreach (var item in moves.deck)
@@ -288,8 +289,8 @@ system Moves_Tick(mut Moves moves)
             taken += 1;
             list2.Add(item);
         }
-        moves.deck = list2;
-    }
+        return list2;
+    };
     for (int cardAt = 0; cardAt < moves.deck.count; cardAt++) moves.deck[cardAt].power = (moves.deck[cardAt].power + 1) % 11;
     moves.sorted = Moves_Sum(moves.deck);
     moves.all = (Moves_Sum(moves.deck) + Moves_Sum(moves.hand) * 3 + Moves_Sum(moves.pile) * 5 + Moves_Sum(moves.spare) + moves.held.power) % 100003;

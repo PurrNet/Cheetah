@@ -1,0 +1,111 @@
+// Constants and rows of data that the match has in other places too, as another build finds them in a hot reload, a save or a
+// replay: each of which that build says the same has the object it had, with what the match did to it, and one that says something
+// else has a new one. The test's C carries the match over, and constants_carried_test.mjs edits this game to see which of them each
+// edit changes.
+
+struct Gem { int power; }
+struct Pair { Gem left; Gem right; int count; }
+enum Kind { Dull, Bright }
+
+data Item { List<int> drops; Gem gem; Kind kind; }
+data Item Sword { drops = [10, 30], gem = RUBY }
+data Item Shield { drops = [7], gem = Gem { power = 9 }, kind = Kind.Bright }
+
+const Gem RUBY = Gem { power = 3 };
+const Gem JADE = Gem { power = 20 };
+const List<Gem> CASE = [RUBY, JADE];
+const List<Gem> ALL = [];
+const Pair BOTH = Pair { left = JADE, right = Gem { power = 5 }, count = 2 };
+
+singleton Bag
+{
+    Gem ruby = RUBY;
+    Gem jade = JADE;
+    Gem right = BOTH.right;
+    Gem spare = Item.Shield.gem;
+    List<Gem> chest = CASE;
+    List<Gem> all = ALL;
+    List<int> drops = Item.Sword.drops;
+    bool poke;
+}
+
+// What the game's constants have, and what the bag's own places have
+singleton Says { int ruby; int jade; int both; int chest; int all; int drops; int spare; int sword; }
+singleton Has { int ruby; int jade; int right; int spare; int chest; int all; int drops; }
+
+// This machine's own, made with no match to have the constants: they hold each other here too
+local singleton Hud
+{
+    Gem ruby = RUBY;
+    List<Gem> chest = CASE;
+    List<int> drops = Item.Sword.drops;
+    Gem sword = Item.Sword.gem;
+    int seen;
+}
+
+[Tick]
+system Fill(mut Bag bag, Time time)
+{
+    if (time.tick == 1) bag.all.Add(Gem { power = 50 });
+}
+
+[Tick]
+system Poke(mut Bag bag)
+{
+    if (!bag.poke) return;
+    bag.poke = false;
+    bag.ruby.power += 100;
+    bag.jade.power += 100;
+    bag.right.power += 100;
+    bag.spare.power += 100;
+    bag.chest.Add(Gem { power = 1 });
+    bag.all.Add(Gem { power = 1 });
+    bag.drops.Add(1);
+}
+
+// A match that goes on: what it does to the constants by one name shows by all of its others, and it makes more objects
+[Tick]
+system Later(mut Bag bag, Time time)
+{
+    if (time.tick < 20) return;
+    bag.jade.power++;
+    bag.chest[0].power += JADE.power % 7;
+    if (time.tick % 5 == 0) bag.all.Add(Gem { power = time.tick });
+    if (time.tick % 7 == 0) bag.chest.Add(bag.all[bag.all.count - 1]);
+    if (time.tick % 11 == 0) bag.spare = BOTH.right;
+    if (time.tick % 13 == 0) bag.all.RemoveAt(0);
+    bag.chest[bag.chest.count - 1].power += 3;
+}
+
+[Tick]
+system See(mut Says says)
+{
+    says.ruby = RUBY.power * 1000 + CASE[0].power;
+    says.jade = JADE.power * 1000 + CASE[1].power;
+    says.both = BOTH.left.power * 1000 + BOTH.right.power;
+    says.chest = CASE.count;
+    says.all = ALL.count;
+    says.drops = Item.Sword.drops.count * 100 + Item.Sword.drops[1];
+    says.spare = Item.Shield.gem.power;
+    says.sword = Item.Sword.gem.power;
+}
+
+[Tick]
+system SeeBag(mut Has has, Bag bag)
+{
+    has.ruby = bag.ruby.power;
+    has.jade = bag.jade.power;
+    has.right = bag.right.power;
+    has.spare = bag.spare.power;
+    has.chest = bag.chest.count;
+    has.all = bag.all.count;
+    has.drops = bag.drops.count;
+}
+
+view Look(mut Hud hud)
+{
+    hud.seen = hud.ruby.power * 1000 + hud.chest[0].power * 100 + hud.sword.power * 10 + hud.drops.count;
+}
+
+scene Main { }
+// plain values: Pair

@@ -36,7 +36,7 @@ event(Spawned) AScout_Look(mut AScout self, Transform purrPlace)
 {
     float3 From = purrPlace.position;
     self.Way = UnrealBakedPath(default, From, self.Goal, self.Corners, -1);
-    foreach (var Corner in self.Corners)
+    foreach (purr_ref var Corner in self.Corners)
     {
         Debug.Log($"corner {UnrealText(Corner)}");
     }
@@ -85,13 +85,13 @@ system AScout_Walk(mut AScout self, mut Transform purrPlace)
     Debug.Log($"at {UnrealText(purrPlace.position)}");
 }
 
-void AScout_Say(string What, Navigation.PathStatus Status) given (AScout self)
+void AScout_Say(purr_ref string What, Navigation.PathStatus Status) given (AScout self)
 {
     string Found = (Status == Navigation.PathStatus.Complete) ? "there" : (Status == Navigation.PathStatus.Partial) ? "as near as it gets" : "no way";
     Debug.Log($"{What}: {Found}, {self.Corners.count} corners, last at {(UnrealText(((self.Corners.count != 0) ? self.Corners[self.Corners.count - 1] : float3(0))))}");
 }
 
-bool AScout_Sees(float3 There) given (Transform purrPlace)
+bool AScout_Sees(purr_ref float3 There) given (Transform purrPlace)
 {
     mut float3 Hit = default;
     return !UnrealBakedRaycast(default, purrPlace.localPosition, There, Hit, -1);

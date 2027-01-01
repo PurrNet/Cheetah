@@ -174,6 +174,7 @@ prefab Shapes2D
         UnityEngine.Source { asset = 3, node = 13 };
         Box2D.Body { type = Box2D.BodyType.Static, position = float2(46, 0) };
         Box2D.Box { friction = 0.9, bounce = 0.5 };
+        Box2D.Mixing { friction = Box2D.Mix.Minimum, bounce = Box2D.Mix.Average };
     }
     entity OneWay // OneWay
     {

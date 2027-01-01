@@ -67,7 +67,7 @@ export const LANGUAGE = [
     [/^PTS0001$/, /can't extend another type/, "an interface that extends another", "interface Car extends Body { }"],
     [/^PTS0001$/, /can't have the function/, "an interface with a method", "interface Track { query(x: number): number }"],
     [/^PTS0001$/, /can't hold the function|^\(.*?\) => /, "a function kept in a field", "onHit: () => void;"],
-    [/^PTS0001$/, /^any(?:\[\])? (?:isn't|needs)/, "`any`", "run(params: any) { }"],
+    [/^PTS0001$/, /^any(?:\[\])? (?:isn't|needs)|^\S+ (?:has the type|gives) \S*\b(?:any|unknown)\b|holds (?:any|unknown)\./, "`any`", "run(params: any) { }"],
     [/^PTS0001$/, /^Name this type|has no type\. Declare one|^Give \w+ its type/, "an object whose type has no name", "keys: { up: boolean } = { up: false };"],
     [/^PTS0001$/, /type parameter|^T isn't/, "a generic class", "class Finder<T> { best: T; }"],
     [/^PTS0001$/, /it would have no end/, "a class that holds one of its own kind", "class Spot { parent: Spot; }"],
@@ -82,7 +82,7 @@ export const LANGUAGE = [
     [/^PTS0002$/, /aren't compared whole/, "two objects compared with `===`", "if (seat !== this.seat) { }"],
     [/^PTS0002$/, /^Expected (?!an? \S+, got)/, "a starting value that is worked out", "speed = BASE * 2;"],
     [/^PTS0002$/, /^Parameters are read-only/, "a parameter that is changed", "dt = Math.min(dt, 0.1);"],
-    [/^PTS0002$/, /^Rest parameters/, "rest parameters", "add(...items: Item[]) { }"],
+    [/^PTS0002$/, /can't take \.\.\.\w/, "rest parameters", "add(...items: Item[]) { }"],
     [/^PTS0002$/, /^switch only/, "`switch` on a number or a text", "switch (name) { case \"idle\": }"],
     [/^PTS0002$/, /^for \.\.\. in/, "`for … in`", "for (const key in table) { }"],
     [/^PTS0002$/, /^undefined isn't/, "`undefined`", "if (target === undefined) return;"],
@@ -96,7 +96,7 @@ export const LANGUAGE = [
     [/^PTS000[37]$/, /is worked out on the page|(?:^|uses )(?!THREE|CANNON|Phaser|Object3D|Vector\d|Body)[A-Z_]\w*(?: \(\S+\))?,? (?:which )?belongs to the page/, "a value the page works out, or a module outside the class", "const WIDTH = window.innerWidth;"],
     [/^PTS0003$/, /part of JavaScript/, "JavaScript's own library", "list.fill(0);"],
     [/^PTS0006$/, /./, "a class with a name the match keeps", "class Path { }"],
-    [/^PTS0008$/, /already declares/, "a field declared again in a derived class", "class Goomba extends Enemy { body: Body; }"],
+    [/^PTS000[18]$/, /already declares|in \w+\. Use one type/, "a field declared again as another type's in a derived class", "class Goomba extends Enemy { declare body: Rigid | Soft; }"],
 ];
 
 /** Of the language too, but what it is said of may be UI or sound, so these come after that is asked. */

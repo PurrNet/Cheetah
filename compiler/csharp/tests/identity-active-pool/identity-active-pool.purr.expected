@@ -114,23 +114,23 @@ system Gun_OnTick(mut Gun gun, World world, without UnityEngine.Inactive)
             first.Remove(UnityEngine.InactiveSelf, UnityEngine.Inactive, UnityEngine.Unawoken, UnityEngine.Unstarted, Box3D.Off);
         }
     }
-    if (gun.ticks == 13)
-    {
+    if (gun.ticks == 13) gun.seenOn = purr_value {
         mut int count = 0;
         foreach (var o in gun.pool)
         {
             if (!world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(o))) count += 1;
         }
+        return count;
+    } + 10 * purr_value {
         mut int count2 = 0;
         foreach (var o in gun.pool)
         {
             if (!world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(o))) continue;
             count2 += 1;
         }
-        gun.seenOn = count + 10 * count2;
-    }
-    if (gun.ticks == 13)
-    {
+        return count2;
+    };
+    if (gun.ticks == 13) gun.paired = purr_value {
         mut int count3 = 0;
         mut int zipped = 0;
         foreach (var item in gun.pool)
@@ -141,10 +141,9 @@ system Gun_OnTick(mut Gun gun, World world, without UnityEngine.Inactive)
             var both2 = !world.Has<UnityEngine.InactiveSelf>(Entity<UnityEngine.InactiveSelf>(item)) && world.Has<Shot>(s2);
             if (both2) count3 += 1;
         }
-        gun.paired = count3;
-    }
-    if (gun.ticks == 13)
-    {
+        return count3;
+    };
+    if (gun.ticks == 13) gun.matched = purr_value {
         mut int count4 = 0;
         mut Map<int, int> joinOf = [];
         mut List<List<Entity>> joinRows = [];
@@ -167,11 +166,12 @@ system Gun_OnTick(mut Gun gun, World world, without UnityEngine.Inactive)
             if (joinedPlace < 0) continue;
             foreach (var b2 in joinRows[joinedPlace])
             {
+                var a2 = item;
                 count4 += 1;
             }
         }
-        gun.matched = count4;
-    }
+        return count4;
+    };
     if (gun.ticks == 14)
     {
         foreach (var o2 in gun.pool)

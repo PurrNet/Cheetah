@@ -239,6 +239,27 @@ export class Wholes {
         return /^(?:<<|>>>?|[|&^])$/.test(op) || /^[-+*%]$/.test(op) && (this.isWhole(e.left) || this.isWhole(e.right));
     }
 
+    /** Whether `e` is a whole number, or a list of those: an i32 takes them, whatever type they're written with. */
+    hasWhole(e: ts.Expression): boolean {
+        const { outside } = this.classes, at = outside.follow(e), value = outside.value(at), items = ts.isArrayLiteralExpression(at) ? outside.items(at) : undefined;
+        return items ? items.length > 0 && items.every(i => this.hasWhole(i)) : typeof value === "number" && Number.isInteger(value) && Math.abs(value) <= 2 ** 24;
+    }
+
+    /** ...or is one wherever it's read: `STATS[this.kind].hp`, `wave.count` of `for (const wave of WAVES)`. */
+    readsWhole(e: ts.Expression): boolean {
+        const from = this.classes.outside.source(e), all = from && this.reached(from.constant.start, from.at);
+        return !!all?.length && all.every(v => this.hasWhole(v));
+    }
+
+    /** All that the way `at` into `of` may lead to, null where that isn't known. */
+    private reached(of: ts.Expression, [step, ...rest]: readonly (string | null)[]): ts.Expression[] | null {
+        if (step === undefined) return [of];
+        const { outside } = this.classes, at = outside.literal(of), fields = at && !ts.isArrayLiteralExpression(at) ? outside.fields(at) : undefined;
+        const next = !at ? undefined : ts.isArrayLiteralExpression(at) ? outside.items(at) : fields && (step === null ? [...fields.values()] : fields.has(step) ? [fields.get(step)!] : []);
+        const all = next?.map(v => this.reached(v, rest));
+        return all && all.every(v => v !== null) ? all.flat() : null;
+    }
+
     /** Why the match can't have the constant that `e` is or is a part of, and what to write instead. Null where that's no constant's fault. */
     cannot(e: ts.Expression): string | null {
         const { outside } = this.classes, constant = outside.root(e);

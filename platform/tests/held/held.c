@@ -17,7 +17,6 @@
 extern const purr_layout purr_game_layout;
 
 enum { KEPT_AT = 24, GOES_ON = 9 }; // Ticks
-#define KEPT "held.kept"
 
 static purr_world world;
 static purr_local local;
@@ -78,7 +77,7 @@ PURR_TEST(held_keeps_a_match_for_the_next_build)
         tell();
     }
     PURR_CHECK(nothing_left());
-    FILE *f = fopen(KEPT, "wb");
+    FILE *f = fopen(HELD_KEPT, "wb");
     PURR_REQUIRE(f != NULL);
     uint32_t size = 0;
     void *layout = purr_layout_pack(&purr_game_layout, &size);
@@ -147,9 +146,30 @@ static void *carried(const purr_layout *from, const purr_layout_world *fw, const
     return to;
 }
 
+#ifdef HELD_HIDES
+// A player of a match that hides things is told which object each is (objects_hides.purr), and the build before had
+// nothing that said so: what they load is what the server has of it, and says the same of each
+static void check_told(void)
+{
+    for (int p = 0; p < 3; p++) {
+        const purr_player_id player = purr_player_from_index(p);
+        static purr_world theirs;
+        uint32_t size = 0, again = 0;
+        uint8_t *bytes = purr_game_api.client_state(&world, player, &size);
+        PURR_REQUIRE(bytes != NULL && purr_game_api.load_client_state(&theirs, bytes, size));
+        uint8_t *back = purr_game_api.client_state(&theirs, player, &again);
+        PURR_CHECK(size > 1000 && size == again && memcmp(bytes, back, size) == 0);
+        PURR_CHECK(purr_game_api.client_hash(&world, player) == purr_game_api.client_hash(&theirs, player));
+        free(bytes);
+        free(back);
+        purr_world_free(&theirs);
+    }
+}
+#endif
+
 PURR_TEST(held_goes_on_in_a_build_whose_elements_changed)
 {
-    FILE *f = fopen(KEPT, "rb");
+    FILE *f = fopen(HELD_KEPT, "rb");
     PURR_REQUIRE(f != NULL);
     uint32_t sizes[5];
     void *parts[5];
@@ -169,11 +189,16 @@ PURR_TEST(held_goes_on_in_a_build_whose_elements_changed)
     PURR_REQUIRE(purr_world_unpack(&world, bytes, size));
     free(bytes);
     free(again);
-    bytes = carried(from, &from->local, &now->local, parts[2], sizes[2], &size);
-    PURR_REQUIRE(bytes != NULL && purr_local_unpack(&local, bytes, size));
-    free(bytes);
+    void *mine = NULL;
+    purr_migration m;
+    if (!purr_migrate_local(from, parts[2], sizes[2], parts[1], sizes[1], now, &mine, &size, &m)) printf("refused: %s\n", m.failed);
+    PURR_REQUIRE(mine != NULL && purr_local_unpack(&local, mine, size));
+    free(mine);
     PURR_CHECK(nothing_left());
 
+#ifdef HELD_HIDES
+    check_told();
+#endif
     tell();
     PURR_CHECK(same_lines(parts[3], said));
     // Adding, removing and looking up in what was made again goes as in what was never carried
@@ -181,6 +206,9 @@ PURR_TEST(held_goes_on_in_a_build_whose_elements_changed)
     tell();
     PURR_CHECK(same_lines(parts[4], said));
     PURR_CHECK(nothing_left());
+#ifdef HELD_HIDES
+    check_told();
+#endif
 
     // Bytes that aren't a match are refused, and nothing past them is read: every 997th byte of the heaps' part, one at
     // a time, another

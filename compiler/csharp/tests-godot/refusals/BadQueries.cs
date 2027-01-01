@@ -32,7 +32,7 @@ public partial class BadQueries : SimulatedRigidBody3D
         var space = GetWorld3D().DirectSpaceState;
         var ray = PhysicsRayQueryParameters3D.Create(Position, Vector3.Zero);
         ray.CollideWithBodies = false; // expect: PCS0200
-        ray.HitBackFaces = false; // expect: PCS0200
+        ray.HitBackFaces = Hit; // expect: PCS0200
         ray.HitFromInside = Hit; // expect: PCS0200
         ray.HitFromInside &= true; // expect: PCS0200
         var hit = space.IntersectRay(ray);

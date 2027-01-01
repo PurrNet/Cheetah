@@ -10,6 +10,7 @@ public class Bodies3D : Cases3D
         Falls();
         Bounces();
         Slides();
+        Pairs();
         Damping();
         Tops();
         Masses();
@@ -100,6 +101,38 @@ public class Bodies3D : Cases3D
             var rough = Made("Rough", 0.4f, 0.6f);
             Of(Ground(), rough);
             Watch(Script(Script(Of(Body(Ball("Ball", V(0, 1.5f), radius)), rough), "BodyReader"), "Spinner", "speed", speed, "spin", V(0, 0, spin), "when", 2), "place spin");
+        }
+    }
+
+    // Every pair of materials by how they combine, and none: what slides or falls has one, and five floors side by side have
+    // the others. What slides is a ball that can't turn, as Unity's default friction brakes a box's face twice
+    void Pairs()
+    {
+        var ways = new PhysicsMaterialCombine?[] { null, Average, Minimum, Multiply, Maximum };
+        foreach (var its in ways)
+        {
+            var called = its?.ToString() ?? "None";
+            Scenario($"slides/pairs_{called.ToLower()}", 2.5f, $"Balls that can't turn, their friction 0.8 and Friction Combine {called}, slide at 5 m/s on floors of 0.2 with each and with no material.", Place(0.1f, 2));
+            for (var i = 0; i < ways.Length; i++)
+            {
+                var name = "On" + (ways[i]?.ToString() ?? "None");
+                var floor = Box("Floor" + name, V(0, -0.5f, 3 * i), V(40, 1, 2));
+                if (ways[i] is { } how) Of(floor, Made("Floor" + name, 0.2f, 0, null, how));
+                var ball = Body(Ball(name, V(0, 0.5f, 3 * i)));
+                ball.GetComponent<Rigidbody>().constraints = RigidbodyConstraints.FreezeRotation;
+                if (its is { } way) Of(ball, Made("Skid", 0.8f, 0, null, way));
+                Watch(Script(ball, "Spinner", "speed", V(5, 0)), "place");
+            }
+            Scenario($"bounces/pairs_{called.ToLower()}", 2, $"Balls with a Bounciness of 0.8 and a Bounce Combine of {called} fall on floors of 0.4 with each and with no material.", Place(0.15f, 3));
+            for (var i = 0; i < ways.Length; i++)
+            {
+                var name = "On" + (ways[i]?.ToString() ?? "None");
+                var floor = Box("Floor" + name, V(3 * i, -0.5f), V(2, 1, 2));
+                if (ways[i] is { } how) Of(floor, Made("Floor" + name, 0.6f, 0.4f, null, Average, how));
+                var ball = Body(Ball(name, V(3 * i, 2.5f)));
+                if (its is { } way) Of(ball, Made("Bouncy", 0.6f, 0.8f, null, Average, way));
+                Watch(ball, "place");
+            }
         }
     }
 

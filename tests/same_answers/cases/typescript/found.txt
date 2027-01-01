@@ -711,3 +711,99 @@ export class It extends Simulated {
         this.out.push(`${ItBoard.tallies[0]!.caps} ${ItBoard.tallies[1]!.caps} ${ItBoard.n[0]!} ${ItBoard.n[1]!} ${this.next}`);
     }
 }
+
+### IsAFoundOne
+class ItDot extends Simulated { n: i32 = 1; }
+class ItBig extends ItDot { big: i32 = 9; grow() { this.big += 1; return this.big; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; dots: ItDot[] = []; bigs: ItBig[] = []; byId = new Map<i32, ItDot>(); one: ItDot | null = null;
+    next() { this.n += 1; return this.n; }
+    seek(n: i32) { this.n += 10; return this.dots.find(d => d.n === n); }
+    @on(Events.Spawned) run() {
+        this.dots.push(new ItDot(), new ItBig()); this.out.push(`${this.dots.find(d => d.n === 1) instanceof ItBig} ${this.dots.find(d => d.n === 1) instanceof ItDot} ${this.dots.find(d => d.n === 3) instanceof ItDot} ${this.dots.find(d => d instanceof ItBig) instanceof ItBig} ${this.dots.find(d => d.n === 3) instanceof ItBig}`);
+    }
+}
+
+### IsAKeptOne
+class ItDot extends Simulated { n: i32 = 1; }
+class ItBig extends ItDot { big: i32 = 9; grow() { this.big += 1; return this.big; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; dots: ItDot[] = []; bigs: ItBig[] = []; byId = new Map<i32, ItDot>(); one: ItDot | null = null;
+    next() { this.n += 1; return this.n; }
+    seek(n: i32) { this.n += 10; return this.dots.find(d => d.n === n); }
+    @on(Events.Spawned) run() {
+        this.dots.push(new ItBig()); const d = this.dots.find(d => d.n === 1); if (d instanceof ItBig) this.out.push(`${d.big} ${d.grow()} ${d.big}`); if (this.dots[0] instanceof ItBig) this.out.push(`y`); if (!(d instanceof ItBig)) this.out.push("no");
+    }
+}
+
+### IsAKeptOneOrNot
+class ItDot extends Simulated { n: i32 = 1; }
+class ItBig extends ItDot { big: i32 = 9; grow() { this.big += 1; return this.big; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; dots: ItDot[] = []; bigs: ItBig[] = []; byId = new Map<i32, ItDot>(); one: ItDot | null = null;
+    next() { this.n += 1; return this.n; }
+    seek(n: i32) { this.n += 10; return this.dots.find(d => d.n === n); }
+    @on(Events.Spawned) run() {
+        this.dots.push(new ItBig()); const d = this.dots.find(d => d.n === 1); this.out.push(`${d instanceof ItDot} ${d instanceof ItBig}`); if (d instanceof ItBig) this.out.push("a"); else this.out.push("b");
+    }
+}
+
+### IsAMapsOne
+class ItDot extends Simulated { n: i32 = 1; }
+class ItBig extends ItDot { big: i32 = 9; grow() { this.big += 1; return this.big; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; dots: ItDot[] = []; bigs: ItBig[] = []; byId = new Map<i32, ItDot>(); one: ItDot | null = null;
+    next() { this.n += 1; return this.n; }
+    seek(n: i32) { this.n += 10; return this.dots.find(d => d.n === n); }
+    @on(Events.Spawned) run() {
+        this.byId.set(3, new ItBig()); this.byId.set(4, new ItDot()); this.out.push(`${this.byId.get(3) instanceof ItBig} ${this.byId.get(4) instanceof ItBig} ${this.byId.get(5) instanceof ItBig} ${this.byId.get(5) instanceof ItDot} ${this.byId.get(4) instanceof ItDot}`); const e = this.byId.get(3); if (e instanceof ItBig) this.out.push(`${e.grow()}`);
+    }
+}
+
+### IsAFoundByACall
+class ItDot extends Simulated { n: i32 = 1; }
+class ItBig extends ItDot { big: i32 = 9; grow() { this.big += 1; return this.big; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; dots: ItDot[] = []; bigs: ItBig[] = []; byId = new Map<i32, ItDot>(); one: ItDot | null = null;
+    next() { this.n += 1; return this.n; }
+    seek(n: i32) { this.n += 10; return this.dots.find(d => d.n === n); }
+    @on(Events.Spawned) run() {
+        this.dots.push(new ItBig()); this.out.push(`${this.seek(1) instanceof ItBig} ${this.n} ${this.seek(2) instanceof ItBig} ${this.n} ${this.seek(2) instanceof ItDot && this.next() > 0} ${this.n}`);
+    }
+}
+
+### IsAPlacesOne
+class ItDot extends Simulated { n: i32 = 1; }
+class ItBig extends ItDot { big: i32 = 9; grow() { this.big += 1; return this.big; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; dots: ItDot[] = []; bigs: ItBig[] = []; byId = new Map<i32, ItDot>(); one: ItDot | null = null;
+    next() { this.n += 1; return this.n; }
+    seek(n: i32) { this.n += 10; return this.dots.find(d => d.n === n); }
+    @on(Events.Spawned) run() {
+        this.dots.push(new ItBig()); this.out.push(`${this.dots[this.next()] instanceof ItBig} ${this.dots[this.next() - 2] instanceof ItBig} ${this.dots.at(-1) instanceof ItBig} ${this.dots.pop() instanceof ItBig} ${this.dots.pop() instanceof ItDot} ${this.dots.length} ${this.dots.shift() instanceof ItBig} ${this.n}`);
+    }
+}
+
+### IsAFieldsOne
+class ItDot extends Simulated { n: i32 = 1; }
+class ItBig extends ItDot { big: i32 = 9; grow() { this.big += 1; return this.big; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; dots: ItDot[] = []; bigs: ItBig[] = []; byId = new Map<i32, ItDot>(); one: ItDot | null = null;
+    next() { this.n += 1; return this.n; }
+    seek(n: i32) { this.n += 10; return this.dots.find(d => d.n === n); }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.one instanceof ItBig} ${this.one instanceof ItDot}`); this.one = new ItBig(); this.out.push(`${this.one instanceof ItBig} ${this.one instanceof ItDot} ${this.one?.n}`);
+    }
+}
+
+### IsAnItem
+class ItDot extends Simulated { n: i32 = 1; }
+class ItBig extends ItDot { big: i32 = 9; grow() { this.big += 1; return this.big; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; dots: ItDot[] = []; bigs: ItBig[] = []; byId = new Map<i32, ItDot>(); one: ItDot | null = null;
+    next() { this.n += 1; return this.n; }
+    seek(n: i32) { this.n += 10; return this.dots.find(d => d.n === n); }
+    @on(Events.Spawned) run() {
+        this.dots.push(new ItDot(), new ItBig()); this.out.push(`${this.dots.filter(d => d instanceof ItBig).length} ${this.dots.some(d => d instanceof ItBig)} ${this.dots.findIndex(d => d instanceof ItBig)}`); const b = this.dots.find(d => d instanceof ItBig); this.out.push(`${b?.n} ${b instanceof ItBig ? b.big : -1}`);
+    }
+}

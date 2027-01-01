@@ -45,7 +45,7 @@ input Steer
     [Absolute, Clamp(-3, 3)] float2 target;
     [Absolute] bool steering;
 
-    Sample(Devices devices, Aim aim)
+    Sample(purr_ref Devices devices, purr_ref Aim aim)
     {
         target = aim.world;
         steering = aim.moved;
@@ -122,7 +122,7 @@ view Owners_Mine(mut Body body, with ownership)
     body.label = "yours";
 }
 
-float2 Owners_ToWorld(Camera camera, float2 place)
+float2 Owners_ToWorld(purr_ref Camera camera, float2 place)
 {
     return camera.center + (place - camera.screen * 0.5) * (camera.size * 2 / camera.screen.y);
 }

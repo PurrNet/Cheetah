@@ -22,7 +22,8 @@ struct TileSource
     Entity map; // Whose Tilemap, `default` for the entity's own
     float4 turn = float4(1, 0, 0, 1); // From the map to the collider: where x goes, and y,
     float2 move; // ...and how far over
-    int layer; // Which of its tiles' rings and pieces
+    int layer; // Which of its tiles' rings and pieces,
+    int speed; // ...and of which of that layer's speeds: the others are what's beside its own, so that nothing meets a seam
     int seen = -1; // The map's version the pieces are of. -1 before there are any, -2 for a map that's gone
 }
 
@@ -112,6 +113,7 @@ struct Form
 {
     int number; // The kind's,
     int look; // ...and which of its tile's looks (LookAt)
+    int speed; // Its rings'
     bool any;
     bool whole; // As the whole cell
     int rings; // Its outlines in Forms.rings, from here,
@@ -135,7 +137,7 @@ struct Edge
     int after;
     int next; // Another that starts where it starts, or -1
     int nextEnd; // ...that ends where it ends
-    bool mine; // Of the chunk, and not of the cells around it
+    bool mine; // Of the chunk and its speed, and not of the cells around it
 }
 
 int Cross(int2 a, int2 b) { return a.x * b.y - a.y * b.x; }
@@ -165,6 +167,7 @@ int FormOf(Tilemap map, Grid grid, int number, int look, int layer, bool joined,
             {
                 Ring ring = cell ? Ring { count = grid.outline.count, layer = layer } : part == 0 ? shape.rings[r] : shape.pieces[r];
                 if (ring.layer != layer) continue;
+                form.speed = ring.speed;
                 int from = forms.points.count;
                 for (int i = 0; i < ring.count; i++)
                 {
@@ -424,7 +427,9 @@ PieceGroup Join(Tilemap map, Grid grid, Joining how, int3 at)
                     cells[(y + BORDER) * WIDE + x + BORDER] = form;
                 }
         }
-    if (forms.all.count == 1) return group;
+    mut bool any = false;
+    foreach (var form in forms.all) any = any || form.any && form.speed == how.from.speed;
+    if (!any) return group;
 
     // What of each cell's outline has nothing beside it, and what isn't a whole cell inside that
     mut int[CELLS] open = default;
@@ -449,7 +454,7 @@ void JoinCells(mut PieceGroup group, Grid grid, Joining how, int3 at, int[WIDE *
             Form form = forms.all[number];
             int3 cell = int3(at.x * SIDE + x - BORDER, at.y * SIDE + y - BORDER, at.z);
             int2 place = PlaceOf(grid, cell);
-            bool mine = x >= BORDER && x < WIDE - BORDER && y >= BORDER && y < WIDE - BORDER;
+            bool mine = form.speed == how.from.speed && x >= BORDER && x < WIDE - BORDER && y >= BORDER && y < WIDE - BORDER;
             int count = grid.outline.count;
             int before = edges.count;
             if (form.whole)
@@ -532,7 +537,11 @@ void AddBlocks(mut PieceGroup group, Grid grid, Joining how, int3 at, int[WIDE *
 {
     mut bool[CELLS] left = default;
     for (int y = 0; y < SIDE; y++)
-        for (int x = 0; x < SIDE; x++) left[y * SIDE + x] = forms.all[cells[(y + BORDER) * WIDE + x + BORDER]].whole;
+        for (int x = 0; x < SIDE; x++)
+        {
+            Form form = forms.all[cells[(y + BORDER) * WIDE + x + BORDER]];
+            left[y * SIDE + x] = form.whole && form.speed == how.from.speed;
+        }
     for (int y = 0; y < SIDE; y++)
         for (int x = 0; x < SIDE; x++)
         {

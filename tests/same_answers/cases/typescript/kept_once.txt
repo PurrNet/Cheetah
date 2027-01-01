@@ -1,0 +1,87 @@
+What a call finds, asked in the line that finds it: `this.find(2)?.by` handed on, `this.find(2) instanceof Big`, `const v = this.rows[this.next()] ||= 9`.
+
+### FoundHandedOn
+class ItAt { z: number; constructor(z: number) { this.z = z; } }
+class ItP { by: i32; far: number; name: string; at: ItAt; constructor(by: i32, far: number, name: string) { this.by = by; this.far = far; this.name = name; this.at = new ItAt(by); } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; ps: ItP[] = [new ItP(1, 0.5, "a"), new ItP(0, 0, "")];
+    next(): i32 { this.n += 1; return this.n; }
+    find(v: i32): ItP | undefined { this.n += 10; return this.ps.find(p => p.by === v); }
+    by(v: i32): i32 | undefined { return this.find(v)?.by; }
+    name(v: i32): string | undefined { return this.find(v)?.name; }
+    two(a: i32, b: i32 | undefined): string { return `${a}/${b}/${this.n}`; }
+    @on(Events.Spawned) run() {
+        for (const i of [1, 0, 9]) {
+            const by = this.find(i)?.by; this.out.push(`${by} ${by === undefined} ${this.n}`);
+            const name = this.find(i)?.name, far = this.find(i)?.far, z = this.find(i)?.at.z; this.out.push(`${name}|${far}|${z}|${this.n}`);
+            this.out.push(`${this.by(i)} ${this.name(i)} ${this.n}`);
+            this.out.push(`${this.find(i)?.by} ${this.n}`); this.out.push(`${i} ${this.find(i)?.by ?? this.next()} ${this.n}`);
+            this.out.push(this.two(4, this.find(i)?.by)); this.out.push(`${Math.max(3, this.find(i)?.by ?? this.next())} ${this.n}`);
+            const v = 2 * (this.find(i)?.by ?? 7) - 1; this.out.push(`${v} ${this.n}`);
+            const o = { a: this.find(i)?.by, b: this.next() }; this.out.push(`${o.a} ${o.b} ${this.n}`);
+            const w = this.find(i)?.by === this.next(), not = !this.find(i)?.by, or = this.find(i)?.by ? 1 : 2; this.out.push(`${w} ${not} ${or} ${this.n}`);
+        }
+        this.out.push(`n ${this.find(this.next())?.by} ${this.n}`);
+    }
+}
+
+### FoundInBranches
+class ItP { by: i32; constructor(by: i32) { this.by = by; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; ps: ItP[] = [new ItP(1), new ItP(2)];
+    find(v: i32): ItP | undefined { this.n += 10; return this.ps.find(p => p.by === v); }
+    or(v: i32): i32 | undefined { if (v === 0) return this.find(1)?.by; if (v > 2) return this.n; else return this.find(v)?.by; }
+    @on(Events.Spawned) run() {
+        if (this.n === 0) this.out.push("z"); else if ((this.find(1)?.by ?? 0) > 0) this.out.push("y"); this.out.push(`${this.n}`);
+        if (this.n > 0) this.out.push("z"); else if (this.find(1)?.by === 1) this.out.push("y"); this.out.push(`${this.n}`);
+        if (this.n > 5) this.out.push("z"); else if (this.find(1)?.by === 1) this.out.push("y"); else this.out.push("x"); this.out.push(`${this.n}`);
+        for (let i = 0; i < 3; i++) this.out.push(`${this.find(i)?.by} ${this.n}`);
+        for (let i = 0; i < 3; i++) if (i === 1) { const by = this.find(i)?.by; this.out.push(`${by} ${this.n}`); }
+        for (let i = 0; i < 3; i++) if (i === 1) this.out.push(`${this.find(i)?.by}`); else this.out.push(`${i} ${this.n}`);
+        this.out.push(`${this.or(0)} ${this.or(1)} ${this.or(2)} ${this.or(3)} ${this.n}`);
+        return void this.out.push(`${this.find(2)?.by} ${this.n}`);
+    }
+}
+
+### FoundOfAClass
+class ItDot { x = 1; constructor(x: number) { this.x = x; } }
+class ItBig extends ItDot { y = 2; }
+class ItSmall extends ItDot { z = 2; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; all: ItDot[] = [new ItDot(1), new ItBig(2), new ItSmall(3)];
+    dot(v: number): ItDot | undefined { this.n += 1; return this.all.find(d => d.x === v); }
+    @on(Events.Spawned) run() {
+        for (const i of [1, 2, 3, 4]) {
+            this.out.push(`${this.dot(i) instanceof ItBig} ${this.n}`); this.out.push(`${this.dot(i) instanceof ItDot} ${this.n}`);
+            const big = this.dot(i) instanceof ItBig, not = !(this.dot(i) instanceof ItSmall); this.out.push(`${big} ${not} ${this.n}`);
+            if (this.dot(i) instanceof ItBig) this.out.push("big"); else if (this.dot(i) instanceof ItSmall) this.out.push("small"); this.out.push(`${this.n}`);
+            if (this.n > 20 || this.dot(i) instanceof ItBig) this.out.push("or"); this.out.push(`${this.n}`);
+            this.out.push(`${this.all.find(d => d.x === i) instanceof ItBig}`); this.out.push(`${i} ${this.all.find(d => d.x > i + this.n) instanceof ItSmall} ${this.n}`);
+        }
+    }
+}
+
+### SetAndHandedOn
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; rows: i32[] = [0, 2, 0, 4]; fs: number[] = [0, 0.5, 1.5]; ts: string[] = ["", "a", "b"]; bs: boolean[] = [false, true, false];
+    next(): i32 { this.n += 1; return this.n; }
+    three(a: i32, b: i32, c: i32): string { return `${a}/${b}/${c}/${this.n}`; }
+    again(): void { this.n = 0; }
+    @on(Events.Spawned) run() {
+        const a = this.rows[this.next()] ||= 9; this.out.push(`${a} ${this.n} ${this.rows.join()}`);
+        const b = this.rows[this.next()] ||= this.next(); this.out.push(`${b} ${this.n} ${this.rows.join()}`); this.again();
+        const c = this.rows[this.next()] ||= this.next(); this.out.push(`${c} ${this.n} ${this.rows.join()}`); this.again();
+        const d = this.rows[this.next()] &&= this.next(); this.out.push(`${d} ${this.n} ${this.rows.join()}`); this.again();
+        const e = this.rows[this.next() - 1] &&= this.next(); this.out.push(`${e} ${this.n} ${this.rows.join()}`); this.again();
+        const f = this.rows[this.next()] += this.next(); this.out.push(`${f} ${this.n} ${this.rows.join()}`); this.again();
+        const g = this.rows[this.next()] -= 1; this.out.push(`${g} ${this.n} ${this.rows.join()}`);
+        const h = this.rows[this.rows[0] + this.next()] *= 5; this.out.push(`${h} ${this.n} ${this.rows.join()}`); this.again();
+        this.out.push(`${this.rows[this.next()] += 5} ${this.n}`); this.out.push(this.three(1, this.rows[this.next()] += 5, this.next())); this.again();
+        const i = this.fs[this.next()] *= 3; this.out.push(`${i} ${this.n} ${this.fs.join()}`); const j = this.fs[this.next() - 2] ||= 0.25; this.out.push(`${j} ${this.fs.join()}`); this.again();
+        const k = this.ts[this.next()] += "x"; this.out.push(`${k} ${this.n} ${this.ts.join()}`); const l = this.ts[this.next() - 2] ||= "q"; this.out.push(`${l} ${this.n} ${this.ts.join()}`); this.again();
+        const m = this.bs[this.next() + 1] ||= this.next() > 1; this.out.push(`${m} ${this.n} ${this.bs.join()}`); const o = this.bs[this.next() - 2] &&= this.next() < 1; this.out.push(`${o} ${this.n} ${this.bs.join()}`);
+        this.again(); this.rows = [0, 0, 0]; const all: i32[] = [];
+        for (let x = 0; x < 3; x++) all.push(this.rows[x] ||= this.next()); this.out.push(`${all.join()} ${this.rows.join()}`);
+        const p = this.rows[0] ||= this.next(), q = this.rows[this.next() - 4] ??= this.next(); this.out.push(`${p} ${q} ${this.n}`);
+    }
+}

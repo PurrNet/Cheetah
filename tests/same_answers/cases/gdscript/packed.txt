@@ -1,0 +1,319 @@
+### ConvertArrAssign
+var a: Array[int] = [1]
+var b: PackedInt32Array = PackedInt32Array()
+func go() -> void:
+	b = a
+	b.append(2)
+	print("ConvertArrAssign ", a.size(), " ", b.size())
+
+### ConvertArrLocal
+var a: Array[int] = [1]
+var b: PackedInt32Array = PackedInt32Array()
+func go() -> void:
+	var z: PackedInt32Array = a
+	z.append(2)
+	b = z
+	print("ConvertArrLocal ", a.size(), " ", b.size())
+
+### ConvertArrTake
+var a: Array[int] = [1]
+var b: PackedInt32Array = PackedInt32Array()
+func take(z: PackedInt32Array) -> void:
+	z.append(2)
+func go() -> void:
+	take(a)
+	print("ConvertArrTake ", a.size(), " ", b.size())
+
+### ConvertArrReturn
+var a: Array[int] = [1]
+var b: PackedInt32Array = PackedInt32Array()
+func changed() -> PackedInt32Array:
+	return a
+func go() -> void:
+	b = changed()
+	b.append(2)
+	print("ConvertArrReturn ", a.size(), " ", b.size())
+
+### ConvertPackedTake
+var a: PackedInt32Array = PackedInt32Array([1])
+var b: Array[int] = []
+func take(z: Array[int]) -> void:
+	z.append(2)
+func go() -> void:
+	take(a)
+	print("ConvertPackedTake ", a.size(), " ", b.size())
+
+### ConvertAppend
+var a: Array[int] = [1]
+var rows: Array[PackedInt32Array] = []
+func go() -> void:
+	rows.append(a)
+	rows[0].append(2)
+	print("ConvertAppend ", a.size(), " ", rows[0].size())
+
+### ConvertInsert
+var a: Array[int] = [1]
+var rows: Array[PackedInt32Array] = []
+func go() -> void:
+	rows.insert(0,a)
+	rows[0].append(2)
+	print("ConvertInsert ", a.size(), " ", rows[0].size())
+
+### ConvertPush
+var a: Array[int] = [1]
+var rows: Array[PackedInt32Array] = []
+func go() -> void:
+	rows.push_back(a)
+	rows[0].append(2)
+	print("ConvertPush ", a.size(), " ", rows[0].size())
+
+### ConvertPut
+var a: Array[int] = [1]
+var rows: Array[PackedInt32Array] = []
+func go() -> void:
+	rows = [a]
+	rows[0].append(2)
+	print("ConvertPut ", a.size(), " ", rows[0].size())
+
+### ConvertLocal
+var a: Array[int] = [1]
+var rows: Array[PackedInt32Array] = []
+func go() -> void:
+	var b: Array[PackedInt32Array] = [a]
+	rows = b
+	rows[0].append(2)
+	print("ConvertLocal ", a.size(), " ", rows[0].size())
+
+### ConvertReplace
+var a: Array[int] = [1]
+var rows: Array[PackedInt32Array] = []
+func go() -> void:
+	rows = [PackedInt32Array()]
+	rows[0] = a
+	rows[0].append(2)
+	print("ConvertReplace ", a.size(), " ", rows[0].size())
+
+### ConvertAppendCast
+var a: Array[int] = [1]
+var rows: Array[PackedInt32Array] = []
+func go() -> void:
+	rows.append(PackedInt32Array(a))
+	rows[0].append(2)
+	print("ConvertAppendCast ", a.size(), " ", rows[0].size())
+
+### ConvertMap
+var a: Array[int] = [1]
+var m: Dictionary[int,PackedInt32Array] = {}
+func go() -> void:
+	m[0] = a
+	m[0].append(2)
+	print("ConvertMap ", a.size(), " ", m[0].size())
+
+### ConvertPackedVariant
+func go() -> void:
+	var a = PackedInt32Array([1])
+	var b := PackedInt32Array(a)
+	a.append(2)
+	print("ConvertPackedVariant ", a.size(), " ", b.size())
+
+### CopyArrPlus
+func go() -> void:
+	var a: Array[int] = [1]
+	var b := a
+	a += [7]
+	print("CopyArrPlus ", a.size(), " ", b.size())
+
+### CopyArrSelf
+func go() -> void:
+	var a: Array[int] = [1]
+	var b := a
+	a += a
+	print("CopyArrSelf ", a.size(), " ", b.size())
+
+### CopyArrField
+var a: Array[int] = [1]
+func go() -> void:
+	var b := a
+	a += [7]
+	print("CopyArrField ", a.size(), " ", b.size())
+
+### CopyPackPlus
+func go() -> void:
+	var a: PackedInt32Array = PackedInt32Array([1])
+	var b := a
+	a += PackedInt32Array([7])
+	print("CopyPackPlus ", a.size(), " ", b.size())
+
+### CopyPackSelf
+func go() -> void:
+	var a: PackedInt32Array = PackedInt32Array([1])
+	var b := a
+	a += a
+	print("CopyPackSelf ", a.size(), " ", b.size())
+
+### CopyPackField
+var a: PackedInt32Array = PackedInt32Array([1])
+func go() -> void:
+	var b := a
+	a += PackedInt32Array([7])
+	print("CopyPackField ", a.size(), " ", b.size())
+
+### CopyPackCopy
+func go() -> void:
+	var a := PackedInt32Array([1])
+	var b := PackedInt32Array(a)
+	b.append_array(PackedInt32Array([7]))
+	print("CopyPackCopy ", a.size(), " ", b.size())
+
+### CopyFloatPlus
+func go() -> void:
+	var a: PackedFloat32Array = PackedFloat32Array([1.0])
+	var b := a
+	a += PackedFloat32Array([7.0])
+	print("CopyFloatPlus ", a.size(), " ", b.size())
+
+### CopyFloatSelf
+func go() -> void:
+	var a: PackedFloat32Array = PackedFloat32Array([1.0])
+	var b := a
+	a += a
+	print("CopyFloatSelf ", a.size(), " ", b.size())
+
+### CopyFloatField
+var a: PackedFloat32Array = PackedFloat32Array([1.0])
+func go() -> void:
+	var b := a
+	a += PackedFloat32Array([7.0])
+	print("CopyFloatField ", a.size(), " ", b.size())
+
+### CopyFloatCopy
+func go() -> void:
+	var a := PackedFloat32Array([1.0])
+	var b := PackedFloat32Array(a)
+	b.append_array(PackedFloat32Array([7.0]))
+	print("CopyFloatCopy ", a.size(), " ", b.size())
+
+### CopyVectorPlus
+func go() -> void:
+	var a: PackedVector2Array = PackedVector2Array([Vector2.ONE])
+	var b := a
+	a += PackedVector2Array([Vector2.ZERO])
+	print("CopyVectorPlus ", a.size(), " ", b.size())
+
+### CopyVectorSelf
+func go() -> void:
+	var a: PackedVector2Array = PackedVector2Array([Vector2.ONE])
+	var b := a
+	a += a
+	print("CopyVectorSelf ", a.size(), " ", b.size())
+
+### CopyVectorField
+var a: PackedVector2Array = PackedVector2Array([Vector2.ONE])
+func go() -> void:
+	var b := a
+	a += PackedVector2Array([Vector2.ZERO])
+	print("CopyVectorField ", a.size(), " ", b.size())
+
+### CopyVectorCopy
+func go() -> void:
+	var a := PackedVector2Array([Vector2.ONE])
+	var b := PackedVector2Array(a)
+	b.append_array(PackedVector2Array([Vector2.ZERO]))
+	print("CopyVectorCopy ", a.size(), " ", b.size())
+
+### CopyFromArray
+func go() -> void:
+	var a: Array[int] = [1]
+	var b := PackedInt32Array(a)
+	b.append(2)
+	print("CopyFromArray ", a.size(), " ", b.size())
+
+### CopyParam
+func add(a: Array[int]) -> void:
+	a += [7]
+func go() -> void:
+	var a: Array[int] = [1]
+	add(a)
+	print("CopyParam ", a.size())
+
+### CopyMember
+class Box:
+	var xs: Array[int] = [1]
+func go() -> void:
+	var a := Box.new()
+	var b := a.xs
+	a.xs += [7]
+	print("CopyMember ", a.xs.size(), " ", b.size())
+
+### CopyClass
+class Box:
+	var n := 0
+func go() -> void:
+	var a: Array[Box] = [Box.new()]
+	var b := a
+	a += [Box.new()]
+	a[0].n = 7
+	print("CopyClass ", a.size(), " ", b.size(), " ", b[0].n)
+
+### CopyRfind
+func go() -> void:
+	var a: Array[int] = [1,2,1]
+	print("CopyRfind ", a.rfind(1,-1), " ", a.rfind(1,-2), " ", a.rfind(1,-3), " ", a.rfind(1,-4), " ", a.rfind(1,-5), " ", a.rfind(1,-6))
+
+### CopyRfindPacked
+func go() -> void:
+	var a: Array[PackedInt32Array] = [PackedInt32Array([1])]
+	print("CopyRfindPacked ", a.rfind(a[0], -2))
+
+### CrossRfindMinus
+var a: Array[PackedInt32Array] = [PackedInt32Array([1])]
+var b: Array[int] = [1]
+var p := PackedInt32Array([1])
+func go() -> void:
+	print("CrossRfindMinus ", a.rfind(p,-2))
+
+### CrossCopy
+var a: Array[PackedInt32Array] = [PackedInt32Array([1])]
+var b: Array[int] = [1]
+var p := PackedInt32Array([1])
+func go() -> void:
+	var c := PackedInt32Array(p)
+	c.append(7)
+	print("CrossCopy ", p.size(), " ", c.size())
+
+### CrossConcat
+var a: Array[PackedInt32Array] = [PackedInt32Array([1])]
+var b: Array[int] = [1]
+var p := PackedInt32Array([1])
+func go() -> void:
+	var c := p
+	p += PackedInt32Array([7])
+	print("CrossConcat ", p.size(), " ", c.size())
+
+### CrossConcatArray
+var a: Array[PackedInt32Array] = [PackedInt32Array([1])]
+var b: Array[int] = [1]
+var p := PackedInt32Array([1])
+func go() -> void:
+	var c := b
+	b += [7]
+	print("CrossConcatArray ", b.size(), " ", c.size())
+
+### lambda_of_an_inner_class
+class Price:
+	var parts: Array[int] = [1, 2]
+class Till:
+	var paid: Array[int] = [5]
+	func add_size(list: Array[int]) -> int:
+		paid.append(list.size())
+		return paid.size()
+var beside: PackedInt32Array = [1]
+var prices: Array[Price] = [Price.new(), Price.new()]
+var till := Till.new()
+func go() -> void:
+	var sizes := prices.map(func(one: Price) -> int: return till.add_size(one.parts))
+	var same := prices.map(func(one: Price) -> Price: return one)
+	till.add_size(same[0].parts)
+	var parts := prices.map(func(one: Price) -> Array[int]: return one.parts)
+	till.add_size(parts[1])
+	print("lambda_of_an_inner_class ", sizes, till.paid, parts[0], beside.size())

@@ -47,7 +47,7 @@ namespace Game
         [Min(0), Max(3)] int gear;
         bool boost;
 
-        Sample(Devices devices)
+        Sample(purr_ref Devices devices)
         {
             if (devices.keyboard.d.pressed) move.x += 1;
             if (devices.keyboard.space.pressed) boost = true;

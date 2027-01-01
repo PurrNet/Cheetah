@@ -226,6 +226,11 @@ B2_API void b2World_DampFirst( b2WorldId worldId );
 /// B2_MAX_ROTATION a step. More than B2_MAX_FAST_ROTATION a step counts as that. None of the world's state.
 B2_API void b2World_LimitSpin( b2WorldId worldId, float limit );
 
+/// Purr: the static and kinematic bodies that are belts in the next step, and in no other. What touches one is rubbed, held and
+/// pushed as by a body that goes this fast, on top of how fast it does go. By their bodies and then their shapes, the lowest first, each once. The array
+/// is the caller's, and must hold until the step returns. None of the world's state: no image has it. It wakes nothing.
+B2_API void b2World_MoveBelts( b2WorldId worldId, const b2Belt* belts, int count );
+
 /// Purr: damps a dynamic body now, for the step that follows, which has to be one b2World_DampFirst asked for and leaves this
 /// one as it is. For impulses the step isn't to damp: given after this, they're whole, as its forces are. Wakes the body.
 B2_API void b2Body_DampFirst( b2BodyId bodyId, float timeStep );
@@ -875,6 +880,21 @@ B2_API bool b2Shape_IsCustomFilteringEnabled( b2ShapeId shapeId );
 /// Purr: b2Shape_Refilter, with each one's own filter, of every shape that asks the world's custom filter and whose
 /// category has any of these bits: what the custom filter answers of them changed.
 B2_API void b2World_RefilterCategories( b2WorldId worldId, uint64_t categoryBits );
+
+/// Purr: how the shape's friction and restitution become one with another shape's (b2SurfaceMaterial::mixing). What
+/// touches it is woken, and mixed anew at the next step.
+B2_API void b2Shape_SetMixing( b2ShapeId shapeId, uint32_t mixing );
+
+/// Purr: b2SurfaceMaterial::mixing
+B2_API uint32_t b2Shape_GetMixing( b2ShapeId shapeId );
+
+/// Purr: how the shapes that say nothing of it themselves mix (b2SurfaceMaterial::mixing), for a host whose engine mixes two
+/// materials otherwise than Box2D. A world is made with 0. Another one wakes every body, and has each contact mixed anew at
+/// the next step.
+B2_API void b2World_SetMixing( b2WorldId worldId, uint32_t mixing );
+
+/// Purr: what b2World_SetMixing was told last
+B2_API uint32_t b2World_GetMixing( b2WorldId worldId );
 
 /// Purr: each contact of this shape made again at the next step, its pre-solve callback asked again, and the bodies
 /// it touches woken: for a shape whose material changed what the callback answers (a one-way platform turned).

@@ -17,9 +17,9 @@ export class Game extends Simulated {
         const acts = { n: 1, run: () => { this.n = 1; } }; // expect: PTS0001 includes: The match can't keep the function run in an object. Call a method instead.
         const method = { n: 1, run() { return 1; } }; // expect: PTS0001 includes: The match can't keep the function run in an object. Call a method instead.
         const read = { get n() { return 1; } }; // expect: PTS0001 includes: An object can't have get n here. Write n: value.
-        const named = { [this.name]: 1 }; // expect: PTS0001 includes: The match can't tell the name [this.name]. Use a Map.
+        const named = { [this.name]: 1 }; // expect: PTS0001 includes: The match can't tell which field [this.name] is. Use a Map.
         const gears = { "0": 1, "1": 5 }; // expect: PTS0001 includes: The match can't have "0" as a field. Write the object outside the class, as a const.
-        const all = { ...this }; // expect: PTS0001 includes: Can't spread this here. Write each field as field: value.
+        const all = { ...this }; // expect: PTS0001 includes: The match can't spread this here. Write each field as field: value.
     }
 
     // Given to a type that has something else

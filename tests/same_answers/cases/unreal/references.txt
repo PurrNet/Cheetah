@@ -152,7 +152,7 @@ for (FItem Each : Slots) { Grow(); Say(Each.Count); }
 for (FItem& Each : Slots) { Grow(); Say(Each.Count); }
 for (FItem& Each : Slots) { const int32& Count = Each.Count; Slots[1].Count = 90; Say(Count); }
 
-### ArgumentRead: refused PUE0005
+### ArgumentRead
 // class
 void Heal(const int32& By) { Hp += By; Hp += By; }
 // run
@@ -181,7 +181,7 @@ void Heal(const int32& By) { Hp += By; Hp += By; }
 Heal(Mp); Heal(Hp + 1); Heal(3);
 Say(Hp);
 
-### ArgumentReadDeep: refused PUE0005
+### ArgumentReadDeep
 // class
 void Hurt() { Hp -= 1; }
 void Show(const int32& Now) { Say(Now); }
@@ -189,7 +189,7 @@ void Both(const int32& Now) { Hurt(); Show(Now); }
 // run
 Both(Hp);
 
-### ArgumentItself: refused PUE0005
+### ArgumentItself
 // file
 USTRUCT()
 struct FBag
@@ -224,7 +224,7 @@ Bags.Add(Bag); Bags.Add(More);
 Bags[0].Merge(Bags[1]);
 Say(Bags[0].Gems);
 
-### ArgumentIntoAnother: refused PUE0005
+### ArgumentIntoAnother
 // class
 void Take(int32& To, const int32& From) { To += From; To += From; }
 // run
@@ -269,7 +269,7 @@ int32 Here = 1;
 Both(Here, Here);
 Say(Here);
 
-### WritesAnItemTwice: refused PUE0005
+### WritesAnItemTwice
 // class
 UPROPERTY() TArray<int32> Ages;
 void Both(int32& A, int32& B) { A = 5; Say(B); B = 7; Say(A); }
@@ -287,7 +287,7 @@ Both(Ages[0], Ages[1]);
 Swap(Ages[0], Ages[1]);
 Say(Ages[0]); Say(Ages[1]);
 
-### WritesAnItemSeen: refused PUE0005
+### WritesAnItemSeen
 // class
 UPROPERTY() TArray<int32> Ages;
 void Set(int32& A) { A = 5; Say(Ages[0]); }
@@ -333,7 +333,7 @@ Say(Now);
 Hp = 1; Mp = 1;
 Say(Least());
 
-### LambdaArgument: refused PUE0005
+### LambdaArgument
 // class
 UPROPERTY() TArray<int32> Ages;
 // run
@@ -389,6 +389,26 @@ for (int32 N = 0; N < 4; N++)
     Say(Total(N < 2 ? TArray<int32>{} : TArray<int32>{ 4 }));
 }
 
+### ArgumentChangedByALaterOne
+// file
+USTRUCT()
+struct FItem { GENERATED_BODY() UPROPERTY() int32 Count = 1; };
+// class
+UPROPERTY() FItem Held;
+UPROPERTY() TArray<FItem> Slots;
+int32 Bump() { Hp = 10; return 2; }
+int32 BumpHeld() { Held.Count += 20; return 100; }
+int32 BumpSlot() { Slots[0].Count = 50; return 1000; }
+int32 Pair(const int32& X, int32 Y) { return X + Y; }
+int32 Of(const FItem& X, int32 Y) { return X.Count + Y; }
+// run
+Slots.Add(Held);
+Say(Pair(Hp, Bump()));
+Say(Of(Held, BumpHeld()));
+Say(Of(Slots[0], BumpSlot()));
+Say(Pair(Slots[0].Count, BumpHeld()));
+FItem Own;
+Say(Of(Own, Own.Count += 4));
 ### NamesOfNames
 // class
 UPROPERTY() int32 A = 10;
@@ -430,7 +450,7 @@ int32& Either(int32& X, int32& Y) { return Turn() % 2 == 1 ? X : Y; }
 { const int32& R = Either(A, B); A = 44; B = 45; Say(R); }
 Say(Turns);
 
-### NamesOfEitherHandedOn: refused PUE0005
+### NamesOfEitherHandedOn
 // class
 UPROPERTY() int32 Mp = 4;
 const int32& Same(const int32& X) { return X; }

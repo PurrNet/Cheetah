@@ -1,0 +1,83 @@
+using Box2D;
+
+// Bodies whose surface goes while they stay where they are (Belt; belts_test.c)
+scene Main { }
+
+// What lies on belt number `on`, and where it began
+component Rider
+{
+    int on;
+    float2 from;
+}
+
+// A belt whose speed is set and taken away as the match runs
+component Switched { }
+
+// ...and one that goes along itself, the other way
+component Carried { float2 way; }
+
+Entity Lay(int on, float2 place, float2 size)
+{
+    return Spawn(Body { type = BodyType.Static, position = place }, Box { size = size });
+}
+
+void Ride(int on, float2 place)
+{
+    Spawn(Body { position = place }, Box { size = float2(1, 1) }, Rider { on = on, from = place });
+}
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+    physics.gravity = float2(0, -10);
+    // 0: along; 1: none; 2: up; 3: turned round its middle; 4: starts under one that sleeps, and one that doesn't; 5: carried along
+    // itself; 6: along a floor of triangles or segments; 7: tilted, up the slope; 8: along the body's own shape, and 9: back along its part's
+    Lay(0, float2(0, -0.5), float2(60, 1)).Add(Belt { velocity = float2(2, 0) });
+    Ride(0, float2(0, 0.5));
+    Lay(1, float2(100, -0.5), float2(60, 1));
+    Ride(1, float2(100, 0.5));
+    Lay(2, float2(200, -0.5), float2(60, 1)).Add(Belt { velocity = float2(0, 3) });
+    Ride(2, float2(200, 1.5));
+    Lay(3, float2(300, -0.5), float2(60, 1)).Add(Belt { spin = 0.5 });
+    Ride(3, float2(300, 0.5));
+    Lay(4, float2(400, -0.5), float2(60, 1)).Add(Switched);
+    Ride(4, float2(400, 0.5));
+    Spawn(Body { type = BodyType.Kinematic, position = float2(500, -0.5) }, Target { position = float2(500, -0.5) }, Box { size = float2(60, 1) }, Belt { velocity = float2(2, 0) }, Carried { way = float2(-0.5, 0) });
+    Ride(5, float2(500, 0.5));
+    Spawn(Body { type = BodyType.Static, position = float2(600, 0) }, Segment { a = float2(-30, 0), b = float2(30, 0) }, Belt { velocity = float2(2, 0) });
+    Ride(6, float2(600, 0.5));
+    float ramp = 0.2;
+    float2 along = float2(Math.Cos(ramp), Math.Sin(ramp));
+    float2 out = float2(-Math.Sin(ramp), Math.Cos(ramp));
+    Spawn(Body { type = BodyType.Static, position = float2(700, 0), angle = ramp }, Box { size = float2(60, 1) }, Belt { velocity = along * 2.0 });
+    Spawn(Body { position = float2(700, 0) + out * 1.0, angle = ramp }, Box { size = float2(1, 1) }, Rider { on = 7, from = float2(700, 0) + out * 1.0 });
+}
+
+event(EarlySpawned) SetupParts(with Main)
+{
+    Entity both = Lay(8, float2(785, -0.5), float2(30, 1));
+    both.Add(Belt { velocity = float2(2, 0) });
+    Spawn(Part { of = both }, Box { size = float2(30, 1), offset = float2(30, 0) }, Belt { velocity = float2(-1, 0) });
+    Ride(8, float2(790, 0.5));
+    Ride(9, float2(810, 0.5));
+}
+
+[Before(PhysicsStages.Step)]
+system Goes(Carried carried, mut Target target, Time time)
+{
+    target.position += carried.way * time.dt;
+    target.moves = true;
+}
+
+// Two bodies come to rest on belt 4, and one of them is woken as it starts (belts_test.c). It stops once its Belt is gone
+[Before(PhysicsStages.Step)]
+system Switch(with Switched, Time time)
+{
+    if (time.tick == 100) this.Add(Belt { velocity = float2(2, 0) });
+    if (time.tick == 300) this.Remove(Belt);
+}
+
+[Before(PhysicsStages.Step)]
+system Wake(Rider rider, mut Body body, Time time)
+{
+    if (rider.on == 4 && time.tick == 200) body.velocity = float2(0, 0.01);
+}

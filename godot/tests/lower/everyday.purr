@@ -253,12 +253,12 @@ void Everyday_values() given (mut Everyday everyday)
     everyday.said.Add(power);
     everyday.said.Add(Godot.PowInt((-2), 3));
     everyday.said.Add(int(Math.Pow(2.0, 3) / 3.0));
-    mut List<int> joined__147_21 = everyday.tags;
-    List<int> more__147_21 = [70, 71];
-    foreach (var part__147_21 in more__147_21) joined__147_21.Add(part__147_21);
+    mut List<int> joined__147_21 = everyday.tags.Copy();
+    joined__147_21.Add(70);
+    joined__147_21.Add(71);
     mut List<int> joined = joined__147_21;
-    List<int> more__148_2 = [72];
-    foreach (var part__148_2 in more__148_2) joined.Add(part__148_2);
+    joined = joined.Copy();
+    joined.Add(72);
     everyday.said.Add(joined.count);
     everyday.said.Add(joined[Godot.At(-1 + joined.count, joined.count)]);
     List<int> row = [40, 41, 42, 43, 44, 45, 46, 47];
@@ -321,7 +321,7 @@ void Everyday_fill_both(mut List<int> list, mut Map<int, int> into)
 int Everyday_changed_copy(List<int> list__given)
 {
     mut List<int> list = list__given;
-    list = list;
+    list = list.Copy();
     list.Add(1);
     return list.count;
 }
@@ -397,8 +397,9 @@ void Everyday_deeper() given (mut Everyday everyday)
         }
         int before__245_28 = before__245_23 + (one__245_48);
         everyday.said.Add(before__245_28);
+        int before__246_15 = Everyday_told(3);
         mut List<int> handed__246_35 = [1];
-        int before__246_56 = Everyday_told(3) - (Everyday_grown(handed__246_35) > 1 && Everyday_get_living__value() ? 1 : 0) - Everyday_told(4);
+        int before__246_56 = before__246_15 - (Everyday_grown(handed__246_35) > 1 && Everyday_get_living__value() ? 1 : 0) - Everyday_told(4);
         everyday.said.Add(before__246_56);
     }
     everyday.hp = 3;
@@ -451,3 +452,5 @@ namespace Godot
         return last;
     }
 }
+
+// plain values: 

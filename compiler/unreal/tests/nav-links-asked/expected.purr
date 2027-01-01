@@ -110,6 +110,15 @@ component UPurrPathFollowing
     float StoodFor = 0;
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
+{
+    if ((body.type != Box3D.BodyType.Dynamic || body.asleep) && !world.Has<UPurrCharacterMovement>(e)) return false;
+    return at.position.z < bounds.killZ;
+}
+
 component PurrPlainActor { long Which; int stream; } // An Actor of the level whose class isn't simulated
 
 [Tick]
@@ -589,6 +598,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.hitSpeed = 100;
     Box3D.SetSpinLimit(physics, 62.831852);
     physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
 }
 
 // What a character stands on, from its own move to the end of the tick's methods
@@ -866,6 +877,12 @@ float3 UnrealClampedToMaxSize(float3 v, float most)
     float squared = Math.LengthSq(v);
     return squared > most * most ? v * (most / Math.Sqrt(squared)) : v;
 }
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
+}
+
 string UnrealAgentNamed(Navigation.AgentType agent)
 {
     string name = agent.name.ToLower();

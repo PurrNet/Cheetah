@@ -1,0 +1,70 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Conveyor
+{
+    Entity next;
+    Entity floor_belt;
+    Entity lift;
+    bool on = false;
+    float fastest = 0.0;
+}
+
+[Tick]
+system Conveyor__step(mut Conveyor conveyor, mut World world, query (with Conveyor) everyConveyor)
+{
+    if (conveyor.on)
+    {
+        world.Edit<Box3D.Belt>(this, edited) { edited.velocity = float3(2, 0, 0); }
+    }
+    else
+    {
+        world.Edit<Box3D.Belt>(this, edited) { edited.velocity.x *= 0.5; }
+    }
+    world.Edit<Box3D.Belt>(this, edited) { edited.spin.y = 1; }
+    world.Edit<Box3D.Belt>(this, edited) { edited.spin = float3(0, 0, 0); }
+    conveyor.fastest = Math.Max(conveyor.fastest, Math.Length(world.Get<Box3D.Belt>(this).velocity));
+    { var given0 = world.Get<Box3D.Belt>(conveyor.next).velocity * 0.1; world.Edit<Box3D.Belt>(conveyor.next, edited) { edited.velocity += given0; } }
+    { var given0 = world.Get<Box3D.Belt>(this).velocity; world.Edit<Box3D.Belt>(conveyor.next, edited) { edited.velocity = given0; } }
+    { var given0 = world.Get<Box3D.Belt>(conveyor.floor_belt).velocity; world.Edit<Box3D.Belt>(conveyor.next, edited) { edited.velocity = given0; } }
+    { var given0 = -world.Get<Box3D.Belt>(conveyor.lift).spin.y; world.Edit<Box3D.Belt>(conveyor.floor_belt, edited) { edited.velocity.z = given0; } }
+    world.Edit<Box3D.Belt>(conveyor.lift, edited) { edited.spin = float3(0, 1, 0); }
+    foreach (var one in everyConveyor)
+    {
+        if (world.Get<Box3D.Belt>(one.entity).velocity.x > 5.0)
+        {
+            world.Edit<Box3D.Belt>(one.entity, edited) { edited.velocity = float3(0, 0, 0); }
+        }
+    }
+    Send(Godot.Views.V0 { self = this, line = 30, a0 = world.Get<Box3D.Belt>(this).velocity, a1 = world.Get<Box3D.Belt>(conveyor.next).velocity });
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
+    physics.frictionMix = Box3D.Mix.Minimum;
+    physics.bounceMix = Box3D.Mix.Added;
+}
+
+// View lambdas sent from simulated code to this machine (Simulated.view / Simulated.view_verified)
+namespace Godot.Views
+{
+    [Shown] event V0 { Entity self; int line; float3 a0; float3 a1; }
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

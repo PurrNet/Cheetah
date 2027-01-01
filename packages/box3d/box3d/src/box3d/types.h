@@ -42,6 +42,24 @@ typedef void b3FinishTaskCallback( void* userTask, void* userContext );
 
 typedef struct b3DebugShape b3DebugShape;
 
+/// Purr: a body whose surface goes as one that moves does, and which stays where it is: a conveyor belt, a turntable
+/// (b3World_MoveBelts)
+/// @ingroup body
+typedef struct b3Belt
+{
+	/// Its place in the world, b3BodyId.index1 - 1
+	int body;
+
+	/// Which of its shapes, b3ShapeId.index1 - 1, or -1 for each that has none of its own here
+	int shape;
+
+	/// How fast its surface goes, in the world's axes, and in meters a second
+	b3Vec3 velocity;
+
+	/// ...and turns about the body's origin, in radians a second
+	b3Vec3 spin;
+} b3Belt;
+
 /// Purr: the joints the next step measures as PhysX measures one, over the whole step (b3World_MeasureJoints;
 /// ../../CHANGES.md, Joints measured over a step). `slots` has an entry for each joint index below `capacity`: -1 for
 /// a joint that isn't measured, else where its sums are in `forces`, `torques` and `solved`. After each substep's
@@ -454,9 +472,33 @@ typedef struct b3SurfaceMaterial
 	/// @see b3HexColor
 	uint32_t customColor;
 
-	/// Explicit padding. Must be zero.
-	uint32_t padding;
+	/// Purr: how its friction (the low byte) and its restitution (the byte above) become one with another shape's
+	/// (b3MixingWay, b3Shape_SetMixing). Must be zero otherwise, for the world's (b3World_SetMixing).
+	uint32_t mixing;
 } b3SurfaceMaterial;
+
+/// Purr: how the friction or the restitution of two shapes that touch becomes one. Where the two ask for different ways,
+/// the later one here counts, as in Unity and in Unreal.
+/// @ingroup shape
+typedef enum b3MixingWay
+{
+	/// The world's way (b3World_SetMixing), and where that is none, what its callbacks say
+	b3_mixUsual,
+	/// Half of the two together
+	b3_mixAverage,
+	/// The smaller
+	b3_mixMinimum,
+	/// The one times the other
+	b3_mixMultiply,
+	/// The larger
+	b3_mixMaximum,
+	/// The two together, 1 at most (Godot's bounce)
+	b3_mixAdded,
+	/// This shape's own, whatever the other's is: the larger where both ask for it (Godot's rough)
+	b3_mixOwn,
+	/// This shape's taken from the other's, from 0 to 1, and none where both ask for it (Godot's absorbent)
+	b3_mixTaken
+} b3MixingWay;
 
 /// Use this to initialize your surface material
 /// @ingroup shape

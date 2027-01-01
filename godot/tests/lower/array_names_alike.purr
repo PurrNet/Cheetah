@@ -22,7 +22,7 @@ system Pile__tick(mut Pile pile)
     pile.total += Pile_add(pile.held.cards, pile.held);
 }
 
-void Pile_put(mut List<int> list, mut Pile_Box box)
+void Pile_put(List<int> list, mut Pile_Box box)
 {
     box.cards.Add(list.count);
 }
@@ -78,3 +78,5 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

@@ -54,13 +54,15 @@ namespace Gameplay.system
         var var_ = with_;
         var parallelTo = component_;
         for (int without_ = 0; without_ < 2; without_++) runner.system += var_;
-        mut int count = 0;
-        foreach (var parallel_ in runner.await)
-        {
-            if (!(parallel_ > 1)) continue;
-            count += 1;
-        }
-        runner.singleton = Runner_Run_Twice(parallelTo) + count;
+        runner.singleton = Runner_Run_Twice(parallelTo) + purr_value {
+            mut int count = 0;
+            foreach (var parallel_ in runner.await)
+            {
+                if (!(parallel_ > 1)) continue;
+                count += 1;
+            }
+            return count;
+        };
         runner.parallel = runner.parallel == Gait.default ? Gait.walk : Gait.default;
         if (component_ > 4) Send(PurrShown_Game_int_int { self = this, line = 58053889, a0 = component_, a1 = runner.fail });
         Runner_Move(component_, else_: 1);

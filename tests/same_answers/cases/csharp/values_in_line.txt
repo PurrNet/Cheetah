@@ -1,0 +1,743 @@
+### ExprChain
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		x = y = Next(3);
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprChainIndex
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		a[i++] = a[i++] = Next(5);
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprChainArg
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		x = Pair(y = Next(1), y = Next(2));
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprChainIf
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		if ((x = y = Next(1)) > 0) i++;
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprChainAnd
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		if ((x = Next(1)) == 1 && (y = Next(2)) == 2) i++;
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprChainOr
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		if ((x = Next(1)) == 1 || (y = Next(2)) == 2) i++;
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprCond
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		x = (y = Next(1)) > 0 ? (y = Next(2)) : (y = Next(3));
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprInit
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		var z = new[] {x = y = Next(2), y += Next(3), x}; Say($"{z[0]} {z[1]} {z[2]}");
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprMap
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		var m = new Dictionary<int,int> { {x = Next(1), y = Next(2)}, {x = Next(3), y = Next(4)} }; Say($"{m[1]} {m[3]}");
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprMapIndex
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		var m = new Dictionary<int,int> { [x = Next(1)] = y = Next(2), [x = Next(3)] = y = Next(4) }; Say($"{m[1]} {m[3]}");
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprMapTry
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		var m = new Dictionary<int,int>(); m.TryAdd(x = Next(1), y = Next(2)); m.TryAdd(x = Next(1), y = Next(3)); Say($"{m[1]}");
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprStep
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		x = Pair(i++, ++i);
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprStep2
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		a[i++] += Pair(i++, y = Next(3));
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprStep3
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		x = Pair(a[i++]++, a[i++]++);
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprLambda
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		l.Exists(t => (x += t) > 2);
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprFind
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		l.Find(t => (x += t) > 2);
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprFindAll
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		l.FindAll(t => (x += t) > 2);
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprAny
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		l.Any(t => (x += t) > 2);
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprAll
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		l.All(t => (x += t) < 3);
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprForeach
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		l.ForEach(t => x += t);
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprLambdaPost
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		l.Exists(t => i++ == 1);
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprDefault
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		x = ~default(int); y = +default(int); if (!default(bool)) i++;
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprNeg
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		x = -default(int); var n = -default(float); Say($"{x} {n}");
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### ExprInner
+public class It
+{
+	int[] a = {1,2,3};
+	List<int> l = new List<int> {1,2,3};
+	int x,y,i,log;
+	int Next(int n) { log = log*10+n; return n; }
+	int Pair(int u, int v) { return u*10+v; }
+	void Run() {
+		int TryAdd(int u, int v) { return u*10+v; } x = TryAdd(i++, i++);
+		Say($"{x} {y} {i} {log} {a[0]} {a[1]}");
+	}
+}
+
+### StepReceiver
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        n=Pick(i++).Hit(i++);
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepReceiverPre
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        n=Pick(++i).Hit(++i);
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepReceiverNull
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        n=Pick(i++)?.Hit(i++) ?? 7;
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepReceiverAbsent
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        i=2;n=Pick(i++)?.Hit(i++) ?? 7;
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepReceiverChain
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        Pick(i++).hp = Pick(i++).hp = Next();
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepReceiverAssign
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        Pick(i++).hp += i = Next();
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepReceiverList
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        Pick(i++).a[i++] += Next();
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepReceiverGiven
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        n=Pick(i++).Hit(n=Next());
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepReceiverAssign2
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        n=Pick(i++).Hit(i=Next());
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepReceiverArgs
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        n=Pick(i++).Pair(i++,i++);
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepReceiverObject
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        n=Pick(a[0]++).Hit(a[0]++);
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepReceiverStep
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        Pick(i++).hp++;
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepReceiverLog
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        n=Pick(Next()).Hit(Next());
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepLoop
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        foreach(int x in Pick(i++).a.ToArray()){ first.a[1]=7;n=10*n+x; }
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepLoopRev
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        foreach(int x in Pick(i++).a.Reverse()){ first.a[0]=7;n=10*n+x; }
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepDirect
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        foreach(int x in first.a.Reverse()){ first.a[0]=7;n=10*n+x; }
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}
+
+### StepDirectCopy
+public class ItOther
+{
+    public int hp=2;
+    public int[] a={1,2};
+    public int Hit(int p){ hp+=p;return hp;}
+    public int Pair(int p,int q){ hp+=p*10+q; return hp; }
+}
+public class It
+{
+    ItOther first, second;
+    int i,n,log;
+    int[] a={0,1};
+    ItOther Pick(int p){log=log*10+p+1;return p==0?first:p==1?second:null;}
+    int Next(){return ++i;}
+    void Run(){
+        first=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second=Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        second.hp=9;
+        foreach(int x in first.a.ToArray()){ first.a[1]=7;n=10*n+x; }
+        Say($"{n} {i} {log} {first.hp} {second.hp} {a[0]} {first.a[0]} {first.a[1]}");
+    }
+}

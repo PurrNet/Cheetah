@@ -38,6 +38,9 @@ bool purr_debug_missed(const char *text, const char *file, int line);
 // An error that is said each time: `text`, and where in the game's code (`file` NULL for nowhere). Any thread.
 void purr_debug_error(const char *text, const char *file, int line);
 
+// ...and one whose text doesn't have to outlive the call.
+void purr_debug_error_at(const char *text, const char *file, int line);
+
 // An error of the game's that a package ran past (a shape Box3D can't make, a joint it can't hold), said the first time
 // `key` comes and never again while the library is loaded: what makes two of them the same, which is the reason and what
 // kind of entity it is, not which one, so a thousand of a kind spawned are one line. `text` is what's said. Neither has

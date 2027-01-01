@@ -1,7 +1,7 @@
 An array inside an object under a name of its own, and an object that is found in a dictionary or made and put there: each line
 gives what Godot gives, or is refused.
 
-### t_out_call: refused PGD0124
+### t_out_call
 class Gem:
 	var v := 1
 class Slot:
@@ -28,7 +28,7 @@ func go() -> void:
 	t.append(1)
 	print("t_out_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_out_param: refused PGD0124
+### t_out_param
 class Gem:
 	var v := 1
 class Slot:
@@ -80,7 +80,7 @@ func go() -> void:
 	t.append(1)
 	print("t_back ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_sort: refused PGD0124
+### t_sort
 class Gem:
 	var v := 1
 class Slot:
@@ -106,7 +106,7 @@ func go() -> void:
 	print("t_sort ", t.size())
 	print("t_sort ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_new: refused PGD0124
+### t_new
 class Gem:
 	var v := 1
 class Slot:
@@ -132,7 +132,7 @@ func go() -> void:
 	print("t_new ", t.size())
 	print("t_new ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_new_tags_call: refused PGD0124
+### t_new_tags_call
 class Gem:
 	var v := 1
 class Slot:
@@ -321,60 +321,6 @@ func go() -> void:
 	print("t_last_back ", t.size())
 	print("t_last_back ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_by_out: refused PGD0124
-class Gem:
-	var v := 1
-class Slot:
-	var gem := Gem.new()
-	var id := 0
-	var count := 0
-	var tags: Array[int] = []
-var bag: Array[Slot] = []
-var by: Dictionary[int, Slot] = {}
-var nums: Array[int] = []
-var more: Array[int] = []
-func go() -> void:
-	for i in 3:
-		var s := Slot.new()
-		s.id = i + 1
-		s.count = (i + 1) * 2
-		bag.append(s)
-	by[4] = Slot.new()
-	by[4].id = 4
-	var t := by[4].tags
-	by.erase(4)
-	t.append(1)
-	print("t_by_out ", t.size())
-	print("t_by_out ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
-
-### t_by_out_call: refused PGD0124
-class Gem:
-	var v := 1
-class Slot:
-	var gem := Gem.new()
-	var id := 0
-	var count := 0
-	var tags: Array[int] = []
-var bag: Array[Slot] = []
-var by: Dictionary[int, Slot] = {}
-var nums: Array[int] = []
-var more: Array[int] = []
-func by_out() -> void:
-	by.erase(4)
-func go() -> void:
-	for i in 3:
-		var s := Slot.new()
-		s.id = i + 1
-		s.count = (i + 1) * 2
-		bag.append(s)
-	by[4] = Slot.new()
-	by[4].id = 4
-	var t := by[4].tags
-	by_out()
-	t.append(1)
-	print("t_by_out_call ", t.size())
-	print("t_by_out_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
-
 ### t_by_add
 class Gem:
 	var v := 1
@@ -454,7 +400,7 @@ func go() -> void:
 	bag.append(s)
 	print("t_s_own ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_s_own_then: refused PGD0124
+### t_s_own_then
 class Gem:
 	var v := 1
 class Slot:
@@ -535,7 +481,7 @@ func go() -> void:
 			bag.push_front(Slot.new())
 	print("t_loop_out ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_dup_loop: refused PGD0125
+### t_dup_loop
 class Gem:
 	var v := 1
 class Slot:
@@ -587,7 +533,7 @@ func go() -> void:
 	print("t_dup_read ", t.size(), all[1].tags.size())
 	print("t_dup_read ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_to_other: refused PGD0124
+### t_to_other
 class Gem:
 	var v := 1
 class Slot:
@@ -612,7 +558,7 @@ func go() -> void:
 	print("t_to_other ", bag[1].tags.size())
 	print("t_to_other ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_to_other_name: refused PGD0124
+### t_to_other_name
 class Gem:
 	var v := 1
 class Slot:
@@ -662,7 +608,7 @@ func go() -> void:
 	bag[1].tags = t
 	print("t_self ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_self_i: refused PGD0124
+### t_self_i
 class Gem:
 	var v := 1
 class Slot:
@@ -689,7 +635,7 @@ func go() -> void:
 	bag[i].tags = t
 	print("t_self_i ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_self_other: refused PGD0124
+### t_self_other
 class Gem:
 	var v := 1
 class Slot:
@@ -714,7 +660,7 @@ func go() -> void:
 	bag[2].tags = t
 	print("t_self_other ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### n_self_after: refused PGD0124
+### n_self_after
 class Gem:
 	var v := 1
 class Slot:
@@ -741,7 +687,7 @@ func go() -> void:
 	print("n_self_after ", t)
 	print("n_self_after ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### n_self_twice: refused PGD0124
+### n_self_twice
 class Gem:
 	var v := 1
 class Slot:
@@ -798,7 +744,7 @@ func go() -> void:
 	print("n_self_call ", t)
 	print("n_self_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### p_fill_by: refused PGD0125
+### p_fill_by
 class Gem:
 	var v := 1
 class Slot:
@@ -850,7 +796,7 @@ func go() -> void:
 	by[4] = s
 	print("set_back ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### set_key_new: refused PGD0124
+### set_key_new
 class Gem:
 	var v := 1
 class Slot:
@@ -877,7 +823,7 @@ func go() -> void:
 	by[k] = s
 	print("set_key_new ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### set_out_call: refused PGD0125
+### set_out_call
 class Gem:
 	var v := 1
 class Slot:
@@ -984,7 +930,7 @@ func go() -> void:
 	s.count += 1
 	print("set_list ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### set_loop_in: refused PGD0124
+### set_loop_in
 class Gem:
 	var v := 1
 class Slot:
@@ -1087,7 +1033,7 @@ func go() -> void:
 	s.count += 1
 	print("mk_get ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### mk_key_new: refused PGD0124
+### mk_key_new
 class Gem:
 	var v := 1
 class Slot:
@@ -1114,7 +1060,7 @@ func go() -> void:
 	by[k] = s
 	print("mk_key_new ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### mk_key_field_call: refused PGD0124
+### mk_key_field_call
 class Gem:
 	var v := 1
 class Slot:
@@ -1122,6 +1068,7 @@ class Slot:
 	var id := 0
 	var count := 0
 	var tags: Array[int] = []
+var at := 4
 var bag: Array[Slot] = []
 var by: Dictionary[int, Slot] = {}
 var nums: Array[int] = []
@@ -1142,7 +1089,7 @@ func go() -> void:
 	by[at] = s
 	print("mk_key_field_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### mk_size: refused PGD0124
+### mk_size
 class Gem:
 	var v := 1
 class Slot:
@@ -1194,7 +1141,7 @@ func go() -> void:
 	by[9] = s
 	print("mk_tag_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### mk_return: refused PGD0124
+### mk_return
 class Gem:
 	var v := 1
 class Slot:
@@ -1221,7 +1168,7 @@ func go() -> void:
 	by[9] = s
 	print("mk_return ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### mk_again: refused PGD0124
+### mk_again
 class Gem:
 	var v := 1
 class Slot:
@@ -1247,7 +1194,7 @@ func go() -> void:
 	print("mk_again ", by.size(), s.count)
 	print("mk_again ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### mk_moved: refused PGD0124
+### mk_moved
 class Gem:
 	var v := 1
 class Slot:
@@ -1299,7 +1246,7 @@ func go() -> void:
 		by[i] = s
 	print("mk_loop ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### mk_loop_break: refused PGD0124
+### mk_loop_break
 class Gem:
 	var v := 1
 class Slot:
@@ -1327,7 +1274,7 @@ func go() -> void:
 		by[i] = s
 	print("mk_loop_break ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### mk_name_dict: refused PGD0124
+### mk_name_dict
 class Gem:
 	var v := 1
 class Slot:
@@ -1381,7 +1328,7 @@ func go() -> void:
 	s.count += 1
 	print("mk_none ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### mk_none_other: refused PGD0124
+### mk_none_other
 class Gem:
 	var v := 1
 class Slot:
@@ -1409,7 +1356,7 @@ func go() -> void:
 	s.count += 1
 	print("mk_none_other ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### mk_none_later: refused PGD0124
+### mk_none_later
 class Gem:
 	var v := 1
 class Slot:
@@ -1527,7 +1474,7 @@ func go() -> void:
 	s.count += 1
 	print("mk_later_call ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### mk_later_field: refused PGD0124
+### mk_later_field
 class Gem:
 	var v := 1
 class Slot:
@@ -1535,6 +1482,7 @@ class Slot:
 	var id := 0
 	var count := 0
 	var tags: Array[int] = []
+var at := 4
 var bag: Array[Slot] = []
 var by: Dictionary[int, Slot] = {}
 var nums: Array[int] = []
@@ -1669,7 +1617,7 @@ func go() -> void:
 	print("t_branch ", t.size())
 	print("t_branch ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_branch_on: refused PGD0124
+### t_branch_on
 class Gem:
 	var v := 1
 class Slot:
@@ -1696,7 +1644,7 @@ func go() -> void:
 	print("t_branch_on ", t.size())
 	print("t_branch_on ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_while: refused PGD0124
+### t_while
 class Gem:
 	var v := 1
 class Slot:
@@ -1832,7 +1780,7 @@ func go() -> void:
 	bag[0].tags.append(1)
 	print("t_to_if ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag.map(func(x: Slot) -> int: return x.tags.size()), by.keys(), by.values().map(func(x: Slot) -> int: return x.count * 10 + x.tags.size()))
 
-### t_swap: refused PGD0124
+### t_swap
 class Gem:
 	var v := 1
 class Slot:
@@ -2211,7 +2159,7 @@ func go() -> void:
 	print("arr_tern_read ", t.size())
 	print("arr_tern_read ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag[0].tags, bag[1].tags, by.size())
 
-### arr_tern_stale: refused PGD0124
+### arr_tern_stale
 class Gem:
 	var v := 1
 class Slot:
@@ -2236,7 +2184,7 @@ func go() -> void:
 	print("arr_tern_stale ", t.size())
 	print("arr_tern_stale ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag[0].tags, bag[1].tags, by.size())
 
-### get_put_look: refused PGD0124
+### get_put_look
 class Gem:
 	var v := 1
 class Slot:
@@ -2287,7 +2235,7 @@ func go() -> void:
 	nums = t
 	print("arr_put_filter ", nums.size(), " ", bag[1].count, " ", bag[1].tags.size(), " ", by[4].count, " ", nums, more, bag[0].tags, bag[1].tags, by.size())
 
-### arr_let: refused PGD0124
+### arr_let
 class Gem:
 	var v := 1
 class Slot:

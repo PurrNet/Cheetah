@@ -563,6 +563,7 @@ static type check_prefab_spawn(checker *c, expr *e, decl *d, const bool load, co
         decl *comp = !again ? check_component_arg(c, arg, load ? "Scene.Load prefab overrides" : "Spawn prefab overrides")
             : arg->type_decl && arg->type_decl->kind == DECL_COMPONENT && !arg->type_decl->is_scene ? arg->type_decl : NULL;
         if (!comp) continue;
+        if (arg->kind == E_LITERAL) arg->type = T_ERR; // Only the fields it says are used: it's no component of its own (gen_override)
         for (int j = 0; j < p->overrides.count && !again; j++) if (p->overrides.items[j]->type_decl == comp) diag_error_purr(arg->at, "root component '" STR_FMT "' is overridden twice", STR_ARG(comp->name));
         vec_push(p->overrides, arg);
         // (The tree's components are their world's already, prefab_spawned)
@@ -649,6 +650,7 @@ static void check_choice_overrides(checker *c, expr *e)
         if (named.len && !set_if_present(e, i)) diag_error_purr(arg->at, "prefab root components take no argument name but 'ifPresent'. Remove the name");
         decl *comp = check_component_arg(c, arg, "Spawn prefab overrides");
         if (!comp) continue;
+        if (arg->kind == E_LITERAL) arg->type = T_ERR; // (As in check_prefab_spawn)
         for (int j = 1; j < i; j++) {
             if (e->args.items[j]->type_decl == comp) diag_error_purr(arg->at, "root component '" STR_FMT "' is overridden twice", STR_ARG(comp->name));
         }

@@ -206,6 +206,46 @@ event(EarlySpawned) Setup(with Main) { Spawn(Transform, Runner { title = "The on
     }
     assert(hashes(match()).includes(frames[4]), "...and verification comes to the same");
 
+    // An object that two places have (compiler/src/objects.h) is said at each as the value it is, under the names it would
+    // have if each had its own
+    const objects = game("objects", `struct Row { int n; string name; List<int> marks; }
+struct Size { int wide; }
+singleton Held { Row one; Row two; List<int> first; List<int> second; List<Row> rows; Size size; }
+component Point { Row row; List<Row> all; }
+event(EarlySpawned) Setup(with Main, mut Held held) {
+    held.one.name = "The row";
+    held.two = held.one;
+    held.first = [3];
+    held.second = held.first;
+    held.rows.Add(held.two);
+    mut var p = Point { row = Row { n = 5, name = "Mine" } };
+    p.all.Add(p.row);
+    p.all.Add(held.one);
+    Spawn(p);
+}
+[After(Tick)] system Change(State state, mut Held held) {
+    if (state.score != 18) return;
+    held.one.n = 7;
+    held.one.marks.Add(9);
+    held.second.Add(4);
+}
+// plain values: Size`);
+    const objectsId = await built(objects, "unity", "--release"), shared = await replay(objects, objectsId);
+    assert.equal(shared.code, 0, shared.said);
+    const holds = given(shared.bytes, objectsId, [opened, row(1), row(2), row(3), row(4)], 5), told = [];
+    while (holds.purr_replay_next() >>> 0 > 3) told.push(stated(holds));
+    const { text: atFirst, ...first } = told[0].Held, { text: later, ...changed } = told[1].Held;
+    assert.deepEqual([first, changed], [{ "one.n": 0, "two.n": 0, "size.wide": 0 }, { "one.n": 7, "two.n": 7, "size.wide": 0 }]);
+    // Each tagged value after its size: what one and two have, the two lists and the list of rows
+    const size = n => String.fromCharCode(n, 0, 0, 0), text = s => `\x07${String.fromCharCode(s.length)}${s}`, value = s => size(s.length) + s;
+    const list = (...items) => `\x08${String.fromCharCode(items.length)}${items.join("")}`, number = n => `\x03${String.fromCharCode(n * 2)}`;
+    const said = (n, name, ...marks) => `\x0b\x03${text("n")}${number(n)}${text("name")}${text(name)}${text("marks")}${list(...marks)}`;
+    const own = (name, ...marks) => value(text(name)) + value(list(...marks)), three = number(3), nine = number(9);
+    assert.equal(atFirst, own("The row") + own("The row") + value(list(three)).repeat(2) + value(list(said(0, "The row"))));
+    assert.equal(later, own("The row", nine) + own("The row", nine) + value(list(three, number(4))).repeat(2) + value(list(said(7, "The row", nine))));
+    assert.deepEqual([told[0].Point, told[1].Point], [[0], [7, nine]].map(([n, ...marks]) =>
+        ({ "row.n": 5, text: own("Mine") + value(list(said(5, "Mine"), said(n, "The row", ...marks))) })));
+
     // What a player sees through is an input beside the game's own, once their program has said one, and never one of the
     // game's own fields; of a game that takes no input too
     const camera = { position: [1.5, 2, -3.25], angles: [0, 90, 0], fieldOfView: 60, aspect: 1.5, nearClipPlane: 0.3, farClipPlane: 1000 };

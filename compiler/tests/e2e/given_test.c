@@ -24,6 +24,7 @@ PURR_TEST(given_what_the_functions_a_call_reaches_need)
     const int32_t calls[] = {17, 43, 56, 57, 5, 14, 77, 88, 99, 13, 9, 8, 10, 9, 7, 31, 5606, 0, 61, 62, -55, 63, -62, 65, 64, 70};
     int at = said(&world, 0, calls, (int)(sizeof calls / sizeof calls[0]));
     PURR_CHECK(world.Bank.gold == 3);
+    PURR_CHECK(world.Bank.own == 3);
     purr_world_tick(&world);
     const int32_t rows[] = {56, 1056, 0, 6056, 3056, 7, 1007, 0, 6007, 3007, 1, 1001, 0, 6001, 3001};
     at = said(&world, at, rows, (int)(sizeof rows / sizeof rows[0]));

@@ -235,6 +235,7 @@ static int saturated(const int64_t size)
 layout type_layout(const type t)
 {
     if (t.kind == TY_BOOL || t.kind == TY_BYTE) return (layout){1, 1};
+    if (t.kind == TY_STRUCT && t.decl && t.decl->is_shared) return (layout){4, 4}; // uint32_t purr_store handle
     if (t.kind == TY_STRUCT || t.kind == TY_COMPONENT || t.kind == TY_SINGLETON || t.kind == TY_EVENT) return decl_layout(t.decl);
     if (t.kind == TY_RECORD) return (layout){(int)sizeof(purr_devices), 4}; // The input's devices
     if (t.kind == TY_LONG) return (layout){8, 8};
@@ -308,6 +309,7 @@ bool type_holds_long_array(const type t)
         return elements > PURR_ARRAY_MOST || type_holds_long_array(element);
     }
     if (t.kind != TY_STRUCT) return false;
+    if (t.decl && t.decl->is_shared) return false;
     if (t.decl->long_arrays == 0) {
         t.decl->long_arrays = 1;
         for (int i = 0; i < t.decl->fields.count && t.decl->long_arrays == 1; i++) {
@@ -317,6 +319,22 @@ bool type_holds_long_array(const type t)
     return t.decl->long_arrays == 2;
 }
 
+bool field_snaps(const field *f)
+{
+    for (int k = 0; k < f->attributes.count; k++) if (str_eq_c(f->attributes.items[k].name, "Snap")) return true;
+    return false;
+}
+
+bool type_leads_to_gliding(const type t)
+{
+    if (t.kind != TY_STRUCT || !t.decl || t.decl->optional_of || t.decl->interpolate) return false;
+    if (t.decl->is_shared) return t.decl->leads_to_gliding;
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        if (!field_snaps(&t.decl->fields.items[i]) && type_leads_to_gliding(t.decl->fields.items[i].type)) return true;
+    }
+    return false;
+}
+
 bool type_blends(const type t)
 {
     if (type_is_double_based(t)) return true;
@@ -324,13 +342,12 @@ bool type_blends(const type t)
     if (type_dim(t) >= 2) return type_is_float_based(t);
     if (matrix_dim(t) > 0) return true;
     if (t.kind != TY_STRUCT) return false;
+    if (t.decl && t.decl->is_shared) return t.decl->leads_to_gliding; // The object there is, as it says (purr_objects_gliding)
     if (t.decl->optional_of) return false; // A T? field: a value or nothing, which nothing is between
     if (t.decl->interpolate) return true; // Its own way
     for (int i = 0; i < t.decl->fields.count; i++) {
         const field *f = &t.decl->fields.items[i];
-        bool snaps = false;
-        for (int k = 0; k < f->attributes.count; k++) snaps |= str_eq_c(f->attributes.items[k].name, "Snap");
-        if (!snaps && type_blends(f->type)) return true;
+        if (!field_snaps(f) && type_blends(f->type)) return true;
     }
     return false;
 }
@@ -584,4 +601,65 @@ const char *type_c_name(const type t)
         if (builtins[i].kind == t.kind) return builtins[i].c_name;
     }
     return "void";
+}
+
+static bool filled_makes_in(const type t, type_walk *been)
+{
+    if (!t.decl) return false;
+    if (t.kind == TY_ARRAY) return filled_makes_in(t.decl->fields.items[0].type, been);
+    if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON) return false;
+    if (t.decl->is_object) return true;
+    if (t.decl->is_shared || t.decl->optional_of) return false;
+    if (!type_walk_new(been, t.decl)) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) if (filled_makes_in(t.decl->fields.items[i].type, been)) return true;
+    return false;
+}
+
+bool filled_makes(const type t)
+{
+    type_walk been = {0};
+    return filled_makes_in(t, &been);
+}
+
+static bool default_makes_in(type t, type_walk *been);
+
+static bool value_makes_in(const expr *e, type_walk *been)
+{
+    if (!e) return false;
+    if (e->bind == BIND_CONST && e->constant) return !e->constant->kept_as && value_makes_in(e->constant->value, been); // (Else it's the match's own one)
+    if (e->kind == E_LITERAL && ((e->type.kind == TY_STRUCT && e->type.decl->is_shared) || (!e->of_value && default_makes_in(e->type, been)))) return true;
+    if (e->kind == E_DEFAULT && default_makes_in(e->type, been)) return true;
+    if (e->kind == E_LIST && e->sized && default_makes_in(e->type.decl->fields.items[0].type, been)) return true;
+    if (e->method && mask_any(e->method->shared_allocs)) return true;
+    if (value_makes_in(e->object, been) || value_makes_in(e->lhs, been) || value_makes_in(e->rhs, been) || value_makes_in(e->cond, been)) return true;
+    for (int i = 0; i < e->args.count; i++) if (value_makes_in(e->args.items[i], been)) return true;
+    for (int i = 0; i < e->inits.count; i++) if (value_makes_in(e->inits.items[i].value, been)) return true;
+    return false;
+}
+
+static bool default_makes_in(const type t, type_walk *been)
+{
+    if (t.kind == TY_ARRAY) return filled_makes(t);
+    if (!t.decl || (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON)) return false;
+    if (t.decl->is_object) return true;
+    if (t.decl->is_shared || t.decl->optional_of) return false;
+    if (!type_walk_new(been, t.decl)) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        const field *f = &t.decl->fields.items[i];
+        const bool said = f->default_value && f->default_value->kind != E_DEFAULT;
+        if (said ? value_makes_in(f->default_value, been) : default_makes_in(f->type, been)) return true;
+    }
+    return false;
+}
+
+bool default_makes(const type t)
+{
+    type_walk been = {0};
+    return default_makes_in(t, &been);
+}
+
+bool value_makes(const expr *e)
+{
+    type_walk been = {0};
+    return value_makes_in(e, &been);
 }

@@ -45,7 +45,7 @@ system Bench__step(mut Bench bench)
     List<int> kept = bench.tags.Where(one__69_19) { return Bench_big__68_6(big__by, one__69_19); };
     bench.said.Add(kept.count * 100 + kept[0] * 10 + kept[1]);
     bench.said.Add((bench.tags.Any(one__71_24) { return Bench_big__68_6(big__by, one__71_24); } ? 1 : 0));
-    mut List<int> sorted = bench.tags;
+    mut List<int> sorted = bench.tags.Copy();
     sorted.Sort(a__74_9, b__74_9) { return Bench_falling__72_6(a__74_9, b__74_9); }
     bench.said.Add(sorted[0] * 100 + sorted[1] * 10 + sorted[4]);
     bench.said.Add(bench.tags.Select<int>(one__76_19) { return Bench_scaled__46_6(scaled__by, one__76_19); }[1]);
@@ -67,14 +67,7 @@ system Bench__step(mut Bench bench)
     bench.said.Add(Bench_letters__93_6(letters__hi, 4));
     bench.tools.Add(Bench_Tool { });
     bench.tools.Add(Bench_Tool { });
-    mut Bench_Tool out__101_28_0 = bench.tools[1];
-    mut int gave__101_18 = Bench_use__98_6(out__101_28_0);
-    bench.tools[1] = out__101_28_0;
-    int before__101_33 = gave__101_18 * 100;
-    mut Bench_Tool out__101_55_3 = bench.tools[1];
-    mut int gave__101_45 = Bench_use__98_6(out__101_55_3);
-    bench.tools[1] = out__101_55_3;
-    bench.said.Add(before__101_33 + gave__101_45 * 10 + bench.tools[1].uses + bench.tools[0].uses);
+    bench.said.Add(Bench_use__98_6(bench.tools[1]) * 100 + Bench_use__98_6(bench.tools[1]) * 10 + bench.tools[1].uses + bench.tools[0].uses);
     bench.said.Add(((Bench_Tool__worn(bench.tools[1], 2) ? 1 : 0)) * 10 + ((Bench_Tool__worn(bench.tools[0], 2) ? 1 : 0)));
     int entity = 4;
     int event__entity = entity;
@@ -205,3 +198,5 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

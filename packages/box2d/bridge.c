@@ -170,7 +170,8 @@ typedef struct physics {
     purr_map fixtures;
     purr_list topology;
     bool topology_changed;
-    uint8_t topology_padding[7];
+    bool mixed; // Whether a shape was ever told to mix otherwise than usual (mixing.inc)
+    uint8_t topology_padding[6];
     int64_t shard_moves; // Shards.moves as the last tick had it
     purr_map copies;     // Other shards' bodies near this one's border, by entity...
     purr_map copy_of;    // ...and whose each copy is
@@ -291,6 +292,7 @@ typedef struct world {
     uint64_t kinds_at;    // ...a body's kind that was known is another, or none
     uint64_t controls_at; // ...a body's controls were put down
     uint64_t shapes_at;   // ...a shape's bytes were put down or forgotten, or all of them were
+    uint64_t shapes_from; // ...or the world was made, or made again from an image
 } world;
 
 static world worlds[WORLDS];
@@ -738,7 +740,7 @@ static void make(world *w, const int workers)
     }
     if (w->controls) memset(w->controls, 0, (size_t)w->controls_room * sizeof *w->controls);
     if (w->kinds) memset(w->kinds, 0, w->kinds_room);
-    w->kinds_at = w->controls_at = w->shapes_at = moment();
+    w->kinds_at = w->controls_at = w->shapes_at = w->shapes_from = moment();
 }
 
 static void unmake(world *w)
@@ -883,7 +885,7 @@ static world *restore(const uint8_t *image, const int32_t size, const int64_t st
     }
     if (w->controls) memset(w->controls, 0, (size_t)w->controls_room * sizeof *w->controls);
     if (w->kinds) memset(w->kinds, 0, w->kinds_room); // Its bodies are the image's now: none is known
-    w->kinds_at = w->controls_at = w->shapes_at = moment(); // ...and no run is left alone by what was
+    w->kinds_at = w->controls_at = w->shapes_at = w->shapes_from = moment(); // ...and no run is left alone by what was
     w->image_size = size;
     w->before_good = false; // Its next image is written whole
     b2World_SetCustomFilterCallback(w->id, sensor_filter, NULL);
@@ -1493,8 +1495,11 @@ void b2t_own(purr_rows *rows, physics *p)
     }
 }
 
+static uint64_t shapes_made; // Shapes made, or about to be, which KeepMixing asks of (mixing.inc)
+
 static b2ShapeDef shape_def(const float density, const float friction, const float bounce, const bool sensor)
 {
+    shapes_made++;
     b2ShapeDef def = b2DefaultShapeDef();
     def.density = density;
     def.material.friction = friction;
@@ -1733,13 +1738,22 @@ float b2t_length_units_now(void)
     return b2GetLengthUnitsPerMeter();
 }
 
+// How shapes mix, as Box2D takes it (b2MixingWay): a way there isn't is as usual
+static uint32_t ways_good(const uint32_t friction, const uint32_t bounce)
+{
+    return (friction <= b2_mixTaken ? friction : 0u) | (bounce <= b2_mixTaken ? bounce << 8 : 0u);
+}
+
+#include "belts.inc"
+
 int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2 asked_gravity, const float stiffness, const float damping,
                  const float push_speed, const float bounce_speed, const float hit_speed, const bool sleeping, const bool damp_first,
-                 const float spin_limit)
+                 const float spin_limit, const int32_t friction_mix, const int32_t bounce_mix)
 {
     world *w = active;
     lost_count = 0;
     const int32_t aimed = aims_taken();
+    const int32_t laid = belts_taken();
     tune(w, stiffness, damping, push_speed, bounce_speed, hit_speed, sleeping);
     // Gravity that isn't what the world's last step had: the world's own is in its image, so it's the
     // last step's wherever the world came from
@@ -1747,6 +1761,9 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     const purr_float2 gravity = gravity_good(asked_gravity, pulled);
     const int32_t substeps = substeps_good(asked_substeps);
     const bool turned = pulled.x != gravity.x || pulled.y != gravity.y;
+    // ...and another way for shapes that don't say how they mix (mixing.inc), which wakes them too
+    const uint32_t mixing = ways_good((uint32_t)friction_mix, (uint32_t)bounce_mix);
+    const bool remixed = b2World_GetMixing(w->id) != mixing;
     // Nothing awake, nothing done to the world since its last step, and what pulls on it as it was: a
     // step would leave it as it is. The stamp stays, which says so.
     const int32_t far = far_count;
@@ -1758,12 +1775,13 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
         return held_step(w, dt);
     }
     let_through_together();
-    if (!turned && w->stamp != 0 && w->chain == (uint64_t)w->stamp && b2World_GetAwakeBodyCount(w->id) == 0) return w->stamp;
+    if (!turned && !remixed && w->stamp != 0 && w->chain == (uint64_t)w->stamp && b2World_GetAwakeBodyCount(w->id) == 0) return w->stamp;
     note('s', &dt, sizeof dt);
     note('s', &substeps, sizeof substeps);
     note('s', &gravity, sizeof gravity);
     if (damp_first) note('D', &damp_first, sizeof damp_first);
     if (spin_limit >= 0) note('l', &spin_limit, sizeof spin_limit);
+    if (remixed) note('m', &mixing, sizeof mixing);
     push_old(w, damp_first ? dt : 0);
     push_new(w, damp_first ? dt : 0);
     b2World_SetGravity(w->id, (b2Vec2){gravity.x, gravity.y});
@@ -1776,6 +1794,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
         b2World_EnableSleeping(w->id, !sleeping);
         b2World_EnableSleeping(w->id, sleeping);
     }
+    b2World_SetMixing(w->id, mixing);
     slept = put_to_sleep(w);
     send_targets(w, aimed, dt, substeps);
     // ...and what's far from this client's player is held where it is, in its predicted ticks: a world
@@ -1793,6 +1812,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     const uint64_t began = measuring ? purr_time_now_ns() : 0;
     if (damp_first) b2World_DampFirst(w->id);
     if (spin_limit >= 0) b2World_LimitSpin(w->id, spin_limit);
+    move_belts(w, laid);
     b2World_Step(w->id, dt, substeps);
     ignored_count = 0; // The pairs were this step's (ignored.inc)
     layer_rows_on = false; // ...and so was the layer matrix (layers.inc)
@@ -4301,6 +4321,7 @@ void b2t_keep_one_way(purr_rows *rows, physics *p)
         }
     }
 }
+#include "mixing.inc"
 #include "pairs.inc"
 #include "changed.inc"
 #include "parts.inc"

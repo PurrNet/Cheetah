@@ -1,5 +1,0 @@
-// expect: an indexed element can't be a 'mut' argument to 'Copy'
-scene Main { }
-component Table { List<List<int>> rows; }
-void Copy(mut List<int> row, List<List<int>> rows) { foreach (var one in rows) row.Add(one.count); }
-system Order(mut Table table) { Copy(table.rows[0], table.rows); }

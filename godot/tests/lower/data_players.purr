@@ -47,18 +47,17 @@ event(PlayerLeft e) Board__on_left(mut Board board)
     {
         board.best.rival = e.player;
     }
-    for (mut int row__at49 = 0; row__at49 < board.rows.count; row__at49++)
+    foreach (var row__at in board.rows)
     {
-        if (board.rows[row__at49].player == e.player)
+        mut Board_Row row = row__at;
+        if (row.player == e.player)
         {
-            board.rows[row__at49].player = default;
+            row.player = default;
         }
     }
     if (board.rows.count > 0)
     {
-        mut Board_Row out__53_7_0 = board.rows[0];
-        Board_Row__give(out__53_7_0, e.player);
-        board.rows[0] = out__53_7_0;
+        Board_Row__give(board.rows[0], e.player);
         board.leader = board.rows[0].player;
     }
 }
@@ -78,11 +77,11 @@ system Board__step(mut Board board)
 
 int Board_score_of(PlayerID player) given (Board board)
 {
-    for (mut int row__at58 = 0; row__at58 < board.rows.count; row__at58++)
+    foreach (var row in board.rows)
     {
-        if (board.rows[row__at58].player == player)
+        if (row.player == player)
         {
-            return board.rows[row__at58].score;
+            return row.score;
         }
     }
     return 0;
@@ -114,3 +113,5 @@ event(EarlySpawned) FillMain(with Main)
 [Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
 [Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
 [Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

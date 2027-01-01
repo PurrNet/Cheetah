@@ -81,7 +81,7 @@ struct SeenBall
     float radius;
 }
 
-float3 Physics3D_Through(float2 position, Camera camera)
+float3 Physics3D_Through(float2 position, purr_ref Camera camera)
 {
     var half = camera.pixels * 0.5;
     var across = (position - half) / half.y * Math.Tan(Math.Radians(camera.fov) * 0.5);

@@ -44,14 +44,16 @@ system Game_Count(mut Tally tally, query (Spark spark) everySpark)
 [Tick]
 system Game_Sum(mut Tally tally, query (Spark spark) everySpark)
 {
-    mut double sumTotal = 0;
-    mut float sum = 0;
-    foreach (var s in everySpark)
-    {
-        sumTotal += double(s.spark.heat);
-    }
-    sum = float(sumTotal);
-    tally.heat = sum;
+    tally.heat = purr_value {
+        mut double sumTotal = 0;
+        mut float sum = 0;
+        foreach (var s in everySpark)
+        {
+            sumTotal += double(s.spark.heat);
+        }
+        sum = float(sumTotal);
+        return sum;
+    };
     parallel (var spark in everySpark)
     {
         if (Math.Length(spark.spark.at) > 10) Send(Gone { });
@@ -68,12 +70,14 @@ component Furnace
 system Furnace_Gather(Transform transform, mut Furnace furnace, query (Spark spark) everySpark)
 {
     furnace.total = 0;
-    mut int count = 0;
-    foreach (var s in everySpark)
-    {
-        if (s.spark.heat > 1) count += 1;
-    }
-    furnace.far = count;
+    furnace.far = purr_value {
+        mut int count = 0;
+        foreach (var s in everySpark)
+        {
+            if (s.spark.heat > 1) count += 1;
+        }
+        return count;
+    };
     foreach (var spark in everySpark)
     {
         furnace.total += spark.spark.heat;

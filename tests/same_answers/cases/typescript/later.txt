@@ -298,7 +298,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { this.fill(); this.bag.find(b => b.id === 2)?.hit(3); this.bag.find(b => b.id === 7)?.hit(3); this.out.push(`${this.bag[1]!.count}`); }
 }
 
-### AtHit: refused PTS0002
+### AtHit
 class ItSlot { id: i32 = 0; count: i32 = 0; constructor(id: i32 = 0, count: i32 = 0) { this.id = id; this.count = count; } hit(by: i32) { this.count -= by; } plus(n: i32): i32 { return this.count + n; } both(a: i32, b: i32, c: i32): i32 { this.count += a * 100 + b * 10 + c; return this.count; } }
 export class It extends Simulated {
     out: string[] = [];

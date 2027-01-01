@@ -25,6 +25,7 @@ public partial class Looker : SimulatedRigidBody3D
         ray.Exclude = new Godot.Collections.Array<Rid> { GetRid() };
         ray.HitFromInside = true;
         ray.CollideWithBodies = true;
+        ray.HitBackFaces = false;
         var hit = space.IntersectRay(ray);
         Hit = hit.Count > 0;
         if (Hit) At = hit["position"].AsVector3();

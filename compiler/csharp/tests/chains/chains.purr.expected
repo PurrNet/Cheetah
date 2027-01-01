@@ -90,127 +90,159 @@ system Chains_Count(mut Squad squad, query (Unit unit) everyUnit, World world)
 {
     squad.ticks += 1;
     squad.ready = squad.ticks > 1;
-    mut int count = 0;
-    foreach (var u in squad.units)
-    {
-        if (world.Get<Unit>(u).hp > 0) count += 1;
-    }
-    squad.alive = count;
-    mut int sum = 0;
-    foreach (var item in squad.scores)
-    {
-        sum += item;
-    }
-    squad.total = sum;
-    mut int sum2 = 0;
-    foreach (var s in squad.scores)
-    {
-        sum2 += s * 2;
-    }
-    squad.doubled = sum2;
-    mut int sum3 = 0;
-    foreach (var u in squad.units)
-    {
-        sum3 += world.Get<Unit>(u).hp;
-    }
-    squad.hpSum = sum3;
+    squad.alive = purr_value {
+        mut int count = 0;
+        foreach (var u in squad.units)
+        {
+            if (world.Get<Unit>(u).hp > 0) count += 1;
+        }
+        return count;
+    };
+    squad.total = purr_value {
+        mut int sum = 0;
+        foreach (var item in squad.scores)
+        {
+            sum += item;
+        }
+        return sum;
+    };
+    squad.doubled = purr_value {
+        mut int sum2 = 0;
+        foreach (var s in squad.scores)
+        {
+            sum2 += s * 2;
+        }
+        return sum2;
+    };
+    squad.hpSum = purr_value {
+        mut int sum3 = 0;
+        foreach (var u in squad.units)
+        {
+            sum3 += world.Get<Unit>(u).hp;
+        }
+        return sum3;
+    };
     mut int even = 0;
     foreach (var s in squad.scores)
     {
         if (s % 2 == 0) even += 1;
     }
     squad.evens = even;
-    mut int count2 = 0;
-    foreach (var s in squad.scores)
-    {
-        var t2 = s * 3;
-        if (!(t2 > 10)) continue;
-        count2 += 1;
-    }
-    squad.tripled = count2;
-    mut int count3 = 0;
-    foreach (var item in everyUnit)
-    {
-        count3 += 1;
-    }
-    squad.unitCount = count3;
-    mut int count4 = 0;
-    foreach (var u in everyUnit)
-    {
-        if (u.unit.team == 0) count4 += 1;
-    }
-    squad.team0 = count4;
+    squad.tripled = purr_value {
+        mut int count2 = 0;
+        foreach (var s in squad.scores)
+        {
+            var t2 = s * 3;
+            if (!(t2 > 10)) continue;
+            count2 += 1;
+        }
+        return count2;
+    };
+    squad.unitCount = purr_value {
+        mut int count3 = 0;
+        foreach (var item in everyUnit)
+        {
+            count3 += 1;
+        }
+        return count3;
+    };
+    squad.team0 = purr_value {
+        mut int count4 = 0;
+        foreach (var u in everyUnit)
+        {
+            if (u.unit.team == 0) count4 += 1;
+        }
+        return count4;
+    };
     squad.direct = squad.scores.count + squad.scores[0] + squad.scores[squad.scores.count - 1] + ((squad.scores.count > 0) ? 100 : 0);
-    mut double sum4Total = 0;
-    mut float sum4 = 0;
-    foreach (var u in everyUnit)
-    {
-        sum4Total += double(u.unit.reach);
-    }
-    sum4 = float(sum4Total);
-    squad.reaches = sum4;
+    squad.reaches = purr_value {
+        mut double sum4Total = 0;
+        mut float sum4 = 0;
+        foreach (var u in everyUnit)
+        {
+            sum4Total += double(u.unit.reach);
+        }
+        sum4 = float(sum4Total);
+        return sum4;
+    };
 }
 
 [Tick]
 system Chains_Search(mut Squad squad, query (Unit unit) everyUnit, World world)
 {
-    mut bool any = false;
-    foreach (var u in everyUnit)
-    {
-        if (u.unit.hp > 7)
+    squad.anyStrong = purr_value {
+        mut bool any = false;
+        foreach (var u in everyUnit)
         {
-            any = true;
-            break;
+            if (u.unit.hp > 7)
+            {
+                any = true;
+                break;
+            }
         }
-    }
-    squad.anyStrong = any;
-    mut bool all = true;
-    foreach (var u in everyUnit)
-    {
-        if (!(u.unit.hp > 0))
+        return any;
+    };
+    squad.allAlive = purr_value {
+        mut bool all = true;
+        foreach (var u in everyUnit)
         {
-            all = false;
-            break;
+            if (!(u.unit.hp > 0))
+            {
+                all = false;
+                break;
+            }
         }
-    }
-    squad.allAlive = all;
-    mut Entity first = default;
-    foreach (var u in squad.units)
-    {
-        if (world.Get<Unit>(u).hp < 5)
+        return all;
+    };
+    squad.firstHurt = purr_value {
+        mut Entity first = default;
+        foreach (var u in squad.units)
         {
-            first = u;
-            break;
+            if (world.Get<Unit>(u).hp < 5)
+            {
+                first = u;
+                break;
+            }
         }
-    }
-    squad.firstHurt = first;
-    mut Entity last = default;
-    foreach (var u in squad.units)
-    {
-        if (world.Get<Unit>(u).hp > 0) last = u;
-    }
-    squad.lastAlive = last;
-    mut int first2 = default;
-    foreach (var s in squad.scores)
-    {
-        if (s > 4)
+        return first;
+    };
+    squad.lastAlive = purr_value {
+        mut Entity last = default;
+        for (int purrAt = squad.units.count - 1; purrAt >= 0; purrAt--)
         {
-            first2 = s;
-            break;
+            var u = squad.units[purrAt];
+            if (world.Get<Unit>(u).hp > 0)
+            {
+                last = u;
+                break;
+            }
         }
-    }
-    squad.firstScore = first2;
-    mut int last2 = default;
-    foreach (var s in squad.scores)
-    {
-        if (!(s < 7)) continue;
-        last2 = s;
-    }
-    squad.lastScore = last2;
-    mut bool has = false;
-    if (!squad.scores.Contains(7))
-    {
+        return last;
+    };
+    squad.firstScore = purr_value {
+        mut int first2 = default;
+        foreach (var s in squad.scores)
+        {
+            if (s > 4)
+            {
+                first2 = s;
+                break;
+            }
+        }
+        return first2;
+    };
+    squad.lastScore = purr_value {
+        mut int last2 = default;
+        foreach (var s in squad.scores)
+        {
+            if (!(s < 7)) continue;
+            last2 = s;
+        }
+        return last2;
+    };
+    squad.has = squad.scores.Contains(7) || purr_value {
         var sought = 8;
+        mut bool has = false;
         foreach (var s in squad.scores)
         {
             if ((s * 2) == sought)
@@ -219,223 +251,261 @@ system Chains_Search(mut Squad squad, query (Unit unit) everyUnit, World world)
                 break;
             }
         }
-    }
-    squad.has = squad.scores.Contains(7) || has;
-    var sought2 = 8;
-    mut bool has2 = false;
-    foreach (var s in squad.scores)
-    {
-        if ((s * 2) == sought2)
+        return has;
+    };
+    squad.hasDouble = purr_value {
+        var sought2 = 8;
+        mut bool has2 = false;
+        foreach (var s in squad.scores)
         {
-            has2 = true;
-            break;
+            if ((s * 2) == sought2)
+            {
+                has2 = true;
+                break;
+            }
         }
-    }
-    squad.hasDouble = has2;
-    var sought3 = 5;
-    mut bool has3 = false;
-    foreach (var s in squad.scores)
-    {
-        if ((s * 2) == sought3)
+        return has2;
+    };
+    squad.hasNone = purr_value {
+        var sought3 = 5;
+        mut bool has3 = false;
+        foreach (var s in squad.scores)
         {
-            has3 = true;
-            break;
+            if ((s * 2) == sought3)
+            {
+                has3 = true;
+                break;
+            }
         }
-    }
-    squad.hasNone = has3;
-    mut bool any2 = false;
-    foreach (var s in squad.scores)
-    {
-        if (s < 0)
+        return has3;
+    };
+    if (purr_value {
+        mut bool any2 = false;
+        foreach (var s in squad.scores)
         {
-            any2 = true;
-            break;
+            if (s < 0)
+            {
+                any2 = true;
+                break;
+            }
         }
-    }
-    if (any2) squad.negative = true;
-    mut bool first3Taken = false;
-    mut int first3Key = default;
-    mut Entity first3 = default;
-    foreach (var u in everyUnit)
-    {
-        if (!(u.unit.hp > 0)) continue;
-        var key = u.unit.hp;
-        if (!first3Taken || key < first3Key)
+        return any2;
+    }) squad.negative = true;
+    squad.weakest = purr_value {
+        mut bool first3Taken = false;
+        mut int first3Key = default;
+        mut Entity first3 = default;
+        foreach (var u in everyUnit)
         {
-            first3Taken = true;
-            first3Key = key;
-            first3 = u.entity;
+            if (!(u.unit.hp > 0)) continue;
+            var key = u.unit.hp;
+            if (!first3Taken || key < first3Key)
+            {
+                first3Taken = true;
+                first3Key = key;
+                first3 = u.entity;
+            }
         }
-    }
-    squad.weakest = first3;
-    mut bool first4Taken = false;
-    mut int first4Key = default;
-    mut Entity first4 = default;
-    foreach (var u in everyUnit)
-    {
-        var key2 = u.unit.hp;
-        if (!first4Taken || key2 > first4Key)
+        return first3;
+    };
+    squad.strongest = purr_value {
+        mut bool first4Taken = false;
+        mut int first4Key = default;
+        mut Entity first4 = default;
+        foreach (var u in everyUnit)
         {
-            first4Taken = true;
-            first4Key = key2;
-            first4 = u.entity;
+            var key2 = u.unit.hp;
+            if (!first4Taken || key2 > first4Key)
+            {
+                first4Taken = true;
+                first4Key = key2;
+                first4 = u.entity;
+            }
         }
-    }
-    squad.strongest = first4;
-    mut bool last3Taken = false;
-    mut int last3Key = default;
-    mut Entity last3 = default;
-    foreach (var u in everyUnit)
-    {
-        var key3 = u.unit.hp;
-        if (!last3Taken || key3 >= last3Key)
+        return first4;
+    };
+    squad.lastStrong = purr_value {
+        mut bool last3Taken = false;
+        mut int last3Key = default;
+        mut Entity last3 = default;
+        foreach (var u in everyUnit)
         {
-            last3Taken = true;
-            last3Key = key3;
-            last3 = u.entity;
+            var key3 = u.unit.hp;
+            if (!last3Taken || key3 >= last3Key)
+            {
+                last3Taken = true;
+                last3Key = key3;
+                last3 = u.entity;
+            }
         }
-    }
-    squad.lastStrong = last3;
-    mut bool first5Taken = false;
-    mut float first5Key = default;
-    mut float first5 = default;
-    foreach (var u in everyUnit)
-    {
-        var key4 = u.unit.reach;
-        if (!first5Taken || key4 < first5Key)
+        return last3;
+    };
+    squad.nearestReach = purr_value {
+        mut bool first5Taken = false;
+        mut float first5Key = default;
+        mut float first5 = default;
+        foreach (var u in everyUnit)
         {
-            first5Taken = true;
-            first5Key = key4;
-            first5 = u.unit.reach;
+            var key4 = u.unit.reach;
+            if (!first5Taken || key4 < first5Key)
+            {
+                first5Taken = true;
+                first5Key = key4;
+                first5 = u.unit.reach;
+            }
         }
-    }
-    squad.nearestReach = first5;
-    mut bool first6Taken = false;
-    mut int first6Key = default;
-    mut int first6 = default;
-    foreach (var s in squad.scores)
-    {
-        var key5 = s / 4;
-        if (!first6Taken || key5 < first6Key)
+        return first5;
+    };
+    squad.tieFirst = purr_value {
+        mut bool first6Taken = false;
+        mut int first6Key = default;
+        mut int first6 = default;
+        foreach (var s in squad.scores)
         {
-            first6Taken = true;
-            first6Key = key5;
-            first6 = s;
+            var key5 = s / 4;
+            if (!first6Taken || key5 < first6Key)
+            {
+                first6Taken = true;
+                first6Key = key5;
+                first6 = s;
+            }
         }
-    }
-    squad.tieFirst = first6;
-    mut bool last4Taken = false;
-    mut int last4Key = default;
-    mut int last4 = default;
-    foreach (var s in squad.scores)
-    {
-        var key6 = s / 4;
-        if (!last4Taken || key6 >= last4Key)
+        return first6;
+    };
+    squad.tieLast = purr_value {
+        mut bool last4Taken = false;
+        mut int last4Key = default;
+        mut int last4 = default;
+        foreach (var s in squad.scores)
         {
-            last4Taken = true;
-            last4Key = key6;
-            last4 = s;
+            var key6 = s / 4;
+            if (!last4Taken || key6 >= last4Key)
+            {
+                last4Taken = true;
+                last4Key = key6;
+                last4 = s;
+            }
         }
-    }
-    squad.tieLast = last4;
-    mut bool first7Taken = false;
-    mut int first7Key = default;
-    mut int first7 = default;
-    foreach (var s in squad.scores)
-    {
-        var key7 = s / 4;
-        if (!first7Taken || key7 > first7Key)
+        return last4;
+    };
+    squad.tieDown = purr_value {
+        mut bool first7Taken = false;
+        mut int first7Key = default;
+        mut int first7 = default;
+        foreach (var s in squad.scores)
         {
-            first7Taken = true;
-            first7Key = key7;
-            first7 = s;
+            var key7 = s / 4;
+            if (!first7Taken || key7 > first7Key)
+            {
+                first7Taken = true;
+                first7Key = key7;
+                first7 = s;
+            }
         }
-    }
-    squad.tieDown = first7;
-    mut bool last5Taken = false;
-    mut int last5Key = default;
-    mut int last5 = default;
-    foreach (var s in squad.scores)
-    {
-        var key8 = s / 4;
-        if (!last5Taken || key8 <= last5Key)
+        return first7;
+    };
+    squad.tieDownLast = purr_value {
+        mut bool last5Taken = false;
+        mut int last5Key = default;
+        mut int last5 = default;
+        foreach (var s in squad.scores)
         {
-            last5Taken = true;
-            last5Key = key8;
-            last5 = s;
+            var key8 = s / 4;
+            if (!last5Taken || key8 <= last5Key)
+            {
+                last5Taken = true;
+                last5Key = key8;
+                last5 = s;
+            }
         }
-    }
-    squad.tieDownLast = last5;
-    mut bool first8Taken = false;
-    mut float first8Key = default;
-    mut int first8 = default;
-    foreach (var s in squad.scores)
-    {
-        var key9 = 3.4028235E+38;
-        if (!first8Taken || key9 < first8Key)
+        return last5;
+    };
+    squad.far = purr_value {
+        mut bool first8Taken = false;
+        mut float first8Key = default;
+        mut int first8 = default;
+        foreach (var s in squad.scores)
         {
-            first8Taken = true;
-            first8Key = key9;
-            first8 = s;
+            var key9 = 3.4028235E+38;
+            if (!first8Taken || key9 < first8Key)
+            {
+                first8Taken = true;
+                first8Key = key9;
+                first8 = s;
+            }
         }
-    }
-    squad.far = first8;
-    mut bool last6Taken = false;
-    mut int last6Key = default;
-    mut int last6 = default;
-    foreach (var s in squad.scores)
-    {
-        var key10 = 0x80000000;
-        if (!last6Taken || key10 <= last6Key)
+        return first8;
+    };
+    squad.farLast = purr_value {
+        mut bool last6Taken = false;
+        mut int last6Key = default;
+        mut int last6 = default;
+        foreach (var s in squad.scores)
         {
-            last6Taken = true;
-            last6Key = key10;
-            last6 = s;
+            var key10 = 0x80000000;
+            if (!last6Taken || key10 <= last6Key)
+            {
+                last6Taken = true;
+                last6Key = key10;
+                last6 = s;
+            }
         }
-    }
-    squad.farLast = last6;
+        return last6;
+    };
 }
 
 [Tick]
 system Chains_Extremes(mut Squad squad, query (Unit unit) everyUnit)
 {
-    mut int least = 2147483647;
-    foreach (var s in squad.scores)
-    {
-        if (!(s > 0)) continue;
-        least = Math.Min(least, s);
-    }
-    squad.least = least;
-    mut int greatest = -2147483647 - 1;
-    foreach (var item in squad.scores)
-    {
-        greatest = Math.Max(greatest, item);
-    }
-    squad.most = greatest;
-    mut float greatest2 = -3.4028235E+38;
-    foreach (var u in everyUnit)
-    {
-        greatest2 = Math.Max(greatest2, u.unit.reach);
-    }
-    squad.reach = greatest2;
-    mut float least2 = 3.4028235E+38;
-    foreach (var u in everyUnit)
-    {
-        least2 = Math.Min(least2, u.unit.reach);
-    }
-    squad.nearest = least2;
-    mut long greatest3 = -9223372036854775807 - 1;
-    foreach (var s in squad.scores)
-    {
-        greatest3 = Math.Max(greatest3, long(s) * 1000000000);
-    }
-    squad.big = greatest3;
-    mut double least3 = 1.7976931348623157E+308d;
-    foreach (var s in squad.scores)
-    {
-        least3 = Math.Min(least3, s * 0.5d);
-    }
-    squad.wide = least3;
+    squad.least = purr_value {
+        mut int least = 2147483647;
+        foreach (var s in squad.scores)
+        {
+            if (!(s > 0)) continue;
+            least = Math.Min(least, s);
+        }
+        return least;
+    };
+    squad.most = purr_value {
+        mut int greatest = -2147483647 - 1;
+        foreach (var item in squad.scores)
+        {
+            greatest = Math.Max(greatest, item);
+        }
+        return greatest;
+    };
+    squad.reach = purr_value {
+        mut float greatest2 = -3.4028235E+38;
+        foreach (var u in everyUnit)
+        {
+            greatest2 = Math.Max(greatest2, u.unit.reach);
+        }
+        return greatest2;
+    };
+    squad.nearest = purr_value {
+        mut float least2 = 3.4028235E+38;
+        foreach (var u in everyUnit)
+        {
+            least2 = Math.Min(least2, u.unit.reach);
+        }
+        return least2;
+    };
+    squad.big = purr_value {
+        mut long greatest3 = -9223372036854775807 - 1;
+        foreach (var s in squad.scores)
+        {
+            greatest3 = Math.Max(greatest3, long(s) * 1000000000);
+        }
+        return greatest3;
+    };
+    squad.wide = purr_value {
+        mut double least3 = 1.7976931348623157E+308d;
+        foreach (var s in squad.scores)
+        {
+            least3 = Math.Min(least3, s * 0.5d);
+        }
+        return least3;
+    };
 }
 
 [Tick]
@@ -455,20 +525,24 @@ system Chains_Lists(mut Squad squad, query (Unit unit) everyUnit, World world)
     }
     squad.strongCount = strong.count;
     squad.strongSum = strong[0] + strong[1] + strong[2];
-    mut List<Entity> list = squad.units;
-    list.Sort(a, b)
-    {
-        return world.Get<Unit>(a).hp > world.Get<Unit>(b).hp;
-    }
-    squad.sorted = list;
+    squad.sorted = purr_value {
+        mut List<Entity> list = squad.units;
+        list.Sort(a, b)
+        {
+            return world.Get<Unit>(a).hp > world.Get<Unit>(b).hp;
+        }
+        return list;
+    };
     squad.sortedFirst = squad.sorted[0];
     squad.sortedLast = squad.sorted[2];
-    mut List<int> list2 = squad.scores;
-    list2.Sort(a2, b2)
-    {
-        return a2 < b2;
-    }
-    squad.ranked = list2;
+    squad.ranked = purr_value {
+        mut List<int> list2 = squad.scores;
+        list2.Sort(a2, b2)
+        {
+            return a2 < b2;
+        }
+        return list2;
+    };
     squad.rankedFirst = squad.ranked[0];
     squad.order = 0;
     mut List<Entity> unitSorted = [];
@@ -524,8 +598,7 @@ system Chains_Mark(query (with Unit) everyUnit, mut World world, with Squad)
 [Tick]
 system Chains_Guarded(mut Squad squad)
 {
-    if (squad.ready)
-    {
+    if (squad.ready && purr_value {
         mut bool any = false;
         foreach (var s in squad.scores)
         {
@@ -535,20 +608,18 @@ system Chains_Guarded(mut Squad squad)
                 break;
             }
         }
-        if (any) squad.guarded += 1;
-    }
-    mut int count = 0;
-    if (squad.ready)
-    {
+        return any;
+    }) squad.guarded += 1;
+    squad.picked = squad.ready ? purr_value {
+        mut int count = 0;
         foreach (var s in squad.scores)
         {
             if (s > 3) count += 1;
         }
-    }
-    squad.picked = squad.ready ? count : -1;
-    mut bool all = true;
-    if (squad.ready)
-    {
+        return count;
+    } : -1;
+    squad.either = !squad.ready || purr_value {
+        mut bool all = true;
         foreach (var s in squad.scores)
         {
             if (!(s > 0))
@@ -557,11 +628,10 @@ system Chains_Guarded(mut Squad squad)
                 break;
             }
         }
-    }
-    squad.either = !squad.ready || all ? 1 : 0;
-    mut bool all2 = true;
-    if (squad.ready)
-    {
+        return all;
+    } ? 1 : 0;
+    squad.within = squad.ready && purr_value {
+        mut bool all2 = true;
         foreach (var s in squad.scores)
         {
             if (!(s > -5))
@@ -570,8 +640,8 @@ system Chains_Guarded(mut Squad squad)
                 break;
             }
         }
-    }
-    squad.within = squad.ready && all2 ? 2 : 1;
+        return all2;
+    } ? 2 : 1;
     squad.above = Chains_Above(squad, 3);
     squad.over = Chains_Over(squad, 3);
 }
@@ -579,44 +649,57 @@ system Chains_Guarded(mut Squad squad)
 [Tick]
 system Chains_Finds(mut Squad squad, World world)
 {
-    mut int first = default;
-    foreach (var s in squad.scores)
-    {
-        if (s > 4)
+    squad.found = purr_value {
+        mut int first = default;
+        foreach (var s in squad.scores)
         {
-            first = s;
-            break;
+            if (s > 4)
+            {
+                first = s;
+                break;
+            }
         }
-    }
-    squad.found = first;
-    mut int last = default;
-    foreach (var s in squad.scores)
-    {
-        if (s < 5) last = s;
-    }
-    squad.foundLast = last;
+        return first;
+    };
+    squad.foundLast = purr_value {
+        mut int last = default;
+        for (int purrAt = squad.scores.count - 1; purrAt >= 0; purrAt--)
+        {
+            var s = squad.scores[purrAt];
+            if (s < 5)
+            {
+                last = s;
+                break;
+            }
+        }
+        return last;
+    };
     squad.index = squad.scores.FindIndex(s2) { return s2 == 2; };
     squad.noIndex = squad.scores.FindIndex(s3) { return s3 == 99; };
-    mut bool any = false;
-    foreach (var s in squad.scores)
-    {
-        if (s > 6)
+    squad.exists = purr_value {
+        mut bool any = false;
+        foreach (var s in squad.scores)
         {
-            any = true;
-            break;
+            if (s > 6)
+            {
+                any = true;
+                break;
+            }
         }
-    }
-    squad.exists = any;
-    mut bool all2 = true;
-    foreach (var s in squad.scores)
-    {
-        if (!(s > -2))
+        return any;
+    };
+    squad.every = purr_value {
+        mut bool all2 = true;
+        foreach (var s in squad.scores)
         {
-            all2 = false;
-            break;
+            if (!(s > -2))
+            {
+                all2 = false;
+                break;
+            }
         }
-    }
-    squad.every = all2;
+        return all2;
+    };
     mut List<int> all = [];
     foreach (var s in squad.scores)
     {
@@ -624,16 +707,18 @@ system Chains_Finds(mut Squad squad, World world)
         all.Add(s);
     }
     squad.bigs = all.count;
-    mut Entity first2 = default;
-    foreach (var u in squad.units)
-    {
-        if (world.Get<Unit>(u).hp == 0)
+    squad.hurt = purr_value {
+        mut Entity first2 = default;
+        foreach (var u in squad.units)
         {
-            first2 = u;
-            break;
+            if (world.Get<Unit>(u).hp == 0)
+            {
+                first2 = u;
+                break;
+            }
         }
-    }
-    squad.hurt = first2;
+        return first2;
+    };
 }
 
 event(EarlySpawned) Chains_Setup(with Main)
@@ -646,23 +731,27 @@ event(EarlySpawned) Chains_Setup(with Main)
     Spawn(Squad { scores = [4, -1, 7, 2, 7], units = [a, c, d] });
 }
 
-int Chains_Above(Squad squad, int floor)
+int Chains_Above(purr_ref Squad squad, int floor)
 {
-    mut int count = 0;
-    foreach (var s in squad.scores)
-    {
-        if (s > floor) count += 1;
-    }
-    return count;
+    return purr_value {
+        mut int count = 0;
+        foreach (var s in squad.scores)
+        {
+            if (s > floor) count += 1;
+        }
+        return count;
+    };
 }
 
-int Chains_Over(Squad squad, int floor)
+int Chains_Over(purr_ref Squad squad, int floor)
 {
-    mut int sum = 0;
-    foreach (var s in squad.scores)
-    {
-        if (!(s > floor)) continue;
-        sum += s;
-    }
-    return sum;
+    return purr_value {
+        mut int sum = 0;
+        foreach (var s in squad.scores)
+        {
+            if (!(s > floor)) continue;
+            sum += s;
+        }
+        return sum;
+    };
 }

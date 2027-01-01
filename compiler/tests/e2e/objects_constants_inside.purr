@@ -1,0 +1,115 @@
+// A constant or a row of data that has another's object in it: it's the same object in both, which the match fills in as it
+// starts, each once the one it names is there, whatever comes first in the file.
+
+struct Gem { int power; }
+
+struct Ring
+{
+    Gem gem;
+    int size;
+}
+
+struct Chest
+{
+    Ring ring;
+    List<int> marks = [1];
+}
+
+// Two places of one gem, and one of its own
+const List<Gem> CASE = [RUBY, RUBY, Gem { power = 7 }];
+const List<Ring> TRAY = [Ring { gem = RUBY, size = 2 }, BAND];
+const Ring BAND = Ring { gem = PEARL, size = 3 };
+const Gem PEARL = RUBY; // One gem by two names
+const Gem RUBY = Gem { power = 3 };
+const List<int> MARKS = [20, 21];
+const List<Gem> SAME = CASE;
+const Gem LAST = CASE[2]; // What's in another's place is the same object too
+const List<Gem> PICKED = [BAND.gem, LAST, Kind.Crown.chest.ring.gem];
+
+data Kind
+{
+    int price = 1;
+    List<int> marks = MARKS;
+    Gem gem;
+    Gem? spare;
+    List<Gem> shown;
+    Chest chest;
+}
+
+data Kind Crown { price = 5, gem = RUBY, spare = RUBY, shown = [RUBY, Kind.Orb.gem], chest = Chest { ring = BAND, marks = MARKS } }
+data Kind Orb { gem = Gem { power = 40 }, marks = [9] }
+data Kind Plain { gem = CASE[2] }
+
+singleton Bag
+{
+    Gem gem;
+    List<Gem> gems;
+    List<Ring> tray;
+    List<int> marks;
+    Gem orb;
+    Gem own;
+    Chest chest;
+    Ring band;
+}
+
+singleton Seen
+{
+    int first; int second; int own; int same;
+    int tray; int band; int bandSize; int traySize;
+    int crownMarks; int plainMarks; int orbMarks; int chestMarks; int crownGem; int spare; int none; int shown; int orb; int chest;
+    int last; int picked; int plain;
+}
+
+[Tick]
+system Fill(mut Bag bag, Time time)
+{
+    if (time.tick != 1) return;
+    bag.gem = RUBY;
+    bag.gems = CASE;
+    bag.tray = TRAY;
+    bag.marks = Kind.Plain.marks;
+    bag.orb = Kind.Orb.gem;
+    bag.own = CASE[2];
+    bag.chest = Kind.Crown.chest;
+    bag.band = BAND;
+}
+
+[Tick]
+system Change(mut Bag bag, Time time)
+{
+    if (time.tick != 3) return;
+    bag.gem.power += 100;
+    bag.marks.Add(22);
+    bag.orb.power = 41;
+    bag.own.power = 8;
+    bag.band.size = 30;
+}
+
+[Tick]
+system See(mut Seen seen)
+{
+    seen.first = CASE[0].power;
+    seen.second = CASE[1].power;
+    seen.own = CASE[2].power;
+    seen.same = SAME[1].power;
+    seen.tray = TRAY[0].gem.power;
+    seen.traySize = TRAY[1].size;
+    seen.band = BAND.gem.power;
+    seen.bandSize = BAND.size;
+    seen.crownMarks = Kind.Crown.marks.count;
+    seen.plainMarks = Kind.Plain.marks.count;
+    seen.orbMarks = Kind.Orb.marks.count;
+    seen.chestMarks = Kind.Crown.chest.marks.count;
+    seen.crownGem = Kind.Crown.gem.power;
+    seen.spare = (Kind.Crown.spare ?? Gem { power = -1 }).power;
+    seen.none = (Kind.Plain.spare ?? Gem { power = -1 }).power;
+    seen.shown = Kind.Crown.shown[0].power * 1000 + Kind.Crown.shown[1].power;
+    seen.orb = Kind.Orb.gem.power;
+    seen.last = LAST.power;
+    seen.picked = PICKED[0].power * 1000000 + PICKED[1].power * 1000 + PICKED[2].power;
+    seen.plain = Kind.Plain.gem.power;
+    seen.chest = Kind.Crown.chest.ring.gem.power * 1000 + Kind.Crown.chest.ring.size;
+}
+
+scene Main;
+// plain values:

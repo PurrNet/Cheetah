@@ -66,7 +66,7 @@ component ARamp
     float Sent = 0;
 }
 
-Color FLinearColor_LinearRGBToHSV(Color self)
+Color FLinearColor_LinearRGBToHSV(purr_ref Color self)
 {
     float Least = Math.Min(Math.Min(self.r, self.g), self.b);
     float Most = Math.Max(Math.Max(self.r, self.g), self.b);
@@ -80,7 +80,7 @@ Color FLinearColor_LinearRGBToHSV(Color self)
     return Color(Hue, purrGiven1, Most, self.a);
 }
 
-Color FLinearColor_HSVToLinearRGB(Color self)
+Color FLinearColor_HSVToLinearRGB(purr_ref Color self)
 {
     mut float Hue = UnrealFmod(self.r, 360.0);
     if (Hue < 0)
@@ -164,7 +164,7 @@ float UCurveBase_PurrAlong(float X1, float X2, float Alpha)
     return (Low + High) * 0.5;
 }
 
-float UCurveBase_PurrAt(UCurveBase self, int Which, float InTime, float InDefault)
+float UCurveBase_PurrAt(purr_ref UCurveBase self, int Which, float InTime, float InDefault)
 {
     FPurrCurve Its = self.PurrCurves[Which];
     if (Its.Num == 0)
@@ -262,7 +262,7 @@ float UCurveBase_PurrAt(UCurveBase self, int Which, float InTime, float InDefaul
     return Math.Lerp(Math.Lerp(Math.Lerp(A.Value, A.Leave, Along), Middle, Along), Math.Lerp(Middle, Math.Lerp(A.Arrive, Then, Along), Along), Along) + Offset;
 }
 
-void UCurveBase_GetTimeRange(UCurveBase self, mut float MinTime, mut float MaxTime)
+void UCurveBase_GetTimeRange(purr_ref UCurveBase self, mut float MinTime, mut float MaxTime)
 {
     MinTime = 0;
     MaxTime = 0;
@@ -276,7 +276,7 @@ void UCurveBase_GetTimeRange(UCurveBase self, mut float MinTime, mut float MaxTi
     }
 }
 
-Color UCurveBase_PurrDrawn(UCurveBase self, float InTime)
+Color UCurveBase_PurrDrawn(purr_ref UCurveBase self, float InTime)
 {
     float purrGiven1 = UCurveBase_PurrAt(self, 0, InTime, 0);
     float purrGiven2 = UCurveBase_PurrAt(self, 1, InTime, 0);
@@ -285,7 +285,7 @@ Color UCurveBase_PurrDrawn(UCurveBase self, float InTime)
     return Color(purrGiven1, purrGiven2, purrGiven3, purrGiven4);
 }
 
-Color UCurveBase_PurrColor(UCurveBase self, float InTime, bool bClamps)
+Color UCurveBase_PurrColor(purr_ref UCurveBase self, float InTime, bool bClamps)
 {
     Color Is = UCurveBase_PurrDrawn(self, InTime);
     if (self.PurrAdjusts.count == 0)
@@ -313,62 +313,62 @@ Color UCurveBase_PurrColor(UCurveBase self, float InTime, bool bClamps)
     return Out;
 }
 
-float FRichCurve_Eval(UCurveBase self, float InTime, float InDefaultValue)
+float FRichCurve_Eval(purr_ref UCurveBase self, float InTime, float InDefaultValue)
 {
     return UCurveBase_PurrAt(self, 0, InTime, InDefaultValue);
 }
 
-int FRichCurve_GetNumKeys(UCurveBase self)
+int FRichCurve_GetNumKeys(purr_ref UCurveBase self)
 {
     return self.PurrKeys.count;
 }
 
-bool FRichCurve_IsEmpty(UCurveBase self)
+bool FRichCurve_IsEmpty(purr_ref UCurveBase self)
 {
     return self.PurrKeys.count == 0;
 }
 
-UCurveBase FRuntimeFloatCurve_GetRichCurveConst(UCurveBase self)
+UCurveBase FRuntimeFloatCurve_GetRichCurveConst(purr_ref UCurveBase self)
 {
     return self;
 }
 
-UCurveBase FRuntimeFloatCurve_GetRichCurve(UCurveBase self)
+UCurveBase FRuntimeFloatCurve_GetRichCurve(purr_ref UCurveBase self)
 {
     return self;
 }
 
-float3 FRuntimeVectorCurve_GetValue(UCurveBase self, float InTime)
+float3 FRuntimeVectorCurve_GetValue(purr_ref UCurveBase self, float InTime)
 {
     return float3(UCurveBase_PurrAt(self, 0, InTime, 0), UCurveBase_PurrAt(self, 1, InTime, 0), UCurveBase_PurrAt(self, 2, InTime, 0));
 }
 
-float UCurveFloat_GetFloatValue(UCurveBase self, float InTime)
+float UCurveFloat_GetFloatValue(purr_ref UCurveBase self, float InTime)
 {
     return UCurveBase_PurrAt(self, 0, InTime, 0);
 }
 
-float3 UCurveVector_GetVectorValue(UCurveBase self, float InTime)
+float3 UCurveVector_GetVectorValue(purr_ref UCurveBase self, float InTime)
 {
     return float3(UCurveBase_PurrAt(self, 0, InTime, 0), UCurveBase_PurrAt(self, 1, InTime, 0), UCurveBase_PurrAt(self, 2, InTime, 0));
 }
 
-Color FRuntimeCurveLinearColor_GetLinearColorValue(UCurveBase self, float InTime)
+Color FRuntimeCurveLinearColor_GetLinearColorValue(purr_ref UCurveBase self, float InTime)
 {
     return UCurveBase_PurrColor(self, InTime, false);
 }
 
-Color UCurveLinearColor_GetLinearColorValue(UCurveBase self, float InTime)
+Color UCurveLinearColor_GetLinearColorValue(purr_ref UCurveBase self, float InTime)
 {
     return UCurveBase_PurrColor(self, InTime, false);
 }
 
-Color UCurveLinearColor_GetClampedLinearColorValue(UCurveBase self, float InTime)
+Color UCurveLinearColor_GetClampedLinearColorValue(purr_ref UCurveBase self, float InTime)
 {
     return UCurveBase_PurrColor(self, InTime, true);
 }
 
-Color UCurveLinearColor_GetUnadjustedLinearColorValue(UCurveBase self, float InTime)
+Color UCurveLinearColor_GetUnadjustedLinearColorValue(purr_ref UCurveBase self, float InTime)
 {
     return UCurveBase_PurrDrawn(self, InTime);
 }
@@ -390,11 +390,11 @@ system ARamp_Think(mut ARamp self, Time purrTime)
     {
         Debug.Log($"{double(Value):F4}");
     }
-    foreach (var Place in self.Places)
+    foreach (purr_ref var Place in self.Places)
     {
         Debug.Log($"{UnrealText(Place)}");
     }
-    foreach (var Color_ in self.Colors)
+    foreach (purr_ref var Color_ in self.Colors)
     {
         Debug.Log($"{double(Color_.r):F4} {double(Color_.g):F4} {double(Color_.b):F4} {double(Color_.a):F4}");
     }
@@ -402,7 +402,7 @@ system ARamp_Think(mut ARamp self, Time purrTime)
 
 void ARamp_Work() given (mut ARamp self)
 {
-    foreach (var One in self.Drawn)
+    foreach (purr_ref var One in self.Drawn)
     {
         for (mut float Time = -2.5; Time < 5; Time += 0.25)
         {
@@ -425,7 +425,7 @@ void ARamp_Work() given (mut ARamp self)
             self.Colors.Add(UCurveLinearColor_GetClampedLinearColorValue(Glow, Time));
             self.Colors.Add(UCurveLinearColor_GetUnadjustedLinearColorValue(Glow, Time));
         }
-        foreach (var Tint in self.Tints)
+        foreach (purr_ref var Tint in self.Tints)
         {
             self.Colors.Add(FRuntimeCurveLinearColor_GetLinearColorValue(Tint, Time));
         }
@@ -445,7 +445,7 @@ command(UCurveBase Of, UCurveBase And, float Time) ARamp_Use(PlayerID Sender, mu
     self.Sent = ARamp_Shot(Of, Time) + ARamp_At(And, Time);
 }
 
-float ARamp_At(UCurveBase Of, float Time)
+float ARamp_At(purr_ref UCurveBase Of, float Time)
 {
     return FRichCurve_Eval(FRuntimeFloatCurve_GetRichCurveConst(Of), Time, 0);
 }

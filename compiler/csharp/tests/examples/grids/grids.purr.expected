@@ -35,7 +35,7 @@ input Paint
     [Absolute, Clamp(0, 39)] int y;
     bool down;
 
-    Sample(Devices devices, Brush brush)
+    Sample(purr_ref Devices devices, purr_ref Brush brush)
     {
         x = brush.cell.x;
         y = brush.cell.y;
@@ -85,7 +85,7 @@ view GridsExample_Show(Devices devices, Heat heat, mut Brush brush, mut Camera c
 
 const int Constants_SIZE = 40;
 
-float2 GridsExample_ToWorld(Camera camera, float2 place)
+float2 GridsExample_ToWorld(purr_ref Camera camera, float2 place)
 {
     return camera.center + (place - camera.screen * 0.5) * (camera.size * 2 / camera.screen.y);
 }

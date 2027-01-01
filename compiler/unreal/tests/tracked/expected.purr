@@ -50,7 +50,7 @@ system AAvatar_Follow(mut AAvatar self, Transform purrPlace, FRig purrInput, Wor
     }
 }
 
-float3 AAvatar_InWorld(TrackedTransform Hand) given (Entity purrMe, Transform purrPlace, World purrWorld)
+float3 AAvatar_InWorld(purr_ref TrackedTransform Hand) given (Entity purrMe, Transform purrPlace, World purrWorld)
 {
     return purrPlace.localPosition + Math.Rotate(UnrealTurned(purrWorld.ParentTurn(purrMe), purrWorld.ParentFlips(purrMe), purrPlace.localRotation), Hand.position);
 }
