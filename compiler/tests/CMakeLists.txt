@@ -2617,7 +2617,7 @@ if(NOT CMAKE_CROSSCOMPILING AND NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_I
     target_compile_definitions(purr_perf_sanitize_hidden PRIVATE MOVES HIDDEN)
     set_target_properties(purr_perf_sanitize purr_perf_sanitize_plain purr_perf_sanitize_hidden PROPERTIES EXCLUDE_FROM_ALL TRUE)
     # What a client pays to predict everything, what's near its player and what is its own, in one kind of game each
-    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS)
+    foreach(kind WALK CROWD MANAGER CENSUS SHOTS CHASE HUNT BLOCK PHYSICS PHYSICS2D LISTS TASKS HIDDEN COMMANDS LOOT SHARDS PARENTS BAGS)
         foreach(mode IN ITEMS ALL RANGE OWNED)
             set(target purr_perf_predict_${kind}_${mode})
             set(bridge)
@@ -3913,6 +3913,15 @@ target_include_directories(purrc_e2e_predict_state_owned PRIVATE "${PROJECT_SOUR
 add_test(NAME purrc_e2e_predict_state_owned COMMAND purrc_e2e_predict_state_owned)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
 purr_e2e_test(predict_kept_objects) # ...and not one that left an object it has otherwise
+# ...whichever number it has, in lists, maps, sets and others, near, far and at the edge
+foreach(mode IN ITEMS RANGE OWNED)
+    string(TOLOWER "${mode}" mode_name)
+    purr_add_game(purrc_e2e_predict_objects_${mode_name} SOURCES e2e/predict_objects.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_objects_test.c)
+    target_include_directories(purrc_e2e_predict_objects_${mode_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purrc_e2e_predict_objects_${mode_name} PRIVATE ${mode}=1)
+    add_test(NAME purrc_e2e_predict_objects_${mode_name} COMMAND purrc_e2e_predict_objects_${mode_name})
+endforeach()
 purr_e2e_test(predict_edge) # ...and what differs only at the edge of the range waits for them to run again for their age
 purr_e2e_test(predict_edge_tasks) # ...and what a task there holds, plain or in a list
 purr_add_game(purrc_e2e_predict_edge_tasks_lists SOURCES e2e/predict_edge_tasks.purr NAME game DEFINES LISTS

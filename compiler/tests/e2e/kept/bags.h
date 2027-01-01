@@ -46,7 +46,7 @@ static bool tell_object(telling *t, const uint32_t store, const uint32_t id)
 
 // An object's field, or what a place holds that several can have
 #define HELD(w, kind, column, id) ((const void *)purr_objects_read_at(&(w)->purr_stores[PURR_STORE_##kind], column##u, sizeof(kind##_##column), id))
-enum { PURR_STORE_Medal, PURR_STORE_Link, PURR_STORE_Crate, PURR_STORE_Token, PURR_STORE_Notes, PURR_STORE_Bag, PURR_STORE_Bags, PURR_STORE_Weights };
+enum { PURR_STORE_Medal, PURR_STORE_Link, PURR_STORE_Crate, PURR_STORE_Token, PURR_STORE_Notes, PURR_STORE_Bag, PURR_STORE_Bags, PURR_STORE_Weights, PURR_STORE_Named, PURR_STORE_Won };
 typedef int32_t Medal_0, Link_0, Token_0, Bag_0, Bag_1, Crate_0;
 typedef purr_optional_Link Link_1;
 typedef purr_text Bag_2;
@@ -54,7 +54,7 @@ typedef Token_object Bag_3;
 typedef PurrKept_List_int Bag_4;
 typedef purr_list Notes_0, Bags_0;
 typedef float Bag_5;
-typedef purr_map Weights_0;
+typedef purr_map Weights_0, Named_0, Won_0;
 
 static void tell_token(telling *t, const purr_world *w, const Token_object it)
 {
@@ -110,12 +110,11 @@ static void tell_bags(telling *t, const purr_world *w, const purr_list all)
     for (int32_t i = 0; i < purr_list_count(all); i++) tell_bag(t, w, *(const Bag_object *)purr_list_at(all, i, sizeof(Bag_object)));
 }
 
-// A rack's weight `n`, in the order they were added
-typedef struct weight { int64_t order; Medal key; int32_t value; } weight;
-static bool weight_at(const purr_world *w, const Rack it, const int32_t n, weight *out)
+// What a map or set has `n`th, in the order they were added: each key and value here is a number or an object's
+typedef struct pair { int64_t order; uint32_t key, value; } pair;
+static bool pair_at(const purr_map weights, const int32_t n, pair *out)
 {
-    const purr_map weights = *(const purr_map *)HELD(w, Weights, 0, it.weights.id);
-    const purr_map_kind kind = {.entry_size = sizeof *out, .key_offset = offsetof(weight, key)};
+    const purr_map_kind kind = {.entry_size = sizeof *out, .key_offset = offsetof(pair, key)};
     int64_t order = 0;
     int32_t next = 0, i = -1;
     if (n >= purr_map_count(weights)) return false;
@@ -142,11 +141,21 @@ static void tell_entity(telling *t, const purr_world *w, const purr_entity e)
         MUST(bags);
         tell_bags(t, w, *bags);
         tell_medal(t, w, it.medal);
-        weight of;
-        for (int32_t n = 0; weight_at(w, it, n, &of); n++) {
-            tell_medal(t, w, of.key);
-            tell(t, "= %d, ", of.value);
+        pair of;
+        for (int32_t n = 0; pair_at(*(const purr_map *)HELD(w, Weights, 0, it.weights.id), n, &of); n++) {
+            tell_medal(t, w, (Medal){of.key});
+            tell(t, "= %d, ", (int)of.value);
         }
+    }
+    if (purr_has_Shelf(w, e)) {
+        const Shelf it = purr_get_Shelf(w, e);
+        pair of;
+        tell_bag(t, w, it.bag);
+        for (int32_t n = 0; pair_at(*(const purr_map *)HELD(w, Named, 0, it.named.id), n, &of); n++) {
+            tell(t, "%d: ", (int)of.key);
+            tell_bag(t, w, (Bag_object){of.value});
+        }
+        for (int32_t n = 0; pair_at(*(const purr_map *)HELD(w, Won, 0, it.won.id), n, &of); n++) tell_medal(t, w, (Medal){of.key});
     }
 }
 
@@ -190,8 +199,17 @@ static int64_t worth_in(const purr_world *w, const purr_entity e)
         const purr_list bags = *(const purr_list *)HELD(w, Bags, 0, it.bags.id);
         for (int32_t i = 0; i < purr_list_count(bags); i++) sum += worth_of(w, *(const Bag_object *)purr_list_at(bags, i, sizeof(Bag_object))) * (i + 1);
         sum += *(const int32_t *)HELD(w, Medal, 0, it.medal.id) * 19ll;
-        weight of;
-        for (int32_t n = 0; weight_at(w, it, n, &of); n++) sum += *(const int32_t *)HELD(w, Medal, 0, of.key.id) * 23ll + of.value * 29ll;
+        pair of;
+        for (int32_t n = 0; pair_at(*(const purr_map *)HELD(w, Weights, 0, it.weights.id), n, &of); n++) {
+            sum += *(const int32_t *)HELD(w, Medal, 0, of.key) * 23ll + (int32_t)of.value * 29ll;
+        }
+    }
+    if (purr_has_Shelf(w, e)) {
+        const Shelf it = purr_get_Shelf(w, e);
+        pair of;
+        sum += worth_of(w, it.bag) * 41;
+        for (int32_t n = 0; pair_at(*(const purr_map *)HELD(w, Named, 0, it.named.id), n, &of); n++) sum += worth_of(w, (Bag_object){of.value}) * (43 + (int32_t)of.key);
+        for (int32_t n = 0; pair_at(*(const purr_map *)HELD(w, Won, 0, it.won.id), n, &of); n++) sum += *(const int32_t *)HELD(w, Medal, 0, of.key) * 47ll;
     }
     return sum;
 }

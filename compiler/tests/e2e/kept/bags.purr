@@ -14,6 +14,7 @@ component Carrier { [Position] float2 at; float2 way; int kind; int every; int u
 component Rack { [Position] float2 at; int every; int until; List<Bag> bags; Map<Medal, int> weights; Medal medal; [Native] long tainted; }
 component Chain { [Position] float2 at; int every; int until; Link? head; int length; [Native] long tainted; }
 component Purse { [Position] float2 at; Bag bag; Token mark; int given; [Native] long tainted; }
+component Shelf { [Position] float2 at; Bag bag; Map<int, Bag> named; Set<Medal> won; [Native] long tainted; } // Hardly ever written: what it has changes all the same
 component Dropped { [Position] float2 at; int left; Bag bag; [Native] long tainted; } // By a carrier that lets go of its bag: the last one to have it
 singleton Vault { Bag best; List<Bag> all; int ticks; }
 shared struct Crate { int n; }
@@ -50,6 +51,11 @@ event(EarlySpawned) Fill(with Main, mut Vault vault)
         for (var k = 0; k < 5; k++) rack.bags.Add(random.NextInt(3) == 0 ? last : Filled(k, last.mark));
         rack.medal = Medal { of = i };
         rack.weights[rack.medal] = 3;
+        mut Shelf shelf = Shelf { at = i == 0 ? Anywhere(random, 12) : Anywhere(random, 70), bag = last };
+        shelf.named[3] = rack.bags[1];
+        shelf.named[1] = team;
+        shelf.won.Add(rack.medal);
+        Spawn(shelf);
         Spawn(rack);
         Spawn(Chain { at = i == 0 ? Anywhere(random, 12) : Anywhere(random, 70), every = 5 + random.NextInt(60), until = 5 });
     }
@@ -72,14 +78,27 @@ event(PlayerJoined joined) Give(mut Field field, query (Carrier c) carriers)
 bool Shares(Bag a, Bag b) { return a == b || a.mark == b.mark; }
 bool Has(List<Bag> bags, Bag bag) { foreach (var b in bags) if (Shares(b, bag)) return true; return false; }
 
+bool On(Shelf shelf, Bag bag)
+{
+    if (Shares(shelf.bag, bag)) return true;
+    foreach (var it in shelf.named) if (Shares(it.value, bag)) return true;
+    return false;
+}
+
 // Which bags something about as far as predictionRange may change, or something marked
-bool Risky(Bag bag, query (Carrier c) carriers, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops)
+bool Risky(Bag bag, query (Carrier c) carriers, query (Shelf s) shelves, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops)
 {
     foreach (var row in carriers)
     {
         if (!Shares(row.c.bag, bag)) continue;
         if (row.c.tainted != 0) return true;
         foreach (var hero in heroes) if (AtEdge(row.c.at, hero.h.at)) return true;
+    }
+    foreach (var row in shelves)
+    {
+        if (!On(row.s, bag)) continue;
+        if (row.s.tainted != 0) return true;
+        foreach (var hero in heroes) if (AtEdge(row.s.at, hero.h.at)) return true;
     }
     foreach (var row in racks)
     {
@@ -102,34 +121,48 @@ bool Risky(Bag bag, query (Carrier c) carriers, query (Rack r) racks, query (Her
     return false;
 }
 
-system MarkCarriers(mut Carrier c, query (Carrier c) carriers, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
+system MarkCarriers(mut Carrier c, query (Carrier c) carriers, query (Shelf s) shelves, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
 {
-    if (Risky(c.bag, carriers, racks, heroes, purses, drops)) c.tainted = time.tick + 1;
+    if (Risky(c.bag, carriers, shelves, racks, heroes, purses, drops)) c.tainted = time.tick + 1;
     if (mark.tainted != 0 && Shares(vault.best, c.bag)) c.tainted = time.tick + 1;
 }
 
-system MarkRacks(mut Rack r, query (Carrier c) carriers, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
+system MarkRacks(mut Rack r, query (Carrier c) carriers, query (Shelf s) shelves, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
 {
-    foreach (var bag in r.bags) if (Risky(bag, carriers, racks, heroes, purses, drops)) r.tainted = time.tick + 1;
+    foreach (var bag in r.bags) if (Risky(bag, carriers, shelves, racks, heroes, purses, drops)) r.tainted = time.tick + 1;
     if (mark.tainted != 0 && Has(r.bags, vault.best)) r.tainted = time.tick + 1;
 }
 
-system MarkPurses(mut Purse p, query (Carrier c) carriers, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
+// A medal it has is a rack's, which changes it as it turns
+system MarkShelves(mut Shelf s, query (Carrier c) carriers, query (Shelf s) shelves, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
 {
-    if (Risky(p.bag, carriers, racks, heroes, purses, drops)) p.tainted = time.tick + 1;
+    mut var risky = Risky(s.bag, carriers, shelves, racks, heroes, purses, drops) || (mark.tainted != 0 && On(s, vault.best));
+    foreach (var it in s.named) if (Risky(it.value, carriers, shelves, racks, heroes, purses, drops)) risky = true;
+    foreach (var medal in s.won) foreach (var row in racks)
+    {
+        if (!row.r.weights.Has(medal)) continue;
+        if (row.r.tainted != 0) risky = true;
+        foreach (var hero in heroes) if (AtEdge(row.r.at, hero.h.at)) risky = true;
+    }
+    if (risky) s.tainted = time.tick + 1;
+}
+
+system MarkPurses(mut Purse p, query (Carrier c) carriers, query (Shelf s) shelves, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
+{
+    if (Risky(p.bag, carriers, shelves, racks, heroes, purses, drops)) p.tainted = time.tick + 1;
     if (mark.tainted != 0 && Shares(vault.best, p.bag)) p.tainted = time.tick + 1;
 }
 
-system MarkDrops(mut Dropped d, query (Carrier c) carriers, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
+system MarkDrops(mut Dropped d, query (Carrier c) carriers, query (Shelf s) shelves, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
 {
-    if (Risky(d.bag, carriers, racks, heroes, purses, drops)) d.tainted = time.tick + 1;
+    if (Risky(d.bag, carriers, shelves, racks, heroes, purses, drops)) d.tainted = time.tick + 1;
     if (mark.tainted != 0 && Shares(vault.best, d.bag)) d.tainted = time.tick + 1;
 }
 
-system MarkVault(Vault vault, mut VaultMark mark, query (Carrier c) carriers, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Time time)
+system MarkVault(Vault vault, mut VaultMark mark, query (Carrier c) carriers, query (Shelf s) shelves, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Time time)
 {
-    if (Risky(vault.best, carriers, racks, heroes, purses, drops)) mark.tainted = time.tick + 1;
-    foreach (var bag in vault.all) if (Risky(bag, carriers, racks, heroes, purses, drops)) mark.tainted = time.tick + 1;
+    if (Risky(vault.best, carriers, shelves, racks, heroes, purses, drops)) mark.tainted = time.tick + 1;
+    foreach (var bag in vault.all) if (Risky(bag, carriers, shelves, racks, heroes, purses, drops)) mark.tainted = time.tick + 1;
 }
 
 [After(Drive)]
@@ -148,6 +181,17 @@ system Carry(mut Carrier c)
     else if (c.kind == 4) c.bag.mark.worth += 1;                          // Not its own, but one it leads to
     else if (c.kind == 5) { Spawn(Dropped { at = c.at, left = 2 + c.done % 30, bag = c.bag }); c.bag = Filled(c.done, c.bag.mark); }
     else if (c.done % 3 == 0) c.bag = Bag { coins = c.bag.coins, name = c.bag.name, mark = c.bag.mark, notes = [1] };
+}
+
+[After(Carry)]
+system Sort(mut Shelf s, Time time)
+{
+    if (time.tick % 70 != 0) return;
+    mut var first = s.bag;
+    s.named[2 + time.tick / 70 % 3] = first;
+    s.won.Add(Medal { of = time.tick / 70 });
+    if (s.won.count > 3) s.won.Clear();
+    if (time.tick % 140 == 0) s.bag = Filled(7, first.mark);
 }
 
 [After(Carry)]
@@ -208,7 +252,7 @@ system Reel(mut Chain c)
 system Restock(mut Stock stock)
 {
     stock.count += 1;
-    if (stock.count % 50 == 1) stock.crate = Crate { n = stock.count };
+    if (stock.count % 50 == 1) stock.crate = Crate { n = stock.count / 200 }; // Mostly one just like the last
 }
 
 // Only what an object holds, for no one in particular: that it changes what holds one is for the compiler to see
@@ -225,7 +269,12 @@ system Interest(Vault vault)
 system Spend(Controls input, mut Purse purse, with Owner)
 {
     if (input.fire) purse.bag.coins -= 1;
-    if (input.act) { purse.given += purse.bag.coins; purse.bag = Filled(purse.given % 7, purse.mark); }
+    if (input.act && purse.bag.coins % 2 == 0)
+    { // One just like it, which nobody else has
+        var was = purse.bag;
+        purse.bag = Bag { coins = was.coins, spent = was.spent, name = was.name, mark = was.mark, notes = was.notes, hue = was.hue };
+    }
+    else if (input.act) { purse.given += purse.bag.coins; purse.bag = Filled(purse.given % 7, purse.mark); }
     if (purse.bag.coins % 5 == 0) purse.bag.spent += 1;
 }
 
@@ -259,6 +308,14 @@ view LookChains(Chain it, mut Looked looked, mut Held held)
     for (var i = 1; i <= 12; i++) { if (at is Link link) { held.sum += link.number * i; at = link.next; } }
 }
 view LookPurses(Purse it, mut Looked looked, mut Held held) { looked.rows += 1; looked.sum += Told(it.at); held.sum += Worth(it.bag) * 17 + it.mark.worth; }
+view LookShelves(Shelf it, mut Looked looked, mut Held held)
+{
+    looked.rows += 1;
+    looked.sum += Told(it.at);
+    held.sum += Worth(it.bag) * 41;
+    foreach (var of in it.named) held.sum += Worth(of.value) * (43 + of.key);
+    foreach (var of in it.won) held.sum += of.of * 47;
+}
 view LookDrops(Dropped it, mut Looked looked, mut Held held) { looked.rows += 1; looked.sum += Told(it.at); held.sum += Worth(it.bag) * 37; }
 view LookStock(Stock stock, mut Held held) { held.stock = stock.crate.n * 100 + stock.count; }
 view LookVault(Vault vault, mut Held held)

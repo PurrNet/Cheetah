@@ -176,7 +176,7 @@ static bool purr_has_purr_far(const void *world, purr_entity e)
 #elif KEPT_KIND_SIGHT
 #define EACH_MARKED(X) X(Hero) X(Ghost) X(Post)
 #elif KEPT_KIND_BAGS
-#define EACH_MARKED(X) X(Hero) X(Carrier) X(Rack) X(Chain) X(Purse) X(Dropped)
+#define EACH_MARKED(X) X(Hero) X(Carrier) X(Rack) X(Chain) X(Purse) X(Dropped) X(Shelf)
 #elif KEPT_KIND_BALLS
 #define EACH_MARKED(X) X(Hero) X(Ball) X(Pusher) X(Floor)
 #endif
@@ -330,7 +330,8 @@ static void learn_types(void)
             own |= !strcmp(type->name, "Box3D.Physics") && !strcmp(type->fields[f].name, "bodies");
             own |= !strcmp(type->name, "purr_shard_state"); // What a shard has for others, of far things too: a client sends none
             if (own) skipped_field[t][f] = true;
-            if (!strcmp(type->name, "Rack") && !strcmp(type->fields[f].name, "weights")) skipped_field[t][f] = true; // Its keys are numbers of objects (bags.h)
+            // What's told of by itself: their keys are numbers of objects (bags.h)
+            if ((!strcmp(type->name, "Rack") && !strcmp(type->fields[f].name, "weights")) || (!strcmp(type->name, "Shelf") && !strcmp(type->fields[f].name, "won"))) skipped_field[t][f] = true;
             MUST(!strcmp(type->fields[f].name, purr_game_layout.types[t].fields[f].name));
             held_field[t][f] = purr_game_layout.types[t].fields[f].kind == PURR_LAYOUT_OBJECT;
         }
@@ -636,7 +637,15 @@ static void same_objects(const seen *x, const void *wx, const void *wy, const ui
         return;
     }
 }
+
+// What no predicted tick changes: as the last confirmed one has it, in kept ticks too
+static void same_stock(const void *world, const void *sure, const uint32_t tick, const char *what)
+{
+    if (!predicts_named(world, "Stock") && stock_of(world) != stock_of(sure)) wrong(what, tick, "the stock isn't as confirmed", "");
+}
 #else
+static void same_stock(const void *world, const void *sure, const uint32_t tick, const char *what) { (void)world, (void)sure, (void)tick, (void)what; }
+
 static void same_objects(const seen *x, const void *wx, const void *wy, const uint8_t *how, const bool vault, const char *what)
 {
     (void)x, (void)wx, (void)wy, (void)how, (void)vault, (void)what;
@@ -1417,6 +1426,7 @@ static bool check_said(struct run *of, const void *predicted, const void *sure, 
         if (!y->far[j] && place_in(x, purr_packet_entity(y->match.bytes, y->match.size, j, NULL)) == UINT32_MAX) wrong("kept", tick, "an entity only confirmed", "");
     }
     same_rows(x, &x->match, y, &y->match, how, false, "kept");
+    for (uint32_t i = 0; i < count; i++) how[place_in(x, waits[i].entity)] = 1; // Only values wait, and none of an object's
     same_objects(x, predicted, sure, how, true, "kept");
     uint32_t at = 0;
     for (purr_packet_part a, b; purr_packet_next(x->match.bytes, x->match.size, &at, &a);) {
@@ -1964,6 +1974,8 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         const uint8_t *how = kinds_of(nk, na, NULL, NULL, NULL, sure, vk.current, va.current, k.player, "predicted");
         same_rows(nk, &nk->match, na, &na->match, how, false, "predicted");
         same_objects(nk, vk.current, va.current, how, singletons_hold(nk, na), "predicted");
+        same_stock(vk.current, sure, nk->tick, "predicted");
+        same_stock(va.current, sure, na->tick, "run again");
         compare_singletons(nk, na, confirmed, vk.current, va.current, any_crossed(nk, na), "predicted");
         if (bk->there && k.predicted_tick - 1u > k.verified_tick) {
             how = kinds_of(bk, ba, NULL, NULL, NULL, sure, vk.previous, va.previous, k.player, "the tick before");

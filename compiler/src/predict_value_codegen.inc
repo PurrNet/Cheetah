@@ -130,7 +130,8 @@ static void gen_near_values(gen *g, const client_codec *types)
             gen_near_field(o, types, et, "*x", "*y", "        ");
             sb_put(o, "    }\n");
         } else if (t.kind == TY_MAP || t.kind == TY_SET) {
-            const bool plain_entries = !type_has_text(et) && (t.kind == TY_SET || !type_has_text(t.decl->fields.items[1].type));
+            // (A page both share can have an object's number that stands for something else in each)
+            const bool plain_entries = !type_needs_own(et) && (t.kind == TY_SET || !type_needs_own(t.decl->fields.items[1].type));
             if (plain_entries) {
                 sb_printf(o, "    if (a->live != b->live || a->last_order != b->last_order) return false;\n"
                              "    if (!a->live) return true;\n"

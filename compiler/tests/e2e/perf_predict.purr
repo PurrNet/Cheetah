@@ -25,6 +25,10 @@ component Part { int ticks; }
 component Weapon { int swings; }
 component Relic { int held; }
 #endif
+#if BAGS
+shared struct Bag { int coins; int spent; Bag? inner; }
+component Bearer { Bag bag; }
+#endif
 component Unit { float3 goal; float speed; int walked; int bumps; }
 #if BLOCK
 component Hero { int steps; float health; int hits; }
@@ -116,6 +120,9 @@ system Fill(mut Field field)
 #if LISTS
             History { },
 #endif
+#if BAGS
+            Bearer { bag = Bag { coins = field.made, inner = field.made % 8 == 0 ? Bag { } : null } },
+#endif
             Unit { goal = Place(field.random, field.side), speed = 1 + field.random.NextFloat() * 3 });
 #if PARENTS
         if (field.made % 4 == 0)
@@ -173,6 +180,15 @@ system Drive(Controls input, mut Transform transform, mut Hero hero, with Owner)
 #endif
 #endif
 
+#if BAGS
+// Each has a bag, one in eight another in it, and one in 512 gets a new one each tick
+system Earn(mut Bearer bearer)
+{
+    bearer.bag.coins += 1;
+    if (bearer.bag.inner is Bag inner) inner.spent += 1;
+    if (bearer.bag.coins % 512 == 0) bearer.bag = Bag { coins = bearer.bag.coins };
+}
+#endif
 #if LISTS
 system Remember(mut History history, Time time)
 {
@@ -262,7 +278,7 @@ system Hunt(mut Transform transform, mut Unit unit, query (Transform at, with He
 }
 #endif
 
-#if WALK || CROWD || SHOTS || HUNT || CENSUS || PARENTS
+#if WALK || CROWD || SHOTS || HUNT || CENSUS || PARENTS || BAGS
 system Walk(mut Transform transform, mut Unit unit, Time time)
 {
     var way = unit.goal - transform.localPosition;
