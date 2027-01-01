@@ -22,6 +22,7 @@ char *find_llvm_ar(const char *clang);
 #include <stdbool.h>
 
 // Apple's SDK from xcrun's selected developer tools, matching Apple's linker.
-// Sets SDKROOT, where clang looks for it, unless it's set already.
+// Sets SDKROOT, where clang looks for it, unless it's set already. macos_sdk_found says whether it was this that set it.
+extern bool macos_sdk_found;
 bool find_macos_sdk(void);
 #endif

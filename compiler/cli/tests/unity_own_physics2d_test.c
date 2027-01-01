@@ -1142,12 +1142,58 @@ PURR_TEST(unity_own_physics2d_query_settings)
     PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
     PURR_CHECK(says(said, ""));
     unity_sources_free(&s);
+    // What the match does its own way, said where it's changed: a mask by its bits
+    put(root, "ProjectSettings/Physics2DSettings.asset",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!19 &1\nPhysics2DSettings:\n  m_ObjectHideFlags: 0\n  m_VelocityIterations: 8\n"
+        "  m_PositionIterations: 6\n  m_BaumgarteScale: 0.2\n  m_CallbacksOnDisable: 0\n"
+        "  m_SimulationLayers:\n    serializedVersion: 2\n    m_Bits: 4294967294\n");
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(says(said, "ProjectSettings/Physics2DSettings.asset: warning: Project Settings > Physics 2D has Position Iterations and Simulation "
+                          "Layers changed, which do nothing in the match. Reset them\n"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// Linear Sleep Tolerance is every dynamic body's, where the project changed it and the body may sleep
+PURR_TEST(unity_own_physics2d_sleep_tolerance)
+{
+    static const struct { const char *tolerance, *body, *settings; } cases[] = {
+        {"0.01", "", NULL},
+        {"0.02", "", NULL}, // (the package's own is above it already)
+        {"0.5", "", "sleepSpeed = 0.5"},
+        {"0.001", "", "sleepSpeed = 0.001"},
+        {"0", "", "sleepSpeed = 0"},
+        {"0.5", "  m_SleepingMode: 0\n", "sleepSpeed = 0 "},
+        {"0.5", "  m_BodyType: 1\n", NULL},
+    };
+    char *root = scratch("sleeps"), *assets = path_join(root, "Assets");
+    static char said[4096];
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
+    put(root, "Assets/Game.purr", "scene Main { }\n");
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        char file[1024];
+        snprintf(file, sizeof file, "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n--- !u!19 &1\nPhysics2DSettings:\n  m_ObjectHideFlags: 0\n"
+                                    "  m_LinearSleepTolerance: %s\n", cases[i].tolerance);
+        put(root, "ProjectSettings/Physics2DSettings.asset", file);
+        snprintf(file, sizeof file, "--- !u!114 &103\nMonoBehaviour:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n"
+                                    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_2D_GUID ", type: 3}\n  m_Mass: 1\n%s"
+                                    "--- !u!61 &104\nBoxCollider2D:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Size: {x: 1, y: 1}\n",
+                 cases[i].body);
+        unitys_prefab(root, "Crate", "5ee9000000000000000000000000f002", "  - component: {fileID: 103}\n  - component: {fileID: 104}\n", file);
+        unity_sources s;
+        PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+        const char *crate = text_of(&s, "Assets/Crate.prefab");
+        PURR_CHECK(has(crate, "Box2D.Body") && says(said, ""));
+        PURR_CHECK(cases[i].settings ? has(crate, cases[i].settings) : lacks(crate, "sleepSpeed"));
+        unity_sources_free(&s);
+    }
     free(assets);
     free(root);
 }
 
 // Max Rotation Speed as it's written, never less than Unity takes, and a number where it's none; Unity's 360 where nothing says it
-PURR_TEST(unity_own_physics2d_max_rotation_speed)
+PURR_TEST(unity_own_physics2d_max_speeds)
 {
     static const char *const turns[][2] = {{"", "360"}, {"  m_MaxRotationSpeed: 45\n", "45"}, {"  m_MaxRotationSpeed: 0\n", "0.0001"},
                                            {"  m_MaxRotationSpeed: -5\n", "0.0001"}, {"  m_MaxRotationSpeed: Infinity\n", "1e+09"}};
@@ -1163,6 +1209,21 @@ PURR_TEST(unity_own_physics2d_max_rotation_speed)
         static char said[8192];
         PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
         PURR_CHECK(has(text_of(&s, UNITY_PROJECT_PATH), line) && says(said, ""));
+        unity_sources_free(&s);
+    }
+    // ...and Max Translation Speed, where it isn't Unity's 100 meters a step, which is past Box2D's own limit
+    static const char *const speeds[][2] = {{"100", NULL}, {"2", "2"}, {"0", "0.0001"}, {"Infinity", "1e+09"}};
+    for (size_t i = 0; i < sizeof speeds / sizeof speeds[0]; i++) {
+        char file[256], line[96];
+        snprintf(file, sizeof file, "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n--- !u!19 &1\nPhysics2DSettings:\n  m_ObjectHideFlags: 0\n"
+                                    "  m_MaxTranslationSpeed: %s\n", speeds[i][0]);
+        if (speeds[i][1]) snprintf(line, sizeof line, "        physics.engineSpeedLimit = %s;\n", speeds[i][1]);
+        put(root, "ProjectSettings/Physics2DSettings.asset", file);
+        unity_sources s;
+        static char said[8192];
+        PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+        const char *project = text_of(&s, UNITY_PROJECT_PATH);
+        PURR_CHECK((speeds[i][1] ? has(project, line) : lacks(project, "engineSpeedLimit")) && says(said, ""));
         unity_sources_free(&s);
     }
     free(assets);
@@ -1252,6 +1313,39 @@ PURR_TEST(unity_own_physics2d_shapes_said)
     PURR_CHECK(has(odd, "Box2D.Polygon { points = [float2(2, 4), float2(2, 2), float2(4, 2), float2(4, 4)], friction = 0.4 };\n"));
     // A material of Unity 2022's: its friction and bounciness, mixed as Unity's defaults mix
     PURR_CHECK(has(odd, "        Box2D.Box { friction = 0.25, bounce = 0.5 };\n"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
+// The layer settings Unity's 2D physics has on each collider and body, which do nothing in the match: each said to be set back to
+// what Unity has it at
+PURR_TEST(unity_own_physics2d_settings_that_do_nothing)
+{
+    char *root = scratch("settings");
+#define BITS(key, bits) "  m_" key ":\n    serializedVersion: 2\n    m_Bits: " bits "\n"
+    put(root, "Assets/Yard.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        AN_OBJECT(1, "Deaf", "0", "  - component: {fileID: 102}\n", " []", "0", "{x: 0, y: 0, z: 0}")
+        A_BOX(102, 100) BITS("ForceSendLayers", "4294967294") BITS("ContactCaptureLayers", "0") BITS("ForceReceiveLayers", "4294967295")
+        AN_OBJECT(2, "Mixed", "0", "  - component: {fileID: 202}\n", " []", "0", "{x: 4, y: 0, z: 0}")
+        A_BOX(202, 200) BITS("ExcludeLayers", "32") BITS("CallbackLayers", "0")
+        AN_OBJECT(3, "Body", "0", "  - component: {fileID: 302}\n  - component: {fileID: 303}\n", " []", "0", "{x: 12, y: 0, z: 0}")
+        "--- !u!114 &302\n" PURR_RIGIDBODY_2D_YAML "  m_GameObject: {fileID: 300}\n  m_BodyType: 0\n  m_Simulated: 1\n"
+        "  m_UseAutoMass: 0\n  m_Mass: 1\n" BITS("IncludeLayers", "8")
+        A_BOX(303, 300) BITS("CallbackLayers", "4294967295"));
+#undef BITS
+    put(root, "Assets/Yard.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000001\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box2d, 1, &s, said, sizeof said));
+    PURR_CHECK(has(said, "warning: Deaf (\"Deaf\") has a BoxCollider2D with Force Send Layers and Contact Capture Layers set, which do nothing in "
+                         "the match. Set them to Everything\n"));
+    PURR_CHECK(has(said, "warning: Mixed (\"Mixed\") has a BoxCollider2D with Exclude Layers and Callback Layers set, which do nothing in the "
+                         "match. Set Exclude Layers to Nothing, and Callback Layers to Everything\n"));
+    PURR_CHECK(has(said, "warning: Body (\"Body\") has a PurrRigidbody2D with Include Layers set, which does nothing in the match. Set it to Nothing\n"));
+    PURR_CHECK(times(said, " set, which") == 3);
     unity_sources_free(&s);
     free(assets);
     free(root);
