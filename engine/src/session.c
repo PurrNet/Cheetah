@@ -15257,6 +15257,7 @@ static void client_set_game(purr_client *c, const purr_game *game)
         c->need_snapshot = true;
     }
     drop_taken(c); // Loaded by the last build's code
+    anew_drop(c);  // What its ticks beside recorded too
     c->desc.game = game;
     c->game = game;
     // What the last build recorded is laid out its own way: the ticks it ran
