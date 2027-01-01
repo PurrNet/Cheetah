@@ -885,22 +885,24 @@ static void gen_shard_tag_arrivals(gen *g)
     gen_shard_pull_border(g);
     const program *p = g->prog;
     sb *o = &g->c;
-    sb_put(o, "PURR_SHARD_FN void purr_shard_tag_arrivals(void *world, const void *previous, purr_player_id player, purr_player_set *near)\n{\n"
-              "    purr_world *w = world;\n    const purr_world *p = previous;\n    (void)near;\n");
+    sb_put(o, "PURR_SHARD_FN void purr_shard_tag_arrivals(void *world, const void *previous, const void *confirmed, purr_player_id player, purr_player_set *near)\n{\n"
+              "    purr_world *w = world;\n    const purr_world *p = previous, *q = confirmed;\n    (void)near; (void)q;\n");
     const bool filters = filters_on(g);
     sb_printf(o, "    %spurr_far_bounds box = purr_far_bounds_of(w, player);\n", filters ? "" : "const ");
-    // What was a ghost here keeps what the filters said as the run started, whatever another shard's ticks made of it: that's
-    // put back in the first pass, before anything goes by what it's under
+    // What was here keeps what the filters said as the run started, whatever another shard's ticks made of it, also where it
+    // was gone for some: that's put back in the first pass, before anything goes by what it's under
     if (filters) sb_put(o, "    for (uint32_t pass = 0; pass < 2u; pass++)\n");
     sb_put(o, "    for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {\n"
               "        const purr_entity_slot *s = purr_entity_slot_of(&w->entities, i);\n"
               "        if (s->state != PURR_ENTITY_ALIVE || s->archetype >= PURR_ARCHETYPE_COUNT) continue;\n"
               "        if (purr_has_purr_ghost(w, s->entity)) continue;\n"
               "        if (purr_entity_alive(&p->entities, s->entity) && !purr_has_purr_ghost(p, s->entity)) continue;\n");
-    if (filters) sb_put(o, "        box.tagged = purr_entity_alive(&p->entities, s->entity);\n");
+    if (filters) sb_put(o, "        const bool had = p->purr_predicting && purr_entity_alive(&p->entities, s->entity); // (The confirmed world has no tags)\n"
+                           "        const int says = pass || had || !q->purr_filtered ? -1 : purr_filters_kept(q, purr_entity_location(&q->entities, s->entity));\n"
+                           "        box.tagged = pass;\n");
     sb_put(o, "        const uint32_t a = s->archetype, col = purr_comp_col_purr_far[a];\n"
               "        if (col != UINT16_MAX) {\n");
-    sb_printf(o, "            const bool far = %spurr_beyond(w, s->entity, &box);\n", filters ? "!pass && box.tagged ? purr_has_purr_far(p, s->entity) : " : "");
+    sb_printf(o, "            const bool far = %spurr_beyond(w, s->entity, &box);\n", filters ? "!pass && had ? purr_has_purr_far(p, s->entity) : says >= 0 ? !says : " : "");
     sb_put(o, "            if (far != purr_has_purr_far_at(w, (purr_location){a, s->row}))\n"
               "                *(uint8_t *)purr_table_cell(purr_arch_table(w, a), purr_arches[a].columns, s->row, col - 1u) = far;\n");
     sb_printf(o, "            if (far%s) continue;\n        }\n", filters ? " || !pass" : "");
@@ -932,7 +934,7 @@ static void gen_shard_start(gen *g)
     gen_shard_pull(g);
     if (shard_tags_arrivals(g))
         sb_put(o, "PURR_SHARD_FN bool purr_shard_pull_border(void *, const void *, uint32_t, purr_player_id, purr_player_set *);\n"
-                  "PURR_SHARD_FN void purr_shard_tag_arrivals(void *, const void *, purr_player_id, purr_player_set *);\n");
+                  "PURR_SHARD_FN void purr_shard_tag_arrivals(void *, const void *, const void *, purr_player_id, purr_player_set *);\n");
     sb_printf(o, "static const purr_shard_game purr_shard_api = {\n"
                  "    .range = PURR_SHARD_REACH,\n    .dims = PURR_SHARD_DIMS,\n    .start = purr_shard_start,\n"
                  "    .receive = purr_shard_receive,\n    .outbox = purr_shard_outbox,\n    .border = purr_shard_border,\n"

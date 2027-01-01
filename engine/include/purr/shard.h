@@ -293,7 +293,7 @@ typedef struct purr_shard_game {
     // Compare the predicted endpoint with the hash already computed by the confirmed tick, when predicting all rows.
     uint64_t (*predicted_hash)(const void *world);
     // A handover in a tick with a fixed range: classify just what came across.
-    void (*tag_arrivals)(void *world, const void *previous, purr_player_id player, purr_player_set *near);
+    void (*tag_arrivals)(void *world, const void *previous, const void *confirmed, purr_player_id player, purr_player_set *near);
     // Predict the border report from the rows the neighbour is running.
     bool (*pull_border)(void *world, const void *home, uint32_t source, purr_player_id player, purr_player_set *near);
 } purr_shard_game;

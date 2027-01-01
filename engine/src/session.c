@@ -10964,7 +10964,7 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
     if (arrivals_take(c, world, tick + 1u, false) && g->predict_far) {
         purr_player_set near = {0};
         if (tick >= c->far_from && g->shards->tag_arrivals)
-            g->shards->tag_arrivals(world, world_at(c, tick), purr_player_from_index(c->player), &near);
+            g->shards->tag_arrivals(world, world_at(c, tick), world_at(c, c->verified), purr_player_from_index(c->player), &near);
         else tag_predicted(c, world, tick + 1u, &near);
         purr_players_union(&c->near_players, &near);
     }

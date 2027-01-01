@@ -1081,6 +1081,8 @@ static void gen_shard_records(gen *g)
             if (comp_sparse(g, c)) sb_printf(o, "        p%d = purr_read_u8(&r);\n        if (p%d > 1u) r.failed = true;\n", c, c);
             sb_printf(o, "        if (p%d && !r.failed && !purr_client_get%d(&r, &v%d, PURR_IN_MATCH, 0, &budget)) r.failed = true;\n", c, id, c);
             shard_hidden_fields(g, d, false, c);
+            // What isn't predicted is this world's to say, whatever the one it came from has
+            if (d == prog->predict_far) sb_printf(o, "        p%d = purr_has_purr_far(w, e);\n", c);
             for (int k = 0; k < d->fields.count; k++) { // What meant something on the shard it came from alone
                 if (d->fields.items[k].native) sb_printf(o, "        v%d.%s = 0;\n", c, field_cname(&d->fields.items[k]));
             }

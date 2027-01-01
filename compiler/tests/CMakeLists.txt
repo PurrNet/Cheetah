@@ -4370,9 +4370,16 @@ foreach(name IN LISTS kept_kinds)
         endif()
     endforeach()
 endforeach()
-if(kept_kinds) # ...and things under others in a world cut in four, where a neighbour's are read from its own memory
-    set(target purrc_kept_ticks_carried_shards_range)
-    purr_add_game(${target} EMBED SOURCES e2e/kept/base.purr e2e/kept/carried.purr NAME game DEFINES RANGE SHARDS
+foreach(filters IN ITEMS "" _filters) # ...and things under others in a world cut in four, where a neighbour's are read from its own memory
+    if(NOT kept_kinds)
+        break()
+    endif()
+    set(target purrc_kept_ticks_carried_shards${filters}_range)
+    set(defines RANGE SHARDS)
+    if(filters)
+        list(APPEND defines FILTERS)
+    endif()
+    purr_add_game(${target} EMBED SOURCES e2e/kept/base.purr e2e/kept/carried.purr NAME game DEFINES ${defines}
         HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/kept/checker.c")
     target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
     purr_test_parallel_work(${target} 1u)
@@ -4380,15 +4387,23 @@ if(kept_kinds) # ...and things under others in a world cut in four, where a neig
     if(PURR_WEB)
         set(kept_c "purr/${target}/game.c")
     endif()
-    target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"carried RANGE in shards\"" "KEPT_C=\"${kept_c}\""
-        KEPT_KIND_CARRIED=1 KEPT_SHARDS=1 KEPT_SEEDS=1)
+    target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"carried${filters} RANGE in shards\"" "KEPT_C=\"${kept_c}\""
+        KEPT_KIND_CARRIED=1 KEPT_SHARDS=1 KEPT_SEEDS=1 $<$<BOOL:${filters}>:KEPT_FILTERS=1>)
     if(PURR_PLATFORM)
         target_link_libraries(${target} PRIVATE purr_platform)
         target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
     endif()
     add_test(NAME ${target} COMMAND ${target} --seeds 5 --frames 300)
-    add_test(NAME ${target}_ring COMMAND ${target} --seed 7106 --frames 220) # A server once went round a ring of its own for good here
-endif()
+    if(filters)
+        # What a filter said of something holds for the run where a neighbour's ticks hand it over: as the first predicted
+        # tick runs, where it was gone for some ticks, and where the neighbour's client has it otherwise
+        foreach(seed 970002 970005 970020)
+            add_test(NAME ${target}_handed_${seed} COMMAND ${target} --seed ${seed} --frames 300)
+        endforeach()
+    else()
+        add_test(NAME ${target}_ring COMMAND ${target} --seed 7106 --frames 220) # A server once went round a ring of its own for good here
+    endif()
+endforeach()
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path
 purr_e2e_test(tracked) # TrackedTransform: in steps, the same everywhere, followed on in a guess
 purr_e2e_test(predict_method) # Method-only input: no attribute defaults

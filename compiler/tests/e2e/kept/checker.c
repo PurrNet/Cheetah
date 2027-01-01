@@ -1927,8 +1927,9 @@ static bool no_for(const watched *w, const purr_entity e, const uint32_t verifie
 // one for a quarter of a second, or ever since the thing was there, and ticks that are kept go on without it for as long again.
 // Where nothing was far until then all ticks stand by their hash, and it's left out of those predicted from then on. What
 // comes from a neighbour's predicted ticks goes by theirs, which are of another confirmed tick and may be kept
-// What's under something goes with it, which may have said yes until now while the other was under something else
-static void check_says(const watched *w, const seen *s, const uint32_t verified, const bool keeps)
+// What's under something goes with it, which may have said yes until now while the other was under something else. Where a
+// neighbour's predicted ticks put it under another, it goes with that one
+static void check_says(const watched *w, const seen *s, const void *world, const uint32_t verified, const purr_player_id me, const bool keeps)
 {
     const sure_tick *const now = &w->ring[verified % RING];
     const uint32_t hold = (uint32_t)(0.25 / tick_seconds + 1e-6), ahead = KEPT_OWNED || s->tick < verified ? 0u : s->tick - verified,
@@ -1937,13 +1938,15 @@ static void check_says(const watched *w, const seen *s, const uint32_t verified,
         const purr_entity e = purr_packet_entity(now->has.match.bytes, now->has.match.size, j, NULL);
         const uint32_t i = place_in(s, e);
         if (now->says[j] < 0 || i == UINT32_MAX) continue;
+        const purr_entity by = purr_packet_entity(now->has.match.bytes, now->has.match.size, now->by[j], NULL);
+        uint32_t there = i;
+        if (KEPT_SHARDS && (says_of(s, i, world, me, &there) < 0 || !purr_entity_equal(purr_packet_entity(s->match.bytes, s->match.size, there, NULL), by))) continue;
         if (now->says[j]) {
             all.yes++;
             if (s->far[i]) wrong("filters", s->tick, keeps ? "a yes, and left out of the ticks kept" : "a yes, and left out of the ticks run again", "");
             continue;
         }
         all.no++;
-        const purr_entity by = purr_packet_entity(now->has.match.bytes, now->has.match.size, now->by[j], NULL);
         if (!s->far[i] && no_for(w, e, verified, most) && no_for(w, by, verified, most)) wrong("filters", s->tick, keeps ? "a no for long, and in the ticks kept" : "a no for long, and in the ticks run again", "");
         all.no_near += !s->far[i];
     }
@@ -2325,8 +2328,8 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
             far_of(w, na, k.verified_tick, k.verified_tick);
             explaining = false;
         }
-        check_says(w, nk, k.verified_tick, true);
-        check_says(w, na, k.verified_tick, false);
+        check_says(w, nk, vk.current, k.verified_tick, k.player, true);
+        check_says(w, na, va.current, k.verified_tick, k.player, false);
         if (waiting) {
             all.waiting++;
             return;
