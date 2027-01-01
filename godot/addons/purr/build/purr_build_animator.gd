@@ -554,7 +554,7 @@ static func _bake_sync(d: Dictionary, m: Dictionary, space: AnimationNode, sname
 	var jumps := int(space.get("blend_mode"))
 	var under: Array = m.children.map(func(c: Dictionary) -> Dictionary: return d.motions[c.motion] if c.motion >= 0 else {})
 	if mode >= CYCLIC_MUTABLE and under.any(func(one: Dictionary) -> bool: return one.has("children")):
-		d.faults.append([UNPLAYED, "The %s `%s` of `%s` has a blend space as a point, which Godot plays in no Cyclic Sync Mode. Set its Sync Mode to Independent." % [
+		d.faults.append([UNPLAYED, "The %s `%s` of `%s` has a blend space as a point, which Godot can't play in a Cyclic Sync Mode. Set its Sync Mode to Independent." % [
 			space.get_class().trim_prefix("AnimationNode"), sname, d.node]])
 		return
 	var own := under.any(func(one: Dictionary) -> bool: return one.has("goes") or one.has("cycle"))   # One that goes on by itself has its time in this one's
