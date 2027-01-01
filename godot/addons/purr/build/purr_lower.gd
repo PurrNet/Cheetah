@@ -605,6 +605,8 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	if not PurrLowerFunctions.new().prepare(self, parsed):
 		return false
 	for c in parsed:
+		_part_names[_comp_name(c.name)] = true
+	for c in parsed:
 		for holder in [c] + c.classes:
 			_escape_locals(holder, texts[c.name])
 	data = PurrLowerData.new()
@@ -886,10 +888,10 @@ func _dimensions(scene: Array, system_scripts: Array = [], scripts: Array = []) 
 
 # `local`: what of this machine's the line uses, where that is what's wrong (PurrLowerSides)
 func _error(line: int, col: int, code: String, message: String, local := "") -> void:
-	message = _word_marks().sub(message, "", true)   # an escaped local is said as the script has it
+	message = _unmarked(message)   # an escaped local is said as the script has it
 	var e := {"file": _file, "line": line, "col": col, "code": code, "message": gd_words(data.as_written(message) if data != null else message)}
 	if local != "":
-		e.local = _word_marks().sub(local, "", true)
+		e.local = _unmarked(local)
 	if not errors.has(e):   # an ancestor's function copied for a child is lowered twice: each problem said once
 		errors.append(e)
 
@@ -898,7 +900,7 @@ func _error(line: int, col: int, code: String, message: String, local := "") -> 
 func say(e: Dictionary) -> void:
 	e = e.duplicate()
 	e.erase("local")
-	e.message = gd_words(data.as_written(_word_marks().sub(e.message, "", true)))
+	e.message = gd_words(data.as_written(_unmarked(e.message)))
 	if not errors.has(e):
 		errors.append(e)
 
@@ -970,6 +972,8 @@ static func gd_words(message: String) -> String:
 
 
 func _emit(s: String, file: String, line: int, col := 1) -> void:
+	if s.contains(PART):
+		s = s.replace(PART, "")
 	for part in s.split("\n"):
 		_out.append(part)
 		_from.append({"file": file, "line": line, "col": col})
@@ -2969,7 +2973,7 @@ func _check_joined_names(classes: Array) -> void:
 func check_name(at: Dictionary) -> void:
 	if at.name in ["Godot", "Math", "Debug", "Random"] and at.get("k", "") != "func":
 		_error(at.line, at.col, "PGD0102", "`%s` is a name the match's own code uses. Rename it, for example to `my_%s`." % [at.name, at.name.to_lower()])
-	if at.name.begins_with("purr_") or (at.name.begins_with(PurrGDParser.SHAPE_FIELD) and not at.has("shapes")) \
+	if (at.name.begins_with("purr_") and not at.has("part")) or (at.name.begins_with(PurrGDParser.SHAPE_FIELD) and not at.has("shapes")) \
 			or (at.name.begins_with(PurrGDParser.RAY_FIELD) and not at.has("rays")) or (at.name.begins_with(PurrGDParser.NAV_FIELD) and not at.has("navs")):
 		_error(at.line, at.col, "PGD0102", "`%s` is reserved in simulated code. Rename it, for example to `my_%s`." % [at.name, at.name])
 
@@ -2998,9 +3002,68 @@ static func _word_marks() -> RegEx:
 	return _words_marked
 
 
-static func _escape_locals(c: Dictionary, source: String) -> void:
+static func _unmarked(said: String) -> String:
+	return _word_marks().sub(said, "", true).replace(PART, "")
+
+
+# ---- Names that are a part's ----
+# What a function of the match is handed has a name of its own in the Purr: `body`, `time`, `enemy` for an Enemy's fields
+# (_params). A parameter or a local a script calls that is `purr_of_body` in its tree, which no script can write
+# (check_name). Where it's written it is `body` again, and `my_body` in a function that is handed a `body` (_emit_body). The
+# same of a name the lowering gives something within a line: `world.Edit<Enemy>(other, edited) { ... }`.
+
+const PART := "purr_of_"
+const PARTS := ["body", "character", "vehicle", "layers", "filter", "transform", "time", "timeScale", "devices", "world", "physics",
+	"viewTime", "chunksStreaming", "anim", "pathAgent", "keptAngles", "me", "sender", "playerInput", "sceneLoads", "edited", "v", "given0", "given1", "given2"]
+var _part_names := {}   # the names of the classes' fields, _comp_name
+static var _part_declared: RegEx
+static var _part_handed: RegEx
+static var _part_given: RegEx
+
+
+func _is_part(name: String) -> bool:
+	return name in PARTS or _part_names.has(name) or name.begins_with("every") or name.ends_with("Statics")
+
+
+## A function's own `name` as its tree has it
+func local_name(name: String) -> String:
+	return PART + name if _is_part(name) else word(name)
+
+
+# Whether a script may declare a parameter or a local of a part's name: what comes after `var`, `for`, `(`, a comma or alone
+func _declares_part(source: String) -> bool:
+	if _part_declared == null:
+		_part_declared = RegEx.create_from_string("(?m)\\b(?:var|for)\\s+(\\w+)|(?:^|[(,])[ \\t]*(\\w+)\\s*(?=[:,)=])")
+	return _part_declared.search_all(source).any(func(m: RegExMatch) -> bool: return _is_part(m.get_string(1) + m.get_string(2)))
+
+
+# A function's text with its own names apart from those of what it's handed, which `head` ends with, and of the lowering's own
+static func _told_apart(head: String, texts: Array) -> Array:
+	if not texts.any(func(text: String) -> bool: return text.contains(PART)):
+		return texts
+	if _part_handed == null:
+		_part_handed = RegEx.create_from_string("query \\([^)]*\\)| (\\w+)(?=[,)])")
+		_part_given = RegEx.create_from_string(", (edited)\\)|\\bfloat2 (v) = |\\bvar (given\\d) = ")
+	var others := {}
+	for m in _part_handed.search_all(head):
+		others[m.get_string(1)] = true
+	for text: String in texts:
+		for m in _part_given.search_all(text):
+			others[m.get_string(1) + m.get_string(2) + m.get_string(3)] = true
+	for name: String in others:
+		if name == "" or not texts.any(func(text: String) -> bool: return text.contains(PART + name)):
+			continue
+		var own := "my_" + name
+		while texts.any(func(text: String) -> bool: return text.contains(own)):
+			own += "_"
+		var named := RegEx.create_from_string("\\b%s\\b" % (PART + name))
+		texts = texts.map(func(text: String) -> String: return named.sub(text, own, true))
+	return texts
+
+
+func _escape_locals(c: Dictionary, source: String) -> void:
 	_word_marks()
-	if _words_named.search(source) == null:
+	if _words_named.search(source) == null and not _declares_part(source):
 		return
 	for f in c.funcs:
 		if not f.read:
@@ -3012,14 +3075,16 @@ static func _escape_locals(c: Dictionary, source: String) -> void:
 
 
 # A declaration's name, and that it's one from here on
-static func _escape_name(at: Dictionary, held: Dictionary) -> void:
+func _escape_name(at: Dictionary, held: Dictionary) -> void:
 	held.erase(at.name)
-	if PurrWords.WORDS.has(at.name):
-		held[at.name] = true
-		at.name = "@" + at.name
+	var own := local_name(at.name)
+	if own != at.name:
+		held[at.name] = own
+		at.name = own
+		at["part"] = true
 
 
-static func _escape_suite(body: Array, outer: Dictionary) -> void:
+func _escape_suite(body: Array, outer: Dictionary) -> void:
 	var held := outer.duplicate()
 	for s: Dictionary in body:
 		match s.k:
@@ -3051,8 +3116,9 @@ static func _escape_suite(body: Array, outer: Dictionary) -> void:
 				_escape_words(s, held)
 
 
-# The names in an expression that are the function's own. What a lambda of a view holds is its text, which stays
-static func _escape_words(e: Variant, held: Dictionary) -> void:
+# The names in an expression that are the function's own. What a lambda of a view holds is its text, which stays, and the
+# words of it, which are marked as the names are
+func _escape_words(e: Variant, held: Dictionary) -> void:
 	if e is Array:
 		for part in e:
 			_escape_words(part, held)
@@ -3062,15 +3128,19 @@ static func _escape_words(e: Variant, held: Dictionary) -> void:
 	match e.get("k", ""):
 		"name":
 			if held.has(e.id):
-				e.id = "@" + e.id
+				e.id = held[e.id]
 		"bind":
 			_escape_name(e, held)
 		"lambda":
-			if e.has("value"):
-				var inside := held.duplicate()
-				for p in e.params:
+			var inside := held.duplicate()
+			for p in e.params:
+				if e.has("value"):
 					_escape_name(p, inside)
-				_escape_words(e.value, inside)
+				else:
+					inside.erase(p.name)
+			_escape_words(e.get("value"), inside)
+			if not inside.is_empty():
+				e.toks = _escaped_toks(e.toks, inside)
 		"call":
 			if e.callee.k != "name":   # a function's own name isn't a local's
 				_escape_words(e.callee, held)
@@ -3079,6 +3149,20 @@ static func _escape_words(e: Variant, held: Dictionary) -> void:
 			for part in e.values():
 				if part is Dictionary or part is Array:
 					_escape_words(part, held)
+
+
+static func _escaped_toks(toks: Array, held: Dictionary) -> Array:
+	var own := {}
+	for i in range(1, toks.size()):
+		if toks[i - 1].text in ["var", "for"]:
+			own[toks[i].text] = true
+	var out := toks.duplicate()
+	for i in toks.size():
+		var t: Dictionary = toks[i]
+		if t.k == "ident" and held.has(t.text) and not own.has(t.text) and not (i > 0 and toks[i - 1].text == ".") \
+				and not (i + 1 < toks.size() and toks[i + 1].text == "("):
+			out[i] = t.merged({"text": held[t.text]}, true)
+	return out
 
 
 # What a first value makes one of, as the script writes it: `Modules.Cooldown` of `Modules.Cooldown.new()`, or ""
@@ -3439,14 +3523,6 @@ func _params(info: Dictionary, n: RefCounted, ctx_kind: String) -> Array:
 		out.append("query (%s) %s" % [("%s %s" % [q, _comp_name(q)]) if n.queries[q] else "with " + q, _every(q)])
 	if ctx_kind == "helper" and n.me:
 		out.append("Entity me")
-	if not n.local_sites.is_empty():
-		for param in out:
-			if param.begins_with("with ") or param.begins_with("query "):
-				continue
-			var key: String = param.get_slice(" ", param.get_slice_count(" ") - 1)
-			if n.local_sites.has(key):
-				var at: Dictionary = n.local_sites[key]
-				_error(at.line, at.col, "PGD0102", "`%s` is already used by this simulated function. Rename it, for example to `my_%s`." % [key, key])
 	return out
 
 
@@ -3468,7 +3544,7 @@ static func animator_hash(s: String) -> int:
 
 static func _comp_name(cls: String) -> String:
 	var name := _in_name(cls.substr(0, 1).to_lower() + cls.substr(1))
-	return "sim_" + name if PurrWords.WORDS.has(name) or name.begins_with("purr_") else name
+	return "sim_" + name if PurrWords.WORDS.has(name) or name in PARTS or name.begins_with("purr_") else name
 
 
 # The query of a class's nodes in a function's parameters
@@ -3540,8 +3616,8 @@ const MUTATING_METHODS := ["append", "push_back", "push_front", "insert", "remov
 
 
 # Handlers also collect declarations on this walk, before replacing signal arguments with event fields.
-static func _event_name(preferred: String, declared: Dictionary) -> String:
-	if preferred == "" or not declared.has(preferred):
+func _event_name(preferred: String, declared: Dictionary) -> String:
+	if preferred == "" or not declared.has(preferred) and not _part_names.has(preferred):
 		return preferred
 	var name := "purrEvent"
 	while declared.has(name):
@@ -3632,11 +3708,13 @@ func _emit_body(ctx: RefCounted, f: Dictionary, file: String, head: String, pre:
 		_calls[key] = ctx.calls
 	if ctx.firsts.has("wheels"):
 		_made_uses[key] = ctx.firsts.wheels
-	_emit(head + "\n{", file, f.line)
-	for p in pre:
-		_emit("    " + p, file, f.line)
-	for l in ctx.code:
-		_emit(l.text, file, l.line, l.get("col", 1))
+	var texts := _told_apart(head, [head] + pre + ctx.code.map(func(l: Dictionary) -> String: return l.text))
+	_emit(texts[0] + "\n{", file, f.line)
+	for i in pre.size():
+		_emit("    " + texts[1 + i], file, f.line)
+	for i in ctx.code.size():
+		var l: Dictionary = ctx.code[i]
+		_emit(texts[1 + pre.size() + i], file, l.line, l.get("col", 1))
 	_emit("}", file, f.line)
 
 
@@ -3993,7 +4071,7 @@ func _command(info: Dictionary, f: Dictionary, cmd: Dictionary) -> void:
 		cases.append([of, made, ctx.awaits])
 	var any := "%s_%s" % [info.name, _unused_name(f.name + "_any")]
 	var passed := values.map(func(v: String) -> String: return v.get_slice(" ", v.get_slice_count(" ") - 1))
-	_emit("%s\n{\n    %s(%s);\n}" % [head, any, ", ".join(passed)], _file, f.line)
+	_emit("%s\n{\n    %s(%s);\n}" % _told_apart(head, [head, any, ", ".join(passed)]), _file, f.line)
 	_pick_class(info.name, any, values, "void", cases, _file, f.line)
 	_by_class["%s.%s" % [info.name, f.name]] = {"fn": any, "variants": [], "names": cases.map(func(one: Array) -> String: return one[1]) + [any]}
 

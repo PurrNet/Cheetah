@@ -26,7 +26,7 @@ namespace PurrNet.Cheetah.CSharp
 {
     public sealed partial class Lowerer
     {
-        const string ReadHere = "purrRead";
+        const string ReadNote = "purrRead";
 
         static SentMessages CallsLeftOut(Reading reading)
         {
@@ -135,11 +135,11 @@ namespace PurrNet.Cheetah.CSharp
                         if (made != null)
                             names.AddRange(made.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>());
                     }
-            return read.Count == 0 ? "" : "/*" + ReadHere + " " + string.Join(" ", read.Select(symbol => symbol.Name).Distinct()) + " */";
+            return read.Count == 0 ? "" : "/*" + ReadNote + " " + string.Join(" ", read.Select(symbol => symbol.Name).Distinct()) + " */";
         }
 
         // Code that a message quotes, without that
-        static string WithoutNotes(string code) => code.Contains("/*" + ReadHere) ? Regex.Replace(code, @"/\*" + ReadHere + @" [^*]*\*/ ?", "") : code;
+        static string WithoutNotes(string code) => code.Contains("/*" + ReadNote) ? Regex.Replace(code, @"/\*" + ReadNote + @" [^*]*\*/ ?", "") : code;
 
         // What a line begins with that says which locals code reads that has no Purr (DIAG_READ, compiler/src/common.h)
         const string SaidRead = "//purr:read ";
@@ -149,10 +149,10 @@ namespace PurrNet.Cheetah.CSharp
         // an element is only its index, `topIndex`, and a parameter that changes is a local of its own (Body)
         void SayRead(SyntaxNode of, int depth, int from)
         {
-            if (!MayHave(of.SyntaxTree, ReadHere))
+            if (!MayHave(of.SyntaxTree, ReadNote))
                 return;
             var read = new HashSet<string>(of.DescendantTrivia().Where(trivia => trivia.IsKind(SyntaxKind.MultiLineCommentTrivia)).Select(trivia => trivia.ToString().Split(' '))
-                .Where(said => said[0] == "/*" + ReadHere).SelectMany(said => said.Skip(1).Take(said.Length - 2)), StringComparer.Ordinal);
+                .Where(said => said[0] == "/*" + ReadNote).SelectMany(said => said.Skip(1).Take(said.Length - 2)), StringComparer.Ordinal);
             if (read.Count == 0)
                 return;
             read.UnionWith(renamed.Where(name => read.Contains(name.Key.Name)).Select(name => name.Value).ToList());

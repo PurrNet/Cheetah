@@ -5,6 +5,8 @@
 import ts from "@typescript/typescript6";
 import { isWorked } from "./again.js";
 import type { Classes } from "./classes.js";
+import { takenBy } from "./cuts.js";
+import { pairsOf } from "./filled.js";
 import { runsAfter } from "./flow.js";
 import { inside, onlyAsked, type Helpers } from "./helpers.js";
 import type { Had } from "./having.js";
@@ -157,7 +159,8 @@ export class Sharing {
                 : ts.isShorthandPropertyAssignment(p) ? under(p.name.text, this.shared(p.name)) : []);
         }
         if (ts.isNewExpression(e)) {
-            const [of] = e.arguments ?? [];
+            const [of] = e.arguments ?? [], pairs = pairsOf(e);
+            if (pairs) return pairs.flatMap(([, value]) => under("[]", this.shared(value)));
             return of && ts.isIdentifier(e.expression) && ["Map", "Set"].includes(e.expression.text) ? this.kept(of, e) : [];
         }
         if (ts.isIdentifier(e)) return this.variable(e);
@@ -746,7 +749,8 @@ export class Sharing {
 
     /** ...which a variable may still have. */
     private givenUp(place: Place, s: Shared, to: Place): ts.Node | null {
-        const { from } = s;
+        const { from } = s, out = place === from ? takenBy(s.at) : null;
+        if (out) return out;
         const changes = (n: ts.Node) => holdsWait(n) || [from, to].some(p => [...this.helpers.changesIn(n, p.name, p.path.length + 1, p.path), ...this.changedOut(p, n, s.spot ?? s.said)].some(c => !this.beforePut(c, s, to)));
         const given = this.nextGiven(place, s.at, changes, true, place === from && !s.path.length ? s.turn?.valueDeclaration ?? s.made?.[0] : undefined);
         if (given?.value && changes(given.value)) return null; // this.held = this.next(), which changes the one there first
@@ -892,10 +896,11 @@ export class Sharing {
         const { from } = s, [into, of] = [to, from].map(p => p.texts[p.texts.length - 1]!) as [string, string];
         const line = lineOf(by) === lineOf(s.said) ? "the same line" : lineOf(by);
         const code = s.said.getText();
-        if (!s.path.length) return this.whyWhole(s, to, into, of, line, value);
+        if (!s.path.length || s.path[s.path.length - 1] === "[]" && (from.path[from.path.length - 1] !== "[]" || /[\])]$/.test(of))) return this.whyWhole(s, to, into, of, line, value);
         if (s.path[s.path.length - 1] === "[]") {
-            const struct = this.elementOf(s.said), name = struct?.said ?? "object";
+            const struct = this.elementOf(s.said), inside = this.checker.getTypeArguments(this.typeOf(s.said) as ts.TypeReference)[0], isLists = !!inside && this.checker.isArrayType(inside), name = struct?.said ?? (isLists ? "list" : "object");
             const why = `${into} gets a copy of each ${name} in ${of} here, where TypeScript has the same ones in both, and ${line} changes one. `;
+            if (isLists && !code.includes("\n") && this.checker.isArrayType(this.typeOf(s.said))) return `${why}Copy each one: ${code}.map(c => [...c])`;
             if (!struct) return `${why}Loop over them, and put a new one of each in ${into}.`;
             const copy = struct.fields.length > FEW && !struct.plain ? "{ ...c }" : copyOf(struct, "c"), given = ts.isNewExpression(s.said) ? s.said.arguments![0]!.getText() : null;
             return why + (given ? `Copy each one: for (const [key, c] of ${given}) ${into}.set(key, ${copy});`
@@ -941,7 +946,7 @@ export class Sharing {
         const why = `${into} gets a copy of ${from === code || !s.from.exact ? code : from} here, where TypeScript has one ${name} in both, and ${line} changes it. `;
         // this.byId.get(3) ?? { x: 0, y: 0 }: a copy is one of either
         const either = ts.isConditionalExpression(bare(value)) || ts.isBinaryExpression(bare(value)), text = (either ? value : s.said).getText().replace(/!$/, "");
-        if (!struct) return `${why}Copy it, ${name === "list" ? `[...${text}]` : `new ${name.replace("Readonly", "")}(${text})`}, or use ${text} itself.`;
+        if (!struct) return `${why}Copy it, ${name === "list" ? this.checker.isArrayType(this.typeIn(type, "[]")!) ? `${text}.map(c => [...c])` : `[...${text}]` : `new ${name.replace("Readonly", "")}(${text})`}, or use ${text} itself.`;
         // One that a list has is found there again by its place
         const list = /^(.*)\[[^\]]*\]$/.exec(from)?.[1] ?? /^(.*)\.(?:find|get)\(.*\)$/.exec(from)?.[1] ?? (s.from.path[s.from.path.length - 1] === "[]" ? of : null);
         const map = !!list && (/\.get\([^()]*\)$/.test(from) || s.from.path[s.from.path.length - 1] === "[]" && this.inMap(s.said));
@@ -1099,7 +1104,7 @@ function copyOfPart(type: PType, of: string, within: readonly SimStruct[]): stri
     if (type.k === "struct") return copyOf(type.of, of, within);
     if (type.k === "map" || type.k === "set") return `new ${type.k === "map" ? "Map" : "Set"}(${of})`;
     if (type.k !== "list") return of;
-    const each = "cdefg"[within.length] ?? "x", copy = type.of.k === "struct" ? copyOf(type.of.of, each, within) : "";
+    const each = "cdefg"[within.length] ?? "x", copy = type.of.k === "struct" ? copyOf(type.of.of, each, within) : type.of.k === "list" ? `[...${each}]` : "";
     return copy ? `${of}.map(${each} => ${copy.startsWith("{") ? `(${copy})` : copy})` : `[...${of}]`;
 }
 

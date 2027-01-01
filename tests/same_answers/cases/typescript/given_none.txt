@@ -514,7 +514,7 @@ export class It extends Simulated {
     }
 }
 
-### GivenNoneLeftOut
+### GivenNoneLeftOut: refused PTS0002
 interface ItFace { pick(i: i32): string; k: i32; }
 class ItA implements ItFace { k: i32 = 1; l: string[] = ["x"]; pick(i: i32): string { return this.l[i]!; } }
 class ItB implements ItFace { k: i32 = 3; pick(i: i32): string { return `b${this.k + i}`; } }
@@ -1555,7 +1555,7 @@ export class It extends Simulated {
     }
 }
 
-### GivenNoneTypedVariable
+### GivenNoneTypedVariable: refused PTS0002
 export class It extends Simulated {
     n: i32 = 0; out: string[] = []; l: i32[] = [7, 0]; ts: string[] = ["a"]; rows: { hp: i32, name: string }[] = [{ hp: 3, name: "r" }]; mates: It[] = []; f: string = "f";
     first(i: i32): string { return this.ts[i]!; }

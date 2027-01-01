@@ -23,7 +23,7 @@ export class Asks {
             return other.kind === ts.SyntaxKind.NullKeyword || ts.isIdentifier(other) && other.text === "undefined";
         }
         if (ts.isPropertyAccessExpression(up) || ts.isElementAccessExpression(up)) return up.expression === e && !!up.questionDotToken;
-        if (ts.isTypeOfExpression(up) || ts.isTemplateSpan(up)) return true;
+        if (ts.isTypeOfExpression(up) || isShown(this.checker, e)) return true;
         if (ts.isReturnStatement(up) || ts.isArrowFunction(up)) isHanded();
         if (ts.isConditionalExpression(up) && up.condition !== e) return this.of(up, isHanded, seen);
         if (this.isForNone(e)) return true;
@@ -81,6 +81,15 @@ export class Asks {
         const type = this.checker.getContextualType(e);
         return !!type && type.isUnion() && type.types.some(t => t.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null));
     }
+}
+
+/** Whether `e` is put in a text as it is, which shows a missing one as undefined: `${e}`, `"slot " + e`, `String(e)`. */
+export function isShown(checker: ts.TypeChecker, e: ts.Expression): boolean {
+    while (ts.isParenthesizedExpression(e.parent)) e = e.parent;
+    const up = e.parent, isText = (n: ts.Expression): boolean => !!(checker.getTypeAtLocation(n).flags & ts.TypeFlags.StringLike);
+    if (ts.isTemplateSpan(up)) return true;
+    if (ts.isCallExpression(up)) return ts.isIdentifier(up.expression) && up.expression.text === "String" && up.arguments[0] === e;
+    return ts.isBinaryExpression(up) && (up.operatorToken.kind === ts.SyntaxKind.PlusToken ? isText(up) : up.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken && up.right === e && isText(up.left));
 }
 
 /** What the name `n` is of, and that of `{ n }`. */

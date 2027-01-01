@@ -322,6 +322,7 @@ try {
         `${ball.name}, ${JSON.stringify(Ball.names)}`);
     check("string[].sort() sorts ordinally", JSON.stringify(ball.sortedNames) === '["a","b","c"]',
         JSON.stringify(ball.sortedNames));
+    check("a list of lists reads as one", JSON.stringify(ball.named) === '[["a","b","c"],["none"]]', JSON.stringify(ball.named));
     check("Map and Set preserve insertion order and read live on the page",
         ball.scores instanceof Map && JSON.stringify([...ball.scores.entries()]) === '[["second",2],["first",1]]'
         && ball.opened instanceof Set && JSON.stringify([...ball.opened.values()]) === '[30,10,20]',

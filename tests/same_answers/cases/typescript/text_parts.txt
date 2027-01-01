@@ -1,0 +1,241 @@
+What a text can be cut into and made of: `split`, `repeat`, `padStart` and `padEnd`, with an empty text, an empty separator and calls in each part.
+
+### TextParts1
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.show(this.s.split(","))); this.out.push(this.show(this.s.split(",,"))); this.out.push(this.show(this.s.split(";"))); this.out.push(this.show(this.s.split("a"))); this.out.push(this.show(this.s.split("c")));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts2
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.show(this.e.split(","))); this.out.push(this.show(this.e.split(""))); this.out.push(this.show(this.w.split(""))); this.out.push(this.show(this.w.split("l"))); this.out.push(this.show("aaa".split("aa")));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts3
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.show(this.s.split(this.by))); this.out.push(this.show(this.w.split(this.no))); this.out.push(this.show(this.e.split(this.by))); this.out.push(this.show(this.e.split(this.no)));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts4
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        const p = this.s.split(","); p.push("z"); this.parts = p; this.out.push(`${p[1]} ${p[9]} ${p[2]!.length} ${this.parts.length}`);
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts5
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.parts = this.s.split(","); this.parts.pop(); this.out.push(this.show(this.parts)); const [a, b] = this.s.split(","); this.out.push(`${a}${b}`);
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts6
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.w.split("").reverse().join("")); this.out.push(this.w.split("").map(c => c + c).join("")); for (const c of this.s.split(",")) this.out.push(c);
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts7
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.show(this.text(1).split(this.text(2)))); this.out.push(this.show(this.text(1).split(this.text(3))));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts8
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.s.split(",").length} ${this.s.split(",")[1]} ${this.s.split(",").includes("b")} ${this.s.split(",").indexOf("c")}`);
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts9
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.show(this.ws.flatMap(x => x.split(" ")))); this.out.push(this.show(this.s.split(",").filter(x => x)));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts10: refused PTS0002
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.show(this.s.split(",", 2)));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts11: refused PTS0002
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.show(this.s.split(/,/)));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts12: refused PTS0002
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.s.split(",");
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts13
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push("ab".repeat(3)); this.out.push(this.w.repeat(0)); this.out.push(this.w.repeat(this.n + 2)); this.out.push(this.e.repeat(3)); this.out.push(`${"-".repeat(20)}|`);
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts14
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.text(1).repeat(this.bump(2))); this.out.push("x".repeat(this.bump(3))); this.out.push("#".repeat(Math.floor(this.x)) + ".".repeat(5 - Math.floor(this.x)));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts15: refused PTS0005
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push("x".repeat(this.x));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts16
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push("7".padStart(3, "0")); this.out.push("7".padStart(3)); this.out.push("7".padEnd(3, "0")); this.out.push(`${"7".padEnd(3)}|`); this.out.push("7".padStart(8, "abc")); this.out.push("7".padEnd(8, "abc"));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts17
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push("1234".padStart(3, "0")); this.out.push("1234".padEnd(4, "0")); this.out.push("7".padStart(3, "")); this.out.push("7".padEnd(3, "")); this.out.push("".padStart(3, "xy")); this.out.push("".padEnd(3, "xy")); this.out.push("7".padStart(-2, "0")); this.out.push("7".padStart(0));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts18
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.n}`.padStart(4, "0")); this.out.push(String(this.n).padStart(2, "0")); this.out.push(`${Math.floor(65 / 60)}:${String(65 % 60).padStart(2, "0")}`); this.out.push(this.n.toString().padEnd(3, "."));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts19
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.text(1).padStart(this.bump(2) + 5, this.text(2))); this.out.push(this.text(1).padEnd(this.bump(2) + 5, this.text(2)));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts20
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.w.padStart(8, this.by)); this.out.push(this.w.padEnd(this.w.length + 2, this.w)); this.out.push(this.w.padStart(9, this.no));
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts21
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.best?.split(",").join() ?? "none"); this.out.push(this.best?.padStart(3) ?? "none"); this.best = "a,b"; this.out.push(this.best?.split(",").join("+") ?? "none"); this.out.push(this.best?.padStart(5) ?? "none");
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts22
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        const cells = "#.#\n..#".split("\n").map(row => row.split("")); this.out.push(`${cells.length} ${cells[1]![2]} ${cells[0]!.join()}`);
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts23
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        const w = this.s.split(",")[0]; if (w === undefined) this.out.push("none"); else this.out.push(w); const q = this.s.split(",")[7] ?? "q"; this.out.push(q);
+    this.out.push(`${this.n} ${this.trace}`); }
+}
+
+### TextParts24
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; s: string = "a,b,,c"; e: string = ""; w: string = "hello"; by: string = ","; no: string = ""; parts: string[] = []; x: f32 = 3.5; ws: string[] = ["a b", "c"]; best?: string;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; } text(k: i32): string { this.bump(k); return k === 1 ? "a-b" : k === 2 ? "-" : ""; }
+    show(l: readonly string[]): string { return `${l.length}[${l.join("|")}]`; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.s.split(",").map(x => x.padStart(2, "_").repeat(2)).join(" "));
+    this.out.push(`${this.n} ${this.trace}`); }
+}

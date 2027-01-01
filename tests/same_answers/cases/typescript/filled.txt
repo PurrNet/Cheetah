@@ -1,0 +1,1558 @@
+What a Map and a Set start with, `new Map([["a", 1], ["b", 2]])` and `new Set([1, 2])`, in a field, a variable and outside the class, and a fraction cut off by `x | 0` and `~~x`.
+
+### Filled1
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.s = new Map([["a", 1], ["b", 2]]);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled2
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.s = new Map([["a", 1], ["b", 2], ["a", 3]]);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled3
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.s = new Map<string, i32>([["a", 1], ["b", 2], ["c", 3]]); this.s.delete("b"); this.s.set("b", 9);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled4
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.k = new Map([[this.bump(), this.bump()], [this.bump() + 5, this.bump()]]);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled5
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.k = new Map([[1, this.bump()], [1, this.bump()]]);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled6
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.k = new Map([[this.bump() > 0 ? 4 : 5, 1], [this.n, this.bump()]]);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled7
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.k = new Map([[this.k.size, this.fill()], [this.k.size, this.fill()]]);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled8
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.k.set(1, 5); this.k = new Map([[2, this.k.get(1)!], [3, this.k.get(7) ?? 8]]);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled9
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map([["a", 1], ["b", 2]]); this.out.push(`${m.get("a")} ${m.get("z")} ${m.size}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled10
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map([[1, "x"], [2, "y"]]); this.out.push(`${m.get(2)} ${m.get(3) ?? "no"} ${m.has(1)}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled11
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map([[1, 0.5], [2, 1.5]]); let t = 0; for (const [k, v] of m) t += k * v; this.out.push(`${t}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled12
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map<i32, number>([[1, 0.5], [2, 1]]); this.out.push(`${m.get(1)! + m.get(2)!}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled13
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map([[ItK.Sword, 10], [ItK.Bow, 5]]); this.out.push(`${m.get(ItK.Bow)} ${m.get(ItK.Axe) ?? 7}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled14
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map([["a", [1, 2]], ["b", []]]); this.out.push(`${m.get("a")!.join()} ${m.get("b")!.length}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled15
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map<string, i32[]>([["a", [1, 2]], ["b", []]]); m.get("b")!.push(4); this.out.push(`${m.get("a")!.join()} ${m.get("b")!.join()}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled16
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map<string, ItB>([["a", { items: [1], v: 2 }]]); m.get("a")!.items.push(3); m.get("a")!.v++; this.out.push(`${m.get("a")!.items.join()} ${m.get("a")!.v}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled17
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map([["a", new ItSlot(3)], ["b", new ItSlot(4, 9)]]); m.get("a")!.hp -= 2; this.out.push(`${m.get("a")!.hp} ${m.get("b")!.hp}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled18: refused PTS0002
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map([["a", this.slot]]); m.get("a")!.hp -= 2; this.out.push(`${m.get("a")!.hp} ${this.slot.hp}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled19
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map([["a", this.slot]]); this.out.push(`${m.get("a")!.hp}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled20: refused PTS0002
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const s = new ItSlot(8); const m = new Map([["a", s], ["b", s]]); m.get("a")!.hp = 1; this.out.push(`${m.get("b")!.hp}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled21
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const s = new ItSlot(8); const m = new Map([["a", s]]); m.get("a")!.hp = 1; this.out.push(`${m.get("a")!.hp}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled22: refused PTS0002
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const s = new ItSlot(8); const m = new Map([["a", s]]); s.hp = 2; this.out.push(`${m.get("a")!.hp}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled23: refused PTS0002
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map([["a", this.a]]); m.get("a")!.push(3); this.out.push(`${this.a.length}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled24
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.out.push(this.both(new Map([["a", 1], ["b", this.bump()]])));
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled25
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.out.push(this.nums(new Map([[3, 1], [2, this.bump()]])));
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled26
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        for (const [k, v] of new Map([["a", 1], ["b", 2]])) this.out.push(`${k}${v}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled27
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.set = new Set([3, 1, 3, 2]);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled28
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.set = new Set([this.bump(), this.bump(), 1]);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled29
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const s = new Set([1, 2]); s.add(3); s.add(2); this.out.push(`${s.size} ${s.has(2)} ${[...s].join()}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled30
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const s = new Set(["a", "b"]); this.out.push(`${s.size} ${s.has("b")} ${this.words(s)}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled31
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const s = new Set([ItK.Bow, ItK.Axe]); this.out.push(`${s.has(ItK.Bow)} ${s.has(ItK.Sword)}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled32
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const s = new Set([1, 2]); let t = 0; for (const x of s) t += x / 2; this.out.push(`${t}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled33: refused PTS0001
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const s = new Set([1, this.n]); this.out.push(`${s.size}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled34: refused PTS0001
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const s = new Set([0.5, 1]); this.out.push(`${s.size}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled35
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.out.push(this.all(new Set([5, 5, 6])));
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled36
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.out.push(this.words(new Set(["x", "y", "x"])));
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled37
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m: ReadonlyMap<string, i32> = new Map([["a", 1]]); this.out.push(`${m.get("a")}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled38
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m: Map<string, i32> = new Map([["a", 1]] as const); this.out.push(`${m.get("a")}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled39
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map<It | null, i32>([[this, 1]]); this.out.push(`${m.get(this)}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled40
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map<It, i32>([[this, 1]]); this.out.push(`${m.get(this)}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled41
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map<string, boolean>([["a", true], ["b", this.n > 3]]); this.out.push(`${m.get("a")} ${m.get("b")}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled42: refused PTS0001
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const pairs: [string, i32][] = [["a", 1]]; const m = new Map(pairs); this.out.push(`${m.size}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled43: refused PTS0002
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map(this.a.map(x => [x, x * 2])); this.out.push(`${m.size}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled44: refused PTS0002
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map<i32, i32>(this.a.map(x => [x, x * 2])); this.out.push(`${m.size}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled45: refused PTS0002
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map([...this.s, ["z", 1]]); this.out.push(`${m.size}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled46
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map<string, i32>([["a", 1]]); const c = new Map(m); c.set("b", 2); this.out.push(`${m.size} ${c.size}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled48: refused PTS0005
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map([["a", 1]]); this.n = m.get("a")!; this.out.push(`${this.n}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled49
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const m = new Map<string, i32>([["a", 1]]); this.n = m.get("a")!; this.n += m.get("b") ?? 4;
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled50: refused PTS0002
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.s = new Map(this.n > 0 ? [["a", 1]] : [["b", 2]]);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled51
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.s = this.n > 0 ? new Map([["a", 1]]) : new Map([["b", 2]]);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled52
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        this.s = new Map([[`k${this.bump()}`, this.bump()], ["x" + "y", 1]]);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled53
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        if (new Set([1, 2, 3]).has(this.n + 1)) this.out.push("y");
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled54
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        if (new Set(["a", "b"]).has("c")) this.out.push("y"); else this.out.push("no");
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### Filled55
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+export class It extends Simulated {
+    n: i32 = 0; trace: i32 = 0; out: string[] = []; slot: ItSlot = new ItSlot(7); other: It | null = null; a: i32[] = [1, 2]; s: Map<string, i32> = new Map(); k = new Map<i32, i32>(); set = new Set<i32>();
+
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; this.n += 1; return this.n; }
+    fill(): i32 { this.k.set(9, 9); return this.k.size; }
+    both(m: Map<string, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    nums(m: ReadonlyMap<i32, i32>): string { let t = ""; for (const [k, v] of m) t += `${k}=${v} `; return t; }
+    all(s: ReadonlySet<i32>): string { return [...s].join(); }
+    words(s: Set<string>): string { return [...s].join(); }
+    @on(Events.Spawned) run() {
+        const v = new Map([["a", 4], ["b", 6]]).get("b"); this.out.push(`${v}`);
+        this.out.push(`${this.n} ${this.trace} ${this.both(this.s)} ${this.nums(this.k)} ${this.all(this.set)}`); }
+}
+
+### FilledField1
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m: Map<string, i32> = new Map([["a", 1], ["b", 2]]); @on(Events.Spawned) run() { this.m.set("c", 3); let t = ""; for (const [k, v] of this.m) t += `${k}=${v} `; this.out.push(t); }
+}
+
+### FilledField2
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m = new Map([["a", 1], ["b", 2]]); @on(Events.Spawned) run() { this.m.set("c", 0.5); let t = ""; for (const [k, v] of this.m) t += `${k}=${v} `; this.out.push(t); }
+}
+
+### FilledField3
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m = new Map([[3, "a"], [1, "b"], [3, "c"]]); @on(Events.Spawned) run() { let t = ""; for (const [k, v] of this.m) t += `${k}=${v} `; this.out.push(t); }
+}
+
+### FilledField4
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m = new Map([[ItK.Bow, 1], [ItK.Sword, 0]]); @on(Events.Spawned) run() { this.out.push(`${this.m.get(ItK.Bow)} ${this.m.get(ItK.Sword)} ${this.m.get(ItK.Axe)} ${this.m.size}`); }
+}
+
+### FilledField5
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m = new Map<string, i32[]>([["a", [1, 2]], ["b", []]]); @on(Events.Spawned) run() { this.m.get("b")!.push(3); this.out.push(`${this.m.get("a")!.join()} ${this.m.get("b")!.join()}`); }
+}
+
+### FilledField6
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m = new Map<string, ItB>([["a", { items: [1], v: 2 }], ["b", { items: [], v: 0 }]]); @on(Events.Spawned) run() { this.m.get("b")!.items.push(3); this.out.push(`${this.m.get("a")!.v} ${this.m.get("b")!.items.join()}`); }
+}
+
+### FilledField7
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m = new Map([["a", new ItSlot(1, 2)]]); @on(Events.Spawned) run() { this.m.get("a")!.hp += 3; this.out.push(`${this.m.get("a")!.hp} ${this.m.get("a")!.id}`); }
+}
+
+### FilledField8
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        s = new Set([1, 2, 2]); @on(Events.Spawned) run() { this.s.add(3); this.out.push(`${[...this.s].join()}`); }
+}
+
+### FilledField9
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        s = new Set(["a", "b"]); @on(Events.Spawned) run() { this.out.push(`${this.s.has("a")} ${this.s.size}`); }
+}
+
+### FilledField10
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        s: Set<ItK> = new Set([ItK.Bow]); @on(Events.Spawned) run() { this.out.push(`${this.s.has(ItK.Bow)} ${this.s.has(ItK.Axe)}`); }
+}
+
+### FilledField11
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        k: i32 = 4; m = new Map([["a", this.k]]); @on(Events.Spawned) run() { this.out.push(`${this.m.get("a")}`); }
+}
+
+### FilledField12
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        readonly m: ReadonlyMap<string, i32> = new Map([["a", 1]]); @on(Events.Spawned) run() { this.out.push(`${this.m.get("a")} ${this.m.get("b")}`); }
+}
+
+### FilledField13
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        static readonly M = new Map<string, i32>([["a", 1]]); @on(Events.Spawned) run() { this.out.push(`${It.M.get("a")} ${It.M.get("b")}`); }
+}
+
+### FilledField14
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { this.out.push(`${PRICES.get("bow")} ${PRICES.get("x") ?? 3} ${PRICES.size}`); }
+}
+
+### FilledField15
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { this.n -= PRICES.get("bow")!; this.out.push(`${this.n}`); }
+}
+
+### FilledField16
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { this.out.push(`${LOOSE.get("bow")} ${LOOSE.has("x")}`); }
+}
+
+### FilledField17
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { let t = ""; for (const [k, v] of PRICES) t += `${k}${v}`; this.out.push(t); }
+}
+
+### FilledField18
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { this.out.push(`${KINDS.get(ItK.Bow)} ${KINDS.get(ItK.Axe) ?? "none"}`); }
+}
+
+### FilledField19
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { this.out.push(`${HARD.has(1)} ${HARD.has(this.n)} ${NAMES.has("b")}`); }
+}
+
+### FilledField20
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m = new Map<string, i32>(PAIRS); @on(Events.Spawned) run() { this.out.push(`${this.m.get("b")}`); }
+}
+
+### FilledField21: refused PTS0001
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m = new Map(PAIRS); @on(Events.Spawned) run() { this.out.push(`${this.m.get("b")}`); }
+}
+
+### FilledField22: refused PTS0002
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { const m = new Map<string, i32>(PAIRS); this.out.push(`${m.get("b")}`); }
+}
+
+### FilledField23: refused PTS0001
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m = new Map(PRICES); @on(Events.Spawned) run() { this.m.set("bow", 1); this.out.push(`${this.m.get("bow")} ${PRICES.get("bow")}`); }
+}
+
+### FilledField24: refused PTS0001
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m = PRICES; @on(Events.Spawned) run() { this.out.push(`${this.m.get("bow")}`); }
+}
+
+### FilledField25
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m: Map<string, number> | null = null; @on(Events.Spawned) run() { this.m = new Map([["a", 1]]); this.out.push(`${this.m.get("a")}`); }
+}
+
+### FilledField26
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m?: Map<string, i32>; @on(Events.Spawned) run() { this.m ??= new Map([["a", 1]]); this.out.push(`${this.m.get("a")}`); }
+}
+
+### FilledField27
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        make(): Map<string, i32> { return new Map([["a", 1], ["b", this.n]]); } @on(Events.Spawned) run() { this.out.push(`${this.make().get("a")} ${this.make().size}`); }
+}
+
+### FilledField28
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        make() { return new Map([["a", 1]]); } @on(Events.Spawned) run() { this.out.push(`${this.make().get("a")}`); }
+}
+
+### FilledField29
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        take(m: Map<string, i32> = new Map([["a", 1]])): i32 { return m.size; } @on(Events.Spawned) run() { this.out.push(`${this.take()} ${this.take(new Map())}`); }
+}
+
+### FilledField30: refused PTS0001
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        list: Map<string, i32>[] = [new Map([["a", 1]])]; @on(Events.Spawned) run() { this.out.push(`${this.list[0]!.get("a")}`); }
+}
+
+### FilledField31
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        b: { m: Map<string, i32>; v: i32 } = { m: new Map([["a", 1]]), v: 2 }; @on(Events.Spawned) run() { this.b.m.set("b", 2); this.out.push(`${this.b.m.size}`); }
+}
+
+### FilledField32
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { for (const k of ["bow", "sword", "x"]) { const p = PRICES.get(k); if (p !== undefined) this.n += p; this.out.push(`${p} ${PRICES.has(k)} ${PRICES.get(k) ?? -1}`); } }
+}
+
+### FilledField33
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { const m = PRICES; this.out.push(`${m.get("bow")} ${m.size}`); }
+}
+
+### FilledField34
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { const m = new Map(PRICES); m.set("bow", 7); this.out.push(`${m.get("bow")} ${PRICES.get("bow")} ${m.size}`); }
+}
+
+### FilledField35: refused PTS0003
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { PRICES.set("x", 4); this.out.push(`${PRICES.get("x")}`); }
+}
+
+### FilledField36
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { this.n = LOOSE.get("bow")! * 2; this.n -= LOOSE.get("sword") ?? 1; this.out.push(`${this.n}`); }
+}
+
+### FilledField37
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { for (const k of PRICES.keys()) this.out.push(k); for (const v of PRICES.values()) this.n += v; this.out.push(`${[...PRICES.keys()].join()} ${this.n}`); }
+}
+
+### FilledField38
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { for (const k of HARD) this.n += k; this.out.push(`${[...HARD].join()} ${this.n} ${HARD.size}`); }
+}
+
+### FilledField39
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m: Map<string, i32> = new Map(); @on(Events.Spawned) run() { this.m = PRICES; this.out.push(`${this.m.get("bow")}`); }
+}
+
+### FilledField40: refused PTS0002
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        m: Map<string, i32> = new Map(); @on(Events.Spawned) run() { this.m = PRICES; this.m.set("bow", 1); this.out.push(`${this.m.get("bow")} ${PRICES.get("bow")}`); }
+}
+
+### FilledField41
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        take(m: ReadonlyMap<string, i32>, k: string): i32 { return m.get(k) ?? 0; } @on(Events.Spawned) run() { this.out.push(`${this.take(PRICES, "bow")} ${this.take(LOOSE, "q")}`); }
+}
+
+### FilledField42
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { this.out.push(`${TWICE.get("a")} ${TWICE.size} ${[...TWICE.keys()].join()} ${BAGS.get("b")?.hp} ${BAGS.get("c")?.hp ?? 9} ${ROWS.get(2)?.join()} ${ROWS.get(1)![1]} ${NONE.size} ${NONE.get("x") ?? 4}`); }
+}
+
+### FilledField43: refused PTS0003
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        @on(Events.Spawned) run() { let t = 0; for (const [k, b] of BAGS) t += b.hp; this.out.push(`${t} ${FROM.get("a")} ${CFG.costs.get("z")} ${CFG.costs.has("z")} ${Cst.get(0.5 * 2) ?? "no"}`); }
+}
+
+### FilledField44
+enum ItK { Sword, Bow, Axe } class ItSlot { constructor(public id: i32 = 0, public hp: i32 = 5) {} } type ItB = { items: i32[]; v: i32 };
+const PRICES = new Map<string, i32>([["sword", 10], ["bow", 5]]); const LOOSE = new Map([["sword", 10], ["bow", 5]]); const KINDS: ReadonlyMap<ItK, string> = new Map([[ItK.Sword, "s"], [ItK.Bow, "b"]]); const HARD = new Set([1, 2]); const NAMES: ReadonlySet<string> = new Set(["a", "b"]); const PAIRS = [["a", 1], ["b", 2]] as const; type ItBag = { hp: i32; name: string }; const TWICE = new Map([["a", 1], ["b", 2], ["a", 3]]); const BAGS = new Map<string, ItBag>([["a", { hp: 1, name: "x" }], ["b", { hp: 3, name: "y" }]]); const ROWS = new Map<i32, i32[]>([[1, [4, 5]], [2, [6]]]); const NONE = new Map<string, i32>(); const FROM = new Map(PAIRS); const CFG = { costs: new Map([["z", 0]]), v: 2 }; const Cst = new Map([[1, "one"]]);
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; 
+        next(): string { this.n += 1; return this.n > 1 ? "bow" : "sword"; } @on(Events.Spawned) run() { this.out.push(`${PRICES.get(this.next()) ?? 0} ${this.n}`); const p = PRICES.get(this.next()); this.out.push(`${p} ${this.n}`); if (PRICES.get(this.next()) === 5) this.out.push("y"); this.out.push(`${this.n}`); }
+}
+
+### CutOff1
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        this.out.push(`${x | 0}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff2
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        this.out.push(`${~~x}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff3
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        this.out.push(`${x >> 0}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff4
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        this.out.push(`${this.x | 0}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff5
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        this.i = this.x | 0; this.out.push(`${this.i}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff6
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        this.i = ~~this.x; this.out.push(`${this.i}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff7
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        this.i = ~~(this.x * 2); this.out.push(`${this.i}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff8
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        this.i = this.x * 0.5 | 0; this.out.push(`${this.i}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff9
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        this.out.push(`${Math.floor(x) & 1} ${Math.floor(x) | 2} ${Math.trunc(x) ^ 3} ${Math.ceil(x) << 1} ${~Math.floor(x)}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff10
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        this.out.push(`${this.half(x)}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff11
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        this.out.push(`${(x * 4) | 0}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff12
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.out.push(`${(this.i / 2) | 0} ${(this.j / 2) | 0} ${~~(this.i / this.j)} ${(this.i / 0) | 0} ${(this.j / 2) >> 0} ${this.i / 2 | 0}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff13
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.out.push(`${this.i | 0} ${~~this.i} ${~this.i} ${this.i >> 1} ${HALF | 0} ${~~HALF} ${2.7 | 0} ${~~-2.7} ${0 | 0}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff14
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.out.push(`${this.next() | 0} ${~~this.next()} ${this.next(0.75) >> 0} ${this.n}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff15
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.out.push(`${(this.best ?? 2.5) | 0} ${~~(this.best ?? 1.5)}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff16
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.out.push(`${this.a[1.5 | 0]} ${this.a[(this.i / 4) | 0]} ${this.a[~~this.pos.x]} ${this.rows[this.pos.x | 0]![0.5 | 0]}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff17
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.a[this.pos.x | 0] = 9; this.a[~~(this.i / 3)]! += 1; this.out.push(this.a.join());
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff18
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { let c = this.pos.x | 0; c++; this.i = c; this.out.push(`${c}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff19
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { const c = this.pos.y | 0; this.i = c * 2; this.out.push(`${c}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff20
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { const r = (this.pos.x | 0) + (this.pos.y | 0) * 3; this.i = r; this.out.push(`${r}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff21: refused PTS0002
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.out.push(`${(this.best as number) | 0}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff22
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.out.push(`${this.best! | 0} ${~~this.best!}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff23
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.i |= 0; this.i |= 8; this.out.push(`${this.i}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff24: refused PTS0002
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.x = 2.5; this.x |= 0; this.out.push(`${this.x}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff25
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.out.push(`${(0 / 0) | 0} ${(this.x / 0) | 0}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff26
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { const bar = "#".repeat(2); this.out.push(bar);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff27: refused PTS0002
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.out.push(`${this.x & 1}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff28: refused PTS0002
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.out.push(`${~this.pos.x}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff29: refused PTS0002
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.out.push(`${this.pos.x | this.i}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff30
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { this.out.push(`${(Math.random() * 6) | 0}`.length > 0 ? "y" : "n");
+        } this.out.push(`${this.n} ${this.i}`); }
+}
+
+### CutOff31
+type ItP = { x: f32; y: f32 }; const HALF = 2.5;
+export class It extends Simulated {
+    n: i32 = 0; x: f32 = 0; out: string[] = []; i: i32 = 7; j: i32 = -3; best?: number; a: i32[] = [1, 2, 3]; pos: ItP = { x: 1.75, y: -2.5 }; other: It | null = null; rows: i32[][] = [[1, 2], [3, 4]];
+    next(x: number = 0.5): number { this.n += 1; return this.n + x; }
+    half(x: number): i32 { return (x / 2) | 0; }
+    @on(Events.Spawned) run() { for (const x of [0, 0.5, -0.5, 2.75, -2.75, 2147483520, -2147483648, 2147483648, 3221225472, -3221225472, 4294967296, 9663676416, -9663676416, 12884902912, 2 ** 40 + 2 ** 31, -(2 ** 50) - 2 ** 30, 2 ** 70, 2 ** 120]) { this.x = x; 
+        }  for (const x of [1]) { const t = this.next() > 1 ? 1.5 : 2.5; this.out.push(`${t | 0} ${(this.next() > 2 ? 1.5 : 2.5) | 0}`);
+        } this.out.push(`${this.n} ${this.i}`); }
+}

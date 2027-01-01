@@ -2093,6 +2093,8 @@ static func _joint(root: Node, j: Joint3D) -> Dictionary:
 			for axis in 3:
 				var flag := func(f: int) -> bool: return [g.get_flag_x, g.get_flag_y, g.get_flag_z][axis].call(f)
 				var param := func(p: int) -> float: return [g.get_param_x, g.get_param_y, g.get_param_z][axis].call(p)
+				# Godot 4.8's Drive, which Jolt alone has: the most that the spring and the motor each give, once it's set
+				var most: Variant = g.get("%s_drive_%s/%s_limit" % [way, "xyz"[axis], "force" if lin else "torque"]) if is_jolt() else null
 				axes.append({
 					"limit": flag.call(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_LIMIT if lin else Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT),
 					"lower": param.call(Generic6DOFJoint3D.PARAM_LINEAR_LOWER_LIMIT if lin else Generic6DOFJoint3D.PARAM_ANGULAR_LOWER_LIMIT),
@@ -2103,7 +2105,8 @@ static func _joint(root: Node, j: Joint3D) -> Dictionary:
 					"rest": param.call(Generic6DOFJoint3D.PARAM_LINEAR_SPRING_EQUILIBRIUM_POINT if lin else Generic6DOFJoint3D.PARAM_ANGULAR_SPRING_EQUILIBRIUM_POINT),
 					"motor": flag.call(Generic6DOFJoint3D.FLAG_ENABLE_LINEAR_MOTOR if lin else Generic6DOFJoint3D.FLAG_ENABLE_MOTOR),
 					"speed": param.call(Generic6DOFJoint3D.PARAM_LINEAR_MOTOR_TARGET_VELOCITY if lin else Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_TARGET_VELOCITY),
-					"force": param.call(Generic6DOFJoint3D.PARAM_LINEAR_MOTOR_FORCE_LIMIT if lin else Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_FORCE_LIMIT)})
+					"force": param.call(Generic6DOFJoint3D.PARAM_LINEAR_MOTOR_FORCE_LIMIT if lin else Generic6DOFJoint3D.PARAM_ANGULAR_MOTOR_FORCE_LIMIT),
+					"most": most if most != null and most < 3.4e38 else -1.0})
 			d[way] = axes
 	else:
 		d.kind = j.get_class()

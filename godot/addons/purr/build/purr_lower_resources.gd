@@ -146,7 +146,7 @@ func _declare(s: Dictionary, all: Dictionary) -> bool:
 	c.name = name
 	for all_of: String in ["held", "said", "of"]:
 		c[all_of] = {}
-	PurrLower._escape_locals(c, s.text)
+	lower._escape_locals(c, s.text)
 	var consts := {}
 	for k: Dictionary in c.consts:
 		consts[k.name] = k

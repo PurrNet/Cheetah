@@ -15,6 +15,7 @@ export class Den extends Simulated {
     legs() { return this.rats.reduce((sum, r) => sum + r.legs(), 0); }
     half() { return this.hits / 2; }
     count() { return this.hits; }
+    next() { return this.hits++; }
     living() { return this.rats.filter(r => r.hp > 0); }
     above() { return this.position.add(new Vec3(0, 1, 0)); }
     async wake() { await Match.wait(1); return this.legs(); }
@@ -26,7 +27,7 @@ export class Den extends Simulated {
         this.hits = this.legs() + this.count();
         this.worth = this.half() + (this.best?.prize() ?? 0);
         const { gold, name } = Rat.spawn({}).drop();
-        this.hits += gold + this.living().length;
+        this.hits += gold + this.living().length + this.next();
         this.said = name + (rat?.called(7) ?? "none") + (rat ? rat.called(0) : "");
         if (rat && rat.feels() === Mood.Angry) this.position = this.above();
         if (rat) this.hits += rat.left;
