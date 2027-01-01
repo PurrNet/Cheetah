@@ -746,6 +746,7 @@ export class Code {
         }
         let ok = true;
         if (begins?.refused) for (const p of begins.written!.parameters) if (!this.method.params.some(own => own.node === p)) this.leaveOut(p.name);
+        for (const p of this.method.refused ?? []) if (!this.method.params.some(own => own.node === p)) this.leaveOut(p.name);
         const below = this.hands && neededBelow(this.tree, this.method);
         if (below) {
             ok = false;
@@ -919,6 +920,7 @@ export class Code {
 
     /** What a call hands `method`: each value it gives, and none for each it leaves out. `bodies`: those it may run. */
     private handedTo(method: SimMethod, hands: readonly Hand[], node: ts.CallExpression | ts.NewExpression, bodies: readonly ts.Node[]): string[] {
+        if (method.refused) throw new Refused(); // Said where it's declared
         const given = this.args(node, [leastGiven(method.params), method.params.length]);
         return hands.map(({ type }, i) => given[i] ? this.handed(given[i], type, bodies, i) : zeroOf(type));
     }
@@ -929,10 +931,45 @@ export class Code {
         this.line = { node, indent };
         for (const { name, scope } of this.takings.get(node) ?? []) this.takeOut(name, scope);
         if (this.method.isAsync && !this.worker) this.readFirst(node, indent);
-        this.told(node, () => this.statementOf(node, indent));
+        try {
+            this.told(node, () => this.statementOf(node, indent));
+        } catch (e) {
+            if (e instanceof Refused) this.underRefused(node, indent);
+            throw e;
+        }
         if (this.worker) this.alone(node);
         const back = this.stepsBack.get(node);
         if (back) this.out.line(indent, `${back}--;`, null);
+    }
+
+    /** Lowers statements of one block. What is refused in one is said, and then what is in the next ones. */
+    private each(statements: readonly ts.Statement[], indent: number): void {
+        let refused: Refused | null = null;
+        for (const statement of statements) {
+            try {
+                this.statement(statement, indent);
+            } catch (e) {
+                if (!(e instanceof Refused)) throw e;
+                refused ??= e;
+            }
+        }
+        if (refused) throw refused;
+    }
+
+    /** What is refused in the branches of `node` and in its loop, whose own line was refused before they were come to. */
+    private underRefused(node: ts.Statement, indent: number): void {
+        const under = ts.isIfStatement(node) ? [node.thenStatement, ...node.elseStatement ? [node.elseStatement] : []]
+            : ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isWhileStatement(node) ? [node.statement]
+            : ts.isSwitchStatement(node) ? node.caseBlock.clauses.flatMap(c => [...c.statements]) : [];
+        if (under.some(s => this.reached.has(s) || ts.isBlock(s) && s.statements.some(own => this.reached.has(own)))) return;
+        if ((ts.isForStatement(node) || ts.isForOfStatement(node)) && node.initializer && ts.isVariableDeclarationList(node.initializer)) {
+            for (const d of node.initializer.declarations) this.leaveOut(d.name);
+        }
+        try {
+            this.scoped(() => this.each(under, indent + 1));
+        } catch (e) {
+            if (!(e instanceof Refused)) throw e;
+        }
     }
 
     /**
@@ -1095,7 +1132,7 @@ export class Code {
     private statementOf(node: ts.Statement, indent: number): void {
         if (ts.isBlock(node)) {
             this.out.line(indent, "{", node);
-            this.scoped(() => { for (const s of node.statements) this.statement(s, indent + 1); });
+            this.scoped(() => this.each(node.statements, indent + 1));
             this.out.line(indent, "}", null);
             return;
         }
@@ -1268,7 +1305,7 @@ export class Code {
             }
             if (!clause.statements.length) return; // A label of the next clause's code
             const names = this.scopes[this.scopes.length - 1]!, before = new Map(names);
-            clause.statements.forEach(s => this.statement(s, indent + 2));
+            this.each(clause.statements, indent + 2);
             for (const [name, { taken }] of names) { // Its own in this clause alone (takeOut)
                 if (taken && before.has(name)) names.set(name, before.get(name)!);
                 else if (taken) names.delete(name);
@@ -1636,7 +1673,7 @@ export class Code {
                         purr: `${row}.entity`, type: { k: "defined", of: definedEnt },
                     });
                     if (ts.isBlock(node.statement)) {
-                        for (const s of node.statement.statements) this.statement(s, indent + 1);
+                        this.each(node.statement.statements, indent + 1);
                     } else this.statement(node.statement, indent + 1);
                 });
             } finally {
@@ -1684,7 +1721,7 @@ export class Code {
                 this.out.line(indent, "{", null);
                 if (turn) this.out.line(indent + 1, `if (${turn}++ >= ${upTo}) break;`, node);
                 if (ts.isBlock(node.statement)) {
-                    for (const s of node.statement.statements) this.statement(s, indent + 1);
+                    this.each(node.statement.statements, indent + 1);
                 } else this.statement(node.statement, indent + 1);
                 this.out.line(indent, "}", null);
             });
@@ -1710,7 +1747,7 @@ export class Code {
                     purr: `${row}.entity`, type: { k: "entity", of: cls }, row: binding,
                 });
                 if (ts.isBlock(node.statement)) {
-                    for (const s of node.statement.statements) this.statement(s, indent + 1);
+                    this.each(node.statement.statements, indent + 1);
                 } else this.statement(node.statement, indent + 1);
             });
         } finally {
@@ -1779,7 +1816,7 @@ export class Code {
             this.out.line(indent, "{", null);
             this.out.line(indent + 1, `mut ${purrType(of)} ${purr} = ${from}[purrAt${n}];`, name);
             if (ts.isBlock(node.statement)) {
-                for (const s of node.statement.statements) this.statement(s, indent + 1);
+                this.each(node.statement.statements, indent + 1);
             } else this.statement(node.statement, indent + 1);
             this.out.line(indent, "}", null);
         });
@@ -1836,7 +1873,7 @@ export class Code {
             }
             this.out.line(indent, "{", null);
             this.out.line(indent + 1, `${purrType(type)} ${this.declare(name.text, type, name, whole, true)} = ${code};`, node);
-            for (const s of ts.isBlock(node.statement) ? node.statement.statements : [node.statement]) this.statement(s, indent + 1);
+            this.each(ts.isBlock(node.statement) ? node.statement.statements : [node.statement], indent + 1);
             this.out.line(indent, "}", null);
         });
     }
@@ -1888,7 +1925,7 @@ export class Code {
                 this.out.line(indent, `foreach (var ${raw} in ${value.code})`, node);
                 this.out.line(indent, "{", null);
                 if (ts.isBlock(node.statement)) {
-                    for (const s of node.statement.statements) this.statement(s, indent + 1);
+                    this.each(node.statement.statements, indent + 1);
                 } else this.statement(node.statement, indent + 1);
                 this.out.line(indent, "}", null);
             });
@@ -1930,7 +1967,7 @@ export class Code {
                     this.scopes[this.scopes.length - 1]!.set(vId.text, own || { purr: `${entry}.value`, type: valType, given: true });
                 }
                 if (ts.isBlock(node.statement)) {
-                    for (const s of node.statement.statements) this.statement(s, indent + 1);
+                    this.each(node.statement.statements, indent + 1);
                 } else this.statement(node.statement, indent + 1);
             });
             this.out.line(indent, "}", null);
@@ -1954,7 +1991,7 @@ export class Code {
                 this.scopes[this.scopes.length - 1]!.set(declName.text, own ?? { purr: itemCode, type: itemType, given: true });
             }
             if (ts.isBlock(node.statement)) {
-                for (const s of node.statement.statements) this.statement(s, indent + 1);
+                this.each(node.statement.statements, indent + 1);
             } else this.statement(node.statement, indent + 1);
         });
         this.out.line(indent, "}", null);
@@ -5185,7 +5222,7 @@ export class Code {
             this.block = { gives };
             this.out = inner;
             try {
-                if (ts.isBlock(f.body)) for (const s of f.body.statements) this.statement(s, 0);
+                if (ts.isBlock(f.body)) this.each(f.body.statements, 0);
                 else inner.line(0, `return ${gives(f.body)};`, f.body);
             } finally {
                 this.block = outer;

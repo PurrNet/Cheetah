@@ -6,6 +6,7 @@ import ts from "@typescript/typescript6";
 import { TICKS, type Line, type Made } from "./classes.js";
 import type { Calls } from "./calls.js";
 import type { Edits } from "./edits.js";
+import type { Loops } from "./loops.js";
 import { isSupers, type Time, type Units } from "./units.js";
 
 /** What was done to a script, at its place in the text as it was. */
@@ -31,6 +32,8 @@ export interface Simulated {
     readonly left: Note[];
     /** The lines that change a field by the same each time: they go at the match's rate now. */
     readonly steps: Note[];
+    /** The names of the ticks that the match calls. */
+    readonly names: Set<string>;
 }
 
 /** What a time is called. */
@@ -39,17 +42,24 @@ const TIMES = /^(?:_?time|now|_?delta\w*|_?dt|_?elapsed\w*|time_?step|seconds|ms
 const SAYS: Readonly<Record<string, string>> = { "step s": "deltaTime", "step ms": "deltaTime * 1000", "step frames": "deltaTime * 60", "now s": "time", "now ms": "time * 1000", "now frames": "time * 60" };
 const UNITS = { s: "in seconds", ms: "in milliseconds", frames: "in frames, 60 a second" } as const;
 
-/** Whether `line`'s own code calls the tick `name`, as an `update` that calls `this.tick(dt)` does: that one calls it each tick. */
-function isOwnCall(call: ts.CallExpression, line: Line): boolean {
-    return !isSupers(call) && !!ts.findAncestor(call, n => line.all.some(one => one.node === n));
+/**
+ * The names of `line`'s ticks that the match calls: each, but for one that another of them calls, as an `update` that calls
+ * `this.tick(dt)` does, and for the page's loop where it's called so: `tick() { this.update(dt); requestAnimationFrame(() => this.tick()); }`.
+ */
+export function ticksOf(line: Line, calls: Calls, loops: Loops): Set<string> {
+    const named = TICKS.filter(name => line.ticks.some(m => m.body && m.name.getText() === name)), of = (name: string) => line.ticks.filter(m => m.name.getText() === name);
+    const runs = new Map(named.map(name => [name, of(name).flatMap(m => calls.of(m).filter(call => !isSupers(call) && ts.findAncestor(call, n => line.all.some(one => one.node === n))).map(call => loops.of(call)))]));
+    const nameOf = (tick: ts.Node) => (tick as ts.MethodDeclaration).name.getText();
+    const all = named.filter(name => !runs.get(name)!.some(by => by && by !== "page" && nameOf(by) !== name)
+        && !(of(name).some(m => loops.isLoop(m)) && named.some(other => other !== name && runs.get(other)!.includes("page"))));
+    return new Set(all.length ? all : named.slice(0, 1));
 }
 
-export function simulate(line: Line, units: Units, calls: Calls, edits: (file: ts.SourceFile) => Edits, checker: ts.TypeChecker): Simulated {
-    const out: Simulated = { changes: [], left: [], steps: [] }, { top } = line;
+export function simulate(line: Line, units: Units, calls: Calls, loops: Loops, edits: (file: ts.SourceFile) => Edits, checker: ts.TypeChecker): Simulated {
+    const out: Simulated = { changes: [], left: [], steps: [], names: ticksOf(line, calls, loops) }, { top } = line;
     extend(top, edits(top.file), out);
-    for (const name of TICKS) {
+    for (const name of out.names) {
         const own = line.ticks.filter(m => m.name.getText() === name);
-        if (!own.some(m => m.body) || own.some(m => calls.of(m).some(call => isOwnCall(call, line)))) continue;
         // (A class that overrides one is one by what it overrides)
         const made = (m: ts.MethodDeclaration) => line.all.find(one => one.node === m.parent)!, over = (m: ts.MethodDeclaration) => {
             for (let at = made(m).above; at; at = at.above) {

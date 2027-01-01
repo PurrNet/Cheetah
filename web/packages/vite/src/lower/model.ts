@@ -536,6 +536,8 @@ export interface SimMethod {
     /** `async` simulated method or `@on(...)` handler (may `await Match.wait(...)` / `await Match.nextTick()`). */
     readonly isAsync: boolean;
     readonly params: readonly SimParam[];
+    /** Its parameters that are refused, where they're declared. The method is read for what else it says, and its calls say nothing. */
+    readonly refused?: readonly ts.ParameterDeclaration[];
     /** A command's `sender: Sender` or `sender?: Sender`. */
     readonly sender: SimParam | null;
     readonly returns: PType;

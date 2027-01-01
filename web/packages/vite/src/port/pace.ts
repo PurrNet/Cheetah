@@ -52,12 +52,14 @@ export class Paces {
         return told.includes(null) ? null : told[0];
     }
 
+    /** ...and the function that `use` hands over, `setInterval(game.update, 150)`. */
+    given(use: ts.Node): Pace | null {
+        return this.handed(use) ?? null;
+    }
+
     /** What is called with the function that `use` names. */
     private handed(use: ts.Node): Told {
-        let at = use;
-        if (ts.isPropertyAccessExpression(at.parent) && at.parent.name.text === "bind" && ts.isCallExpression(at.parent.parent)) at = at.parent.parent;
-        while (ts.isParenthesizedExpression(at.parent) || ts.isNonNullExpression(at.parent)) at = at.parent;
-        const by = at.parent;
+        const at = whole(use), by = at.parent;
         if (ts.isPropertyAssignment(by) && by.name.getText() === "callback") { // Phaser's { delay: 150, callback: () => ..., loop: true }
             const delay = by.parent.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText() === "delay");
             return delay && this.every(delay.initializer);
@@ -97,6 +99,23 @@ export class Paces {
         }
         return null;
     }
+}
+
+/** What is handed over where `use` names a function: itself, or `use.bind(this)`. */
+function whole(use: ts.Node): ts.Node {
+    let at = use;
+    if (ts.isPropertyAccessExpression(at.parent) && at.parent.name.text === "bind" && ts.isCallExpression(at.parent.parent)) at = at.parent.parent;
+    while (ts.isParenthesizedExpression(at.parent) || ts.isNonNullExpression(at.parent)) at = at.parent;
+    return at;
+}
+
+/** Whether the page, or an engine, calls the function that `use` names: each frame, after a time, or when something happens. */
+export function takes(use: ts.Node): boolean {
+    const at = whole(use), by = at.parent;
+    if (ts.isPropertyAssignment(by)) return by.name.getText() === "callback";
+    if (!ts.isCallExpression(by) || !by.arguments.includes(at as ts.Expression)) return false;
+    const on = by.expression, name = (ts.isPropertyAccessExpression(on) ? on.name : on).getText();
+    return FRAMES.has(name) || WAITS.has(name) || EVENTS.has(name) || name === "add" && ts.isPropertyAccessExpression(on) && /ticker/i.test(on.expression.getText());
 }
 
 /** `++frames % 8`. */

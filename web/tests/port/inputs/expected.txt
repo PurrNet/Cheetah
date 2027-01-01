@@ -1,0 +1,173 @@
+src/things.ts: ported
+--- src/things.ts
++++ src/things.ts (ported)
+@@ -1,55 +1,62 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ import { held, Keys, mouse, Pad } from "./keys.js";
+ 
+ // A class of the page's that listens, in a field
+-export class Ship {
++export class Ship extends Simulated {
+   x = 0;
+ 
+-  constructor(private readonly keys: Keys) {}
++  constructor(private readonly keys: Keys) { super(); }
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     if (this.keys.left) this.x -= dt;
+     if (this.keys.right) this.x += dt;
+   }
+ }
+ 
+-export class Tank {
++export class Tank extends Simulated {
+   x = 0;
+   private readonly pad = new Pad();
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     this.x += this.pad.x * dt;
+   }
+ }
+ 
+ // A record that the page's listeners write, handed to a tick and to a constructor
+-export class Car {
++export class Car extends Simulated {
+   speed = 0;
+ 
+-  update(dt: number, keys: Record<string, boolean>): void {
++  @simulate update(keys: Record<string, boolean>): void {
++    const dt = Match.deltaTime;
+     if (keys["KeyW"]) this.speed += dt;
+   }
+ }
+ 
+-export class Boat {
++export class Boat extends Simulated {
+   speed = 0;
+   private readonly keys: Record<string, boolean>;
+ 
+   constructor(keys: Record<string, boolean>) {
++    super();
+     this.keys = keys;
+   }
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     if (this.keys["KeyW"]) this.speed += dt;
+   }
+ }
+ 
+ // A variable of the page's, by its name
+-export class Bike {
++export class Bike extends Simulated {
+   speed = 0;
+   turn = 0;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     if (held["KeyW"]) this.speed += dt;
+     if (held["KeyS"]) this.speed -= dt;
+     this.turn = mouse.x;
+@@ -57,25 +64,27 @@
+ }
+ 
+ // Phaser's
+-export class Jumper {
++export class Jumper extends Simulated {
+   y = 0;
+ 
+-  update(dt: number, cursors: Phaser.Types.Input.Keyboard.CursorKeys, keys: { jump: Phaser.Input.Keyboard.Key }): void {
++  @simulate update(cursors: Phaser.Types.Input.Keyboard.CursorKeys, keys: { jump: Phaser.Input.Keyboard.Key }): void {
++    const dt = Match.deltaTime;
+     if (cursors.up.isDown || keys.jump.isDown) this.y += dt;
+   }
+ }
+ 
+ // A record that's no key's, which the front end has its own word for
+-export class Shop {
++export class Shop extends Simulated {
+   sold = 0;
+ 
+-  update(dt: number, open: Record<string, boolean>): void {
++  @simulate update(open: Record<string, boolean>): void {
++    const dt = Match.deltaTime;
+     if (open["fruit"]) this.sold += dt;
+   }
+ }
+ 
+ // A class that listens by itself: what the keys write is a player's, and what they do for it is the game's
+-export class Runner {
++export class Runner extends Simulated {
+   x = 0;
+   vy = 0;
+   private left = false;
+@@ -82,6 +91,7 @@
+   private readonly down = new Set<string>();
+ 
+   constructor() {
++    super();
+     addEventListener("keydown", e => {
+       if (e.code === "ArrowLeft") this.left = true;
+       this.down.add(e.code);
+@@ -93,7 +103,8 @@
+     this.vy = 5;
+   }
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     if (this.left || this.down.has("KeyA")) this.x -= dt;
+     this.x += this.vy * dt;
+   }
+
+Done:
+  src/things.ts:6: simulated: Ship
+  src/things.ts:11: tick: update: dt was in seconds
+  src/things.ts:18: simulated: Tank
+  src/things.ts:22: tick: update: dt was in seconds
+  src/things.ts:29: simulated: Car
+  src/things.ts:32: tick: update: dt was in seconds
+  src/things.ts:38: simulated: Boat
+  src/things.ts:47: tick: update: dt was in seconds
+  src/things.ts:54: simulated: Bike
+  src/things.ts:58: tick: update: dt was in seconds
+  src/things.ts:67: simulated: Jumper
+  src/things.ts:70: tick: update: dt was in seconds
+  src/things.ts:77: simulated: Shop
+  src/things.ts:80: tick: update: dt was in seconds
+  src/things.ts:87: simulated: Runner
+  src/things.ts:106: tick: update: dt was in seconds
+
+Left for you (22 things):
+  src/main.ts:6: The page can't make a Ship. Make it in a @simulate, @on or @command method.
+  src/main.ts:6: The page can't make a Tank. Make it in a @simulate, @on or @command method.
+  src/main.ts:6: The page can't make a Car. Make it in a @simulate, @on or @command method.
+  src/main.ts:6: The page can't make a Boat. Make it in a @simulate, @on or @command method.
+  src/main.ts:6: The page can't make a Bike. Make it in a @simulate, @on or @command method.
+  src/main.ts:6: The page can't make a Jumper. Make it in a @simulate, @on or @command method.
+  src/main.ts:6: The page can't make a Shop. Make it in a @simulate, @on or @command method.
+  src/main.ts:6: The page can't make a Runner. Make it in a @simulate, @on or @command method.
+  src/main.ts:11: The match calls Ship.update each tick. Take this call out.
+  src/main.ts:12: The match calls Car.update each tick. Take this call out.
+  src/main.ts:13: The match calls Jumper.update each tick. Take this call out.
+  src/main.ts:14: The match calls Shop.update each tick. Take this call out.
+  src/things.ts:9: Keys reads this machine's keyboard. Make it a class that extends Input.
+  src/things.ts:20: Pad reads this machine's gamepad. Make it a class that extends Input.
+  src/things.ts:32,40,42,70: keys holds this machine's keyboard. Put it in a class that extends Input.
+  src/things.ts:60: held holds this machine's keyboard. Put it in a class that extends Input.
+  src/things.ts:62: mouse holds this machine's mouse. Put it in a class that extends Input.
+  src/things.ts:70: cursors holds this machine's keyboard. Put it in a class that extends Input.
+  src/things.ts:80: PTS0001: Record<string, boolean> isn't supported in simulated code. Use Map<K, V>.
+  src/things.ts:90: left holds this machine's keyboard. Put it in a class that extends Input.
+  src/things.ts:91: down holds this machine's keyboard. Put it in a class that extends Input.
+  src/things.ts:95: PTS0003: A constructor can't use addEventListener. Use it in a @view.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

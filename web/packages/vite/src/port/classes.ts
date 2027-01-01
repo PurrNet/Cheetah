@@ -4,6 +4,7 @@
 
 import ts from "@typescript/typescript6";
 import type { Calls } from "./calls.js";
+import { Loops } from "./loops.js";
 import { isSupers, engineBase, engineClass } from "./units.js";
 
 export const TICKS: readonly string[] = ["update", "tick", "fixedUpdate"];
@@ -30,6 +31,8 @@ export interface Stays {
     readonly why: string;
     /** There is something to do about it, and not only to know. */
     readonly todo: boolean;
+    /** It's a plain class that the match has. */
+    readonly isMatchs?: boolean;
 }
 
 export interface Chosen {
@@ -37,6 +40,8 @@ export interface Chosen {
     /** Those of the scripts chosen that are simulated already. */
     readonly already: readonly Line[];
     readonly stays: readonly Stays[];
+    /** Who calls a tick from inside the match's classes. */
+    readonly loops: Loops;
 }
 
 // What shows things, makes sound, asks for keys or runs the page, by the words that games call it and its folder
@@ -119,6 +124,7 @@ export function choose(checker: ts.TypeChecker, lines: readonly Line[], calls: C
     const isMatch = (line: Line) => isOurs(line) || hasTick(line) && !engine.get(line) && (!page.get(line) || isAsked(line)) && !line.top.node.typeParameters;
     /** A thing of the game's that an engine's object is, as Phaser's sprites with an update: its game part will be the match's, and call what it calls. */
     const isThing = (line: Line) => !!engine.get(line) && !engine.get(line)!.isScreen && hasTick(line);
+    const loops = new Loops(calls, new Set(lines.filter(line => isMatch(line) || isThing(line)).flatMap(line => line.ticks)));
     const within = (n: ts.Node): { readonly line: Line; readonly one: Made } | undefined => {
         for (let p: ts.Node | undefined = n; p; p = p.parent) {
             const line = lineOf.get(p);
@@ -126,9 +132,21 @@ export function choose(checker: ts.TypeChecker, lines: readonly Line[], calls: C
         }
         return undefined;
     };
+    /** The class of the match's whose tick calls one of `line`'s, and that tick's name. What its page's loop calls is the page's. */
+    const inMatch = (line: Line) => (n: ts.Node) => {
+        const by = within(n);
+        return by && by.line !== line && (isMatch(by.line) || isThing(by.line)) && loops.of(n) !== "page" ? by : undefined;
+    };
+    const callerOf = (line: Line) => {
+        for (const call of new Set(line.ticks.flatMap(m => [...calls.of(m)]))) {
+            const by = isSupers(call) ? undefined : inMatch(line)(call);
+            if (by) return { ...by, tick: (call.expression as ts.PropertyAccessExpression).name.text };
+        }
+        return undefined;
+    };
     for (const line of lines.filter(isChosen)) {
         // (Said of the class that was chosen, where that isn't the first of its line: `class Goomba extends Enemy`)
-        const { top } = line, made = chosen.has(top.file.fileName) ? top : line.all.find(one => chosen.has(one.file.fileName))!, { name } = made, stay = (why: string, todo = false) => stays.push({ made, why, todo }), is = engine.get(line);
+        const { top } = line, made = chosen.has(top.file.fileName) ? top : line.all.find(one => chosen.has(one.file.fileName))!, { name } = made, stay = (why: string, todo = false, isMatchs = false) => stays.push({ made, why, todo, isMatchs }), is = engine.get(line);
         if (isOurs(line)) already.push(line);
         else if (is?.isScreen) stay(`${name} is ${a(is.is)}, so it stays the page's.`);
         else if (is && (hasTick(line) || line.all.some(one => one.node.members.some(m => m.name?.getText() === "preUpdate")))) stay(`${name} is ${a(is.is)}. Put its game part in a class that extends Simulated.`, true);
@@ -139,16 +157,12 @@ export function choose(checker: ts.TypeChecker, lines: readonly Line[], calls: C
         } else if (top.node.typeParameters) stay(`${name}<${top.node.typeParameters.map(p => p.name.text).join(", ")}> is made for any type, which a simulated class can't be.`);
         else if (page.get(line) && !isAsked(line)) stay(ticking.get(top.file) === 1 ? `${page.get(line)} Name its file to make it simulated.` : page.get(line)!);
         else {
-            const ticks = new Set(line.ticks.flatMap(m => [...calls.of(m)])), isMatchs = (n: ts.Node) => {
-                const by = within(n);
-                return by && by.line !== line && (isMatch(by.line) || isThing(by.line)) ? by : undefined;
-            };
-            const caller = [...ticks].filter(c => !isSupers(c)).map(c => ({ by: isMatchs(c), call: c })).find(c => c.by);
-            const maker = ticks.size ? undefined : line.all.flatMap(one => [...calls.made(one.node)]).map(isMatchs).find(Boolean);
+            const caller = callerOf(line), isCalled = line.ticks.some(m => calls.of(m).length);
+            const maker = isCalled ? undefined : line.all.flatMap(one => [...calls.made(one.node)]).map(inMatch(line)).find(Boolean);
             if (caller) {
-                const { one, line: by } = caller.by!, tick = (caller.call.expression as ts.PropertyAccessExpression).name.text;
-                stay(`${one.name} calls its ${tick}, so ${name} stays a plain class.${isChosen(by) || isOurs(by) ? "" : isThing(by) ? ` Put ${one.name}'s game part in a class that extends Simulated.` : ` Port ${at(one.file.fileName)} and it's in the match.`}`);
-            } else if (maker) stay(`${maker.one.name} makes it and nothing calls its tick, so ${name} stays a plain class.`);
+                const { one, line: by, tick } = caller;
+                stay(`${one.name} calls its ${tick}, so ${name} stays a plain class.${isChosen(by) || isOurs(by) ? "" : isThing(by) ? ` Put ${one.name}'s game part in a class that extends Simulated.` : ` Port ${at(one.file.fileName)} and it's in the match.`}`, false, isChosen(by) || isOurs(by));
+            } else if (maker) stay(`${maker.one.name} makes it and nothing calls its tick, so ${name} stays a plain class.`, false, isChosen(maker.line) || isOurs(maker.line));
             else ported.push(line);
         }
     }
@@ -161,11 +175,15 @@ export function choose(checker: ts.TypeChecker, lines: readonly Line[], calls: C
                 const kept = (type.getSymbol()?.declarations ?? []).map(d => lineOf.get(d)).find(Boolean);
                 if (!kept || kept === line || ported.includes(kept) || already.includes(kept) || told.has(kept.top) || engine.get(kept)) continue;
                 told.add(kept.top);
-                stays.push({ made: kept.top, why: `${one.name} keeps it, and it has no tick of its own. ${kept.top.name} stays a plain class.`, todo: false });
+                const { name, file } = kept.top, caller = hasTick(kept) ? callerOf(kept) : undefined;
+                stays.push({ made: kept.top, ...caller ? { why: `${caller.one.name} calls its ${caller.tick}, so ${name} stays a plain class.`, todo: false, isMatchs: true }
+                    : hasTick(kept) && page.get(kept) ? { why: page.get(kept)!, todo: false }
+                    : hasTick(kept) ? { why: `${one.name} keeps ${a(name)}, which has a tick of its own. Port ${at(file.fileName)} too.`, todo: true }
+                    : { why: `${one.name} keeps it, and it has no tick of its own. ${name} stays a plain class.`, todo: false, isMatchs: true } });
             }
         }
     }
-    return { ported, already, stays };
+    return { ported, already, stays, loops };
 }
 
 /** `type`, and what is in it where it's a list, a Map, a Set or one that may be missing. */

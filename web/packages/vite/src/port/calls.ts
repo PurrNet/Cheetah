@@ -12,6 +12,8 @@ export interface Calls {
     puts(symbol: ts.Symbol): readonly (Put | null)[];
     /** Where the project makes an object of `node` with `new`. */
     made(node: ts.ClassLikeDeclaration): readonly ts.NewExpression[];
+    /** Each place of the project that has the name `word`, whatever it means there. */
+    named(word: string): readonly ts.Identifier[];
 }
 
 /** `to = by`, or `to += by`. */
@@ -74,7 +76,7 @@ export function callsOf(checker: ts.TypeChecker, sources: readonly ts.SourceFile
             if (at === name) continue;
             let symbol = checker.getSymbolAtLocation(at);
             if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
-            if (!symbol || !all.has(symbol)) continue;
+            if (!symbol || !all.has(symbol) && !(symbol.flags & ts.SymbolFlags.Transient && checker.getRootSymbols(symbol).some(s => all.has(s)))) continue; // (`for (const one of [ship, rock]) one.update(dt)`)
             let e: ts.Node = ts.isPropertyAccessExpression(at.parent) && at.parent.name === at ? at.parent : at;
             if (!ts.isExpression(e) || (e.parent as Partial<ts.NamedDeclaration>).name === e || ts.isImportSpecifier(e.parent) || ts.isExportSpecifier(e.parent)) continue;
             while (ts.isParenthesizedExpression(e.parent) || ts.isNonNullExpression(e.parent)) e = e.parent;
@@ -118,6 +120,7 @@ export function callsOf(checker: ts.TypeChecker, sources: readonly ts.SourceFile
             const symbol = node.name && checker.getSymbolAtLocation(node.name);
             return symbol && makesOf().get(symbol) || [];
         },
+        named: word => named.get(word) ?? [],
     };
 }
 

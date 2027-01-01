@@ -1,5 +1,6 @@
 // `purr port` for TypeScript (packages/vite/src/port): each folder of tests/port is a page's project whose classes are ported, and
-// its expected.txt is all that is said of it: each script's changes, what was done, what stays and what is left. Of each:
+// its expected.txt is all that is said of it: each script's changes, what was done, what stays and what is left. The whole of src is
+// named, or what names.txt says. Of each:
 //   - a run writes nothing, and one with --write writes what was shown;
 //   - a second run changes nothing.
 // Then, for some: Windows' line endings and a file's mark (BOM) stay, --json and --apply do as they say, a file that isn't UTF-8 is
@@ -50,16 +51,18 @@ const isSame = (a, b) => Object.keys(a).every(file => a[file].equals(b[file]));
 const asSaid = of => of.said.replaceAll('\r\n', '\n') + (of.errors && `(errors) ${of.errors}`);
 
 async function one(name) {
-    const root = project(name), before = scripts(root), shown = await port(root, 'src'), file = join(cases, name, 'expected.txt');
+    // (names.txt: what is named in place of the whole folder)
+    const named = join(cases, name, 'names.txt'), what = existsSync(named) ? readFileSync(named, 'utf8').trim().split(/\s+/) : ['src'];
+    const root = project(name), before = scripts(root), shown = await port(root, ...what), file = join(cases, name, 'expected.txt');
     const text = `${asSaid(shown)}(code ${shown.code})\n`;
     if (update) writeFileSync(file, text);
     check(existsSync(file) && readFileSync(file, 'utf8').replaceAll('\r\n', '\n') === text, `${name} is ported as tests/port/${name}/expected.txt has it (--update writes it)`, text);
     check(isSame(before, scripts(root)), `${name}: nothing is written without --write`);
-    const written = await port(root, '--write', '--json', 'src'), data = JSON.parse(written.said), after = scripts(root);
+    const written = await port(root, '--write', '--json', ...what), data = JSON.parse(written.said), after = scripts(root);
     check(written.code === shown.code && data.code === shown.code && data.notWritten.length === 0 && data.written.length === data.files.length, `${name}: --write writes every script that changes`, written.errors);
     for (const { path, after: to } of data.files) check(after[path].equals(Buffer.from(to, 'base64')) && !after[path].equals(before[path]), `${name}: ${path} is written as it was shown`);
     for (const path of Object.keys(before)) if (!data.files.some(f => f.path === path)) check(after[path].equals(before[path]), `${name}: ${path}, which isn't ported, stays as it was`);
-    const again = JSON.parse((await port(root, '--write', '--json', 'src')).said);
+    const again = JSON.parse((await port(root, '--write', '--json', ...what)).said);
     check(again.files.length === 0 && isSame(after, scripts(root)), `${name}: a second run changes nothing`, again.files.map(f => f.diff).join('\n'));
 }
 

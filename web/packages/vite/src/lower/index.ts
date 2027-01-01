@@ -37,6 +37,7 @@ import { packetsOf, type PacketBinding } from "./packets.js";
 import { Tree, type Dispatch, type Picked, type Region, type Variant } from "./tree.js";
 import { Helpers, MATCH_CLOCKS } from "./helpers.js";
 import { Sharing } from "./sharing.js";
+import { Taken } from "./taken.js";
 import { isWheel, WHEEL_CHANGES, WHEEL_COMPONENT } from "./wheels.js";
 
 // These Match getters throw as soon as the page reads them, even without a call.
@@ -335,8 +336,13 @@ export class Frontend {
         const problems: Problem[] = [...classes.problems];
         // TypeScript's own errors in a file with simulated classes or defined entities: the lowering reads what TypeScript worked out
         const typeScripts = new Set<Problem>(), errors = this.errors.in(own), addTypeScriptErrors = ({ fileName }: ts.SourceFile) => {
-            for (const d of errors(own.getSourceFile(fileName)!)) {
-                if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined || !d.file) continue;
+            const file = own.getSourceFile(fileName)!, taken = new Taken(ownChecker, file);
+            for (const problem of taken.problems) {
+                typeScripts.add(problem);
+                problems.push(problem);
+            }
+            for (const d of errors(file)) {
+                if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined || !d.file || taken.says(d)) continue;
                 const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
                 // Where the lowering said what to write, its word is the one said
                 if (classes.problems.map(p => said.problem(p)).some(p => p.file === d.file!.fileName && p.line === line + 1
@@ -757,7 +763,7 @@ class Writer {
                 else if (method.kind === "helper") {
                     // Its own class's body; the bodies of the classes under it whose calls resolve otherwise, where called
                     if (method.signature && this.helpers.lowered(method)) this.problems.push(...method.signature);
-                    else if (this.helpers.lowered(method) && (method.isStatic || !this.tree.abstractIn(method, cls))) {
+                    if ((!method.signature || method.refused) && this.helpers.lowered(method) && (method.isStatic || !this.tree.abstractIn(method, cls))) {
                         this.function(this.tree.variant(method, cls, "function"));
                     }
                 } else if (method.isStatic || method.kind === "command") {
@@ -1135,7 +1141,7 @@ class Writer {
         if (this.written.has(variant.key)) return;
         this.written.add(variant.key);
         const method = variant.method;
-        if (method.signature || this.helpers.side(method) === "page") return; // Said where it's declared, or where it's called
+        if (method.signature && !method.refused || this.helpers.side(method) === "page") return; // Said where it's declared, or where it's called
         const body = new Out();
         const code = this.code(method, body, this.problems, this.compileOf(variant));
         if (!this.lowered(code, body, 1)) return;

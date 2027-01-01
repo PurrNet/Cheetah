@@ -13,9 +13,12 @@ import { oneEach } from "../lower/symbols.js";
 import { callsOf } from "./calls.js";
 import { a, choose, linesOf, type Line } from "./classes.js";
 import { Edits } from "./edits.js";
-import { Paces } from "./pace.js";
-import { simulate, type Note } from "./ticks.js";
-import { Units } from "./units.js";
+import { Inputs } from "./inputs.js";
+import type { Loops } from "./loops.js";
+import { Paces, takes } from "./pace.js";
+import { renamed } from "./rename.js";
+import { simulate, ticksOf, type Note } from "./ticks.js";
+import { isSupers, Units } from "./units.js";
 
 export interface PortChange {
     /** In the script as it would be. */
@@ -59,6 +62,8 @@ export interface Port {
 /** What the port can't do at all. */
 export class PortError extends Error {}
 
+/** How a page asks for its frames. */
+const ASKS = /requestAnimationFrame|setInterval|setTimeout|setAnimationLoop/;
 const ROUNDS = 40; // More than any script needs: each fixes something, or the port is done
 const TRIES = 8; // Declarations tried one by one where they don't compile together
 
@@ -101,7 +106,7 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
         onDisk.set(file, is);
         return is;
     };
-    const lines = linesOf(checker, sources), calls = callsOf(checker, sources), { ported, already, stays: kept } = choose(checker, lines, calls, picked, at);
+    const lines = linesOf(checker, sources), calls = callsOf(checker, sources), { ported, already, stays: kept, loops } = choose(checker, lines, calls, picked, at);
     for (const { made, why, todo } of kept) (todo ? left : stays).push(todo ? { path: at(made.file.fileName), lines: [lineAt(made.file, made.node.name!.getStart(made.file))], code: "", message: why } as never
         : { path: at(made.file.fileName), line: lineAt(made.file, made.node.name!.getStart(made.file)), name: made.name, why } as never);
 
@@ -111,8 +116,17 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
         const bad = line.all.find(one => broken.has(one.file));
         if (bad) sayBroken(bad.file);
         return !bad && line.all.every(one => textOf(one.file) !== null);
-    }), done = made.map(line => ({ line, ...simulate(line, units, calls, editsOf, checker) }));
-    const before = new Map<string, string>(), why = new Map<string, string>();
+    }), done = made.map(line => ({ line, ...simulate(line, units, calls, loops, editsOf, checker) }));
+    const before = new Map<string, string>(), why = new Map<string, string>(), names: Note[] = [];
+    for (const { from, to, places } of renamed(program, checker, sources, calls, [...made, ...already].flatMap(line => line.all.map(one => one.node)))) {
+        if (places.some(p => broken.has(p.at.getSourceFile()) || textOf(p.at.getSourceFile()) === null)) continue;
+        for (const { at, by } of places) {
+            const file = at.getSourceFile(), start = at.getStart(file);
+            editsOf(file).put(start, at.end, by);
+            names.push({ file, at: start, message: `${from} to ${to}` });
+            if (!picked.has(file.fileName)) why.set(file.fileName, `it uses ${from}, which is ${to} now`);
+        }
+    }
     for (const [file, own] of edits) {
         if (!own.any) continue;
         before.set(file.fileName, file.text);
@@ -142,16 +156,36 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     const files: PortFile[] = [...before].filter(([name, text]) => frontend.instead.get(name) !== text).map(([name]) => ({
         path: at(name), ...disk(textOf(byName.get(name)!)!, frontend.instead.get(name)!), ...why.has(name) ? { broughtIn: why.get(name)! } : {},
         changes: [...done.flatMap(one => one.changes).filter(c => c.file.fileName === name).map(c => ({ line: lineNow(c.file, c.at), step: c.step, what: c.what, why: c.why })),
+            ...[...new Map(names.filter(n => n.file.fileName === name).sort((x, y) => y.at - x.at).map(n => [n.message, n])).values()].map(n => ({ line: lineNow(n.file, n.at), step: "fix" as const, what: n.message, why: "Simulated has one already" })),
             ...fixes.filter(f => f.file === name).map(f => ({ line: f.at, step: "fix" as const, what: f.what, why: "" }))].sort((x, y) => x.line - y.line),
     }));
     const notes = (all: readonly Note[]) => gathered(all.map(n => ({ path: at(n.file.fileName), lines: [lineNow(n.file, n.at)], code: "", message: n.message })));
     const asked = done.flatMap(one => one.left);
-    left.push(...notes(asked), ...notes(pages([...made, ...already], calls, new Paces(checker, calls, units))));
+    const saidAt = new Set(problems.filter(p => p.code !== "PTS0010").map(p => `${p.file}|${p.line}`));
+    const page = pages([...done.map(({ line, names }) => ({ line, names })), ...already.map(line => ({ line, names: ticksOf(line, calls, loops) }))], calls, loops, new Paces(checker, calls, units))
+        .filter(n => !n.ifUnsaid || !saidAt.has(`${n.file.fileName}|${lineNow(n.file, n.at)}`));
+    const inputs = new Inputs(checker, calls), devices = devicesOf([...made, ...already, ...kept.filter(k => k.isMatchs).map(k => lines.find(line => line.all.includes(k.made))!)], inputs);
+    const frames = framesOf([...done.map(({ line, names }) => ({ line, names })), ...already.map(line => ({ line, names: ticksOf(line, calls, loops) }))], calls, loops), isFrames = new Set(frames.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}`));
+    left.push(...notes(asked), ...notes(page), ...notes(devices.map(d => d.note)), ...notes(frames));
+    for (const { by } of devices) {
+        const i = by ? stays.findIndex(s => s.path === at(by.getSourceFile().fileName) && s.name === by.name?.text) : -1;
+        if (i >= 0) stays.splice(i, 1); // (Which has to be something else)
+    }
+    /** Whether the front end's word on a place says less than that what's there is a player's input. */
+    const isDevices = (p: Problem) => devices.some(({ note, name, type, by, cls }) => by && p.file === by.getSourceFile().fileName && p.line >= lineAt(by.getSourceFile(), by.getStart()) && p.line <= lineAt(by.getSourceFile(), by.end)
+        || p.file === note.file.fileName && (p.line === lineNow(note.file, note.at) && (p.message.includes(`take ${name}`) || p.message.startsWith(`${type} isn't supported`) || type.startsWith("{") && p.message.startsWith("The match can't have this type."))
+            || p.line >= lineNow(note.file, cls.getStart()) && p.line <= lineNow(note.file, cls.end) && new RegExp(`(?:\\b(?:use|set|hold|read) ${name}\\b|^${name} (?:belongs to the page|is this machine's|changes while the game runs))`).test(p.message)));
+    const isCalls = new Set(page.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}`));
     const typescript: PortLeft[] = [], ofOurs = new Set([...made, ...already].flatMap(line => line.all.map(one => one.file.fileName)));
     for (const p of problems) {
         const said = { path: at(p.file), lines: [p.line], code: p.code, message: p.message };
         if (!ofOurs.has(p.file) && !before.has(p.file) && made.length === 0) continue;
         if (p.code === "PTS0004" && asked.some(n => n.file.fileName === p.file && lineNow(n.file, n.at) === p.line && p.message.startsWith(`@simulate can't take ${n.name}:`))) continue; // (Said in the porter's words)
+        if (isDevices(p)) continue;
+        if (isFrames.has(`${p.file}|${p.line}`) && (p.code === "PTS0001" || ASKS.test(p.message))) continue; // (A type that no field of the match has, and how to ask for frames)
+        if (isCalls.has(`${p.file}|${p.line}`) && (p.code === "PTS0007" || ASKS.test(p.message))) continue;
+        if (p.code !== "PTS0010" && frames.some(({ loop, file }) => loop && p.file === file.fileName && p.line >= lineNow(file, loop.getStart(file)) && p.line <= lineNow(file, loop.end))) continue; // (All of it is the page's)
+        if (p.code === "PTS0010" && /^TypeScript says: Expected \d+ arguments?, but got/.test(p.message) && isCalls.has(`${p.file}|${p.line}`)) continue; // (Of a call that goes)
         (p.code === "PTS0010" && known.has(`${p.file}|${p.message.replace(/^TypeScript says: /, "")}`) ? typescript : left).push(said);
     }
     const steps = gathered(done.flatMap(one => one.steps).map(n => ({ path: at(n.file.fileName), lines: [lineNow(n.file, n.at)], code: "", message: "These lines run once a tick now. Check their speed." })));
@@ -163,17 +197,63 @@ function disk(before: string, after: string): { readonly before: string; readonl
     return { before, after: before.startsWith("\uFEFF") ? `\uFEFF${after}` : after };
 }
 
-/** What the page does that the match does now: its calls of a tick, and the objects it makes. */
-function pages(lines: readonly Line[], calls: ReturnType<typeof callsOf>, paces: Paces): readonly Note[] {
-    const ours = new Set<ts.Node>(lines.flatMap(line => line.all.map(one => one.node))), isPage = (n: ts.Node) => !ts.findAncestor(n, p => ours.has(p)), all: Note[] = [];
-    for (const line of lines) {
-        // (Once for a call of several, `thing.update(dt)`: by the first that has the tick)
-        const said = new Set<ts.Node>(), first = [...line.ticks].sort((x, y) => depth(line, x) - depth(line, y));
-        for (const m of first) for (const call of calls.of(m)) {
-            if (!isPage(call) || said.has(call)) continue;
+/** The page's loop that one of `lines`' classes has in a field, `loop = () => { ...; requestAnimationFrame(this.loop); }`, and where it's started. */
+function framesOf(lines: readonly { readonly line: Line; readonly names: ReadonlySet<string> }[], calls: ReturnType<typeof callsOf>, loops: Loops): readonly (Note & { readonly loop?: ts.Node })[] {
+    return lines.flatMap(({ line, names }) => line.all.flatMap(({ node, name, file }) => node.members.flatMap(m => {
+        const own = ts.isPropertyDeclaration(m) ? m.initializer : ts.isMethodDeclaration(m) && !names.has(m.name.getText(file)) ? m : undefined;
+        if (!own || !ts.isFunctionLike(own) || !loops.isLoop(own)) return [];
+        const message = `${m.name!.getText(file)} asks for the page's frames. Move it out of ${name}.`;
+        const starts = calls.handed(own).filter(use => takes(use) && ts.findAncestor(use, n => n === node) && !ts.findAncestor(use, n => n === own));
+        return [{ file, at: m.name!.getStart(file), message, loop: m }, ...starts.map(at => ({ file, at: at.getStart(file), message }))];
+    })));
+}
+
+/** What is said of a field or a parameter that has a device's, and where: by its name, its type's words and the class it's in. */
+interface DeviceNote {
+    readonly note: Note;
+    readonly name: string;
+    readonly type: string;
+    readonly by: ts.ClassLikeDeclaration | null;
+    readonly cls: ts.ClassDeclaration;
+}
+
+/** What `lines`' classes have of this machine's devices: in a field, handed to their constructor or a tick, or a variable of the page's that they read. */
+function devicesOf(lines: readonly Line[], inputs: Inputs): readonly DeviceNote[] {
+    const ours = new Set<ts.Node>(lines.flatMap(line => line.ticks.length ? line.all.map(one => one.node) : [])), all: DeviceNote[] = [];
+    for (const line of lines) for (const { node, file } of line.all) {
+        const say = (at: ts.Node, name: string, type: string, device: ReturnType<Inputs["of"]>) => {
+            if (!device || device.by && ours.has(device.by)) return;
+            all.push({ name, type, by: device.by, cls: node, note: { file, at: at.getStart(file), message: device.by ? `${device.name} reads this machine's ${device.is}. Make it a class that extends Input.`
+                : `${device.name} holds this machine's ${device.is}. Put it in a class that extends Input.` } });
+        };
+        for (const m of node.members) {
+            const held = ts.isPropertyDeclaration(m) ? [m] : ts.isConstructorDeclaration(m) || ts.isMethodDeclaration(m) && line.ticks.includes(m) ? m.parameters : [];
+            for (const one of held) say(one, one.name.getText(file), one.type?.getText(file) ?? "", inputs.of(one));
+        }
+        for (const { at, device } of inputs.readIn(node)) say(at, at.text, "", device);
+    }
+    return all;
+}
+
+/** What a page does, and whether it's only said where the front end says nothing of the line. */
+interface PageNote extends Note {
+    readonly ifUnsaid?: true;
+}
+
+/** What the page does that the match does now: its calls of a tick, in a loop that one of the match's classes has too, and the objects it makes. */
+function pages(lines: readonly { readonly line: Line; readonly names: ReadonlySet<string> }[], calls: ReturnType<typeof callsOf>, loops: Loops, paces: Paces): readonly PageNote[] {
+    const ours = new Set<ts.Node>(lines.flatMap(({ line }) => line.all.map(one => one.node))), isPage = (n: ts.Node) => !ts.findAncestor(n, p => ours.has(p)) || loops.of(n) === "page", all: PageNote[] = [];
+    // (Once for a call of several, `thing.update(dt)`: by the first that has the tick)
+    const said = new Set<ts.Node>();
+    for (const { line, names } of lines) {
+        const first = line.ticks.filter(m => names.has(m.name.getText())).sort((x, y) => depth(line, x) - depth(line, y));
+        for (const m of first) for (const call of [...calls.of(m), ...calls.handed(m).filter(takes)]) {
+            const isCall = ts.isCallExpression(call), isSure = isCall ? isPage(call) : true;
+            if (said.has(call) || isCall && isSupers(call) || !isSure && loops.of(call)) continue;
             said.add(call);
-            const name = m.name.getText(), pace = line.ticks.some(t => t.name.getText() === name && isTimed(t)) ? null : paces.of(call), other = pace && `, not ${pace.ms === null ? "only now and then" : `every ${Math.round(pace.ms)} ms`}`;
-            all.push({ file: call.getSourceFile(), at: (call.expression as ts.PropertyAccessExpression).name?.getStart() ?? call.getStart(),
+            const name = m.name.getText(), pace = line.ticks.some(t => t.name.getText() === name && isTimed(t)) ? null : isCall ? paces.of(call) : paces.given(call), other = pace && `, not ${pace.ms === null ? "only now and then" : `every ${Math.round(pace.ms)} ms`}`;
+            const on = isCall ? call.expression : call;
+            all.push({ file: call.getSourceFile(), at: ts.isPropertyAccessExpression(on) ? on.name.getStart() : call.getStart(), ...isSure ? {} : { ifUnsaid: true as const },
                 message: `The match calls ${(m.parent as ts.ClassDeclaration).name!.text}.${name} each tick${other ?? ""}. Take this call out${other ? `, and count the time in ${name}` : ""}.` });
         }
         for (const { node, name } of line.all) for (const made of calls.made(node)) {
