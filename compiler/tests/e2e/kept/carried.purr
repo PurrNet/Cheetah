@@ -51,13 +51,17 @@ system Roll(mut Cart cart)
     if (Math.Abs(cart.at.y) > 38) cart.way.y = -cart.way.y;
 }
 
-// The match's own work: now and then a box goes to another cart, or down, and a label to another box
+// The match's own work: now and then a box goes to another cart, or down, and a label to another box. It's the n-th of all
+// there are, and in a sharded world a neighbour's come and go (`tainted`)
 [After(Roll)]
 system Load(mut Box box, query (with Cart) carts, World world, Time time)
 {
     if (Random.NextInt(80) != 0) return;
     mut var left = Random.NextInt(18);
     box.moved += 1;
+#if SHARDS
+    box.tainted = time.tick + 1;
+#endif
     if (Carried(world, this)) box.touched = time.tick + 1;
     if (left > 13) this.SetParent(default, false);
     foreach (var row in carts)
@@ -73,6 +77,9 @@ system Stick(mut Label label, query (with Box) boxes, World world, Time time)
     if (Random.NextInt(100) != 0) return;
     mut var left = Random.NextInt(24);
     label.moved += 1;
+#if SHARDS
+    label.tainted = time.tick + 1;
+#endif
     if (Carried(world, this)) label.touched = time.tick + 1;
     foreach (var row in boxes)
     {

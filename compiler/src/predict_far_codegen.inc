@@ -873,6 +873,44 @@ typedef struct near_arch_item {
     uint8_t flags; // bit 0: has_text, bit 1: has_scene
 } near_arch_item;
 
+// purr_near_links(p, q, player): whether who is under whom came out the same for what is predicted
+static void gen_near_links(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const bool walked = prog->children_asked[0] || prog->under_asked[0]; // The match reads what is under something
+    const int nodes = prog->hierarchy[0]->fields.items[0].type.decl->index;
+    sb_printf(o, "PURR_HELPER bool purr_near_one(const purr_world *p, const purr_entity e)\n{\n"
+                 "    return purr_entity_alive(&p->entities, e) && !purr_has_purr_far(p, e);\n}\n\n"
+                 "// Each thing that's predicted must be under the same, in the same order where that can be seen. What isn't may be\n"
+                 "// under what it was when the predicted ticks began, as old as all it has: but not under something predicted, where\n"
+                 "// it is predicted too from then on, or where what is predicted would find it\n"
+                 "PURR_HELPER bool purr_near_links(const purr_world *p, const purr_world *q, const purr_player_id player)\n{\n"
+                 "    if (!p->purr_hierarchy.nodes.entries.at && !q->purr_hierarchy.nodes.entries.at) return true;\n"
+                 "    purr_list_view a = purr_far_nodes(p), b = purr_far_nodes(q);\n"
+                 "    purr_far_bounds box = {0};\n    bool boxed = false;\n"
+                 "    for (uint32_t i = 0; i < a.count || i < b.count; i++) {\n"
+                 "        const uint32_t run = purr_list_view_shared(&a, &b, i, sizeof(purr_map%d_entry));\n"
+                 "        if (run) { i += run - 1u; continue; }\n"
+                 "        const purr_map%d_entry *const of[2] = {purr_list_view_at(&a, i, sizeof **of), purr_list_view_at(&b, i, sizeof **of)};\n"
+                 "        const bool same = of[0] && of[1] && !memcmp(of[0], of[1], sizeof **of);\n"
+                 "        for (uint32_t k = same; k < 2u; k++) {\n"
+                 "            if (!purr_map_live(of[k]) || (same && !purr_near_one(p, of[k]->value.parent))) continue;\n"
+                 "            const purr_entity e = of[k]->key;\n"
+                 "            const purr_hierarchy_node x = purr_far_node(p, e), y = purr_far_node(q, e);\n"
+                 "            if (purr_near_one(p, e)) {\n"
+                 "                if (!purr_entity_equal(x.parent, y.parent)) return false;\n",
+              nodes, nodes);
+    sb_put(o, walked ? "                if (!purr_entity_equal(x.first, y.first) || !purr_far_beside(&x, &y)) return false;\n"
+                     : "                if (!purr_far_beside(&x, &y) && purr_near_one(p, x.parent)) return false; // What ends with its parent ends in order\n");
+    sb_put(o, "                continue;\n            }\n"
+              "            if (!purr_near_one(p, x.parent) && !purr_near_one(p, y.parent)) continue;\n");
+    if (walked) sb_put(o, "            if (!purr_entity_equal(x.parent, y.parent) || !purr_far_beside(&x, &y)) return false;\n");
+    sb_put(o, "            if (!boxed) { box = purr_far_bounds_of(q, player); boxed = true; }\n"
+              "            if (purr_entity_alive(&q->entities, e) && !purr_beyond(q, e, &box)) return false;\n"
+              "        }\n    }\n    return true;\n}\n\n");
+}
+
 static void gen_near_same_prelude(gen *g, const client_codec *types, const bool stored_far, const bool waits)
 {
     const program *prog = g->prog;
@@ -892,6 +930,10 @@ static void gen_near_same_prelude(gen *g, const client_codec *types, const bool 
         const decl *d = prog->singletons.items[i];
         if (d->is_local || (d->builtin && str_eq_c(d->name, "purr_command_state"))) continue;
         if (d == prog->shard_state && stored_far) sb_put(o, "    if (!purr_near_shard(p, q, player)) return false;\n");
+        if (d == prog->hierarchy[0] && stored_far) {
+            sb_put(o, "    if (!purr_near_links(p, q, player)) return false;\n");
+            continue;
+        }
         // Parents are of the entities, like what they are made of: what is near may have another though no code near reads it
         const bool selected = d != prog->visibility_state && d != prog->time && d != prog->shard_state && d != prog->hierarchy[0];
         char a[256], b[256];
@@ -1206,6 +1248,7 @@ static void gen_near_same(gen *g)
     if (waits) gen_near_held(g, &types);
     gen_row_waits(g);
     if (stored_far) gen_same_live(g, &types);
+    if (stored_far && prog->hierarchy[0]) gen_near_links(g);
     if (carries_shard(g)) gen_near_shard(g, &types);
     // Emit per-component row comparator for Owner (which also checks far rows given to player
     // and near rows owned outside `near`), and for components that cannot be compared raw
@@ -1419,6 +1462,14 @@ static void gen_far_asks(gen *g)
                   prog->uses_heap ? "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
                                     "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n" : "",
                   prog->uses_heap ? "    purr_world_heaps[PURR_IN_MATCH] = match;\n" : "");
+        sb_printf(o, "// All there are, to find where two worlds have others\n"
+                     "PURR_HELPER purr_list_view purr_far_nodes(const purr_world *w)\n{\n"
+                     "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
+                     "    purr_list_view v;\n"
+                     "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n"
+                     "    purr_list_view_find(&v, w->purr_hierarchy.nodes.entries, sizeof(purr_map%d_entry));\n"
+                     "    purr_world_heaps[PURR_IN_MATCH] = match;\n"
+                     "    return v;\n}\n\n", prog->hierarchy[0]->fields.items[0].type.decl->index);
     }
     if (prog->owned_prediction) {
         sb_put(o, "PURR_HELPER bool purr_predict_owned(const purr_world *w, purr_entity e, purr_player_id player)\n{\n"
@@ -2338,17 +2389,10 @@ static void gen_far_reads(gen *g)
                      "// Where what it's under has ended, it's drawn as the predicted ticks left it. What's near is drawn with what it's\n"
                      "// under, which can be far and not confirmed yet. With no `draw`, whether any of what's far is under or beside another\n"
                      "PURR_HELPER bool purr_draw_parents(purr_world *draw, const purr_world *w, const purr_world *q)\n{\n"
-                     "    const purr_list a = w->purr_hierarchy.nodes.entries, b = q->purr_hierarchy.nodes.entries;\n"
-                     "    if (!a.at && !b.at) return false;\n"
-                     "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
-                     "    purr_list_view had, has;\n"
-                     "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n"
-                     "    purr_list_view_find(&had, a, sizeof(purr_map%d_entry));\n"
-                     "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&q->heap;\n"
-                     "    purr_list_view_find(&has, b, sizeof(purr_map%d_entry));\n"
-                     "    purr_world_heaps[PURR_IN_MATCH] = match;\n"
+                     "    if (!w->purr_hierarchy.nodes.entries.at && !q->purr_hierarchy.nodes.entries.at) return false;\n"
+                     "    purr_list_view had = purr_far_nodes(w), has = purr_far_nodes(q);\n"
                      "    const purr_world *const now = draw ? draw : w;\n"
-                     "    bool any = false;\n", nodes, nodes);
+                     "    bool any = false;\n");
         sb_printf(o, "    for (uint32_t i = 0; (i < had.count || i < has.count) && (draw || !any); i++) {\n"
                      "        const uint32_t run = purr_list_view_shared(&had, &has, i, sizeof(purr_map%d_entry));\n"
                      "        if (run) { i += run - 1u; continue; }\n"

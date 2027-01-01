@@ -4046,6 +4046,20 @@ foreach(mode IN ITEMS RANGE OWNED) # Who a thing is under and what it has under 
     endif()
     add_test(NAME purrc_e2e_predict_drawn_links_${mode_name} COMMAND purrc_e2e_predict_drawn_links_${mode_name})
 endforeach()
+foreach(mode IN ITEMS RANGE OWNED) # Kept whoever of what's far is put under whom, in a match that reads who is under what, and in one that doesn't
+    string(TOLOWER "${mode}" mode_name)
+    foreach(walks IN ITEMS "" WALKS)
+        set(target purrc_e2e_predict_kept_links_${mode_name})
+        if(walks)
+            string(APPEND target "_walks")
+        endif()
+        purr_add_game(${target} SOURCES e2e/predict_kept_links.purr NAME game DEFINES ${mode} ${walks}
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_kept_links_test.c)
+        target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${target} PRIVATE ${mode} ${walks})
+        add_test(NAME ${target} COMMAND ${target})
+    endforeach()
+endforeach()
 foreach(mode IN ITEMS RANGE OWNED) # ...and nothing asks what a hole among the rows held
     string(TOLOWER "${mode}" mode_name)
     purr_add_game(purrc_e2e_predict_gone_rows_${mode_name} SOURCES e2e/predict_gone_rows.purr NAME game DEFINES ${mode}
