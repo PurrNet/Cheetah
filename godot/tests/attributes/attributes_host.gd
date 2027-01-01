@@ -71,7 +71,7 @@ func _process(_delta: float) -> bool:
 		hand.play(runner, 1.25, "Hosta")
 		var said := seen(runner, "Hosta", "Guesta", 1.25, -2.5)
 		mine_ok = said if said.begins_with("ok") else ""
-		if FileAccess.file_exists(RESULT):
+		if FileAccess.file_exists(RESULT) and FileAccess.get_file_as_string(RESULT).ends_with("}"):   # (else it is being written)
 			var r = JSON.parse_string(FileAccess.get_file_as_string(RESULT))
 			if typeof(r) == TYPE_DICTIONARY and r.get("done", false) and (mine_ok != "" or not r.get("failures", []).is_empty()):
 				var failures := []
