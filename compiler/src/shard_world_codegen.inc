@@ -768,9 +768,11 @@ static void gen_shard_pull_border(gen *g)
               "                if (held && (!purr_has_purr_ghost(w, e) || purr_has_purr_far(w, e)\n"
               "                             || (uint32_t)purr_get_purr_ghost(w, e).source != source)) continue;\n"
               "                bool placed = false;\n"
+              "                purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&s->heap; // Who it's under there\n"
               "                const bool inside = region");
     if (p->hierarchy[0]) sb_put(o, " && purr_entity_is_null(purr_parent_of(s, e))");
     sb_put(o, " && purr_shard_near(s, e, &box, &placed);\n"
+              "                purr_world_heaps[PURR_IN_MATCH] = &w->heap;\n"
               "                if (held) {\n"
               "                    if (placed && !inside) {\n"
               "                        purr_shard_remove_tree(w, e, true);\n                        changed = true;\n"

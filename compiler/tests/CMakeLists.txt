@@ -4137,7 +4137,7 @@ endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
 # They read their game's C, which a phone's build leaves on this machine.
-set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps)
+set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps carried)
 if(PURR_ANDROID OR PURR_IOS)
     set(kept_kinds)
 endif()
@@ -4235,6 +4235,24 @@ foreach(kind IN LISTS kept_kinds)
         endif()
     endforeach()
 endforeach()
+if(kept_kinds) # ...and things under others in a world cut in four, where a neighbour's are read from its own memory
+    set(target purrc_kept_ticks_carried_shards_range)
+    purr_add_game(${target} EMBED SOURCES e2e/kept/base.purr e2e/kept/carried.purr NAME game DEFINES RANGE SHARDS
+        HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/kept/checker.c")
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
+    purr_test_parallel_work(${target} 1u)
+    set(kept_c "${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c")
+    if(PURR_WEB)
+        set(kept_c "purr/${target}/game.c")
+    endif()
+    target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"carried RANGE in shards\"" "KEPT_C=\"${kept_c}\""
+        KEPT_KIND_CARRIED=1 KEPT_SHARDS=1 KEPT_SEEDS=1)
+    if(PURR_PLATFORM)
+        target_link_libraries(${target} PRIVATE purr_platform)
+        target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
+    endif()
+    add_test(NAME ${target} COMMAND ${target} --seed 1 --frames 300)
+endif()
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path
 purr_e2e_test(tracked) # TrackedTransform: in steps, the same everywhere, followed on in a guess
 purr_e2e_test(predict_method) # Method-only input: no attribute defaults

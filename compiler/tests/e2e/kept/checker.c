@@ -180,6 +180,8 @@ static bool purr_has_purr_far(const void *world, purr_entity e)
 #define EACH_MARKED(X) X(Hero) X(Ghost) X(Post)
 #elif KEPT_KIND_BAGS
 #define EACH_MARKED(X) X(Hero) X(Carrier) X(Rack) X(Chain) X(Purse) X(Dropped) X(Shelf)
+#elif KEPT_KIND_CARRIED
+#define EACH_MARKED(X) X(Hero) X(Cart) X(Box) X(Label)
 #elif KEPT_KIND_BALLS
 #define EACH_MARKED(X) X(Hero) X(Ball) X(Pusher) X(Floor) X(Strip)
 #endif
@@ -560,6 +562,20 @@ static void marked_off(const char *what, const uint32_t tick, const char *name, 
                              now_client, tick, what, name, more);
 }
 
+static purr_entity parent_in(const seen *s, const uint32_t place)
+{
+    uint32_t up;
+    memcpy(&up, s->match.bytes + PURR_PACKET_HEADER + (size_t)place * PURR_PACKET_ENTITY + 24u, sizeof up);
+    return up < s->count ? purr_packet_entity(s->match.bytes, s->match.size, up, NULL) : (purr_entity){0};
+}
+
+// Who is under whom is all in one singleton, which has what's near as predicted and what's far as confirmed: each entity's
+// parent is compared with its rows
+static bool is_links(const uint32_t type)
+{
+    return !strcmp(packets->types[type].name, "purr_hierarchy");
+}
+
 // Each row of `a` against `b`'s of the same entity and component, where `rows` says how: 0 leaves it out, 1 it has to be
 // the same, 2 it may not be, 3 it's far. Whether all of kind 3 are the same; those say nothing.
 static bool explaining; // far_of says why
@@ -607,6 +623,19 @@ static bool same_rows(const seen *a, const purr_packet *pa, const seen *b, const
                 }
             }
         }
+    }
+    for (uint32_t i = 0; i < a->count; i++) { // ...and what each is under
+        const purr_entity e = purr_packet_entity(pa->bytes, pa->size, i, NULL);
+        const uint32_t place = place_in(b, e);
+        if (place == UINT32_MAX || !rows[i] || far != (rows[i] == 3)) continue;
+        const purr_entity up = parent_in(a, i), other = parent_in(b, place);
+        if (purr_entity_equal(up, other) || (!up.birth && place_in(a, other) == UINT32_MAX)) continue; // (Under none where that one isn't there)
+        same = false;
+        say_fn *say = far ? explaining ? wrong : NULL : rows[i] == 2 ? marked_off : wrong;
+        if (!say) return false;
+        char name[64];
+        snprintf(name, sizeof name, "entity %llu/%llu", (unsigned long long)e.birth, (unsigned long long)e.lineage);
+        say(what, a->tick, "an entity's parent", name);
     }
     return same;
 }
@@ -1040,7 +1069,7 @@ static void compare_singletons(const seen *k, const seen *a, const seen *sure, c
     uint32_t at = 0;
     purr_packet_part x, y, z;
     while (purr_packet_next(pk->bytes, pk->size, &at, &x)) {
-        if (x.kind != PURR_PACKET_SINGLETON || !x.count || !of_match[x.type] || !section_of(pa, PURR_PACKET_SINGLETON, x.type, &y)) continue;
+        if (x.kind != PURR_PACKET_SINGLETON || !x.count || !of_match[x.type] || is_links(x.type) || !section_of(pa, PURR_PACKET_SINGLETON, x.type, &y)) continue;
         const bool one = predicts(guessed, x.type), other = predicts(guessed2, x.type);
         if (!one && sure && section_of(&sure->match, PURR_PACKET_SINGLETON, x.type, &z))
             same_fields(k, pk, &sure->match, x.type, x.values, z.values, (purr_entity){0}, "not predicted, kept", wrong);
@@ -1200,13 +1229,6 @@ static void *copied(const void *world)
     MUST(copy);
     purr_game_api.copy_world(copy, world);
     return copy;
-}
-
-static purr_entity parent_in(const seen *s, const uint32_t place)
-{
-    uint32_t up;
-    memcpy(&up, s->match.bytes + PURR_PACKET_HEADER + (size_t)place * PURR_PACKET_ENTITY + 24u, sizeof up);
-    return up < s->count ? purr_packet_entity(s->match.bytes, s->match.size, up, NULL) : (purr_entity){0};
 }
 
 static void *tagged_copy(const void *world, const purr_player_id me)
@@ -1849,8 +1871,6 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
         how[d->far[i]][i] = 1;
         (void)purr_packet_entity(from->match.bytes, from->match.size, at, &had);
         if (flags != had) wrong(what, d->tick, "an entity's flags", name);
-        const purr_entity up = parent_in(d, i), was = parent_in(from, at);
-        if (!purr_entity_equal(up, was) && (up.birth || place_in(d, was) != UINT32_MAX)) wrong(what, d->tick, "an entity's parent", name);
     }
     same_rows(d, &d->match, &guess, &guess.match, how[0], false, what);
     same_rows(d, &d->match, &sure, &sure.match, how[1], false, what);
@@ -1871,7 +1891,7 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
     // A singleton is as confirmed, or as predicted where predicted code may write it
     uint32_t at = 0;
     for (purr_packet_part x, y; purr_packet_next(d->match.bytes, d->match.size, &at, &x);) {
-        if (x.kind != PURR_PACKET_SINGLETON || !x.count || !of_match[x.type]) continue;
+        if (x.kind != PURR_PACKET_SINGLETON || !x.count || !of_match[x.type] || is_links(x.type)) continue;
         if (!section_of(predicts(v->current, x.type) ? &guess.match : &sure.match, PURR_PACKET_SINGLETON, x.type, &y)) continue;
         same_fields(d, &d->match, predicts(v->current, x.type) ? &guess.match : &sure.match, x.type, x.values, y.values, (purr_entity){0}, what, wrong);
     }
