@@ -1794,7 +1794,8 @@ PURR_TEST(unity_own_physics2d_a_switched_bodys_weight)
 
 // What a game's code does to any object's Collider2D or PlatformEffector2D (the facts' "...EveryCollider2D" and
 // "turnsEveryPlatform2D"), every object is baked for, of a class that does none of it too: the switch in each
-// collider's filter, one that is off there, off; each one's UnityCollider2DShape; every effector's
+// collider's filter, one that is off there, off; each one's UnityCollider2DShape, with a Mixing where code gives
+// materials; every effector's
 // UnityPlatformEffector2D, one that is off too; the marks of a part and of Unity's kinds. In a game whose code does
 // none, nothing of it. Parts are in the Inspector's order, whatever their kinds
 PURR_TEST(unity_own_physics2d_what_code_does_to_any_objects)
@@ -1813,6 +1814,9 @@ PURR_TEST(unity_own_physics2d_what_code_does_to_any_objects)
         {", \"switchesEveryCollider2D\": true, \"namesColliderParts\": true",
          "    Box2D.Circle { friction = 0.4 };\n    Box2D.CollisionFilter { category = 1, mask = 0x1FFFFFFFF };\n", NULL},
         {", \"shapesEveryCollider2D\": true", "    Box2D.Circle { friction = 0.4 };\n    UnityCollider2DShape;\n", NULL},
+        {", \"shapesEveryCollider2D\": true, \"givesMaterials2D\": true",
+         "    Box2D.Circle { friction = 0.4 };\n    Box2D.Mixing;\n    UnityCollider2DShape;\n", NULL},
+        {", \"givesMaterials2D\": true", "    Box2D.Circle { friction = 0.4 };\n", NULL}, // (To its own alone, which the Kicker doesn't)
         {", \"turnsEveryPlatform2D\": true", NULL,
          "    Box2D.CollisionFilter { category = 0x100000001, mask = 0x1FFFFFFFF };\n"
          "    Box2D.OneWay { angle = 1.57079633, arc = 6.28318531 };\n"
@@ -1844,6 +1848,7 @@ PURR_TEST(unity_own_physics2d_what_code_does_to_any_objects)
             PURR_CHECK(lacks(pair, "Box2D.Box") && lacks(pair, "Collision") && lacks(pair, "UnityColliderPart"));
         }
         if (i == 0) PURR_CHECK(lacks(pair, "UnityCollider2D"));
+        PURR_CHECK(strstr(cases[i].pair ? cases[i].pair : "", "Mixing") || lacks(pair, "Mixing"));
         unity_sources_free(&s);
     }
     free(assets);

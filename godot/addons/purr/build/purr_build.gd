@@ -1333,6 +1333,7 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 		_warn(root, said)
 	_unplayed_top_level(root, node, d)
 	_unplayed_settings(root, node, d, simulated)
+	_unplayed_tracks(root, node, d, simulated)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
 	var path := _named(root, node)
@@ -1427,6 +1428,67 @@ func _say_alike(root: Node, who: String, what: String, many := false) -> void:
 	elif not who in _alike[key].of:
 		_alike[key].of.append(who)
 		_alike[key].warning.message = "%s and %d more have %s" % [_alike[key].of[0], _alike[key].of.size() - 1, what]
+
+
+var _tracks_said := {}   # An animation: {root: the scene it's said in, of: {a node there: [what's set of it]}, with, warning}
+
+
+# What a scene's animations set of a node and its shapes that isn't where they are: a hitbox's Disabled, an area's Monitoring, a
+# simulated field. The match plays none of it, and says so once an animation
+func _unplayed_tracks(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> void:
+	var sets := _animations_set(root)
+	if d.is_empty() or sets.is_empty():
+		return
+	var script := node.get_script() as Script
+	var fields: Array = [] if script == null or not simulated.has(script.resource_path) else fields_held.call(node) if fields_held.is_valid() else _gd_fields_held(script)
+	for at: Node in [node] + (node.get_children().filter(_is_shape) if node is CollisionObject3D or node is CollisionObject2D else []):
+		for one: Dictionary in sets.get(at, []):
+			var held: bool = at == node and one.property.get_slice(":", 0) in fields
+			if not held and not _of_match(at, one.property.get_slice(":", 0)) or _keeps(one.animation, one.track, at.get_indexed(one.property)):
+				continue
+			if not _tracks_said.has(one.animation):
+				_warn(root, "The animation %s" % one.name)
+				var at_its: String = one.animation.resource_path.get_slice("::", 0)
+				if at_its != "":
+					diagnostics.back().file = at_its
+				_tracks_said[one.animation] = {"root": root.get_instance_id(), "of": {}, "warning": diagnostics.back(), "with": "instead" if not PurrBuildAnimator.plays(root, one.player)
+					else "or on a Call Method key's event" if fields_held.is_valid() else "or on a Call Method key's signal"}
+			var its: Dictionary = _tracks_said[one.animation]
+			if its.root != root.get_instance_id():
+				continue
+			var names: Array = its.of.get_or_add(_named(root, at), [])
+			var called: String = "`%s`" % one.property.get_slice(":", 0) if held else PurrBuildSettings.called("/".join(one.property.split(":").slice(0, 2)))
+			if not called in names:
+				names.append(called)
+			names = its.of.values()[0]
+			its.warning.message = "The animation %s sets %s of %s%s, which does nothing in the match. Set %s in a tick %s." % [one.name, PurrBuildSettings.all_of(names),
+				its.of.keys()[0], " and %d more" % (its.of.size() - 1) if its.of.size() > 1 else "", "it" if names.size() == 1 and its.of.size() == 1 else "them", its.with]
+
+
+static func _is_shape(node: Node) -> bool:
+	return node is CollisionShape3D or node is CollisionShape2D or node is CollisionPolygon3D or node is CollisionPolygon2D
+
+
+const OF_MATCH := ["CollisionObject3D", "CollisionObject2D", "CollisionShape3D", "CollisionShape2D", "CollisionPolygon3D", "CollisionPolygon2D", "Joint3D", "Joint2D"]
+
+
+# Whether a property of a node is one of its body's, its shape's or its joint's
+static func _of_match(node: Node, property: String) -> bool:
+	if not OF_MATCH.any(func(cls: String) -> bool: return node.is_class(cls)) or property.begins_with("input_") or property.begins_with("debug_"):
+		return false
+	var cls := node.get_class()
+	while cls != "Node3D" and cls != "Node2D":
+		if ClassDB.class_get_property_list(cls, true).any(func(p: Dictionary) -> bool: return p.name == property):
+			return true
+		cls = ClassDB.get_parent_class(cls)
+	return property == "process_mode"
+
+
+# Whether a track keeps what it sets as the scene has it, `now`
+static func _keeps(animation: Animation, track: int, now: Variant) -> bool:
+	return range(animation.track_get_key_count(track)).all(func(k: int) -> bool:
+		var key: Variant = animation.bezier_track_get_key_value(track, k) if animation.track_get_type(track) == Animation.TYPE_BEZIER else animation.track_get_key_value(track, k)
+		return is_equal_approx(key, now) if (key is float or key is int) and (now is float or now is int) else typeof(key) == typeof(now) and key == now)
 
 
 # A body that a script moves which isn't simulated, its own or that of a node it goes along with: the match has the body, and
@@ -1625,27 +1687,49 @@ func _say(one: Dictionary) -> void:
 
 
 const ANIMATIONS_MOVE := &"purr_animations_move"
+const ANIMATIONS_SET := &"purr_animations_set"
 
 
 # The nodes of a scene that its AnimationPlayers have tracks to move: {node: the player's path}. Every body asks, so they're
 # looked for once, and kept on the root, which the build made to read its scene
 static func _animations_move(root: Node) -> Dictionary:
 	if not root.has_meta(ANIMATIONS_MOVE):
-		var moved := {}
-		for player: AnimationPlayer in ([root] if root is AnimationPlayer else []) + root.find_children("*", "AnimationPlayer", true, false):
-			var from := player.get_node_or_null(player.root_node)
-			if from == null:
-				continue
-			for name in player.get_animation_list():
-				var animation := player.get_animation(name)
-				for t in animation.get_track_count():
-					var path := animation.track_get_path(t)
-					if _moves(animation.track_get_type(t), path):
-						var node := from.get_node_or_null(NodePath(path.get_concatenated_names()))
-						if node != null and not moved.has(node):
-							moved[node] = str(root.get_path_to(player))
-		root.set_meta(ANIMATIONS_MOVE, moved)
+		_look_at_animations(root)
 	return root.get_meta(ANIMATIONS_MOVE)
+
+
+# ...and those they set anything else of: {node: [{player, name: the animation's, animation, track, property: "shape:size"}]}
+static func _animations_set(root: Node) -> Dictionary:
+	if not root.has_meta(ANIMATIONS_SET):
+		_look_at_animations(root)
+	return root.get_meta(ANIMATIONS_SET)
+
+
+static func _look_at_animations(root: Node) -> void:
+	var moved := {}
+	var sets := {}
+	for player: AnimationPlayer in ([root] if root is AnimationPlayer else []) + root.find_children("*", "AnimationPlayer", true, false):
+		var from := player.get_node_or_null(player.root_node)
+		if from == null:
+			continue
+		for name in player.get_animation_list():
+			var animation := player.get_animation(name)
+			for t in animation.get_track_count():
+				var path := animation.track_get_path(t)
+				var moves := _moves(animation.track_get_type(t), path)
+				# (RESET is the editor's: how the scene is saved)
+				if not moves and (not animation.track_get_type(t) in [Animation.TYPE_VALUE, Animation.TYPE_BEZIER] or path.get_subname_count() == 0
+						or not animation.track_is_enabled(t) or name.get_file() == "RESET"):
+					continue
+				var node := from.get_node_or_null(NodePath(path.get_concatenated_names()))
+				if node == null:
+					continue
+				if not moves:
+					sets.get_or_add(node, []).append({"player": player, "name": name, "animation": animation, "track": t, "property": str(path.get_concatenated_subnames())})
+				elif not moved.has(node):
+					moved[node] = str(root.get_path_to(player))
+	root.set_meta(ANIMATIONS_MOVE, moved)
+	root.set_meta(ANIMATIONS_SET, sets)
 
 
 # Whether an animation's track of a kind moves the node its path names

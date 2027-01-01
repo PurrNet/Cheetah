@@ -120,7 +120,7 @@ the start. Entry transitions still count each time the state machine is entered 
 layer under it, both as in Unity.
 
 **The build now warns of every physics and animator setting you changed that does nothing in the match**, such as **Exclude
-Layers** or **IK Pass**. Nothing plays differently.
+Layers** or **IK Pass**, and of a clip that turns a hitbox on and off. Nothing plays differently.
 
 **A player in a `.purr` file's component, event or struct** is a `PlayerID` in C#, where it was a `uint`.
 

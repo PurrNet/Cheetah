@@ -432,7 +432,8 @@ Entity UnityCollider2DOn(World world, Entity entity)
 // it, in the object's space, and the object's x and y axes on its body, by which a new Offset moves the shape there;
 // which material of its own it has, 0 for none, and the friction and bounciness it has without one, and how they combine, its
 // Rigidbody2D's material's or Unity's default; and how what it has now combines, Unity's number for the friction's mode and
-// 8 times the bounciness's. The build writes it from the Inspector beside each of the collider's shapes.
+// 8 times the bounciness's. The build writes it from the Inspector beside each of the collider's shapes, and where
+// code gives one a material, the Mixing that changes with it.
 component UnityCollider2DShape
 {
     float2 offset;

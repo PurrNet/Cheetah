@@ -1601,7 +1601,8 @@ typedef enum expr_kind {
     E_TRY,       // try lhs: lhs's value, or its error passed on to the caller
     E_DEFAULTED, // lhs!: lhs's value, or its type's default when it failed or is nothing
     E_AWAIT,     // await lhs: an async call's value once it's done, or Wait.Ticks(n) and the like
-    E_STEP,      // ++lhs, lhs++, --lhs, lhs--: lhs goes up or down by 1, and its value after (or, `postfix`, before) is the expression's
+    E_STEP,      // ++lhs, lhs++, --lhs, lhs--: lhs goes up or down by 1, and its value after (or, `postfix`, before) is the expression's.
+                 // Of a property, `object` is the call that sets it
     E_HAS,       // T has float3 normal: whether type `name` has a field `pattern_field` of type `pattern_ref`, a constant
     E_BLOCK,     // items.Any(one) { ... }, checked: the statements of `block`, then lhs's value, a local of theirs (list_blocks.inc)
 } expr_kind;
@@ -2365,15 +2366,16 @@ typedef struct through_use {
 
 // An Add or Remove, and whose entity it changes: the system (or handler, or
 // view) it runs for, through `this`; the entity a Spawn or Scene.Load made in
-// the same code, through a local that isn't mut; or, with neither, any
-// entity of its world (one read from a field or a parameter). The archetypes
-// derive from the ones each site can reach.
+// the same code, through a local that isn't mut; one of a query's rows; or,
+// with none of these, any entity of its world (one read from a field or a
+// parameter). The archetypes derive from the ones each site can reach.
 typedef struct change_site {
     comp_mask comps;
     const struct decl *from;
     const struct expr *spawn;
     bool local;
     const struct decl *of; // With neither: the entity is an Entity<of>'s, so one of those that can hold `of`
+    const struct param *row; // ...or a row's of this query, so one of those its filters admit (changes_reached.inc)
     const struct expr *entity; // The entity as the code writes it, in the text of `code`: with neither, what a function's
     const struct decl *code;   // calls hand it is followed once all the code is checked (changes_reached.inc)
 } change_site;
@@ -2390,6 +2392,7 @@ typedef struct parent_site {
     bool local;
     loc at;
     const struct decl *child_of, *parent_of; // As change_site.of
+    const struct param *child_row, *parent_row; // ...and .row
     const struct expr *child, *parent;       // ...and as its entity and its code
     const struct decl *code;
 } parent_site;
@@ -2725,7 +2728,7 @@ typedef struct program {
     VEC(decl *) optional_fields; // What each T? a field has is kept as: a struct of the value and whether there is one (decl.optional_of)
     decl *owner;         // The built-in Owner component.
     decl *transform;     // Shared Transform component; placement determines its world
-    bool property_slots; // Property writes through checked array element paths.
+    bool property_slots; // A property of an element is set: `rows[i].half = v`. Its setter may be handed no slot (check_assign in check.c)
     bool element_fields; // What an element's field holds is changed where it is: `squads[i].men.Add(x)` (slots_reach in check.c)
     decl *hierarchy[2];  // Private per-world hierarchy state, present only when hierarchy operations are used
     decl *hierarchy_node;

@@ -31,9 +31,12 @@
 // are what they were. These five are what that compiler gives when every
 // cause is worked out (causal_inside made to answer yes always, in a
 // scratch tree: the same worlds, every entity of every tick).
+// (Moved on 2027-01-01: what a loop over a query's rows gives has no place since in
+// the rows of what the query doesn't ask for, and the hash is over the rows. What
+// every entity has after each tick is the same as by the compiler before.)
 static const uint64_t pinned[TICKS] = {
-    UINT64_C(0x7fe3f7cde0be1b83), UINT64_C(0xb2e3c9d70e57df9f), UINT64_C(0x3acb959c17cee05a), UINT64_C(0xe6969dfe371b8fc9),
-    UINT64_C(0x83260f1e75cd0d71), UINT64_C(0x93c357bebe8910b7), UINT64_C(0x9d6053296f9848b9), UINT64_C(0x95fa91a99e4eb4de),
+    UINT64_C(0x2391842e3c194d84), UINT64_C(0xbc3c211a45ac9992), UINT64_C(0xf92da47e7db169df), UINT64_C(0x2028b74e6c40bf88),
+    UINT64_C(0x9af41a2103d087e2), UINT64_C(0x26e44cb13d7c18a0), UINT64_C(0xc2e07f8137337bad), UINT64_C(0x2728d74b558130ab),
 };
 
 // A pool that's one thread saying it has more: a round runs its work as

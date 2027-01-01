@@ -17,6 +17,7 @@ PURR_TEST(a_task_started_for_another_entity_is_that_entitys)
         1, // One task counts
         12, 100, 5, 2, 53, 0,
         18, 100, 5, 2, 53, 2, // ...and was ended two ticks on
+        45, // Its cheers: one, and a tick later 4 * 10 + 4
     };
     const int count = (int)(sizeof all / sizeof all[0]), had = (int)purr_list_count(world.Said.all);
     for (int i = 0; i < had || i < count; i++) {
