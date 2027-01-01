@@ -910,7 +910,7 @@ export class It extends Simulated {
     }
 }
 
-### ListsListed24: refused PTS0002
+### ListsListed24
 interface ItBag { items: i32[] }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; x: f32 = 0; text = ""; by: Map<string, i32[]> = new Map([["a", []], ["b", [1, 2]]]); list: i32[] = []; rows: i32[][] = [[1, 2], [3, 4]]; near: It | null = null;
@@ -924,7 +924,7 @@ export class It extends Simulated {
     }
 }
 
-### ListsListed25: refused PTS0002
+### ListsListed25
 interface ItBag { items: i32[] }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; x: f32 = 0; text = ""; by: Map<string, i32[]> = new Map([["a", []], ["b", [1, 2]]]); list: i32[] = []; rows: i32[][] = [[1, 2], [3, 4]]; near: It | null = null;

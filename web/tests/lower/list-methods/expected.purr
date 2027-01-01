@@ -155,6 +155,29 @@ system Squad_tick(mut Squad purrSelf, World purrWorld)
     {
         Unit_heal() at unit;
     }
+    mut List<int> purrPicks10 = purrPlaces(purrSelf.slots.count);
+    purrPicks10 = purrPicks10.Where(purrAt11) { return purrSelf.slots[purrAt11].weight > 1.0; };
+    for (mut int purrTurn12 = 0; purrTurn12 < purrPicks10.count; purrTurn12++)
+    {
+        int purrAt12 = purrPicks10[purrTurn12];
+        purrSelf.slots[purrAt12].weight -= 1.0;
+    }
+    mut List<int> purrPicks13 = purrPlaces(purrSelf.slots.count);
+    purrPicks13.Sort(purrAt14, purrAt15) { return purrSelf.slots[purrAt15].weight - purrSelf.slots[purrAt14].weight < 0; }
+    purrPicks13 = purrSlice<int>(0, 3, purrPicks13);
+    for (mut int purrTurn16 = 0; purrTurn16 < purrPicks13.count; purrTurn16++)
+    {
+        int purrAt16 = purrPicks13[purrTurn16];
+        purrSelf.slots[purrAt16].id = purrSelf.total++;
+    }
+    mut List<int> purrPicks17 = purrPlaces(purrSelf.slots.count);
+    purrPicks17 = purrPicks17.Where(purrAt18) { return purrSelf.slots[purrAt18].weight < 0.0; };
+    for (mut int purrTurn19 = 0; purrTurn19 < purrPicks17.count; purrTurn19++)
+    {
+        int purrAt19 = purrPicks17[purrTurn19];
+        purrSelf.slots.RemoveAt((purrAt19 < 0 ? Math.Max(purrSelf.slots.count + purrAt19, 0) : purrAt19));
+        purrShut(purrPicks17, purrAt19);
+    }
     purrSelf.any = purrSelf.scores.Any(s) { return purrSelf.slots.Any(one) { return one.id == s; }; };
 }
 
@@ -239,6 +262,19 @@ List<int> purrPlaces(int count)
     mut List<int> all = [];
     for (mut int i = 0; i < count; i++) all.Add(i);
     return all;
+}
+
+void purrShut(mut List<int> places, int gone) { for (mut int i = 0; i < places.count; i++) if (places[i] > gone) places[i]--; }
+
+/// TypeScript's all.slice(start, end): a start or an end under 0 counts from the end.
+List<purrItem> purrSlice<purrItem>(int start, int end, List<purrItem> all)
+{
+    int count = all.count;
+    int from = start < 0 ? Math.Max(count + start, 0) : start;
+    int to = end < 0 ? count + end : Math.Min(end, count);
+    mut List<purrItem> some = [];
+    for (mut int i = from; i < to; i++) some.Add(all[i]);
+    return some;
 }
 
 Entity<Turned> Turned_spawn(Entity<Turned> purrMade)

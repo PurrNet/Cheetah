@@ -41,6 +41,8 @@ export const WRITES_SUPPORT: Readonly<Record<string, readonly string[]>> = {
         "    return taken;",
         "}",
     ],
+    // (`for (const p of this.ps.filter(...)) this.ps.splice(this.ps.indexOf(p), 1);`: where the others it picked are, once the one at `gone` is taken out)
+    purrShut: ["void purrShut(mut List<int> places, int gone) { for (mut int i = 0; i < places.count; i++) if (places[i] > gone) places[i]--; }"],
     purrTakenOf: ["List<T> purrTakenOf<T>(List<T> all, int at, int some) { mut List<T> of = all; return purrTaken<T>(of, at, some); }"],
     purrTakenFor: [
         "List<T> purrTakenFor<T>(mut List<T> of, int at, int some, List<T> more)",

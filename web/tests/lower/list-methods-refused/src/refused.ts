@@ -30,13 +30,16 @@ export class Squad extends Simulated {
 
     /** Turns over a copy, which change what it's a copy of. */
     turns(): void {
+        const weights = this.slots.filter(s => s.id > 0).map(s => {
+            this.slots[0]!.weight = 1; // expect: PTS0002 includes: This changes what this.slots has, and map goes over a copy of it. Loop over this.slots itself, and ask inside.
+            return s.weight;
+        });
         for (const s of this.slots.filter(s => s.id > 0)) {
-            this.best.weight += s.weight;
-            this.slots[0]!.weight = 1; // expect: PTS0002 includes: This changes what this.slots has, and the loop goes over a copy of it. Loop over this.slots itself, and ask inside.
+            this.slots[0]!.weight += s.weight;
         }
         for (const s of this.slots.filter(s => s.id > 0)) {
-            this.best.weight += s.weight;
-            this.slots[0]!.id = 1; // (Which no turn reads)
+            s.weight += weights.length;
+            this.slots.shift(); // expect: PTS0002 includes: This may move what this.slots has while the loop goes over it. Do it after the loop.
         }
         for (const s of [this.best, this.other]) {
             this.sum += s.weight;
@@ -57,7 +60,7 @@ export class Squad extends Simulated {
         const first = this.slots.find(s => s.id === 1);
         if (first) first.weight = 2;
         this.slots.find(s => s.id === 1)!.weight = 2;
-        this.best = this.slots.find(s => s.id === 1)!; // expect: PTS0002 includes: this.best gets a copy of this.slots.find(s=>s.id===1) here, where TypeScript has one Slot in both, and refused.ts:35 changes it
+        this.best = this.slots.find(s => s.id === 1)!; // expect: PTS0002 includes: this.best gets a copy of this.slots.find(s=>s.id===1) here, where TypeScript has one Slot in both, and refused.ts:34 changes it
         this.best = this.slots.reduce((x, y) => x.weight > y.weight ? x : y); // expect: PTS0002 includes: the list's own
         const light = this.slots.filter(s => s.weight < 1);
         light[0]!.weight = 1; // expect: PTS0002 includes: this.slots's own Slot in TypeScript and a copy in the match

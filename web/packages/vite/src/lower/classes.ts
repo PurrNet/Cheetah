@@ -23,6 +23,7 @@ import { Families, isNull, type Declared, type Runs } from "./families.js";
 import { Nones } from "./nones.js";
 import { whyNameless } from "./objects.js";
 import { Outside } from "./outside.js";
+import { pickOf } from "./picks.js";
 import { isAll, listed, literalType } from "./literals.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, LINK_DATA, LINK_SETTINGS, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
@@ -991,9 +992,9 @@ export class Classes {
         return of && { of, each: false };
     }
 
-    /** The list that `[...this.bag]` or `this.bag.slice()` copies, where a place keeps it. */
+    /** The list that `[...this.bag]` copies or `this.bag.filter(...)` picks from, where a place keeps it. */
     private copiedList(e: ts.Expression): ts.Expression | null {
-        const of = copyOf(e);
+        const of = pickOf(e)?.of;
         return of && this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(of))) && this.heldAt(of) ? of : null;
     }
 

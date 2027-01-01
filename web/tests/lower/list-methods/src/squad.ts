@@ -100,6 +100,11 @@ export class Squad extends Simulated {
         this.total += odd.length;
         for (const unit of this.units.filter(u => u.hp > 0)) unit.heal();
 
+        // Loops over what a list's filter, sort or slice gives, whose lines change the list's own
+        for (const s of this.slots.filter(s => s.weight > 1)) s.weight -= 1;
+        for (const s of [...this.slots].sort((a, b) => b.weight - a.weight).slice(0, 3)) s.id = this.total++;
+        this.slots.filter(s => s.weight < 0).forEach(s => { this.slots.splice(this.slots.indexOf(s), 1); });
+
         // One in another's
         this.any = this.scores.some(s => this.slots.some(one => one.id === s));
     }

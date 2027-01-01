@@ -243,6 +243,14 @@ export class Names {
         return found;
     }
 
+    /** Whether what the variable `made` names is only looked up in its list (`sought`), and nothing reads it. */
+    onlySought(made: ts.VariableDeclaration): boolean {
+        const name = this.checker.getSymbolAtLocation(made.name);
+        let reads = false;
+        visitAll(rootOf(made), n => { reads ||= ts.isIdentifier(n) && n.parent !== made && this.symbolOf(n) === name && !(ts.isCallExpression(n.parent) && this.sought(n.parent)?.made === made); });
+        return !reads;
+    }
+
     /** What the statement `n` takes out of its list by looking it up, and the line that does: `this.bag.splice(this.bag.indexOf(slot), 1);`, by itself or in an `if (at >= 0)`. */
     takesOut(n: ts.Statement): TakenOut | null {
         if (ts.isIfStatement(n)) {
@@ -335,6 +343,16 @@ export class Names {
         });
         return this.helpers.steady(named.of) && !this.helpers.doing(root, regroups, holders.map(h => h.kept)).some(n => !lines.some(l => n.pos >= l.pos && n.end <= l.end))
             && !this.shifts(root, named.of);
+    }
+
+    /**
+     * The first thing in the loop over what is picked of a list, whose variable is `made`, that may move what the list has or take
+     * it out before another turn: not one that adds to it, nor a line that takes out the one the loop is at.
+     */
+    regrouped(made: ts.VariableDeclaration): ts.Node | undefined {
+        const holders = this.holders(this.classes.named(made.name)!), loop = made.parent.parent as ts.ForOfStatement, lines = this.linesOut(made);
+        return this.helpers.doing(loop.statement, n => this.does(n, holders).moves, holders.map(h => h.kept))
+            .find(n => !lines.some(l => n.pos >= l.pos && n.end <= l.end) && runsAfter(n, loop, [loop.statement]));
     }
 
     /** The lines that take what the variable `made` names out of its list by looking it up. */

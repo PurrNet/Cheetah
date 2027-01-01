@@ -1,6 +1,6 @@
-Loops and list methods over a copy of what the match keeps, `this.ps.filter(...)`, `[...this.ps]` and `[this.a, this.b]`, whose turns change the one it is a copy of: refused where a later turn reads what changed.
+Loops and list methods over a copy of what the match keeps, `this.ps.filter(...)`, `[...this.ps]` and `[this.a, this.b]`, whose turns change the one it is a copy of. A loop over one list's goes over its own; any other is refused where a later turn reads what changed.
 
-### TurnsOver1: refused PTS0002
+### TurnsOver1
 interface ItP { x: i32; y: i32 }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
@@ -13,7 +13,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsOver2: refused PTS0002
+### TurnsOver2
 interface ItP { x: i32; y: i32 }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
@@ -26,7 +26,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsOver3: refused PTS0002
+### TurnsOver3
 interface ItP { x: i32; y: i32 }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
@@ -39,7 +39,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsOver4: refused PTS0002
+### TurnsOver4
 interface ItP { x: i32; y: i32 }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
@@ -234,7 +234,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsOver19: refused PTS0002
+### TurnsOver19
 interface ItP { x: i32; y: i32 }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
@@ -247,7 +247,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsOver20: refused PTS0002
+### TurnsOver20
 interface ItP { x: i32; y: i32 }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
@@ -290,7 +290,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsRead2: refused PTS0002
+### TurnsRead2
 interface ItP { x: i32; y: i32; tag: string }
 export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
 export class It extends Simulated {
@@ -562,7 +562,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsRead18: refused PTS0002
+### TurnsRead18
 interface ItP { x: i32; y: i32; tag: string }
 export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
 export class It extends Simulated {
@@ -596,7 +596,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsRead20: refused PTS0002
+### TurnsRead20
 interface ItP { x: i32; y: i32; tag: string }
 export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
 export class It extends Simulated {
@@ -613,7 +613,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsRead21: refused PTS0002
+### TurnsRead21
 interface ItP { x: i32; y: i32; tag: string }
 export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
 export class It extends Simulated {
@@ -766,7 +766,7 @@ export class It extends Simulated {
     }
 }
 
-### TurnsRead30: refused PTS0002
+### TurnsRead30
 interface ItP { x: i32; y: i32; tag: string }
 export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
 export class It extends Simulated {
