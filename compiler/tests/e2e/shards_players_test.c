@@ -127,25 +127,55 @@ PURR_TEST(shards_send_what_changed_of_a_ghost_against_what_it_was)
     purr_writer tree = {.grows = true};
     purr_game_api.shards->border(right, &(purr_shard_box){{-1e9, -1e9, -1e9}, {1e9, 1e9, 1e9}}, each_tree, &tree);
     PURR_REQUIRE(tree.size > 0);
-    const uint32_t asked = stale_asks(left);
-    for (int wrong = 0; wrong < 2; wrong++) {
-        uint8_t bytes[96];
-        purr_writer m = {bytes, sizeof bytes, 0, false, false};
+    // Where it is, in those bytes
+    uint32_t at = 0;
+    const Marker marker = purr_get_Marker(left, near);
+    while (at + sizeof marker.position <= tree.size && memcmp(tree.data + at, &marker.position, sizeof marker.position) != 0) at++;
+    PURR_REQUIRE(at + sizeof marker.position <= tree.size);
+    // From (3, 0) to (3.5, 1): runs of 8 bytes the same and bytes that changed, 7 or more of them with the rest after
+    const uint8_t moved[] = {0, 0, 0x20, 0, 0, 0, 0x80, 0x3F};
+    enum { NOTHING, MOVED, WRONG_BASE, SAME_PAST_END, CHANGED_PAST_END, MORE_PAST_END, CUT_SHORT, STILL, CASES };
+    uint32_t asked = stale_asks(left);
+    for (int which = 0; which < CASES; which++) {
+        uint8_t runs_bytes[32], bytes[96];
+        purr_writer runs = {runs_bytes, sizeof runs_bytes, 0, false, false}, m = {bytes, sizeof bytes, 0, false, false};
+        if (which == MOVED || which == WRONG_BASE) {
+            purr_write_varint(&runs, at << 3u | 7u);
+            purr_write_varint(&runs, 1u);
+            purr_write_bytes(&runs, moved, sizeof moved);
+        } else if (which == SAME_PAST_END) {
+            purr_write_varint(&runs, (tree.size + 1u) << 3u);
+        } else if (which == CHANGED_PAST_END) {
+            purr_write_varint(&runs, (tree.size - 1u) << 3u | 2u);
+            purr_write_bytes(&runs, moved, 2u);
+        } else if (which == MORE_PAST_END) {
+            purr_write_varint(&runs, 7u);
+            purr_write_varint(&runs, UINT32_MAX);
+        } else if (which == CUT_SHORT) {
+            purr_write_varint(&runs, at << 3u | 4u);
+            purr_write_bytes(&runs, moved, 3u);
+        }
         purr_shard_header(&m, PURR_SHARD_GHOSTS, 2u, 0u);
         purr_write_u32(&m, 1u);
-        purr_write_u8(&m, 1u); // What changed of it: nothing
-        purr_write_u64(&m, near.birth);
+        purr_write_varint(&m, runs.size + 1u); // What changed of it
+        purr_write_varint64(&m, near.birth);
         purr_write_u64(&m, near.lineage);
-        purr_write_u64(&m, purr_hash(tree.data, tree.size) + (uint64_t)wrong);
-        purr_write_u32(&m, 2u + (tree.size >= 128u) + (tree.size >= 16384u));
-        purr_write_varint(&m, tree.size); // Bytes the same
-        purr_write_varint(&m, 0u);        // ...and none changed
-        purr_write_u32(&m, 0u);           // No drops
-        purr_write_u8(&m, 0u);            // No singletons
-        PURR_REQUIRE(!m.overflow);
+        purr_write_u64(&m, purr_hash(tree.data, tree.size) + (uint64_t)(which == WRONG_BASE));
+        purr_write_bytes(&m, runs.data, runs.size);
+        purr_write_u32(&m, 0u); // No drops
+        purr_write_u8(&m, 0u);  // No singletons
+        PURR_REQUIRE(!runs.overflow && !m.overflow);
         PURR_CHECK(purr_game_api.shards->receive(left, bytes, m.size));
         PURR_CHECK(purr_has_purr_ghost(left, near));
-        PURR_CHECK(stale_asks(left) == asked + (uint32_t)wrong); // Asked whole only for the wrong base
+        // Asked whole for a base it doesn't hold and for runs that don't fit it, and then nothing of them is taken
+        const uint32_t asks = stale_asks(left);
+        PURR_CHECK(asks == asked + (uint32_t)(which > MOVED && which < STILL)); // The last: every byte of it is as it was after MOVED
+        asked = asks;
+        const Marker now_marker = purr_get_Marker(left, near);
+        PURR_CHECK(now_marker.position.x == (which == NOTHING ? 3.0f : 3.5f) && now_marker.position.y == (which == NOTHING ? 0.0f : 1.0f));
+        if (which == MOVED) { // What it holds from now on
+            for (uint32_t k = 0; k < sizeof moved; k++) tree.data[at + k] ^= moved[k];
+        }
     }
     free(tree.data);
     purr_shards_destroy(shards);
