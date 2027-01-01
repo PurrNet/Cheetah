@@ -93,6 +93,10 @@ bool Risky(Bag bag, query (Carrier c) carriers, query (Shelf s) shelves, query (
         if (!Shares(row.c.bag, bag)) continue;
         if (row.c.tainted != 0) return true;
         foreach (var hero in heroes) if (AtEdge(row.c.at, hero.h.at)) return true;
+#if NAPS
+        // Its nap goes on in kept ticks when it's far, and takes up the bag it had then, which can be another by now
+        if (row.c.every % 3 == 0 && (row.c.kind == 0 || row.c.kind > 4)) return true;
+#endif
     }
     foreach (var row in shelves)
     {
@@ -179,7 +183,7 @@ system Carry(mut Carrier c)
     else if (c.kind == 2) c.bag.mark = Token { worth = c.bag.coins };
     else if (c.kind == 3) { c.bag.notes.Add(c.done); if (c.bag.notes.count > 6) c.bag.notes.RemoveAt(0); c.bag.name = $"c{c.bag.notes.count}{c.done % 5}"; }
     else if (c.kind == 4) c.bag.mark.worth += 1;                          // Not its own, but one it leads to
-    else if (c.kind == 5) { Spawn(Dropped { at = c.at, left = 2 + c.done % 30, bag = c.bag }); c.bag = Filled(c.done, c.bag.mark); }
+    else if (c.kind == 5) { Spawn(Dropped { at = c.at, left = 2 + c.done % 30, bag = c.bag, tainted = c.tainted }); c.bag = Filled(c.done, c.bag.mark); }
     else if (c.done % 3 == 0) c.bag = Bag { coins = c.bag.coins, name = c.bag.name, mark = c.bag.mark, notes = [1] };
 }
 
