@@ -21,7 +21,6 @@ namespace PurrNet.Cheetah.CSharp
         // "Player.Spin()0" (those handed to a method), "@Node3D" (any of Godot's own class)
         HashSet<string> keptAngles = new HashSet<string>(StringComparer.Ordinal);
 
-        const string OwnAngles = "keptAngles";
 
         static bool IsAngles(string name) => name is "Rotation" or "RotationDegrees" or "GlobalRotation" or "GlobalRotationDegrees";
         static bool AnglesInWorld(string name) => name.StartsWith("Global", StringComparison.Ordinal);
@@ -38,7 +37,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // Those of the node a line has the angles of, as packages/godot/angles.purr takes them: null where none are kept
         string KeptOf(ExpressionSyntax node, SyntaxNode at) =>
-            !KeepsAngles(code, node) ? null : !SelfEntity(node, code) ? TheWorld(at) + ", " + EntityText(node) : code.GodotAngles != Access.None ? OwnAngles : null;
+            !KeepsAngles(code, node) ? null : !SelfEntity(node, code) ? TheWorld(at) + ", " + EntityText(node) : code.GodotAngles != Access.None ? AnglesHere : null;
 
         // A node's angles by Godot's name, `turn` being how it's turned, or where `number` a 2D one's angle itself. Those in the
         // world are always worked out: a 2D body's alone are what code set till physics' step
@@ -183,9 +182,9 @@ namespace PurrNet.Cheetah.CSharp
                 if (LetsGo(e, model, out var node) && !code.SetInSpawn.Contains(e is AssignmentExpressionSyntax set ? set.Left : e) && KeptOf(node, e) is string held)
                 {
                     bool flat = GodotPutFlat(SelfEntity(node, code) ? GodotReceiverType(code, node) : model.GetTypeInfo(Strip(node)).Type);
-                    if (!asked && held != OwnAngles && GodotDoes(node) && !held.Substring(held.LastIndexOf(' ') + 1).All(c => char.IsLetterOrDigit(c) || c == '_'))
+                    if (!asked && held != AnglesHere && GodotDoes(node) && !held.Substring(held.LastIndexOf(' ') + 1).All(c => char.IsLetterOrDigit(c) || c == '_'))
                         Report(node, "PCS0132", $"Store `{node}` in a local before this line, then use the local.");
-                    string said = "Godot." + (flat && held != OwnAngles ? "ForgetAngle" : "Forget") + "(" + held + ");";
+                    string said = "Godot." + (flat && held != AnglesHere ? "ForgetAngle" : "Forget") + "(" + held + ");";
                     if (!lines.Contains(said))
                         lines.Add(said);
                 }
@@ -307,7 +306,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // The component the angles are in, said in a line of its own where the code turns other nodes by them and names none that
         // has it: its name is what brings the functions of packages/godot/angles.purr (PurrLowerAngles.named has GDScript's)
-        static string AnglesNamed(string purr) => string.Concat(new[] { ("KeptAngle", @"Godot\.(Faced|ForgetAngle|Wrapped)\("), ("KeptAngles", @"Godot\.(Angles|Turned|Forget)\((?!" + OwnAngles + @"\b)") }
+        static string AnglesNamed(string purr) => string.Concat(new[] { ("KeptAngle", @"Godot\.(Faced|ForgetAngle|Wrapped)\("), ("KeptAngles", @"Godot\.(Angles|Turned|Forget)\((?!(keptAngles|ownAngles)\b)") }
             .Where(one => Regex.IsMatch(purr, one.Item2) && !Regex.IsMatch(purr, @"\b" + one.Item1 + @"\b")).Select(one => "\n// No other line names Godot." + one.Item1 + "\n"));
 
         // ---- What the code does with them, for the addon (the manifest's `"angles"`) ----

@@ -45,7 +45,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         string GodotMonitoringOf(SyntaxNode at, ExpressionSyntax receiver) =>
-            SelfEntity(receiver, code) ? "!layers.deaf" : "Godot.Monitoring(" + TheWorld(at) + ", " + EntityText(receiver) + ")";
+            SelfEntity(receiver, code) ? "!" + LayersHere + ".deaf" : "Godot.Monitoring(" + TheWorld(at) + ", " + EntityText(receiver) + ")";
 
         // `Trap.Monitoring = on;` and `Trap.SetDeferred("monitoring", on);`, a statement of its own: the match's step is after
         // the code either way. False for any other line, and for a node the match has nothing of
@@ -76,8 +76,8 @@ namespace PurrNet.Cheetah.CSharp
             From(at);
             if (self)
             {
-                Line(depth, $"layers.deaf = !({on});");
-                Line(depth, "Godot.SetFilter(filter, layers.layer, Godot.Hears(layers), true);");
+                Line(depth, $"{LayersHere}.deaf = !({on});");
+                Line(depth, $"Godot.SetFilter({FilterHere}, {LayersHere}.layer, Godot.Hears({LayersHere}), true);");
             }
             else
                 Line(depth, $"Godot.SetMonitoring({TheWorld(e)}, {EntityText(receiver)}, {on});");

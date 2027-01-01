@@ -640,19 +640,27 @@ namespace PurrNet.Cheetah.CSharp
         void GodotEachBinding(Facts f, Action<string, string, Access> bind)
         {
             if (!IsGodotHost || f == null) return;
-            if (f.GodotBody3D != Access.None) bind("Box3D.Body", "body", f.GodotBody3D);
-            if (f.GodotBody2D != Access.None) bind("Box2D.Body", "body", f.GodotBody2D);
-            if (f.GodotAngles != Access.None) bind(GodotPutFlat(f.Identity ?? f.Components.FirstOrDefault()?.Type) ? "Godot.KeptAngle" : "Godot.KeptAngles", OwnAngles, f.GodotAngles);
-            if (f.GodotChar3D != Access.None) bind("Godot.Character3D", "character", f.GodotChar3D);
-            if (f.GodotChar2D != Access.None) bind("Godot.Character2D", "character", f.GodotChar2D);
-            if (f.GodotVehicle != Access.None) bind("Vehicles.Vehicle", "vehicle", f.GodotVehicle);
-            if (f.GodotLayers != Access.None) bind("Godot.Layers", "layers", f.GodotLayers);
+            if (f.GodotBody3D != Access.None) bind("Box3D.Body", f.BodyName, f.GodotBody3D);
+            if (f.GodotBody2D != Access.None) bind("Box2D.Body", f.BodyName, f.GodotBody2D);
+            if (f.GodotAngles != Access.None) bind(GodotPutFlat(f.Identity ?? f.Components.FirstOrDefault()?.Type) ? "Godot.KeptAngle" : "Godot.KeptAngles", f.AnglesName, f.GodotAngles);
+            if (f.GodotChar3D != Access.None) bind("Godot.Character3D", f.CharacterName, f.GodotChar3D);
+            if (f.GodotChar2D != Access.None) bind("Godot.Character2D", f.CharacterName, f.GodotChar2D);
+            if (f.GodotVehicle != Access.None) bind("Vehicles.Vehicle", f.VehicleName, f.GodotVehicle);
+            if (f.GodotLayers != Access.None) bind("Godot.Layers", f.LayersName, f.GodotLayers);
             if (f.GodotLayers == Access.Write)
             {
                 string box = IsGodot2DBody(f.Identity) ? "Box2D" : IsGodot3DBody(f.Identity) ? "Box3D" : (godotHas2D ? "Box2D" : "Box3D");
-                bind(box + ".CollisionFilter", "filter", Access.Write);
+                bind(box + ".CollisionFilter", f.FilterName, Access.Write);
             }
         }
+
+        // ...and what the code being lowered has them as
+        string BodyHere => code.BodyName;
+        string CharacterHere => code.CharacterName;
+        string VehicleHere => code.VehicleName;
+        string LayersHere => code.LayersName;
+        string FilterHere => code.FilterName;
+        string AnglesHere => code.AnglesName;
 
         // ---- Node3D / Node2D / Body member reads & writes ----
 
@@ -757,7 +765,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (SelfEntity(receiver, code))
             {
-                if (code.GodotBody3D != Access.None) return "body.rotation";
+                if (code.GodotBody3D != Access.None) return BodyHere + ".rotation";
                 if (code.Transform != Access.None) return GodotOwnPlace(receiver, at, "localRotation");
                 return "quaternion.identity";
             }
@@ -777,7 +785,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (SelfEntity(receiver, code))
             {
-                if (code.GodotBody3D != Access.None) return "body.rotation";
+                if (code.GodotBody3D != Access.None) return BodyHere + ".rotation";
                 if (code.Transform == Access.None) return "quaternion.identity";
                 return "Godot.GlobalTurn(" + TheWorld(at) + ".ParentToWorld(" + OwnEntity(at) + "), " + code.TransformName + ")";
             }
@@ -829,7 +837,7 @@ namespace PurrNet.Cheetah.CSharp
             // A 2D body's angle is a number, set as any other
             if (flat && body && held == null && !AnglesInDegrees(p.Name))
                 return null;
-            string target = flat && body ? "body.angle" : body ? "body.rotation" : code.TransformName + ".localRotation";
+            string target = flat && body ? BodyHere + ".angle" : body ? BodyHere + ".rotation" : code.TransformName + ".localRotation";
             string value = by();
             if (op != "")
             {
@@ -863,7 +871,7 @@ namespace PurrNet.Cheetah.CSharp
                     case "Alive": return "true";
                     case "OwnerId": return TheWorld(id) + ".Get<Owner>(" + OwnEntity(id) + ").player";
                     case "IsOwner": return IsOwnerRefused(id);
-                    case "Rewind": return "body.rewind";
+                    case "Rewind": return BodyHere + ".rewind";
                 }
             }
             if (!IsGodot(owner) || symbol.IsStatic) return null;
@@ -878,9 +886,9 @@ namespace PurrNet.Cheetah.CSharp
             var type = GodotReceiverType(code, node);
             bool flat = IsGodotFlat(type), world = AnglesInWorld(name);
             string held = KeptOf(node, at);
-            if (HasBody2D(type)) return GodotAngles(name, "body.angle", true, true, held);
+            if (HasBody2D(type)) return GodotAngles(name, BodyHere + ".angle", true, true, held);
             if (flat && world) return GodotAngles(name, "Godot.GlobalAngle(" + TheWorld(at) + ".ParentToWorld(" + OwnEntity(at) + "), " + code.TransformName + ")", true, true, null);
-            return GodotAngles(name, IsGodot3DBody(type) ? "body.rotation" : world ? GodotWorldRotationExpr(null, at) : GodotOwnPlace(node, at, "localRotation"), false, flat, held);
+            return GodotAngles(name, IsGodot3DBody(type) ? BodyHere + ".rotation" : world ? GodotWorldRotationExpr(null, at) : GodotOwnPlace(node, at, "localRotation"), false, flat, held);
         }
 
         string GodotOwnProperty(SyntaxNode at, string name)
@@ -894,23 +902,23 @@ namespace PurrNet.Cheetah.CSharp
             bool is2D = kind is "Dynamic2D" or "Static2D" or "Kinematic2D" or "Character2D" or "Area2D";
             bool flat = IsGodotFlat(nodeType);
             if (GodotSaid.TryGetValue(name, out var said) && IsGodotCar(nodeType))
-                return at is ExpressionSyntax told && IsWritten(told) ? GodotVehicleWritten(told, name) : "vehicle." + said.Field;
+                return at is ExpressionSyntax told && IsWritten(told) ? GodotVehicleWritten(told, name) : VehicleHere + "." + said.Field;
             switch (name)
             {
                 case "Position":
                 case "GlobalPosition":
-                    if (is3D || is2D) return "body.position";
+                    if (is3D || is2D) return BodyHere + ".position";
                     // `Position` is the node's place under its parent; `GlobalPosition` its place in the world, which
                     // Purr's Transform reads and sets as `position` (set: worked out again under the parent)
                     return (name == "GlobalPosition" ? code.TransformName + ".position" : GodotOwnPlace(of, at, "localPosition")) + (flat ? ".xy" : "");
                 case "Quaternion":
-                    if (is3D) return "body.rotation";
+                    if (is3D) return BodyHere + ".rotation";
                     return GodotOwnPlace(of, at, "localRotation");
                 case "Rotation":
                 case "RotationDegrees":
                 case "GlobalRotation":
                 case "GlobalRotationDegrees":
-                    return is2D && at is ExpressionSyntax place && IsWritten(place) ? "body.angle" : GodotOwnAngles(at, name);
+                    return is2D && at is ExpressionSyntax place && IsWritten(place) ? BodyHere + ".angle" : GodotOwnAngles(at, name);
                 case "Scale":
                     if (kind != "")
                         return RefuseAt(at, "PGC0003", "`Scale` of a physics body isn't part of the match. To resize it, " + (kind.StartsWith("Dynamic", StringComparison.Ordinal) || kind.StartsWith("Character", StringComparison.Ordinal)
@@ -918,19 +926,19 @@ namespace PurrNet.Cheetah.CSharp
                             : "put it under a SimulatedIdentity and scale that: the body goes with it."));
                     return GodotOwnPlace(of, at, "localScale") + (flat ? ".xy" : "");
                 case "LinearVelocity":
-                    if (is3D || is2D) return "body.velocity";
+                    if (is3D || is2D) return BodyHere + ".velocity";
                     break;
                 case "AngularVelocity":
-                    if (is3D) return "body.angularVelocity";
-                    if (is2D) return "body.spin";
+                    if (is3D) return BodyHere + ".angularVelocity";
+                    if (is2D) return BodyHere + ".spin";
                     break;
                 case "Velocity":
-                    if (kind == "Character3D" || kind == "Character2D") return "character.velocity";
+                    if (kind == "Character3D" || kind == "Character2D") return CharacterHere + ".velocity";
                     break;
                 case "CollisionLayer":
-                    return "int(layers.layer)";
+                    return "int(" + LayersHere + ".layer)";
                 case "CollisionMask":
-                    return "int(layers.mask)";
+                    return "int(" + LayersHere + ".mask)";
             }
             return null;
         }
@@ -961,7 +969,7 @@ namespace PurrNet.Cheetah.CSharp
                     case "OwnerId":
                         return TheWorld(m) + ".Get<Owner>(" + (self ? OwnEntity(m) : EntityText(ReceiverOf(m))) + ").player";
                     case "Rewind":
-                        return self ? "body.rewind" : GodotRead(HasBody2D(model.GetTypeInfo(ReceiverOf(m)).Type) ? "Box2D.Body" : "Box3D.Body", ReceiverOf(m), m, EntityText(ReceiverOf(m))) + ".rewind";
+                        return self ? BodyHere + ".rewind" : GodotRead(HasBody2D(model.GetTypeInfo(ReceiverOf(m)).Type) ? "Box2D.Body" : "Box3D.Body", ReceiverOf(m), m, EntityText(ReceiverOf(m))) + ".rewind";
                 }
             }
             if ((GodotProcessRead(m, symbol) ?? GodotMonitoringRead(m, symbol) ?? GodotBeltRead(m, symbol)) is string turned)
@@ -1102,16 +1110,16 @@ namespace PurrNet.Cheetah.CSharp
                 switch (method.Name)
                 {
                     case "MoveAndSlide":
-                        return "Godot.MoveAndSlide(" + (char3D ? code.PhysicsName : code.Physics2DName) + ", body, character, " + code.TimeName + ".dt)";
-                    case "IsOnFloor": return "character.onFloor";
-                    case "IsOnWall": return "character.onWall";
-                    case "IsOnCeiling": return "character.onCeiling";
-                    case "IsOnFloorOnly": return "(character.onFloor && !character.onWall && !character.onCeiling)";
-                    case "IsOnWallOnly": return "(character.onWall && !character.onFloor && !character.onCeiling)";
-                    case "IsOnCeilingOnly": return "(character.onCeiling && !character.onFloor && !character.onWall)";
-                    case "GetFloorNormal": return "character.floorNormal";
-                    case "GetWallNormal": return "character.wallNormal";
-                    case "GetPlatformVelocity": return "character.floorVelocity";
+                        return "Godot.MoveAndSlide(" + (char3D ? code.PhysicsName : code.Physics2DName) + ", " + BodyHere + ", " + CharacterHere + ", " + code.TimeName + ".dt)";
+                    case "IsOnFloor": return CharacterHere + ".onFloor";
+                    case "IsOnWall": return CharacterHere + ".onWall";
+                    case "IsOnCeiling": return CharacterHere + ".onCeiling";
+                    case "IsOnFloorOnly": return $"({CharacterHere}.onFloor && !{CharacterHere}.onWall && !{CharacterHere}.onCeiling)";
+                    case "IsOnWallOnly": return $"({CharacterHere}.onWall && !{CharacterHere}.onFloor && !{CharacterHere}.onCeiling)";
+                    case "IsOnCeilingOnly": return $"({CharacterHere}.onCeiling && !{CharacterHere}.onFloor && !{CharacterHere}.onWall)";
+                    case "GetFloorNormal": return CharacterHere + ".floorNormal";
+                    case "GetWallNormal": return CharacterHere + ".wallNormal";
+                    case "GetPlatformVelocity": return CharacterHere + ".floorVelocity";
                     // The match's, which the bake sets to the project's
                     case "GetGravity": return (char3D ? code.PhysicsName : code.Physics2DName) + ".gravity";
                 }
@@ -1127,13 +1135,13 @@ namespace PurrNet.Cheetah.CSharp
                 string prop = method.Name.Contains("Layer") ? "layer" : "mask";
                 if (method.Name.StartsWith("Get", StringComparison.Ordinal))
                 {
-                    string targetExpr = self ? $"layers.{prop}" : $"{TheWorld(call)}.Get<Godot.Layers>({EntityText(receiver)}).{prop}";
+                    string targetExpr = self ? $"{LayersHere}.{prop}" : $"{TheWorld(call)}.Get<Godot.Layers>({EntityText(receiver)}).{prop}";
                     return "((" + targetExpr + " & " + bit + ") != 0)";
                 }
                 var valConst = model.GetConstantValue(args[1].Expression);
                 if (!valConst.HasValue || !(valConst.Value is bool on))
                     return RefuseAt(call, "PGC0003", $"`{method.Name}` needs a constant `true` or `false`.");
-                return on ? $"layers.{prop} = layers.{prop} | {bit}" : $"layers.{prop} = layers.{prop} & ~{bit}";
+                return on ? $"{LayersHere}.{prop} = {LayersHere}.{prop} | {bit}" : $"{LayersHere}.{prop} = {LayersHere}.{prop} & ~{bit}";
             }
 
             if (IsPurr(owner, "Wait") && method.Name == "NextTick")
@@ -1996,8 +2004,8 @@ namespace PurrNet.Cheetah.CSharp
             bool force = method.Name is "ApplyCentralForce" or "ApplyForce" or "ApplyTorque";
             if (force) push = "(" + push + ") * " + dt;
             if (self)
-                return at != null ? "Godot." + (force ? "PushAt" : "ImpulseAt") + "(" + (is2d ? code.Physics2DName : code.PhysicsName) + ", body, " + push + ", " + at + (force ? "" : ", " + dt) + ")"
-                    : "body." + (!turns ? "impulse" : is2d ? "turn" : "angularImpulse") + " += " + (force ? push : "(" + push + ") * " + GodotKept(turns, dt));
+                return at != null ? "Godot." + (force ? "PushAt" : "ImpulseAt") + "(" + (is2d ? code.Physics2DName : code.PhysicsName) + ", " + BodyHere + ", " + push + ", " + at + (force ? "" : ", " + dt) + ")"
+                    : BodyHere + "." + (!turns ? "impulse" : is2d ? "turn" : "angularImpulse") + " += " + (force ? push : "(" + push + ") * " + GodotKept(turns, dt, BodyHere));
             if (ParallelEditRefused(call, is2d ? "Box2D.Body" : "Box3D.Body"))
                 return "";
             string helper = at != null ? GodotPushOtherAt(is2d, force) : GodotPushOther(is2d, turns, force);
@@ -2005,7 +2013,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // What Godot's damping leaves of an impulse given to `body` (packages/godot)
-        static string GodotKept(bool turns, string dt) => "Godot.Kept(body." + (turns ? "angularDamping" : "linearDamping") + ", " + dt + ")";
+        static string GodotKept(bool turns, string dt, string body = "body") => "Godot.Kept(" + body + "." + (turns ? "angularDamping" : "linearDamping") + ", " + dt + ")";
 
         string GodotPushOtherAt(bool is2d, bool force)
         {
@@ -2066,11 +2074,11 @@ namespace PurrNet.Cheetah.CSharp
             if (SelfEntity(receiver, code))
             {
                 string kind = GodotBodyKind(code.Identity);
-                Line(depth, $"layers.{field} = {value("layers." + field)};");
+                Line(depth, $"{LayersHere}.{field} = {value(LayersHere + "." + field)};");
                 // A body physics doesn't move has no mask in its filter: Godot's holds nothing up
-                string asked = kind is "Kinematic2D" or "Kinematic3D" or "Character2D" or "Character3D" or "Static2D" or "Static3D" ? "0" : kind is "Area2D" or "Area3D" ? "Godot.Hears(layers)" : "layers.mask";
-                Line(depth, $"Godot.SetFilter(filter, layers.layer, {asked}, {(kind is "Area2D" or "Area3D" ? "true" : "false")});");
-                if (!isLayer && kind is "Character2D" or "Character3D") Line(depth, "character.meets = layers.mask;");
+                string asked = kind is "Kinematic2D" or "Kinematic3D" or "Character2D" or "Character3D" or "Static2D" or "Static3D" ? "0" : kind is "Area2D" or "Area3D" ? "Godot.Hears(" + LayersHere + ")" : LayersHere + ".mask";
+                Line(depth, $"Godot.SetFilter({FilterHere}, {LayersHere}.layer, {asked}, {(kind is "Area2D" or "Area3D" ? "true" : "false")});");
+                if (!isLayer && kind is "Character2D" or "Character3D") Line(depth, $"{CharacterHere}.meets = {LayersHere}.mask;");
                 return;
             }
             string ent = EntityText(receiver), world = TheWorld(at);

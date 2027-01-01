@@ -114,7 +114,7 @@ namespace PurrNet.Cheetah.CSharp
             public readonly HashSet<IMethodSymbol> Beside = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
             public readonly List<Filter> Filters = new List<Filter>();
             // ...what those that ask for the object's own body say beside them, and the ones no filter says
-            // (Unity.Physics.OwnBody)
+            // (Unity.Physics.BodyHere)
             public readonly List<string> BodyFilters = new List<string>();
             public readonly Dictionary<StatementSyntax, List<Presence>> BodyTests = new Dictionary<StatementSyntax, List<Presence>>();
             public Access Transform, World;
@@ -144,6 +144,7 @@ namespace PurrNet.Cheetah.CSharp
             public bool Match, Local;           // Reached by the simulation's code, and by this machine's (views, local handlers)
             public bool ForMember;              // A struct's method calls it, itself or through others: what it reaches, that one is passed (Passes)
             public string TransformName, TimeName, WorldName, EntityName;
+            public string BodyName, CharacterName, VehicleName, LayersName, FilterName, AnglesName; // ...and of the parts Godot's nodes have (Godot.Nodes)
             public IParameterSymbol TimeParameter, WorldParameter;
             public Access Physics; public string PhysicsName; public IParameterSymbol PhysicsParameter; // Box3D's world, Unity's Physics (Unity.Physics.Queries)
             public Access Physics2D; public string Physics2DName; public IParameterSymbol Physics2DParameter; // Box2D's world, Unity's Physics2D (Unity.Physics2D.Queries)
@@ -2108,22 +2109,6 @@ namespace PurrNet.Cheetah.CSharp
             }
             string camel(string type) => char.ToLowerInvariant(type[0]) + type.Substring(1);
 
-            // Godot emits fixed names for its implicit physics parameters. A node parameter
-            // can have the same C# name, so give its component a distinct name in Purr.
-            if (IsGodotHost)
-                foreach (var bound in f.Components)
-                    if (bound.Parameter != null && (bound.Name switch
-                    {
-                        "body" => f.GodotBody3D != Access.None || f.GodotBody2D != Access.None,
-                        "character" => f.GodotChar3D != Access.None || f.GodotChar2D != Access.None,
-                        "layers" => f.GodotLayers != Access.None,
-                        "vehicle" => f.GodotVehicle != Access.None,
-                        "filter" => f.GodotLayers == Access.Write,
-                        OwnAngles => f.GodotAngles != Access.None,
-                        _ => false
-                    }))
-                        bound.Name = unique(bound.Name, "own" + Capitalize(bound.Name));
-
             // A component named by a local keeps the local's name while nothing else in the method has it
             foreach (var bound in f.Components.Concat(f.Self == null ? Enumerable.Empty<Bound>() : new[] { f.Self }))
             {
@@ -2145,6 +2130,14 @@ namespace PurrNet.Cheetah.CSharp
                     string type = PhysicsName(bound.Type);
                     bound.Name = unique(camel(type), "own" + type);
                 }
+            // The parts Godot's nodes have, those it's handed: a component, a local or a parameter with such a name keeps it
+            string part(bool handed, string wanted, string otherwise) => handed ? unique(wanted, otherwise) : wanted;
+            f.BodyName = part(f.GodotBody3D != Access.None || f.GodotBody2D != Access.None, "body", "ownBody");
+            f.CharacterName = part(f.GodotChar3D != Access.None || f.GodotChar2D != Access.None, "character", "ownCharacter");
+            f.VehicleName = part(f.GodotVehicle != Access.None, "vehicle", "ownVehicle");
+            f.LayersName = part(f.GodotLayers != Access.None, "layers", "ownLayers");
+            f.FilterName = part(f.GodotLayers == Access.Write, "filter", "ownFilter");
+            f.AnglesName = part(f.GodotAngles != Access.None, "keptAngles", "ownAngles");
             f.TransformName = unique("transform", "ownTransform");
             f.TimeName = f.TimeParameter?.Name ?? unique("time", "tickTime");
             f.WorldName = f.WorldParameter?.Name ?? unique("world", "theWorld");
