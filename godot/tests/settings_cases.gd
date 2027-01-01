@@ -52,11 +52,9 @@ const HARMLESS := [
 	["TileData", ["texture_origin", "modulate", "material", "z_index", "y_sort_origin", "probability", "occlusion_layer_*", "navigation_layer_*"], "how it's drawn"],
 	["AnimationMixer", ["active", "process_mode", "reset_on_save", "audio_max_polyphony", "callback_mode_*"], "how Godot plays it, and the match plays it itself, each tick"],
 	["AnimationPlayer", ["autoplay", "blend_times", "clear_cache_on_stop", "deterministic", "movie_quit_on_finish", "playback_*", "root_motion_*", "speed_scale"], "its AnimationTree plays what it has, by its own"],
-	["AnimationTree", ["advance_expression_base_node", "parameters/playback", "parameters/*/observer"], "Godot's own, and code asks the match's"],
+	["AnimationTree", ["advance_expression_base_node", "parameters/playback"], "Godot's own, and code asks the match's"],
 	["AnimationNodeStateMachine", ["allow_transition_to_self", "graph_offset", "states/*/position"], "the editor's, and what travel() does, which the match hasn't"],
 	["AnimationNode", ["filter*"], "a filter's, which those the match plays haven't"],
-	["AnimationNodeBlendSpace1D", ["sync", "sync_mode", "cyclic_length"], "the match keeps its animations in step, and one Godot would play another way is said (_texts)"],
-	["AnimationNodeBlendSpace2D", ["sync", "sync_mode", "cyclic_length"], "the match keeps its animations in step, and one Godot would play another way is said (_texts)"],
 	["AnimationNodeBlendSpace1D", ["min_space", "max_space", "snap", "value_label", "blend_point_?/name"], "the editor's"],
 	["AnimationNodeBlendSpace2D", ["min_space", "max_space", "snap", "x_label", "y_label", "blend_point_?/name"], "the editor's"],
 	["Animation", ["step", "tracks/?/imported"], "the editor's"],
@@ -71,7 +69,7 @@ const HARMLESS := [
 const UNTRIED := [
 	["Object", ["script"]], ["Node3D", ["top_level"]], ["CanvasItem", ["top_level"]], ["TileSet", ["sources/*", "tile_proxies/*"]], ["TileData", ["flip_*", "transpose", "terrain*"]], ["TileMapLayer", ["tile_map_data"]],
 	["GridMap", ["data"]], ["NavigationMesh", ["polygons", "filter_baking_aabb"]], ["AnimationMixer", ["root_node", "libraries/*"]], ["AnimationTree", ["tree_root", "anim_player"]], ["PurrAnimator", ["animation_tree"]],
-	["AnimationNodeStateMachine", ["states/*/node", "transitions"]], ["AnimationNodeBlendSpace1D", ["blend_point_?/node"]], ["AnimationNodeBlendSpace2D", ["blend_point_?/node"]],
+	["AnimationNodeStateMachine", ["states/*/node", "transitions"]], ["AnimationNodeBlendSpace1D", ["blend_point_?/node", "cyclic_length"]], ["AnimationNodeBlendSpace2D", ["blend_point_?/node", "cyclic_length"]],
 	["Animation", ["tracks/?/type", "tracks/?/path", "markers", "capture_included"]], ["Skeleton3D", ["bones/?/name"]],
 ]
 ## What these take, of what's of no use to others of their class
@@ -753,23 +751,27 @@ func _texts() -> void:
 	_held("a C# node's tick order", csharp.diagnostics.size() == 1 and csharp.diagnostics[0].message.ends_with("Order its tick with `[Before]` or `[After]` instead."), csharp.diagnostics)
 	own.free()
 	says.call("a simulated node's tick order", [_root([first]), null, [script]], ["First has Process Physics Priority set, which does nothing in the match. Order its tick with `#@before` or `#@after` instead."])
-	var spaces := func(settings: Dictionary, walk := 1.0) -> Array:
+	var spaces := func(settings: Dictionary, walk := 1.0, loop := Animation.LOOP_LINEAR) -> Array:
 		var its := _animated()
 		its.walk.length = walk
+		its.walk.loop_mode = loop
 		for name: String in settings:
 			its.space.set(name, settings[name])
 			its.plane.set(name, settings[name])
 		return [its.root, null, its.scripts]
-	var cyclic := "sync_mode" in AnimationNodeBlendSpace1D.new()
-	says.call("blend spaces whose animations are of one length", spaces.call({}), [])
-	says.call("...and with Sync on", spaces.call({"sync": true}), [])
-	says.call("...and of two lengths", spaces.call({}, 2.0), ["Hero's state Move and 1 more have animations of different lengths, which only the match keeps in step. %s." % (
-		"Set Sync Mode to Cyclic Mutable" if cyclic else "Make them the same length")])
-	if cyclic:
-		says.call("...which Godot keeps in step too", spaces.call({"sync_mode": 2}, 2.0), [])
-		says.call("...or by a length of its own", spaces.call({"sync_mode": 3, "cyclic_length": 4.0}),
-			["Hero's state Move and 1 more have Cyclic Length set, which does nothing in the match. Set Sync Mode to Cyclic Mutable."])
-		says.call("...that is theirs", spaces.call({"sync_mode": 3, "cyclic_length": 1.0}), [])
+	var beside := ["Hero's state Move and 1 more have Ping-Pong animations beside others, which the match doesn't play as Godot does. Make them all Ping-Pong."]
+	says.call("blend spaces whose animations are of two lengths", spaces.call({}, 2.0), [])
+	says.call("...and of two kinds", spaces.call({}, 2.0, Animation.LOOP_PINGPONG), [])
+	says.call("...and carried on from one to the other", spaces.call({"blend_mode": 2}, 2.0, Animation.LOOP_PINGPONG), beside)
+	if "sync_mode" in AnimationNodeBlendSpace1D.new():
+		for mode in [2, 3]:
+			says.call("...or kept in step", spaces.call({"sync_mode": mode, "cyclic_length": 4.0}, 2.0, Animation.LOOP_PINGPONG), beside)
+			says.call("...of one kind", spaces.call({"sync_mode": mode, "cyclic_length": 4.0}, 2.0), [])
+	if ClassDB.class_exists("AnimationNodeObserverBlendSpace"):   # From Godot 4.8 on
+		var its := _animated()
+		its.tree.set("parameters/Move/observer", ClassDB.instantiate("AnimationNodeObserverBlendSpace"))
+		says.call("an observer of one", [its.root, null, its.scripts],
+			["Hero's AnimationTree has an Observer on Move, which hears nothing under a PurrAnimator. Read the blend position in code instead."])
 	_texts_of_tracks(says)
 	var sleep := "physics/2d/time_before_sleep"
 	var was: Variant = ProjectSettings.get_setting(sleep)

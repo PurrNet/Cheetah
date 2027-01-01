@@ -242,6 +242,10 @@ the second `Animator` or the script that played them.
 **What an animation does to looks** (a sprite's frame, a colour, a light, a blend shape) now shows on every machine. Take out the
 second `AnimationPlayer` or the script that played it.
 
+**A blend space's animations** now go on as its **Sync Mode** says, as in Godot, where the match always kept them in step. To
+keep that, set Sync Mode to **Cyclic Mutable**. In Godot 4.5 and 4.6, turn **Sync** on and make the animations the same length.
+**Blend Mode** now counts too.
+
 **An `AnimationTree`'s saved parameters** (a blend position, a condition) are now what the match starts with, where it started
 with 0 and off. Set them in the Inspector to what your game begins with.
 :::

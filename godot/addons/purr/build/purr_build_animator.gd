@@ -155,6 +155,8 @@ static func describe(node: Node, node_key := "") -> Dictionary:
 	d.controller = {"name": d.purr_name, "called": "%s's AnimationTree" % name_, "at": d.at, "parameters": d.parameters.values(),
 		"layers": [{"name": "Base", "anys": anys}], "machines": [{"defaultState": default_state}], "states": states,
 		"motions": d.motions, "bones": d.bones}
+	if d.has("clocks"):
+		d.controller["blendClocks"] = true
 	d.controller.merge(rig)
 	if skeleton != null:
 		d.controller.merge(_human_of(d.bones, skeleton))
@@ -402,7 +404,11 @@ static func _scene_of(node: Node) -> String:
 # False for a loop's that never does, having no end without Break Loop At End
 static func _at_end(conditions: Array, state: AnimationNode, player: AnimationPlayer, called: String, fade: float, breaks: bool) -> bool:
 	var loop := _loop_of(state, player, called)
-	if loop != Animation.LOOP_NONE:
+	var all := _points(state, called, player)
+	if all.size() > 1 and all.any(func(one: Dictionary) -> bool: return one.loop != all[0].loop) and not breaks:   # Never while it shows one that loops most
+		conditions.append({"mode": "LessOrEqual", "of": "Ends", "threshold": fade + 0.0001})
+		return true
+	if all.any(func(one: Dictionary) -> bool: return one.loop):
 		if not breaks:
 			return false
 		fade = maxf(fade, 1.0 / Engine.physics_ticks_per_second)   # Before it starts over
@@ -446,7 +452,7 @@ static func parts_of(node: Node, who: String) -> Dictionary:
 	return out
 
 
-## The states of a node's PurrAnimator whose animations Godot doesn't play in step, as the match does: {its name, for a warning: what it has}
+## What a node's PurrAnimator has that the match can't play as Godot does: {whose it is, for a warning: what it has}
 static func out_of_step(node: Node, who: String) -> Dictionary:
 	var tree := _tree_of(node)
 	var sm := _find_state_machine(tree.tree_root) if tree != null else null
@@ -455,6 +461,12 @@ static func out_of_step(node: Node, who: String) -> Dictionary:
 		var what := _out_of_step(sm.get_node(name), name, _find_animation_player(node, tree))
 		if what != "":
 			out["%s's state %s" % [who, name]] = what
+	var observed := []   # (from Godot 4.8 on)
+	for one: Dictionary in (tree.get_property_list() if sm != null else []):
+		if one.name.begins_with("parameters/") and one.name.ends_with("/observer") and tree.get(one.name) != null:
+			observed.append(one.name.trim_prefix("parameters/").trim_suffix("/observer"))
+	if not observed.is_empty():
+		out["%s's AnimationTree" % who] = "an Observer on %s, which hears nothing under a PurrAnimator. Read the blend position in code instead." % " and ".join(observed)
 	return out
 
 
@@ -485,37 +497,90 @@ static func _moves_of(state: AnimationNode, called: String, player: AnimationPla
 		all.append(moves)
 
 
-const CYCLIC_MUTABLE := 2   # a blend space's Sync Mode, which Godot has from 4.7 on: as the match has them all
-const CYCLIC_CONSTANT := 3
+# A blend space's Sync Mode, as Godot has it from 4.7 on
+enum { NO_SYNC, INDEPENDENT, CYCLIC_MUTABLE, CYCLIC_CONSTANT }
+# ...and its Blend Mode
+enum { INTERPOLATED, DISCRETE, CARRY }
 
+
+static func _sync_of(space: AnimationNode) -> int:
+	var mode: Variant = space.get("sync_mode")
+	return int(mode) if mode != null else INDEPENDENT if space.get("sync") else NO_SYNC
+
+
+static func _is_blend(node: AnimationNode) -> bool:
+	return node is AnimationNodeBlendSpace1D or node is AnimationNodeBlendSpace2D
+
+
+# A clip there and back is a round twice as long, whose place isn't that of one that goes one way, or of another length's
 static func _out_of_step(space: AnimationNode, called: String, player: AnimationPlayer) -> String:
-	if not (space is AnimationNodeBlendSpace1D or space is AnimationNodeBlendSpace2D):
+	if not _is_blend(space):
 		return ""
 	for i: int in space.call("get_blend_point_count"):
 		var under := _out_of_step(space.call("get_blend_point_node", i), "%s_%d" % [called, i], player)
 		if under != "":
 			return under
-	var mode: Variant = space.get("sync_mode")
-	var lengths := _lengths(space, called, player)
-	if mode == CYCLIC_MUTABLE or lengths.is_empty():
+	var all := _points(space, called, player)
+	var carries := int(space.get("blend_mode")) == CARRY
+	if not (carries or _sync_of(space) >= CYCLIC_MUTABLE) or not all.any(func(one: Dictionary) -> bool: return one.back):
 		return ""
-	if not is_equal_approx(lengths.min(), lengths.max()):
-		return "animations of different lengths, which only the match keeps in step. %s." % ("Make them the same length" if mode == null else "Set Sync Mode to Cyclic Mutable")
-	if mode == CYCLIC_CONSTANT and not is_equal_approx(space.get("cyclic_length"), lengths[0]):
-		return "Cyclic Length set, which does nothing in the match. Set Sync Mode to Cyclic Mutable."
+	if not all.all(func(one: Dictionary) -> bool: return one.back):
+		return "Ping-Pong animations beside others, which the match doesn't play as Godot does. Make them all Ping-Pong."
+	if carries and not all.all(func(one: Dictionary) -> bool: return is_equal_approx(one.length, all[0].length)):
+		return "Ping-Pong animations of different lengths, which the match doesn't play as Godot does. Make them the same length."
 	return ""
 
 
-static func _lengths(state: AnimationNode, called: String, player: AnimationPlayer) -> Array:
-	var out := []
-	if state is AnimationNodeBlendSpace1D or state is AnimationNodeBlendSpace2D:
+# The animations of a state, or of a blend space's point, as their clips are: how long each, whether it loops, and whether there and back
+static func _points(state: AnimationNode, called: String, player: AnimationPlayer) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if _is_blend(state):
 		for i: int in state.call("get_blend_point_count"):
-			out.append_array(_lengths(state.call("get_blend_point_node", i), "%s_%d" % [called, i], player))
+			out.append_array(_points(state.call("get_blend_point_node", i), "%s_%d" % [called, i], player))
 	elif state is AnimationNodeAnimation:
 		var anim := _lookup_animation(player, _animation_of(state, called))
 		if anim != null:
-			out.append(_pieces(state, anim)[-1][1])
+			var loop: int = state.loop_mode if state.use_custom_timeline else anim.loop_mode
+			out.append({"length": _pieces(state, anim)[-1][1], "loop": loop != Animation.LOOP_NONE, "back": loop == Animation.LOOP_PINGPONG})
 	return out
+
+
+# How a blend space's animations go on, by its Sync Mode and its Blend Mode (packages/animator/blend_times.purr). Before Godot 4.7
+# one without Sync also keeps those going that it's between, Discrete starts one where the last would be by now, and of two
+# shown as much the first's time is the state's
+static func _bake_sync(d: Dictionary, m: Dictionary, space: AnimationNode, sname: String) -> void:
+	var old: bool = space.get("sync_mode") == null
+	var mode := _sync_of(space)
+	var jumps := int(space.get("blend_mode"))
+	var under: Array = m.children.map(func(c: Dictionary) -> Dictionary: return d.motions[c.motion] if c.motion >= 0 else {})
+	if mode >= CYCLIC_MUTABLE and under.any(func(one: Dictionary) -> bool: return one.has("children")):
+		d.faults.append([UNPLAYED, "The %s `%s` of `%s` has a blend space as a point, which Godot plays in no Cyclic Sync Mode. Set its Sync Mode to Independent." % [
+			space.get_class().trim_prefix("AnimationNode"), sname, d.node]])
+		return
+	var own := under.any(func(one: Dictionary) -> bool: return one.has("goes") or one.has("cycle"))   # One that goes on by itself has its time in this one's
+	if jumps != INTERPOLATED:
+		m["kind"] = "Nearest"
+		d["clocks"] = true
+	if m.children.size() == 1 and not own:
+		return
+	var all := _points(space, sname, d.player)
+	var alike := all.all(func(one: Dictionary) -> bool: return is_equal_approx(one.length, all[0].length) and one.loop == all[0].loop)
+	if mode == CYCLIC_CONSTANT:
+		var length: float = space.get("cyclic_length") * (2.0 if all.any(func(one: Dictionary) -> bool: return one.back) else 1.0)
+		if alike and not all.is_empty() and is_equal_approx(length, all[0].length):
+			return
+		m["cycle"] = length if length > 0.0 else 1000000000.0   # Stands still
+	elif mode == CYCLIC_MUTABLE or (mode == INDEPENDENT and not own and jumps != CARRY):
+		if alike:
+			return
+	if mode == NO_SYNC or (mode == INDEPENDENT and (own or not alike or jumps == CARRY)):
+		m["goes"] = "All" if mode == INDEPENDENT else "Between" if old and jumps == INTERPOLATED else "Shown"
+		if jumps == CARRY:
+			m["carries"] = "Place"
+		elif jumps == DISCRETE and old:
+			m["carries"] = "Seconds"
+	m["reads"] = "First" if old else "Last"
+	d["clocks"] = true
 
 
 ## What to say of a node's transitions Godot never takes by itself, and that a condition says were meant to be taken
@@ -584,10 +649,6 @@ static func _bake_blend(d: Dictionary, space: AnimationNode, sname: String) -> i
 			kind, sname, d.node, "two parameters" if flat else "a parameter", "both" if flat else "it", BLEND_PARAMETERS, sname,
 			"move_x,move_y" if flat else "speed"]])
 		return -1
-	if int(space.get("blend_mode")) != 0:
-		d.faults.append([UNPLAYED, "The %s `%s` of `%s` jumps from one point to the next, which the match doesn't do. Set its Blend Mode to Interpolated." % [
-			kind, sname, d.node]])
-		return -1
 	var count: int = space.call("get_blend_point_count")
 	var children := []
 	var places := PackedVector2Array()
@@ -599,6 +660,7 @@ static func _bake_blend(d: Dictionary, space: AnimationNode, sname: String) -> i
 	var m := {"kind": "Triangles2D" if flat else "Blend1D", "parameterX": _parameter(d, names[0], "Float"), "children": children}
 	if flat:
 		m["parameterY"] = _parameter(d, names[1], "Float")
+	if flat and int(space.get("blend_mode")) == INTERPOLATED:
 		var triangles := []
 		if space.get("auto_triangles"):   # Godot makes its own a frame after it's loaded, as here
 			triangles.assign(Geometry2D.triangulate_delaunay(places))
@@ -614,10 +676,11 @@ static func _bake_blend(d: Dictionary, space: AnimationNode, sname: String) -> i
 		var middle := around.get_center()
 		var far := Vector2.ONE * maxf(maxf(around.size.x, around.size.y), 0.001) * 16.0
 		m["plane"] = {"low": [middle.x - far.x, middle.y - far.y], "high": [middle.x + far.x, middle.y + far.y], "triangles": triangles}
-	if count == 0 or (flat and m.plane.triangles.is_empty()):
+	if count == 0 or (m.has("plane") and m.plane.triangles.is_empty()):
 		d.faults.append([UNPLAYED, "The %s `%s` of `%s` has %s. Add %s in the AnimationTree." % [kind, sname, d.node,
-			"no triangle to blend in" if flat else "no points", "at least three points that aren't on one line" if flat else "one"]])
+			"no triangle to blend in" if m.has("plane") else "no points", "at least three points that aren't on one line" if m.has("plane") else "one"]])
 		return -1
+	_bake_sync(d, m, space, sname)
 	d.motions.append(m)
 	return d.motions.size() - 1
 
