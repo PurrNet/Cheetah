@@ -15,6 +15,9 @@
 // keeps its player's PlayerCamera.of too, the camera every input carries, held to the camera that player aims with,
 // and what its sample read of that camera by Three.js's names (devices.camera.position, .quaternion, .fov,
 // .getWorldDirection()).
+// The guest's machine predicts the Hunter that hunts its player, and the Lamps above its camera (@shouldPredict): those it
+// shows some ticks ahead of the others, which are as the host last confirmed them. The host runs every tick itself, and
+// shows them all alike.
 //
 //   node web/tests/camera.mjs --purr <an installed purr> [--browser <chrome or edge>]
 
@@ -23,6 +26,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { posted, start, until as eventually } from '../../tools/test_program.mjs';
 import { resolveBrowser, showPage } from './browser.mjs';
 
@@ -76,6 +80,13 @@ function launch(round, machine, query) {
 
 const sees = () => JSON.stringify({ failures, pages }, null, 1);
 const until = (what, test) => eventually(what, test, { seconds: 120, sees, wrong: () => failures.length && sees() });
+
+/** Which of a machine's Hunters and Lamps are ahead of the others, by the tick each shows. */
+function ahead({ player, hunters, lamps }) {
+    const shown = [...hunters.map(h => [h.hunts === player ? 'my hunter' : 'their hunter', h.tick]), ...lamps.map(l => [`lamp ${l.height}`, l.tick])];
+    const last = Math.min(...shown.map(([, tick]) => tick));
+    return shown.filter(([, tick]) => tick > last).map(([what]) => what).sort();
+}
 
 const near = (a, b, tolerance, what) => a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) <= tolerance,
     `${what}: ${JSON.stringify(a)} where Three.js says ${JSON.stringify(b)}`));
@@ -146,6 +157,9 @@ try {
         // Inputs come late to the other machine: what both say once nothing changes
         await delay(1500);
         check(round);
+        await until(`${round}: the guest predicts its own Hunter and the Lamp above its camera, and nothing else`,
+            () => isDeepStrictEqual(ahead(pages.guest), ['lamp 15', 'my hunter']));
+        assert.deepEqual(ahead(pages.host), [], `${round}: the host shows every one at the same tick`);
         if (round === 'own') {
             // The guest switches to the camera that looks at the sky: its ground is none, on both machines
             sky = true;
@@ -155,6 +169,7 @@ try {
             await delay(1500);
             check('own, after the guest switched to the sky');
             assert.equal(pages.guest.expected.hits, false, "the sky camera's ray never reaches the ground");
+            await until('own: the camera the guest switched to is below both Lamps', () => isDeepStrictEqual(ahead(pages.guest), ['lamp 15', 'lamp 5', 'my hunter']));
         }
         assert.equal(pages.guest.sockets, 1, `${round}: one guest signaling socket`);
         assert.equal(pages.guest.earlyCloses, 0);
@@ -173,7 +188,7 @@ try {
         "@purrnet/three's camera heard as drawn and one named over it, and with a renderer of the page's own naming its " +
         "camera as it loads and with sim.camera (switched mid-run); each player's pointer ray, ground point (null at the " +
         "sky), screenToWorld and screen are the camera they aim with, the same on both machines, and each Shooter faces " +
-        "the ground under its player's pointer");
+        "the ground under its player's pointer; the guest predicts the Hunter and the Lamps its @shouldPredict methods say, alone");
 } finally {
     await Promise.all(browsers.map(b => b.stop()));
     await dev?.close();
