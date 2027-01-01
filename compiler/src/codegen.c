@@ -44508,11 +44508,11 @@ static int by_source_hash(const void *a, const void *b)
 
 // The files nobody of the game edits, whose code gets parts of its own (split_packages): a package's, and the Purr an
 // engine's build writes of its scenes. Only where the build asks how many parts there may be, as others know their files'
-// names before they're written (purr_add_game), and only where the code is the plumbing's.
+// names before they're written (purr_add_game), and not where the code is apart from the plumbing.
 static split_package_list package_files(const gen *g)
 {
     split_package_list files = {0};
-    for (int i = 0; g->opts->code_optimized && g->opts->split_code_parts > 0 && i < diag_source_count(); i++) {
+    for (int i = 0; (g->opts->code_optimized || !g->opts->split_plumbing) && g->opts->split_code_parts > 0 && i < diag_source_count(); i++) {
         const source *src = diag_source(i);
         if (!src->package && src->authored) continue;
         const char *name = g->paths[i];

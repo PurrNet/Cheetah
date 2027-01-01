@@ -16,7 +16,10 @@
 //   plumbing's goes by its source file, and with a system go its loops over rows and its tasks: clang inlines a class's
 //   methods into each other and into the loop, as in one file, and an edit, which moves the lines after it in that file
 //   alone, compiles one part. A package's files (split_packages) have parts of their own, which no edit of the game's
-//   code compiles. Any other goes by its name's hash, so a name stays in its part whatever is added beside it;
+//   code compiles. Any other goes by its name's hash, so a name stays in its part whatever is added beside it. A game
+//   as it ships has one side and goes by source files too, where the build asks how many parts there may be
+//   (split_code_parts): its link optimizes the parts again that take a function from the one an edit changed, and with
+//   every function put by its name's hash each part took one from every other, so an edit's link did them all;
 // - what's to be inlined wherever it's called (PURR_INLINE_HELPER, PURR_INLINE_CODE, always_inline) goes to every file
 //   that calls it;
 // - a variable, one to a declaration, goes by its name's hash, on the plumbing's side, with three exceptions. A small `static const` one goes
@@ -807,9 +810,11 @@ typedef struct split_cut {
     split_names names;
     bool sided;     // The code's side is apart from the plumbing's (split_plumbing)
     bool optimized; // ...and none of the game's functions is on it (code_optimized)
+    bool by_source; // The one side there is goes by source files too: a game as it ships, in parts (split_code_parts)
     split_file files[SPLIT_MOST_FILES];
     int file_count;
     split_package_list packages; // In the order of their hashes, so each keeps its number
+    split_package_list wide;     // by_source: the source files with more C than a part should have (split_wide_sources)
     // Each side's: its first file, how many its names' hashes choose among, the first of its source files' and how
     // many those are, and its data's. 0 the code's (every one of an unsided text's), 1 the plumbing's
     struct {
@@ -1156,7 +1161,7 @@ static void split_own_sources(split_cut *cut)
     size_t len;
     for (int i = 0; i < cut->items.count; i++) {
         const split_item *it = &cut->items.items[i];
-        if (it->kind != SPLIT_FUNCTION || !it->source || (it->code && !cut->optimized) || !split_of(cut->t, it, &whose, &len)) continue;
+        if (it->kind != SPLIT_FUNCTION || !it->source || (it->code && cut->sided && !cut->optimized) || !split_of(cut->t, it, &whose, &len)) continue;
         if (split_add(&of, whose, len) == sources.count) vec_push(sources, it->source);
     }
     for (int i = 0; i < cut->items.count && sources.count; i++) {
@@ -1194,9 +1199,42 @@ static void split_packages(split_cut *cut, const codegen_options *opts)
         p->file = cut->file_count;
         if (own) owned++;
         else shared = p->file;
-        cut->files[cut->file_count++] = (split_file){.plumbing = true, .in_parts = true, .part = i + 1, .package = own ? i + 2 : 1,
+        cut->files[cut->file_count++] = (split_file){.plumbing = cut->sided, .in_parts = true, .part = i + 1, .package = own ? i + 2 : 1,
                                                      .sources = opts->line_directives};
     }
+}
+
+static int split_source_order(const void *a, const void *b)
+{
+    const uint64_t x = ((const split_package *)a)->source, y = ((const split_package *)b)->source;
+    return (x > y) - (x < y);
+}
+
+// Finds the source files of the game with more C than a part should have: a whole game in one file would be one part,
+// compiled and optimized on one thread. Their functions go by their names' hashes, in all of the parts.
+static void split_wide_sources(split_cut *cut, const size_t part_bytes)
+{
+    split_package_list all = {0};
+    for (int i = 0; i < cut->items.count; i++) {
+        const split_item *it = &cut->items.items[i];
+        if (it->kind != SPLIT_FUNCTION || !it->source || cut->names.list.items[it->number].shared || split_package_of(cut, it->source)) continue;
+        vec_push(all, ((split_package){.source = it->source, .size = it->end - it->start}));
+    }
+    if (all.count) qsort(all.items, (size_t)all.count, sizeof *all.items, split_source_order);
+    for (int i = 0; i < all.count;) {
+        split_package one = all.items[i++];
+        while (i < all.count && all.items[i].source == one.source) one.size += all.items[i++].size;
+        if (one.size > part_bytes) vec_push(cut->wide, one);
+    }
+}
+
+// Whether a function is put by the file its lines are of
+static bool split_goes_by_source(const split_cut *cut, const split_item *it)
+{
+    for (int i = 0; i < cut->wide.count; i++) {
+        if (cut->wide.items[i].source == it->source) return false;
+    }
+    return it->source != 0;
 }
 
 // Works out the cut of `c`, whose own name in its #line directives is `self`, with the variables starting at the
@@ -1206,12 +1244,12 @@ static bool split_text(split_cut *cut, const sb *c, const char *self, const code
                        const split_package_list packages)
 {
     *cut = (split_cut){.t = c->data ? c->data : "", .n = c->len, .sided = opts->split_plumbing, .optimized = opts->code_optimized,
-                       .packages = packages};
+                       .by_source = !opts->split_plumbing && opts->split_code && opts->split_code_parts > 0, .packages = packages};
     const char *t = cut->t;
     split_why = NULL;
     if (c->len > UINT32_MAX) return split_fail("more than 4 GiB of it", 0);
     if (!split_items(t, c->len, self, &cut->items, &cut->plains)) return false;
-    if (cut->sided) split_own_sources(cut);
+    if (cut->sided || cut->by_source) split_own_sources(cut);
     for (int i = 0; i < cut->items.count; i++) {
         split_item *it = &cut->items.items[i];
         if (it->define || (it->kind != SPLIT_BOTH || it->prototype)) it->number = split_add(&cut->names, t + it->name, it->name_len);
@@ -1237,6 +1275,7 @@ static bool split_text(split_cut *cut, const sb *c, const char *self, const code
             e->data |= it->constant && !small;
         }
     }
+    if (cut->by_source) split_wide_sources(cut, opts->split_code_part_bytes);
     // The sides' sizes, which say how many files each is cut into
     size_t both = 0, sizes[2] = {0}, data[2] = {0}, sources[2] = {0};
     for (int i = 0; i < cut->items.count; i++) {
@@ -1250,7 +1289,7 @@ static bool split_text(split_cut *cut, const sb *c, const char *self, const code
         const int side = cut->sided && !e->code && !e->pinned;
         sizes[side] += size;
         if (it->kind == SPLIT_VARIABLE && e->data) data[side] += size;
-        if (side && it->kind == SPLIT_FUNCTION && it->source && !e->shared) {
+        if ((side || cut->by_source) && it->kind == SPLIT_FUNCTION && split_goes_by_source(cut, it) && !e->shared) {
             sources[side] += size;
             split_package *package = split_package_of(cut, it->source);
             if (package) package->size += size;
@@ -1258,16 +1297,16 @@ static bool split_text(split_cut *cut, const sb *c, const char *self, const code
     }
     if (cut->sided) split_side(cut, opts, false, sizes[0], both, data[0], sources[0]);
     split_side(cut, opts, cut->sided, sizes[cut->sided], both, data[cut->sided], sources[cut->sided]);
-    if (cut->sides[1].sources) split_packages(cut, opts);
+    if (cut->sides[cut->sided].sources) split_packages(cut, opts);
     for (int i = 0; i < cut->items.count; i++) {
         const split_item *it = &cut->items.items[i];
         if (it->kind != SPLIT_FUNCTION) continue;
         split_name *e = &cut->names.list.items[it->number];
         const int side = cut->sided && !e->code;
-        const split_package *package = side ? split_package_of(cut, it->source) : NULL;
+        const split_package *package = side || cut->by_source ? split_package_of(cut, it->source) : NULL;
         if (package && package->file > 0) {
             e->file = package->file;
-        } else if (cut->sides[side].sources && it->source) {
+        } else if (cut->sides[side].sources && split_goes_by_source(cut, it)) {
             e->file = cut->sides[side].sources_first + (int)(it->source >> 1 & (uint64_t)(cut->sides[side].sources - 1));
         } else {
             // The schema's function has the types' hash, which is read from its side's first file (game_types_in)
