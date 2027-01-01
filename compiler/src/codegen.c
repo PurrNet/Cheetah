@@ -36930,11 +36930,12 @@ static void gen_system_run(gen *g, const decl *sys)
             rows[a].place_masked = rows_selectable(g, sys, a) && !scene_filtered(g, sys, a)
                 && !(predicts_near(g) && rows_cacheable(g, sys, a))
                 ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_MASKED, &rows_made) : -1;
-            rows[a].place_cached_cow = rows_cache_cowable(g, sys, a) && (!canonical || (!system_splits_in_order(sys) && !part))
-                ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_CACHED_COW, &rows_made) : -1;
+            const bool want_cached_cow = rows_cache_cowable(g, sys, a) && (!canonical || (!system_splits_in_order(sys) && !part));
             rows[a].place_cached = rows_cacheable(g, sys, a)
-                && !(predicts_near(g) && rows[a].place_cached_cow >= 0 && !split && !canonical)
+                && !(predicts_near(g) && want_cached_cow && !split && !canonical)
                 ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_CACHED, &rows_made) : -1;
+            rows[a].place_cached_cow = want_cached_cow
+                ? gen_rows(g, sys, a, call.data, clear, false, false, ROWS_CACHED_COW, &rows_made) : -1;
             rows[a].live = canonical && rows_live(g, sys, a) ? gen_rows_live(g, sys, a, &live_made) : -1;
         }
     }
