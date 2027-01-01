@@ -453,6 +453,8 @@ A file it can't read whole is never changed, and running it again changes nothin
 
 - **Your page's calls.** The match runs each tick and creates each object. So take `ship.update(dt)` out of your page, and move
   `new Ship()` into simulated code: `@on(Events.Started) static open() { new Ship(); }` ([Spawning](spawning.md)).
+- **A method your page calls less often**, like `setInterval(() => snake.tick(), 150)`. The match calls it every tick, so count
+  the time in it: `this.waited += Match.deltaTime; if (this.waited < 0.15) return; this.waited -= 0.15;`.
 - **A class that extends Phaser's or Three.js's object.** Put its game part in a class that extends `Simulated`, and give that
   class a model with `sim.models`.
 - **Lines with no certain fix**, in the build's own words.
