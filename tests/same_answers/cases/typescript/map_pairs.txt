@@ -1,0 +1,112 @@
+Loops over a new list of a Map's pairs or values, `[...this.by]`, which goes on over what the Map had as it began, and whose lines change the Map's own.
+
+### MapPairsChanged
+type ItP = { hp: i32; tags: i32[] };
+class ItBox { by = new Map<i32, ItP>(); age() { for (const [id, p] of [...this.by]) { p.hp--; if (p.hp < 1) this.by.delete(id); } } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; by = new Map<i32, ItP>(); rows = new Map<string, i32[]>(); came = new Map<i32, i32>(); box = new ItBox();
+    made(): Map<i32, ItP> { const all = new Map<i32, ItP>(); for (let i: i32 = 0; i < 5; i++) all.set((i * 3) % 5, { hp: i % 3, tags: [i] }); return all; }
+    say(what: string, of: Map<i32, ItP>) { let s = `${what} ${this.n}`; for (const [k, p] of of) s += ` ${k}:${p.hp}.${p.tags.join("-")}`; this.out.push(s); }
+    nums(what: string) { let s = `${what} ${this.n}`; for (const [k, n] of this.came) s += ` ${k}:${n}`; for (const [k, r] of this.rows) s += ` ${k}:${r.join("-")}`; this.out.push(s); }
+    @on(Events.Spawned) run() {
+        this.by = this.made(); this.box.by = this.made(); this.came = new Map([[2, 5], [1, 1], [7, 3]]); this.rows = new Map([["a", [1, 2]], ["b", []], ["c", [3]]]);
+        for (const [k, p] of [...this.by]) { p.hp += k; p.tags.push(this.n++); } this.say("a", this.by);
+        for (const [k, p] of Array.from(this.by.entries())) { if (k > 2) continue; p.hp = this.n++; } this.say("b", this.by);
+        for (const p of [...this.by.values()]) { p.tags.pop(); if (p.hp > 6) break; } this.say("c", this.by);
+        [...this.by].forEach(([k, p]) => { if (k === 3) return; p.hp--; }); [...this.by.values()].forEach(p => { p.hp *= 2; }); this.say("d", this.by);
+        for (const [k, { hp, tags }] of [...this.by]) tags.push(k + hp); for (const [, r] of [...this.rows]) r.push(9); this.say("e", this.by); this.nums("f");
+    }
+}
+
+### MapPairsTakenOut
+type ItP = { hp: i32; tags: i32[] };
+class ItBox { by = new Map<i32, ItP>(); age() { for (const [id, p] of [...this.by]) { p.hp--; if (p.hp < 1) this.by.delete(id); } } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; by = new Map<i32, ItP>(); rows = new Map<string, i32[]>(); came = new Map<i32, i32>(); box = new ItBox();
+    made(): Map<i32, ItP> { const all = new Map<i32, ItP>(); for (let i: i32 = 0; i < 5; i++) all.set((i * 3) % 5, { hp: i % 3, tags: [i] }); return all; }
+    say(what: string, of: Map<i32, ItP>) { let s = `${what} ${this.n}`; for (const [k, p] of of) s += ` ${k}:${p.hp}.${p.tags.join("-")}`; this.out.push(s); }
+    nums(what: string) { let s = `${what} ${this.n}`; for (const [k, n] of this.came) s += ` ${k}:${n}`; for (const [k, r] of this.rows) s += ` ${k}:${r.join("-")}`; this.out.push(s); }
+    @on(Events.Spawned) run() {
+        this.by = this.made(); this.box.by = this.made(); this.came = new Map([[2, 5], [1, 1], [7, 3]]); this.rows = new Map([["a", [1, 2]], ["b", []], ["c", [3]]]);
+        for (const [k, p] of [...this.by]) { p.hp--; if (p.hp < 0) this.by.delete(k); } this.say("a", this.by);
+        for (const [k, n] of [...this.came]) { if (n > 2) this.came.delete(k); this.n += n; } this.nums("b");
+        for (const [k, r] of [...this.rows.entries()]) if (!r.length) this.rows.delete(k); else r.shift(); this.nums("c");
+        this.box.age(); this.say("d", this.box.by); this.box.age(); this.say("e", this.box.by);
+    }
+}
+
+### MapPairsPutIn
+type ItP = { hp: i32; tags: i32[] };
+class ItBox { by = new Map<i32, ItP>(); age() { for (const [id, p] of [...this.by]) { p.hp--; if (p.hp < 1) this.by.delete(id); } } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; by = new Map<i32, ItP>(); rows = new Map<string, i32[]>(); came = new Map<i32, i32>(); box = new ItBox();
+    made(): Map<i32, ItP> { const all = new Map<i32, ItP>(); for (let i: i32 = 0; i < 5; i++) all.set((i * 3) % 5, { hp: i % 3, tags: [i] }); return all; }
+    say(what: string, of: Map<i32, ItP>) { let s = `${what} ${this.n}`; for (const [k, p] of of) s += ` ${k}:${p.hp}.${p.tags.join("-")}`; this.out.push(s); }
+    nums(what: string) { let s = `${what} ${this.n}`; for (const [k, n] of this.came) s += ` ${k}:${n}`; for (const [k, r] of this.rows) s += ` ${k}:${r.join("-")}`; this.out.push(s); }
+    @on(Events.Spawned) run() {
+        this.by = this.made(); this.box.by = this.made(); this.came = new Map([[2, 5], [1, 1], [7, 3]]); this.rows = new Map([["a", [1, 2]], ["b", []], ["c", [3]]]);
+        for (const [k, n] of [...this.came]) this.came.set(k + 1, n + 1); this.nums("a");
+        for (const [k, n] of [...this.came]) { this.came.set(k, 0); this.n = this.n * 3 + n; } this.nums("b");
+        for (const [k, p] of [...this.by]) { this.by.set(k + 10, { hp: p.hp, tags: [] }); } this.say("c", this.by);
+        for (const r of [...this.rows.values()]) { this.n += r.length; this.rows.set("d", [this.n]); } this.nums("d");
+        for (const [k, r] of [...this.rows]) { this.n += r.length; this.rows = new Map([[k, [...r, 1]]]); } this.nums("e");
+    }
+}
+
+### MapPairsOfAnother
+type ItP = { hp: i32; tags: i32[] };
+class ItBox { by = new Map<i32, ItP>(); age() { for (const [id, p] of [...this.by]) { p.hp--; if (p.hp < 1) this.by.delete(id); } } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; by = new Map<i32, ItP>(); rows = new Map<string, i32[]>(); came = new Map<i32, i32>(); box = new ItBox();
+    made(): Map<i32, ItP> { const all = new Map<i32, ItP>(); for (let i: i32 = 0; i < 5; i++) all.set((i * 3) % 5, { hp: i % 3, tags: [i] }); return all; }
+    say(what: string, of: Map<i32, ItP>) { let s = `${what} ${this.n}`; for (const [k, p] of of) s += ` ${k}:${p.hp}.${p.tags.join("-")}`; this.out.push(s); }
+    nums(what: string) { let s = `${what} ${this.n}`; for (const [k, n] of this.came) s += ` ${k}:${n}`; for (const [k, r] of this.rows) s += ` ${k}:${r.join("-")}`; this.out.push(s); }
+    @on(Events.Spawned) run() {
+        this.by = this.made(); this.box.by = this.made(); this.came = new Map([[2, 5], [1, 1], [7, 3]]); this.rows = new Map([["a", [1, 2]], ["b", []], ["c", [3]]]);
+        for (const [k, p] of [...this.by]) for (const [j, q] of [...this.by]) if (j !== k && q.hp < p.hp) q.hp++; this.say("a", this.by);
+        for (const [k, p] of [...this.by]) { this.by.get(1)!.hp += 3; this.n = this.n * 3 + p.hp; } this.say("b", this.by);
+        for (const k of [...this.came.keys()].sort((a, b) => this.came.get(a)! - this.came.get(b)!)) this.n = this.n * 10 + k; this.nums("c");
+    }
+}
+
+### MapPairsMovedRefused: refused PTS0002
+type ItP = { hp: i32; tags: i32[] };
+class ItBox { by = new Map<i32, ItP>(); age() { for (const [id, p] of [...this.by]) { p.hp--; if (p.hp < 1) this.by.delete(id); } } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; by = new Map<i32, ItP>(); rows = new Map<string, i32[]>(); came = new Map<i32, i32>(); box = new ItBox();
+    made(): Map<i32, ItP> { const all = new Map<i32, ItP>(); for (let i: i32 = 0; i < 5; i++) all.set((i * 3) % 5, { hp: i % 3, tags: [i] }); return all; }
+    say(what: string, of: Map<i32, ItP>) { let s = `${what} ${this.n}`; for (const [k, p] of of) s += ` ${k}:${p.hp}.${p.tags.join("-")}`; this.out.push(s); }
+    nums(what: string) { let s = `${what} ${this.n}`; for (const [k, n] of this.came) s += ` ${k}:${n}`; for (const [k, r] of this.rows) s += ` ${k}:${r.join("-")}`; this.out.push(s); }
+    @on(Events.Spawned) run() {
+        this.by = this.made(); this.box.by = this.made(); this.came = new Map([[2, 5], [1, 1], [7, 3]]); this.rows = new Map([["a", [1, 2]], ["b", []], ["c", [3]]]);
+        for (const [k, p] of [...this.by]) { p.hp++; this.by.delete(1); } this.say("a", this.by);
+    }
+}
+
+### MapPairsSortedRefused: refused PTS0002
+type ItP = { hp: i32; tags: i32[] };
+class ItBox { by = new Map<i32, ItP>(); age() { for (const [id, p] of [...this.by]) { p.hp--; if (p.hp < 1) this.by.delete(id); } } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; by = new Map<i32, ItP>(); rows = new Map<string, i32[]>(); came = new Map<i32, i32>(); box = new ItBox();
+    made(): Map<i32, ItP> { const all = new Map<i32, ItP>(); for (let i: i32 = 0; i < 5; i++) all.set((i * 3) % 5, { hp: i % 3, tags: [i] }); return all; }
+    say(what: string, of: Map<i32, ItP>) { let s = `${what} ${this.n}`; for (const [k, p] of of) s += ` ${k}:${p.hp}.${p.tags.join("-")}`; this.out.push(s); }
+    nums(what: string) { let s = `${what} ${this.n}`; for (const [k, n] of this.came) s += ` ${k}:${n}`; for (const [k, r] of this.rows) s += ` ${k}:${r.join("-")}`; this.out.push(s); }
+    @on(Events.Spawned) run() {
+        this.by = this.made(); this.box.by = this.made(); this.came = new Map([[2, 5], [1, 1], [7, 3]]); this.rows = new Map([["a", [1, 2]], ["b", []], ["c", [3]]]);
+        for (const [k, n] of [...this.came].sort((a, b) => a[1] - b[1])) this.n += n * k; this.nums("a");
+    }
+}
+
+### MapPairsPickedRefused: refused PTS0002
+type ItP = { hp: i32; tags: i32[] };
+class ItBox { by = new Map<i32, ItP>(); age() { for (const [id, p] of [...this.by]) { p.hp--; if (p.hp < 1) this.by.delete(id); } } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; by = new Map<i32, ItP>(); rows = new Map<string, i32[]>(); came = new Map<i32, i32>(); box = new ItBox();
+    made(): Map<i32, ItP> { const all = new Map<i32, ItP>(); for (let i: i32 = 0; i < 5; i++) all.set((i * 3) % 5, { hp: i % 3, tags: [i] }); return all; }
+    say(what: string, of: Map<i32, ItP>) { let s = `${what} ${this.n}`; for (const [k, p] of of) s += ` ${k}:${p.hp}.${p.tags.join("-")}`; this.out.push(s); }
+    nums(what: string) { let s = `${what} ${this.n}`; for (const [k, n] of this.came) s += ` ${k}:${n}`; for (const [k, r] of this.rows) s += ` ${k}:${r.join("-")}`; this.out.push(s); }
+    @on(Events.Spawned) run() {
+        this.by = this.made(); this.box.by = this.made(); this.came = new Map([[2, 5], [1, 1], [7, 3]]); this.rows = new Map([["a", [1, 2]], ["b", []], ["c", [3]]]);
+        for (const [k, r] of [...this.rows.entries()].filter(([, r]) => r.length > 1)) this.n += r.length; this.nums("a");
+    }
+}

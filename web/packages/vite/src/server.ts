@@ -21,6 +21,8 @@ export interface BuildServerOptions {
     readonly outDir?: string;
     /** The game's name. Default: the name in `package.json`, or `"game"`. */
     readonly title?: string;
+    /** The match counts in the page's pixels, y down. Default: false, which is in meters, y up. */
+    readonly pixels?: boolean;
     /** Match ticks per second. Default: 60. */
     readonly tickRate?: number;
     /** Most players in a match. Default: 16. */
@@ -251,6 +253,9 @@ function validateBuildOptions(options: BuildServerOptions): void {
             const can = serverTargets.filter(t => t.from.includes(here)).map(t => JSON.stringify(t.system)).join(" and ");
             throw new Error(`purr: a ${target.system} server can only be built on ${target.from.join(", ")}. Build it there, or choose one that ${here} can build: ${can}`);
         }
+    }
+    if (options.pixels !== undefined && typeof options.pixels !== "boolean") {
+        throw new Error(`purr: pixels must be true or false, got ${JSON.stringify(options.pixels)}`);
     }
     if (options.tickRate !== undefined && (!Number.isInteger(options.tickRate) || options.tickRate < 1)) {
         throw new Error(`purr: tickRate must be a whole number from 1, got ${JSON.stringify(options.tickRate)}`);

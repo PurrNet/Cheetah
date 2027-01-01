@@ -8,7 +8,7 @@ export { SectionKind } from "./embed.g.js";
 export type { PacketHeader, Section } from "./packet.js";
 export type { FrameListener, PurrPage, Schema, SimulationKind } from "./simulation.js";
 export type { SchemaEnum, SchemaField, SchemaShape, SchemaType } from "./values.js";
-export { described, PurrError } from "./errors.js";
+export { described, inMeters, PurrError } from "./errors.js";
 export { authenticatorOf, nameAuthenticator, validated } from "./authentication.js";
 export type { AuthenticationResult, MatchAuthenticator } from "./authentication.js";
 export { workerHost } from "./simulation.js";

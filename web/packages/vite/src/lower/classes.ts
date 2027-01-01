@@ -23,6 +23,8 @@ import { Families, isNull, type Declared, type Runs } from "./families.js";
 import { Nones } from "./nones.js";
 import { whyNameless } from "./objects.js";
 import { Outside } from "./outside.js";
+import { written } from "./sharing.js";
+import { isNothing, listPicked, mapCopied, orNothing, pickedBy, pickOf, placeIn, sourcesOf } from "./picks.js";
 import { isAll, listed, literalType } from "./literals.js";
 import {
     ANIMATOR, ANIM_STATE_INFO, ANIM_TRANSITION_INFO, AUDIENCE, BODY_TYPE, BOOL, CAR_DRIVE, CHUNK, FLOAT, GEO_BOUNDS, GEO_MESH, INT, INT3, LINK_DATA, LINK_SETTINGS, NAV_GROUND, NAV_HIT, NAV_MESH, NAV_NEAREST, NAV_PATH, OBSTACLE_SETTINGS, PLAYER, PLAYER_CAMERA, QUAT, TEXT, VEC2, VEC3, VISIBILITY_GROUP, VOID,
@@ -86,6 +88,8 @@ export interface NamedPlace {
     readonly of: ts.Expression;
     readonly each: boolean;
     readonly copied?: boolean;
+    /** All that the variable is ever given, each one of one list's objects or nothing: `let best = null; for (const p of this.ps) if (...) best = p;`. `of` is then whichever it has. */
+    readonly gets?: readonly ts.Expression[];
 }
 
 /** The name @purrnet/cheetah exports `symbol` as, or undefined for a symbol of anything else. */
@@ -209,6 +213,8 @@ export class Classes {
     usesAnimator = false;
     /** Which of PurrNavMeshAgent, PurrNavMeshObstacle and PurrNavMeshLink the game has anywhere. */
     readonly usesNav = new Set<NavKind>();
+    /** Where the first of them is. */
+    navOrigin: ts.Node | null = null;
     /** Whether the game's code sets an obstacle's `carving`, and each setting of one that has a hole, of one that's told of none, by what it does. */
     setsCarving = false;
     readonly carvingAsks = new Map<ts.Node, string>();
@@ -350,6 +356,11 @@ export class Classes {
             }
             names.set(ent.name, { file: ent.file.fileName, kind: "defineEntity" });
         }
+    }
+
+    private useNav(nav: NavKind, at: ts.Node): void {
+        this.usesNav.add(nav);
+        this.navOrigin ??= at;
     }
 
     /** Records that the game uses Physics3D or Physics2D; refuses mixing both in one game. */
@@ -984,17 +995,95 @@ export class Classes {
         const from = ts.isForOfStatement(loop) ? loop.expression : whole.initializer;
         if (from && this.outside.root(from) && !this.outside.isChanged(from)) return null; // (Nothing changes a constant, so a copy of one is as good)
         if (ts.isForOfStatement(loop)) {
-            const copied = this.copiedList(loop.expression);
+            const pairs = mapCopied(loop.expression), copied = pairs && this.isMap(pairs.target) ? pairs.target : this.copiedList(loop.expression);
             return copied ? { of: copied, each: true, copied: true } : { of: loop.expression, each: true };
         }
-        const of = whole === made && made.initializer ? this.heldAt(made.initializer) : null;
+        if (whole !== made) return null;
+        const gets = this.getsOf(made);
+        if (gets) return gets;
+        const first = made.initializer && orNothing(made.initializer), of = first ? this.placePicked(first) ?? this.heldAt(first) : null;
         return of && { of, each: false };
     }
 
-    /** The list that `[...this.bag]` or `this.bag.slice()` copies, where a place keeps it. */
+    /** ...which it is, of `e` that is known to (getsOf). */
+    pickAt(e: ts.Expression): ts.Expression {
+        return this.placePicked(e) ?? bare(e);
+    }
+
+    /** The place of the object that `e` picks of a list's own: `[...this.ps].sort(...)[0]!`. Null for any other. */
+    private placePicked(e: ts.Expression): ts.Expression | null {
+        const list = listPicked(e);
+        return list && this.holdsList(list) ? placeIn(list, bare(e)) : null;
+    }
+
+    /** Whether TypeScript says `e` is a Map (or ReadonlyMap). */
+    isMap(e: ts.Expression): boolean {
+        return /^(Readonly)?Map$/.test(this.checker.getNonNullableType(this.checker.getTypeAtLocation(e)).getSymbol()?.getName() ?? "");
+    }
+
+    private holdsList(e: ts.Expression): boolean {
+        return this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(e))) && !!this.heldAt(e);
+    }
+
+    /** What the `let` that `made` is names where each that it's given is one of the same list's objects, or nothing. */
+    private getsOf(made: ts.VariableDeclaration): NamedPlace | null {
+        if (ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const || !ts.isIdentifier(made.name)) return null;
+        const name = this.checker.getSymbolAtLocation(made.name)!, gets: ts.Expression[] = made.initializer ? [made.initializer] : [], first = gets.length;
+        let other = false, root: ts.Node = made;
+        while (!ts.isBlock(root) && !ts.isCaseBlock(root) && !ts.isFunctionLike(root) && !ts.isSourceFile(root)) root = root.parent;
+        const isIt = (n: ts.Node): boolean => ts.isIdentifier(n) && n.text === name.name && (ts.isShorthandPropertyAssignment(n.parent) ? this.checker.getShorthandAssignmentValueSymbol(n.parent) : this.checker.getSymbolAtLocation(n)) === name;
+        const visit = (n: ts.Node): void => {
+            if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+                const to = bare(n.left), has = (at: ts.Node): boolean => isIt(at) || !!ts.forEachChild(at, has);
+                if (isIt(to) && (n.operatorToken.kind === ts.SyntaxKind.EqualsToken || n.operatorToken.kind === ts.SyntaxKind.QuestionQuestionEqualsToken)) gets.push(n.right);
+                else if (isIt(to) || (ts.isArrayLiteralExpression(to) || ts.isObjectLiteralExpression(to)) && has(to)) other = true; // [best, next] = [next, best]
+            }
+            if (!other) ts.forEachChild(n, visit);
+        };
+        visit(root);
+        if (other || gets.length === first) return null;
+        this.names.set(name, null); // (One that it's given may be given it)
+        let list: ts.Expression | null = null;
+        for (const e of gets) for (const of of this.listsFor(e, name) ?? [null]) {
+            if (!of || list && written(of) !== written(list)) return null;
+            list ??= of;
+        }
+        return list && this.holdsList(list) && this.isOneList(list) ? { of: placeIn(list, made.name), each: false, gets } : null;
+    }
+
+    /** The lists that the variable `name` has one of when it's given `e`: none for `null`, and for what it has itself. Null where it may have another. */
+    private listsFor(e: ts.Expression, name: ts.Symbol): readonly ts.Expression[] | null {
+        e = bare(orNothing(e));
+        if (isNothing(e)) return [];
+        const sides = ts.isConditionalExpression(e) ? [e.whenTrue, e.whenFalse] : ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ? [e.left, e.right] : null;
+        if (sides) {
+            const simple = (side: ts.Expression): boolean => isNothing(side) || ts.isIdentifier(bare(side)), of = sides.map(side => simple(side) ? this.listsFor(side, name) : null);
+            return of.includes(null) ? null : of.flat() as ts.Expression[];
+        }
+        if (ts.isIdentifier(e)) {
+            if (this.checker.getSymbolAtLocation(e) === name) return [];
+            const named = this.named(e), of = named && bare(named.of);
+            return !of ? null : named.each ? this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(of))) ? [of] : null : this.listsFor(of, name);
+        }
+        if (pickedBy(e)) return [(e as ts.ElementAccessExpression).expression];
+        const list = listPicked(e);
+        if (list) return [list];
+        return this.heldAt(e) !== e ? null : ts.isElementAccessExpression(e) ? e.questionDotToken ? null : [e.expression]
+            : ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "find" ? [e.expression.expression] : null;
+    }
+
+    /** Whether `e` is one list wherever a method says it: `this.ps`, and `bag.slots` of a const. */
+    private isOneList(e: ts.Expression): boolean {
+        e = bare(e);
+        if (ts.isPropertyAccessExpression(e)) return !e.questionDotToken && this.isOneList(e.expression);
+        const made = ts.isIdentifier(e) ? this.checker.getSymbolAtLocation(e)?.valueDeclaration : undefined;
+        return e.kind === ts.SyntaxKind.ThisKeyword || !!made && (ts.isClassDeclaration(made) || ts.isParameter(made) || (ts.getCombinedNodeFlags(made) & ts.NodeFlags.Const) !== 0);
+    }
+
+    /** The list that `[...this.bag]` copies or `this.bag.filter(...)` picks from, where a place keeps it. */
     private copiedList(e: ts.Expression): ts.Expression | null {
-        const of = copyOf(e);
-        return of && this.checker.isArrayType(this.checker.getNonNullableType(this.checker.getTypeAtLocation(of))) && this.heldAt(of) ? of : null;
+        const of = pickOf(e)?.of;
+        return of && this.holdsList(of) ? of : null;
     }
 
     /** The place that keeps the object `e` gives: a variable, a field, an element, a list's `find(...)` or a Map's `get(...)`. Null for a new object, and one of several places'. */
@@ -1037,7 +1126,8 @@ export class Classes {
     /** Whether `e`, in a plain class's method, is the object it's called on or something in it. */
     ownPlace(e: ts.Expression): boolean {
         for (;;) {
-            const named = this.named(e);
+            const named = this.named(e), from = named && sourcesOf(named.of);
+            if (from) return from.some(one => this.ownPlace(one)); // for (const p of [this.a, this.b]) p.hp = 1;
             if (named) e = named.of;
             else if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e)) e = e.expression;
             else if (e.kind === ts.SyntaxKind.ThisKeyword || e.kind === ts.SyntaxKind.SuperKeyword) return true;
@@ -1529,7 +1619,7 @@ export class Classes {
                             continue;
                         }
                         if (args.length === 1 && !this.optionsOf(args[0]!, own!, options)) continue;
-                        this.usesNav.add(nav);
+                        this.useNav(nav, val);
                         slots.push({ key, kind: nav, options, node: prop });
                         continue;
                     }
@@ -2580,7 +2670,7 @@ export class Classes {
             const own = ownName(this.checker, symbol), named = ownEnumNamed(own), nav = navNamed(own);
             if (named) return named;
             if (nav) {
-                this.usesNav.add(nav);
+                this.useNav(nav, node);
                 return NAV[nav];
             }
             switch (own) {

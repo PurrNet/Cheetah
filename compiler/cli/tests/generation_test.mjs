@@ -118,7 +118,7 @@ try {
     // compiled in, so a change to one compiles the C again and makes another game of it
     const shared = join(root, "shared"), native = join(root, "native");
     const compiles = /C\/C\+\+ objects are up to date/;
-    const identity = () => readFileSync(join(native, ".purr", "native-debug", "gen", "generation"), "utf8").split("\n")[7];
+    const identity = () => readFileSync(join(native, ".purr", "native-debug", "gen", "generation"), "utf8").split("\n")[8];
     put(join(native, "game.purr"), "extern int Add(int value);\nscene Main { }\nsingleton State { int value; }\n"
         + "system Tick(mut State state) { state.value = Add(state.value); }\n");
     put(join(native, "add.c"), "#include <stdint.h>\n#include \"purr/run.h\"\n#  include \"../shared/rules.h\"\n"
@@ -142,7 +142,7 @@ try {
     const moved = join(root, "moved"), here = identity();
     for (const folder of ["shared", "native"]) cpSync(join(root, folder), join(moved, folder), { recursive: true, filter: from => !/[\\/]\.(purr|build)$/.test(from) });
     await build(join(moved, "native"), "a copy elsewhere", generated);
-    assert.equal(readFileSync(join(moved, "native", ".purr", "native-debug", "gen", "generation"), "utf8").split("\n")[7], here);
+    assert.equal(readFileSync(join(moved, "native", ".purr", "native-debug", "gen", "generation"), "utf8").split("\n")[8], here);
 
     // The build's options
     await build(game, "another symbol generates", generated, "--define", "EXTRA");
@@ -159,29 +159,37 @@ try {
     rmSync(join(gen, "game_parts.txt"));
     await build(game, "a generated file that's gone is made again", generated);
     const whole = readFileSync(record, "utf8");
-    assert.match(whole, /^purr generation 3\n[0-9a-f]{64}\n/);
-    // What it holds after its key and two stamps: whether assets are the match's, its most players, the
-    // simulation's identity, the externs' names (this game has none) and the paths its assets name, each text after a
+    assert.match(whole, /^purr generation 4\n[0-9a-f]{64}\n/);
+    // What it holds after its key and two stamps: whether assets are the match's, its most players, how
+    // many of a page's pixels a meter is (none here), the simulation's identity, the externs' names (this game has none) and the paths its assets name, each text after a
     // line of its length.
     // Nothing of the game's title, appId or version, which no build reads
     const lines = whole.split("\n");
     assert.match(lines[4], /^[01]$/, whole);
     assert.equal(lines[5], "16", whole);
-    assert.equal(lines[6], "64", whole);
-    assert.match(lines[7], /^[0-9a-f]{64}$/, whole);
-    assert.deepEqual(lines.slice(8, 11), ["0", "", "1"], whole);
-    assert.match(lines[12], /rules\.txt$/, whole);
-    assert.equal(lines.length, 14, whole);
+    assert.equal(lines[6], "0", whole);
+    assert.equal(lines[7], "64", whole);
+    assert.match(lines[8], /^[0-9a-f]{64}$/, whole);
+    assert.deepEqual(lines.slice(9, 12), ["0", "", "1"], whole);
+    assert.match(lines[13], /rules\.txt$/, whole);
+    assert.equal(lines.length, 15, whole);
     writeFileSync(record, whole.slice(0, whole.length - 9));
     await build(game, "a record cut short is none", generated);
     // The record that build left, which the next build would keep, but for its first line
     const made = readFileSync(record, "utf8");
-    assert.match(made, /^purr generation 3\n/);
-    writeFileSync(record, made.replace(/^purr generation 3\n/, "purr generation 2\n"));
+    assert.match(made, /^purr generation 4\n/);
+    writeFileSync(record, made.replace(/^purr generation 4\n/, "purr generation 3\n"));
     await build(game, "a record of another layout is none", generated);
     writeFileSync(record, readFileSync(record, "utf8").replace(/\n[0-9a-f]{64}\n/, `\n${"0".repeat(64)}\n`));
     await build(game, "another key's record is none", generated);
     await build(game, "...and the generate leaves its own", kept);
+
+    // A match that counts in a page's pixels says so in the web module, which a kept generate writes too
+    const pixels = join(root, "pixels");
+    put(join(pixels, "game.purr"), "settings { yDown = true; meter = 100; }\nscene Main { }\n");
+    await build(pixels, "a game in pixels generates", generated);
+    assert.equal(readFileSync(join(pixels, ".purr", "native-debug", "gen", "generation"), "utf8").split("\n")[6], "100");
+    await build(pixels, "...once", kept);
 
     // A report is of a generate, and its phases: never kept
     const reported = await run(["build", game, "--report", join(root, "report.json")]);

@@ -35,6 +35,15 @@ system Shop_tick(mut Shop purrSelf)
     {
         purrSelf.stock["bow"].names.Add("short");
     }
+    Map<string, Stock> purrOver5 = purrSelf.stock;
+    foreach (var purrEntry6 in purrOver5)
+    {
+        purrSelf.stock[purrEntry6.key].count -= 1;
+        if (purrSelf.stock[purrEntry6.key].count < 1)
+        {
+            purrSelf.stock.Remove(purrEntry6.key);
+        }
+    }
 }
 
 event(EarlySpawned) Shop_open(with Main)
