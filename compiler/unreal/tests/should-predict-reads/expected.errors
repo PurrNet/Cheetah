@@ -1,88 +1,80 @@
-Reads.h:37:51: error: PUE0023: Counts changes the match, and a SHOULD_PREDICT method can only read the match
-   37 | 	SHOULD_PREDICT() bool Counts(FPlayerID Player) { Count++; return true; }
+Reads.h:28:51: error: PUE0023: Counts changes the match, and a SHOULD_PREDICT method can only read the match
+   28 | 	SHOULD_PREDICT() bool Counts(FPlayerID Player) { Count++; return true; }
       | 	                                                 ^
       = note: do it in a SIMULATE method
-Reads.h:38:61: error: PUE0023: Adds changes the match, and a SHOULD_PREDICT method can only read the match
-   38 | 	SHOULD_PREDICT() bool Adds(FPlayerID Player) { return Hits.FindOrAdd(Player) > 3; }
+Reads.h:29:61: error: PUE0023: Adds changes the match, and a SHOULD_PREDICT method can only read the match
+   29 | 	SHOULD_PREDICT() bool Adds(FPlayerID Player) { return Hits.FindOrAdd(Player) > 3; }
       | 	                                                           ^
       = note: do it in a SIMULATE method
-Reads.h:39:51: error: PUE0023: Theirs changes the match, and a SHOULD_PREDICT method can only read the match
-   39 | 	SHOULD_PREDICT() bool Theirs(FPlayerID Player) { Other->Count = 3; return true; }
+Reads.h:30:51: error: PUE0023: Theirs changes the match, and a SHOULD_PREDICT method can only read the match
+   30 | 	SHOULD_PREDICT() bool Theirs(FPlayerID Player) { Other->Count = 3; return true; }
       | 	                                                 ^
       = note: do it in a SIMULATE method
-Reads.h:40:58: error: PUE0023: Spawns spawns an Actor, and a SHOULD_PREDICT method can only read the match
-   40 | 	SHOULD_PREDICT() bool Spawns(FPlayerID Player) { return Match::Spawn<AReads>(FVector::ZeroVector) != nullptr; }
+Reads.h:31:58: error: PUE0023: Spawns spawns an Actor, and a SHOULD_PREDICT method can only read the match
+   31 | 	SHOULD_PREDICT() bool Spawns(FPlayerID Player) { return Match::Spawn<AReads>(FVector::ZeroVector) != nullptr; }
       | 	                                                        ^
       = note: do it in a SIMULATE method
-Reads.h:41:60: error: PUE0023: Destroys destroys an Actor, and a SHOULD_PREDICT method can only read the match
-   41 | 	SHOULD_PREDICT() bool Destroys(FPlayerID Player) { Other->Destroy(); return true; }
+Reads.h:32:60: error: PUE0023: Destroys destroys an Actor, and a SHOULD_PREDICT method can only read the match
+   32 | 	SHOULD_PREDICT() bool Destroys(FPlayerID Player) { Other->Destroy(); return true; }
       | 	                                                          ^
       = note: do it in a SIMULATE method
-Reads.h:42:50: error: PUE0023: Sends sends an event, and a SHOULD_PREDICT method can only read the match
-   42 | 	SHOULD_PREDICT() bool Sends(FPlayerID Player) { Match::Send(FNoticed{.Times = 1}); return true; }
+Reads.h:33:50: error: PUE0023: Sends sends an event, and a SHOULD_PREDICT method can only read the match
+   33 | 	SHOULD_PREDICT() bool Sends(FPlayerID Player) { Match::Send(FNoticed{.Times = 1}); return true; }
       | 	                                                ^
       = note: do it in a SIMULATE method
-Reads.h:43:53: error: PUE0023: Commands calls Buy, which changes the match (Reads.h:62), and a SHOULD_PREDICT method can only read the match
-   43 | 	SHOULD_PREDICT() bool Commands(FPlayerID Player) { Buy(Player); return true; }
+Reads.h:34:53: error: PUE0023: Commands calls Buy, which changes the match (Reads.h:51), and a SHOULD_PREDICT method can only read the match
+   34 | 	SHOULD_PREDICT() bool Commands(FPlayerID Player) { Buy(Player); return true; }
       | 	                                                   ^
       = note: do it in a SIMULATE method
-Reads.h:44:50: error: PUE0023: Plays plays Flash, a VIEW_CALL, and a SHOULD_PREDICT method can only read the match
-   44 | 	SHOULD_PREDICT() bool Plays(FPlayerID Player) { Flash(); return true; }
+Reads.h:35:50: error: PUE0023: Plays plays Flash, a VIEW_CALL, and a SHOULD_PREDICT method can only read the match
+   35 | 	SHOULD_PREDICT() bool Plays(FPlayerID Player) { Flash(); return true; }
       | 	                                                ^
       = note: do it in a SIMULATE method
-Reads.h:45:57: error: PUE0023: Rolls takes a random number, and a SHOULD_PREDICT method can only read the match
-   45 | 	SHOULD_PREDICT() bool Rolls(FPlayerID Player) { return Match::RandRange(0, 9) > 4; }
+Reads.h:36:57: error: PUE0023: Rolls takes a random number, and a SHOULD_PREDICT method can only read the match
+   36 | 	SHOULD_PREDICT() bool Rolls(FPlayerID Player) { return Match::RandRange(0, 9) > 4; }
       | 	                                                       ^
       = note: do it in a SIMULATE method
-Reads.h:46:49: error: PUE0023: Logs writes to the log, and a SHOULD_PREDICT method can only read the match
-   46 | 	SHOULD_PREDICT() bool Logs(FPlayerID Player) { UE_LOG(LogTemp, Log, TEXT("asked")); return true; }
-      | 	                                               ^
-      = note: do it in a SIMULATE method
-Reads.h:47:50: error: PUE0023: Moves changes the match, and a SHOULD_PREDICT method can only read the match
-   47 | 	SHOULD_PREDICT() bool Moves(FPlayerID Player) { SetActorLocation(FVector(1, 2, 3)); return true; }
+Reads.h:37:50: error: PUE0023: Moves changes the match, and a SHOULD_PREDICT method can only read the match
+   37 | 	SHOULD_PREDICT() bool Moves(FPlayerID Player) { SetActorLocation(FVector(1, 2, 3)); return true; }
       | 	                                                ^
       = note: do it in a SIMULATE method
-Reads.h:48:53: error: PUE0023: Attaches changes the match, and a SHOULD_PREDICT method can only read the match
-   48 | 	SHOULD_PREDICT() bool Attaches(FPlayerID Player) { AttachToActor(Other, FAttachmentTransformRules::KeepWorldTransform); return true; }
+Reads.h:38:53: error: PUE0023: Attaches changes the match, and a SHOULD_PREDICT method can only read the match
+   38 | 	SHOULD_PREDICT() bool Attaches(FPlayerID Player) { AttachToActor(Other, FAttachmentTransformRules::KeepWorldTransform); return true; }
       | 	                                                   ^
       = note: do it in a SIMULATE method
-Reads.h:49:73: error: PUE0023: Times changes the match, and a SHOULD_PREDICT method can only read the match
-   49 | 	SHOULD_PREDICT() bool Times(FPlayerID Player) { GetWorldTimerManager().SetTimer(Fuse, this, &AReads::Pop, 1.5f); return true; }
+Reads.h:39:73: error: PUE0023: Times changes the match, and a SHOULD_PREDICT method can only read the match
+   39 | 	SHOULD_PREDICT() bool Times(FPlayerID Player) { GetWorldTimerManager().SetTimer(Fuse, this, &AReads::Pop, 1.5f); return true; }
       | 	                                                                       ^
       = note: do it in a SIMULATE method
-Reads.h:50:51: error: PUE0023: Starts starts Wait, which waits, and a SHOULD_PREDICT method can only read the match
-   50 | 	SHOULD_PREDICT() bool Starts(FPlayerID Player) { Wait(); return true; }
+Reads.h:40:51: error: PUE0023: Starts starts Wait, which waits, and a SHOULD_PREDICT method can only read the match
+   40 | 	SHOULD_PREDICT() bool Starts(FPlayerID Player) { Wait(); return true; }
       | 	                                                 ^
       = note: do it in a SIMULATE method
-Reads.h:51:49: error: PUE0023: Ends ends the match, and a SHOULD_PREDICT method can only read the match
-   51 | 	SHOULD_PREDICT() bool Ends(FPlayerID Player) { Match::Finish(); return true; }
+Reads.h:41:49: error: PUE0023: Ends ends the match, and a SHOULD_PREDICT method can only read the match
+   41 | 	SHOULD_PREDICT() bool Ends(FPlayerID Player) { Match::Finish(); return true; }
       | 	                                               ^
       = note: do it in a SIMULATE method
-Reads.h:52:50: error: PUE0023: Opens opens a level, and a SHOULD_PREDICT method can only read the match
-   52 | 	SHOULD_PREDICT() bool Opens(FPlayerID Player) { UGameplayStatics::OpenLevel(this, TEXT("/Engine/Maps/Entry")); return true; }
+Reads.h:42:50: error: PUE0023: Opens opens a level, and a SHOULD_PREDICT method can only read the match
+   42 | 	SHOULD_PREDICT() bool Opens(FPlayerID Player) { UGameplayStatics::OpenLevel(this, TEXT("/Engine/Maps/Entry")); return true; }
       | 	                                                ^
       = note: do it in a SIMULATE method
-Reads.h:53:64: error: PUE0023: Rows asks a DataTable for its rows, which writes to the log where it has none, and a SHOULD_PREDICT method can only read the match
-   53 | 	SHOULD_PREDICT() bool Rows(FPlayerID Player) { return Sights->FindRow<FSight>(Kind, TEXT("sight"))->Far > 300; }
-      | 	                                                              ^
-      = note: do it in a SIMULATE method
-Reads.h:54:56: error: PUE0023: Keys reads a player's input, and a SHOULD_PREDICT method can only read the match
-   54 | 	SHOULD_PREDICT() bool Keys(FPlayerID Player) { return Input::IsKeyDown(EKeys::SpaceBar); }
+Reads.h:43:56: error: PUE0023: Keys reads a player's input, and a SHOULD_PREDICT method can only read the match
+   43 | 	SHOULD_PREDICT() bool Keys(FPlayerID Player) { return Input::IsKeyDown(EKeys::SpaceBar); }
       | 	                                                      ^
       = note: read what the match has: have a SIMULATE method keep it in a UPROPERTY
-Reads.h:55:57: error: PUE0023: Looks reads a player's input, and a SHOULD_PREDICT method can only read the match
-   55 | 	SHOULD_PREDICT() bool Looks(FPlayerID Player) { return Input::GetControlRotation().Yaw > 90; }
+Reads.h:44:57: error: PUE0023: Looks reads a player's input, and a SHOULD_PREDICT method can only read the match
+   44 | 	SHOULD_PREDICT() bool Looks(FPlayerID Player) { return Input::GetControlRotation().Yaw > 90; }
       | 	                                                       ^
       = note: read what the match has: have a SIMULATE method keep it in a UPROPERTY
-Reads.h:58:57: error: PUE0023: Calls calls Through, which changes the match (Reads.h:67), and a SHOULD_PREDICT method can only read the match
-   58 | 	SHOULD_PREDICT() bool Calls(FPlayerID Player) { return Through() > 3; }
+Reads.h:47:57: error: PUE0023: Calls calls Through, which changes the match (Reads.h:56), and a SHOULD_PREDICT method can only read the match
+   47 | 	SHOULD_PREDICT() bool Calls(FPlayerID Player) { return Through() > 3; }
       | 	                                                       ^
       = note: do it in a SIMULATE method
-Reads.h:59:60: error: PUE0023: Walks calls AddMovementInput, which changes the match, and a SHOULD_PREDICT method can only read the match
-   59 | 	SHOULD_PREDICT() bool Walks(FPlayerID Player) { Movement->AddMovementInput(FVector::ForwardVector); return true; }
+Reads.h:48:60: error: PUE0023: Walks calls AddMovementInput, which changes the match, and a SHOULD_PREDICT method can only read the match
+   48 | 	SHOULD_PREDICT() bool Walks(FPlayerID Player) { Movement->AddMovementInput(FVector::ForwardVector); return true; }
       | 	                                                          ^
       = note: do it in a SIMULATE method
-Reads.h:60:76: error: PUE0023: Overridden calls Kind, which takes a random number (Reads.h:76), and a SHOULD_PREDICT method can only read the match
-   60 | 	SHOULD_PREDICT() virtual bool Overridden(FPlayerID Player) const { return Kind() > 1; }
+Reads.h:49:76: error: PUE0023: Overridden calls Kind, which takes a random number (Reads.h:65), and a SHOULD_PREDICT method can only read the match
+   49 | 	SHOULD_PREDICT() virtual bool Overridden(FPlayerID Player) const { return Kind() > 1; }
       | 	                                                                          ^
       = note: do it in a SIMULATE method

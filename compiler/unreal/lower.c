@@ -4544,7 +4544,6 @@ static value read_call(lowering *l, const expr *e, receiver *of)
     value letters;
     if (lex_call(l, e, n, &letters)) return letters;
     if (str_eq_c(n, "UE_LOG") && e->args.count >= 3) {
-        acts(l, "writes to the log");
         put(l, e->at, "Debug.Log(%s);", format(l, e, 2));
         return made("", &t_void);
     }

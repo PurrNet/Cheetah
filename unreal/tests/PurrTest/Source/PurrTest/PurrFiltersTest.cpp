@@ -159,7 +159,7 @@ void CheckFilterGraphs(UPurrMatch* Match, UWorld* World)
 	Lone.Then(Lone.Entry, Prints);
 	Lone.Then(Prints, Lone.Result);
 	Lone.Compile();
-	Check(!FPurrBuild::Build(World) && Prints->bHasCompilerMessage && Prints->ErrorMsg.Contains(TEXT("Should Predict writes to the log")), TEXT("and so is one that prints"));
+	Check(FPurrBuild::Build(World) && !Prints->bHasCompilerMessage && Wrote(TEXT("predict BP_LoneTracker\\w*_ShouldPredict\\([^}]*Debug\\.Log\\(")), TEXT("one that prints builds, as a line in the log changes nothing"));
 	for (AActor* One : Placed)
 	{
 		One->Destroy();

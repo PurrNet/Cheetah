@@ -82,7 +82,6 @@ static const char *rows_are(lowering *l, decl *d, const char *table, const char 
     ask_of_row(l, &table_class(l)->asks_name);
     if (d != assets_of(d)) is_asset_of(l, table, d);
     if (!d->rows_asked) d->rows_asked = l->grew = true;
-    acts(l, "asks a DataTable for its rows, which writes to the log where it has none");
     return text("UnrealRowsAre_" STR_FMT "(%s, %s)", STR_ARG(d->row_of->name), table, context);
 }
 
@@ -95,7 +94,6 @@ static value row_named(lowering *l, const loc at, decl *d, const char *table, co
     own_need(l, "UnrealNameText(");
     of_table(l, table, "PurrKeys");
     of_table(l, table, "PurrOrder");
-    acts(l, "looks a row up, which writes to the log where there's none");
     return made(text("UnrealFindRow_" STR_FMT "(%s, %s, %s, %s, %s)", STR_ARG(d->row_of->name), table, in_small(name), name.s, context, says ? "true" : "false"), asset_type(d));
 }
 

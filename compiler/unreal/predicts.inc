@@ -1,7 +1,7 @@
 // SHOULD_PREDICT() bool ChasesMe(FPlayerID Player) const { return Target == Player; }: whether Player's machine predicts
 // this Actor. Purr's own `predict` for the Actors of its class, asked as a player's machine starts to predict ticks, in
 // place of what the project's Prediction and Prediction Range say of them. It only reads the match, and so does all it
-// calls. Included by lower.c, above lower_run.
+// calls; a line in the log changes nothing. Included by lower.c, above lower_run.
 
 #define PREDICTS "SHOULD_PREDICT() bool " STR_FMT "(FPlayerID Player) const"
 

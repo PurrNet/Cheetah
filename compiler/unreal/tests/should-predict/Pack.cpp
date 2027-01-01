@@ -64,5 +64,6 @@ bool AAlpha::SeenBy(FPlayerID Player) const
 {
 	const FPlayerCamera Cam = FPlayerCamera::Of(Player);
 	const FVector To = GetActorLocation() - Cam.Location;
+	if (To.Size() > 100000) UE_LOG(LogTemp, Display, TEXT("%.0f from the camera"), To.Size()); // A line in the log changes nothing
 	return FVector::DotProduct(Cam.Rotation.Vector(), To.GetSafeNormal()) > 0.7f;
 }

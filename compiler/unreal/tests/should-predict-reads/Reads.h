@@ -11,13 +11,6 @@ struct FNoticed : public FMatchEvent
 	UPROPERTY() int32 Times = 0;
 };
 
-USTRUCT()
-struct FSight : public FTableRowBase
-{
-	GENERATED_BODY()
-	UPROPERTY(EditAnywhere) float Far = 300;
-};
-
 // A SHOULD_PREDICT method, and all it calls, only reads the match
 UCLASS()
 class AReads : public ASimulatedActor
@@ -30,8 +23,6 @@ public:
 	UPROPERTY() TObjectPtr<AReads> Other;
 	UPROPERTY() TObjectPtr<UPurrCharacterMovement> Movement;
 	UPROPERTY() FTimerHandle Fuse;
-	UPROPERTY(EditAnywhere) TObjectPtr<UDataTable> Sights;
-	UPROPERTY() FName Kind;
 	int32 Frames = 0;
 
 	SHOULD_PREDICT() bool Counts(FPlayerID Player) { Count++; return true; }
@@ -43,14 +34,12 @@ public:
 	SHOULD_PREDICT() bool Commands(FPlayerID Player) { Buy(Player); return true; }
 	SHOULD_PREDICT() bool Plays(FPlayerID Player) { Flash(); return true; }
 	SHOULD_PREDICT() bool Rolls(FPlayerID Player) { return Match::RandRange(0, 9) > 4; }
-	SHOULD_PREDICT() bool Logs(FPlayerID Player) { UE_LOG(LogTemp, Log, TEXT("asked")); return true; }
 	SHOULD_PREDICT() bool Moves(FPlayerID Player) { SetActorLocation(FVector(1, 2, 3)); return true; }
 	SHOULD_PREDICT() bool Attaches(FPlayerID Player) { AttachToActor(Other, FAttachmentTransformRules::KeepWorldTransform); return true; }
 	SHOULD_PREDICT() bool Times(FPlayerID Player) { GetWorldTimerManager().SetTimer(Fuse, this, &AReads::Pop, 1.5f); return true; }
 	SHOULD_PREDICT() bool Starts(FPlayerID Player) { Wait(); return true; }
 	SHOULD_PREDICT() bool Ends(FPlayerID Player) { Match::Finish(); return true; }
 	SHOULD_PREDICT() bool Opens(FPlayerID Player) { UGameplayStatics::OpenLevel(this, TEXT("/Engine/Maps/Entry")); return true; }
-	SHOULD_PREDICT() bool Rows(FPlayerID Player) { return Sights->FindRow<FSight>(Kind, TEXT("sight"))->Far > 300; }
 	SHOULD_PREDICT() bool Keys(FPlayerID Player) { return Input::IsKeyDown(EKeys::SpaceBar); }
 	SHOULD_PREDICT() bool Looks(FPlayerID Player) { return Input::GetControlRotation().Yaw > 90; }
 
