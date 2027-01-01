@@ -121,7 +121,7 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     };
     let lines = linesOf(checker, sources), calls = callsOf(checker, sources), chose = choose(checker, lines, calls, picked, at);
     /** The scripts with their classes parted, and what is said of that, each at its place there. */
-    const base = new Map<string, string>(), parting = chose.things.length ? part(chose, lines, { checker, calls, isWhole, ...edited() }) : null;
+    const base = new Map<string, string>(), parting = chose.things.length ? part(chose, lines, { root, checker, calls, isWhole, ...edited() }) : null;
     if (parting) {
         for (const [file, by] of parting.edits) if (by.any) base.set(file.fileName, by.done());
         for (const [name, text] of base) frontend.instead.set(name, text);
@@ -135,8 +135,6 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
         const file = program.getSourceFile(of.file.fileName)!, line = parting!.edits.get(of.file)?.line(pos) ?? lineAt(of.file, pos), start = file.getPositionOfLineAndCharacter(line - 1, 0);
         return { ...of, file, at: start + /^[ \t]*/.exec(file.text.slice(start))![0].length };
     };
-    for (const { made, why, todo } of kept) (todo ? left : stays).push(todo ? { path: at(made.file.fileName), lines: [lineAt(made.file, made.node.name!.getStart(made.file))], code: "", message: why } as never
-        : { path: at(made.file.fileName), line: lineAt(made.file, made.node.name!.getStart(made.file)), name: made.name, why } as never);
 
     const units = new Units(checker, calls), made = ported.filter(line => {
         const bad = line.all.find(one => broken.has(one.file.fileName));
@@ -189,9 +187,9 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     const plain = new Set<ts.Node>(), whole = new Set<ts.Node>();
     let wrote = write(plain, whole);
     for (let again = 0; again <= AGAIN; again++) {
-        const wrong = wrote.views.flatMap(({ view, file }) => {
+        const isInside = insides(frontend.instead), wrong = wrote.views.flatMap(({ view, file }) => {
             // (With TypeScript's errors of before too: the same lines are taken by a second run)
-            const own = wrote.edits.get(file)!, within = (from: number, to: number) => wrote.problems.filter(p => p.file === file.fileName && p.line >= from && p.line <= to);
+            const own = wrote.edits.get(file)!, within = (from: number, to: number) => wrote.problems.filter(p => p.file === file.fileName && p.line >= from && p.line <= to && isInside(p));
             const said = within(own.line(view.lines[0]!.getStart(file) - 1), own.line(view.lines.at(-1)!.end));
             if (!said.length) return [];
             const lines = view.lines.filter(l => within(own.line(l.getStart(file)), own.line(l.end - 1)).length);
@@ -213,6 +211,11 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     }
 
     const lineNow = (file: ts.SourceFile, pos: number) => edits.get(file)?.line(pos) ?? lineAt(file, pos);
+    for (const { made, why, todo, at: where } of kept) {
+        const of = where ? there({ file: where.getSourceFile(), at: where.getStart() }) : { file: made.file, at: made.node.name!.getStart(made.file) }, path = at(of.file.fileName), line = lineNow(of.file, of.at);
+        if (todo) left.push({ path, lines: [line], code: "", message: why });
+        else stays.push({ path, line, name: made.name, why });
+    }
     const splitsIn = listed(parting?.changes ?? [], c => c.file.fileName), changesIn = listed(done.flatMap(one => one.changes), c => c.file.fileName), namesIn = listed(names, n => n.file.fileName), viewsIn = listed(views, v => v.file.fileName), fixesIn = listed(fixes, f => f.file);
     const files: PortFile[] = [...before].filter(([name, text]) => frontend.instead.get(name) !== text).map(([name]) => ({
         path: at(name), ...disk(textOf(byName.get(name)!)!, frontend.instead.get(name)!), ...why.has(name) ? { broughtIn: why.get(name)! } : {},
@@ -230,7 +233,7 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     };
     const inView = (at: Note) => viewsIn(at.file.fileName).some(({ view, file }) => lineNow(at.file, at.at) >= lineNow(file, view.lines[0]!.getStart(file)) && lineNow(at.file, at.at) <= lineNow(file, view.lines.at(-1)!.end));
     const problemsIn = listed(problems, p => p.file), callsOfIn = listed(problems.filter(p => USED.test(p.message)), p => USED.exec(p.message)![1]!), baseOf = (file: string) => file.slice(file.lastIndexOf("/") + 1);
-    const leftOf = placed(parting?.left ?? []).filter(({ note, drawn }) => !drawn || !inView(note) && [...problemsIn(drawn.note.file.fileName), ...callsOfIn(baseOf(drawn.note.file.fileName))].some(p => isOn(p, drawn))), covered = placed(parting?.covered ?? []), pictures = parting?.done.length ? noPictures(parting, disks, program, calls) : [], isShown = new Set(pictures.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}|TypeScript says: ${n.said}`));
+    const leftOf = placed(parting?.left ?? []).filter(({ note, drawn }) => !drawn || !inView(note) && [...problemsIn(drawn.note.file.fileName), ...callsOfIn(baseOf(drawn.note.file.fileName))].some(p => isOn(p, drawn))), covered = placed(parting?.covered ?? []), pictures = parting?.done.length ? noPictures(parting, disks, program, calls).filter(n => !leftOf.some(({ note, to }) => note.file.fileName === n.file.fileName && lineNow(n.file, n.at) >= lineNow(note.file, note.at) && lineNow(n.file, n.at) <= lineNow(to.file, to.at))) : [], isShown = new Set(pictures.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}|TypeScript says: ${n.said}`));
     /** Where the porter says of a split class's line what is left: the front end's word on it is another of the same. */
     const leftIn = listed(leftOf, n => n.note.file.fileName), coveredIn = listed(covered, n => n.note.file.fileName), leftAt = listed(leftOf, n => baseOf(n.note.file.fileName)), hidden = listed(parting?.hidden ?? [], h => h.one.file.fileName), isPictures = new Set(pictures.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}`));
     const isSplits = (p: Problem) => [...leftIn(p.file), ...coveredIn(p.file), ...leftAt(USED.exec(p.message)?.[1] ?? "")].some(n => isOn(p, n))
@@ -286,9 +289,9 @@ interface Parting extends Omit<Split, "why" | "whole" | "sprites"> {
 }
 
 /** Parts each of `chose`'s things that can be. */
-function part(chose: ReturnType<typeof choose>, lines: readonly Line[], given: { readonly checker: ts.TypeChecker; readonly calls: ReturnType<typeof callsOf>; readonly isWhole: (file: ts.SourceFile) => boolean; readonly edits: ReadonlyMap<ts.SourceFile, Edits>; readonly editsOf: (file: ts.SourceFile) => Edits }): Parting {
+function part(chose: ReturnType<typeof choose>, lines: readonly Line[], given: { readonly root: string; readonly checker: ts.TypeChecker; readonly calls: ReturnType<typeof callsOf>; readonly isWhole: (file: ts.SourceFile) => boolean; readonly edits: ReadonlyMap<ts.SourceFile, Edits>; readonly editsOf: (file: ts.SourceFile) => Edits }): Parting {
     const isMatchs = new Set(chose.stays.filter(s => s.isMatchs).map(s => s.made)), others = [...chose.ported, ...chose.already, ...lines.filter(line => line.all.some(one => isMatchs.has(one)))].flatMap(line => [...line.all]).filter(one => given.isWhole(one.file));
-    const made = split(chose.things, { ...given, others });
+    const made = split(chose.things, { ...given, others, beside: chose.beside });
     return { ...made, edits: given.edits, parted: { done: new Set(made.done.map(line => keyOf(line.top))), whole: new Map([...made.whole].map(([top, why]) => [keyOf(top), why])), sprites: new Map([...made.sprites].map(([top, name]) => [keyOf(top), name])) },
         why: new Map([...given.edits].filter(([, own]) => own.any).map(([file]) => [file.fileName, made.why.get(file) ?? `it uses ${made.done.map(line => line.top.name).join(", ")}`])) };
 }
@@ -419,6 +422,17 @@ function depth(line: Line, tick: ts.MethodDeclaration): number {
     let n = 0;
     for (let at = line.all.find(one => one.node === tick.parent)?.above; at && n < line.all.length; at = at.above) n++;
     return n;
+}
+
+/** Whether a problem of `texts` is in a View, and not beside one on its line: `{ this.setVelocityX(1); this.flipX = true; }`. */
+function insides(texts: ReadonlyMap<string, string>): (p: Problem) => boolean {
+    const files = new Map<string, ts.SourceFile>();
+    return ({ file: name, line, column }) => {
+        const file = files.get(name) ?? files.set(name, ts.createSourceFile(name, texts.get(name) ?? "", ts.ScriptTarget.Latest, false)).get(name)!, starts = file.getLineStarts();
+        if (line > starts.length) return true;
+        const pos = starts[line - 1]! + column - 1, look = (n: ts.Node): boolean => n.getStart(file) <= pos && pos < n.end && (ts.isCallExpression(n) && /^(?:Purr)?View$/.test(n.expression.getText(file)) || !!ts.forEachChild(n, look));
+        return look(file);
+    };
 }
 
 /** The same said of several lines of a file, once. */

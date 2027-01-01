@@ -1,6 +1,7 @@
 // A script's text with what the porter writes in it: each change where it is, in the file's own way of ending a line, of quoting
 // and of using semicolons, and nothing else of it moved.
 
+import { dirname, relative } from "node:path";
 import ts from "@typescript/typescript6";
 
 const PACKAGE = "@purrnet/cheetah";
@@ -28,7 +29,7 @@ export class Edits {
     readonly semicolon: boolean;
     /** What the file's own text is in. */
     private own: string | undefined;
-    /** Every name that the file has or uses, but for what is asked of something: `.update`. */
+    /** Every name that the file has or uses, but for what is asked of something, `.update`, or in it, `{ rotation: 1 }`. */
     private readonly taken = new Set<string>();
 
     /** `quote`: the project's, for a file that has no text of its own. */
@@ -36,7 +37,7 @@ export class Edits {
         this.newline = text.includes("\r\n") ? "\r\n" : "\n";
         const ends = file.statements.filter(s => ts.isImportDeclaration(s) || ts.isVariableStatement(s) || ts.isExpressionStatement(s)).slice(0, 20);
         const look = (n: ts.Node): void => {
-            if (ts.isIdentifier(n) && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n || (ts.isClassElement(n.parent) || ts.isTypeElement(n.parent)) && n.parent.name === n)) this.taken.add(n.text);
+            if (ts.isIdentifier(n) && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n || (ts.isClassElement(n.parent) || ts.isTypeElement(n.parent) || ts.isPropertyAssignment(n.parent)) && n.parent.name === n)) this.taken.add(n.text);
             if (ts.isStringLiteral(n) && !ts.isJsxAttribute(n.parent)) this.own ??= text[n.getStart(file)];
             ts.forEachChild(n, look);
         };
@@ -78,6 +79,15 @@ export class Edits {
         return this.taken.has(name) ? `Purr${name[0]!.toUpperCase()}${name.slice(1)}` : name;
     }
 
+    /** Imports `name` from another file of the project's, `path`, under what the file imports already. */
+    bring(name: string, path: string): void {
+        const all = this.file.statements.filter(ts.isImportDeclaration), ends = all.map(s => (s.moduleSpecifier as ts.StringLiteral).text).filter(s => s.startsWith(".")).map(s => /\.[jt]sx?$/.exec(s)?.[0] ?? "");
+        const from = relative(dirname(this.file.fileName), path).replaceAll("\\", "/").replace(/\.tsx?$/, as => ends[0]?.startsWith(".t") ? as : ends[0] ?? ""), quote = this.own ?? this.quote, at = all.at(-1);
+        const line = `import { ${name} } from ${quote}${from.startsWith(".") ? "" : "./"}${from}${quote}${this.semicolon ? ";" : ""}`;
+        if (at) this.put(at.end, at.end, `${this.newline}${line}`);
+        else this.put(0, 0, `${line}${this.newline}`);
+    }
+
     /** What the file calls `name` of the package's already. */
     private imported(name: string): string | undefined {
         return this.lists().flatMap(list => [...list.elements]).find(e => (e.propertyName ?? e.name).text === name)?.name.text;
@@ -86,6 +96,11 @@ export class Edits {
     private lists(): ts.NamedImports[] {
         return this.file.statements.flatMap(s => ts.isImportDeclaration(s) && ts.isStringLiteral(s.moduleSpecifier) && s.moduleSpecifier.text === PACKAGE && s.importClause && !s.importClause.isTypeOnly
             && s.importClause.namedBindings && ts.isNamedImports(s.importClause.namedBindings) ? [s.importClause.namedBindings] : []);
+    }
+
+    /** What its lines are moved in by. */
+    get unit(): string {
+        return /\n(\t| {2,8})[^\s*]/.exec(this.text)?.[1] ?? "    ";
     }
 
     /** The space that the line of `at` starts with. */
@@ -121,7 +136,10 @@ export class Edits {
         const isEmpty = (from: number, to: number) => !text.slice(from, to).trim();
         let from = first.getStart(file), to = last.end;
         if (!isEmpty(lineOf(from), from) || !/^[ \t]*[;,]?[ \t]*(?:\/\/[^\n]*)?\r?\n/.test(text.slice(to))) { // { this.x = 1; this.y = 2; }
-            this.put(from, to + /^[ \t]*/.exec(text.slice(to))![0].length, "");
+            // (With the space before it where it was the last of its line)
+            const after = /^[ \t]*/.exec(text.slice(to))![0].length, isEnd = /^[;,]?[ \t]*\r?\n/.test(text.slice(to));
+            if (isEnd && !isEmpty(lineOf(from), from)) from -= /[ \t]*$/.exec(text.slice(lineOf(from), from))![0].length;
+            this.put(from, to + after, "");
             return;
         }
         from = lineOf(from);
