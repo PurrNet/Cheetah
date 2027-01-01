@@ -11,7 +11,6 @@ extends RefCounted
 ## `given`. What the functions it calls name is theirs to say, and purrc's to carry
 class _Needs:
 	extends RefCounted
-	var local_sites := {}   # declaration locations, checked once generated parameters are known
 	var comp := 0        # the class's component: 0 none, 1 read, 2 written
 	var parents := {}    # an ancestor's component (`extends Enemy`): class: 1 read, 2 written
 	var statics := {}    # a class's simulated static singleton (<Class>Statics): class: 1 read, 2 written
@@ -365,8 +364,6 @@ func _block(stmts: Array, depth: int) -> Array:
 					var value: Dictionary = lower.resources.wanted(s.value, lower._ctx_type(s.type, _ctx_cls()) if s.type.contains("[") else s.type)
 					if not is_same(value, s.value):
 						s = s.merged({"value": value}, true)
-				if _emitting():
-					needs.local_sites[s.name] = s
 				if _spawns.has(s.name):   # (another block's)
 					renamed.erase(s.name)
 				if s.type == "" and not s.has("inferred"):
@@ -645,8 +642,6 @@ func _block(stmts: Array, depth: int) -> Array:
 				out.append({"text": pad + "}", "line": s.line})
 			"for":
 				lower.check_name(s)
-				if _emitting():
-					needs.local_sites[s.name] = s
 				var it := PurrLowerLists.written(s.iter)
 				_from_zero.erase(s.name)
 				_nobody_as.erase(s.name)
@@ -1480,10 +1475,10 @@ const FIRSTS := ["xf", "character", "write", "world", "layers", "animator", "par
 # Raycasts: Godot's space state and its query, as Box3D's Physics.Raycast
 #
 #     var space := get_world_3d().direct_space_state          (nothing: the match's physics is read where it's cast)
-#     var query := PhysicsRayQueryParameters3D.create(a, b)   float3 query_from = a; float3 query_to = b;
+#     var query := PhysicsRayQueryParameters3D.create(a, b)   float3 query__from = a; float3 query__to = b;
 #     query.exclude = [self]                                  (the cast passes this body)
-#     var hit := space.intersect_ray(query)                   bool hit_found = physics.Raycast(query_from, query_to, out var hit, body);
-#     if hit: ... hit.position, hit.normal, hit.collider      hit_found, hit.point, hit.normal, hit.entity
+#     var hit := space.intersect_ray(query)                   bool hit__found = physics.Raycast(query__from, query__to, out var hit, body);
+#     if hit: ... hit.position, hit.normal, hit.collider      hit__found, hit.point, hit.normal, hit.entity
 
 const RAY_FIELDS := {"position": ["point", "Vector3"], "normal": ["normal", "Vector3"], "collider": ["entity", "Entity"]}
 
@@ -1508,7 +1503,7 @@ func _ray_var(s: Dictionary, pad: String, out: Array) -> bool:
 		needs.view_time = true
 		lower.physics = true
 		locals[s.name] = "RewindSpace"
-		out.append({"text": "%sbool %s_ok = physics.Rewind(viewTime, out var %s);" % [pad, s.name, s.name], "line": s.line})
+		out.append({"text": "%sbool %s__ok = physics.Rewind(viewTime, out var %s);" % [pad, s.name, s.name], "line": s.line})
 		return true
 	if _is_query(v):
 		var q := _query(v)
@@ -1516,8 +1511,8 @@ func _ray_var(s: Dictionary, pad: String, out: Array) -> bool:
 			locals[s.name] = "RayQuery"
 			_queries[s.name] = {"exclude": q[2], "areas": false, "mask": q[3], "inside": false, "either": {}, "at_line": {}}
 			var vec := "float2" if lower.flat else "float3"
-			out.append({"text": "%s%s %s_from = %s;" % [pad, vec, s.name, q[0]], "line": s.line})
-			out.append({"text": "%s%s %s_to = %s;" % [pad, vec, s.name, q[1]], "line": s.line})
+			out.append({"text": "%s%s %s__from = %s;" % [pad, vec, s.name, q[0]], "line": s.line})
+			out.append({"text": "%s%s %s__to = %s;" % [pad, vec, s.name, q[1]], "line": s.line})
 		return true
 	if not (v.k == "call" and v.callee.k == "attr" and v.callee.name == "intersect_ray"):
 		return false
@@ -1545,8 +1540,8 @@ func _ray_var(s: Dictionary, pad: String, out: Array) -> bool:
 		exclude = q[2]
 		mask = q[3]
 	elif a.k == "name" and _queries.has(a.id):
-		from = a.id + "_from"
-		to = a.id + "_to"
+		from = a.id + "__from"
+		to = a.id + "__to"
 		exclude = _queries[a.id].exclude
 		areas = _queries[a.id].areas
 		mask = _queries[a.id].mask
@@ -1569,16 +1564,16 @@ func _ray_var(s: Dictionary, pad: String, out: Array) -> bool:
 	if lower.flat and not inside:
 		# Box2D's ray meets what it starts in, there, with no normal: that's hit_from_inside, and Godot.RayPast passes it by
 		tail = (tail if tail != "" else ", default") + (", true" if areas else ", false") + PurrLowerLayers.ray(mask)
-		line = {"text": "%sbool %s_found = Godot.RayPast(%s, %s, %s, out var %s%s);" % [pad, s.name, receiver, from, to, s.name, tail], "line": s.line}
+		line = {"text": "%sbool %s__found = Godot.RayPast(%s, %s, %s, out var %s%s);" % [pad, s.name, receiver, from, to, s.name, tail], "line": s.line}
 	elif inside and not lower.flat:
 		# hit_from_inside: a point cast that meets what it starts in, there, with no normal (Godot's is zero too)
 		tail = (tail if tail != "" else ", default") + (", true" if areas else ", false") + ", true" + PurrLowerLayers.ray(mask)
-		line = {"text": "%sbool %s_found = %s.Cast(Box3D.Sphere { radius = 0.0 }, %s, quaternion.identity, %s, out var %s%s);" % [pad, s.name, receiver, from, to, s.name, tail], "line": s.line}
+		line = {"text": "%sbool %s__found = %s.Cast(Box3D.Sphere { radius = 0.0 }, %s, quaternion.identity, %s, out var %s%s);" % [pad, s.name, receiver, from, to, s.name, tail], "line": s.line}
 	else:
 		if areas:
 			tail = (tail if tail != "" else ", default") + ", true"
 		tail += PurrLowerLayers.ray(mask)   # its QueryFilter, worked out when every body's layer is known
-		line = {"text": "%sbool %s_found = %s.Raycast(%s, %s, out var %s%s);" % [pad, s.name, receiver, from, to, s.name, tail], "line": s.line}
+		line = {"text": "%sbool %s__found = %s.Raycast(%s, %s, out var %s%s);" % [pad, s.name, receiver, from, to, s.name, tail], "line": s.line}
 	_rays[s.name] = {"line": line, "read": false}
 	out.append(line)
 	return true
@@ -1804,15 +1799,15 @@ func _ray_field(e: Dictionary, hit: String, name: String) -> Array:
 # ---------------------------------------------------------------------------
 # Shape queries: Godot's PhysicsShapeQueryParameters3D, as Box3D's Physics.Overlap and Physics.Cast
 #
-#     var ball := SphereShape3D.new()            mut float ball_radius = 0.5;
-#     ball.radius = 2.0                          ball_radius = 2.0;
+#     var ball := SphereShape3D.new()            mut float ball__radius = 0.5;
+#     ball.radius = 2.0                          ball__radius = 2.0;
 #     var q := PhysicsShapeQueryParameters3D.new()   (nothing: what it's set to is read where it's used)
 #     q.shape = ball; q.transform = global_transform; q.motion = v; q.collision_mask = 4; q.exclude = [self]
-#     var near := space.intersect_shape(q)       bool near_any = physics.Overlap(Box3D.Sphere { radius = ball_radius }, ...,
+#     var near := space.intersect_shape(q)       bool near_any = physics.Overlap(Box3D.Sphere { radius = ball__radius }, ...,
 #                                                    out mut var near ...); near.Remove(this);
 #     for r in near: r.collider                  foreach (var r in near) ... r
-#     var f := space.cast_motion(q); f[0]        bool f_hit = physics.Cast(..., at + motion, out var f_cast, body, ...);
-#                                                float f_fraction = f_hit ? f_cast.fraction : 1.0; f_fraction
+#     var f := space.cast_motion(q); f[0]        bool f__hit = physics.Cast(..., at + motion, out var f__cast, body, ...);
+#                                                float f__fraction = f__hit ? f__cast.fraction : 1.0; f__fraction
 
 const SHAPE_FIELDS := {"Sphere": {"radius": ["0.5", "float"]}, "Box": {"size": ["float3(1.0, 1.0, 1.0)", "Vector3"]},
 	"Capsule": {"radius": ["0.5", "float"], "height": ["2.0", "float"]},
@@ -1875,7 +1870,7 @@ func _shape_hit_field(e: Dictionary, hit: String, name: String, target: bool) ->
 func _shape_value(kind: String, local: String) -> String:
 	var v := {}
 	for field in SHAPE_FIELDS[kind]:
-		v[field] = ("%s_%s" % [local, field]) if local != "" else SHAPE_FIELDS[kind][field][0]
+		v[field] = ("%s__%s" % [local, field]) if local != "" else SHAPE_FIELDS[kind][field][0]
 	match kind:
 		"Circle":
 			return "Box2D.Circle { radius = %s }" % v.radius
@@ -1906,7 +1901,7 @@ func _shape_var(s: Dictionary, pad: String, out: Array, rest: Array) -> bool:
 		locals[s.name] = "Shape:" + kind
 		for field in SHAPE_FIELDS[kind]:
 			var d: Array = SHAPE_FIELDS[kind][field]
-			out.append({"text": "%s%s%s %s_%s = %s;" % [pad, "mut " if _sets_attr(rest, s.name, field) else "", TYPES[d[1]], s.name, field, d[0]], "line": s.line})
+			out.append({"text": "%s%s%s %s__%s = %s;" % [pad, "mut " if _sets_attr(rest, s.name, field) else "", TYPES[d[1]], s.name, field, d[0]], "line": s.line})
 		return true
 	if v.k == "call" and v.callee.k == "attr" and v.callee.name == "new" and v.callee.obj.k == "name" and v.callee.obj.id == _shape_params():
 		locals[s.name] = "ShapeQuery"
@@ -1966,10 +1961,10 @@ func _shape_var(s: Dictionary, pad: String, out: Array, rest: Array) -> bool:
 		return true
 	# [safe, unsafe]: how far it moves before it meets something, 1 for all the way (one fraction for both)
 	locals[s.name] = "Motion"
-	out.append({"text": "%sbool %s_hit = %s.Cast(%s, %s, %s, %s + %s, out var %s_cast, %s, %s%s%s);" % [pad, s.name, receiver,
+	out.append({"text": "%sbool %s__hit = %s.Cast(%s, %s, %s, %s + %s, out var %s__cast, %s, %s%s%s);" % [pad, s.name, receiver,
 		q.shape, q.at, q.rot, q.at, q.motion, s.name, ignore, "true" if q.areas else "false", "" if lower.flat else ", true",
 		PurrLowerLayers.ray(q.mask)], "line": s.line})
-	out.append({"text": "%sfloat %s_fraction = %s_hit ? %s_cast.fraction : 1.0;" % [pad, s.name, s.name, s.name], "line": s.line})
+	out.append({"text": "%sfloat %s__fraction = %s__hit ? %s__cast.fraction : 1.0;" % [pad, s.name, s.name, s.name], "line": s.line})
 	return true
 
 
@@ -1987,7 +1982,7 @@ func _shape_assign(s: Dictionary, pad: String, out: Array) -> bool:
 			return true
 		var v := expr(s.value)
 		if v[0] != "":
-			out.append({"text": "%s%s_%s %s %s;" % [pad, t.obj.id, t.name, s.op, v[0]], "line": s.line})
+			out.append({"text": "%s%s__%s %s %s;" % [pad, t.obj.id, t.name, s.op, v[0]], "line": s.line})
 		return true
 	if not _shape_queries.has(t.obj.id):
 		return false
@@ -2643,7 +2638,6 @@ func _worker_reach(next: Dictionary) -> void:
 			else:
 				err(_worker_at, "PGD0109", "`%s` is a worker, so it has only what it is passed, and this line %s. %s" % [fname, reached, fix])
 		needs = _Needs.new()
-		needs.local_sites = n.local_sites
 	_worker_said = false
 	_worker_at = next
 
@@ -3591,7 +3585,7 @@ func _expr(e: Dictionary, target := false) -> Array:
 				return PurrLowerAgent.detail(self, e, target)
 			# cast_motion's [safe, unsafe] fractions, one in the match
 			if e.obj.k == "name" and locals.get(e.obj.id, "") == "Motion" and e.index.k == "num" and not e.index.is_float and not target:
-				return ["%s_fraction" % e.obj.id, "float"]
+				return ["%s__fraction" % e.obj.id, "float"]
 			var both := _in_turn([e.obj, e.index], func(i: int) -> Array: return expr(e.index) if i == 1 else expr(e.obj, target), {0: true} if target else {})
 			var o: Array = both[0]
 			var idx: Array = both[1]
@@ -4035,7 +4029,7 @@ func _binary(e: Dictionary) -> Array:
 		var r_rw: bool = e.r.k == "name" and locals.get(e.r.id, "") == "RewindSpace"
 		if (l_rw and e.r.k == "null") or (r_rw and e.l.k == "null"):
 			var sid: String = e.l.id if l_rw else e.r.id
-			return [("!" if op == "==" else "") + sid + "_ok", "bool"]
+			return [("!" if op == "==" else "") + sid + "__ok", "bool"]
 		if e.l.k == "str" or e.r.k == "str":
 			var str_left: bool = e.l.k == "str"
 			var other := expr(e.r if str_left else e.l)
@@ -4737,11 +4731,11 @@ func _name(e: Dictionary, target: bool) -> Array:
 			err(e, "PGD0065", "`%s` isn't in the match before it's added. Move this line after `add_child(%s)`." % [id, id])
 			return ["", ""]
 		if t == "Ray":
-			return [id + "_found", "bool"]   # `if hit:`, as a Dictionary that isn't empty
+			return [id + "__found", "bool"]   # `if hit:`, as a Dictionary that isn't empty
 		if t == "Collision" and not target:
 			return [id + ".there", "bool"]   # `if hit:`, and `hit != null`; its methods are read in _call
 		if t == "RewindSpace":
-			return [id + "_ok", "bool"]   # `if space:` / `if not space:`
+			return [id + "__ok", "bool"]   # `if space:` / `if not space:`
 		if t == "Space" or t == "RayQuery":
 			err(e, "PGD0077", "`%s` can only be passed to `intersect_ray` in simulated code." % id)
 			return ["", ""]
@@ -6005,7 +5999,7 @@ func _called(e: Dictionary) -> Array:
 	if (callee.k == "name" and callee.id == "super") or (callee.k == "attr" and callee.obj.k == "name" and callee.obj.id == "super"):
 		return _super_call(e, fname if callee.k == "name" else callee.name)
 	if callee.k == "attr" and callee.obj.k == "name" and locals.get(callee.obj.id, "") == "Ray" and callee.name == "is_empty":
-		return ["!%s_found" % callee.obj.id, "bool"]
+		return ["!%s__found" % callee.obj.id, "bool"]
 	if callee.k == "attr":
 		var collision := _collision_of(callee.obj)
 		if collision != "":
@@ -8454,12 +8448,11 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 				replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": "_self." + id})
 			i += 1
 			continue
-		var held := PurrLower.word(id)   # a local that's one of Purr's words
-		if renamed.has(id) or locals.has(id) or locals.has(held) or _is_sim_member(id):
+		if renamed.has(id) or locals.has(id) or _is_sim_member(id):
 			if i + 1 < n and toks[i + 1].k == "op" and toks[i + 1].text in _VIEW_ASSIGN_OPS:
 				err(t, "PGD0099", "`Simulated.%s` can't change simulated state `%s`. Make the change before the view." % [fn_label, id])
 				return ["", ""]
-			var r := expr({"k": "name", "id": held if locals.has(held) else id, "line": t.line, "col": t.col})
+			var r := expr({"k": "name", "id": id, "line": t.line, "col": t.col})
 			if r[0] == "":
 				return ["", ""]
 			var pname := _add_view_capture(captures, cap_by_key, "var:" + id, r, t)
@@ -9020,7 +9013,7 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 				return ["%s(%s, %s)" % [PurrLowerLists._need(self, "Resize", elem_ctx), recv, texts[0]], "void"]
 			return ["%s.Resize(%s)" % [recv, texts[0]], "void"]
 		"sort":
-			var a := "a" if not locals.has("a") and not locals.has("b") else "a__%d_%d" % [e.line, e.col]
+			var a := "a" if not ["a", "b"].any(func(name: String) -> bool: return locals.has(name) or lower.local_name(name) != name) else "a__%d_%d" % [e.line, e.col]
 			var b := "b" + a.substr(1)
 			if elem_ctx == "String":
 				return ["%s.Sort(%s, %s) { return %s.CompareTo(%s) < 0; }" % [recv, a, b, a, b], "void"]
