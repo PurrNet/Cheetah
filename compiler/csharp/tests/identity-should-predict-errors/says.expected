@@ -27,3 +27,4 @@ PCS0622 `shown` is [Local] and can't be read here, because `OfLocal` is [ShouldP
 PCS0622 `Input.GetKey` can't be read here, because `OfKeys` is [ShouldPredict]. Read it in a [Simulate] method, and keep it in a field.
 PCS0622 `Screen.width` can't be read here, because `OfScreen` is [ShouldPredict]. Use `PlayerCamera.Of(player)` for the player's camera.
 PCS0622 `isOwner` can't be read here, because `IsMine` is [ShouldPredict]. Write `owner == player`.
+PCS0510 `Object.name` is a Unity API and isn't available in simulated code. Keep what this method needs of it in a simulated field.

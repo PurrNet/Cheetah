@@ -189,15 +189,23 @@ namespace PurrNet.Cheetah.CSharp
         void ShouldPredictSaid(SyntaxNode at, string why, string can, string hint, string id = "PCS0621")
         {
             Report(at, id, $"`{Brief(at)}` can't {can} here, {why}. {hint}");
-            if (id == "PCS0622")
-                unreadHere.Add(at);
+            notHere.Add(at);
         }
 
-        // What a [ShouldPredict] method can't read: that simulated code can't either is no second error of it (Report)
-        readonly List<SyntaxNode> unreadHere = new List<SyntaxNode>();
+        // What a [ShouldPredict] method can't read or do: that simulated code can't either is no second error of it (Report)
+        readonly List<SyntaxNode> notHere = new List<SyntaxNode>();
 
-        bool UnreadHere(Location at) =>
-            unreadHere.Count > 0 && unreadHere.Any(n => n.SyntaxTree == at.SourceTree && n.Span.Contains(at.SourceSpan));
+        // What is said of code the simulation doesn't have, in a [ShouldPredict]: moving it to a [View] is no help there,
+        // as the answer is the simulation's
+        static string SaidWhereAsked(string id, string message)
+        {
+            int hint = message.LastIndexOf(". ", StringComparison.Ordinal);
+            return hint < 0 || id == "PCS0621" || id == "PCS0622" || message.IndexOf("View", hint, StringComparison.Ordinal) < 0
+                ? message : message.Substring(0, hint + 2) + "Keep what this method needs of it in a simulated field.";
+        }
+
+        bool NotHere(Location at) =>
+            notHere.Count > 0 && notHere.Any(n => n.SyntaxTree == at.SourceTree && n.Span.Contains(at.SourceSpan));
 
         // This machine's own: its devices, its screen and what shows on it
         void ShouldPredictReads(Facts f, string why)
@@ -215,7 +223,7 @@ namespace PurrNet.Cheetah.CSharp
                 SyntaxNode at = name;
                 while (at.Parent is InvocationExpressionSyntax || at.Parent is MemberAccessExpressionSyntax)
                     at = at.Parent;
-                if (!UnreadHere(at.GetLocation()))
+                if (!NotHere(at.GetLocation()))
                     ShouldPredictSaid(at, why, "be read", camera, id);
             }
             // A line that shows something. (The study's advice, to write a `View(...)` of it, is another method's: PCS0548.

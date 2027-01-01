@@ -7,3 +7,5 @@ PCS0621 `GD.Print("asked")` can't run here, because `Prints` is [ShouldPredict].
 PCS0622 `Input.IsActionPressed("jump")` can't be read here, because `OfKeys` is [ShouldPredict]. Read it in a [Simulate] method, and keep it in a field.
 PCS0622 `GetViewport().GetCamera3D().GlobalPosition.Length()` can't be read here, because `OfView` is [ShouldPredict]. Use `PlayerCamera.Of(player)` for the player's camera.
 PCS0622 `IsOwner` can't be read here, because `OfOwner` is [ShouldPredict]. Write `OwnerId == player`.
+PCS0510 `Node3D.Visible` is a Godot API and isn't available in simulated code. Keep what this method needs of it in a simulated field.
+PCS0200 `Godot.GodotObject.IsInstanceValid()` isn't supported in simulated code. Write `Other != null`.

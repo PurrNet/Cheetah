@@ -1030,8 +1030,10 @@ namespace PurrNet.Cheetah.CSharp
                 heldBack.Add(new LoweringDiagnostic(location, id, message, summary));
                 return;
             }
-            if (location.IsInSource && id != "PCS0622" && UnreadHere(location)) // (Identity.ShouldPredict)
+            if (location.IsInSource && id != "PCS0621" && id != "PCS0622" && NotHere(location)) // (Identity.ShouldPredict)
                 return;
+            if (code != null && code.Predicts)
+                message = SaidWhereAsked(id, message);
             if (location.IsInSource && (IsIdentityId(id) || naming > 0)
                 && !reported.Add(id + "@" + location.SourceTree.FilePath + ":" + location.SourceSpan.Start + ":" + location.SourceSpan.Length))
                 return;
