@@ -1,0 +1,268 @@
+// What's left of the looks a state's clips changed (a sprite, a colour, a light), where the state after it doesn't set them.
+// Unity with a state's Write Defaults off and Godot with an AnimationTree that isn't Deterministic leave them as they were,
+// so what a machine shows goes by what played before, which the match has: a machine that joins shows it too, and one whose
+// state is taken back is as it was. In a game with such a controller alone, whose file and rows say `lookSets`.
+
+namespace Animator;
+
+#if PACKAGE_NAMED_lookSets
+// A clip that has a set of the looks' values. A set is those that the controller's clips always have together, so that a
+// clip has all of one or none of it
+struct LookSet
+{
+    Clip clip;
+    int set;
+    bool swaps; // It's of things that are one or another (a sprite, a material, an enum's), by which shows more
+}
+
+// What a set was last shown with: clips, each at a time of its own. What they aren't of it is as it was at first
+struct KeptLook
+{
+    int set;
+    Clip clip;
+    float weight;
+    float time;
+}
+
+bool HasSet(Controller c, Clip clip, int set)
+{
+    foreach (var one in c.looks)
+        if (one.set == set && one.clip == clip) return true;
+    return false;
+}
+
+bool Swaps(Controller c, int set)
+{
+    foreach (var one in c.looks)
+        if (one.set == set) return one.swaps;
+    return false;
+}
+
+// Whether a motion always sets it: all of a tree's clips do
+bool Sets(Controller c, int motion, int set, int depth = 0)
+{
+    if (motion < 0 || depth > 16) return false;
+    var m = c.motions[motion];
+    if (m.kind == MotionKind.Clip) return HasSet(c, m.clip, set);
+    for (var i = 0; i < m.children; i++)
+        if (!Sets(c, c.children[m.firstChild + i].motion, set, depth + 1)) return false;
+    return m.children > 0;
+}
+
+// Whether what a layer's state doesn't set goes back to how it was at first. The first layer's says so for all: one that
+// writes defaults and plays something
+bool PutsBack(Controller c, Animated a, int layer, int state)
+{
+    var l = a.layers[0];
+    var first = layer == 0 ? state : l.next >= 0 ? l.next : l.state;
+    return first >= 0 && !c.states[first].leaves && MotionOf(c, 0, first) >= 0;
+}
+
+// What a state shows of a set: its clips that have it, `part` in all, as it was `back` of its own time ago
+void AddSet(Controller c, Animated a, int layer, int set, int state, float part, float time, float last, int pacer, float back, mut List<Leaf> into)
+{
+    if (state < 0 || part <= 0) return;
+    mut var p = Playing { shows = 1 };
+    // (what was seen last stays as it was from then on, and a tick before it may not have been there yet)
+    var at = time - back;
+    StateLeaves(c, a, layer, state, 1, at, back <= 0 ? last : last < time ? Math.Min(last, at) : Math.Max(last, at), pacer, false, p);
+    mut float all = 0;
+    foreach (var leaf in p.leaves)
+        if (HasSet(c, leaf.clip, set)) all += leaf.weight;
+    if (all <= 0) return;
+    foreach (var leaf in p.leaves)
+    {
+        if (leaf.weight <= 0 || !HasSet(c, leaf.clip, set)) continue;
+        mut var one = leaf;
+        one.weight *= part / all;
+        into.Add(one);
+    }
+}
+
+// ...what a layer's state does, or a blend that was interrupted
+void AddLeft(Controller c, Animated a, int layer, LayerPlay l, int set, float back, mut List<Leaf> into)
+{
+    if (!l.held)
+    {
+        AddSet(c, a, layer, set, l.state, 1, l.time, l.last, l.pacer, back, into);
+        return;
+    }
+    AddSet(c, a, layer, set, l.heldFrom, 1 - l.heldWeight, l.heldFromTime, l.heldFromTime, -1, 0, into);
+    AddSet(c, a, layer, set, l.heldTo, l.heldWeight, l.heldToTime, l.heldToTime, -1, 0, into);
+    mut float all = 0;
+    foreach (var one in into) all += one.weight;
+    for (var i = 0; i < into.count; i++) into[i].weight /= all;
+}
+
+// How long ago a layer's blend was half through, in the time of the state it leaves: that's when the next one's things are
+// swapped in, and the last that's seen of this one's
+float SinceHalf(Controller c, Animated a, int layer, LayerPlay l)
+{
+    var length = StateLength(c, a, layer, l.state);
+    if (l.next < 0 || l.held || length <= 0 || c.states[l.state].timeParameter >= 0) return 0;
+    return Math.Max(l.elapsed - l.duration / 2, 0) * StateSpeed(c, a.values, l.state) / length;
+}
+
+// A layer's state is left for another, `back` of its own time ago: what it showed and the other doesn't set stays
+void Keep(Controller c, mut Animated a, int layer, LayerPlay l, int entered, float back = 0)
+{
+    if (c.looks.count == 0 || entered < 0) return;
+    for (var i = layer; i < a.layers.count; i++)
+        if (SourceLayer(c, i) == layer) KeepOf(c, a, i, l, entered, back);
+}
+
+// ...and where its weight goes to nothing, all that it showed
+void Lowered(mut Animated a, int layer, float weight)
+{
+    var c = a.controller;
+    if (c.looks.count > 0 && Math.Saturate(weight) <= 0) KeepOf(c, a, layer, a.layers[SourceLayer(c, layer)], -1, 0);
+}
+
+void KeepOf(Controller c, mut Animated a, int layer, LayerPlay l, int entered, float back)
+{
+    var weight = layer == 0 ? 1 : Math.Saturate(a.weights[layer]);
+    if (weight <= 0 || Adds(c.layers[layer].blending)) return;
+    var puts = PutsBack(c, a, layer, entered);
+    for (var set = 0; set < c.lookSets; set++)
+    {
+        if (entered >= 0 && Sets(c, MotionOf(c, layer, entered), set)) continue;
+        mut List<Leaf> now = [];
+        AddKept(a, set, now);
+        if (!MixSet(c, a, layer, l, set, Swaps(c, set) ? weight : 1, back, now) && !puts) continue;
+        for (var i = a.kept.count - 1; i >= 0; i--)
+            if (a.kept[i].set == set) a.kept.RemoveAt(i);
+        if (puts) continue;
+        if (Swaps(c, set)) Seen(c, now);
+        // Those that hardly show go, so that states cut short one after another leave a few at most
+        mut float all = 0;
+        mut float stays = 0;
+        foreach (var leaf in now)
+        {
+            all += leaf.weight;
+            if (leaf.weight > 0.01) stays += leaf.weight;
+        }
+        foreach (var leaf in now)
+            if (leaf.weight > 0.01) a.kept.Add(KeptLook { set = set, clip = leaf.clip, weight = leaf.weight * all / stays, time = leaf.time });
+    }
+}
+
+// Of swapped things, the one seen: where a host mixes them itself (Godot) that's the first, until a blend is through
+void Seen(Controller c, mut List<Leaf> now)
+{
+    mut var at = 0;
+    mut float first = 1;
+    foreach (var leaf in now) first -= leaf.weight;
+    if (c.mixesLooks)
+        for (var i = 1; i < now.count; i++)
+            if (now[i].weight > now[at].weight) at = i;
+    mut var one = now[at];
+    var shows = !c.mixesLooks || one.weight >= first;
+    one.weight = 1;
+    now.Clear();
+    if (shows) now.Add(one);
+}
+
+void AddKept(Animated a, int set, mut List<Leaf> into)
+{
+    foreach (var one in a.kept)
+        if (one.set == set) into.Add(Leaf { clip = one.clip, weight = one.weight, time = one.time, last = one.time });
+}
+
+// How much of a value a blend has come to that far through, where the state it leaves doesn't set it. Each frame of Unity's goes
+// the blend's part of the way from what the last one showed, so that's by the frame rate: as 60 frames a second have it
+float FrameByFrame(float part, float duration)
+{
+    var rest = 1 - part;
+    return rest > 0 ? 1 - Math.Sqrt(rest) * Math.Exp(-60 * duration * (part + rest * Math.Log(rest))) : 1;
+}
+
+// What a layer shows of a set, `back` of its state's time ago, over what those under it do and what was left. Whether it
+// has any
+bool MixSet(Controller c, Animated a, int layer, LayerPlay l, int set, float share, float back, mut List<Leaf> now)
+{
+    mut var w = PartOf(c, l);
+    mut List<Leaf> from = [];
+    mut List<Leaf> to = [];
+    if (l.next >= 0) AddSet(c, a, layer, set, l.next, 1, l.nextTime, l.nextLast, l.nextPacer, 0, to);
+    AddLeft(c, a, layer, l, set, to.count == 0 && c.mixesLooks && Swaps(c, set) ? Math.Max(back, SinceHalf(c, a, layer, l)) : back, from);
+    // A state's values stay whole on the way to one that leaves them be, and come in over what's there
+    var fades = to.count > 0 || (l.next >= 0 && PutsBack(c, a, layer, l.next));
+    if (from.count == 0 && fades && c.mixesLooks && !Swaps(c, set)) w = FrameByFrame(w, l.duration);
+    var stays = from.count > 0 ? 1 - share : fades ? 1 - w * share : 1;
+    for (var i = now.count - 1; i >= 0; i--)
+    {
+        now[i].weight *= stays;
+        if (now[i].weight <= 0) now.RemoveAt(i);
+    }
+    Put(now, from, (fades ? 1 - w : 1) * share);
+    Put(now, to, w * share);
+    return from.count > 0 || to.count > 0;
+}
+
+void Put(mut List<Leaf> into, List<Leaf> leaves, float part)
+{
+    if (part <= 0) return;
+    foreach (var leaf in leaves)
+    {
+        mut var one = leaf;
+        one.weight *= part;
+        into.Add(one);
+    }
+}
+
+// The one that shows most last, which is the one seen
+void ByWeight(mut List<Leaf> leaves)
+{
+    for (var i = 1; i < leaves.count; i++)
+        for (var k = i; k > 0 && leaves[k].weight < leaves[k - 1].weight; k--)
+        {
+            var one = leaves[k];
+            leaves[k] = leaves[k - 1];
+            leaves[k - 1] = one;
+        }
+}
+
+// What's shown of every set, for a host that plays each on its own: what the layers mix to, a set as a layer, then each
+// additive layer's own, a set of it as a layer after those
+void TellSets(Controller c, Animated a, mut List<ToldClip> clips)
+{
+    for (var set = 0; set < c.lookSets; set++)
+    {
+        mut List<Leaf> now = [];
+        AddKept(a, set, now);
+        mut bool under = a.layers.count > 1 && PutsBack(c, a, 1, -1);
+        for (var i = 0; i < a.layers.count; i++)
+        {
+            var weight = i == 0 ? 1 : Math.Saturate(a.weights[i]);
+            if (weight <= 0 || Adds(c.layers[i].blending)) continue;
+            // By its weight over a layer that has it: over what was there already it comes to all of it, frame after frame
+            if (MixSet(c, a, i, a.layers[SourceLayer(c, i)], set, under || Swaps(c, set) ? weight : 1, 0, now)) under = true;
+        }
+        if (Swaps(c, set)) ByWeight(now);
+        TellClips(clips, set, now, 1, 0, now.count);
+    }
+    mut var first = 0;
+    mut var p = Playing { };
+    for (var i = 1; i < a.layers.count; i++)
+    {
+        if (!Adds(c.layers[i].blending)) continue;
+        first += c.lookSets;
+        if (Math.Saturate(a.weights[i]) <= 0) continue;
+        LayerLeaves(c, a, i, p);
+        for (var set = 0; set < c.lookSets; set++)
+        {
+            mut List<Leaf> now = [];
+            foreach (var leaf in p.leaves)
+                if (HasSet(c, leaf.clip, set)) now.Add(leaf);
+            TellClips(clips, first + set, now, Math.Saturate(a.weights[i]), 0, now.count);
+        }
+    }
+}
+
+// ...and for one that plays the layers as they are: what was left, a set as a group of layer -1, in the order they were left
+void TellKept(Animated a, mut List<ToldClip> clips)
+{
+    foreach (var one in a.kept)
+        clips.Add(ToldClip { clip = ShownClip { hash = one.clip.hash, layer = -1, weight = one.weight, time = one.time, group = one.set } });
+}
+#endif

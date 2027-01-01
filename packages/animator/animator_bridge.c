@@ -1196,7 +1196,8 @@ static uint32_t pc_tick_clock(void)
     return pc.clock;
 }
 
-bool animator_pose_cache_find(const int32_t controller, const float *values, const int32_t value_count,
+// All that decides a pose, side by side in pc.key_buf: how many bytes
+static uint32_t pose_key(const int32_t controller, const float *values, const int32_t value_count,
     const float *weights, const int32_t weight_count, const layer_play *layers, const int32_t layer_count,
     const under_play *under, const int32_t under_count, const ik_goal *goals, const int32_t goal_count, const look_at *look,
     const bone_set *sets, const int32_t set_count)
@@ -1233,7 +1234,17 @@ bool animator_pose_cache_find(const int32_t controller, const float *values, con
     if (uc) { memcpy(out, under, (size_t)uc * sizeof(under_play)); out += (size_t)uc * sizeof(under_play); }
     if (gc) { memcpy(out, goals, (size_t)gc * sizeof(ik_goal)); out += (size_t)gc * sizeof(ik_goal); }
     if (sc) memcpy(out, sets, (size_t)sc * sizeof(bone_set));
+    return total;
+}
 
+bool animator_pose_cache_find(const int32_t controller, const float *values, const int32_t value_count,
+    const float *weights, const int32_t weight_count, const layer_play *layers, const int32_t layer_count,
+    const under_play *under, const int32_t under_count, const ik_goal *goals, const int32_t goal_count, const look_at *look,
+    const bone_set *sets, const int32_t set_count)
+{
+    const uint32_t total = pose_key(controller, values, value_count, weights, weight_count, layers, layer_count, under, under_count,
+                                    goals, goal_count, look, sets, set_count);
+    const uint8_t *buf = pc.key_buf;
     const uint64_t hash = hash_key(buf, total);
     const int32_t last = pc.last_slot;
     if (last >= 0 && last < POSE_CACHE_SLOTS) {
@@ -1311,4 +1322,204 @@ bone_pose animator_pose_cache_model(const int32_t bone)
     s->model[bone] = pose;
     s->model_valid[bone] = s->model_gen;
     return pose;
+}
+
+// ---------------------------------------------------------------------------
+// The poses this machine shows. One is worked out once, when its tick is first drawn, and kept while frames mix it with the
+// one before or after. By the same bytes as the cache above, as their hash alone: a rollback's other pose has another
+// number here, and characters that play the same share one.
+
+enum { SHOWN_FIRST = 256, SHOWN_FRAMES = 8 }; // (A frame counts once for each world that's drawn)
+
+typedef struct shown_pose {
+    uint64_t key; // 0: none
+    uint32_t frame; // The last that had it
+    int32_t count; // Its bones, then the layers it's of
+    int32_t controller;
+    int32_t layer_count;
+    bone_pose *bones;
+    layer_play *layers;
+    uint64_t given; // All that decides it but what its layers play, as a hash
+} shown_pose;
+
+typedef struct shown_poses {
+    shown_pose *at; // Found from its key on, where the next free one ends the search
+    uint32_t room;
+    uint32_t used;
+    uint32_t frame;
+} shown_poses;
+
+static PURR_THREAD_LOCAL shown_poses shown;
+
+static shown_pose *shown_at(const uint64_t key)
+{
+    if (!shown.room) return NULL;
+    uint32_t i = (uint32_t)(key >> 32) & (shown.room - 1u);
+    while (shown.at[i].key && shown.at[i].key != key) i = (i + 1u) & (shown.room - 1u);
+    return &shown.at[i];
+}
+
+// Room for one more: those that no frame had of late go first
+static void shown_make_room(void)
+{
+    if (shown.used * 2u < shown.room) return;
+    shown_pose *const old = shown.at;
+    const uint32_t count = shown.room;
+    uint32_t stay = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        if (!old[i].key) continue;
+        if (shown.frame - old[i].frame <= SHOWN_FRAMES) stay++;
+        else {
+            free(old[i].bones);
+            free(old[i].layers);
+            old[i].key = 0u;
+        }
+    }
+    shown.room = count ? count : SHOWN_FIRST;
+    while (stay * 4u > shown.room) shown.room *= 2u;
+    shown.at = (shown_pose *)purr_alloc_zeroed(shown.room, sizeof *shown.at);
+    shown.used = stay;
+    for (uint32_t i = 0; i < count; i++) {
+        if (old[i].key) *shown_at(old[i].key) = old[i];
+    }
+    free(old);
+}
+
+int64_t animator_shown_key(const int32_t controller, const float *values, const int32_t value_count,
+    const float *weights, const int32_t weight_count, const layer_play *layers, const int32_t layer_count,
+    const under_play *under, const int32_t under_count, const ik_goal *goals, const int32_t goal_count, const look_at *look,
+    const bone_set *sets, const int32_t set_count)
+{
+    const uint32_t total = pose_key(controller, values, value_count, weights, weight_count, layers, layer_count, under, under_count,
+                                    goals, goal_count, look, sets, set_count);
+    const uint64_t key = hash_key(pc.key_buf, total);
+    return (int64_t)(key ? key : 1u);
+}
+
+void animator_shown_frame(void) { shown.frame++; }
+
+bool animator_shown_has(const int64_t key)
+{
+    shown_pose *s = shown_at((uint64_t)key);
+    if (!s || !s->key) return false;
+    s->frame = shown.frame;
+    return true;
+}
+
+// The hash of what pose_key wrote last, but for the layers
+static uint64_t shown_given(void)
+{
+    int32_t hdr[7];
+    if (!pc.key_buf) return 0u;
+    memcpy(hdr, pc.key_buf, sizeof hdr);
+    const uint32_t first = (uint32_t)(sizeof hdr + sizeof(look_at) + (size_t)(hdr[1] + hdr[2]) * sizeof(float));
+    const uint32_t layers = (uint32_t)((size_t)hdr[3] * sizeof(layer_key) + (size_t)hdr[4] * sizeof(under_play));
+    const uint32_t rest = (uint32_t)((size_t)hdr[5] * sizeof(ik_goal) + (size_t)hdr[6] * sizeof(bone_set));
+    return hash_key(pc.key_buf, first) * 31u + hash_key(pc.key_buf + first + layers, rest);
+}
+
+static shown_pose *shown_new(const uint64_t key, const int32_t count, const int32_t controller, const layer_play *layers, const int32_t layer_count)
+{
+    shown_make_room();
+    shown_pose *s = shown_at(key);
+    if (s->key) return NULL;
+    *s = (shown_pose){.key = key, .frame = shown.frame, .count = count, .controller = controller, .layer_count = layer_count};
+    if (count) s->bones = (bone_pose *)purr_alloc((size_t)count * sizeof(bone_pose));
+    if (layer_count > 0) {
+        s->layers = (layer_play *)purr_alloc((size_t)layer_count * sizeof(layer_play));
+        memcpy(s->layers, layers, (size_t)layer_count * sizeof(layer_play));
+    }
+    shown.used++;
+    return s;
+}
+
+void animator_shown_keep(const int64_t key, const int32_t bones, const int32_t controller, const layer_play *layers, const int32_t layer_count)
+{
+    const int32_t count = bones > 0 && ws.count > 0 ? ws.count : 0;
+    const uint64_t given = shown_given();
+    if (count) ensure_pose_ready();
+    shown_pose *s = shown_new((uint64_t)key, count, controller, layers, layer_count);
+    if (!s) return;
+    s->given = given;
+    if (count) memcpy(s->bones, ws.pose, (size_t)count * sizeof(bone_pose));
+}
+
+// Whether a layer's time went on to `last`, straight or over `skipped` ticks like the one from there to `time`, by about
+static int32_t went_on(const float was, const float last, const float time, const int32_t skipped)
+{
+    if (last == was) return 1;
+    const float over = last - was, step = time - last;
+    return skipped > 0 && skipped < 4 && over * step > 0.0f && over / step < 2.0f * (float)skipped ? 2 : 0;
+}
+
+// How every layer went on from what it played in that pose: 1 is straight, 2 over `skipped` ticks, and 0 not at all, where
+// one was put to another state or time (Play), or took a transition that takes no time
+int32_t animator_shown_leads(const int64_t key, const int32_t controller, const layer_play *layers, const int32_t layer_count, const int32_t skipped)
+{
+    const shown_pose *s = key ? shown_at((uint64_t)key) : NULL;
+    if (!s || !s->key || s->controller != controller || s->layer_count != layer_count) return 0;
+    int32_t how = 1;
+    bool moves = false;
+    for (int32_t i = 0; i < layer_count; i++) {
+        const layer_play *was = &s->layers[i], *now = &layers[i];
+        if (now->state == was->state && (now->state < 0 || (now->hidden && was->hidden))) continue;
+        int32_t went = now->state == was->state ? went_on(was->time, now->last, now->time, skipped) : 0;
+        if (!went && was->next >= 0 && now->state == was->next) went = went_on(was->next_time, now->last, now->time, skipped);
+        if (!went) return 0;
+        if (went == 2) how = 2;
+        moves = moves || now->last != now->time;
+    }
+    return !moves && skipped > 0 ? 2 : how;
+}
+
+bool animator_shown_steady(const int64_t from, const int64_t to)
+{
+    const shown_pose *a = shown_at((uint64_t)from), *b = shown_at((uint64_t)to);
+    if (!a || !b || !a->key || !b->key || a->given != b->given || a->layer_count != b->layer_count) return false;
+    for (int32_t i = 0; i < a->layer_count; i++)
+        if (a->layers[i].state != b->layers[i].state) return false; // (A blend that began is known a step back, one that's through isn't)
+    return true;
+}
+
+static void mix_bones(bone_pose *room, const bone_pose *a, const bone_pose *b, const int32_t count, const float t)
+{
+    memcpy(room, b, (size_t)count * sizeof(bone_pose));
+    for (int32_t i = 0; i < count; i++) {
+        const bone_pose *p = &a[i], *q = &b[i];
+        if (memcmp(p, q, sizeof *p) == 0) continue;
+        room[i].position = lerp3(&p->position.x, &q->position.x, t);
+        room[i].rotation = nlerp(&p->rotation.value.x, &q->rotation.value.x, t);
+        room[i].scale = lerp3(&p->scale.x, &q->scale.x, t);
+    }
+}
+
+// A pose of its own `t` of the way from one to the other, with the later's layers as they were before its tick
+int64_t animator_shown_between(const int64_t from, const int64_t to, const float t)
+{
+    const struct { int64_t from, to; float t, none; } of = {from, to, t, 0.0f};
+    const uint64_t hash = hash_key((const uint8_t *)&of, sizeof of), key = hash ? hash : 1u;
+    if (animator_shown_has((int64_t)key)) return (int64_t)key;
+    const shown_pose *b = shown_at((uint64_t)to);
+    shown_pose *s = shown_new(key, b->count, b->controller, b->layers, b->layer_count);
+    if (!s) return to;
+    const shown_pose *a = shown_at((uint64_t)from);
+    b = shown_at((uint64_t)to);
+    for (int32_t i = 0; i < s->layer_count; i++) {
+        s->layers[i].time = s->layers[i].last;
+        s->layers[i].next_time = s->layers[i].next_last;
+    }
+    if (s->count) mix_bones(s->bones, a->count == s->count ? a->bones : b->bones, b->bones, s->count, t);
+    return (int64_t)key;
+}
+
+// `t` of the way from one to the other. A bone that's the same in both is those very bits, so that nothing is written for it
+void animator_shown_mix(const int64_t from, const int64_t to, const float t, purr_list_out *out)
+{
+    const shown_pose *b = shown_at((uint64_t)to), *a = from == to ? b : shown_at((uint64_t)from);
+    const int32_t count = b && b->key ? b->count : 0;
+    bone_pose *room = count ? (bone_pose *)purr_list_out_room(out, (uint32_t)count) : NULL;
+    purr_list_out_count(out, room ? (uint32_t)count : 0u);
+    if (!room) return;
+    if (a == b || !a || a->count != count) memcpy(room, b->bones, (size_t)count * sizeof(bone_pose));
+    else mix_bones(room, a->bones, b->bones, count, t);
 }
