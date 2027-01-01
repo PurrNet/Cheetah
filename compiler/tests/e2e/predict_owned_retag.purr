@@ -1,0 +1,58 @@
+// Under Prediction.Owned, predicted ownership and hierarchy changes take effect
+// on the very next predicted tick without waiting for server confirmation
+// (predict_owned_retag_test.c).
+
+settings
+{
+    tickRate = 60;
+    maxPlayers = 4;
+    prediction = Prediction.Owned;
+}
+
+component Hero { int acts; }
+component Item { int kind; int moved; }
+input Controls { int action; }
+singleton Roster { int count; PlayerID other; }
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    // kind 1: unowned item picked up by adding Owner.
+    Spawn(Item { kind = 1, moved = 0 }, Transform { });
+    // kind 2: unowned item picked up by parenting under owned Hero.
+    Spawn(Item { kind = 2, moved = 0 }, Transform { });
+}
+
+event(PlayerJoined joined) Join(mut Roster roster)
+{
+    Spawn(Hero { acts = 0 }, Owner { player = joined.player }, Transform { });
+    if (roster.count == 0)
+    {
+        // First player starts with an owned item (kind 3) they can give away later.
+        Spawn(Item { kind = 3, moved = 0 }, Owner { player = joined.player }, Transform { });
+    }
+    roster.other = joined.player;
+    roster.count += 1;
+}
+
+system Act(Controls controls, mut Hero hero, Owner owner, Roster roster, query (Item item) items, mut World world)
+{
+    if (controls.action == 0) return;
+    hero.acts += 1;
+    foreach (var row in items)
+    {
+        if (controls.action == 1 && row.item.kind == 1)
+            row.entity.Add(Owner { player = owner.player });
+        if (controls.action == 2 && row.item.kind == 2)
+            row.entity.SetParent(this, false);
+        if (controls.action == 3 && row.item.kind == 3)
+            world.Edit<Owner>(row.entity, o) { o.player = roster.other; }
+    }
+}
+
+[After(Act)]
+system MoveItems(mut Item item, mut Transform transform)
+{
+    item.moved += 1;
+    transform.localPosition.x += 1;
+}

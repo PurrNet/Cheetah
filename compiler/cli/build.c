@@ -3429,7 +3429,7 @@ static bool debug_views(const build_options *opts)
 // nor leave one.
 
 #define GENERATION_FILE "generation"
-#define GENERATION_FORMAT "purr generation 3"
+#define GENERATION_FORMAT "purr generation 4"
 
 static uint64_t game_stamp(const build *b);
 static uint64_t stamp_assets(char *const *paths, int count);
@@ -3575,9 +3575,9 @@ static void generation_keep(const build *b, const char *gen, const char *key, co
     if (f) {
         const game_info *info = &b->info;
         const char *externs = b->externs ? b->externs : "";
-        fprintf(f, "%s\n%s\n%016llx\n%016llx\n%d\n%u\n", GENERATION_FORMAT, key,
+        fprintf(f, "%s\n%s\n%016llx\n%016llx\n%d\n%u\n%.9g\n", GENERATION_FORMAT, key,
                 (unsigned long long)assets,
-                (unsigned long long)generated_stamp(gen), info->assets_affect_match, (unsigned)info->max_players);
+                (unsigned long long)generated_stamp(gen), info->assets_affect_match, (unsigned)info->max_players, (double)info->pixels);
         const char *const texts[] = {info->simulation, externs};
         for (size_t i = 0; i < sizeof texts / sizeof texts[0]; i++) fprintf(f, "%zu\n%s\n", strlen(texts[i]), texts[i]);
         fprintf(f, "%d\n", info->asset_count);
@@ -3640,6 +3640,9 @@ static bool generation_read(const char *gen, generation *g)
         line = record_line(&at);
         if (!line) break;
         info->max_players = (uint32_t)strtoul(line, NULL, 10);
+        line = record_line(&at);
+        if (!line) break;
+        info->pixels = strtof(line, NULL);
         const char *simulation = record_text(&at, limit);
         g->externs = simulation ? record_text(&at, limit) : NULL;
         if (!g->externs || strlen(simulation) >= sizeof info->simulation) break;

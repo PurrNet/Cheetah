@@ -1,0 +1,70 @@
+// What a task of something at the edge of the range holds waits as the thing's own values do (predict_edge_tasks_test.c). The
+// first player's range ends at 10, and its edge starts at 9. The second is far away, and what they press reaches one thing's
+// tasks, which no predicted tick of the first knew.
+
+settings { predictionRange = 10; maxPlayers = 2; }
+
+component Body { [Position] float2 position; }
+component Thing { int id; int told; int nap; bool stop; }
+
+enum Act { None, Tell, Nap, Stop }
+input Controls { Act act; int thing; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Body { }, Owner { player = PlayerID(0) }, Thing { id = 0 });
+    Spawn(Body { position = float2(9.5, 0) }, Thing { id = 1 });  // At the edge
+    Spawn(Body { position = float2(8.96, 0) }, Thing { id = 2 }); // Just inside it
+    Spawn(Body { position = float2(40, 0) }, Thing { id = 3 });   // Far
+    Spawn(Body { position = float2(40, 0) }, Owner { player = PlayerID(1) }); // The other
+}
+
+// Takes what a thing was told out of it: only the task has it from then on
+#if LISTS
+async void Hear(mut Thing thing)
+{
+    mut List<int> heard = [];
+    while (heard.count < 1000)
+    {
+        var nap = thing.nap;
+        thing.nap = 0;
+        await Wait.Ticks(1 + nap);
+        if (thing.stop) return;
+        if (thing.told > 0) heard.Add(thing.told);
+        thing.told = 0;
+    }
+}
+#else
+async void Hear(mut Thing thing)
+{
+    mut int heard = 0;
+    while (heard < 1000)
+    {
+        var nap = thing.nap;
+        thing.nap = 0;
+        await Wait.Ticks(1 + nap);
+        if (thing.stop) return;
+        heard += thing.told;
+        thing.told = 0;
+    }
+}
+#endif
+
+event(Spawned) Begin(mut Thing thing) { Hear(thing); }
+
+system Press(Controls controls, with Owner, query (Thing thing) things, mut World world)
+{
+    if (controls.act == Act.None) return;
+    foreach (var it in things)
+    {
+        if (it.thing.id != controls.thing) continue;
+        world.Edit<Thing>(it.entity, thing)
+        {
+            if (controls.act == Act.Tell) thing.told = 1;
+            else if (controls.act == Act.Nap) thing.nap = 5;
+            else thing.stop = true;
+        }
+    }
+}

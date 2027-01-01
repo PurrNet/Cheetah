@@ -199,6 +199,7 @@ export class Sharing {
                 if (name === "get" || name === "find") return inner(this.shared(on), "[]", written(e), e);
                 // Out of this list, and still in the one that this is a copy of: `const all = [...this.bag]; const first = all.shift()!;`
                 if (name === "pop" || name === "shift") return inner(this.shared(on).filter(s => s.path.length), "[]", undefined, e);
+                if (name === "splice") return this.shared(on).filter(s => s.path.length);
                 if (name === "reduce") return inner(this.shared(on), "[]", undefined, e);
                 if (name === "map" && f && ts.isArrowFunction(bare(f))) return under("[]", returnsOf(bare(f)).flatMap(r => this.shared(r)));
                 return [];

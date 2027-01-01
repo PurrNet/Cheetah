@@ -153,10 +153,12 @@ static void gen_shard_outbox(gen *g)
               "    purr_write_bytes(&record, message->data, message->size);\n"
               "    if (record.overflow) purr_out_of_memory();\n"
               "    purr_shard_bytes_append(&w->purr_shard_state.outbox, record.data, record.size, PURR_IN_MATCH);\n"
-              "    free(record.data);\n    free(message->data);\n    *message = (purr_writer){0};\n}\n\n"
-              // Acknowledged messages go
-              "PURR_HELPER void purr_shard_acknowledged(purr_world *w, const uint32_t through)\n{\n"
-              "    purr_shard_state *s = &w->purr_shard_state;\n"
+              "    free(record.data);\n    free(message->data);\n    *message = (purr_writer){0};\n}\n\n");
+    // A receipt on a kept prediction only retires messages. It cannot settle a later broadcast.
+    const bool trim = tells && predicts_near(g);
+    sb_printf(o, "PURR_HELPER void purr_shard_%s(purr_world *w, const uint32_t through)\n{\n",
+              trim ? "trim" : "acknowledged");
+    sb_put(o, "    purr_shard_state *s = &w->purr_shard_state;\n"
               "    uint32_t size;\n    bool copied;\n"
               "    const uint8_t *flat = purr_shard_bytes_flat(s->outbox, &size, &copied);\n"
               "    purr_writer keep = {.grows = true};\n"
@@ -172,6 +174,8 @@ static void gen_shard_outbox(gen *g)
               "    purr_shard_bytes_set(&s->outbox, keep.data, keep.size, PURR_IN_MATCH);\n"
               "    free(keep.data);\n"
               "    if ((int32_t)through > s->acked) s->acked = (int32_t)through;\n");
+    if (trim) sb_put(o, "}\n\nPURR_HELPER void purr_shard_acknowledged(purr_world *w, const uint32_t through)\n{\n"
+                        "    purr_shard_trim(w, through);\n");
     // Every shard has what this one told them, and what they had sent before they did is ahead of this: nobody needs it kept
     if (tells) {
         sb_put(o, "    if (purr_shard_told_settled(w, (uint32_t)purr_shard_self(w), through)) {\n"

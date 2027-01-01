@@ -97,6 +97,12 @@ func _enter_tree() -> void:
 	ProjectSettings.set_initial_value(PurrBuild.PREDICTION, 0)
 	ProjectSettings.set_as_basic(PurrBuild.PREDICTION, true)
 	ProjectSettings.add_property_info({"name": PurrBuild.PREDICTION, "type": TYPE_INT, "hint": PROPERTY_HINT_ENUM, "hint_string": ",".join(PurrLower.PREDICTIONS)})
+	if not ProjectSettings.has_setting(PurrBuild.PREDICTION_RANGE):
+		ProjectSettings.set_setting(PurrBuild.PREDICTION_RANGE, 0.0)
+	ProjectSettings.set_initial_value(PurrBuild.PREDICTION_RANGE, 0.0)
+	ProjectSettings.set_as_basic(PurrBuild.PREDICTION_RANGE, true)
+	ProjectSettings.add_property_info({"name": PurrBuild.PREDICTION_RANGE, "type": TYPE_FLOAT, "hint": PROPERTY_HINT_RANGE, "hint_string": "0.0,1000.0,0.1,or_greater"})
+	_show_prediction_range()
 	if not ProjectSettings.has_setting(PurrBuild.EARLY_INPUTS):
 		ProjectSettings.set_setting(PurrBuild.EARLY_INPUTS, true)
 	ProjectSettings.set_initial_value(PurrBuild.EARLY_INPUTS, true)
@@ -568,6 +574,11 @@ func _show_late_join_limit() -> void:
 	ProjectSettings.set_as_internal(PurrBuild.LATE_JOIN_LIMIT, int(ProjectSettings.get_setting(PurrBuild.LATE_JOINERS, 0)) != 0)
 
 
+# Prediction Range is Rollback's: with another it does nothing, and isn't shown
+func _show_prediction_range() -> void:
+	ProjectSettings.set_as_internal(PurrBuild.PREDICTION_RANGE, int(ProjectSettings.get_setting(PurrBuild.PREDICTION, 0)) != 0)
+
+
 # What Console Key can be: each key the match's devices have, under the name they have for it
 static func _console_keys() -> String:
 	var out := PackedStringArray(["None:0"])
@@ -582,6 +593,7 @@ static func _console_keys() -> String:
 
 func _settings_changed() -> void:
 	_show_late_join_limit()
+	_show_prediction_range()
 	var actions := _input_map()
 	if actions == _actions or _checking:
 		return

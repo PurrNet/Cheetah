@@ -165,6 +165,7 @@ try {
         sim.frame(); // The page's render loop may still call it
         assert.throws(() => sim.entities(m.component('Crate')), /close/);
         assert.throws(() => Simulation.checkOwnOptions({}), error => error.code === 'PWB0011' && /needs a scene/.test(error.message));
+        assert.throws(() => Simulation.checkOwnOptions({}, { pixels: 100 }), error => error.code === 'PWB0011' && /counts in pixels, which Babylon\.js can't show\. Remove `pixels`/.test(error.message));
         const left = newScene();
         left.useRightHandedSystem = false;
         assert.throws(() => Simulation.checkOwnOptions({ scene: left }), error => error.code === 'PWB0011' && /scene\.useRightHandedSystem = true/.test(error.message));

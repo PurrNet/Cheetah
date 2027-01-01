@@ -1,0 +1,5 @@
+// Only the menu has entities. The match still has work to leave to confirmation.
+settings { predictionRange = 20; }
+local scene Main;
+singleton Clock { int ticks; }
+system Step(mut Clock value) { value.ticks++; }

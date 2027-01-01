@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "course.h"
@@ -153,7 +154,8 @@ PURR_TEST(box3d_views_glide_through_a_correction)
     said.rotation = purr_mul_q(purr_axisangle_q(purr_f3(0.0f, 1.0f, 0.0f), 1.0f), drawn.rotation);
     put(&b, purr_has_Spinner, said);
     const uint64_t hash = purr_world_hash(&b);
-    const purr_view_correction correction = {&a, &previous, &b, &previous, 0, 1.0f, false, false, NULL, 0};
+    const purr_view_correction correction = {.before = &a, .before_previous = &previous, .after = &b,
+        .after_previous = &previous, .alpha = 1.0f};
     purr_local_correct(&local, &correction);
     purr_frame(&b, &previous, 1.0f, NULL, NULL, 1.0f, &local, &views);
     printf("    drawn at %g, and said to be at %g and turned a radian more: a view sees it at %g, turned %g of the way", (double)drawn.position.x,
@@ -974,6 +976,79 @@ PURR_TEST(box3d_answers_what_code_asks)
     }
     PURR_CHECK(b.Asked.asked == 0);
     purr_world_free(&b);
+}
+
+// What a view is told of `w`, on the local state there is
+static Answers glimpse(const purr_world *w)
+{
+    memset(&local.Glimpse, 0, sizeof local.Glimpse);
+    purr_frame(w, NULL, 1.0f, NULL, NULL, 1.0f, &local, &views);
+    return local.Glimpse.seen;
+}
+
+// A view asks the world it's handed, wherever C's own is: at another match, at none as every one was let go of, or in an
+// arena whose memory was given back. And on a local state made since, whose registry of arenas is another
+// (purr_residents_adopt)
+PURR_TEST(box3d_a_view_asks_the_world_it_is_handed)
+{
+    static purr_world copy, joined;
+    purr_local_init(&local);
+    memset(&views, 0, sizeof views);
+    start(&a, Case_Asking);
+    tick(&a, 40);
+    purr_world_copy(&copy, &a);
+    const Answers early = a.Asked.late;
+    PURR_CHECK(early.wall.any && early.over >= 3 && same_answers(glimpse(&a), early));
+    tick(&a, 100);
+    const Answers later = a.Asked.late;
+    PURR_CHECK(!same_answers(early, later));
+
+    // All that C had goes, with the local state as it was, with another made before, and with another made after. Either
+    // match is the first to ask then, whichever of them was in the first arena
+    for (int round = 0; round < 6; round++) {
+        if (round / 2 == 1) purr_local_init(&local);
+        b3t_forget();
+        if (round / 2 == 2) purr_local_init(&local);
+        if (round & 1) PURR_CHECK(same_answers(glimpse(&copy), early));
+        PURR_CHECK(same_answers(glimpse(&a), later));
+        PURR_CHECK(same_answers(glimpse(&copy), early));
+        PURR_CHECK(same_answers(glimpse(&a), later));
+    }
+
+    // In another arena each time, with the memory of the one before given back
+    purr_resident_arenas_test(0, true);
+    for (int turn = 0; turn < 6; turn++) {
+        PURR_CHECK(same_answers(glimpse(turn & 1 ? &copy : &a), turn & 1 ? early : later));
+        if (turn == 3) purr_local_init(&local);
+    }
+    purr_resident_arenas_test(0, false);
+
+    // The match ends and another starts: nothing is found before its first step, and the old one's copy is still there
+    purr_world_free(&a);
+    purr_world_init(&a, DT);
+    a.Course.which = Case_Asking;
+    const Answers nothing = glimpse(&a);
+    PURR_CHECK(!nothing.wall.any && !nothing.ball.any && nothing.over == 0 && nothing.around == 0);
+    PURR_CHECK(same_answers(glimpse(&copy), early));
+    PURR_CHECK(glimpse(&a).over == 0);
+    tick(&a, 40);
+    PURR_CHECK(same_answers(a.Asked.late, early) && same_answers(glimpse(&a), early));
+
+    // One that joins, and asks before it ticks
+    const uint32_t size = purr_world_pack(&copy, NULL, 0);
+    uint8_t *bytes = malloc(size);
+    PURR_REQUIRE(bytes && purr_world_pack(&copy, bytes, size) == size);
+    b3t_forget();
+    PURR_CHECK(purr_world_unpack(&joined, bytes, size));
+    free(bytes);
+    PURR_CHECK(same_answers(glimpse(&joined), early));
+    purr_world_free(&a);
+    purr_world_free(&copy);
+    PURR_CHECK(same_answers(glimpse(&joined), early));
+    b3t_forget();
+    PURR_CHECK(same_answers(glimpse(&joined), early));
+    purr_world_free(&joined);
+    purr_local_free(&local);
 }
 
 // What it takes to make C's world for a question it has none at, which a tick

@@ -1,0 +1,136 @@
+// Objects that several places have, near the first player and far from them (predict_objects_test.c). That one's range ends at
+// 10, and its edge starts at 9. The second player is far away, and what they press no predicted tick of the first knew.
+
+settings
+{
+    maxPlayers = 2;
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+
+shared struct Node { int worth; Node? next; }
+
+component Body { [Position] float2 position; }
+component Thing { int id; int told; Node node; List<Node> list; Map<int, Node> map; Set<Node> set; Map<Node, int> keys; }
+component Still { Node node; } // Nothing ever writes one
+singleton Bank { Node node; }
+shared struct Crate { int count; }
+singleton Shop { int ticks; Crate crate; } // No predicted tick can use it, so each leaves it as it was, and the confirmed ones don't
+
+enum Act
+{
+    None,
+    Node, List, Map, Set, Key, Next, // What one of the far thing's objects holds, which a near one has too
+    Still, Chain, Bank,
+    Own,                             // ...and what only far ones have
+    Alike, Ring,                     // Others in place of a near thing's, all alike
+    Apart, Join, Turned,             // ...but for which places have the same one
+    Edge, EdgeNode, EdgeOther,       // The value of something at the edge, what its object holds, and another one just like it
+    EdgeBoth, EdgeSwap,              // ...a value and what its object holds, and one that another near thing has
+}
+input Controls { Act act; }
+
+scene Main { }
+
+Node Ringed(int worth)
+{
+    mut var first = Node { worth = worth };
+    mut var second = Node { worth = worth, next = first };
+    first.next = second;
+    return first;
+}
+
+event(EarlySpawned) Setup(with Main, mut Bank bank)
+{
+    bank.node = Node { worth = 100 };
+    // The player's own, all in one place: what's predicted with Prediction.Owned, and where the range goes from
+    Spawn(Body { }, Owner { player = PlayerID(0) }, Thing { id = 0, node = bank.node });
+    var next = Node { worth = 2 };
+    var near = Thing { id = 1, node = Node { worth = 1, next = next }, list = [Node { worth = 3 }] };
+    mut var one = near;
+    one.map[1] = Node { worth = 4 };
+    one.set.Add(Node { worth = 5 });
+    one.keys[Node { worth = 6 }] = 1;
+    Spawn(Body { }, Owner { player = PlayerID(0) }, one);
+    one.id = 2;
+    Spawn(Body { position = float2(40, 0) }, one); // The far one, with the same objects
+    Spawn(Body { position = float2(41, 0) }, Thing { id = 3, node = Node { worth = 7, next = Node { } } });
+    // Two near ones with one, two with one each, and one with a ring
+    var both = Node { worth = 8 };
+    Spawn(Body { }, Owner { player = PlayerID(0) }, Thing { id = 4, node = both });
+    Spawn(Body { }, Owner { player = PlayerID(0) }, Thing { id = 5, node = both });
+    Spawn(Body { }, Owner { player = PlayerID(0) }, Thing { id = 6, node = Node { worth = 9 } });
+    Spawn(Body { }, Owner { player = PlayerID(0) }, Thing { id = 7, node = Node { worth = 9 } });
+    Spawn(Body { }, Owner { player = PlayerID(0) }, Thing { id = 8, node = Ringed(10) });
+    // One that a far thing has too, in a row that stays as it is
+    var still = Node { worth = 11 };
+    Spawn(Body { }, Owner { player = PlayerID(0) }, Still { node = still });
+    Spawn(Body { position = float2(42, 0) }, Thing { id = 9, node = still });
+    // A long chain, whose end a far one has
+    var end = Node { worth = 12 };
+    mut var head = end;
+    for (var i = 0; i < 50000; i++) head = Node { worth = i, next = head };
+    Spawn(Body { }, Owner { player = PlayerID(0) }, Thing { id = 10, node = head });
+    Spawn(Body { position = float2(43, 0) }, Thing { id = 11, node = end });
+    // At the edge, with one a near thing has, and with its own
+    Spawn(Body { position = float2(9.5, 0) }, Thing { id = 12, node = both });
+    Spawn(Body { position = float2(9.5, 1) }, Thing { id = 13, node = Node { worth = 13 } });
+    // The near one lets go of what it has in its first tick after: a far one has it then
+    var last = Node { worth = 14 };
+    Spawn(Body { }, Owner { player = PlayerID(0) }, Thing { id = 14, node = last });
+    Spawn(Body { position = float2(44, 0) }, Thing { id = 15, node = last });
+    Spawn(Body { position = float2(45, 0) }, Owner { player = PlayerID(1) }); // The other
+}
+
+// What every tick does to the bank's, which the code says nowhere but here: nothing it takes is `mut`
+system Grow(Bank bank) { mut var node = bank.node; node.worth += 1; }
+
+// ...and who goes by it
+[After(Grow)]
+system Tell(mut Thing thing, with Owner) { if (thing.id == 0) thing.told = thing.node.worth; }
+
+system Restock(mut Shop shop) { shop.ticks += 1; shop.crate = Crate { count = shop.ticks }; }
+
+system Leave(mut Thing thing, with Owner, Time time)
+{
+    if (thing.id == 14 && time.tick == 6) { mut var node = thing.node; node.worth = 15; thing.node = Node { }; }
+}
+
+system Press(Controls controls, with Owner, query (Thing thing) things, mut World world, Bank bank)
+{
+    if (controls.act == Act.None) return;
+    mut var bank_node = bank.node;
+    if (controls.act == Act.Bank) bank_node.worth += 1;
+    mut Node both = bank.node;
+    foreach (var it in things) if (it.thing.id == 6) both = it.thing.node;
+    foreach (var it in things)
+    {
+        world.Edit<Thing>(it.entity, thing)
+        {
+            var id = thing.id;
+            mut var node = thing.node;
+            if (controls.act == Act.Node && id == 2) node.worth += 1;
+            if (controls.act == Act.List && id == 2) { mut var of = thing.list[0]; of.worth += 1; }
+            if (controls.act == Act.Map && id == 2) { mut var of = thing.map[1]; of.worth += 1; }
+            if (controls.act == Act.Set && id == 2) foreach (var at in thing.set) { mut var of = at; of.worth += 1; }
+            if (controls.act == Act.Key && id == 2) foreach (var at in thing.keys) { mut var of = at.key; of.worth += 1; }
+            if (controls.act == Act.Next && id == 2) { if (node.next is Node next) { mut var of = next; of.worth += 1; } }
+            if (controls.act == Act.Still && id == 9) node.worth += 1;
+            if (controls.act == Act.Chain && id == 11) node.worth += 1;
+            if (controls.act == Act.Own && id == 3) { node.worth += 1; node.next = null; }
+            if (controls.act == Act.Alike && id == 6) thing.node = Node { worth = 9 };
+            if (controls.act == Act.Ring && id == 8) thing.node = Ringed(10);
+            if (controls.act == Act.Turned && id == 8) node.next = node;
+            if (controls.act == Act.Apart && id == 5) thing.node = Node { worth = 8 };
+            if (controls.act == Act.Join && id == 7) thing.node = both;
+            if (controls.act == Act.Edge && id == 12) thing.told += 1;
+            if (controls.act == Act.EdgeBoth && id == 13) thing.told += 1;
+            if ((controls.act == Act.EdgeNode || controls.act == Act.EdgeBoth) && id == 13) node.worth += 1;
+            if (controls.act == Act.EdgeSwap && id == 12) thing.node = bank.node;
+            if (controls.act == Act.EdgeOther && id == 12) thing.node = Node { worth = 8 };
+        }
+    }
+}

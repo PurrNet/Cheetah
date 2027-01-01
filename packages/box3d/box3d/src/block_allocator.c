@@ -9,7 +9,7 @@ b3BlockAllocator b3CreateBlockAllocator( int elementSize, int blockBytes )
 {
 	B3_ASSERT( elementSize >= (int)sizeof( void* ) );
 
-	// The free list stores a pointer inside each element, so the stride must keep every element aligned.
+	// The free list stores a link inside each element, so the stride must keep every element aligned.
 	// Blocks come from b3Alloc, so a stride that is a multiple of B3_BLOCK_ALIGNMENT aligns all elements.
 	elementSize = ( ( elementSize - 1 ) | ( B3_BLOCK_ALIGNMENT - 1 ) ) + 1;
 
@@ -40,6 +40,14 @@ void b3DestroyBlockAllocator( b3BlockAllocator* allocator )
 	b3Array_Destroy( allocator->blocks );
 }
 
+// Purr: a free element's link is how far the next one is from it, 0 for none. The state may be copied to memory at
+// another address (b3World_Rebase), where such a link still holds (see ../CHANGES.md, Resident state)
+static inline void* b3NextFree( void* element )
+{
+	intptr_t next = *(intptr_t*)element;
+	return next == 0 ? NULL : (char*)element + next;
+}
+
 void* b3AllocateElement( b3BlockAllocator* allocator )
 {
 	B3_ASSERT( allocator != NULL );
@@ -50,7 +58,7 @@ void* b3AllocateElement( b3BlockAllocator* allocator )
 	if ( allocator->freeList != NULL )
 	{
 		void* element = allocator->freeList;
-		allocator->freeList = *(void**)element;
+		allocator->freeList = b3NextFree( element );
 		return element;
 	}
 
@@ -85,7 +93,7 @@ void b3FreeElement( b3BlockAllocator* allocator, void* element )
 	allocator->allocationCount -= 1;
 
 	// Push onto free list
-	*(void**)element = allocator->freeList;
+	*(intptr_t*)element = allocator->freeList == NULL ? 0 : (char*)allocator->freeList - (char*)element;
 	allocator->freeList = element;
-	b3Touch( element, sizeof( void* ) ); // Purr: a write the state's marks don't cover (see ../CHANGES.md, Resident state)
+	b3Touch( element, sizeof( intptr_t ) ); // Purr: a write the state's marks don't cover (see ../CHANGES.md, Resident state)
 }

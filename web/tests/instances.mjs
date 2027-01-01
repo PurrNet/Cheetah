@@ -289,6 +289,10 @@ try {
         } finally { car.sim.close(); }
     });
 
+    await test('a match that counts in pixels is refused before it starts', () =>
+        assert.throws(() => Simulation.checkOwnOptions({ scene: new Scene() }, { pixels: 100 }),
+            error => error.code === 'PWB0011' && /counts in pixels, which Three\.js can't show\. Remove `pixels`/.test(error.message)));
+
     await test('a build that numbers its types another way goes on with the same instances', () => {
         const { sim, state, component, schema, embed } = crowd('reloaded');
         state.all = [crate(at(1)), crate(at(2), ['Barrel']), crate(at(3))];

@@ -1359,7 +1359,7 @@ void b3t_clear_filters(purr_rows *rows, physics *p)
 //   to the run or gone from it, is another version, and the run is gone through.
 // - Nothing else sets a shape's filter but FilterColliders, which gives the defaults back to the shapes of an entity
 //   whose filter went: its row left the run, which is another version.
-// - C's world made, or set back to another state (states_made, bridge.c), has the filters that state had, which are
+// - C's world made, or set back to another state (line.made, bridge.c), has the filters that state had, which are
 //   the rows' only where the tick that left it set them after every write: a filter written after the step (a game's
 //   system that says nothing of its order) is in the snapshot of that tick and not yet Box3D's, while its rows are at
 //   the version the next tick kept. So a run is kept by its version and by which state of C's world it was gone
@@ -1428,7 +1428,7 @@ void b3t_apply_filters(purr_rows *rows, physics *p)
     const bool unwritten = keeping && count && !purr_shard_world_now()
                            && purr_rows_same(rows, PURR_ROWS_ENTITIES, 0, 0, &content, &version)
                            && purr_rows_same(rows, 0, 0, sizeof(collision_filter), &content, &version);
-    version = purr_hash_more(version, &states_made, sizeof states_made); // ...and which state of C's world
+    version = in_line(purr_hash_more(version, &on->made, sizeof on->made)); // ...and which state of C's world
     const uint64_t key = unwritten ? run_key(rows, 'F', version) : 0;
     if (key && kept_has(key)) {
         filter_made(rows);

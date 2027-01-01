@@ -123,7 +123,7 @@ app ID and version are its Player Settings, the match starts in the first simula
 
 :::godot-csharp
 A game with no `[assembly: Settings(...)]` takes **Project Settings > Cheetah**, as GDScript does (below): Max
-Players (16 unless you change it), Timeout, Late Joiners, Host Migration, Propagate Ownership, Max Rewind, Prediction and Early Inputs. It ticks at Godot's own rate, **Physics > Common >
+Players (16 unless you change it), Timeout, Late Joiners, Host Migration, Propagate Ownership, Max Rewind, Prediction, Prediction Range and Early Inputs. It ticks at Godot's own rate, **Physics > Common >
 Physics Ticks per Second**. Once the game has the attribute, whatever it sets, the attribute is all its settings: a
 field it leaves out has the attribute's default, not the Project Settings' value, and the tick rate is 60 unless it sets
 `tickRate`. The build warns you of each project setting that then does nothing. Only an **Authenticator** script named
@@ -134,7 +134,7 @@ there is still asked, unless the attribute names a class. The game's title is Go
 For a headless build, set `cheetah/max_players` in `project.godot` before building. For example, to allow eight
 players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/timeout` (seconds),
 `cheetah/late_joiners` (`0` Checked, `1` Always Checked, `2` Never Checked), `cheetah/late_join_limit` (seconds),
-`cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned), `cheetah/early_inputs`,
+`cheetah/host_migration`, `cheetah/propagate_ownership`, `cheetah/max_rewind` (seconds), `cheetah/prediction` (`0` Rollback, `1` Delay, `2` Owned), `cheetah/prediction_range`, `cheetah/early_inputs`,
 `cheetah/correction_smoothing`, `cheetah/separate_thread`, `cheetah/authenticator`, `cheetah/debug/desync_check`, `cheetah/debug/console_key`
 (a number of Godot's `Key` enum: `4194341` is F10, `0` is no key) and `cheetah/debug/resume_match`.
 :::
@@ -152,6 +152,7 @@ players, put `max_players=8` under `[cheetah]`. The other keys are `cheetah/time
 | **Propagate Ownership** | Propagate ownership | on |
 | **Max Rewind** | Max rewind, in seconds | `0` |
 | **Prediction** | How clients keep up. **Rollback** has little or no input delay: a client guesses others' inputs and runs ticks again when a guess was wrong. **Delay** never guesses, and delays input until it reaches the host in time. **Owned** predicts what this player owns (and its children), and shows everything else from the host's confirmed ticks | Rollback |
+| **Prediction Range** | With **Rollback**, how far from this player's nodes a client predicts, in world units: meters in 3D, pixels in 2D. Nodes farther away show their last confirmed state. `0` predicts everything | `0` |
 | **Early Inputs** | With **Rollback**, players hear each other's inputs a little before the tick they're for, as they reach the host or the relay. Clients then guess less, and other players look more up to date. Turn it off in a game where a changed client that sees an input a moment early would be unfair | on |
 | **Correction Smoothing** | How softly objects move to their right place after a wrong prediction ([Softer or sharper corrections](views.md#make-corrections-softer-or-sharper)). Each machine's own: players can differ in it | `1` |
 | **Separate Thread** | Runs the simulation on its own thread ([Run the simulation on its own thread](#run-the-simulation-on-its-own-thread)). Each machine's own | off |
@@ -217,10 +218,70 @@ export default defineConfig({
 | `earlyInputs` | With `"rollback"`, players hear each other's inputs a little before the tick they're for, as they reach the host or the relay. Clients then guess less, and other players look more up to date. Set it to `false` in a game where a changed client that sees an input a moment early would be unfair | `true` |
 | `hostMigration` | Host migration. It works in Player Hosted rooms | `false` |
 | `propagateOwnership` | Propagate ownership | `true` |
+| `pixels` | For a 2D game: the match counts in pixels with y down, as Phaser and PixiJS do ([Count in pixels](physics2d.md#count-in-pixels)). `false` counts in meters with y up | `false` |
 | `authenticator` | Who may join: the module of your `MatchAuthenticator`, like `"./src/auth.ts"`. A dedicated server built with `purr-server` uses the same one | anyone can join |
 | `telemetry` | Sends PurrNet anonymous usage data ([Telemetry](telemetry.md)) | `true` |
 | `title` | The game's name | the name in `package.json` |
 :::
+
+## Predict less in a big world
+
+When a client guessed wrong, it runs the last few ticks again, with everything in the world. In a big world that's mostly
+work for things this player can't see. Two settings make a wrong guess cheaper:
+
+:::unity
+- **Predict only what's near**: set **Prediction range** to `40` in Project Settings (`predictionRange = 40` in C#). What's
+  within 40 units of this player's objects reacts to them right away. Everything farther away is shown as the host last
+  confirmed it.
+- **Predict only what's yours**: set **Prediction** to **Owned** (`prediction = Prediction.Owned` in C#). Everything else is
+  shown slightly in the past, also right beside you.
+:::
+
+:::godot-csharp
+- **Predict only what's near**: `predictionRange = 40`. What's within 40 meters of this player's nodes reacts to them
+  right away. Everything farther away is shown as the host last confirmed it. A 2D game's range is in pixels, so set more
+  there, like `4000`.
+- **Predict only what's yours**: `prediction = Prediction.Owned`. Everything else is shown slightly in the past, also right
+  beside you.
+:::
+
+:::godot
+- **Predict only what's near**: set **Prediction Range** to `40`. What's within 40 meters of this player's nodes reacts to
+  them right away. Everything farther away is shown as the host last confirmed it. A 2D game's range is in pixels, so set
+  more there, like `4000`.
+- **Predict only what's yours**: set **Prediction** to **Owned**. Everything else is shown slightly in the past, also right
+  beside you.
+:::
+
+:::unreal
+- **Predict only what's near**: set **Prediction Range** to `4000`. What's within 40 meters of this player's Actors reacts
+  to them right away. Everything farther away is shown as the host last confirmed it.
+- **Predict only what's yours**: set **Prediction** to **Owned**. Everything else is shown slightly in the past, also right
+  beside you.
+:::
+
+:::web
+- **Predict only what's near**: `predictionRange: 40`. What's within 40 units of this player's entities reacts to them
+  right away. Everything farther away is shown as the host last confirmed it.
+- **Predict only what's yours**: `prediction: "owned"`. Everything else is shown slightly in the past, also right beside
+  you.
+:::
+
+Which one to use:
+
+- **Most of the world is near each player** (an arena, a small map): keep the default. A range costs more there than it
+  saves.
+- **Players are spread out, and touch what's around them**: a range, a bit larger than the farthest thing a player can
+  push, hit or pick up.
+- **Players mostly move only their own things**: Owned. It's the cheapest.
+
+With a range, a few things are always predicted: what has no position, like a score or a team, and the state the whole
+match shares. So keep big lists that change all the time, like one of every item in the world, out of that shared state:
+each change to one makes the client predict again.
+
+The range goes around everything this player owns at once. Someone with things at both ends of the world predicts all
+that's between them too, so a game like that is better off with Owned. Someone who owns nothing with a place in the world,
+like a spectator, predicts everything.
 
 ## Other players overshoot when they stop
 

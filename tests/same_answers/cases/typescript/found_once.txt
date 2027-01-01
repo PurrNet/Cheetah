@@ -2149,7 +2149,7 @@ export class It extends Simulated {
     }
 }
 
-### FoundMore15: refused PTS0002
+### FoundMore15
 class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
@@ -2197,7 +2197,7 @@ export class It extends Simulated {
     }
 }
 
-### FoundMore19: refused PTS0002
+### FoundMore19
 class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
 export class It extends Simulated {
     out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];

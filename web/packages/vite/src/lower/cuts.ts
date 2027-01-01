@@ -34,6 +34,12 @@ export function cutOf(node: ts.VariableStatement): Cut | null {
     return found;
 }
 
+/** Whether `e` is a `splice`, whose list nothing else has: `this.events.splice(0)`. */
+export function isCut(e: ts.Expression): boolean {
+    const call = skipOuter(e);
+    return ts.isCallExpression(call) && isSplice(call);
+}
+
 function isSplice({ expression: on, arguments: given, questionDotToken: maybe }: ts.CallExpression): boolean {
     return ts.isPropertyAccessExpression(on) && !maybe && !on.questionDotToken && on.name.text === "splice" && given.length > 0 && !given.slice(0, 2).some(ts.isSpreadElement);
 }

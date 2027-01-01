@@ -43,7 +43,8 @@ static void presentation_frame(presentation_case *c, const purr_world *previous,
 
 static void presentation_correct(presentation_case *c)
 {
-    const purr_view_correction correction = {&c->before, NULL, &c->after, NULL, 0, 1, false, false, NULL, 0};
+    const purr_view_correction correction = {.before = &c->before, .before_previous = NULL, .after = &c->after,
+        .after_previous = NULL, .alpha = 1};
     purr_local_correct(&c->local, &correction);
 }
 
@@ -110,7 +111,8 @@ PURR_TEST(transform_tick_interpolation_and_zero_error_keep_scale_and_short_rotat
     root.localRotation = to;
     root.localScale = purr_f3(3, 3, 3);
     PURR_REQUIRE(purr_set_Transform(&c.after, c.after.Control.a, root));
-    const purr_view_correction correction = {&c.after, &c.before, &c.after, &c.before, 0, 0.5f, false, false, NULL, 0};
+    const purr_view_correction correction = {.before = &c.after, .before_previous = &c.before, .after = &c.after,
+        .after_previous = &c.before, .alpha = 0.5f};
     purr_local_correct(&c.local, &correction);
     presentation_frame(&c, &c.before, 0.5f);
     PURR_CHECK(c.local.purr_corrections_Transform.rows.count == 0);

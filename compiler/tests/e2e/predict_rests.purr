@@ -1,0 +1,69 @@
+// Chunks left alone while what they go by is the same ([Rests], purr/rest.h), in a game that predicts only some things:
+// what stands still is left alone there too, a predicted tick is the same with none left alone, and so is one of a
+// system that has kinds without a position, which hold no mark of being far (predict_rests_test.c).
+
+settings
+{
+    maxPlayers = 2;
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 50;
+#endif
+}
+
+input Controls { int go; }
+
+component Body { [Position] float2 position; }
+component Goal { int at; }
+component Seen { int at; int steps; }
+component Echo { int of; }
+component Hat { int of; }
+[Sparse] component Asleep { }
+
+singleton Level { int moving; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 700; i++) Spawn(Body { position = float2(i, 0) }, Goal { at = i }, Seen, Echo);
+    for (var i = 0; i < 4; i++) Spawn(Body { position = float2(i * 20, 0) }, Goal { at = i }, Seen, Echo, Asleep);
+    for (var i = 0; i < 300; i++) Spawn(Goal { at = i }, Seen, Echo);
+    for (var i = 0; i < 4; i++) Spawn(Goal { at = i }, Seen, Echo, Asleep);
+    for (var i = 0; i < 300; i++) Spawn(Goal { at = i }, Seen, Echo, Hat);
+}
+
+event(PlayerJoined joined) Join() { Spawn(Body { position = float2(0, 0) }, Goal, Seen, Echo, Owner { player = joined.player }); }
+
+system Drive(Controls input, mut Body body, mut Goal goal, with Owner)
+{
+    body.position.x += input.go;
+    goal.at += input.go;
+}
+
+// Some goals change, and some things go near or far, here and there
+[After(Drive)]
+system Stir(mut Goal goal, Level level, Time time, without Owner)
+{
+    if (level.moving != 0 && (goal.at + time.tick) % level.moving == 0) goal.at += 7;
+}
+
+[After(Stir)]
+system Jump(mut Body body, Goal goal, Level level, Time time, without Owner)
+{
+    if (level.moving != 0 && (goal.at + time.tick) % (level.moving * 3) == 0) body.position.x = (goal.at * 37 + time.tick) % 700;
+}
+
+// Its tests turn every row away where nothing moved
+[Rests, After(Jump)]
+system Follow(Goal goal, mut Seen seen, without Asleep)
+{
+    if (goal.at == seen.at) return;
+    seen.at = goal.at;
+    seen.steps += 1;
+}
+
+// ...and this one runs, and leaves them as they were
+[Rests, After(Follow)]
+system Repeat(Seen seen, mut Echo echo) { echo.of = seen.at * 3 + seen.steps; }
