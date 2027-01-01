@@ -72,6 +72,8 @@ PURR_TEST(a_predicted_tick_is_the_same_whichever_chunks_were_left_alone)
     }
 }
 
+#ifndef PURR_REST_CHECKS // (Which runs what would be left alone)
+
 // Of each row a system went by, the lane it writes, written past what says that a page was written: what is left alone
 // stays as this leaves it, and what is run puts it right
 #define ECHO(arch, row) ((int *)(void *)(uintptr_t)purr_table_get(&world.arch, &purr_columns_##arch, row, purr_column_##arch##_Echo))
@@ -119,3 +121,4 @@ PURR_TEST(what_stands_still_is_not_run_where_only_some_things_are_predicted)
     purr_rest_set(true);
     stop();
 }
+#endif

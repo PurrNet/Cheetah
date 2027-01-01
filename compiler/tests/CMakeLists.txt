@@ -3971,13 +3971,17 @@ foreach(mode IN ITEMS RANGE OWNED)
     target_compile_definitions(purrc_e2e_predict_objects_${mode_name} PRIVATE ${mode}=1)
     add_test(NAME purrc_e2e_predict_objects_${mode_name} COMMAND purrc_e2e_predict_objects_${mode_name})
 endforeach()
-# ...and with chunks that a tick leaves alone ([Rests]), of kinds with a position and without
+# ...and with chunks that a tick leaves alone ([Rests]), of kinds with a position and without: also in a build that runs
+# each and ends the program where one that would have been left alone changes
 foreach(mode IN ITEMS RANGE OWNED)
     string(TOLOWER "${mode}" mode_name)
-    purr_add_game(purrc_e2e_predict_rests_${mode_name} SOURCES e2e/predict_rests.purr NAME game DEFINES ${mode}
-        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_rests_test.c)
-    target_include_directories(purrc_e2e_predict_rests_${mode_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-    add_test(NAME purrc_e2e_predict_rests_${mode_name} COMMAND purrc_e2e_predict_rests_${mode_name})
+    foreach(target IN ITEMS purrc_e2e_predict_rests_${mode_name} purrc_e2e_predict_rests_${mode_name}_checked)
+        purr_add_game(${target} SOURCES e2e/predict_rests.purr NAME game DEFINES ${mode}
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_rests_test.c)
+        target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        add_test(NAME ${target} COMMAND ${target})
+    endforeach()
+    target_compile_definitions(purrc_e2e_predict_rests_${mode_name}_checked PRIVATE PURR_REST_CHECKS=1)
 endforeach()
 # ...and shapes that it once wrote wrong C for: what nothing has, what holds others of itself, no position
 foreach(mode IN ITEMS RANGE OWNED)
