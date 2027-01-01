@@ -271,6 +271,64 @@ static bool pulls_are_right(void)
     return true;
 }
 
+#ifdef TREES_PACKET
+static purr_world earlier[8]; // Each shard's as it was when last looked at
+
+// What is far from a client's player stands still as it was confirmed, for some ticks. A tree at home that something of it was
+// put into since is then left as it is here too
+static bool far_stays_far(void)
+{
+    const purr_shard_game *const api = purr_game_api.shards;
+    const uint32_t count = purr_shards_count(shards);
+    bool right = true;
+    for (uint32_t to = 1; to < count && right; to++) {
+        const purr_world *const w = purr_shards_world(shards, to);
+        if (!w || to >= 8u) continue;
+        purr_world here = {0}, after = {0};
+        const bool kept = earlier[to].Time.tick && earlier[to].Time.tick < w->Time.tick;
+        purr_world_copy(&here, kept ? &earlier[to] : w);
+        purr_world_copy(&earlier[to], w);
+        purr_player_id player = {0};
+        for (uint32_t k = 0; k < purr_entity_slots_used(&here.entities); k++) {
+            const purr_entity e = purr_entity_in_slot(&here.entities, k);
+            if (purr_entity_alive(&here.entities, e) && purr_has_Hero(&here, e)) player = purr_get_Owner(&here, e).player;
+        }
+        for (uint32_t k = 0; k < purr_entity_slots_used(&here.entities); k += 2u) { // Half of the carts go out of reach
+            const purr_entity e = purr_entity_in_slot(&here.entities, k);
+            if (!purr_entity_alive(&here.entities, e) || !purr_has_Cart(&here, e)) continue;
+            Cart cart = purr_get_Cart(&here, e);
+            cart.at.x = 1000.0f;
+            purr_set_Cart(&here, e, cart);
+        }
+        purr_player_set near = {0};
+        if (player.id) purr_game_api.predict_far(&here, player, &near);
+        for (uint32_t from = 0; from < count && right && player.id; from++) {
+            const purr_world *const home = purr_shards_world(shards, from);
+            if (from == to || !home) continue;
+            purr_world_copy(&after, &here);
+            api->pull_border(&after, home, from, player, NULL);
+            uint32_t n, m, h;
+            tree_node *const was = tree_nodes(&here, &n), *const is = tree_nodes(&after, &m), *const there = tree_nodes(home, &h);
+            for (uint32_t k = 0; k < n && right; k++) {
+                const purr_entity e = purr_entity_in_slot(&here.entities, k);
+                if (!purr_entity_alive(&here.entities, e) || !purr_has_purr_far(&here, e)) continue;
+                const purr_entity up = was[k].links.parent;
+                right = purr_entity_alive(&after.entities, e) && purr_has_purr_far(&after, e)
+                    && purr_entity_equal(is[tree_slot(&after, e, m)].links.parent, up);
+                if (!right) say("was far, and came near or under another", to, e);
+                pulled += owned(home, e) && !purr_entity_equal(there[tree_slot(home, e, h)].links.parent, up);
+            }
+            free(was);
+            free(is);
+            free(there);
+        }
+        purr_world_free(&after);
+        purr_world_free(&here);
+    }
+    return right;
+}
+#endif
+
 // A player is where their hero is, also one who rides a cart: what their home and the shards they follow go by
 static bool players_are_where_they_are(void)
 {
@@ -346,6 +404,14 @@ PURR_TEST(shards_views_read_each_tree_where_it_is)
 }
 
 #ifdef TREES_PACKET
+PURR_TEST(shards_far_things_are_pulled_with_no_tree)
+{
+    play_all(NULL, far_stays_far);
+    for (uint32_t i = 0; i < 8u; i++) purr_world_free(&earlier[i]);
+    memset(earlier, 0, sizeof earlier);
+    PURR_CHECK(pulled > 100u);
+}
+
 PURR_TEST(shards_draw_each_thing_under_what_it_is_under)
 {
     play_all(NULL, packets_are_right);

@@ -714,12 +714,23 @@ static void gen_shard_pull(gen *g)
                   "    purr_world_heaps[PURR_IN_MATCH] = match;\n"
                   "    return !memcmp(&here, &there, sizeof here);\n}\n\n");
     }
-    sb_put(o, "// The tree an entity is in at home, whole, as a copy here\n"
+    const bool fars = p->hierarchy[0] && predicts_near(g) && comp_stored_count(g, p->predict_far->index);
+    sb_printf(o, "// The tree an entity is in at home, whole, as a copy here%s\n"
               "PURR_HELPER bool purr_shard_pull_tree(purr_world *w, const purr_world *s, const purr_entity e, const uint32_t source)\n{\n"
               "    purr_writer tree = {.grows = true};\n"
               "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
-              "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&s->heap;\n");
-    sb_printf(o, "    purr_shard_put_tree(&tree, s, %s);\n", p->hierarchy[0] ? "purr_shard_top(s, e)" : "e");
+              "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&s->heap;\n",
+              fars ? ". False where anything of it is far, here or there: that stands\n// still as it was confirmed, so the rest of the tree has to" : "");
+    if (p->hierarchy[0]) {
+        sb_put(o, "    const purr_entity root = purr_shard_top(s, e);\n");
+        if (fars) {
+            sb_put(o, "    uint64_t left = purr_shard_tree_links(s);\n"
+                      "    for (purr_entity m = root; !purr_entity_is_null(m); m = purr_shard_tree_next(s, m, root, &left)) {\n"
+                      "        if (!purr_has_purr_far(s, m) && !purr_has_purr_far(w, m)) continue;\n"
+                      "        purr_world_heaps[PURR_IN_MATCH] = match;\n        return false;\n    }\n");
+        }
+    }
+    sb_printf(o, "    purr_shard_put_tree(&tree, s, %s);\n", p->hierarchy[0] ? "root" : "e");
     sb_put(o, "    if (tree.overflow) purr_out_of_memory();\n"
               "    purr_world_heaps[PURR_IN_MATCH] = &w->heap;\n"
               "    purr_reader in = {tree.data, tree.size, 0, false};\n"
@@ -846,7 +857,8 @@ static void gen_shard_pull_border(gen *g)
               "                if (!held && (!placed || !inside)) continue;\n"
               "                if (!ready) { range = purr_far_bounds_of(w, player); ready = true; }\n"
               "                if (purr_beyond(s, e, &range)) continue;\n"
-              "                changed |= purr_shard_pull_tree(w, s, e, source);\n");
+              "                if (!purr_shard_pull_tree(w, s, e, source)) continue;\n"
+              "                changed = true;\n");
     if (p->owner && p->owner->index >= 0 && comp_stored_count(g, p->owner->index)) {
         const char *name = type_cname(p->owner);
         const char *const player = field_cname(&p->owner->fields.items[0]);
