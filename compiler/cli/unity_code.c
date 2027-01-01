@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "build_threads.h"
 #include "csharp_data.h"
 #include "json.h"
 #include "unity_assets.h"
@@ -162,6 +163,14 @@ typedef struct enumeration {
 struct ctype;
 struct shape;
 
+// The outline's declarations by name: a game has hundreds, and each of its fields asks for its own, so that going through
+// them all took most of the time its C# did
+typedef struct declared_names {
+    const json *list;  // The declarations, or NULL
+    int *first, *next; // The first a name's hash chooses, of `slots` (a power of two), and after each the next; -1 for none
+    uint32_t slots;
+} declared_names;
+
 typedef struct game {
     const unity_mappings *mappings; // What the game's packages say of their components in Unity
     unity_cs_names names;           // The C# names of its types, fields and members (unity_names.h)
@@ -171,6 +180,7 @@ typedef struct game {
     int enum_count;
     const json *laid;    // The schema's shapes: what its fields are and hold
     const json *outline; // print_outline's declarations, or NULL
+    declared_names declared;
     const char *project;  // The Unity project's folder, or NULL
     const unity_package *packages; // The game's packages, whose folders hold their files
     int package_count;
@@ -216,18 +226,63 @@ static bool in_folder(const char *path, const char *folder)
     return false;
 }
 
+static uint32_t declared_slot(const declared_names *n, const char *name)
+{
+    uint32_t h = 2166136261u;
+    for (; *name; name++) h = (h ^ (uint8_t)*name) * 16777619u;
+    return h & (n->slots - 1u);
+}
+
+static declared_names declared_names_of(const json *outline)
+{
+    declared_names n = {.list = json_get(outline, "declarations"), .slots = 64};
+    if (!n.list || n.list->kind != JSON_ARRAY) return (declared_names){0};
+    while (n.slots < (uint32_t)n.list->count) n.slots *= 2;
+    n.first = malloc(sizeof *n.first * n.slots);
+    n.next = malloc(sizeof *n.next * ((size_t)n.list->count + 1u));
+    if (!n.first || !n.next) abort();
+    for (uint32_t i = 0; i < n.slots; i++) n.first[i] = -1;
+    for (int i = n.list->count - 1; i >= 0; i--) { // From the last, so each slot's are in their order
+        const uint32_t slot = declared_slot(&n, str(n.list->items[i], "name"));
+        n.next[i] = n.first[slot];
+        n.first[slot] = i;
+    }
+    return n;
+}
+
+static void declared_names_free(declared_names *n)
+{
+    free(n->first);
+    free(n->next);
+    *n = (declared_names){0};
+}
+
+// The next declaration called `name` after `was` (NULL: the first), `at` its place in the list, or NULL
+static const json *declared_named(const declared_names *n, const char *name, const json *was, int *at)
+{
+    if (!n->list) return NULL;
+    for (*at = was ? n->next[*at] : n->first[declared_slot(n, name)]; *at >= 0; *at = n->next[*at]) {
+        if (strcmp(str(n->list->items[*at], "name"), name) == 0) return n->list->items[*at];
+    }
+    return NULL;
+}
+
+static bool declares_type(const json *d)
+{
+    static const char *const kinds[] = {"component", "singleton", "struct", "event", "command", "input", "scene"};
+    for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++) {
+        if (strcmp(str(d, "kind"), kinds[i]) == 0) return true;
+    }
+    return false;
+}
+
 // The outline's declaration of the type `name` (a component, singleton, event, command, input, scene or struct), or
 // NULL for one no file declares: Purr's own (built-in) types
-static const json *declared_type(const json *outline, const char *name)
+static const json *declared_type(const declared_names *declared, const char *name)
 {
-    const json *declarations = json_get(outline, "declarations");
-    for (int i = 0; declarations && declarations->kind == JSON_ARRAY && i < declarations->count; i++) {
-        const json *d = declarations->items[i];
-        const char *kind = str(d, "kind");
-        const bool type = strcmp(kind, "component") == 0 || strcmp(kind, "singleton") == 0 || strcmp(kind, "struct") == 0
-                       || strcmp(kind, "event") == 0 || strcmp(kind, "command") == 0 || strcmp(kind, "input") == 0
-                       || strcmp(kind, "scene") == 0;
-        if (type && strcmp(str(d, "name"), name) == 0) return d;
+    int at;
+    for (const json *d = declared_named(declared, name, NULL, &at); d; d = declared_named(declared, name, d, &at)) {
+        if (declares_type(d)) return d;
     }
     return NULL;
 }
@@ -334,7 +389,7 @@ static bool read_game(const json *schema, game *g)
         // A component's local placement is the component on local entities, which the component's own type stands for
         // everywhere: nothing of the package's is of it
         const bool placement = strcmp(t->kind, "placement") == 0;
-        const json *declared = g->outline && strcmp(t->kind, "local") != 0 && !placement ? declared_type(g->outline, t->bare) : NULL;
+        const json *declared = g->outline && strcmp(t->kind, "local") != 0 && !placement ? declared_type(&g->declared, t->bare) : NULL;
         const char *file = declared ? str(declared, "file") : "";
         t->csharp = declared && in_folder(file, UNITY_CSHARP_FOLDER);
         t->data = declared && !t->csharp && !in_folder(file, "Library/Purr/") ? str(declared, "kind") : NULL;
@@ -387,6 +442,7 @@ static void free_game(game *g)
     for (int i = 0; i < g->enum_count; i++) free(g->enums[i].full);
     free(g->enums);
     unity_cs_free(&g->names);
+    declared_names_free(&g->declared);
 }
 
 // A type's C# name where a field holds it: a class's value is its Value. malloc'd.
@@ -984,10 +1040,8 @@ static bool put_default(out *o, game *g, const ctype *t, const uint8_t *d, const
 // A field's declaration, as print_outline says it, or NULL.
 static const json *declared_field(const game *g, const type *t, const field *f)
 {
-    const json *declarations = json_get(g->outline, "declarations");
-    for (int i = 0; declarations && declarations->kind == JSON_ARRAY && i < declarations->count; i++) {
-        const json *d = declarations->items[i];
-        if (strcmp(str(d, "name"), t->bare) != 0) continue;
+    int at;
+    for (const json *d = declared_named(&g->declared, t->bare, NULL, &at); d; d = declared_named(&g->declared, t->bare, d, &at)) {
         const json *fields = json_get(d, "fields");
         for (int k = 0; fields && fields->kind == JSON_ARRAY && k < fields->count; k++) {
             if (strcmp(str(fields->items[k], "name"), f->name) == 0) return fields->items[k];
@@ -1012,13 +1066,10 @@ static bool native_field(const game *g, const type *t, const field *f)
 // A declaration of the game's, as print_outline says it, by its name and kind ("enum"), or any type's (NULL), or NULL.
 static const json *declaration(const game *g, const char *name, const char *kind)
 {
-    const json *declarations = json_get(g->outline, "declarations");
-    for (int i = 0; declarations && declarations->kind == JSON_ARRAY && i < declarations->count; i++) {
-        const json *d = declarations->items[i];
+    int at;
+    for (const json *d = declared_named(&g->declared, name, NULL, &at); d; d = declared_named(&g->declared, name, d, &at)) {
         const char *of = str(d, "kind");
-        const bool type = strcmp(of, "component") == 0 || strcmp(of, "singleton") == 0 || strcmp(of, "struct") == 0
-                       || strcmp(of, "event") == 0 || strcmp(of, "command") == 0 || strcmp(of, "input") == 0;
-        if (strcmp(str(d, "name"), name) == 0 && (kind ? strcmp(of, kind) == 0 : type)) return d;
+        if (kind ? strcmp(of, kind) == 0 : declares_type(d) && strcmp(of, "scene") != 0) return d;
     }
     return NULL;
 }
@@ -1828,7 +1879,7 @@ static char *write_component(game *g, const type *t, out *map)
 static bool local_singleton(const game *g, const type *t)
 {
     if (!t->live || !g->outline) return false;
-    const json *declared = declared_type(g->outline, t->bare);
+    const json *declared = declared_type(&g->declared, t->bare);
     const json *local = declared ? json_get(declared, "local") : NULL;
     return local && local->kind == JSON_TRUE && strcmp(str(declared, "kind"), "singleton") == 0;
 }
@@ -1939,12 +1990,8 @@ static char *data_full(const type *t)
 // PurrNet.Cheetah.Anchor), or NULL for one the game's C# declares, which dev.purrnet.cheetah.generated can't name
 static char *data_enum(const game *g, const enumeration *e)
 {
-    const json *declarations = json_get(g->outline, "declarations");
-    for (int i = 0; declarations && declarations->kind == JSON_ARRAY && i < declarations->count; i++) {
-        const json *d = declarations->items[i];
-        if (strcmp(str(d, "kind"), "enum") != 0 || strcmp(str(d, "name"), e->name) != 0) continue;
-        return in_folder(str(d, "file"), UNITY_CSHARP_FOLDER) ? NULL : copy(e->full);
-    }
+    const json *d = declaration(g, e->name, "enum");
+    if (d) return in_folder(str(d, "file"), UNITY_CSHARP_FOLDER) ? NULL : copy(e->full);
     out o = {0};
     putf(&o, "global::PurrNet.Cheetah.%s", e->name);
     return o.s;
@@ -2498,7 +2545,7 @@ static void put_data_reads(out *reader, game *g, const type *part)
 // Whether the outline says type `t` is local as a whole (a local singleton of the game's)
 static bool wholly_local(const game *g, const type *t)
 {
-    const json *declared = declared_type(g->outline, t->bare);
+    const json *declared = declared_type(&g->declared, t->bare);
     const json *local = declared ? json_get(declared, "local") : NULL;
     return local && local->kind == JSON_TRUE;
 }
@@ -2589,7 +2636,7 @@ static char *write_data(game *g)
         data_fields(g, t, t, false, &fields, &count, &nested);
         if (t->local >= 0) data_fields(g, t, &g->types[t->local], true, &fields, &count, &nested);
         const json *summary = declaration(g, t->bare, NULL);
-        const json *declared = declared_type(g->outline, t->bare);
+        const json *declared = declared_type(&g->declared, t->bare);
         const json *whole_local = declared ? json_get(declared, "local") : NULL;
         char *file = summary ? where_declared(g, str(summary, "file")) : NULL;
         const csharp_data_struct declared_data = {
@@ -2788,14 +2835,39 @@ static char *write_types(game *g, const json *schema)
 // ---------------------------------------------------------------------------
 // The files
 
-static bool write_if_changed(const char *path, const char *text, bool *failed)
+// A file to write, and whether it couldn't be. They're written together (write_files), on threads: a big project's
+// first build makes a script and its .meta for each of a hundred components, and Windows takes milliseconds a file.
+typedef struct code_file {
+    char *path, *text;
+    bool failed;
+} code_file;
+
+typedef struct code_files {
+    code_file *items;
+    int count, cap;
+} code_files;
+
+// Adds the file `path` with `text` in it, both of which are its own from here
+static void put_file(code_files *files, char *path, char *text)
 {
+    if (files->count == files->cap) {
+        files->cap = files->cap * 2 + 64;
+        files->items = realloc(files->items, sizeof *files->items * (size_t)files->cap);
+        if (!files->items) abort();
+    }
+    files->items[files->count++] = (code_file){path, text, false};
+}
+
+static void write_if_changed(void *context, const uint32_t i)
+{
+    code_file *file = &((code_files *)context)->items[i];
+    const char *path = file->path, *text = file->text;
     const size_t size = strlen(text);
     size_t had = 0;
     char *old = sys_read_file(path, &had);
     const bool same = old && had == size && memcmp(old, text, size) == 0;
     free(old);
-    if (same) return false;
+    if (same) return;
     char *dir = path_dir(path);
     sys_mkdirs(dir);
     free(dir);
@@ -2805,11 +2877,24 @@ static bool write_if_changed(const char *path, const char *text, bool *failed)
     putf(&pending, "%s.%u~", path, (unsigned)sys_pid());
     if (!sys_write_file(pending.s, text, size) || !sys_replace(pending.s, path)) {
         sys_remove(pending.s);
-        say_cant_write(path);
-        *failed = true;
+        file->failed = true;
     }
     free(pending.s);
-    return true;
+}
+
+// Writes the files put so far that aren't as they are there already, and empties the list
+static void write_files(code_files *files, bool *failed)
+{
+    build_threads_each((uint32_t)files->count, 8u, write_if_changed, files);
+    for (int i = 0; i < files->count; i++) {
+        code_file *file = &files->items[i];
+        if (file->failed) say_cant_write(file->path);
+        *failed |= file->failed;
+        free(file->path);
+        free(file->text);
+    }
+    free(files->items);
+    *files = (code_files){0};
 }
 
 typedef struct kept {
@@ -2938,6 +3023,46 @@ static void script_of(out *relative, const type *t)
     puts_(relative, ".cs");
 }
 
+// Whether purr writes a script of a type: a component or a local singleton, and not a simulated class, which is its own
+static bool has_script(const game *g, const type *t) { return (t->component || local_singleton(g, t)) && !t->identity; }
+
+// Whether two paths are one file's: Windows' and macOS' files go by their names whatever their case
+static bool one_file(const char *a, const char *b)
+{
+#if defined(_WIN32) || defined(__APPLE__)
+    while (*a && (*a == *b || ((*a ^ *b) == 32 && (*a | 32) >= 'a' && (*a | 32) <= 'z'))) a++, b++;
+    return *a == *b;
+#else
+    return strcmp(a, b) == 0;
+#endif
+}
+
+// Whether each component's script is a file of its own, and says the two that aren't: the C# names both classes, and
+// one file holds one of them. The scripts are written side by side, so which it is would change too.
+static bool scripts_apart(const game *g)
+{
+    char **paths = calloc((size_t)g->type_count + 1u, sizeof *paths);
+    if (!paths) abort();
+    bool ok = true;
+    for (int i = 0; i < g->type_count; i++) {
+        if (!has_script(g, &g->types[i])) continue;
+        out relative = {0};
+        script_of(&relative, &g->types[i]);
+        paths[i] = relative.s;
+        for (int k = 0; k < i; k++) {
+            if (!paths[k] || !one_file(paths[k], paths[i])) continue;
+            static const char said[] = "%s and %s differ only in case, so their Unity scripts are one file here. Rename one of them";
+            const json *at = declared_type(&g->declared, g->types[i].bare);
+            if (at) say_error_at(str(at, "file"), json_int(json_get(at, "line"), 0), json_int(json_get(at, "column"), 0), said, g->types[k].bare, g->types[i].bare);
+            else say_error(said, g->types[k].bare, g->types[i].bare);
+            ok = false;
+        }
+    }
+    for (int i = 0; i < g->type_count; i++) free(paths[i]);
+    free(paths);
+    return ok;
+}
+
 typedef enum code_wanted { CODE_ALL, CODE_ADDED, CODE_COMPONENTS } code_wanted; // unity_code_write, _add and _components
 
 static bool write_code(const char *dir, const char *schema_text, const char *outline_text, const unity_package *packages,
@@ -2958,6 +3083,7 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
     json *outline = outline_text ? json_parse(outline_text, strlen(outline_text)) : NULL;
     game g = {0};
     g.outline = outline;
+    g.declared = declared_names_of(outline);
     char *above = path_dir(dir);
     char *project = above ? path_dir(above) : NULL;
     g.project = project;
@@ -2973,8 +3099,13 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
         return false;
     }
     bool failed = !rules_name_the_game(&g, &mappings);
+    code_files files = {0};
     char *components = path_join(dir, "Components");
     kept k = {NULL, 0, components, false};
+    if (wanted != CODE_COMPONENTS && !scripts_apart(&g)) {
+        failed = true;
+        goto done;
+    }
     out map = {0};
     puts_(&map, "{\"hash\": ");
     jbuf hash = {0};
@@ -2990,8 +3121,7 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
         // PurrEntity.Get<T>, with no class of purr's beside it. A local singleton's component is a script of its own,
         // which components.json leaves out: no entity has it
         const bool singleton = local_singleton(&g, t);
-        if (!t->component && !singleton) continue;
-        if (t->identity) continue; // The game's own class is its script
+        if (!has_script(&g, t)) continue;
         out relative = {0};
         script_of(&relative, t);
         k.paths = realloc(k.paths, sizeof *k.paths * (size_t)(k.count + 1));
@@ -3005,18 +3135,14 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
             continue;
         }
         char *path = path_join(components, relative.s);
-        write_if_changed(path, code, &failed);
         out meta = {0};
         char guid[33];
         unity_code_guid(t->bare, guid);
         putf(&meta, "fileFormatVersion: 2\nguid: %s\n", guid);
         out meta_path = {0};
         putf(&meta_path, "%s.meta", path);
-        write_if_changed(meta_path.s, meta.s, &failed);
-        free(meta_path.s);
-        free(meta.s);
-        free(path);
-        free(code);
+        put_file(&files, path, code);
+        put_file(&files, meta_path.s, meta.s);
         free(relative.s);
     }
     if (wanted == CODE_COMPONENTS) {
@@ -3043,11 +3169,10 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
             jb_free(&values);
         }
         puts_(&map, g.enum_count ? "\n]}\n" : "]}\n");
-        char *map_path = path_join(dir, "components.json");
-        write_if_changed(map_path, map.s, &failed);
-        free(map_path);
+        put_file(&files, path_join(dir, "components.json"), copy(map.s));
     }
     free(map.s);
+    write_files(&files, &failed);
     if (wanted == CODE_COMPONENTS) goto done;
     // Adding alone (a build of the declarations, which leaves out what only code gives entities, Owner among them):
     // a type whose component script stays is that class still, so PurrGame.cs writes no struct of its name beside it
@@ -3062,35 +3187,23 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
         free(relative.s);
     }
     char *types = write_types(&g, schema);
-    char *types_path = path_join(dir, "PurrGame.cs");
-    write_if_changed(types_path, types, &failed);
-    char *meta_path = path_join(dir, "PurrGame.cs.meta");
+    put_file(&files, path_join(dir, "PurrGame.cs"), types);
     char guid[33];
     unity_code_guid("PurrNet.Cheetah.Game types", guid);
     out meta = {0};
     putf(&meta, "fileFormatVersion: 2\nguid: %s\n", guid);
-    write_if_changed(meta_path, meta.s, &failed);
+    put_file(&files, path_join(dir, "PurrGame.cs.meta"), meta.s);
     // The data structs game C# and scripts share, with what reads them
-    char *data = write_data(&g);
-    char *data_path = path_join(dir, "PurrGameData.cs");
-    write_if_changed(data_path, data, &failed);
-    char *data_meta_path = path_join(dir, "PurrGameData.cs.meta");
+    put_file(&files, path_join(dir, "PurrGameData.cs"), write_data(&g));
     char data_guid[33];
     unity_code_guid("PurrNet.Cheetah.Game data", data_guid);
     out data_meta = {0};
     putf(&data_meta, "fileFormatVersion: 2\nguid: %s\n", data_guid);
-    write_if_changed(data_meta_path, data_meta.s, &failed);
-    free(data_meta.s);
-    free(data_meta_path);
-    free(data_path);
-    free(data);
+    put_file(&files, path_join(dir, "PurrGameData.cs.meta"), data_meta.s);
+    write_files(&files, &failed);
     // Scripts of components the game no longer has go, so Unity says Missing where they were
     const sweep s = {&k, components, ""};
     if (wanted == CODE_ALL) sys_list(components, sweep_entry, (void *)&s);
-    free(meta.s);
-    free(meta_path);
-    free(types_path);
-    free(types);
 done:
     for (int i = 0; i < k.count; i++) free(k.paths[i]);
     free(k.paths);
@@ -3191,7 +3304,8 @@ static const json *named_in(const json *list, const char *name, const char *kind
     return NULL;
 }
 
-static bool covers(const json *was, const json *outline_was, const json *now, const json *outline)
+static bool covers(const json *was, const json *outline_was, const json *now, const json *outline,
+                   const declared_names *declares, const declared_names *declared_then)
 {
     if (!was || !outline_was || !now || !outline || strcmp(str(was, "game"), str(now, "game")) != 0) return false;
     // Functions and commands C# calls
@@ -3204,13 +3318,13 @@ static bool covers(const json *was, const json *outline_was, const json *now, co
         const char *name = str(t, "name"), *kind = str(t, "kind");
         const json *had = named_in(types_had, name, kind);
         if (!had) return false;
-        const json *declared = declared_type(outline, name);
+        const json *declared = declared_type(declares, name);
         if (!declared) continue; // Purr's own
         const json *class = named_in(classes, name, NULL), *class_had = named_in(classes_had, name, NULL);
         if (!class != !class_had) return false;
         if ((json_int(json_get(t, "local"), -1) >= 0) != (json_int(json_get(had, "local"), -1) >= 0)) return false;
         const bool state = class && strcmp(kind, "component") == 0; // The class finds it by the schema of the game it runs
-        if (!state && !(same_json(t, had) && same_json(declared, declared_type(outline_was, name)))) return false;
+        if (!state && !(same_json(t, had) && same_json(declared, declared_type(declared_then, name)))) return false;
     }
     const json *enums = json_get(now, "enums"), *enums_had = json_get(was, "enums");
     for (int i = 0; enums && enums->kind == JSON_ARRAY && i < enums->count; i++) {
@@ -3238,7 +3352,10 @@ bool unity_code_covers(const char *was, const char *outline_was, const char *sch
     const char *const texts[] = {was, outline_was, schema, outline};
     const json *read[4];
     for (int i = 0; i < 4; i++) read[i] = texts[i] ? json_parse(texts[i], strlen(texts[i])) : NULL;
-    const bool all = covers(read[0], read[1], read[2], read[3]);
+    declared_names was_named = declared_names_of(read[1]), named = declared_names_of(read[3]);
+    const bool all = covers(read[0], read[1], read[2], read[3], &named, &was_named);
+    declared_names_free(&named);
+    declared_names_free(&was_named);
     json_release();
     return all;
 }
@@ -3580,6 +3697,7 @@ bool unity_code_record(const char *record, const char *was, const char *schema, 
     char *project = above ? path_dir(above) : NULL;
     game g = {0};
     g.outline = o;
+    g.declared = declared_names_of(o);
     g.project = project;
     g.packages = packages;
     g.package_count = package_count;
@@ -3664,6 +3782,7 @@ bool unity_code_record(const char *record, const char *was, const char *schema, 
     free(project);
     unity_cs_free(&was_names);
     unity_cs_free(&names);
+    declared_names_free(&g.declared);
     json_release();
     return ok;
 }
