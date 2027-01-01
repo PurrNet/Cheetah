@@ -878,6 +878,9 @@ static void gen_shard_pull_border(gen *g)
     sb_put(o, "            }\n        }\n    }\n    purr_world_heaps[PURR_IN_MATCH] = match;\n    return changed;\n}\n\n");
 }
 
+static bool far_goes_any(const gen *g); // predict_far_codegen.inc
+static void gen_far_goes_tags(gen *g, const char *box, bool arrivals);
+
 // The other rows keep the range they started from. Their positions here are guesses.
 static void gen_shard_tag_arrivals(gen *g)
 {
@@ -913,7 +916,13 @@ static void gen_shard_tag_arrivals(gen *g)
                      "            if (who >= 0) purr_players_add(near, (uint32_t)who);\n        }\n",
                   name, name, field_cname(&p->owner->fields.items[0]));
     }
-    sb_put(o, "    }\n}\n\n");
+    sb_put(o, "    }\n");
+    if (far_goes_any(g)) {
+        sb_put(o, "    bool any = false; // ...and then those that go with any of the rest\n");
+        gen_far_goes_tags(g, "&box", true);
+        sb_put(o, "    (void)any;\n");
+    }
+    sb_put(o, "}\n\n");
 }
 
 // Starting a shard: the root as a match starts, a region with nothing in it,

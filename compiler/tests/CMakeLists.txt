@@ -4196,6 +4196,14 @@ foreach(filter_game predict_filter predict_turns predict_lasts)
         add_test(NAME ${target} COMMAND ${target})
     endforeach()
 endforeach()
+foreach(goes_mode OWNED RANGE FILTERS) # What has no position goes with what it names by [Together], as a joint with its bodies
+    string(TOLOWER "purrc_e2e_predict_goes_${goes_mode}" target)
+    purr_add_game(${target} SOURCES e2e/predict_goes.purr NAME game DEFINES ${goes_mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_goes_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE ${goes_mode})
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 purr_e2e_test(predict_reads) # ...and what they may read: everything the match has, with lists and objects of their own
 foreach(filter_mode PLAIN RANGE OWNED)
     string(TOLOWER "purrc_e2e_predict_makes_${filter_mode}" target)

@@ -1,0 +1,112 @@
+// What has no position and names others by [Together], as a joint does the two bodies it holds, goes with them: a client
+// predicts it where it predicts any of them. Whatever is counted here ran in a client's predicted ticks or is as the
+// server confirmed it (predict_goes_test.c).
+
+settings
+{
+#if OWNED
+    prediction = Prediction.Owned;
+#elif RANGE
+    predictionRange = 10;
+#endif
+}
+
+component Body { [Position] float2 position; int seat; }
+
+// What each thing is for the test, and how many ticks it was simulated
+component Ran
+{
+    int id;
+    int ticks;
+}
+
+component Link
+{
+    bool tight; // (So that the two it names aren't where a component begins)
+    [Together] Entity a;
+    [Together] Entity b;
+}
+
+component Tag { [Together] Entity of; }
+component Spot { [Position] float2 at; }
+component Late { int until; Entity then; }
+
+singleton Teams
+{
+    PlayerID first;
+    PlayerID second;
+    int joined;
+}
+
+input Controls { float2 move; }
+
+scene Main { }
+
+#if FILTERS
+// The first player predicts the first body, the second the second, and nobody the others
+predict Seated(Body body, Teams teams, PlayerID player)
+{
+    return body.seat == 1 && teams.first == player || body.seat == 2 && teams.second == player;
+}
+#endif
+
+event(EarlySpawned) Setup(with Main)
+{
+    var one = Spawn(Ran { id = 1 }, Body { position = float2(0, 0), seat = 1 });
+    var two = Spawn(Ran { id = 2 }, Body { position = float2(1000, 0), seat = 2 });
+    var far = Spawn(Ran { id = 3 }, Body { position = float2(5000, 0) });
+    var away = Spawn(Ran { id = 4 }, Body { position = float2(6000, 0) });
+    var gone = Spawn(Body { position = float2(6000, 0) });
+
+    Spawn(Ran { id = 5 }, Link { a = one, b = far });
+    Spawn(Ran { id = 6 }, Link { a = far, b = two });
+    Spawn(Ran { id = 7 }, Link { a = one, b = two });
+    Spawn(Ran { id = 8 }, Link { a = far, b = away });
+
+    // None of what they name is there: as what names nothing
+    Spawn(Ran { id = 9 }, Link);
+    Spawn(Ran { id = 10 }, Link { a = gone, b = gone });
+    gone.Destroy();
+    Spawn(Ran { id = 11 }, Link { a = gone, b = far }); // ...but one of them is
+
+    Spawn(Ran { id = 12 }, Link { a = one }, Spot { at = float2(5000, 0) }); // Goes by where it is itself
+    Spawn(Ran { id = 13 }, Link { a = one }).SetParent(far, false); // ...and not by what it's under
+    Spawn(Ran { id = 14 }, Link { a = far }, Tag { of = two }); // Both of its components name others
+    Spawn(Ran { id = 15 }).Add(Tag { of = one });
+
+    // Names others after a while
+    Spawn(Ran { id = 16 }, Link { a = far }, Late { until = 90, then = one });
+    Spawn(Ran { id = 17 }, Link { a = one }, Late { until = 90, then = far });
+
+    // What names a thing that goes with others doesn't go with those
+    var link = Spawn(Ran { id = 18 }, Link { a = far, b = away });
+    Spawn(Ran { id = 19 }, Link { a = link });
+}
+
+// A player has the body of their seat, and something that names one far from them
+event(PlayerJoined joined) Join(mut Teams teams, query (Body body) bodies)
+{
+    teams.joined += 1;
+    if (teams.joined == 1) teams.first = joined.player;
+    else teams.second = joined.player;
+    mut Entity far = default;
+    foreach (var row in bodies) if (row.body.seat == 0) far = row.entity;
+    foreach (var row in bodies) if (row.body.seat == teams.joined) row.entity.Add(Owner { player = joined.player });
+    Spawn(Ran { id = 19 + teams.joined }, Link { a = far }, Owner { player = joined.player });
+}
+
+system Drive(Controls input, mut Body body, with Owner)
+{
+    body.position += input.move;
+}
+
+system Turn(mut Link link, mut Late late)
+{
+    late.until -= 1;
+    if (late.until == 0) link.a = late.then;
+}
+
+system Count(mut Ran ran)
+{
+    ran.ticks += 1;
+}
