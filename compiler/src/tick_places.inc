@@ -11,7 +11,8 @@
 //   - the code's own entity or a query's row, by filters such an entity passes;
 //   - what such a Spawn made, or an entity code puts under one of theirs (SetParent);
 //   - a field, of a component, of a struct in one or of an event, that some prefab's text or some code sets to such an
-//     entity; an element of a list that holds one; or what a function returns of these.
+//     entity; an element of a list that holds one; or what a function returns of these. (Where lists are objects, of any
+//     list of that type: the field of their box, which every name of one reads.)
 // A tick whose handle comes from elsewhere (a raycast, a search) isn't put anywhere: most code that reads a Transform is
 // after no bone's, and moving it would change what it's written before and after. `[After(...Step)]` says it.
 
@@ -96,7 +97,7 @@ static void placed_fields(placed_reads *r, const expr *held, const bool *placed,
         if (!value) continue;
         placed_fields(r, value, placed, self);
         if (!placed_names(value, placed, self)) continue;
-        placed_field_add(r, held->type_decl, held->inits.items[i].name);
+        placed_field_add(r, written_struct(held->type_decl), held->inits.items[i].name);
     }
 }
 
@@ -201,14 +202,14 @@ static bool placed_value(placed_reads *r, const expr *e, const decl *code)
     case E_NAME:
         if (e->bind == BIND_PARAM && e->param) return placed_param(r, e->param);
         if (e->bind == BIND_LOCAL && e->local) return placed_local(r, e->local, code);
-        is = e->bind == BIND_FIELD && e->field && code && placed_has_field(r, code->owner, e->field->name);
+        is = e->bind == BIND_FIELD && e->field && code && placed_has_field(r, written_struct(code->owner), e->field->name);
         break;
     case E_MEMBER: {
         const decl *holder = e->object ? e->object->type.decl : NULL;
         if (!holder) return false;
         if (holder->query_row && str_eq_c(e->member, "entity") && holder->query_source)
             is = placed_admitted(r, holder->query_source->query_need_mask, holder->query_source->query_without_mask);
-        else is = e->field && placed_has_field(r, holder, e->field->name);
+        else is = e->field && placed_has_field(r, written_struct(holder), e->field->name);
         break;
     }
     case E_CALL:
@@ -249,7 +250,7 @@ static bool placed_under(placed_reads *r, const expr *child, const decl *code)
     if (child->kind == E_CALL && child->call == CALL_SPAWN) return placed_spawn_add(r, child);
     if (child->kind == E_NAME && child->bind == BIND_LOCAL && child->local && child->local->value && child->local->value != child)
         return placed_under(r, child->local->value, code);
-    if (child->kind == E_MEMBER && child->field && child->object) return placed_field_add(r, child->object->type.decl, child->field->name);
+    if (child->kind == E_MEMBER && child->field && child->object) return placed_field_add(r, written_struct(child->object->type.decl), child->field->name);
     if (child->kind == E_THIS && code && code->kind == DECL_SYSTEM && code->per_entity) return placed_entity_add(r, NULL, code->need_mask, false);
     return false;
 }
