@@ -15289,6 +15289,7 @@ static void client_set_game(purr_client *c, const purr_game *game)
     }
     drop_taken(c); // Loaded by the last build's code
     anew_drop(c);  // What its ticks beside recorded too
+    for (uint32_t i = 0; c->game->share_filters && i < c->ring; i++) c->game->share_filters(c->worlds[i], NULL); // ...and what its filters said
     c->desc.game = game;
     c->game = game;
     // What the last build recorded is laid out its own way: the ticks it ran

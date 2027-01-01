@@ -4094,8 +4094,9 @@ target_include_directories(purrc_e2e_predict_whose_owned PRIVATE "${PROJECT_SOUR
 target_compile_definitions(purrc_e2e_predict_whose_owned PRIVATE OWNED)
 add_test(NAME purrc_e2e_predict_whose_owned COMMAND purrc_e2e_predict_whose_owned)
 # A game's own filters say what a client predicts, in place of everything, the range or Owned (predict_filter), and when an
-# answer that changes counts (predict_turns)
-foreach(filter_game predict_filter predict_turns)
+# answer that changes counts (predict_turns). What's left out stands still, and all of it lasts through a reload, a world
+# that is sent again and a player who joins again (predict_lasts)
+foreach(filter_game predict_filter predict_turns predict_lasts)
     purr_e2e_test(${filter_game})
     foreach(filter_mode OWNED RANGE LATE) # (LATE: nothing is left out at first)
         if(filter_mode STREQUAL "LATE" AND NOT filter_game STREQUAL "predict_turns")

@@ -292,7 +292,7 @@ static void gen_filters_kept(gen *g)
               g->prog->hierarchy[0] ? "    if (b) purr_filters_moved(now, b, w, player);\n" : "");
     sb_put(o,
               "static void purr_game_share_filters(void *copy, const void *confirmed)\n{\n"
-              "    purr_filtered_share(&((purr_world *)copy)->purr_filtered, ((const purr_world *)confirmed)->purr_filtered);\n}\n\n"
+              "    purr_filtered_share(&((purr_world *)copy)->purr_filtered, confirmed ? ((const purr_world *)confirmed)->purr_filtered : NULL);\n}\n\n"
               "// What an answer that turned to yes brings in isn't in the predicted ticks that left it out\n"
               "PURR_HELPER bool purr_filters_turned(const purr_world *p, const purr_world *q, const purr_player_id player)\n{\n"
               "    const purr_filtered *const f = q->purr_filtered;\n"
