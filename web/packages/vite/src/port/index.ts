@@ -166,7 +166,8 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
         .filter(n => !n.ifUnsaid || !saidAt.has(`${n.file.fileName}|${lineNow(n.file, n.at)}`));
     const inputs = new Inputs(checker, calls), devices = devicesOf([...made, ...already, ...kept.filter(k => k.isMatchs).map(k => lines.find(line => line.all.includes(k.made))!)], inputs);
     const frames = framesOf([...done.map(({ line, names }) => ({ line, names })), ...already.map(line => ({ line, names: ticksOf(line, calls, loops) }))], calls, loops), isFrames = new Set(frames.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}`));
-    left.push(...notes(asked), ...notes(page), ...notes(devices.map(d => d.note)), ...notes(frames));
+    const handed = handedOf([...done.map(({ line, names }) => ({ line, names })), ...already.map(line => ({ line, names: ticksOf(line, calls, loops) }))], checker, sources);
+    left.push(...notes(asked), ...notes(page), ...notes(devices.map(d => d.note)), ...notes(frames), ...notes(handed));
     for (const { by } of devices) {
         const i = by ? stays.findIndex(s => s.path === at(by.getSourceFile().fileName) && s.name === by.name?.text) : -1;
         if (i >= 0) stays.splice(i, 1); // (Which has to be something else)
@@ -205,6 +206,21 @@ function framesOf(lines: readonly { readonly line: Line; readonly names: Readonl
         const message = `${m.name!.getText(file)} asks for the page's frames. Move it out of ${name}.`;
         const starts = calls.handed(own).filter(use => takes(use) && ts.findAncestor(use, n => n === node) && !ts.findAncestor(use, n => n === own));
         return [{ file, at: m.name!.getStart(file), message, loop: m }, ...starts.map(at => ({ file, at: at.getStart(file), message }))];
+    })));
+}
+
+/** What a tick of `lines` is handed by the page and gets no more: another of the match's objects, which no object of its own class has in it too (defineEntity). */
+function handedOf(lines: readonly { readonly line: Line; readonly names: ReadonlySet<string> }[], checker: ts.TypeChecker, sources: readonly ts.SourceFile[]): readonly Note[] {
+    const ours = new Map<ts.Node, string>(lines.flatMap(({ line }) => line.all.map(one => [one.node, one.name] as const))), bundles: string[] = [];
+    const look = (n: ts.Node): void => {
+        if (ts.isCallExpression(n) && n.expression.getText() === "defineEntity") bundles.push(n.getText());
+        else ts.forEachChild(n, look);
+    };
+    for (const f of sources) if (f.text.includes("defineEntity")) look(f);
+    const isBeside = (a: string, b: string) => bundles.some(text => [a, b].every(name => new RegExp(`\\b${name}\\b`).test(text)));
+    return lines.flatMap(({ line, names }) => line.ticks.filter(m => names.has(m.name.getText())).flatMap(m => m.parameters.flatMap(p => {
+        const of = checker.getNonNullableType(checker.getTypeAtLocation(p)).symbol?.valueDeclaration, name = of && ours.get(of), cls = (m.parent as ts.ClassDeclaration).name!.text;
+        return !name || isBeside(cls, name) ? [] : [{ file: m.getSourceFile(), at: p.getStart(), message: `The match hands ${m.name.getText()} no ${name}. Loop over ${name}.findAll() instead.` }];
     })));
 }
 
