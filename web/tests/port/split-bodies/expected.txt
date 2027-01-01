@@ -399,7 +399,7 @@ Stays as it is:
 Check these:
   src/things.ts:164: These lines run once a tick now. Check their speed.
 
-Left for you (30 things):
+Left for you (31 things):
   src/bomber.ts:5: The page shows no Bomber yet. Add sim.models(Bomber, bomber => bomberSprite(this, bomber)) to its scene.
   src/bomber.ts:15: The canvas's edge doesn't stop Bomber in the match. Put a static Physics2D.Body along each side.
   src/bomber.ts:23: The match's body has no touching.left. Its velocity.x is 0 when something stopped it.
@@ -419,9 +419,10 @@ Left for you (30 things):
   src/scene.ts:43: Phaser no longer tells when Bomb meets Rock. Hear it in Bomb with @on(Physics2D.Touched).
   src/scene.ts:44: Only Bomber's own code has its body. Call hit in Bomber's update.
   src/scene.ts:44: Phaser no longer tells when Bomb meets Bomber. Hear it in Bomb with @on(Physics2D.Touched).
-  src/scene.ts:48: Bomber isn't a Phaser object any more. Use its sprite or its position.
-  src/scene.ts:48: The page can't make a Bomb. Make it in a @simulate, @on or @command method.
-  src/scene.ts:54: The match has a gravity of its own. Set Physics2D.gravity = new Vec2(0, 300) in @on(Events.Started).
+  src/scene.ts:45: No Bomb hears another, as both are triggers. Ask Physics2D.overlap in Bomb's update.
+  src/scene.ts:49: Bomber isn't a Phaser object any more. Use its sprite or its position.
+  src/scene.ts:49: The page can't make a Bomb. Make it in a @simulate, @on or @command method.
+  src/scene.ts:55: The match has a gravity of its own. Set Physics2D.gravity = new Vec2(0, 300) in @on(Events.Started).
   src/things.ts:7: The page shows no Bomb yet. Add sim.models(Bomb, bomb => bombSprite(this, bomb)) to its scene.
   src/things.ts:52: The page shows no Rock yet. Add sim.models(Rock, rock => rockSprite(this, rock)) to its scene.
   src/things.ts:93: The page shows no Wall yet. Add sim.models(Wall, wall => wallSprite(this, wall)) to its scene.

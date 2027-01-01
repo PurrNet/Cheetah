@@ -1011,7 +1011,9 @@ export class Bodies {
             const [x, y] = [name(one), name(two)], first = x ?? y!, other = x ? two : one, ours = x && y ? x === y ? `another ${x}` : y : null, named = bare(call.arguments[x ? 1 : 0] ?? call);
             /** One of the project's that is still Phaser's. */
             const stays = [...other.made].map(m => (m as ts.ClassDeclaration).name?.text).filter(Boolean)[0], word = ts.isPropertyAccessExpression(named) ? named.name.text : ts.isIdentifier(named) ? named.text : "something";
-            if (isHeard || !isBump) this.given.say(call, `Phaser no longer tells when ${first} meets ${ours ?? stays ?? (other.hasTiles ? "a tile" : word)}. Hear it in ${first} with @on(Physics2D.Touched).`);
+            const isDeaf = !isBump && x && y && [one, two].every(g => [...g.made].some(m => this.triggers.has(m)));
+            if (isDeaf) this.given.say(call, `${x === y ? `No ${x} hears another` : `Neither ${x} nor ${y} hears the other`}, as both are triggers. Ask Physics2D.overlap in ${x}'s update.`);
+            else if (isHeard || !isBump) this.given.say(call, `Phaser no longer tells when ${first} meets ${ours ?? stays ?? (other.hasTiles ? "a tile" : word)}. Hear it in ${first} with @on(Physics2D.Touched).`);
             if (isBump && !(isHeard && ours)) this.given.say(call, ours ? `${first} bumps into ${ours} by its own body. Take this line out.`
                 : stays ? `${first} doesn't bump into ${stays}, which is still Phaser's. Give ${stays} a Physics2D.Body.`
                 : other.hasTiles ? `${first} bumps into none of Phaser's tiles. Give the match a Physics2D.TilemapCollider.`

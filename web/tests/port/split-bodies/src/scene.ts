@@ -42,6 +42,7 @@ export class Sky extends Phaser.Scene {
     this.physics.add.overlap(this.bomber, this.stars, (_, star) => star.destroy());
     this.physics.add.overlap(this.bombs, this.rocks, (bomb, rock) => { bomb.destroy(); (rock as Rock).destroy(); });
     this.physics.add.overlap(this.bombs, this.bomber, () => this.bomber.hit(1));
+    this.physics.add.overlap(this.bombs, this.bombs, (one, other) => { one.destroy(); other.destroy(); });
   }
 
   override update(): void {
