@@ -161,6 +161,9 @@ private:
 		FString Rides;  // ...that says which bone it goes with
 		bool bNamed = false; // Its component is turned off and on by itself
 		int64 Asks = 0; // The kinds of object it blocks where it's Query Only, said where bKinds
+		bool bUnheard = false; // Its component's Generate Overlap Events is off
+		/** Its Box3D.CollisionFilter. */
+		FString Filter() const;
 	};
 	/** What an Actor of the level that isn't simulated is to the match, and those a Level Instance holds. */
 	struct FScenery

@@ -299,6 +299,16 @@ CASES(collisions)
 		Watch(TEXT("box"), Falls(V(0, 0, 30.5)), TEXT("Touches Parts"));
 		Watch(TEXT("zone"), Put<AZone>(V(-300, 0, 60), [](AZone& Is) { Is.Number = 2; Is.Speed = V(500, 0, 0); }), Notes);
 	});
+	Scene(TEXT("zones/deaf"), 1.5, TEXT("A box falls through a zone whose Generate Overlap Events is off: nobody hears of it."), []
+	{
+		Watch(TEXT("box"), Falls(V(0, 0, 300)), Notes);
+		Watch(TEXT("zone"), Put<AZone>(V(0, 0, 0), [](AZone& Is) { Is.Number = 2; Is.Shape->SetGenerateOverlapEvents(false); }), Notes);
+	});
+	Scene(TEXT("zones/falls_deaf"), 1.5, TEXT("A box whose own Generate Overlap Events is off falls through a zone."), []
+	{
+		Watch(TEXT("box"), Falls(V(0, 0, 300), 1, [](ANotedBox& Is) { Is.Shape->SetGenerateOverlapEvents(false); }), Notes);
+		Watch(TEXT("zone"), Put<AZone>(V(0, 0, 0), [](AZone& Is) { Is.Number = 2; }), Notes);
+	});
 	Scene(TEXT("zones/over_scenery"), 1.5, TEXT("A zone that code moves comes over scenery."), []
 	{
 		Block(TEXT("Cube"), V(0, 0, 0), V(50, 50, 50));

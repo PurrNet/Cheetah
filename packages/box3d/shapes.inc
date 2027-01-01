@@ -925,12 +925,17 @@ static bool shape_off(const int kind, const void *data)
     }
 }
 
-// A shape of C's world given the filter it's to have, where it has another
-static void shape_filter(const int64_t shape, const b3Filter desired)
+// A shape of C's world given the filter it's to have, where it has another, and whether sensors hear of it
+static void shape_filter(const int64_t shape, const b3Filter desired, const bool unheard)
 {
     const b3ShapeId id = shape_of(active, shape);
     const b3Filter old = b3Shape_GetFilter(id);
-    if (old.categoryBits == desired.categoryBits && old.maskBits == desired.maskBits && old.groupIndex == desired.groupIndex) return;
+    const bool turned = b3Shape_AreSensorEventsEnabled(id) == unheard;
+    if (!turned && old.categoryBits == desired.categoryBits && old.maskBits == desired.maskBits && old.groupIndex == desired.groupIndex) return;
+    if (turned) {
+        b3Shape_EnableSensorEvents(id, !unheard);
+        note('c', &unheard, sizeof unheard);
+    }
     b3Shape_SetFilter(id, desired, true);
     // Rebuilding the last step restores its filter, not a change to it.
     if (!projecting) {
@@ -1131,8 +1136,8 @@ static int32_t live_shape(physics *p, purr_entity entity, int64_t on, int kind, 
     r.kind = off ? r.kind | SHAPE_OFF : r.kind & ~SHAPE_OFF;
     // Changed as it is, which a wheel may stand on; one made again is in the tick's shape changes
     if (made && made == before && !projecting && b3Body_GetType(body_of(active, on)) != b3_dynamicBody) scenery_moved = 1;
-    if (made && off) shape_filter(made, (b3Filter){0, 0, 0});
-    else if (made && was_off && made == before) shape_filter(made, shape_def(0, 0, 0, desired_sensor).filter);
+    if (made && off) shape_filter(made, (b3Filter){0, 0, 0}, false);
+    else if (made && was_off && made == before) shape_filter(made, shape_def(0, 0, 0, desired_sensor).filter, false);
     const bool back = made && was_off && !off;
     // Rejected geometry remains tracked, so a later edit can make it valid.
     // Pack once into a stack buffer for typical shapes (no malloc/free or second flatten for note()).
@@ -1274,7 +1279,7 @@ LIVE_ROWS(hull, 4)
 LIVE_ROWS(height, 5)
 #undef LIVE_ROWS
 
-typedef struct collision_filter { int64_t category, mask; int32_t group; uint8_t padding[4]; } collision_filter;
+typedef struct collision_filter { int64_t category, mask; int32_t group; bool unheard; uint8_t padding[3]; } collision_filter;
 void b3t_collider_filter(int32_t index, const collision_filter *filter, bool present, purr_resident *state)
 {
     (void)state;
@@ -1287,7 +1292,7 @@ void b3t_collider_filter(int32_t index, const collision_filter *filter, bool pre
     r=&changed;
     const b3ShapeId id = shape_of(active, r->shape);
     if (!b3Shape_IsValid(id) || (r->kind & SHAPE_OFF)) return; // One that's off meets nothing, whatever this says
-    shape_filter(r->shape, (b3Filter){(uint64_t)filter->category, (uint64_t)filter->mask, b3Shape_IsSensor(id) ? -1 : filter->group});
+    shape_filter(r->shape, (b3Filter){(uint64_t)filter->category, (uint64_t)filter->mask, b3Shape_IsSensor(id) ? -1 : filter->group}, filter->unheard);
 }
 
 // The records FilterColliders found whose entity's filter was taken away (b3t_unfilter), each with the filter a
@@ -1353,7 +1358,7 @@ static bool filter_rests(const purr_rows *rows, const physics *p, const uint32_t
         if (!b3Shape_IsValid(id) || (r->kind & SHAPE_OFF)) continue;
         const b3Filter has = b3Shape_GetFilter(id);
         if (has.categoryBits != (uint64_t)filter.category || has.maskBits != (uint64_t)filter.mask
-            || has.groupIndex != (b3Shape_IsSensor(id) ? -1 : filter.group)) return false;
+            || has.groupIndex != (b3Shape_IsSensor(id) ? -1 : filter.group) || b3Shape_AreSensorEventsEnabled(id) == filter.unheard) return false;
     }
     return true;
 }
@@ -1389,7 +1394,7 @@ void b3t_apply_filters(purr_rows *rows, physics *p)
     uint64_t content = PURR_HASH_START, version = PURR_HASH_START;
     const bool unwritten = keeping && count && !purr_shard_world_now()
                            && purr_rows_same(rows, PURR_ROWS_ENTITIES, 0, 0, &content, &version)
-                           && purr_rows_same(rows, 0, 0, offsetof(collision_filter, padding), &content, &version);
+                           && purr_rows_same(rows, 0, 0, sizeof(collision_filter), &content, &version);
     version = purr_hash_more(version, &states_made, sizeof states_made); // ...and which state of C's world
     const uint64_t key = unwritten ? run_key(rows, 'F', version) : 0;
     if (key && kept_has(key)) {

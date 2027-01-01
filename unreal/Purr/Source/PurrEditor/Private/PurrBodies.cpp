@@ -268,6 +268,11 @@ bool FPurrBodies::Any(UWorld* Level)
 	return false;
 }
 
+FString FPurrBodies::FShape::Filter() const
+{
+	return FString::Printf(TEXT("Box3D.CollisionFilter { category = %lld, mask = %lld%s }"), Category, Mask, bUnheard ? TEXT(", unheard = true") : TEXT(""));
+}
+
 // `At`: where its geometry is. `In`: where the body is, with no scale. `bStatic`: the body is scenery's
 void FPurrBodies::Shapes(const UPrimitiveComponent* From, const FTransform& At, const FTransform& In, TArray<FShape>& Out, bool bStatic) const
 {
@@ -349,6 +354,7 @@ void FPurrBodies::Shapes(const UPrimitiveComponent* From, UBodySetup* Setup, con
 		Shape.Mask = All || Kinds(From, How) ? All | (bAsked ? Asked : 0) | (Kinds(From, How) ? AskedByKinds : 0) : 0;
 	}
 	Shape.Asks = bReady ? 0 : Kinds(From, How);
+	Shape.bUnheard = !From->GetGenerateOverlapEvents();
 	if (bOpen && !bNamed && bStops != bAsked) // What it never does, whatever it answers from now on
 	{
 		Shape.Beside.Add(bStops ? FString(TEXT("UnrealStops { }")) : AsksOf(Kinds(From, How)));
@@ -470,7 +476,6 @@ void FPurrBodies::Put(const TArray<FShape>& Shapes, TArray<FString>& Out)
 	{
 		return;
 	}
-	auto Its = [](const FShape& Shape) { return FString::Printf(TEXT("Box3D.CollisionFilter { category = %lld, mask = %lld }"), Shape.Category, Shape.Mask); };
 	// A mesh the match's code gives the body is on its entity (SetMesh), and stays as it is when a component beside it is off
 	const FShape* First = Shapes.FindByPredicate([this](const FShape& Shape) { return Shape.Rides.IsEmpty() && !(bShaped && Shape.bNamed); });
 	if (const FShape* Pill = bWalks ? Shapes.FindByPredicate([](const FShape& Shape) { return Shape.Rides.IsEmpty() && !FCString::Strcmp(Shape.Kind, TEXT("Capsule")); }) : nullptr)
@@ -485,7 +490,7 @@ void FPurrBodies::Put(const TArray<FShape>& Shapes, TArray<FString>& Out)
 	{
 		const FString Text = FString::Printf(TEXT("Box3D.%s { %s }"), Shape.Kind, *Shape.Fields);
 		const TArray<FString> Beside = BesideOf(Shape);
-		if (First && Shape.Rides.IsEmpty() && Shape.Category == First->Category && Shape.Mask == First->Mask && Beside == BesideOf(*First) && !Has.Contains(Shape.Kind))
+		if (First && Shape.Rides.IsEmpty() && Shape.Filter() == First->Filter() && Beside == BesideOf(*First) && !Has.Contains(Shape.Kind))
 		{
 			Has.Add(Shape.Kind);
 			Out.Add(Text);
@@ -497,12 +502,12 @@ void FPurrBodies::Put(const TArray<FShape>& Shapes, TArray<FString>& Out)
 			Which = FString::Printf(TEXT("Entity part%d = "), Count);
 			Kept += FString::Printf(TEXT(" its.all.Add(part%d);"), Count++);
 		}
-		Rest += FString::Printf(TEXT("        %sSpawn(Box3D.Part { of = this }, %s, %s%s%s);\n"), *Which, *Text, *Its(Shape), *(Beside.IsEmpty() ? FString() : TEXT(", ") + FString::Join(Beside, TEXT(", "))),
+		Rest += FString::Printf(TEXT("        %sSpawn(Box3D.Part { of = this }, %s, %s%s%s);\n"), *Which, *Text, *Shape.Filter(), *(Beside.IsEmpty() ? FString() : TEXT(", ") + FString::Join(Beside, TEXT(", "))),
 			*(Shape.Rides.IsEmpty() ? Follows : TEXT(", ") + Shape.Rides)); // On a bone it goes by that, which goes by its Actor's (animator.inc)
 	}
 	if (First)
 	{
-		Out.Add(Its(*First));
+		Out.Add(First->Filter());
 		Out.Append(BesideOf(*First)); // Each apart, as a prefab has a `;` after each
 	}
 	if (!Kept.IsEmpty())

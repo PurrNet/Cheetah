@@ -203,12 +203,15 @@ component BodySettings
 // Shared by the shapes on this entity, including a Part's shapes. Categories
 // and masks are bit sets. Equal nonzero groups override the masks: positive
 // groups collide and negative groups do not. Sensors never see other sensors.
+// An `unheard` one's shapes meet what they meet, but no sensor hears of them, and
+// its own sensors hear of nothing (Unreal's Generate Overlap Events, off).
 [Before(PhysicsStages.Step)]
 component CollisionFilter
 {
     long category = 1;
     long mask = -1;
     int group;
+    bool unheard;
 }
 
 // On a Part whose CollisionFilter is its body's (a host where the body has the layers, as Godot's, whose shapes have
@@ -3260,8 +3263,12 @@ system ControllerApart(mut CharacterController controller, CollisionFilter filte
     controller.apart = apart;
     if (apart) controller.kept = KeptFilter { category = filter.category, mask = filter.mask, group = filter.group };
     KeptFilter kept = controller.kept;
-    world.Set<CollisionFilter>(this, apart ? CollisionFilter { category = 0, mask = 0, group = 0 }
-                                           : CollisionFilter { category = kept.category, mask = kept.mask, group = kept.group });
+    world.Edit<CollisionFilter>(this, now)
+    {
+        now.category = apart ? 0 : kept.category;
+        now.mask = apart ? 0 : kept.mask;
+        now.group = apart ? 0 : kept.group;
+    }
 }
 
 // One with no CollisionFilter, which meets everything, is given one the first time it's apart: what's kept aside is what
@@ -3336,12 +3343,13 @@ system PutPartsBack(PartOff taken, without Off, mut World world)
 system FilterPartsAsBodies(with FiltersAsBody, Part part, CollisionFilter filter, mut World world)
 {
     if (!world.TryGet<CollisionFilter>(part.of, out var its)) return;
-    if (filter.category == its.category && filter.mask == its.mask && filter.group == its.group) return;
+    if (filter.category == its.category && filter.mask == its.mask && filter.group == its.group && filter.unheard == its.unheard) return;
     world.Edit<CollisionFilter>(this, own)
     {
         own.category = its.category;
         own.mask = its.mask;
         own.group = its.group;
+        own.unheard = its.unheard;
     }
 }
 
