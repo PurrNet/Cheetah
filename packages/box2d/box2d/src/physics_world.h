@@ -291,6 +291,9 @@ typedef struct b2World
 	// set's held is in an image: an image holds nothing
 	bool holding;
 
+	// Purr: ...and one of them woke since: what's to be held is held again (b2World_IsHolding)
+	bool heldWoke;
+
 	// Purr: how shapes that don't say it themselves mix (b2World_SetMixing)
 	uint32_t mixing;
 } b2World;

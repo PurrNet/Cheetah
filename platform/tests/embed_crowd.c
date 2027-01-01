@@ -237,7 +237,8 @@ PURR_TEST(embed_shared_transform_pages_keep_prediction_error)
     moved.localPosition.x += 3.0f;
     purr_world_copy(&after, &before);
     PURR_REQUIRE(purr_set_Transform(&after, member, moved));
-    const purr_view_correction correction = {&before, &before, &after, &after, 0, 0.5f, false, false, NULL, 0};
+    const purr_view_correction correction = {.before = &before, .before_previous = &before, .after = &after,
+        .after_previous = &after, .alpha = 0.5f};
     purr_local_correct(&local, &correction);
     for (int i = 0; i < 3; i++) {
         packet.verified = i == 1;
@@ -292,7 +293,8 @@ PURR_TEST(embed_corrected_rows_are_written)
     // (A world the match runs is hashed each tick: what names a page is its hash)
     (void)purr_world_hash(&was);
     (void)purr_world_hash(&after);
-    const purr_view_correction correction = {&before, &before, &after, &was, 0, 0.5f, false, false, NULL, 0};
+    const purr_view_correction correction = {.before = &before, .before_previous = &before, .after = &after,
+        .after_previous = &was, .alpha = 0.5f};
     uint32_t standing = 0u;
     for (int i = 0; i < 160; i++) {
         if (i == 4) purr_local_correct(&local, &correction);

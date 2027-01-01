@@ -1,0 +1,189 @@
+// Belts and ways to mix in the ticks a client predicts of what's near its player alone (near_surfaces_test.c): a near thing
+// goes as in the match whatever is far of what it's on, and a far one stays where it was confirmed, whatever starts, turns
+// or mixes otherwise under it. In 3D the lanes are side by side, in 2D one above the other.
+#if IN_3D
+using Box3D;
+#else
+using Box2D;
+#endif
+#if OWNED
+settings { maxPlayers = 2; prediction = Prediction.Owned; }
+#else
+settings { maxPlayers = 2; predictionRange = 40; }
+#endif
+
+input Controls { float push; }
+component Item { int lane; }
+component Pusher { }
+component Drifts { }
+
+// What the test says before anyone joins
+singleton Told { bool beside; Entity drifter; }
+
+scene Main { }
+
+#if IN_3D
+float3 At(float x, float y, int lane) { return float3(x, y, lane * 6); }
+float3 Along(float x) { return float3(x, 0, 0); }
+Box Sized(float x, float y) { return Box { size = float3(x, y, 2) }; }
+Body Tilted(float x, float y, int lane, float turn, BodyType type)
+{
+    return Body { type = type, position = At(x, 0, lane) + quaternion.AxisAngle(float3(0, 0, 1), turn) * float3(0, y, 0), rotation = quaternion.AxisAngle(float3(0, 0, 1), turn) };
+}
+#else
+float2 At(float x, float y, int lane) { return float2(x, y + lane * 6); }
+float2 Along(float x) { return float2(x, 0); }
+Box Sized(float x, float y) { return Box { size = float2(x, y) }; }
+Body Tilted(float x, float y, int lane, float turn, BodyType type)
+{
+    return Body { type = type, position = At(x, 0, lane) + float2(-Math.Sin(turn), Math.Cos(turn)) * y, angle = turn };
+}
+#endif
+
+// Whose a thing is: the first player's, where that is what makes it near
+Owner Whose(bool near)
+{
+#if OWNED
+    if (near) return Owner { player = PlayerID(0) };
+#endif
+    return Owner { };
+}
+
+// Each is spawned with all it will have, so that there are few kinds of entities (a test that adds to any takes minutes to compile)
+Body Floor(float x, int lane) { return Body { type = BodyType.Static, position = At(x, -0.5, lane) }; }
+void Put(float x, int lane, bool near) { Spawn(Body { position = At(x, 0.5, lane) }, Sized(1, 1), Item { lane = lane }, Whose(near)); }
+void Slope(float x) { Spawn(Tilted(x, 0, 3, 0.35, BodyType.Static), Sized(12, 1)); }
+
+component Starts { }  // A belt that starts, goes the other way and stops as the match runs
+component Slips { }   // ...and what holds nothing for a while
+component SlipsLate { }
+component Opens { }   // ...and a floor that isn't there for a while
+
+event(EarlySpawned) Setup(with Main, mut Physics physics) { physics.gravity = Along(0) + Down(10); }
+
+#if IN_3D
+float3 Down(float by) { return float3(0, -by, 0); }
+#else
+float2 Down(float by) { return float2(0, -by); }
+#endif
+
+event(PlayerJoined joined) Join(mut Told told)
+{
+    bool first = joined.player == PlayerID(0);
+    float x = first ? 0 : told.beside ? 2 : 400;
+    Spawn(Floor(x, 0), Sized(first ? 20 : 4, 1));
+    Spawn(Body { position = At(x, 0.5, 0) }, Sized(1, 1), Owner { player = joined.player }, Pusher);
+    if (!first) return;
+    // 1: a far belt, with one near on it that goes out of the range, and one far
+    Spawn(Floor(50, 1), Sized(100, 1), Belt { velocity = Along(3) });
+    Put(30, 1, true);
+    Put(70, 1, false);
+    // 2: a near belt that starts, under one near and one far that sleep
+    Spawn(Floor(30, 2), Sized(100, 1), Starts, Whose(true));
+    Put(5, 2, true);
+    Put(60, 2, false);
+    // 3: a near slab that slips down its slope, and a far one, and two more that are told so after the step
+    for (int i = 0; i < 2; i++)
+    {
+        float at = i == 0 ? 5 : 70;
+        float late = i == 0 ? 22 : 90;
+        Slope(at);
+        Spawn(Tilted(at, 1, 3, 0.35, BodyType.Dynamic), Sized(1, 1), Item { lane = 3 }, Whose(i == 0), Slips);
+        Slope(late);
+        Spawn(Tilted(late, 1, 3, 0.35, BodyType.Dynamic), Sized(1, 1), Item { lane = 3 }, Whose(i == 0), SlipsLate);
+    }
+    // 4: a near floor that slips, with a far one on it
+    Spawn(Floor(30, 4), Sized(100, 1), Whose(true), Slips);
+    Put(5, 4, true);
+    Put(60, 4, false);
+    // 5: a far body's part that is a belt
+    Entity whole = Spawn(Body { type = BodyType.Static, position = At(50, -2, 5) }, Sized(1, 1));
+    Spawn(Part { of = whole }, LongPart(), Belt { velocity = Along(2) });
+    Put(5, 5, true);
+    // 6: a near floor that is off for a while, with a far one on it
+    Spawn(Floor(30, 6), Sized(100, 1), Whose(true), Opens);
+    Put(5, 6, true);
+    Put(60, 6, false);
+    // -3: what drifts, and is the first player's from tick 60 on
+    told.drifter = Spawn(Body { position = At(5, 0.5, -3), velocity = Along(3), gravityScale = 0 }, Sized(1, 1), Owner { }, Drifts);
+    // -1 and -2: a far wall that's out of the world all along, where a near thing stands
+    for (int lane = -2; lane < 0; lane++)
+    {
+        Spawn(Floor(30, lane), Sized(100, 1), Whose(true));
+        Put(5, lane, true);
+    }
+    mut var wall = Body { type = BodyType.Static, position = At(50, 0.5, -1) };
+    Spawn(wall, Sized(100, 1), Off);
+    wall.position = At(50, 0.5, -2);
+#if IN_3D
+    Spawn(wall, Sized(100, 1), BodySettings { enabled = false });
+#else
+    wall.paused = true;
+    Spawn(wall, Sized(100, 1));
+#endif
+}
+
+#if IN_3D
+Box LongPart() { return Box { size = float3(100, 1, 2), offset = float3(0, 1.5, 0) }; }
+#else
+Box LongPart() { return Box { size = float2(100, 1), offset = float2(0, 1.5) }; }
+#endif
+
+[Before(PhysicsStages.Step)]
+system Start(with Starts, Time time, mut World world)
+{
+    int at = time.tick % 120;
+    if (at == 60) this.Add(Belt { velocity = Along(2) });
+    if (at == 80 && world.Has<Belt>(this)) world.Edit<Belt>(this, belt) { belt.velocity = Along(-2); }
+    if (at == 100 && world.Has<Belt>(this)) this.Remove(Belt);
+}
+
+[Before(PhysicsStages.Step)]
+system Slip(with Slips, Time time)
+{
+    int at = time.tick % 120;
+    if (at == 70) this.Add(Mixing { friction = Mix.Taken });
+    if (at == 110) this.Remove(Mixing);
+}
+
+// What is written after the step is in the tick's end, and C's world has it from the next tick on, which the test predicts
+// from after each of these
+[After(PhysicsStages.Step)]
+system SlipLate(with SlipsLate, Time time, mut World world)
+{
+    int at = time.tick;
+    if (at == 68 || at == 180) this.Add(Mixing { friction = Mix.Taken });
+    if ((at == 89 || at == 201) && world.Has<Mixing>(this)) world.Edit<Mixing>(this, mixing) { mixing.friction = Mix.Maximum; }
+    if ((at == 103 || at == 215) && world.Has<Mixing>(this)) world.Edit<Mixing>(this, mixing) { mixing.friction = Mix.Taken; }
+    if (at == 110 || at == 222) this.Remove(Mixing);
+}
+
+[Before(PhysicsStages.Step)]
+system Open(with Opens, Time time)
+{
+    int at = time.tick % 120;
+    if (at == 86) this.Add(Off);
+    if (at == 96) this.Remove(Off);
+}
+
+// What is the whole world's: how it's pulled, and how what says nothing mixes. Everything wakes for it
+[Before(PhysicsStages.Step)]
+system Turn(mut Physics physics, Time time)
+{
+    if (time.tick == 130) physics.gravity = Along(0.2) + Down(10);
+    if (time.tick == 250) physics.gravity = Down(10);
+    if (time.tick == 170) physics.frictionMix = Mix.Minimum;
+    if (time.tick == 290) physics.frictionMix = Mix.Usual;
+}
+
+[Before(PhysicsStages.Step)]
+system Take(with Pusher, Owner owner, Told told, Time time, mut World world)
+{
+    if (time.tick == 60 && owner.player == PlayerID(0)) world.Edit<Owner>(told.drifter, of) { of.player = owner.player; }
+}
+
+[Before(PhysicsStages.Step)]
+system Push(Controls controls, mut Body body, with Pusher, with Owner)
+{
+    body.velocity.x = controls.push;
+}

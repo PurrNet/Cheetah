@@ -147,7 +147,7 @@ typedef struct b2ContactSim
 bool b2CanCollide( b2ShapeType typeA, b2ShapeType typeB );
 
 void b2CreateContact( b2World* world, b2Shape* shapeA, b2Shape* shapeB );
-void b2DestroyContact( b2World* world, b2Contact* contact );
+void b2DestroyContact( b2World* world, b2Contact* contact, bool wakeBodies );
 
 b2ContactSim* b2GetContactSim( b2World* world, b2Contact* contact );
 

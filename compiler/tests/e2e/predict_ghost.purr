@@ -1,0 +1,55 @@
+// A wall moving just across the border pushes a player trying to walk through it.
+settings
+{
+    shards = true;
+#if RANGE
+    reach = 4;
+    predictionRange = 7;
+#else
+    reach = 6;
+#endif
+#if OWNED
+    prediction = Prediction.Owned;
+#endif
+}
+component Block { [Position] float2 at; int walked; }
+component Sign { string word; int number; }
+component Walker { [Position] float2 at; int pushed; int copies; }
+scene Main { }
+
+event(EarlySpawned) Wall(with Main)
+{
+    for (var i = 0; i < 17; i++)
+        Spawn(Block { at = float2(1, i - 8) }, Sign { word = "wall" });
+}
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Walker { at = float2(-1, 0) }, Owner { player = joined.player });
+}
+
+system Move(mut Block block, mut Sign sign)
+{
+    block.walked++;
+    sign.word = block.walked % 2 == 0 ? "even" : "odd";
+    sign.number = block.walked;
+    block.at.x += block.walked % 40 < 20 ? 0.04 : -0.04;
+#if RANGE
+    if (block.at.y == 1) block.at.x = block.walked % 40 < 20 ? 3.8 : 4.2;
+#endif
+}
+
+system Walk(mut Walker walker, query (Block b) wall)
+{
+    walker.at.x += 0.06;
+    walker.copies = 0;
+    foreach (var row in wall)
+    {
+        if (!Shards.Owns(row.entity)) walker.copies++;
+        if (row.b.at.y == 0 && walker.at.x + 3 > row.b.at.x)
+        {
+            walker.at.x = row.b.at.x - 3;
+            walker.pushed++;
+        }
+    }
+}

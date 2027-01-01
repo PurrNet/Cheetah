@@ -9,6 +9,7 @@
 
 #include "purr/events.h"
 #include "purr/page.h"
+#include "purr/predict_rows.h"
 #include "purr/rows.h"
 
 _Static_assert(PURR_PACKET_ENTITY == sizeof(purr_entity) + 16u, "entity packet row layout");
@@ -312,6 +313,14 @@ static uint64_t page_from(const uint64_t from, const purr_page *page)
     return purr_packet_from(purr_packet_from(from, __atomic_load_n(&page->hash, __ATOMIC_RELAXED)), hashed);
 }
 
+// Same for hidden pages (purr_far) that world hashing never visits: hash once on first packet read.
+static uint64_t page_from_hashed(const uint64_t from, purr_page *page, const uint32_t bytes)
+{
+    const uint32_t hashed = __atomic_load_n(&page->hashed, __ATOMIC_ACQUIRE);
+    const uint64_t hash = hashed == bytes ? __atomic_load_n(&page->hash, __ATOMIC_RELAXED) : purr_page_hash(page, bytes);
+    return purr_packet_from(purr_packet_from(from, hash), bytes);
+}
+
 // By the writing of each page, and not by what it holds
 uint64_t purr_packet_entities_from(const purr_entities *t)
 {
@@ -327,6 +336,18 @@ uint64_t purr_packet_columns_from(uint64_t from, const purr_table *t, const purr
     from = purr_packet_from(from, t->count);
     for (uint32_t chunk = 0; from && chunk < t->chunks; chunk++) {
         for (uint32_t k = 0; from && k < lanes; k++) from = page_from(from, t->pages[chunk * c->count + column + k]);
+    }
+    return from;
+}
+
+uint64_t purr_packet_columns_from_hashed(uint64_t from, const purr_table *t, const purr_columns *c, const uint32_t column, const uint32_t lanes)
+{
+    from = purr_packet_from(from, t->count);
+    for (uint32_t chunk = 0; from && chunk < t->chunks; chunk++) {
+        const uint32_t rows = purr_table_rows(t, c->shift, chunk);
+        for (uint32_t k = 0; from && k < lanes; k++) {
+            from = page_from_hashed(from, t->pages[chunk * c->count + column + k], rows * c->sizes[column + k]);
+        }
     }
     return from;
 }
@@ -457,12 +478,16 @@ void purr_packet_far(purr_packet *p, const purr_entities *drawn, const purr_enti
         p->far_page_capacity = pages + pages / 2u + 16u;
         p->far_page_same = purr_alloc_zeroed(p->far_page_capacity, sizeof *p->far_page_same);
     }
+    bool all_same = pages > 0u;
     for (uint32_t i = 0; i < pages; i++) {
-        p->far_page_same[i] = purr_entities_page_shared(drawn, confirmed, i) && (!before || purr_entities_page_shared(confirmed, before, i));
+        const uint8_t same = purr_entities_page_shared(drawn, confirmed, i) && (!before || purr_entities_page_shared(confirmed, before, i));
+        p->far_page_same[i] = same;
+        all_same &= same != 0u;
     }
     p->far_page_count = pages;
     const uint64_t a = purr_packet_entities_from(drawn), b = purr_packet_entities_from(confirmed);
     p->far_same = a && a == b;
+    p->far_all_same = all_same;
     p->far_entities = a && b ? purr_packet_from(a, b) : 0u;
 }
 
@@ -476,10 +501,17 @@ static uint64_t far_lanes(const purr_packet_rows *r, const purr_table *t, const 
 }
 
 // The 64ths with a row drawn from the confirmed worlds, which is never blended with this world's of the tick before
-static uint64_t rows_drawn_far(const purr_packet_rows *r)
+static uint64_t rows_drawn_far(const purr_packet_rows *r, bool *const all_far)
 {
-    if (!r->far_now) return 0;
+    if (all_far) *all_far = false;
+    if (!r->far_now || !r->count) return 0;
     const uint8_t *const tags = purr_page_data(r->now->pages[r->chunk * r->columns->count + r->far_column]);
+    if (purr_bytes_all_zero(tags, r->count)) return 0;
+    if (purr_bytes_all_nonzero(tags, r->count)) {
+        if (all_far) *all_far = true;
+        const uint32_t last = (r->count - 1u) >> r->shift;
+        return last >= 63u ? UINT64_MAX : (UINT64_C(2) << last) - 1u;
+    }
     uint64_t fars = 0;
     for (uint32_t i = 0; i < r->count; i++) fars |= (uint64_t)(tags[i] != 0) << (i >> r->shift);
     return fars;
@@ -487,17 +519,22 @@ static uint64_t rows_drawn_far(const purr_packet_rows *r)
 
 // The 64ths to write for the rows drawn from the confirmed worlds, by what those hold, as purr_packet_rows_due goes by
 // what the drawn world does. `had` is what the last packet's rows were written from, NULL where they were others
-static uint64_t rows_far(const purr_packet *p, const purr_packet_rows *r, const struct purr_packet_part *had, struct purr_packet_part *part)
+static uint64_t rows_far(const purr_packet *p, const purr_packet_rows *r, const struct purr_packet_part *had,
+                         struct purr_packet_part *part, bool *const all_far)
 {
+    if (all_far) *all_far = false;
     if (!r->far_now) return had && had->fars ? UINT64_MAX : 0u;
     purr_page *const *const now = &r->now->pages[r->chunk * r->columns->count];
-    part->fars = rows_drawn_far(r);
+    part->fars = rows_drawn_far(r, all_far);
     if (!part->fars) return had && had->fars ? UINT64_MAX : 0u;
-    part->tags = p->far_entities ? page_from(p->far_entities, now[r->far_column]) : 0u;
+    const bool far_blended = r->blends && r->far_before && p->far_alpha < 1.0f;
+    part->tags = p->far_entities ? purr_packet_from(page_from_hashed(p->far_entities, now[r->far_column], r->count), far_blended) : 0u;
     const uint64_t entities = page_from(1u, now[0]);
     part->far_now = far_lanes(r, r->far_now, entities);
-    part->far_before = r->far_before ? far_lanes(r, r->far_before, entities) : part->far_now;
+    part->far_before = far_blended ? far_lanes(r, r->far_before, entities) : part->far_now;
     const bool named = part->far_now && part->far_before;
+    const bool same_tags = had && part->tags && had->tags == part->tags && named;
+    if (!far_blended && same_tags && had->far_now == part->far_now) return 0u;
     if (!named) part->far_changed = UINT64_MAX;
     else if (part->far_now == part->far_before) part->far_changed = 0;
     else if (had && had->far_now == part->far_now && had->far_before == part->far_before) part->far_changed = had->far_changed;
@@ -506,9 +543,9 @@ static uint64_t rows_far(const purr_packet *p, const purr_packet_rows *r, const 
         part->far_changed = rows_changed(r->far_now->pages + at, r->far_before->pages + at, &r->columns->sizes[r->column], r->lanes, r->count,
                                          r->shift);
     }
-    if (!had || !part->tags || had->tags != part->tags || !named) return UINT64_MAX;
+    if (!same_tags || (far_blended && !p->far_all_same)) return UINT64_MAX;
     const uint64_t others = had->far_now == part->far_now ? 0u : had->far_now == part->far_before ? part->far_changed : UINT64_MAX;
-    return part->fars & (others | part->far_changed | had->far_changed);
+    return part->fars & (others | (far_blended ? part->far_changed | had->far_changed : 0u));
 }
 
 void purr_packet_eased(purr_packet *p, const purr_attached *corrections, const purr_columns *columns, const purr_entities *t)
@@ -545,6 +582,8 @@ void purr_packet_rows_due(purr_packet *p, purr_packet_rows *r)
     r->from = r->to = 0;
     r->shift = r->count > 64u ? 26u - (uint32_t)__builtin_clz(r->count - 1u) : 0u;
     r->due = r->apart = UINT64_MAX;
+    r->far_none = r->far_now == NULL;
+    r->far_all = false;
 
     const uint32_t at = p->part_count++;
     p->parts = grown(p->parts, &p->part_capacity, at + 1u, sizeof *p->parts);
@@ -570,7 +609,7 @@ void purr_packet_rows_due(purr_packet *p, purr_packet_rows *r)
     if (!shape || !from) {
         if (blended) {
             const purr_entity *const entities = purr_page_data(now[0]);
-            r->apart = blended_apart(p, r, now, before, first, entities, rows_eased(p, r, entities) | rows_drawn_far(r));
+            r->apart = blended_apart(p, r, now, before, first, entities, rows_eased(p, r, entities) | rows_drawn_far(r, NULL));
         }
         p->section_same = false;
         return;
@@ -589,16 +628,24 @@ void purr_packet_rows_due(purr_packet *p, purr_packet_rows *r)
     const purr_entity *const entities = purr_page_data(now[0]);
     const uint64_t eased = rows_eased(p, r, entities);
     struct purr_packet_part far = {0};
-    const uint64_t far_due = rows_far(p, r, had.shape == shape ? &had : NULL, &far);
-    if (blended) r->apart = blended_apart(p, r, now, before, first, entities, eased | far.fars);
-    const uint64_t moving = blended ? changed | r->apart : eased;
+    bool all_far = false;
+    const uint64_t far_due = rows_far(p, r, had.shape == shape ? &had : NULL, &far, &all_far);
+    r->far_none = r->far_now == NULL || far.fars == 0u;
+    r->far_all = all_far && p->far_all_same && far.far_now != 0u && (!r->blends || !r->far_before || far.far_before != 0u);
+    const uint64_t apart_near = blended ? blended_apart(p, r, now, before, first, entities, eased) : 0u;
+    if (blended) r->apart = apart_near | far.fars;
+    const uint64_t moving = blended ? changed | apart_near : eased;
     *part = (struct purr_packet_part){.shape = shape, .now = from, .before = was, .changed = changed, .moving = moving, .eased = eased, .alpha = alpha,
                                       .tags = far.tags, .far_now = far.far_now, .far_before = far.far_before, .fars = far.fars, .far_changed = far.far_changed};
     if (had.shape == shape) {
-        const uint64_t others = had.now == from ? 0u : next_tick ? changed : UINT64_MAX;
-        // (What's written though nothing moves is written again: only a correction's row, or one by itself, goes on so)
-        const bool again = same_ticks && had.alpha == alpha && p->slots_same && p->slots_were_same;
-        r->due = others | far_due | (again ? eased | had.eased : moving | had.moving);
+        if (all_far && far.tags && had.tags == far.tags) {
+            r->due = far_due | eased | had.eased;
+        } else {
+            const uint64_t others = had.now == from ? 0u : next_tick ? changed : UINT64_MAX;
+            // (What's written though nothing moves is written again: only a correction's row, or one by itself, goes on so)
+            const bool again = same_ticks && had.alpha == alpha && p->slots_same && p->slots_were_same;
+            r->due = others | far_due | (again ? eased | had.eased : moving | had.moving);
+        }
     }
     p->section_same &= !r->due;
 }

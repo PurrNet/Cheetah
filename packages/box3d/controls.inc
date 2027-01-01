@@ -115,10 +115,10 @@ void b3t_body_settings(purr_rows *rows, physics *p)
     const bool unwritten = keeping && purr_rows_same(rows, 0, 0, NOW, &content, &version)
                            && purr_rows_same(rows, 0, WEIGHT, 4, &content, &version)
                            && purr_rows_same(rows, 1, 0, sizeof(body_settings), &content, &version);
-    const uint64_t key = unwritten ? run_key(rows, 'S', version) : 0;
+    const uint64_t key = unwritten ? run_key(rows, 'S', in_line(version)) : 0;
     const bool all_in = !off_marked && world->solverSets.data[b3_disabledSet].bodySims.count == 0;
     const bool asked = purr_rows_asked(rows);
-    if (asked && !settings_moved && key && all_in && states_made == configured_at && kept_has(key)) return;
+    if (asked && !settings_moved && key && all_in && on->made == on->configured_at && kept_has(key)) return;
     const int32_t *ids = purr_rows_ints(rows, 0, offsetof(body, id));
     const int32_t *ids_high = purr_rows_ints(rows, 0, offsetof(body, id) + 4);
     const int32_t *applied = purr_rows_ints(rows, 0, WEIGHT); // settings_applied is its second byte
@@ -280,9 +280,9 @@ void b3t_weigh(purr_rows *rows, physics *p)
     uint64_t content = PURR_HASH_START, version = PURR_HASH_START;
     const bool unwritten = keeping && count && purr_rows_same(rows, 0, 0, NOW, &content, &version)
                            && purr_rows_same(rows, 0, WEIGHT, WEIGHT_BYTES, &content, &version);
-    const uint64_t key = unwritten ? run_key(rows, 'W', version) : 0;
+    const uint64_t key = unwritten ? run_key(rows, 'W', in_line(version)) : 0;
     const bool asked = purr_rows_asked(rows);
-    if (asked && !weights_moved && key && masses_moved() == weighed_at && kept_has(key)) return;
+    if (asked && !weights_moved && key && masses_moved() == on->weighed_at && kept_has(key)) return;
     // Most bodies have no mass or center of their own, and Box3D none from them: a float and the four bytes from
     // `rewind` say so, the third of them 1 (automaticCenterOfMass) and the fourth 0 (weighed)
     const uint32_t *flags = (const uint32_t *)purr_rows_ints(rows, 0, WEIGHT);

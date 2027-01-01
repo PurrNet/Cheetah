@@ -4,6 +4,10 @@
 #include "purr/resident.h"
 #include "purr_test.h"
 
+#if __has_feature(address_sanitizer)
+#include <sanitizer/asan_interface.h>
+#endif
+
 // Resident state (purr/resident.h): the arena a library allocates from, what
 // a commit keeps of it and what a restore brings back, and the field's own
 // functions. No library here: the test stands in for one.
@@ -270,6 +274,134 @@ static bool stand_in_unpack(void *context, purr_resident *r, purr_reader *rd, co
     return true;
 }
 
+// A library with a pointer in its state: a list of blocks, each with the number of its place
+typedef struct link {
+    struct link *next;
+    uint32_t number;
+    uint8_t rest[20000];
+} link;
+
+// Its head is in the user bytes, which are aligned to 4 alone
+static link **head_of(const purr_arena *a)
+{
+    return (link **)(((uintptr_t)purr_arena_user_read(a) + sizeof(link *) - 1u) & ~(uintptr_t)(sizeof(link *) - 1u));
+}
+
+// Restores `r` as such a library does, and gives the arena it's in
+static purr_arena *go_to(const uint64_t kind, const purr_resident *r, uint32_t *restores)
+{
+    purr_arena *a = purr_resident_arena_for(kind, r);
+    if (purr_arena_stamp(a) == r->stamp && purr_arena_is(a, r)) return a;
+    ++*restores;
+    if (!purr_arena_restore(a, r)) return a;
+    purr_arena_range others[PURR_ARENAS_MOST];
+    const uint32_t count = purr_arena_others(a, others);
+    for (link **p = head_of(a); *p; p = &(*p)->next) {
+        for (uint32_t i = 0; i < count; i++) {
+            const size_t at = (size_t)((const uint8_t *)*p - (const uint8_t *)others[i].base);
+            if (at < others[i].bytes) {
+                *p = (link *)(void *)((uint8_t *)(uintptr_t)purr_arena_page_at(a, 0) + at);
+                break;
+            }
+        }
+    }
+    return a;
+}
+
+static bool chain_is(const purr_arena *a, const uint32_t links)
+{
+    uint32_t n = 0;
+    for (const link *l = *head_of(a); l; l = l->next, n++) {
+        if (!purr_arena_holds(a, l) || l->number != links - n) return false;
+    }
+    return n == links;
+}
+
+static void add_link(purr_arena *a, purr_resident *r, const uint64_t stamp)
+{
+    link *l = purr_arena_alloc(a, sizeof *l);
+    link **head = head_of(a);
+    l->next = *head;
+    l->number = *head ? (*head)->number + 1u : 1u;
+    *head = l;
+    purr_arena_touch(a, head, sizeof *head);
+    purr_arena_commit(a, r, stamp, 0);
+}
+
+PURR_TEST(resident_states_asked_for_in_turn_each_have_an_arena)
+{
+    const uint64_t kind = purr_resident_kind_of("states"); // Another test's, as a process can have few
+    purr_resident now = {0}, ahead = {0};
+    uint32_t restores = 0;
+    purr_resident_arenas_drop(kind);
+    purr_arena *first = purr_resident_arena(kind);
+    for (uint64_t s = 1; s <= 10; s++) add_link(first, &now, s);
+    PURR_CHECK(purr_resident_arena_for(kind, &now) == first);
+
+    // Further on, and back at the confirmed one: there's one arena until one of them is asked for again
+    purr_resident_copy(&ahead, &now);
+    add_link(first, &ahead, 100);
+    PURR_CHECK(purr_resident_arenas(kind, NULL) == 1);
+    uint64_t next = 200;
+    for (int turn = 0; turn < 20; turn++) {
+        purr_arena *a = go_to(kind, &now, &restores);
+        PURR_CHECK(chain_is(a, 10));
+        a = go_to(kind, &ahead, &restores);
+        PURR_CHECK(chain_is(a, 11));
+    }
+    size_t bytes;
+    PURR_CHECK(purr_resident_arenas(kind, &bytes) == 2);
+    PURR_CHECK(bytes >= 2 * 11 * sizeof(link));
+    PURR_CHECK(restores <= 4); // Then each is where it was
+
+    // A state goes on in the other's arena, and back in its own, with its pointers into the one it's in
+    for (int turn = 0; turn < 40; turn++) {
+        purr_resident_copy(turn & 1 ? &now : &ahead, turn & 1 ? &ahead : &now);
+        purr_resident *r = turn % 3 ? &now : &ahead;
+        purr_arena *a = go_to(kind, r, &restores);
+        const uint32_t links = (*head_of(a))->number;
+        PURR_CHECK(chain_is(a, links));
+        add_link(a, r, next++);
+        PURR_CHECK(chain_is(a, links + 1u));
+        PURR_CHECK(purr_arena_differs(a, r) == -1);
+    }
+
+    // One nothing asks for any more is let go of, and what it held goes elsewhere when it's asked for after all
+    const uint32_t was = purr_resident_arenas(kind, NULL);
+    PURR_CHECK(was >= 2);
+    uint32_t links = 0;
+    for (int i = 0; i < 5000 && purr_resident_arenas(kind, NULL) > 1; i++) links = (*head_of(go_to(kind, &now, &restores)))->number;
+    PURR_CHECK(purr_resident_arenas(kind, &bytes) == 1);
+    PURR_CHECK(chain_is(go_to(kind, &now, &restores), links));
+    purr_arena *a = go_to(kind, &ahead, &restores);
+    PURR_CHECK(chain_is(a, (*head_of(a))->number));
+
+    // Another one each time, whose others have nothing left to point to
+    purr_resident_arenas_test(0, true);
+    const uint32_t before = restores;
+    for (int i = 0; i < 30; i++) {
+        purr_resident *r = i & 1 ? &now : &ahead;
+        a = go_to(kind, r, &restores);
+        PURR_CHECK(chain_is(a, (*head_of(a))->number));
+        if (i % 5 == 4) add_link(a, r, next++);
+    }
+    PURR_CHECK(purr_resident_arenas(kind, NULL) == 1);
+    PURR_CHECK(restores - before == 30);
+
+    // Never more than there may be, and with nothing kept there's the first again
+    purr_resident_arenas_test(1, false);
+    for (int i = 0; i < 6; i++) go_to(kind, i & 1 ? &now : &ahead, &restores);
+    PURR_CHECK(purr_resident_arenas(kind, NULL) == 1);
+    purr_resident_arenas_test(0, false);
+    purr_resident_arenas_drop(kind);
+    PURR_CHECK(purr_resident_arenas(kind, NULL) == 1);
+    PURR_CHECK(purr_arena_stamp(purr_resident_arena(kind)) == 0);
+    a = go_to(kind, &now, &restores);
+    PURR_CHECK(chain_is(a, (*head_of(a))->number));
+    purr_resident_free(&now);
+    purr_resident_free(&ahead);
+}
+
 PURR_TEST(resident_packs_through_its_kind)
 {
     purr_resident_kind k = {.name = "packs", .pack = stand_in_pack, .unpack = stand_in_unpack};
@@ -312,6 +444,71 @@ PURR_TEST(resident_registry_is_adopted_with_its_arenas)
     memset(&table, 0xa5, sizeof table);
     PURR_CHECK(purr_resident_arena(purr_resident_kind_of("kept")) == a);
 }
+
+static int relinks;
+static purr_arena *relinked_as;
+
+static void count_relink(void *context, purr_arena *a)
+{
+    (void)context;
+    relinks++;
+    relinked_as = a;
+}
+
+// A library is told to take an arena over when another build left what's in it, and not when the registry only moves to
+// another local state: it has what it left there, and may have let go of it since
+PURR_TEST(resident_arena_is_taken_over_only_from_another_build)
+{
+    const purr_resident_kind k = {.name = "states", .relink = count_relink}; // (Another test's kind)
+    const uint64_t kind = purr_resident_register(&k);
+    purr_arena *own = purr_resident_arena(kind);
+    relinks = 0;
+    purr_residents first = {0}, second = {0};
+    purr_residents_adopt(&first);
+    PURR_CHECK(purr_resident_arena(kind) == own);
+    purr_residents_adopt(&second);
+    PURR_CHECK(purr_resident_arena(kind) == own);
+    purr_residents_release(&second);
+    purr_residents_adopt(&second); // With its arenas in it, as a match's own is once frames of another tick had theirs
+    PURR_CHECK(purr_resident_arena(kind) == own);
+    PURR_CHECK(relinks == 0);
+
+    // A registry with another arena in it, as the host hands the next build
+    purr_residents theirs = second;
+    purr_arena *left = arena_of("kept");
+    for (int i = 0; i < PURR_RESIDENT_KINDS; i++) {
+        if (theirs.arena[i] == own) theirs.arena[i] = left;
+    }
+    purr_residents_adopt(&theirs);
+    PURR_CHECK(purr_resident_arena(kind) == left && relinks == 1 && relinked_as == left);
+    PURR_CHECK(purr_resident_arena(kind) == left && relinks == 1);
+    // ...and one that's emptied before anything asked for it has nothing to take over
+    purr_residents_adopt(&second);
+    purr_resident_arenas_drop(kind);
+    PURR_CHECK(purr_resident_arena(kind) == own && relinks == 1);
+    purr_residents_release(&theirs);
+    purr_residents_release(&second);
+    purr_residents_release(&first);
+    arena_of("states");
+}
+
+#if __has_feature(address_sanitizer)
+// What an arena doesn't hold can't be read: the sanitizer says so where the system has zeros there
+PURR_TEST(resident_arena_let_go_of_is_out_of_reach)
+{
+    purr_arena *a = arena_of("states");
+    const uint64_t kind = purr_resident_kind_of("states");
+    purr_resident_arenas_drop(kind);
+    uint8_t *block = purr_arena_alloc(a, 3u * PURR_ARENA_PAGE);
+    PURR_CHECK(!__asan_region_is_poisoned(block, 3u * PURR_ARENA_PAGE));
+    PURR_CHECK(__asan_address_is_poisoned((const uint8_t *)purr_arena_page_at(a, 0) + ((size_t)64 << 20) - 1u));
+    purr_resident_arenas_drop(kind);
+    PURR_CHECK(__asan_address_is_poisoned(block) && __asan_address_is_poisoned(block + 3u * PURR_ARENA_PAGE - 1u));
+    block = purr_arena_alloc(a, 3u * PURR_ARENA_PAGE);
+    PURR_CHECK(!__asan_region_is_poisoned(block, 3u * PURR_ARENA_PAGE));
+    purr_resident_arenas_drop(kind);
+}
+#endif
 
 static bool registered(const purr_residents *t, const purr_arena *a)
 {

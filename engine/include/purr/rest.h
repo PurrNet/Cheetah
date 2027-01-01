@@ -35,6 +35,10 @@ typedef struct purr_rest {
 // `lanes` columns from `first` on
 purr_rest purr_rest_start(uint32_t what, uint32_t archetype, uint32_t chunk, uint32_t rows);
 void purr_rest_lanes(purr_rest *r, const purr_table *t, const purr_columns *c, uint32_t chunk, uint32_t first, uint32_t lanes);
+// Which of the rows a predicted tick leaves as they are (purr_far), by the marks themselves: they're written anew for each
+// prediction, and no hash is made of a predicted world, so their page wouldn't say that they're the same again. Nothing
+// where the chunk's archetype has none (UINT16_MAX)
+void purr_rest_marks(purr_rest *r, const purr_table *t, const purr_columns *c, uint32_t chunk, uint32_t column, uint32_t rows);
 // From here on it's the other of a system's two numbers
 void purr_rest_more(purr_rest *r);
 
@@ -105,7 +109,7 @@ uint64_t purr_rest_under(uint64_t key, uint64_t above);
 // left alone by its number, and one whose rows all move is tried again only now and then.
 typedef struct purr_rest_rows purr_rest_rows;
 
-// Lanes a system reads, or changes
+// Lanes a system reads, or changes: none, where the first is UINT16_MAX
 typedef struct purr_rest_span {
     uint32_t first, lanes;
     bool written;

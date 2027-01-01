@@ -28,8 +28,9 @@ plugins: [purr({ pixels: true })],
   are 100 times as large as in meters, and its torques 10,000 times.
 - **A tilemap's first row is its top one.** A `ChainCollider` that is ground has its `points` from left to right; in meters they
   go from right to left.
-- **Set `Chunks.size` in pixels** if you use [chunks](chunks.md), like `1600`. `Vec3.up` is still `(0, 1, 0)`, which is down
-  on the page.
+- **Distances in settings are pixels too.** Set `Chunks.size` if you use [chunks](chunks.md), like `1600`, and
+  `predictionRange` if you use one, like `4000`.
+- **`Vec3.up` is still `(0, 1, 0)`**, which is down on the page.
 
 `@purrnet/three` and `@purrnet/babylon` show matches in meters only.
 

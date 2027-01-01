@@ -1,0 +1,104 @@
+// Units that walk about, run after heroes, stand in each other's way and hurt who they touch, over the edge of what's near
+
+component Unit
+{
+    [Position] float2 at;
+    float2 goal;
+    float speed;
+    float health;
+    int walked;
+    int bumps;
+    int rest;
+    [Native] long tainted;
+}
+
+event(EarlySpawned) Fill(with Main)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    var count = 6 + random.NextInt(50);
+    for (var i = 0; i < count; i++)
+        Spawn(Unit { at = Anywhere(random, 38), goal = Anywhere(random, 38), speed = 0.02 + random.NextFloat() * 0.06, health = 50 });
+}
+
+// A rerun can see a newer guess for a ghost. Trace those reads like reads across the prediction boundary.
+system Mark(mut Hero hero,
+#if !ALL
+    query (Hero h, with Far) heroes, query (Unit u, with Far) units,
+#endif
+    query (Unit u) all, query (Hero h) others, Time time)
+{
+#if !ALL
+    foreach (var row in heroes) if (Within(row.h.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
+    foreach (var row in units) if (Within(row.u.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
+#endif
+    foreach (var row in all) if ((!Shards.Owns(row.entity) || row.u.tainted != 0) && Within(row.u.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
+    foreach (var row in others) if ((!Shards.Owns(row.entity) || row.h.tainted != 0) && Within(row.h.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
+}
+
+[After(Mark)]
+system MarkUnits(mut Unit unit,
+#if !ALL
+    query (Hero h, with Far) heroes, query (Unit u, with Far) units,
+#endif
+    query (Unit u) all, query (Hero h) others, Time time)
+{
+#if !ALL
+    foreach (var row in heroes) if (Within(row.h.at, unit.at, 5)) unit.tainted = time.tick + 1;
+    foreach (var row in units) if (Within(row.u.at, unit.at, 1)) unit.tainted = time.tick + 1;
+#endif
+    foreach (var row in all) if ((!Shards.Owns(row.entity) || row.u.tainted != 0) && Within(row.u.at, unit.at, 1)) unit.tainted = time.tick + 1;
+    foreach (var row in others) if ((!Shards.Owns(row.entity) || row.h.tainted != 0) && Within(row.h.at, unit.at, 5)) unit.tainted = time.tick + 1;
+}
+
+// Heroes are pushed by who touches them, and hurt
+[After(MarkUnits), Before(Drive)]
+system Touch(mut Hero hero, query (Unit u) units)
+{
+    foreach (var row in units)
+    {
+        var way = hero.at - row.u.at;
+        var near = Math.LengthSq(way);
+        if (near > 2.25 || near < 0.0001) continue;
+        hero.pushed += way / Math.Sqrt(near) * 0.02;
+        hero.health -= 0.1;
+        hero.hits += 1;
+    }
+}
+
+[After(Drive)]
+system Chase(mut Unit unit, query (Hero h) heroes)
+{
+    if (unit.rest > 0) { unit.rest -= 1; return; }
+    mut var best = 25.0;
+    mut var goal = unit.goal;
+    foreach (var row in heroes)
+    {
+        var near = Math.LengthSq(row.h.at - unit.at);
+        if (near < best) { best = near; goal = row.h.at; }
+    }
+    var way = goal - unit.at;
+    var far = Math.Length(way);
+    if (far < 1)
+    {
+        unit.goal = float2(Random.NextFloat() * 2 - 1, Random.NextFloat() * 2 - 1) * 38;
+        unit.rest = Random.NextInt(20);
+        return;
+    }
+    unit.at += way / far * unit.speed;
+    unit.walked += 1;
+}
+
+[After(Chase)]
+system Bump(mut Unit unit, query (Unit u) others)
+{
+    foreach (var row in others)
+    {
+        var way = unit.at - row.u.at;
+        var near = Math.LengthSq(way);
+        if (near > 1 || near < 0.0001) continue;
+        unit.at += way * 0.05;
+        unit.bumps += 1;
+    }
+}
+
+view LookUnits(Unit it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }

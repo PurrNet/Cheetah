@@ -1,0 +1,158 @@
+settings
+{
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 25;
+#endif
+}
+
+input Controls { float move; }
+
+component Hero { int id; int steps; }
+component Root { int id; bool dead; }
+component Part { int id; int spins; bool dead; }
+component Item { int id; int ticks; bool dead; }
+component Badge { int id; int ticks; bool dead; }
+
+singleton Op { int kind; Entity child; Entity parent; float x; int owner; }
+singleton Refs { Entity hero0; Entity hero1; Entity carrier; Entity carriedHero; Entity farRoot; Entity nearRoot; Entity farChild; Entity nearChild; Entity relic; Entity ownedChild; Entity overrideChild; Entity chainMid; Entity chainLeaf; Entity nearBadge; Entity farBadge; Entity heroBadge; Entity bareOwned; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Refs refs)
+{
+    refs.hero0 = Spawn(Hero { id = 0 }, Transform { localPosition = float3(0, 0, 0) }, Owner { player = PlayerID(0) });
+    refs.hero1 = Spawn(Hero { id = 1 }, Transform { localPosition = float3(200, 0, 0) }, Owner { player = PlayerID(1) });
+    // Owned hero that is itself parented to a Root (tests gen_own_box with a parented owned entity)
+    refs.carrier = Spawn(Root { id = -1 }, Transform { localPosition = float3(5, 0, 0) });
+    refs.carriedHero = Spawn(Hero { id = 2 }, Transform { localPosition = float3(500, 0, 0) }, Owner { player = PlayerID(2) });
+    refs.carriedHero.SetParent(refs.carrier, false);
+
+    // Explicit scenario entities:
+    // 1. Far root with a child whose localPosition is (0, 0, 0) (near origin, but root is far)
+    refs.farRoot = Spawn(Root { id = -2 }, Transform { localPosition = float3(200, 0, 0) });
+    refs.farChild = Spawn(Part { id = -2 }, Transform { localPosition = float3(0, 0, 0) });
+    refs.farChild.SetParent(refs.farRoot, false);
+
+    // 2. Near root with a child whose localPosition is (500, 0, 0) (far in local coords, but root is near)
+    refs.nearRoot = Spawn(Root { id = -3 }, Transform { localPosition = float3(4, 0, 0) });
+    refs.nearChild = Spawn(Part { id = -3 }, Transform { localPosition = float3(500, 0, 0) });
+    refs.nearChild.SetParent(refs.nearRoot, false);
+
+    // 3. Unowned relic that starts far and unparented, then gets picked up / dropped in predicted ticks
+    refs.relic = Spawn(Item { id = -4 }, Transform { localPosition = float3(200, 0, 0) });
+
+    // 4. Child under hero0 inheriting Owner, and child with own Owner overriding parent's Owner
+    refs.ownedChild = Spawn(Item { id = -5 }, Transform { localPosition = float3(200, 0, 0) });
+    refs.ownedChild.SetParent(refs.hero0, false);
+    refs.overrideChild = Spawn(Item { id = -6 }, Transform { localPosition = float3(0, 0, 0) }, Owner { player = PlayerID(1) });
+    refs.overrideChild.SetParent(refs.hero0, false);
+
+    // 5. 3-level chain: hero0 -> chainMid (Item) -> chainLeaf (Part)
+    refs.chainMid = Spawn(Item { id = -7 }, Transform { localPosition = float3(300, 0, 0) });
+    refs.chainMid.SetParent(refs.hero0, false);
+    refs.chainLeaf = Spawn(Part { id = -7 }, Transform { localPosition = float3(400, 0, 0) });
+    refs.chainLeaf.SetParent(refs.chainMid, false);
+
+    // 6. Unpositioned Badges: under nearRoot, farRoot, and hero0
+    refs.nearBadge = Spawn(Badge { id = -8 });
+    refs.nearBadge.SetParent(refs.nearRoot, false);
+    refs.farBadge = Spawn(Badge { id = -9 });
+    refs.farBadge.SetParent(refs.farRoot, false);
+    refs.heroBadge = Spawn(Badge { id = -10 });
+    refs.heroBadge.SetParent(refs.hero0, false);
+
+    // 7. Empty entity with no components parented to hero0
+    refs.bareOwned = Spawn();
+    refs.bareOwned.SetParent(refs.hero0, false);
+
+    // Bulk entities for random parity: >4096 unparented Roots, pure-child Parts, mixed Items, and Badges
+    mut var prevItem = refs.relic;
+    for (var i = 0; i < 4200; i++)
+    {
+        var r = Spawn(Root { id = i }, Transform { localPosition = float3(float((i % 200) - 100), float(i / 200), 0) });
+        if (i < 300)
+        {
+            var p = Spawn(Part { id = i }, Transform { localPosition = float3(0, 1, 0) });
+            p.SetParent(r, false);
+        }
+        if (i < 200)
+        {
+            var it = i % 5 == 0
+                ? Spawn(Item { id = i }, Transform { localPosition = float3(float(i) - 100, 0, 0) }, Owner { player = PlayerID(i % 4) })
+                : Spawn(Item { id = i }, Transform { localPosition = float3(float(i) - 100, 0, 0) });
+            if (i % 4 == 1) it.SetParent(r, false);
+            else if (i % 4 == 2) it.SetParent(i % 8 == 2 ? refs.hero0 : refs.hero1, false);
+            else if (i % 4 == 3) it.SetParent(prevItem, false);
+            prevItem = it;
+        }
+        if (i < 80)
+        {
+            var b = Spawn(Badge { id = i });
+            if (i % 2 == 0) b.SetParent(r, false);
+        }
+    }
+}
+
+system Drive(Controls input, mut Hero h, mut Transform at)
+{
+    h.steps += 1;
+    at.localPosition.x += input.move;
+}
+
+[After(Drive)]
+system ApplyOp(Hero h, with Owner, mut Op op, mut World world)
+{
+    if (h.id != 0 || op.kind == 0) return;
+    if (op.kind == 1 && world.Exists(op.child) && world.Exists(op.parent))
+    {
+        op.child.SetParent(op.parent, false);
+    }
+    else if (op.kind == 2 && world.Exists(op.child))
+    {
+        op.child.SetParent(default, false);
+    }
+    else if (op.kind == 3 && world.Exists(op.child))
+    {
+        op.child.Destroy();
+    }
+    else if (op.kind == 4 && world.Exists(op.child))
+    {
+        if (op.owner < 0)
+        {
+            if (world.Has<Owner>(op.child)) op.child.Remove(Owner);
+        }
+        else if (world.Has<Owner>(op.child))
+        {
+            world.Edit<Owner>(op.child, own) { own.player = PlayerID(op.owner); }
+        }
+        else
+        {
+            op.child.Add(Owner { player = PlayerID(op.owner) });
+        }
+    }
+    else if (op.kind == 5 && world.Exists(op.child) && world.Has<Transform>(op.child))
+    {
+        world.Edit<Transform>(op.child, t) { t.localPosition.x = op.x; }
+    }
+    else if (op.kind == 6 && world.Exists(op.child))
+    {
+        // Spawn a new child under op.parent during a tick (tests predict_born on a parented birth)
+        var born = Spawn(Item { id = 9999 }, Transform { localPosition = float3(op.x, 0, 0) });
+        if (world.Exists(op.parent)) born.SetParent(op.parent, false);
+    }
+    op.kind = 0;
+}
+
+[After(ApplyOp)]
+system Spin(mut Part p) { p.spins += 1; if (p.dead) this.Destroy(); }
+
+[After(ApplyOp)]
+system TickItem(mut Item it) { it.ticks += 1; if (it.dead) this.Destroy(); }
+
+[After(ApplyOp)]
+system TickBadge(mut Badge b) { b.ticks += 1; if (b.dead) this.Destroy(); }
+
+[After(ApplyOp)]
+system PruneRoot(Root r) { if (r.dead) this.Destroy(); }

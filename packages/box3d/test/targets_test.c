@@ -191,6 +191,33 @@ PURR_TEST(box3d_targets_snapshot_replay)
     purr_world_free(&w);
 }
 
+// A mover that's sent in the tick code puts what rides it to sleep: Box3D takes the mover along, so its step says nothing
+// of it, and it's awake again where it was sent. Nothing of it is left from another match, whose mover stood still for a while
+PURR_TEST(box3d_targets_under_one_put_to_sleep)
+{
+    purr_world w = {0}, other = {0};
+    uint64_t came[2];
+    for (int round = 0; round < 2; round++) {
+        start(&w);
+        tick_to(&w, 30);
+        if (round) {
+            start(&other);
+            tick_to(&other, 8);
+            PURR_CHECK(body(&other, other.Targets.platform).stepSleepTime > 0);
+            PURR_CHECK(body(&other, other.Targets.platform).id == body(&w, w.Targets.platform).id);
+        }
+        Box3D_Body rider = body(&w, w.Targets.rider);
+        rider.asleep = true;
+        purr_set_Box3D_Body(&w, w.Targets.rider, rider);
+        tick_to(&w, 31);
+        PURR_CHECK(!body(&w, w.Targets.platform).asleep && body(&w, w.Targets.platform).stepSleepTime == 0);
+        came[round] = purr_world_hash(&w);
+        purr_world_free(&w);
+        purr_world_free(&other);
+    }
+    PURR_CHECK(came[0] == came[1]);
+}
+
 #ifdef BOX3D_TEST_JOBS
 // The same ticks with the steps shared out on the tick's threads, where two bodies awake are enough to share one.
 // `MoveTargets` keeps the bodies it sends in the bridge's memory for the step of the same tick, which sends them before

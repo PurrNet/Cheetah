@@ -110,6 +110,7 @@ static const char *worker_effect(const decl *d)
     if (d->render_resources) return "access rendering resources";
     if (d->uses_io) return "access files or the network";
     if (d->frame_time || d->view_context) return "access frame services";
+    if (d->reads_shard) return "read the current shard. Pass the value as an argument.";
     if (d->world_local || d->world_match || d->uses_this || d->world_uses.count) return "access a live world";
     if (d->acts[0] || d->acts[1] || d->starts_tasks || d->is_async) return worker_acts;
     if (d->rolls || d->reads_seed) return worker_rolls;

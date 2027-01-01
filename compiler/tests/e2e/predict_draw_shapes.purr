@@ -1,0 +1,151 @@
+settings
+{
+    tickRate = 60;
+    maxPlayers = 4;
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 25;
+#endif
+}
+
+component Hero { int id; int steps; }
+component Unit { int id; Entity peer; bool dead; }
+component Part { int id; bool dead; }
+[Sparse] component Buff { int stacks; }
+component Note { string label; List<int> nums; }
+
+input Controls { float move; }
+singleton Op { int kind; Entity a; Entity b; float x; int val; }
+singleton Refs { Entity hero0; Entity hero1; Entity nearUnit; Entity farUnit; Entity farChild; Entity nearChild; Entity relic; Entity sparseFar; Entity sparseNear; Entity richFar; }
+local singleton Seen { int units; int parts; int buffs; int owned; int unowned; double sumPosX; double sumPosY; double sumPeerX; long sumStacks; long sumRich; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Refs refs)
+{
+    refs.hero0 = Spawn(Transform { localPosition = float3(0, 0, 0) }, Hero { id = 0 }, Owner { player = PlayerID(0) });
+    refs.hero1 = Spawn(Transform { localPosition = float3(200, 0, 0) }, Hero { id = 1 }, Owner { player = PlayerID(1) });
+
+    // >2200 units so we get all-near/mixed chunk 0 AND pure all-far chunks 1..2
+    refs.nearUnit = Spawn(Transform { localPosition = float3(5, 0, 0) }, Unit { id = 0, peer = refs.hero0 });
+    refs.nearUnit.Add(Buff { stacks = 10 });
+    refs.sparseNear = refs.nearUnit;
+
+    refs.farUnit = Spawn(Transform { localPosition = float3(220, 0, 0) }, Unit { id = 1, peer = refs.hero1 });
+    refs.farChild = Spawn(Transform { localPosition = float3(1, 2, 0) }, Part { id = 1 });
+    refs.farChild.SetParent(refs.farUnit, false);
+
+    refs.nearChild = Spawn(Transform { localPosition = float3(3, 4, 0) }, Part { id = 2 });
+    refs.nearChild.SetParent(refs.nearUnit, false);
+
+    refs.relic = Spawn(Transform { localPosition = float3(250, 0, 0) }, Unit { id = 2, peer = refs.farUnit });
+
+    mut List<int> rnums = [];
+    rnums.Add(7);
+    rnums.Add(11);
+    refs.richFar = Spawn(Transform { localPosition = float3(260, 0, 0) }, Unit { id = 3, peer = refs.farUnit }, Note { label = "far0", nums = rnums });
+
+    for (var i = 0; i < 2200; i++)
+    {
+        // Put rows 1024..2199 far away so chunks 1 and 2 are 100% far (page-sharing path),
+        // while chunk 0 mixes near and far rows.
+        var px = i < 40 ? float(i % 10) : 200.0 + float(i % 100);
+        var u = Spawn(Transform { localPosition = float3(px, 0, 0) }, Unit { id = 10 + i, peer = refs.farUnit });
+        if (i == 1200)
+        {
+            u.Add(Buff { stacks = 33 });
+            refs.sparseFar = u;
+        }
+        if (i % 8 == 0)
+        {
+            var p = Spawn(Transform { localPosition = float3(0, 1, 0) }, Part { id = 10 + i });
+            p.SetParent(u, false);
+        }
+    }
+}
+
+system Drive(Controls input, mut Hero h, mut Transform at)
+{
+    h.steps += 1;
+    at.localPosition.x += input.move;
+}
+
+[After(Drive)]
+system ApplyOp(Hero h, with Owner, mut Op op, mut World world)
+{
+    if (h.id != 0 || op.kind == 0) return;
+    if (op.kind == 1 && world.Exists(op.a) && world.Has<Transform>(op.a))
+    {
+        world.Edit<Transform>(op.a, t) { t.localPosition.x = op.x; }
+    }
+    else if (op.kind == 2 && world.Exists(op.a))
+    {
+        if (op.val < 0) { if (world.Has<Buff>(op.a)) op.a.Remove(Buff); }
+        else if (world.Has<Buff>(op.a)) { world.Edit<Buff>(op.a, b) { b.stacks = op.val; } }
+        else { op.a.Add(Buff { stacks = op.val }); }
+    }
+    else if (op.kind == 3 && world.Exists(op.a))
+    {
+        if (world.Exists(op.b)) op.a.SetParent(op.b, false);
+        else op.a.SetParent(default, false);
+    }
+    else if (op.kind == 4 && world.Exists(op.a))
+    {
+        op.a.Destroy();
+    }
+    else if (op.kind == 5)
+    {
+        var spawned = Spawn(Transform { localPosition = float3(op.x, 0, 0) }, Unit { id = op.val, peer = op.b });
+        if (world.Exists(op.a)) spawned.SetParent(op.a, false);
+    }
+    else if (op.kind == 6 && world.Exists(op.a) && world.Has<Note>(op.a))
+    {
+        world.Edit<Note>(op.a, n) { n.label = $"far{op.val}"; n.nums.Add(op.val); }
+    }
+    op.kind = 0;
+}
+
+view LookUnits(Transform at, Unit u, query (Hero h, Transform hat) heroes, World world, mut Seen seen)
+{
+    var wp = at.position;
+    seen.units += 1;
+    seen.sumPosX += wp.x;
+    seen.sumPosY += wp.y;
+    if (world.Has<Transform>(u.peer)) seen.sumPeerX += world.Get<Transform>(u.peer).localPosition.x;
+    if (world.Has<Note>(this))
+    {
+        var n = world.Get<Note>(this);
+        seen.sumRich += n.label.length + n.nums.count;
+        for (var i = 0; i < n.nums.count; i++) seen.sumRich += n.nums[i];
+    }
+    foreach (var hr in heroes) seen.sumRich += hr.h.steps + int(hr.hat.localPosition.x);
+}
+
+view LookParts(Transform at, Part p, mut Seen seen)
+{
+    var wp = at.position;
+    seen.parts += 1;
+    seen.sumPosX += wp.x;
+    seen.sumPosY += wp.y;
+    seen.sumRich += p.id;
+}
+
+view LookBuffs(Transform at, Buff b, mut Seen seen)
+{
+    seen.buffs += 1;
+    seen.sumStacks += b.stacks;
+    seen.sumPosX += at.localPosition.x;
+}
+
+view LookOwn(Transform at, Hero h, mut Seen seen, with ownership)
+{
+    seen.owned += 1;
+    seen.sumPosX += at.position.x + h.steps;
+}
+
+view LookOther(Transform at, Hero h, mut Seen seen, without ownership)
+{
+    seen.unowned += 1;
+    seen.sumPosX += at.position.x + h.steps;
+}

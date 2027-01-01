@@ -1,0 +1,5 @@
+// expect: local worker 'Build' can't read the current shard. Pass the value as an argument.
+settings { shards = true; reach = 6; }
+scene Main { }
+bool Mine(Entity e) { return Shards.Owns(e); }
+local worker bool Build(Entity e) { return Mine(e); }
