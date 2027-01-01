@@ -23,7 +23,8 @@
 #endif
 
 #define MAGIC 0x4B444954u // "TIDK"
-#define VERSION 1u
+#define VERSION 2u // 2: a store's objects alone (purr_objects_pack)
+#define VERSION_NO_STORES 1u // ...so one of a world that has no store reads the same
 
 // The file: this, then the layout (purr_layout_pack) and the world's bytes (purr_game.pack_world), each from an
 // 8-byte boundary
@@ -250,6 +251,14 @@ bool purr_checkpoint_load(const char *folder, const char *name, const purr_layou
     return ok;
 }
 
+static bool has_store(const purr_layout_world *w)
+{
+    for (uint32_t i = 0; i < w->attached_count; i++) {
+        if (w->attached[i].offset == PURR_LAYOUT_STORE) return true;
+    }
+    return false;
+}
+
 bool purr_checkpoint_unpack(void *data, const uint32_t size, const char *path, const purr_layout *layout,
                             const purr_game *game, const bool force, void **world_out, int32_t *player,
                             purr_checkpoint_loaded *loaded)
@@ -262,7 +271,7 @@ bool purr_checkpoint_unpack(void *data, const uint32_t size, const char *path, c
     uint8_t *bytes = data;
     header h = {0};
     if (size >= sizeof h) memcpy(&h, bytes, sizeof h);
-    if (size >= 8u && h.magic == MAGIC && h.version != VERSION) {
+    if (size >= 8u && h.magic == MAGIC && h.version != VERSION && h.version != VERSION_NO_STORES) {
         snprintf(failed, failed_size, "%s was saved by another version of purr", path);
         return false;
     }
@@ -277,7 +286,10 @@ bool purr_checkpoint_unpack(void *data, const uint32_t size, const char *path, c
     bool ok = world != NULL;
     if (!ok) snprintf(failed, failed_size, "there wasn't enough memory");
     const purr_layout *old = ok ? purr_layout_unpack(bytes + h.layout, h.layout_size) : NULL;
-    if (ok && h.hash == game->hash && !(old && layout && purr_layout_numbers_differ(old, layout))) {
+    if (ok && h.version != VERSION && (!old || has_store(&old->match))) {
+        snprintf(failed, failed_size, "%s was saved by another version of purr", path);
+        ok = false;
+    } else if (ok && h.hash == game->hash && !(old && layout && purr_layout_numbers_differ(old, layout))) {
         // The same layout: its bytes are a world of this build as they are
         loaded->same = true;
         ok = game->unpack_world(world, bytes + h.world, h.world_size);

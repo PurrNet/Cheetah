@@ -19,7 +19,7 @@
 #define BUSY_SETTLING 120u       // Reports before a shard's busy share is anything to go by
 #define PLAYER_AWAY_SECONDS 20.0 // How long a player of the world on no shard has to come back before PlayerLeft
 #define SAVE_MAGIC 0x53444854u   // "THDS"
-#define SAVE_VERSION 7u
+#define SAVE_VERSION 8u // 8: a store's objects alone (purr_objects_pack)
 #define SAVE_IDENTITY 61u // After the magic and the version: simulation, layout, world, sequence, flags
 #define SAVE_SEALED 1u
 

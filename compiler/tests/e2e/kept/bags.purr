@@ -16,6 +16,9 @@ component Chain { [Position] float2 at; int every; int until; Link? head; int le
 component Purse { [Position] float2 at; Bag bag; Token mark; int given; [Native] long tainted; }
 component Shelf { [Position] float2 at; Bag bag; Map<int, Bag> named; Set<Medal> won; [Native] long tainted; } // Hardly ever written: what it has changes all the same
 component Dropped { [Position] float2 at; int left; Bag bag; [Native] long tainted; } // By a carrier that lets go of its bag: the last one to have it
+#if MINTS
+component Mint { [Position] float2 at; float2 way; int every; int until; int done; Bag bag; List<Bag> row; [Native] long tainted; } // Makes its bags itself
+#endif
 singleton Vault { Bag best; List<Bag> all; int ticks; }
 shared struct Crate { int n; }
 singleton Stock { Crate crate; int count; } // Nothing near goes by it, and no near tick changes it
@@ -59,6 +62,14 @@ event(EarlySpawned) Fill(with Main, mut Vault vault)
         Spawn(rack);
         Spawn(Chain { at = i == 0 ? Anywhere(random, 12) : Anywhere(random, 70), every = 5 + random.NextInt(60), until = 5 });
     }
+#if MINTS
+    for (var i = 0; i < 24; i++)
+    {
+        var every = i % 3 == 0 ? 1 + random.NextInt(3) : 4 + random.NextInt(40);
+        Spawn(Mint { at = i % 4 == 0 ? Anywhere(random, 14) : i % 4 == 1 ? Anywhere(random, 34) : Anywhere(random, 70), way = float2(random.NextFloat() - 0.5, random.NextFloat() - 0.5) * 0.06,
+                     every = every, until = every, bag = Filled(i, random.NextInt(3) == 0 ? last.mark : Token { worth = i }) });
+    }
+#endif
 }
 
 event(PlayerJoined joined) Give(mut Field field, query (Carrier c) carriers)
@@ -73,6 +84,9 @@ event(PlayerJoined joined) Give(mut Field field, query (Carrier c) carriers)
         Spawn(Carrier { at = float2(field.joined * field.apart, 2 + k), kind = field.random.NextInt(7), every = 3 + field.random.NextInt(50), until = 4,
                         bag = k == 0 ? bag : Filled(k, bag.mark) }, Owner { player = joined.player });
     }
+#if MINTS
+    for (var k = 0; k < 2; k++) Spawn(Mint { at = float2(field.joined * field.apart, 4 + k), every = 1 + field.random.NextInt(9), until = 2, bag = Filled(k, bag.mark) }, Owner { player = joined.player });
+#endif
 }
 
 bool Shares(Bag a, Bag b) { return a == b || a.mark == b.mark; }
@@ -163,6 +177,15 @@ system MarkDrops(mut Dropped d, query (Carrier c) carriers, query (Shelf s) shel
     if (mark.tainted != 0 && Shares(vault.best, d.bag)) d.tainted = time.tick + 1;
 }
 
+#if MINTS
+system MarkMints(mut Mint m, query (Carrier c) carriers, query (Shelf s) shelves, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
+{
+    if (Risky(m.bag, carriers, shelves, racks, heroes, purses, drops)) m.tainted = time.tick + 1;
+    foreach (var bag in m.row) if (Risky(bag, carriers, shelves, racks, heroes, purses, drops)) m.tainted = time.tick + 1;
+    if (mark.tainted != 0 && (Shares(vault.best, m.bag) || Has(m.row, vault.best))) m.tainted = time.tick + 1;
+}
+#endif
+
 system MarkVault(Vault vault, mut VaultMark mark, query (Carrier c) carriers, query (Shelf s) shelves, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Time time)
 {
     if (Risky(vault.best, carriers, shelves, racks, heroes, purses, drops)) mark.tainted = time.tick + 1;
@@ -186,6 +209,27 @@ system Carry(mut Carrier c)
     else if (c.kind == 5) { Spawn(Dropped { at = c.at, left = 2 + c.done % 30, bag = c.bag, tainted = c.tainted }); c.bag = Filled(c.done, c.bag.mark); }
     else if (c.done % 3 == 0) c.bag = Bag { coins = c.bag.coins, name = c.bag.name, mark = c.bag.mark, notes = [1] };
 }
+
+#if MINTS
+// Its rows go in runs on threads, as it changes no object that was there but its own list (objects_alone.inc): what it makes
+// has other numbers in a tick that has all of them than in a predicted one, which has those near
+[After(Carry)]
+system Strike(mut Mint m)
+{
+    m.at += m.way;
+    if (Math.Abs(m.at.x) > 72 || Math.Abs(m.at.y) > 72) m.way = -m.way;
+    m.until -= 1;
+    if (m.until > 0) return;
+    m.until = m.every;
+    m.done += 1;
+    var was = m.bag;
+    var tried = Filled(m.done * 3, was.mark); // Mostly nothing has it by the row's end
+    m.bag = m.done % 6 == 0 ? tried : Filled(m.done, m.done % 5 == 0 ? Token { worth = m.done } : was.mark);
+    if (m.done % 3 == 0) { m.row.Add(was); if (m.row.count > 3) m.row.RemoveAt(0); }
+    if (m.done % 7 == 0) m.row = [m.bag];
+    if (m.done % 8 == 0) Spawn(Dropped { at = m.at, left = 2 + m.done % 30, bag = Filled(m.done, was.mark), tainted = m.tainted });
+}
+#endif
 
 [After(Carry)]
 system Sort(mut Shelf s, Time time)
@@ -321,6 +365,16 @@ view LookShelves(Shelf it, mut Looked looked, mut Held held)
     foreach (var of in it.won) held.sum += of.of * 47;
 }
 view LookDrops(Dropped it, mut Looked looked, mut Held held) { looked.rows += 1; looked.sum += Told(it.at); held.sum += Worth(it.bag) * 37; held.hue += it.bag.hue * 11; }
+#if MINTS
+view LookMints(Mint it, mut Looked looked, mut Held held)
+{
+    looked.rows += 1;
+    looked.sum += Told(it.at);
+    held.sum += Worth(it.bag) * 53;
+    for (var i = 0; i < it.row.count; i++) held.sum += Worth(it.row[i]) * (59 + i);
+    held.hue += it.bag.hue * 13;
+}
+#endif
 view LookStock(Stock stock, mut Held held) { held.stock = stock.crate.n * 100 + stock.count; }
 view LookVault(Vault vault, mut Held held)
 {

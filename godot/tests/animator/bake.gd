@@ -109,6 +109,52 @@ func one_tree_of_many() -> void:
 		it.free()
 
 
+func line(nodes: Array, settings := {}) -> AnimationNodeBlendSpace1D:
+	var space := AnimationNodeBlendSpace1D.new()
+	for i in nodes.size():
+		space.callv("add_blend_point", [nodes[i], float(i), -1] + ([str(i)] if Engine.get_version_info().hex >= 0x040700 else []))   # A name, from 4.7 on
+	for s: String in settings:
+		space.set(s, settings[s])
+	return space
+
+
+# How a blend space's animations go on in the match, by its settings. Nothing says so where they're always as far through as
+# each other (tests/spaces/ plays them beside Godot's own)
+func how_spaces_go() -> void:
+	var old := not "sync_mode" in AnimationNodeBlendSpace1D.new()
+	var reads := "First" if old else "Last"
+	var none := {"sync": false} if old else {"sync_mode": 0}
+	var on := {"sync": true} if old else {"sync_mode": 1}
+	var all := [   # Its settings, how long its second animation is, and how they go on
+		[none, 1.0, {"kind": "Blend1D", "goes": "Between" if old else "Shown", "reads": reads}],
+		[on, 1.0, {"kind": "Blend1D"}],
+		[on, 0.5, {"kind": "Blend1D", "goes": "All", "reads": reads}],
+		[none.merged({"blend_mode": 1}), 1.0, {"kind": "Nearest", "goes": "Shown", "reads": reads}.merged({"carries": "Seconds"} if old else {})],
+		[on.merged({"blend_mode": 1}), 1.0, {"kind": "Nearest"}],
+		[on.merged({"blend_mode": 2}), 1.0, {"kind": "Nearest", "goes": "All", "carries": "Place", "reads": reads}],
+	]
+	if not old:
+		all.append_array([[{"sync_mode": 2}, 1.0, {"kind": "Blend1D"}], [{"sync_mode": 2}, 0.5, {"kind": "Blend1D", "reads": reads}],
+			[{"sync_mode": 3, "cyclic_length": 1.0}, 1.0, {"kind": "Blend1D"}], [{"sync_mode": 3, "cyclic_length": 1.5}, 0.5, {"kind": "Blend1D", "cycle": 1.5, "reads": reads}]])
+	for one: Array in all:
+		var guard := object({"Move": line([plays("walk"), plays("run")], one[0])}, {"walk": animation(1.0), "run": animation(one[1])}, {"blend_parameters": {"Move": "speed"}})
+		var d := PurrBuildAnimator.describe(guard)
+		var goes: Dictionary = d.motions[-1].duplicate()
+		goes.erase("parameterX")
+		goes.erase("children")
+		check(d.faults.is_empty() and goes == one[2], "with %s and a run of %s s: %s, %s" % [one[0], one[1], goes, d.faults])
+		var got := baked(d)
+		check(got[0] == 0 and ("blendClocks" in got[1]) == (one[2] != {"kind": "Blend1D"}), "purr takes it: " + got[1])
+		guard.free()
+	# One in another that has times of its own has its own time there, which the other then has to keep
+	var under := object({"Move": line([plays("walk"), line([plays("walk"), plays("walk")], none)], on)}, {"walk": animation(1.0)}, {"blend_parameters": {"Move": "x", "Move_1": "y"}})
+	check(PurrBuildAnimator.describe(under).motions[-1].get("goes") == "All", "one that holds another's times keeps them: %s" % [PurrBuildAnimator.describe(under).motions[-1]])
+	under.free()
+	if not old:
+		faults(object({"Move": line([plays("walk"), line([plays("walk")])], {"sync_mode": 2})}, {"walk": animation(1.0)}, {"blend_parameters": {"Move": "x", "Move_1": "y"}}),
+			"PGD0204", ["BlendSpace1D `Move` of `Guard`", "a Cyclic Sync Mode", "Independent"])
+
+
 # Called by a clip's method keys, as Godot plays them
 class Heard extends Node3D:
 	var at := 0
@@ -405,6 +451,7 @@ func _initialize() -> void:
 	guard.free()
 	bones_bind()
 	one_tree_of_many()
+	how_spaces_go()
 	await process_frame   # (a tree plays from the first frame on)
 	played()
 	if not failed:

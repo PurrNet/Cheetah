@@ -58,7 +58,8 @@ from the body after each step.
 `defineEntity({ ... })` names each part of the entity: at most one `Physics3D.Body` (PTS0008), its colliders
 (`BoxCollider`, `SphereCollider`, `CapsuleCollider`, `HullCollider`, and for a static body `MeshCollider`), and the
 state classes that hear and move it. A second collider is one more part of the body, at its `offset`. `spawn` takes
-the entity's place and any field to override (`crate: { hp: 50 }`, `body: { velocity: ... }`). Call `defineEntity`
+the entity's place and any field to override (`crate: { hp: 50 }`, `body: { velocity: ... }`). `new` and `spawn` of its class
+make the same entity ([A class with a body](spawning.md#a-class-with-a-body)). Call `defineEntity`
 once, as a top-level `const` (PTS0002), and spawn in simulated code. A car's wheels are parts too:
 [Cars and wheels](cars.md).
 

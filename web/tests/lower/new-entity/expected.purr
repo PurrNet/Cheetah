@@ -1,0 +1,281 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "new-entity";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Bullet
+{
+    int hits;
+    float speed;
+}
+
+/// Under one that is in an entity, and in none itself.
+component Flare
+{
+}
+
+component Glow
+{
+    float strength;
+}
+
+/// Its constructor sets what a spawn of it may give too: what the spawn gives is what it has then.
+component Smoke
+{
+    int wide;
+}
+
+component Shell
+{
+    int power;
+}
+
+component Mine
+{
+    bool armed;
+}
+
+component Marker
+{
+    int seen;
+}
+
+component Gun
+{
+    Entity<Bullet> last;
+    List<Entity<Bullet>> fired;
+    Entity<Mine> mine;
+    int heat;
+}
+
+component BulletEntity { }
+
+component ShellEntity { }
+
+component MineEntity { }
+
+component SmokeEntity { }
+
+component MarkerEntity { }
+
+void Bullet_constructor(float3 at, float speed, int? splits) given (mut Bullet purrSelf, Entity<Bullet> purrEntity, mut World purrWorld)
+{
+    int purrOwn_splits = splits ?? 0;
+    purrSelf.speed = speed;
+    purrSetPosition(purrWorld, purrEntity, at);
+    if (purrOwn_splits > 0)
+    {
+        Bullet_new((at + float3(0, 1, 0)), speed / 2.0, purrOwn_splits - 1, Spawn(BulletEntity, Bullet, Body { type = BodyType.Dynamic, gravityScale = 0.0, velocity = float3(0.0, 1.0, 0.0) }, CollisionFilter { category = 2 }, Sphere { radius = 0.2 }));
+    }
+}
+
+[Tick]
+system Bullet_fly(Bullet purrSelf, mut Body body)
+{
+    body.velocity = float3(purrSelf.speed, 0.0, 0.0);
+}
+
+Entity<Bullet> Bullet_again() given (Bullet purrSelf, Entity<Bullet> purrEntity, World purrWorld)
+{
+    return Bullet_new(purrReadPosition(purrWorld, purrEntity), purrSelf.speed * 2.0, null, Spawn(BulletEntity, Bullet, Body { type = BodyType.Dynamic, gravityScale = 0.0, velocity = float3(0.0, 1.0, 0.0) }, CollisionFilter { category = 2 }, Sphere { radius = 0.2 }));
+}
+
+void Flare_constructor(float3 at)
+{
+    Bullet_constructor(at, 1.0, null);
+}
+
+void Glow_constructor(float? strength) given (mut Glow purrSelf, mut Body purrBody)
+{
+    float purrOwn_strength = strength ?? 3.0;
+    purrSelf.strength = purrOwn_strength;
+    purrBody.position = float3(purrOwn_strength, 0.0, 0.0);
+}
+
+void Smoke_constructor() given (mut Smoke purrSelf)
+{
+    Glow_constructor(8.0);
+    purrSelf.wide = 0;
+    purrSelf.wide = 2;
+}
+
+void Shell_constructor(int power) given (mut Shell purrSelf, mut Body purrBody)
+{
+    purrSelf.power = power;
+    purrBody.position = float3(0.0, power, 0.0);
+}
+
+int Gun_next() given (mut Gun purrSelf)
+{
+    return ++purrSelf.heat;
+}
+
+event(EarlySpawned) Gun_open(with Main, mut World purrWorld)
+{
+    Gun_new(Spawn(Gun, Transform));
+    Spawn(MarkerEntity, Marker, Transform);
+    purrWorld.Edit<Mine>(Mine_new(Spawn(MineEntity, Mine, Glow, Body { type = BodyType.Static }, CollisionFilter, Box)), purrEdit1)
+    {
+        purrEdit1.armed = true;
+    }
+}
+
+[Tick]
+system Gun_shoot(mut Gun purrSelf, Transform purrTransform, mut World purrWorld)
+{
+    Bullet_new(purrTransform.position, 300.0, null, Spawn(BulletEntity, Bullet, Body { type = BodyType.Dynamic, gravityScale = 0.0, velocity = float3(0.0, 1.0, 0.0) }, CollisionFilter { category = 2 }, Sphere { radius = 0.2 }));
+    purrSelf.last = Bullet_new(float3(Gun_next(), 0.0, 0.0), Gun_next(), 2, Spawn(BulletEntity, Bullet, Body { type = BodyType.Dynamic, gravityScale = 0.0, velocity = float3(0.0, 1.0, 0.0) }, CollisionFilter { category = 2 }, Sphere { radius = 0.2 }));
+    purrWorld.Edit<Bullet>(purrSelf.last, purrEdit1)
+    {
+        purrEdit1.hits = 1;
+    }
+    Entity<Bullet> purrPut2_0 = Bullet_new(purrTransform.position, 5.0, null, Spawn(BulletEntity, Bullet, Body { type = BodyType.Dynamic, gravityScale = 0.0, velocity = float3(0.0, 1.0, 0.0) }, CollisionFilter { category = 2 }, Sphere { radius = 0.2 }));
+    Entity<Bullet> purrPut2_1 = (Bullet_again() at purrSelf.last);
+    purrSelf.fired.Add(purrPut2_0);
+    purrSelf.fired.Add(purrPut2_1);
+    Bullet_new(float3(0, 0, 0), 1.0, null, Spawn(BulletEntity, Bullet, Body { type = BodyType.Dynamic, gravityScale = 0.0, velocity = float3(0.0, 1.0, 0.0) }, CollisionFilter { category = 2 }, Sphere { radius = 0.2 })).Add(Owner { player = purrWorld.Get<Owner>(this).player });
+    Entity<Shell> shell = Shell_new(purrSelf.heat, purrAttachParts_ShellEntity(Spawn(ShellEntity, Shell, Glow, Body { type = BodyType.Dynamic, position = float3(0.0, 9.0, 0.0) }, CollisionFilter, Sphere { radius = 0.2 })));
+    purrWorld.Edit<Shell>(shell, purrEdit3)
+    {
+        purrEdit3.power += 1;
+    }
+    Flare_new(purrTransform.position, Spawn(Flare, Bullet, Transform));
+    for (int i = 0; i < 2; i++)
+    {
+        purrWorld.Edit<Marker>(Entity<Marker>(Spawn(MarkerEntity, Marker, Transform)), purrEdit4)
+        {
+            purrEdit4.seen = i;
+        }
+    }
+    foreach (var n in [1.0, 2.0])
+    {
+        Shell_new(int(n), purrAttachParts_ShellEntity(Spawn(ShellEntity, Shell, Glow, Body { type = BodyType.Dynamic, position = float3(0.0, 9.0, 0.0) }, CollisionFilter, Sphere { radius = 0.2 })));
+    }
+    Mine_spawn(Spawn(MineEntity, Mine, Glow, Body { type = BodyType.Static }, CollisionFilter, Box));
+    Mine_spawn_(Spawn(MineEntity, Mine { armed = true }, Glow, Body { position = purrTransform.position, rotation = (purrRotationChain(purrWorld, purrWorld.Parent(this)) * purrTransform.localRotation), type = BodyType.Static }, CollisionFilter, Box));
+    Spawn(MarkerEntity, Marker, Transform);
+    purrWorld.Edit<Marker>(Entity<Marker>(Spawn(MarkerEntity, Marker { seen = Gun_next() }, Transform, Owner { player = purrWorld.Get<Owner>(this).player })), purrEdit5)
+    {
+        purrEdit5.seen += 1;
+    }
+    Entity<Marker> under = purrParentSpawn_Marker(Entity<Marker>(Spawn(MarkerEntity, Marker, Transform { localPosition = float3(0, 1, 0) })), this, false);
+    int purrValue6 = purrWorld.Get<Marker>(Entity<Marker>(Spawn(MarkerEntity, Marker { seen = 4 }, Transform { localPosition = float3(0, 1, 0) }))).seen;
+    purrWorld.Edit<Marker>(under, purrEdit6)
+    {
+        purrEdit6.seen = purrValue6;
+    }
+    Entity<Smoke> glow = Smoke_spawn_strength_wide(Gun_next(), 4, Spawn(SmokeEntity, Smoke, Glow, Body { position = float3(1.0, 2.0, 3.0), type = BodyType.Kinematic }, CollisionFilter));
+    float purrValue7 = purrWorld.Get<Smoke>(glow).wide;
+    purrWorld.Edit<Glow>(Entity<Glow>(glow), purrEdit7)
+    {
+        purrEdit7.strength += purrValue7;
+    }
+}
+
+void Gun_constructor() given (mut Gun purrSelf)
+{
+    purrSelf.mine = Mine_new(Spawn(MineEntity, Mine, Glow, Body { type = BodyType.Static }, CollisionFilter, Box));
+    purrSelf.heat = 0;
+}
+
+Entity<ShellEntity> purrAttachParts_ShellEntity(Entity<ShellEntity> owner)
+{
+    Spawn(Part { of = owner }, Sphere { radius = 2.0, sensor = true }, CollisionFilter);
+    return owner;
+}
+
+Entity<Bullet> Bullet_new(float3 at, float speed, int? splits, Entity<BulletEntity> purrMade)
+{
+    Bullet_constructor(at, speed, splits) at Entity<Bullet>(purrMade);
+    return Entity<Bullet>(purrMade);
+}
+
+Entity<Flare> Flare_new(float3 at, Entity<Flare> purrMade)
+{
+    Flare_constructor(at) at purrMade;
+    return purrMade;
+}
+
+Entity<Gun> Gun_new(Entity<Gun> purrMade)
+{
+    Gun_constructor() at purrMade;
+    return purrMade;
+}
+
+Entity<Mine> Mine_new(Entity<MineEntity> purrMade)
+{
+    Glow_constructor(null) at Entity<Glow>(purrMade);
+    return Entity<Mine>(purrMade);
+}
+
+Entity<Mine> Mine_spawn(Entity<MineEntity> purrMade)
+{
+    Glow_constructor(null) at Entity<Glow>(purrMade);
+    return Entity<Mine>(purrMade);
+}
+
+Entity<Mine> Mine_spawn_(Entity<MineEntity> purrMade) given (mut World purrWorld)
+{
+    Body purrPlace = purrWorld.Get<Body>(purrMade);
+    Glow_constructor(null) at Entity<Glow>(purrMade);
+    purrWorld.Edit<Body>(purrMade, purrAt) { purrAt.position = purrPlace.position; purrAt.rotation = purrPlace.rotation; }
+    return Entity<Mine>(purrMade);
+}
+
+Entity<Shell> Shell_new(int power, Entity<ShellEntity> purrMade)
+{
+    Glow_constructor(null) at Entity<Glow>(purrMade);
+    Shell_constructor(power) at Entity<Shell>(purrMade);
+    return Entity<Shell>(purrMade);
+}
+
+Entity<Smoke> Smoke_spawn_strength_wide(float strength, int wide, Entity<SmokeEntity> purrMade) given (mut World purrWorld)
+{
+    Body purrPlace = purrWorld.Get<Body>(purrMade);
+    Smoke_constructor() at Entity<Smoke>(purrMade);
+    purrWorld.Edit<Body>(purrMade, purrAt) { purrAt.position = purrPlace.position; }
+    purrWorld.Edit<Glow>(purrMade, purrSet) { purrSet.strength = strength; }
+    purrWorld.Edit<Smoke>(purrMade, purrSet) { purrSet.wide = wide; }
+    return Entity<Smoke>(purrMade);
+}
+
+Entity<Marker> purrParentSpawn_Marker(Entity<Marker> made, Entity parent, bool stays)
+{
+    made.SetParent(parent, stays);
+    return made;
+}
+
+float3 purrReadPosition(World world, Entity entity)
+{
+    Expected(entity);
+    if (world.TryGet<Body>(entity, out var body)) return body.position;
+    return world.LocalToWorld(entity).c3.xyz;
+}
+
+quaternion purrRotationChain(World world, Entity first)
+{
+    mut Entity up = first;
+    mut quaternion turn = quaternion.identity;
+    while (up != default)
+    {
+        turn = world.Get<Transform>(up).localRotation * turn;
+        up = world.Parent(up);
+    }
+    return turn;
+}
+
+void purrSetPosition(mut World world, Entity entity, float3 value)
+{
+    if (world.Has<Body>(entity))
+    {
+        world.Edit<Body>(entity, body) { body.position = value; }
+        return;
+    }
+    world.Edit<Transform>(entity, at) { at.position = value; }
+}

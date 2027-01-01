@@ -90,12 +90,13 @@
 // shards drawn beside the player's own.
 //
 //     purrc_kept_ticks_<game>_<mode> [--seeds n] [--from seed] [--seed seed] [--frames n] [--seconds n] [--strict]
-//                              [--strict-given] [--spread] [--broken] [--broken-drawn guess|late|frame] [--broken-edge inside|long|astray]
+//                              [--strict-given] [--spread] [--pools] [--broken] [--broken-drawn guess|late|frame] [--broken-edge inside|long|astray]
 //                              [--broken-camera given|read] [--tell n]
 //
 // --seed plays one and tells every line. --seconds goes on with new seeds until then. --spread has `kept` run its predicted
 // ticks again for their age a few an update (session_anew.h), as a machine they're too much for in one: they may be twice as
-// old. --broken has every confirmed tick
+// old. --pools has the server and each client run their ticks on another number of threads: one, two, three, eight, or what the
+// machine has. --broken has every confirmed tick
 // keep the predicted ones, and --broken-drawn has `kept` draw all from the predicted worlds, all a tick late, or its frame
 // alone without the confirmed ones: each is then wrong if nothing is found. So with --broken-edge, which has what is just inside
 // the edge, in the tenth of the range before it, wait too, what is farther from its confirmed place than may, or what waits go on
@@ -109,9 +110,11 @@
 
 #include "game.h"
 #include "inspect_value.h"
+#include "jobs_in_turn.h"
 #include "purr/embed_game.h"
 #include "purr/events.h"
 #include "purr/inspect.h"
+#include "purr/jobs.h"
 #include "purr/session.h"
 #if KEPT_SHARDS
 #include "purr/shard_client.h"
@@ -120,6 +123,10 @@
 #include "purr/time.h"
 #if KEPT_THREADS
 #include "purr/platform.h"
+#define KEPT_POOL purr_platform_jobs()
+#else
+#define KEPT_THREADS 0
+#define KEPT_POOL NULL
 #endif
 
 extern const purr_embed_game purr_game_embed;
@@ -144,6 +151,9 @@ uint32_t purr_schema_json(const purr_layout *layout, const purr_embed_game *embe
 #define KEPT_SHARDS 0
 #endif
 
+#ifndef KEPT_MINTS
+#define KEPT_MINTS 0
+#endif
 #ifndef KEPT_ALL
 #define KEPT_ALL 0
 #endif
@@ -193,7 +203,11 @@ static bool purr_has_purr_far(const void *world, purr_entity e)
 #elif KEPT_KIND_SIGHT
 #define EACH_MARKED(X) X(Hero) X(Ghost) X(Post)
 #elif KEPT_KIND_BAGS
+#if KEPT_MINTS
+#define EACH_MARKED(X) X(Hero) X(Carrier) X(Rack) X(Chain) X(Purse) X(Dropped) X(Shelf) X(Mint)
+#else
 #define EACH_MARKED(X) X(Hero) X(Carrier) X(Rack) X(Chain) X(Purse) X(Dropped) X(Shelf)
+#endif
 #elif KEPT_KIND_HUNTS
 #define EACH_MARKED(X) X(Hero) X(Mob) X(Rocket) X(Part)
 #elif KEPT_KIND_CARRIED
@@ -206,6 +220,7 @@ static bool purr_has_purr_far(const void *world, purr_entity e)
 
 static int frames_each = 480, tell_most = 6;
 static bool spreads; // --spread
+static bool pools;   // --pools
 static bool strict, strict_given, broken;
 static enum { DRAWS_RIGHT, DRAWS_GUESS, DRAWS_LATE, DRAWS_FRAME } draws; // What --broken-drawn has `kept` draw wrong
 static enum { EDGE_RIGHT, EDGE_INSIDE, EDGE_LONG, EDGE_ASTRAY } edges; // ...and --broken-edge has wait
@@ -474,7 +489,7 @@ typedef struct tally {
 } tally;
 
 typedef struct found {
-    uint64_t seeds, frames, rows, far_rows, edge, marked, marked_off, views, inputs, events, confirmed, kept, whole, newer, plain, given, later, waiting, apart, said, guessed, two, births, births_out, objects, pairs, pairs_off;
+    uint64_t seeds, frames, rows, far_rows, edge, marked, marked_off, views, inputs, events, confirmed, kept, whole, newer, plain, given, later, waiting, apart, said, guessed, two, births, births_out, objects, numbered, pairs, pairs_off;
     uint64_t wrong, wrong_seeds, first_seed;
     uint32_t oldest;
     uint64_t waited, waited_ticks, waited_drawn; // Rows that waited, the ticks kept with one, and frames that drew one elsewhere
@@ -676,6 +691,9 @@ static void same_objects(const seen *x, const void *wx, const void *wy, const ui
             if (how[x->sorted[i].place] != 1) continue;
             tell_entity(&a, wx, e);
             tell_entity(&b, wy, e);
+#if KEPT_MINTS
+            if (purr_has_Mint(wx, e) && purr_has_Mint(wy, e)) all.numbered += purr_get_Mint(wx, e).bag.id != purr_get_Mint(wy, e).bag.id;
+#endif
         } else if (vault) {
             tell_vault(&a, wx);
             tell_vault(&b, wy);
@@ -2546,10 +2564,7 @@ static void play(const uint64_t seed)
     const bool early = roll(4) != 0, threads = KEPT_THREADS && roll(3) == 0;
     const double latency = 0.01 + roll(120) * 0.001, jitter = roll(3) ? roll(40) * 0.001 : 0.0, loss = roll(2) ? roll(25) * 0.01 : 0.0;
     const uint32_t lead = 1u + roll(3);
-    const purr_jobs *jobs = NULL;
-#if KEPT_THREADS
-    if (threads) jobs = purr_platform_jobs();
-#endif
+    const purr_jobs *const jobs = threads ? KEPT_POOL : NULL;
     bot bots[PLAYERS];
     uint32_t joins[PLAYERS] = {0}, leaves[PLAYERS] = {0}, back[PLAYERS] = {0};
     for (uint32_t i = 0; i < PLAYERS; i++) {
@@ -2588,12 +2603,12 @@ static void play(const uint64_t seed)
         purr_loopback_set_conditions(s->net, (purr_net_conditions){latency, jitter, loss});
 #if KEPT_SHARDS
         s->shards = purr_shards_create(&(purr_shards_desc){.game = &s->game, .tick_rate = 60, .world = {{-40, -40, 0}, {40, 40, 0}}, .split = {2, 2, 1},
-                                                           .transports = shard_transports, .user = s, .jobs = jobs, .seed = (uint32_t)seed}, now);
+                                                           .transports = shard_transports, .user = s, .jobs = pools ? purr_jobs_by_turns(roll(60), KEPT_POOL) : jobs, .seed = (uint32_t)seed}, now);
         MUST(s->shards);
 #else
         saying = seed;
         s->server = purr_server_create(&(purr_server_desc){.game = &s->game, .tick_rate = 60, .transports = {purr_loopback_endpoint(s->net, 1)},
-                                                          .entropy = said, .jobs = jobs}, now);
+                                                          .entropy = said, .jobs = pools ? purr_jobs_by_turns(roll(60), KEPT_POOL) : jobs}, now);
         MUST(s->server);
 #endif
     }
@@ -2639,7 +2654,7 @@ static void play(const uint64_t seed)
                     s->reaches[i].player = i;
                     s->players[i] = purr_shard_client_create(&(purr_shard_client_desc){
                         .client = {.game = &s->game, .transport = purr_loopback_endpoint(s->net, 100u + i * 100u), .server = purr_loopback_address(1),
-                                   .sample = press, .user = &bots[i], .lead = lead, .jobs = jobs, .resim_budget = spreads && !n ? -1.0 : 0.0},
+                                   .sample = press, .user = &bots[i], .lead = lead, .jobs = pools ? purr_jobs_by_turns(roll(60), KEPT_POOL) : jobs, .resim_budget = spreads && !n ? -1.0 : 0.0},
                         .reach = shard_reach, .user = &s->reaches[i]}, now);
                     MUST(s->players[i]);
                 }
@@ -2670,7 +2685,7 @@ static void play(const uint64_t seed)
                 if (!s->clients[i] && ((uint32_t)f == joins[i] || (uint32_t)f == back[i])) {
                     s->logs[i].taken = true;
                     s->clients[i] = purr_client_create(&(purr_client_desc){.game = &s->game, .transport = purr_loopback_endpoint(s->net, 2u + i),
-                        .server = purr_loopback_address(1), .sample = press, .user = &bots[i], .lead = lead, .jobs = jobs,
+                        .server = purr_loopback_address(1), .sample = press, .user = &bots[i], .lead = lead, .jobs = pools ? purr_jobs_by_turns(roll(60), KEPT_POOL) : jobs,
                         .cookie = cookies[n][i], .events = &s->logs[i], .resim_budget = spreads && !n ? -1.0 : 0.0}, now);
                     MUST(s->clients[i]);
                 }
@@ -2763,6 +2778,7 @@ int main(const int argc, char **argv)
         if (!strcmp(a, "--strict")) strict = true;
         else if (!strcmp(a, "--strict-given")) strict_given = true;
         else if (!strcmp(a, "--spread")) spreads = true;
+        else if (!strcmp(a, "--pools")) pools = true;
         else if (!strcmp(a, "--broken")) broken = true;
         else if (!strcmp(a, "--broken-drawn")) {
             draws = !strcmp(value, "guess") ? DRAWS_GUESS : !strcmp(value, "late") ? DRAWS_LATE : !strcmp(value, "frame") ? DRAWS_FRAME : DRAWS_RIGHT;
@@ -2819,6 +2835,9 @@ int main(const int argc, char **argv)
     }
     if (all.objects) printf("  %llu times what one has objects of was the same; %llu pairs of one near and one far in views, %llu of them told apart wrongly\n",
                             (unsigned long long)all.objects, (unsigned long long)all.pairs, (unsigned long long)all.pairs_off);
+#if KEPT_MINTS
+    printf("  %llu times what something near had made had another number in one of the two\n", (unsigned long long)all.numbered);
+#endif
     if (all.cameras) printf("  %llu cameras of others looked at, %llu later than confirmed, %llu later than run again\n", (unsigned long long)all.cameras,
                             (unsigned long long)all.cameras_early, (unsigned long long)all.cameras_apart);
     if (all.yes) printf("  filters: %llu times yes, %llu times no, %llu of them predicted until it lasts\n", (unsigned long long)all.yes, (unsigned long long)all.no,
@@ -2847,7 +2866,7 @@ int main(const int argc, char **argv)
                (unsigned long long)all.first_seed, frames_each);
         return 1;
     }
-    if (!all.rows || !all.frames || !all.views || (seeds >= 4u && !all.kept)) {
+    if (!all.rows || !all.frames || !all.views || (seeds >= 4u && !all.kept) || (KEPT_MINTS && seeds >= 4u && !all.numbered)) {
         printf("WRONG: nothing was compared, or no tick kept\n");
         return 1;
     }

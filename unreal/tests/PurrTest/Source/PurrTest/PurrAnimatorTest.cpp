@@ -404,16 +404,71 @@ void CheckAnimators(UPurrMatch* Match, UWorld* World)
 	Fencer->DispatchBeginPlay();
 	constexpr int32 Ticks = 320;
 	Check(FPurrBuild::Build(World) && Match->Start(FString()), TEXT("an Animation Blueprint is the match's animator"));
+
+	// Two and a half frames a tick
+	constexpr float Passed = 1 / 150.0f;
+	const auto Hand = [Fencer] { return Fencer->Mesh->GetSocketLocation(TEXT("hand_r")); };
+	const auto Went = [Fencer] { return Fencer->Hands.Num() > 1 ? FVector::Dist(Fencer->Hands.Last(1), Fencer->Hands.Last()) : 0; };
+	Fencer->Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	double Off = 0;
-	for (int32 Frame = 0; Frame < Ticks; Frame++)
+	int32 Moving = 0, Still = 0, Heard = 0;
+	FVector Was = FVector::ZeroVector;
+	for (int32 i = 0; i < 3 * Ticks && Fencer->Hands.Num() < Ticks; i++)
 	{
-		Match->Advance(1 / 60.0f);
-		if (Fencer->Steps)
+		Match->Advance(Passed);
+		if (Fencer->Mesh->GetAnimInstance()->GetClass() == Drawing->GeneratedClass)
 		{
-			Play(Fencer->Mesh);
-			Off = FMath::Max(Off, FVector::Dist(Fencer->Mesh->GetSocketLocation(TEXT("hand_r")), Fencer->Animator->GetSocketLocation(TEXT("hand_r"))));
+			continue;
 		}
+		Play(Fencer->Mesh);
+		for (const FAnimNotifyEventReference& One : Fencer->Mesh->GetAnimInstance()->NotifyQueue.AnimNotifies)
+		{
+			Heard += One.GetNotify() && One.GetNotify()->NotifyName == TEXT("Struck");
+		}
+		if (Went() > 0)
+		{
+			Off = FMath::Max(Off, FMath::PointDistToSegment(Hand(), Fencer->Hands.Last(1), Fencer->Hands.Last()));
+			Moving += Went() > 0.5;
+			Still += Went() > 0.5 && FVector::Dist(Hand(), Was) < Went() / 10;
+		}
+		Was = Hand();
 	}
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      its hand is %.3f cm at most from the way between two ticks, and still in %d of %d frames"), Off, Still, Moving);
+	Check(Off < 1, TEXT("it has the match's pose, between the last two ticks'"));
+	Check(Moving > 200 && Still < Moving / 50, TEXT("so it moves in each frame"));
+	Check(Heard == 2, *FString::Printf(TEXT("this machine hears a notify once too (%d of 2)"), Heard));
+
+	// Shown anew, after its mesh ticked in that frame, as a game's has by then
+	Fencer->Mesh->InitAnim(true);
+	Match->Advance(Passed);
+	const FVector First = Hand();
+	Play(Fencer->Mesh);
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      shown anew, its hand is %.3f cm from the match's, and %.3f from where it rests"), FVector::Dist(First, Hand()),
+		FVector::Dist(Hand(), Fencer->Mesh->GetComponentTransform().TransformPosition(FVector(On->GetComposedRefPoseMatrix(FName(TEXT("hand_r"))).GetOrigin()))));
+	Check(FVector::Dist(First, Hand()) < 0.01, TEXT("also in the frame it's shown first"));
+
+	// As it's drawn no more, and then again
+	Fencer->Mesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPose;
+	Fencer->Mesh->bRecentlyRendered = false;
+	Fencer->Mesh->SetLastRenderTime(float(World->TimeSeconds) - 100);
+	double Moved = 0;
+	for (int32 i = 0; i < 11; i++)
+	{
+		Match->Advance(Passed);
+		Play(Fencer->Mesh);
+		Moved = i ? FMath::Max(Moved, FVector::Dist(Hand(), Was)) : 0;
+		Was = Hand();
+	}
+	Fencer->Mesh->SetLastRenderTime(float(World->TimeSeconds));
+	Match->Advance(Passed);
+	Play(Fencer->Mesh);
+	const double Back = FVector::Dist(Hand(), Fencer->Hands.Last()), Far = FVector::Dist(Was, Hand());
+	Match->Advance(Passed);
+	Play(Fencer->Mesh);
+	const double Again = FVector::Dist(Hand(), Fencer->Hands.Last());
+	UE_LOG(LogTemp, Display, TEXT("PURR_TEST      not drawn, its hand moves %.3f cm; drawn again, it's %.3f from the tick's, %.3f from where it was, and then %.3f from the tick's, which went %.3f"), Moved, Back, Far, Again, Went());
+	Check(Moved < 0.001 && Far > 1, TEXT("one that isn't drawn takes no pose"));
+	Check(Back < 0.05 && Again > Went() / 20, TEXT("and the match makes none between ticks for it"));
 
 	// ...and what Unreal's own animation does with it
 	USkeletalMeshComponent* Mesh = Unreals(World, On, Drawing->GeneratedClass, Fencer->Mesh->GetComponentTransform());
@@ -448,7 +503,6 @@ void CheckAnimators(UPurrMatch* Match, UWorld* World)
 	Check(Fencer->Strikes == 2 && Fencer->Force == 2 && Fencer->StruckAt == StruckAt, TEXT("a notify is an event of the match, at the tick Unreal has it"));
 	Check(Fencer->Rests == 2, TEXT("and so is a state's Left State Event"));
 	Check(Fencer->Bone == TEXT("head"), TEXT("a trace meets the bone where the pose has it, and says which"));
-	Check(Off < 1, *FString::Printf(TEXT("this machine shows the match's pose (%.3f cm off at most)"), Off));
 	Check(!Cast<UAnimBlueprintGeneratedClass>(Fencer->Mesh->GetAnimInstance()->GetClass()) && Fencer->Animator->GetCurrentStateName() == Fencer->Playing, TEXT("and its animator reads on this machine too"));
 	Match->Stop();
 	Fencer->Destroy();

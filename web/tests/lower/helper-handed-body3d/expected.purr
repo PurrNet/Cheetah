@@ -1,0 +1,43 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "helper-handed-body3d";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Walker
+{
+}
+
+component WalkerEntity { }
+
+[Tick]
+system Walker_walk(with Walker, mut CharacterController legs, mut Body body)
+{
+    Walker_step(float3(1.0, 0.0, 0.0));
+}
+
+void Walker_step(float3 by) given (mut Capsule purrCapsule, mut CharacterController legs, mut Body body, Time purrTime, Physics purrPhysics)
+{
+    purrMoveCharacter(purrPhysics, body, legs, purrCapsule, by, purrTime.delta);
+    if (!((legs.collisionFlags & 4) != 0))
+    {
+        body.velocity = (body.velocity + float3(0.0, -1.0, 0.0));
+    }
+    purrCapsule.radius = 2.0;
+}
+
+event(EarlySpawned) Walker_begin(with Main)
+{
+    Spawn(WalkerEntity, Walker, Body { type = BodyType.Kinematic }, Capsule, CharacterController);
+}
+
+int purrMoveCharacter(Physics physics, mut Body body, mut CharacterController controller, Capsule capsule, float3 motion, float dt)
+{
+    body.position = physics.Move(controller, capsule, body.position, motion, dt);
+    return controller.collisionFlags;
+}
