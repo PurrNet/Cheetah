@@ -205,14 +205,14 @@ static void gen_row_waits(gen *g)
     const program *prog = g->prog;
     sb *o = &g->c;
     if (!edge_waits(g)) return;
-    sb_put(o, "typedef struct purr_far_edge { const purr_world *p, *q; purr_player_id player; bool made; purr_far_bounds predicted, confirmed; purr_entity last; } purr_far_edge;\n\n"
+    sb_put(o, "typedef struct purr_far_edge { const purr_world *p, *q; purr_player_id player; bool exact, made; purr_far_bounds predicted, confirmed; purr_entity last; } purr_far_edge;\n\n"
               "PURR_HELPER bool purr_at_edge(const purr_world *w, purr_entity e, const purr_far_bounds *box)\n{\n"
               "    purr_far_bounds inside = *box;\n");
     sb_printf(o, "    for (uint32_t k = 0; k < 3u; k++) {\n        inside.lo[k] += %.17g;\n        inside.hi[k] -= %.17g;\n    }\n"
                  "    return !purr_beyond(w, e, box) && purr_beyond(w, e, &inside);\n}\n\n", prog->predict_range / 10.0, prog->predict_range / 10.0);
     sb_put(o, "static __attribute__((noinline)) bool purr_row_waits(void *of, const purr_entity e)\n{\n"
-              "    if (purr_entity_is_null(e)) return false;\n"
               "    purr_far_edge *const edge = of;\n    const purr_world *const p = edge->p, *const q = edge->q;\n"
+              "    if (edge->exact || purr_entity_is_null(e)) return false;\n"
               "    if (purr_entity_equal(edge->last, e)) return true; // Several of its values differ\n"
               "    if (!edge->made) {\n        edge->made = true;\n"
               "        edge->predicted = purr_far_bounds_of(p, edge->player);\n        edge->confirmed = purr_far_bounds_of(q, edge->player);\n    }\n"
@@ -911,6 +911,13 @@ static void gen_near_links(gen *g)
               "        }\n    }\n    return true;\n}\n\n");
 }
 
+// Whether the game says when what's left out is as confirmed (purr_game.near_whole). A shard's ghosts come as the others
+// send them, and predicted ticks are given the ones since as they run again
+static bool near_wholes(const gen *g)
+{
+    return predicts_near(g) && !sharded(g);
+}
+
 static void gen_near_same_prelude(gen *g, const client_codec *types, const bool stored_far, const bool waits)
 {
     const program *prog = g->prog;
@@ -918,7 +925,7 @@ static void gen_near_same_prelude(gen *g, const client_codec *types, const bool 
     const char *edge = waits ? ", &edge" : "";
     sb_put(o, "    (void)near; (void)player;\n"
               "    const purr_world *p = predicted_world, *q = confirmed_world;\n");
-    if (waits) sb_put(o, "    purr_far_edge edge = {.p = p, .q = q, .player = player};\n    (void)edge;\n");
+    if (waits) sb_printf(o, "    purr_far_edge edge = {.p = p, .q = q, .player = player%s};\n    (void)edge;\n", near_wholes(g) ? ", .exact = exact" : "");
     if (prog->input) { // What a player with nothing near presses changes nothing near
         sb_put(o, "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
                   "        if (near && i < PURR_GAME_PLAYERS && !purr_players_has(near, i)) continue;\n"
@@ -1223,6 +1230,42 @@ static void gen_near_same_arches_table(gen *g, const bool stored_far, const bool
     sb_put(o, "        }\n    }\n");
 }
 
+// purr_near_left(p, q, player): of all near_same leaves out, whether it's the same too, and left out from the confirmed world
+// (but the tasks of what's left out, which nothing sees until the predicted ticks run again)
+static void gen_near_left(gen *g, const client_codec *types)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    sb_put(o, "PURR_HELPER bool purr_near_left(const purr_world *p, const purr_world *q, const purr_player_id player)\n{\n"
+              "    for (uint32_t i = 0u; i < purr_entity_slots_used(&p->entities); i++) {\n"
+              "        const purr_entity_slot *const s = purr_entity_slot_of(&p->entities, i);\n"
+              "        if (s->state != PURR_ENTITY_ALIVE) continue;\n"
+              "        if (!purr_has_purr_far_at(p, (purr_location){s->archetype, s->row})) continue;\n"
+              "        const uint32_t at = purr_entity_slot_hinted(&q->entities, s->entity, i);\n"
+              "        if (at == UINT32_MAX) return false;\n"
+              "        const purr_entity_slot *const t = purr_entity_slot_of(&q->entities, at);\n"
+              "        if (s->archetype != t->archetype || s->snaps != t->snaps || !purr_same_row(p, q, s, t)) return false;\n    }\n");
+    const decl *const kept[] = {prog->hierarchy[0], prog->visibility_state};
+    for (int k = 0; k < 2; k++) {
+        for (int i = 0; kept[k] && i < kept[k]->fields.count; i++) {
+            char a[256], b[256];
+            snprintf(a, sizeof a, "p->%s.%s", type_cname(kept[k]), field_cname(&kept[k]->fields.items[i]));
+            snprintf(b, sizeof b, "q->%s.%s", type_cname(kept[k]), field_cname(&kept[k]->fields.items[i]));
+            gen_near_field(o, types, kept[k]->fields.items[i].type, a, b, "    ");
+        }
+    }
+    sb_put(o, "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
+              "    for (uint32_t i = 0u; i < purr_entity_slots_used(&q->entities); i++) {\n"
+              "        const purr_entity_slot *const s = purr_entity_slot_of(&q->entities, i);\n"
+              "        if (s->state != PURR_ENTITY_ALIVE) continue;\n"
+              "        const uint32_t at = purr_entity_slot_hinted(&p->entities, s->entity, i);\n"
+              "        if (at == UINT32_MAX) return false;\n"
+              "        if (s->archetype >= PURR_ARCHETYPE_COUNT || purr_comp_col_purr_far[s->archetype] == UINT16_MAX) continue; // Never left out\n"
+              "        const purr_entity_slot *const t = purr_entity_slot_of(&p->entities, at);\n"
+              "        if (purr_has_purr_far_at(p, (purr_location){t->archetype, t->row}) != purr_beyond(q, s->entity, &box)) return false;\n"
+              "    }\n    return true;\n}\n\n");
+}
+
 static void gen_near_same(gen *g)
 {
     const program *prog = g->prog;
@@ -1303,17 +1346,27 @@ static void gen_near_same(gen *g)
         sb_put(o, "    }\n    return true;\n}\n\n");
     }
     gen_near_tasks(g, &types, stored_far, waits);
-    sb_printf(o, "static bool %s(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n",
-              objects ? "purr_near_same_all" : "purr_game_near_same");
+    const bool left = stored_far && near_wholes(g), all = objects || left;
+    sb_printf(o, "static bool %s(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player%s)\n{\n",
+              all ? "purr_near_same_all" : "purr_game_near_same", waits && left ? ", const bool exact" : "");
     gen_near_same_prelude(g, &types, stored_far, waits);
     gen_near_same_arches_table(g, stored_far, waits);
     sb_put(o, "    return true;\n}\n\n");
-    if (objects) {
-        sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n"
-                  "    const uint64_t mark = purr_scratch_mark();\n    purr_near_objects_begin(predicted_world, confirmed_world);\n"
-                  "    const bool same = purr_near_same_all(predicted_world, confirmed_world, near, player) && purr_near_same_objects(predicted_world, confirmed_world);\n"
-                  "    purr_scratch_reset(mark);\n    return same;\n}\n\n");
+    const char *const worlds = "const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player";
+    if (left) gen_near_left(g, &types);
+    if (all) {
+        sb_printf(o, "static bool %s(%s%s)\n{\n", left ? "purr_near_same_as" : "purr_game_near_same", worlds, left ? ", const bool exact" : "");
+        if (objects) sb_put(o, "    const uint64_t mark = purr_scratch_mark();\n    purr_near_objects_begin(predicted_world, confirmed_world);\n");
+        sb_printf(o, "    const bool same = %spurr_near_same_all(predicted_world, confirmed_world, near, player%s)%s;\n",
+                  left ? "(!exact || purr_near_left(predicted_world, confirmed_world, player)) && " : "", waits && left ? ", exact" : "",
+                  objects ? " && purr_near_same_objects(predicted_world, confirmed_world)" : "");
+        if (objects) sb_put(o, "    purr_scratch_reset(mark);\n");
+        sb_put(o, "    return same;\n}\n\n");
     }
+    if (left) sb_printf(o, "static bool purr_game_near_same(%s)\n{\n    return purr_near_same_as(predicted_world, confirmed_world, near, player, false);\n}\n\n", worlds);
+    if (near_wholes(g)) sb_printf(o, "static bool purr_game_near_whole(%s)\n{\n    %s\n}\n\n", worlds,
+                                  left ? "return purr_near_same_as(predicted_world, confirmed_world, near, player, true);"
+                                       : "(void)predicted_world; (void)confirmed_world; (void)near; (void)player;\n    return true; // (What no predicted tick runs writes only what each is given as it's confirmed: near_carry)");
     gen_near_carry(g, &types);
 }
 

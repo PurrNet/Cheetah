@@ -1,0 +1,49 @@
+// A game whose predicted ticks may leave something out, while they leave out nothing that lives (predict_whole_test.c)
+settings
+{
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+
+component Body { [Position] float2 position; int ran; int number; }
+input Controls
+{
+    float2 move;
+    float arrive; // Where something comes that is nobody's, if this isn't 0
+}
+
+// Only its own system uses it, which predicted ticks don't run
+singleton Played { int ticks; }
+
+// What the match does by itself, which a test sets
+singleton Orders { float born; int moved; float by; int gone; int put; int under; }
+
+scene Main { }
+
+event(PlayerJoined joined) Join() { Spawn(Body { }, Owner { player = joined.player }); }
+
+system Drive(Controls input, mut Body body, with Owner)
+{
+    body.position += input.move;
+    if (input.arrive != 0) Spawn(Body { position = float2(input.arrive, 0) });
+}
+
+system Run(mut Body body) { if (body.number == 0) body.ran += 1; }
+system Play(mut Played played) { played.ticks += 1; }
+
+[After(Run)]
+system Obey(with Main, mut Orders orders, query (Body b) bodies, mut World world)
+{
+    if (orders.born != 0) Spawn(Body { position = float2(orders.born, 0), number = int(orders.born) });
+    foreach (var row in bodies)
+    {
+        if (row.b.number == 0) continue;
+        if (row.b.number == orders.moved) world.Edit<Body>(row.entity, body) { body.position.x += orders.by; }
+        if (row.b.number == orders.gone) row.entity.Destroy();
+        if (row.b.number != orders.put) continue;
+        foreach (var to in bodies) if (to.b.number == orders.under) row.entity.SetParent(to.entity, false);
+    }
+}

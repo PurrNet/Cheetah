@@ -4060,6 +4060,15 @@ foreach(mode IN ITEMS RANGE OWNED) # Kept whoever of what's far is put under who
         add_test(NAME ${target} COMMAND ${target})
     endforeach()
 endforeach()
+foreach(mode IN ITEMS RANGE OWNED) # ...and for as long as what is left out stays as it was
+    string(TOLOWER "${mode}" mode_name)
+    set(target purrc_e2e_predict_whole_${mode_name})
+    purr_add_game(${target} SOURCES e2e/predict_whole.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_whole_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE ${mode})
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 foreach(mode IN ITEMS RANGE OWNED) # ...and whatever its tasks do, where the others go on as predicted, one after another
     string(TOLOWER "${mode}" mode_name)
     set(target purrc_e2e_predict_kept_tasks_${mode_name})
