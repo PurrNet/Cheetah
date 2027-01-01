@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "build_threads.h"
 #include "csharp_data.h"
 #include "json.h"
 #include "unity_assets.h"
@@ -2834,14 +2835,39 @@ static char *write_types(game *g, const json *schema)
 // ---------------------------------------------------------------------------
 // The files
 
-static bool write_if_changed(const char *path, const char *text, bool *failed)
+// A file to write, and whether it couldn't be. They're written together (write_files), on threads: a big project's
+// first build makes a script and its .meta for each of a hundred components, and Windows takes milliseconds a file.
+typedef struct code_file {
+    char *path, *text;
+    bool failed;
+} code_file;
+
+typedef struct code_files {
+    code_file *items;
+    int count, cap;
+} code_files;
+
+// Adds the file `path` with `text` in it, both of which are its own from here
+static void put_file(code_files *files, char *path, char *text)
 {
+    if (files->count == files->cap) {
+        files->cap = files->cap * 2 + 64;
+        files->items = realloc(files->items, sizeof *files->items * (size_t)files->cap);
+        if (!files->items) abort();
+    }
+    files->items[files->count++] = (code_file){path, text, false};
+}
+
+static void write_if_changed(void *context, const uint32_t i)
+{
+    code_file *file = &((code_files *)context)->items[i];
+    const char *path = file->path, *text = file->text;
     const size_t size = strlen(text);
     size_t had = 0;
     char *old = sys_read_file(path, &had);
     const bool same = old && had == size && memcmp(old, text, size) == 0;
     free(old);
-    if (same) return false;
+    if (same) return;
     char *dir = path_dir(path);
     sys_mkdirs(dir);
     free(dir);
@@ -2851,11 +2877,24 @@ static bool write_if_changed(const char *path, const char *text, bool *failed)
     putf(&pending, "%s.%u~", path, (unsigned)sys_pid());
     if (!sys_write_file(pending.s, text, size) || !sys_replace(pending.s, path)) {
         sys_remove(pending.s);
-        say_cant_write(path);
-        *failed = true;
+        file->failed = true;
     }
     free(pending.s);
-    return true;
+}
+
+// Writes the files put so far that aren't as they are there already, and empties the list
+static void write_files(code_files *files, bool *failed)
+{
+    build_threads_each((uint32_t)files->count, 8u, write_if_changed, files);
+    for (int i = 0; i < files->count; i++) {
+        code_file *file = &files->items[i];
+        if (file->failed) say_cant_write(file->path);
+        *failed |= file->failed;
+        free(file->path);
+        free(file->text);
+    }
+    free(files->items);
+    *files = (code_files){0};
 }
 
 typedef struct kept {
@@ -3020,6 +3059,7 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
         return false;
     }
     bool failed = !rules_name_the_game(&g, &mappings);
+    code_files files = {0};
     char *components = path_join(dir, "Components");
     kept k = {NULL, 0, components, false};
     out map = {0};
@@ -3052,18 +3092,14 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
             continue;
         }
         char *path = path_join(components, relative.s);
-        write_if_changed(path, code, &failed);
         out meta = {0};
         char guid[33];
         unity_code_guid(t->bare, guid);
         putf(&meta, "fileFormatVersion: 2\nguid: %s\n", guid);
         out meta_path = {0};
         putf(&meta_path, "%s.meta", path);
-        write_if_changed(meta_path.s, meta.s, &failed);
-        free(meta_path.s);
-        free(meta.s);
-        free(path);
-        free(code);
+        put_file(&files, path, code);
+        put_file(&files, meta_path.s, meta.s);
         free(relative.s);
     }
     if (wanted == CODE_COMPONENTS) {
@@ -3090,11 +3126,10 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
             jb_free(&values);
         }
         puts_(&map, g.enum_count ? "\n]}\n" : "]}\n");
-        char *map_path = path_join(dir, "components.json");
-        write_if_changed(map_path, map.s, &failed);
-        free(map_path);
+        put_file(&files, path_join(dir, "components.json"), copy(map.s));
     }
     free(map.s);
+    write_files(&files, &failed);
     if (wanted == CODE_COMPONENTS) goto done;
     // Adding alone (a build of the declarations, which leaves out what only code gives entities, Owner among them):
     // a type whose component script stays is that class still, so PurrGame.cs writes no struct of its name beside it
@@ -3109,35 +3144,23 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
         free(relative.s);
     }
     char *types = write_types(&g, schema);
-    char *types_path = path_join(dir, "PurrGame.cs");
-    write_if_changed(types_path, types, &failed);
-    char *meta_path = path_join(dir, "PurrGame.cs.meta");
+    put_file(&files, path_join(dir, "PurrGame.cs"), types);
     char guid[33];
     unity_code_guid("PurrNet.Cheetah.Game types", guid);
     out meta = {0};
     putf(&meta, "fileFormatVersion: 2\nguid: %s\n", guid);
-    write_if_changed(meta_path, meta.s, &failed);
+    put_file(&files, path_join(dir, "PurrGame.cs.meta"), meta.s);
     // The data structs game C# and scripts share, with what reads them
-    char *data = write_data(&g);
-    char *data_path = path_join(dir, "PurrGameData.cs");
-    write_if_changed(data_path, data, &failed);
-    char *data_meta_path = path_join(dir, "PurrGameData.cs.meta");
+    put_file(&files, path_join(dir, "PurrGameData.cs"), write_data(&g));
     char data_guid[33];
     unity_code_guid("PurrNet.Cheetah.Game data", data_guid);
     out data_meta = {0};
     putf(&data_meta, "fileFormatVersion: 2\nguid: %s\n", data_guid);
-    write_if_changed(data_meta_path, data_meta.s, &failed);
-    free(data_meta.s);
-    free(data_meta_path);
-    free(data_path);
-    free(data);
+    put_file(&files, path_join(dir, "PurrGameData.cs.meta"), data_meta.s);
+    write_files(&files, &failed);
     // Scripts of components the game no longer has go, so Unity says Missing where they were
     const sweep s = {&k, components, ""};
     if (wanted == CODE_ALL) sys_list(components, sweep_entry, (void *)&s);
-    free(meta.s);
-    free(meta_path);
-    free(types_path);
-    free(types);
 done:
     for (int i = 0; i < k.count; i++) free(k.paths[i]);
     free(k.paths);
