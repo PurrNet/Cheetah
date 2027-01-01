@@ -12214,6 +12214,10 @@ static void play_through(purr_client *c, const uint32_t minimum)
             if (ok && ((whole_shard && predicted_hash == hash)
                        || (near_kept && keep_near(c, c->near_kept, world_at(c, tick + 1u), tick + 1u)))) {
                 if (near_kept) c->far_from = tick + 1u; // The ticks after it stand, run as they were
+                else { // By its hash alone. What was guessed in the ticks after it hasn't been looked at: none of them goes unrun
+                    if (c->input_guessed <= tick) c->input_guessed = tick + 1u;
+                    if (c->let_go <= tick) c->let_go = tick + 1u;
+                }
                 c->near_skips++;
                 c->miss_streak = 0u; // What it predicted came out right
                 kept = near_kept;
