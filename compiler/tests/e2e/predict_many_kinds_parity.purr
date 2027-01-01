@@ -1,0 +1,156 @@
+// 256-kind RANGE test for table-driven purr_game_near_same across every column
+// kind: multiple plain ranges, heap string, struct padding, 0-lane sparse tag,
+// sparse data component, Owner, scene column (Scene.Keep), edge waiting,
+// cached rows plans, and holes with differing dead bytes.
+settings
+{
+    tickRate = 60;
+    maxPlayers = 4;
+    predictionRange = 25;
+}
+
+component Pad { int a; float3 b; }
+component Unit
+{
+    [Position] float3 at;
+    int id;
+    float heat;
+    string name;
+}
+component Twin
+{
+    float heat;
+    byte kind;
+    int tag;
+}
+component Stats { int hp; float mana; }
+component M0 { }
+component M1 { }
+component M2 { }
+component M3 { }
+component M4 { }
+component M5 { }
+component M6 { }
+[Sparse] component Muted { }
+[Sparse] component Marked { int score; }
+component Hero { int steps; }
+input Controls { float2 move; }
+
+singleton Op { int kind; Entity target; int val; float x; int owner; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Unit { id = 90000, at = float3(0.0, 0.0, 0.0), name = "p0" }, Twin { }, Stats { hp = 10 }, Hero { }, Owner { player = PlayerID(0) });
+    Spawn(Unit { id = 90001, at = float3(200.0, 0.0, 0.0), name = "p1" }, Twin { }, Stats { hp = 10 }, Hero { }, Owner { player = PlayerID(1) });
+    // Spawn 4 entities per kind: near (band 0), edge at 23.5 (band 1), far at 120 (band 2), sacrificial near for holes (band 3).
+    // For k % 16 == 0, add 64 extra far filler entities so destroying band 3 keeps a real hole below purr_table_settle's 1/32 threshold.
+    for (var k = 0; k < 256; k++)
+    {
+        var count = k % 16 == 0 ? 68 : 4;
+        for (var band = 0; band < count; band++)
+        {
+            var px = band == 0 ? float(k % 16) : band == 1 ? 23.5 : band == 3 ? 2.0 : 120.0;
+            var e = Spawn(
+                Unit { id = band < 4 ? k * 4 + band : 10000 + k * 64 + band, at = float3(px, 0.0, 0.0), heat = float(k) * 0.25, name = "u" },
+                Twin { heat = float(k) * 0.5, kind = byte(k % 11), tag = k * 3 + (band % 4) },
+                Stats { hp = 100 + k, mana = 10.0 + float(band % 4) }
+            );
+            if (k % 2 == 1) e.Add(Pad { a = k, b = float3(1.0, 2.0, 3.0) });
+            if (k / 2 % 2 == 1) e.Add(M0);
+            if (k / 4 % 2 == 1) e.Add(M1);
+            if (k / 8 % 2 == 1) e.Add(M2);
+            if (k / 16 % 2 == 1) e.Add(M3);
+            if (k / 32 % 2 == 1) e.Add(M4);
+            if (k / 64 % 2 == 1) e.Add(M5);
+            if (k / 128 % 2 == 1) e.Add(M6);
+            if (k % 2 == 0) e.Add(Muted);
+            if (k % 3 == 0) e.Add(Marked { score = k + 7 });
+        }
+    }
+}
+
+system ApplyOp(mut Op op, mut World world)
+{
+    if (op.kind == 0) return;
+    if (world.Exists(op.target))
+    {
+        if (op.kind == 1 && world.Has<Pad>(op.target))
+        {
+            world.Edit<Pad>(op.target, p) { p.a += op.val; }
+        }
+        else if (op.kind == 2 && world.Has<Stats>(op.target))
+        {
+            world.Edit<Stats>(op.target, s) { s.hp += op.val; }
+        }
+        else if (op.kind == 3 && world.Has<Unit>(op.target))
+        {
+            world.Edit<Unit>(op.target, u) { u.heat += float(op.val); }
+        }
+        else if (op.kind == 4 && world.Has<Unit>(op.target))
+        {
+            world.Edit<Unit>(op.target, u) { u.name = op.val % 2 == 0 ? "changed" : "other"; }
+        }
+        else if (op.kind == 5 && world.Has<Unit>(op.target))
+        {
+            world.Edit<Unit>(op.target, u) { u.at.x = op.x; }
+        }
+        else if (op.kind == 6 && world.Has<Twin>(op.target))
+        {
+            world.Edit<Twin>(op.target, t) { t.tag += op.val; t.kind = byte((int(t.kind) + 1) % 200); }
+        }
+        else if (op.kind == 7)
+        {
+            if (world.Has<Muted>(op.target)) op.target.Remove(Muted);
+            else op.target.Add(Muted);
+        }
+        else if (op.kind == 8)
+        {
+            if (op.val < 0)
+            {
+                if (world.Has<Marked>(op.target)) op.target.Remove(Marked);
+                else op.target.Add(Marked { score = 42 });
+            }
+            else if (world.Has<Marked>(op.target))
+            {
+                world.Edit<Marked>(op.target, m) { m.score += op.val; }
+            }
+            else
+            {
+                op.target.Add(Marked { score = op.val });
+            }
+        }
+        else if (op.kind == 9 && world.Has<Owner>(op.target))
+        {
+            world.Edit<Owner>(op.target, o) { o.player = PlayerID(op.owner); }
+        }
+        else if (op.kind == 10)
+        {
+            op.target.Destroy();
+        }
+        else if (op.kind == 12)
+        {
+            Scene.Keep(op.target);
+        }
+        else if (op.kind == 13 && world.Has<Stats>(op.target))
+        {
+            world.Edit<Stats>(op.target, s) { s.hp += op.val; }
+            op.target.Destroy();
+        }
+    }
+    op.kind = 0;
+}
+
+system Drive(Controls input, mut Unit unit, mut Hero hero, with Owner)
+{
+    unit.at.x += input.move.x;
+    hero.steps += 1;
+}
+
+// Runs on every one of the 256 kinds with the single far-column filter so each
+// kind populates a rows_cache_far_plan entry.
+system TickAll(mut Stats stats)
+{
+    stats.mana += 0.1;
+}

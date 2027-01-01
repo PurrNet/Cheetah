@@ -1,0 +1,112 @@
+// Carts that drive about with boxes on them, each box with a label on it, which the match moves from one cart to another
+// and heroes take and put down: who is under whom is as predicted for what a client predicts, and for everything else as
+// the last confirmed tick left it, however long ago the predicted ticks began (checker.c compares each one's parent)
+
+component Cart { [Position] float2 at; float2 way; int number; [Native] long tainted; }
+component Box { [Position] float2 at; int moved; [Native] long tainted; [Native] long touched; } // Its place is its cart's: `at` is on it
+component Label { [Position] float2 at; int moved; [Native] long tainted; [Native] long touched; }
+
+event(EarlySpawned) Fill(with Main)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    for (var i = 0; i < 14; i++)
+    {
+        var cart = Spawn(Cart { at = Anywhere(random, 34), way = Anywhere(random, 0.1), number = i });
+        for (var k = 0; k < i % 4; k++)
+        {
+            var box = Spawn(Box { at = float2(k, 0) });
+            box.SetParent(cart, false);
+            if (k % 2 == 0) Spawn(Label { at = float2(0, 1) }).SetParent(box, false);
+        }
+    }
+}
+
+// Whether it is under a hero, who may be the player: what the match does to it in a predicted tick is predicted, and where
+// that takes it from the hero it needn't be as confirmed
+bool Carried(World world, Entity e)
+{
+    mut var at = world.Parent(e);
+    while (world.Exists(at))
+    {
+        if (world.Has<Hero>(at)) return true;
+        at = world.Parent(at);
+    }
+    return false;
+}
+
+[Before(Drive)]
+system Mark(mut Hero hero, query (Cart c, with Far) carts, query (Cart c) all, query (Hero h, with Far) heroes, Time time)
+{
+    foreach (var row in carts) if (Within(row.c.at, hero.at, 4)) hero.tainted = time.tick + 1;
+    foreach (var row in all) if (row.c.tainted != 0 && Within(row.c.at, hero.at, 4)) hero.tainted = time.tick + 1;
+    foreach (var row in heroes) if (Within(row.h.at, hero.at, 4)) hero.tainted = time.tick + 1;
+}
+
+[After(Drive)]
+system Roll(mut Cart cart)
+{
+    cart.at += cart.way;
+    if (Math.Abs(cart.at.x) > 38) cart.way.x = -cart.way.x;
+    if (Math.Abs(cart.at.y) > 38) cart.way.y = -cart.way.y;
+}
+
+// The match's own work: now and then a box goes to another cart, or down, and a label to another box
+[After(Roll)]
+system Load(mut Box box, query (with Cart) carts, World world, Time time)
+{
+    if (Random.NextInt(80) != 0) return;
+    mut var left = Random.NextInt(18);
+    box.moved += 1;
+    if (Carried(world, this)) box.touched = time.tick + 1;
+    if (left > 13) this.SetParent(default, false);
+    foreach (var row in carts)
+    {
+        if (left == 0) this.SetParent(row.entity, false);
+        left -= 1;
+    }
+}
+
+[After(Load)]
+system Stick(mut Label label, query (with Box) boxes, World world, Time time)
+{
+    if (Random.NextInt(100) != 0) return;
+    mut var left = Random.NextInt(24);
+    label.moved += 1;
+    if (Carried(world, this)) label.touched = time.tick + 1;
+    foreach (var row in boxes)
+    {
+        if (left == 0) this.SetParent(row.entity, false);
+        left -= 1;
+    }
+}
+
+// A hero takes a box from a cart beside it, and puts down the one it has
+[After(Stick)]
+system Take(Controls input, mut Hero hero, with Owner, query (with Box) boxes, mut World world, Time time)
+{
+    if (hero.cooling > 0) { hero.cooling -= 1; return; }
+    if (!input.act) return;
+    hero.cooling = 12;
+    mut Entity best = default;
+    mut var near = 16.0;
+    foreach (var row in boxes)
+    {
+        var on = world.Parent(row.entity);
+        if (on == this)
+        {
+            row.entity.SetParent(default, false);
+            world.Edit<Box>(row.entity, box) { box.at = hero.at; box.tainted = Math.Max(box.tainted, hero.tainted); box.touched = time.tick + 1; }
+            return;
+        }
+        if (!world.TryGet<Cart>(on, out var cart)) continue;
+        var far = Math.LengthSq(cart.at - hero.at);
+        if (far < near) { near = far; best = row.entity; }
+    }
+    if (!world.Exists(best)) return;
+    best.SetParent(this, false);
+    world.Edit<Box>(best, box) { box.tainted = Math.Max(box.tainted, hero.tainted); box.touched = time.tick + 1; }
+}
+
+view LookCarts(Cart it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+view LookBoxes(Box it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+view LookLabels(Label it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }

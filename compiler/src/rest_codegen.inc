@@ -191,7 +191,8 @@ static void gen_rest_number(gen *g, const decl *sys, const int a, const sys_arch
         if (!comp_sparse(g, c) || !arch_stores(g, a, c) || (!mask_has(sys->need_mask, c) && !mask_has(sys->without_mask, c))) continue;
         char pe[64];
         sat_pres_expr(pe, sizeof pe, g, sat, a, c);
-        sb_printf(o, "    purr_rest_lanes(&purr_r, purr_t, %s, purr_c, %s, 1u);\n", sat_cols(g, sat, a), pe);
+        if (c == (prog->predict_far ? prog->predict_far->index : -1)) sb_printf(o, "    purr_rest_marks(&purr_r, purr_t, %s, purr_c, %s, purr_n);\n", sat_cols(g, sat, a), pe);
+        else sb_printf(o, "    purr_rest_lanes(&purr_r, purr_t, %s, purr_c, %s, 1u);\n", sat_cols(g, sat, a), pe);
     }
     lane_mask *asked = arena_alloc(sizeof(lane_mask) * (size_t)(prog->components.count + 1));
     memset(asked, 0, sizeof(lane_mask) * (size_t)(prog->components.count + 1));

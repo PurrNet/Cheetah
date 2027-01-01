@@ -1,0 +1,4 @@
+// expect: local worker 'Build' can't read the current shard. Pass the value as an argument.
+settings { shards = true; reach = 6; }
+scene Main { }
+local worker int Build() { return Shards.delay; }

@@ -1522,9 +1522,10 @@ PURR_TEST(visibility_host_migration_never_promotes_a_partial_world)
     purr_loopback_destroy(net);
 }
 
-static bool visibility_mark_far(void *world, purr_player_id player)
+static bool visibility_mark_far(void *world, purr_player_id player, purr_player_set *near)
 {
     (void)player;
+    for (uint32_t i = 0; near && i < 8u; i++) purr_players_add(near, i);
     ((visibility_world *)world)->held = 1;
     return true;
 }

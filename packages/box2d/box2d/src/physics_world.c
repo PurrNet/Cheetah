@@ -798,7 +798,7 @@ static void b2Collide( b2StepContext* context )
 			if ( simFlags & b2_simDisjoint )
 			{
 				// Bounding boxes no longer overlap
-				b2DestroyContact( world, contact );
+				b2DestroyContact( world, contact, false );
 				contact = NULL;
 				contactSim = NULL;
 			}
@@ -1859,7 +1859,8 @@ void b2World_EnableSleeping( b2WorldId worldId, bool flag )
 		for ( int i = b2_firstSleepingSet; i < setCount; ++i )
 		{
 			b2SolverSet* set = b2Array_Get( world->solverSets, i );
-			if ( set->bodySims.count > 0 )
+			// Purr: but for the held ones (b2World_HoldBodies), which the step leaves as they are
+			if ( set->bodySims.count > 0 && set->held == false )
 			{
 				b2WakeSolverSet( world, i );
 			}
@@ -1867,7 +1868,7 @@ void b2World_EnableSleeping( b2WorldId worldId, bool flag )
 	}
 }
 
-// Purr: everything is woken, as a contact that rests keeps what it mixed (the recycling in b2CollideTask), and none is recycled
+// Purr: everything that isn't held (b2World_HoldBodies) is woken, as a contact that rests keeps what it mixed (the recycling in b2CollideTask), and none is recycled
 void b2World_SetMixing( b2WorldId worldId, uint32_t mixing )
 {
 	b2World* world = b2GetWorldFromId( worldId );
@@ -1880,7 +1881,7 @@ void b2World_SetMixing( b2WorldId worldId, uint32_t mixing )
 	world->mixing = mixing;
 	for ( int i = b2_firstSleepingSet; i < world->solverSets.count; ++i )
 	{
-		if ( world->solverSets.data[i].bodySims.count > 0 )
+		if ( world->solverSets.data[i].bodySims.count > 0 && world->solverSets.data[i].held == false )
 		{
 			b2WakeSolverSet( world, i );
 		}

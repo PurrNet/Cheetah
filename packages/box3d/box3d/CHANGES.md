@@ -39,7 +39,7 @@ say how, go by the one of the two whose way ranks higher, and mix those that say
   again at the next step, which a contact at rest would otherwise reuse (`b3_relativeTransformValid`). It sets every material the shape has.
 
 - **`b3World_SetMixing`** says it for every shape whose own is 0, and `b3World_GetMixing` what it was told. Another way wakes every
-  body and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
+  body but the held ones and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
 
 What it must keep: where the two shapes and the world all have 0, a pair goes the way it did, so a world that says none has the
 same bits, and its images the same bytes. `purr_box3d_mixing` holds every two ways, in a world of each, to what a sliding and a
@@ -349,19 +349,38 @@ writer still goes by `setsTouched`.
 Held bodies (2026-11-04): `b3World_HoldBodies` and `b3World_IsHolding`
 (`box3d.h`, `solver_set.c`) hold bodies where they are for a client's predicted
 ticks under `predictionRange`, which leave out what's far from its player. Each
-awake island of given bodies alone is put to sleep (`b3TrySleepIsland`, which
-says what it writes), and it and each sleeping set of given bodies alone is
-marked `held` (`b3SolverSet`, in the solver sets' array, which every resident
-commit marks). `b3World.holding` says the world has any, until its resident
-pages or an image (`world_snapshot.c`) restore one that holds nothing; neither
-flag is in an image. While the world holds bodies, `b3LinkContact`
-(`island.c`) takes a contact that starts touching a held body as one with a
-static body, without waking its set or merging its island, in the awake body's
-island alone: the solver already takes a body that isn't awake as one with no
-mass (`b3DecodeAwakeIndex`). `b3TrySleepIsland` leaves an island that touches a
-held body awake. `b3SplitIsland` connects only the base island's own bodies,
-and gives a contact the awake body's island, where upstream took any body with
-an island: the same for a world that holds nothing.
+given body falls asleep in a set marked `held` (`b3SolverSet`), whatever it
+touches: a sleeping set of given bodies alone is marked, an awake island of
+them alone is put to sleep as it is, with a split pending too (`b3SleepIsland`,
+what `b3TrySleepIsland` does past its checks), and the given bodies of any
+other island are first parted from it into one of their own (`b3PartHeld`).
+Which are left awake for what they do to the others is `b3KeepReached`: all
+that's joined to a dynamic body that stays awake, and the nearest of what
+touches one, by `B3_REACH_LEAST` and `B3_REACH_SHARE`. (Until 2026-12-31 an
+island with one body that wasn't given stayed awake whole, and so did one with
+a split pending, which is most of them where bodies roll about.) Neither flag
+is in an image, and `b3World.holding` says the world has any, until its
+resident pages or an image (`world_snapshot.c`) restore one that holds nothing.
+Waking a set (`b3WakeSolverSet`) links anew the contacts its bodies have with
+ones that were awake, which are in the awake one's island alone and in a color
+that took this one as static; and `heldWoke` then says there's something to
+hold again, before which the sets that awake islands touch are woken
+(`b3WakeTouched`), so a contact is never between two sleeping sets. While the
+world holds bodies, `b3LinkContact` (`island.c`) takes a contact that starts
+touching a held body as one with a static body, without waking its set or
+merging its island, in the awake body's island alone: the solver already takes
+a body that isn't awake as one with no mass (`b3DecodeAwakeIndex`).
+What is for the whole world leaves a held set asleep (2027-01-01): sleeping
+turned off (`b3World_EnableSleeping`) and another way to mix
+(`b3World_SetMixing`). A joint of a held body with one that isn't dynamic and stayed awake sleeps with
+the held one: as that wakes they're one island again (`b3RelinkHeldJoints`), and it wakes when the other is turned off
+(`b3Body_Disable`). A held set that a joint makes one with a sleeping set that isn't held is held no more
+(`b3MergeSolverSets`). What else wakes one, as a floor turned off does, has the
+bridge give the far bodies again in that step.
+`b3TrySleepIsland` leaves an island that touches a held body awake.
+`b3SplitIsland` connects only the base island's own bodies, and gives a contact
+the awake body's island, where upstream took any body with an island: the same
+for a world that holds nothing.
 
 Hull limits (2026-10-25): `b3CreateHull` (`hull.c`) builds a hull again with a
 smaller vertex budget when the one it built has more faces or half edges than
@@ -480,6 +499,19 @@ needed: two runs of one tick can have different local pages.
   keeps the scratch this process has after every step, so restoring old
   pages doesn't restore old system allocations. A build taking over an arena
   makes scratch of its own and supplies its own callbacks.
+- **A state can go to another arena (2026-12-31).** A client that predicts
+  has a state at each end of what it guesses, and each stays in an arena of
+  its own (`purr/resident.h`, Several arenas of a kind). They have the one
+  world slot: turning to another arena is `b3World_StructLoad` and
+  `b3World_Relink`, with the same scratch. Where a page restored into an
+  arena was made in another, `b3World_Rebase` (`world_snapshot.c`) sets every
+  pointer of the state's to the same place in its copy: a new field of the
+  state's that is a pointer goes there too. It comes before
+  `b3World_Relink`, which writes to the workers' contexts by them. A released
+  block's link in `block_allocator.c` is the distance to the next one
+  (`b3NextFree`), so the lists needn't be walked. `b3World_Abandon`
+  (`physics_world.c`) empties the slot and leaves the state's memory as it
+  is, where `b3DestroyWorld` frees each block of it.
 - **`world_snapshot.c`: `b3World_TouchChanged` reuses the image writer's
   marks.** It marks the bodies, shapes and contacts that may have changed,
   with their materials and manifolds, and the other arrays that may have

@@ -129,6 +129,17 @@ int32_t b3t_returning(void)
     return returning_count;
 }
 
+// ...but for the ones TurnOn says are far in a predicted tick, which stay out: whether it has any to say that of, and each
+bool b3t_any_out(void)
+{
+    return active && active->made && b3GetWorldFromId(active->id)->solverSets.data[b3_disabledSet].bodySims.count > 0;
+}
+
+void b3t_stay_out(const int64_t on)
+{
+    if (active && on != 0) off_set(true, (uint32_t)on - 1u);
+}
+
 int64_t b3t_returning_body(const int32_t index)
 {
     return index >= 0 && index < returning_count ? returning[index] : 0;

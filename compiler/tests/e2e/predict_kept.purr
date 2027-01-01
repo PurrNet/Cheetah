@@ -20,6 +20,18 @@ component Walker
     int id;
 }
 
+// Counts for as long as it's there
+component Counter
+{
+    int left;
+}
+
+singleton Tally
+{
+    int value;
+    List<int> last;
+}
+
 input Controls
 {
     float2 move;
@@ -31,6 +43,7 @@ event(EarlySpawned) Setup(with Main)
 {
     Spawn(Body { position = float2(4, 0) }, Walker { id = 1 });   // Near the players
     Spawn(Body { position = float2(100, 0) }, Walker { id = 2 }); // Far from them
+    Spawn(Body { position = float2(100, 5) }, Counter { left = 100000 });
 }
 
 event(PlayerJoined joined) Join()
@@ -47,4 +60,25 @@ system Walk(mut Body body, with Walker)
 {
     body.position.y += 0.001;
     body.ran += 1;
+}
+
+// What the far one counts isn't in predicted ticks, until one near counts too
+system Tell(mut Tally tally, with Counter)
+{
+    tally.value += 1;
+    tally.last.Clear();
+    tally.last.Add(tally.value);
+}
+
+[After(Tell)]
+system Leave(mut Counter counter)
+{
+    counter.left -= 1;
+    if (counter.left == 0) this.Destroy();
+}
+
+system Arrive(Time time)
+{
+    if (time.tick % 50 == 0) Spawn(Body { position = float2(3, 3) }, Counter { left = 3 });
+    if (time.tick == 120) Spawn(Body { position = float2(150, 0) }, Walker { id = 3 });
 }

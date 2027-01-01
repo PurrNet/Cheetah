@@ -385,7 +385,7 @@ export class It extends Simulated {
         for (const z of this.items) this.out.push(`i ${z.count} ${z.tags.length}`); for (const z of this.bin) this.out.push(`b ${z.count} ${z.tags.length}`); for (const r of this.rows) for (const z of r.items) this.out.push(`r ${z.count}`); }
 }
 
-### CopyLoopPutsOneIn: refused PTS0002
+### CopyLoopPutsOneIn
 type ItSlot = { count: i32 };
 class ItItem { count: i32; tags: i32[] = []; constructor(c: i32) { this.count = c; } hit(n: i32) { this.count += n; this.tags.push(n); } }
 type ItRow = { items: ItSlot[] };

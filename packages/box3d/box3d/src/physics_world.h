@@ -397,6 +397,9 @@ typedef struct b3World
 	// Purr: some sleeping sets are held (b3World_HoldBodies), until the world is restored
 	bool holding;
 
+	// Purr: ...and one of them woke since: what's to be held is held again (b3World_IsHolding)
+	bool heldWoke;
+
 	// Purr: how shapes that don't say it themselves mix (b3World_SetMixing)
 	uint32_t mixing;
 } b3World;

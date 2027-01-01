@@ -270,15 +270,18 @@ _Static_assert(offsetof(body, settings_applied) == WEIGHT + 1 && offsetof(body, 
 // on threads too (purr/jobs.h), and that's only made up for from about here.
 #define SHARED_BODIES 512
 
-// C's world: one, whose state lives in the engine's arena for this kind of
-// resident state (purr/resident.h). A tick's world is the state the match's
-// Physics.state names, restored into the arena when the arena holds another
-// (b3t_open); after the step, the pages the step touched are committed into
-// it (b3t_step). A question of another state restores that state the same way
-// (b3t_rebuild), and the next tick restores its own. The arena outlives a
-// build of the game's library: a build that takes it over finds the world's
-// struct in it (user bytes) and links it to its own scratch and callbacks
-// (relink).
+// C's world: one, whose state lives in one of the engine's arenas for this
+// kind of resident state (purr/resident.h). A tick's world is the state the
+// match's Physics.state names, in the arena that holds it, or restored into
+// one when none does (b3t_open); after the step, the pages the step touched
+// are committed into it (b3t_step). A question of another state goes to that
+// state the same way (b3t_rebuild), and the next tick to its own. An arena
+// outlives a build of the game's library: a build that takes it over finds the
+// world's struct in it (user bytes) and links it to its own scratch and
+// callbacks (relink).
+//
+// The world's struct and its scratch are one for all the arenas: turning to
+// another puts back the struct it was left with, and copies nothing else.
 typedef struct world {
     b3WorldId id;
     bool made;
@@ -301,7 +304,19 @@ typedef struct arena_user {
 static world live;
 static world *active; // The running tick's: &live, or NULL before anything opened it
 static const purr_entities *tick_entities; // ...and its entities', for what's said of one (b3t_begin_shapes)
-static purr_arena *arena;
+static purr_arena *arena; // The one C's world is in
+
+// Which state is in each arena, as far as what's remembered of a tick goes by it, by the arena's number
+typedef struct line {
+    uint64_t made;    // States made in it or restored into it, other than the one its last step left
+    uint64_t masses;  // Masses Box3D worked out again while C's world was in it (b3GetMassUpdates), until it last left
+    uint64_t weighed_at;    // What masses_moved was at its last step
+    uint64_t configured_at; // ...and what `made` was, which ConfigureBodies asks of the bodies' settings
+} line;
+
+static line lines[PURR_ARENAS_MOST + 1];
+static line *on = lines;     // `arena`'s
+static uint64_t masses_from; // b3GetMassUpdates as C's world came to it
 static uint64_t kind;
 static bool shared;   // The running step's tasks go to other threads
 
@@ -449,17 +464,22 @@ static int share_from = SHARED_BODIES; // A step with this many bodies awake is 
 static bool narrow;   // Worlds solve 4 contacts at a time, though the CPU can 8
 static int32_t shared_steps;
 static int32_t restores;
-static int32_t rebuilds;      // ...of them, the ones a question asked for (b3t_rebuild)
+static int32_t turns;         // ...and the states that were still in an arena, with nothing to copy (b3t_turns)
+static int32_t rebuilds;      // ...of both, the ones a question asked for (b3t_rebuild)
 // Whether a body's mass may be other than Weigh left it (controls.inc): Box3D worked one out again from its
-// shapes (b3GetMassUpdates, box3d/CHANGES.md), or C's world is another state than the one the last step left, made
-// or restored, which is a state some other tick left. Each counts here; Weigh looks again at every body whose
-// mass is set where the count isn't what it was at the last step.
-static uint64_t states_made;
-static uint64_t weighed_at;
-static uint64_t configured_at; // ...and what states_made was then, which ConfigureBodies asks of the bodies' settings
+// shapes (b3GetMassUpdates, box3d/CHANGES.md), or C's world is another state than the one the last step in this arena
+// left, made or restored, which is a state some other tick left. Each counts here; Weigh looks again at every body
+// whose mass is set where the count isn't what it was at the last step.
 static uint64_t masses_moved(void)
 {
-    return b3GetMassUpdates() + states_made;
+    return on->masses + b3GetMassUpdates() - masses_from + on->made;
+}
+
+// What was found of the state in one arena says nothing of another's: `version` with which one it is
+static uint64_t in_line(const uint64_t version)
+{
+    const uint64_t number = (uint64_t)(on - lines);
+    return purr_hash_more(version, &number, sizeof number);
 }
 static bool measuring; // No clock is read otherwise
 static bool checking;  // Every committed resident page is compared with the live arena
@@ -601,6 +621,16 @@ __attribute__((constructor)) static void register_state(void)
     kind = purr_resident_register(&k);
 }
 
+static void turn_to(purr_arena *a)
+{
+    if (a == arena) return;
+    const uint64_t masses = b3GetMassUpdates();
+    on->masses += masses - masses_from;
+    masses_from = masses;
+    arena = a;
+    on = &lines[purr_arena_number(a)];
+}
+
 // The arena is taken the first time anything needs it.
 static void ready(void)
 {
@@ -608,7 +638,7 @@ static void ready(void)
     register_state(); // Again, as the build's count may have been said after this file's constructor ran
     b3SetAllocator(allocate, release);
     b3SetTouchHooks(touched, touched_all, NULL);
-    arena = purr_resident_arena(kind); // Which relinks a world another build left in it
+    turn_to(purr_resident_arena(kind)); // Which relinks a world another build left in it
 }
 
 // As many workers as the tick has threads: a world steps the same with any.
@@ -636,7 +666,9 @@ static void save_struct(void)
     purr_arena_touch(arena, block, (size_t)b3World_StructSize());
 }
 
-static void load_struct(void)
+// `others`: some of its pages came from ones another arena made, and what points there points here from now on. The struct
+// goes back into the arena's block with that, as it's read again each time C's world returns here.
+static void load_struct(const bool others)
 {
     const arena_user *u = purr_arena_user_read(arena);
     if (u->magic != ARENA_MAGIC || !u->struct_offset) {
@@ -644,6 +676,14 @@ static void load_struct(void)
         abort();
     }
     live.id = b3World_StructLoad(u->world_id, (const uint8_t *)u + u->struct_offset);
+    if (others) {
+        purr_arena_range from[PURR_ARENAS_MOST];
+        b3MovedRange moved[PURR_ARENAS_MOST];
+        const uint32_t count = purr_arena_others(arena, from);
+        for (uint32_t i = 0; i < count; i++) moved[i] = (b3MovedRange){from[i].base, purr_arena_page_at(arena, 0), from[i].bytes};
+        b3World_Rebase(live.id, moved, (int)count);
+        b3World_StructSave(live.id, (uint8_t *)(uintptr_t)u + u->struct_offset);
+    }
     live.made = true;
     live.workers = u->workers;
     b3World_Relink(live.id, enqueue, finish, NULL);
@@ -672,37 +712,47 @@ static void make(const int workers)
     live.chain = 0;
 }
 
+// C has no world: whatever arena the last one was in keeps its state, or is emptied by who calls this
 static void unmake(void)
 {
-    if (live.made) b3DestroyWorld(live.id);
+    if (live.made) b3World_Abandon(live.id);
     live.made = false;
     live.stamp = 0;
     live.chain = 0;
 }
 
-// The arena holds the state `r` names, with the world's struct and scratch to
-// go with it. An `r` with no pages is a match that starts: an empty world.
+// C's world is the state `r` names, with the struct and scratch to go with it, in the arena that has it or else restored
+// into one. An `r` with no pages is a match that starts: an empty world.
 static void restore_state(const purr_resident *r)
 {
     ready();
-    // By the pages' identity too: two runs of one state have other bytes in the arena. And by the stamp, which isn't
-    // in them: two states of the same pages can have other stamps
-    if (live.made && r->pages && live.stamp == (int64_t)r->stamp && purr_arena_is(arena, r)) return;
     if (live.made && !r->pages && r->stamp == 0 && live.stamp == 0 && purr_arena_pages(arena) > 1) {
         // An empty match's world with nothing committed yet is the one there is: a match's first tick
         return;
     }
+    // By the pages' identity too: two runs of one state have other bytes in the arena. And by the stamp, which isn't
+    // in them: two states of the same pages can have other stamps
+    purr_arena *const to = purr_resident_arena_for(kind, r);
+    const bool there = r->pages && purr_arena_stamp(to) == r->stamp && purr_arena_is(to, r);
+    if (there && to == arena && live.made && live.stamp == (int64_t)r->stamp) return;
     const uint64_t began = measuring ? purr_time_now_ns() : 0;
-    states_made++;
+    turn_to(to);
     if (!r->pages) {
-        if (live.made) unmake();
+        on->made++;
+        unmake();
         purr_resident none = {0};
         purr_arena_restore(arena, &none); // Empty: nothing the world handed out is anyone's
         make(workers_now());
     } else {
-        purr_arena_restore(arena, r);
-        restores++;
-        load_struct();
+        bool others = false;
+        if (there) {
+            turns++;
+        } else {
+            on->made++;
+            others = purr_arena_restore(arena, r);
+            restores++;
+        }
+        load_struct(others);
         live.stamp = (int64_t)purr_arena_stamp(arena);
         live.chain = (uint64_t)live.stamp;
         if (live.workers != workers_now()) { // Another count of threads than the state was stepped with: it steps the same
@@ -1004,8 +1054,8 @@ void b3t_forget(void)
     rests_forget();
     if (arena) {
         unmake();
-        purr_resident none = {0};
-        purr_arena_restore(arena, &none);
+        purr_resident_arenas_drop(kind);
+        turn_to(purr_resident_arena(kind));
     }
     active = NULL;
     made_count = made_taken = 0;
@@ -1162,6 +1212,12 @@ int32_t b3t_shared_steps(void)
 int32_t b3t_restores(void)
 {
     return restores;
+}
+
+// ...and how many were still in an arena, which is to go there and copy nothing
+int32_t b3t_turns(void)
+{
+    return turns;
 }
 
 // ...and of those, how many were for a question asked of a state C had no
@@ -1569,6 +1625,35 @@ static void project_bodies(purr_rows *rows)
 // with each other (`written`), and nothing else is done for a body that has
 // nothing. So a world's scenery, and a world at rest, cost the asking and not
 // the comparisons.
+// An entity that became this player's in a predicted tick (Prediction.Owned) was far in the ones before, so its body is
+// held still (HoldFar). It's woken where it is, with its component's speeds: it has none in the set it's held in. Those
+// a target sent it there with are spent, and aren't its own (targets.inc)
+static void let_go_near(const purr_rows *rows)
+{
+    const b3World *c = b3GetWorldFromId(active->id);
+    if (!c->holding) return;
+    const uint32_t count = purr_rows_count(rows);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!purr_rows_has(rows, i)) continue;
+        body b;
+        purr_rows_get(rows, 0, i, &b);
+        const b3BodyId id = body_of(active, b.id);
+        if (b.id == 0 || !b3Body_IsValid(id)) continue;
+        const int set = c->bodies.data[id.index1 - 1].setIndex;
+        if (set < b3_firstSleepingSet || !c->solverSets.data[set].held) continue;
+        const bool sent = (b.weighed & SENT) != 0;
+        if (sent && same(b.velocity, b.step_velocity)) b.velocity = (purr_float3){0, 0, 0};
+        if (sent && same(b.angular_velocity, b.step_angular_velocity)) b.angular_velocity = (purr_float3){0, 0, 0};
+        note('y', &b.id, sizeof b.id);
+        note('y', &b.velocity, sizeof b.velocity);
+        note('y', &b.angular_velocity, sizeof b.angular_velocity);
+        b3Body_SetAwake(id, true);
+        if (!numbers_good(&b)) continue; // Enter puts them right
+        b3Body_SetLinearVelocity(id, vec(b.velocity));
+        b3Body_SetAngularVelocity(id, vec(b.angular_velocity));
+    }
+}
+
 void b3t_enter(purr_rows *rows, physics *p)
 {
     if (projecting) {
@@ -1578,6 +1663,7 @@ void b3t_enter(purr_rows *rows, physics *p)
     }
     const uint32_t count = purr_rows_count(rows);
     if (purr_rows_asked(rows)) {
+        let_go_near(rows);
         touch_wrong(rows, p); // What PruneShapes put right without writing a row, of this chunk's (changed.inc)
         const uint64_t key = content_key(rows, 'E', 0, 0, sizeof(body));
         if (kept_has(key)) return;
@@ -2134,34 +2220,54 @@ typedef struct tuning {
 
 // The bodies far from this client's player in a predicted tick (`with Far`,
 // predictionRange), which HoldFar gives the step to hold where they are
-// (b3World_HoldBodies): each island or sleeping set of them alone doesn't move,
-// and a near body meets it as a static one. Only predicted worlds are tagged,
-// so a server's tick and a confirmed one give none. Each run of predicted ticks
+// (b3World_HoldBodies): they don't move, but for the ones a near body moves, and
+// a near body meets them as static ones. Only predicted worlds are tagged, so a
+// server's tick and a confirmed one give none. Each run of predicted ticks
 // starts from a confirmed world, whose restore lets them go, and holds them
 // once: the ticks after it find the world holding, and give none either.
 static b3BodyId *far_bodies;
 static int32_t far_count, far_room;
+static bool far_held; // Whether the world held them already when HoldFar looked
 static int32_t holds, held; // For tests: holds made, and awake bodies they put to sleep
 
 int32_t b3t_holds(void) { return holds; }
 int32_t b3t_held(void) { return held; }
 
+static void give_far(const int64_t id)
+{
+    if (far_count == far_room) {
+        const int32_t room = far_room ? far_room * 2 : 256;
+        far_bodies = purr_realloc(far_bodies, (size_t)far_room * sizeof *far_bodies, (size_t)room * sizeof *far_bodies);
+        far_room = room;
+    }
+    far_bodies[far_count++] = body_of(active, id);
+}
+
 void b3t_hold_far(purr_rows *rows, physics *p)
 {
     (void)p;
-    if (!active || !active->made || b3World_IsHolding(active->id)) return;
+    if (!active || !active->made) return;
+    far_held = b3World_IsHolding(active->id);
+    if (far_held) return;
     const uint32_t count = purr_rows_count(rows);
     const int32_t *ids = purr_rows_ints(rows, 0, offsetof(body, id));
     const int32_t *ids_high = purr_rows_ints(rows, 0, offsetof(body, id) + 4);
     for (uint32_t i = 0; i < count; i++) {
-        if (ids[i] == 0) continue; // Not made yet
-        if (far_count == far_room) {
-            const int32_t room = far_room ? far_room * 2 : 256;
-            far_bodies = purr_realloc(far_bodies, (size_t)far_room * sizeof *far_bodies, (size_t)room * sizeof *far_bodies);
-            far_room = room;
-        }
-        far_bodies[far_count++] = body_of(active, (int64_t)((uint64_t)(uint32_t)ids[i] | (uint64_t)(uint32_t)ids_high[i] << 32));
+        if (ids[i] != 0) give_far((int64_t)((uint64_t)(uint32_t)ids[i] | (uint64_t)(uint32_t)ids_high[i] << 32)); // Else not made yet
     }
+}
+
+// Whether the world held them when HoldFar looked, and something since woke one: a near body it lies on was turned off, or is
+// a belt that goes another way or mixes otherwise now. Simulate then gives them again
+bool b3t_hold_lost(void)
+{
+    return far_held && active && !b3World_IsHolding(active->id);
+}
+
+void b3t_hold_again(const int64_t body, purr_resident *state)
+{
+    (void)state;
+    if (body != 0) give_far(body);
 }
 
 // The kinematic bodies MoveTargets sent to a place this tick (targets.inc): how many, with none sent from here on,
@@ -2298,13 +2404,14 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     // for a step there's something to step in.
     const int32_t far = far_count;
     far_count = 0;
+    far_held = false;
     const int32_t aimed = aims_taken();
     const int32_t laid = belts_taken();
     const int32_t owned_limits = own_spin_count;
     own_spin_count = 0;
     // Weigh has been through this tick's bodies: what moves a mass from here on, it looks for in the next
-    weighed_at = masses_moved();
-    configured_at = states_made;
+    on->weighed_at = masses_moved();
+    on->configured_at = on->made;
     // A tick the match's time scale gives no fixed step: the world isn't stepped (held.inc)
     step_held = hold_asked;
     if (step_held) return held_step(state, w, dt);
@@ -3333,8 +3440,8 @@ static void pack_state(void *context, const purr_resident *r, purr_writer *w)
     // Serialization interns geometry and changes the snapshot tracking in
     // the native world. Packing is a read of r: discard that temporary work,
     // including dirty pages whose last committed identity did not change.
-    purr_arena_restore(arena, r);
-    load_struct();
+    const bool others = purr_arena_restore(arena, r);
+    load_struct(others);
     live.stamp = (int64_t)r->stamp;
     live.chain = r->stamp;
 }
@@ -3380,17 +3487,20 @@ static bool unpack_state(void *context, purr_resident *r, purr_reader *rd, const
     const uint32_t geometry_size = purr_read_u32(rd);
     const uint8_t *geometry = purr_read_bytes(rd, geometry_size);
     if (rd->failed || !image || (geometry_size && !geometry)) return false;
-    purr_resident none = {0};
-    if (live.made) unmake();
+    const purr_resident none = {0};
+    turn_to(purr_resident_arena_for(kind, &none));
+    on->made++;
+    unmake();
     purr_arena_restore(arena, &none);
     make(workers_now());
     if (image_size > 0 && !b3World_Restore(live.id, image, (int)image_size, geometry, (int)geometry_size)) {
         fprintf(stderr, "Box3D can't read the match's physics world (%d bytes, and %d of geometry), because another build of the game made it\n",
                 (int)image_size, (int)geometry_size);
+        unmake(); // What was read by then is no one's: a match that starts would have it for its empty world
+        purr_arena_restore(arena, &none);
         return false;
     }
     restores++;
-    states_made++;
     live.stamp = stamp;
     live.chain = (uint64_t)stamp;
     purr_arena_touch_all(arena);
@@ -3404,10 +3514,10 @@ static bool unpack_state(void *context, purr_resident *r, purr_reader *rd, const
 static void relink_arena(void *context, purr_arena *a)
 {
     (void)context;
-    arena = a;
+    turn_to(a);
     const arena_user *u = purr_arena_user_read(a);
     if (u->magic != ARENA_MAGIC || purr_arena_stamp(a) == 0) return; // Nothing in it yet
-    load_struct();
+    load_struct(false);
     live.stamp = (int64_t)purr_arena_stamp(a);
     live.chain = (uint64_t)live.stamp;
 }
@@ -3591,10 +3701,11 @@ static int scene_read(const world *w, const int64_t native_id, const bool kept, 
     return used;
 }
 
+// Of the world that was asked for (b3t_find): a view asks before any tick has opened one here
 void b3t_read_colliders(const int64_t handle, purr_list_out *out, purr_list_out *hull_out)
 {
     collider *records; hull_geometry *hulls; int hull_count;
-    const int count = scene_read(active, handle, false, &records, &hulls, &hull_count);
+    const int count = scene_read(live.made ? &live : NULL, handle, false, &records, &hulls, &hull_count);
     void *hull_room = hull_count ? purr_list_out_room(hull_out, (uint32_t)hull_count) : NULL;
     if (hull_room) memcpy(hull_room,hulls,(size_t)hull_count*sizeof *hulls);
     purr_list_out_count(hull_out,hull_room ? (uint32_t)hull_count : 0);

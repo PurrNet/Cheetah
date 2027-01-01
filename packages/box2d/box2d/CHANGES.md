@@ -39,7 +39,7 @@ say how, go by the one of the two whose way ranks higher, and mix those that say
   again at the next step.
 
 - **`b2World_SetMixing`** says it for every shape whose own is 0, and `b2World_GetMixing` what it was told. Another way wakes every
-  body and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
+  body but the held ones and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
 
 What it must keep: where the two shapes and the world all have 0, a pair goes the way it did, so a world that says none has the
 same bits, and its images the same bytes. `purr_box2d_mixing` holds every two ways, in a world of each, to what a sliding and a
@@ -135,21 +135,40 @@ What it must keep: all of it is in the step's stack, so no image changes. An upd
 Held bodies (2026-11-04): `b2World_HoldBodies` and `b2World_IsHolding`
 (`box2d.h`, `solver_set.c`) hold bodies where they are for a client's predicted
 ticks under `predictionRange`, which leave out what's far from its player. Each
-awake island of given bodies alone is put to sleep (`b2TrySleepIsland`), and it
-and each sleeping set of given bodies alone is marked `held` (`b2SolverSet`).
+given body falls asleep in a set marked `held` (`b2SolverSet`), whatever it
+touches: a sleeping set of given bodies alone is marked, an awake island of
+them alone is put to sleep as it is, with a split pending too (`b2SleepIsland`,
+what `b2TrySleepIsland` does past its checks), and the given bodies of any
+other island are first parted from it into one of their own (`b2PartHeld`).
+Which are left awake for what they do to the others is `b2KeepReached`: all
+that's joined to a dynamic body that stays awake, and the nearest of what
+touches one, by `B2_REACH_LEAST` and `B2_REACH_SHARE`. (Until 2026-12-31 an
+island with one body that wasn't given stayed awake whole, and so did one with
+a split pending, which is most of them where bodies roll about.)
 `b2World.holding` says the world has any, until a restore from an image
-(`snapshot.c`), which holds nothing; neither flag is in an image. While the
-world holds bodies: `b2LinkContact` (`island.c`) takes a contact that starts
-touching a held body as one with a static body, without waking its set or
-merging its island, in the awake body's island alone; `b2AddContactToGraph`
-(`constraint_graph.c`) colours and solves it as a static body's, with no mass;
-the narrow phase gives a contact with a body that's neither awake nor static
-no mass (`physics_world.c`, only while holding, so a sleeping body's contact
-keeps upstream's values and image bytes); and `b2TrySleepIsland` leaves an
-island that touches a held body awake. `b2SplitIsland` connects only the base
-island's own bodies, and gives a contact the awake body's island, where
-upstream took any body with an island: the same for a world that holds
-nothing.
+(`snapshot.c`), which holds nothing; neither flag is in an image. Waking a set
+(`b2WakeSolverSet`) links anew the contacts its bodies have with ones that were
+awake, which are in the awake one's island alone and in a color that took this
+one as static; and `heldWoke` then says there's something to hold again, before
+which the sets that awake islands touch are woken (`b2WakeTouched`), so a
+contact is never between two sleeping sets. While the world holds bodies:
+`b2LinkContact` (`island.c`) takes a contact that starts touching a held body
+as one with a static body, without waking its set or merging its island, in the
+awake body's island alone; `b2AddContactToGraph` (`constraint_graph.c`) colours
+and solves it as a static body's, with no mass; the narrow phase gives a
+contact with a body that's neither awake nor static no mass (`physics_world.c`,
+only while holding, so a sleeping body's contact keeps upstream's values and
+image bytes); and `b2TrySleepIsland` leaves an island that touches a held body
+awake. `b2SplitIsland` connects only the base island's own bodies, and gives a
+contact the awake body's island, where upstream took any body with an island:
+the same for a world that holds nothing. What is for the whole world leaves a
+held set asleep (2027-01-01): sleeping turned off (`b2World_EnableSleeping`)
+and another way to mix (`b2World_SetMixing`). A body that leaves a held one in a step
+leaves it asleep (`b2DestroyContact`'s `wakeBodies`, as Box3D has it). A joint of a held body with one that isn't dynamic and stayed awake sleeps with
+the held one: as that wakes they're one island again (`b2RelinkHeldJoints`), and it wakes when the other is turned off
+(`b2Body_Disable`). A held set that a joint makes one with a sleeping set that isn't held is held no more
+(`b2MergeSolverSets`). What else wakes one, as a floor
+turned off does, has the bridge give the far bodies again in that step.
 
 Each change is marked `Purr:` where it is. Most are for one thing: a world's
 image (`b2World_GetSnapshot`) is kept in the match, where it's hashed and sent

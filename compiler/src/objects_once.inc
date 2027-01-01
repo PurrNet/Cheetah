@@ -33,10 +33,12 @@ typedef struct once_scan {
     bool stop;
 } once_scan;
 
-// What says which object or list `e` is, by names, fields and indexes alone. False where it's more than that
-static bool once_key(const expr *e, sb *out)
+// What says which object or list `e` is, by names, fields and indexes alone. False where it's more than that, or where
+// that was read before what the code is in, for `now`
+static bool once_key_of(const expr *e, sb *out, const bool now)
 {
-    if (e->hoisted || e->kept || e->property || e->local_field || e->data_field || e->made || e->added || e->fold || e->constant) return false;
+    if (now ? e->hoisted || e->kept : e->kept && !e->hoisted) return false;
+    if (e->property || e->local_field || e->data_field || e->made || e->added || e->fold || e->constant) return false;
     if (e->kind == E_THIS) {
         sb_put(out, "this");
         return true;
@@ -49,17 +51,19 @@ static bool once_key(const expr *e, sb *out)
         return true;
     }
     if (e->kind == E_MEMBER) {
-        if (!e->field || e->swizzle_len > 0 || e->typed_text || e->edge != EDGE_NONE || e->c_constant || !once_key(e->object, out)) return false;
+        if (!e->field || e->swizzle_len > 0 || e->typed_text || e->edge != EDGE_NONE || e->c_constant || !once_key_of(e->object, out, now)) return false;
         sb_printf(out, "." STR_FMT, STR_ARG(e->member));
         return true;
     }
-    if (e->kind != E_INDEX || (e->object->type.kind != TY_LIST && e->object->type.kind != TY_ARRAY) || !once_key(e->object, out)) return false;
+    if (e->kind != E_INDEX || (e->object->type.kind != TY_LIST && e->object->type.kind != TY_ARRAY) || !once_key_of(e->object, out, now)) return false;
     sb_put(out, "[");
     if (e->lhs->kind == E_INT) sb_printf(out, "%lld", (long long)e->lhs->int_value);
-    else if (e->lhs->kind != E_NAME || (e->lhs->bind != BIND_LOCAL && e->lhs->bind != BIND_PARAM) || !once_key(e->lhs, out)) return false;
+    else if (e->lhs->kind != E_NAME || (e->lhs->bind != BIND_LOCAL && e->lhs->bind != BIND_PARAM) || !once_key_of(e->lhs, out, now)) return false;
     sb_put(out, "]");
     return true;
 }
+
+static bool once_key(const expr *e, sb *out) { return once_key_of(e, out, true); }
 
 static const decl *once_owner(const gen *g, const expr *field)
 {
@@ -509,12 +513,14 @@ static void once_close(gen *g, const int before, const bool block)
     line(g, &g->c, "}");
 }
 
-// The address of the object's field `field` found before a loop this is in, or NULL
+// The address of the object's field `field` found before a loop this is in, or NULL. Which object that is can be in a name
+// by now, as in `bag.items.Add(Made())`, where what's called comes before the write: it's the same one all through the loop
+// (once_kept), and a write to it has to go through the address as any other, as the loop would read another page after it
 static const once_place *once_at(const gen *g, const expr *field)
 {
-    if (!g->once.count || !stored_field(field)) return NULL;
+    if (!g->once.count || field->hoisted || !stored_field(field)) return NULL;
     sb key = {0};
-    if (!once_key(field, &key)) return NULL;
+    if (!once_key_of(field, &key, false)) return NULL;
     for (int i = g->once.count - 1; i >= 0; i--) {
         const once_place *p = &g->once.items[i];
         if (strcmp(p->key, key.data) == 0) {
@@ -523,6 +529,24 @@ static const once_place *once_at(const gen *g, const expr *field)
         }
     }
     return NULL;
+}
+
+// `field` of `d` is written by what isn't the address a loop around it found: that loop would read the page it had before
+// from there on, which no error says. once_unwritten keeps a loop from finding one it has such a write to, so there's none:
+// a compiler that isn't a released one (PURRC_CHECKS, compiler/CMakeLists.txt) stops at it, and with that its tests
+static void once_beside(const gen *g, const decl *d, const expr *field)
+{
+#ifdef PURRC_CHECKS
+    for (int i = 0; i < g->once.count; i++) {
+        const once_place *const p = &g->once.items[i];
+        if (p->of != d || p->field != field->field || p->routine != g->routine || p->code != g->code || p->frame != g->frame) continue;
+        say_error("line %d writes '%s' of a " STR_FMT ", and not through the address that the loop around it found for '%s'",
+                  field->at.line, field_cname(field->field), STR_ARG(d->name), p->key);
+        exit(3);
+    }
+#else
+    (void)g, (void)d, (void)field;
+#endif
 }
 
 // Before a write through it: its page made this world's, at the loop's first

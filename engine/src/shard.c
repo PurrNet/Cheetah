@@ -245,6 +245,23 @@ bool purr_shard_next_outgoing(purr_reader *r, purr_shard_outgoing *out)
     return !r->failed && out->data && out->size;
 }
 
+bool purr_shard_same_outbox(purr_reader p, purr_reader q, uint32_t sent, const uint32_t through, const uint32_t acked)
+{
+    purr_shard_outgoing m;
+    while (p.at < p.size) {
+        const uint32_t start = p.at;
+        if (!purr_shard_next_outgoing(&p, &m)) return false;
+        if (m.number && m.number <= acked) continue;
+        const uint32_t size = p.at - start;
+        const uint8_t *other = purr_read_bytes(&q, size);
+        if (!other || memcmp(p.data + start, other, size)) return false;
+    }
+    while (q.at < q.size) {
+        if (!purr_shard_next_outgoing(&q, &m) || m.number != ++sent || m.data[0] != PURR_SHARD_ARRIVE) return false;
+    }
+    return sent == through;
+}
+
 const uint8_t *purr_shard_bytes_flat(const purr_list l, uint32_t *size, bool *copied)
 {
     const int32_t count = purr_list_count(l);

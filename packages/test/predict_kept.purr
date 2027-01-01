@@ -1,0 +1,83 @@
+// A client that predicts what's near its player keeps its predicted ticks once
+// the server's say the same of what's near, whatever moved far away
+// (predict_kept_test.c): the physics world and its rewind history have the far
+// ball in them too, and differ every tick.
+// WITH_LISTS has lists and text besides, whose bytes are in the same heap as the physics world: a task's and a
+// command's, and in 3D the points of colliders.
+#if IN_3D
+using Box3D;
+#else
+using Box2D;
+#endif
+settings { maxPlayers = 2; predictionRange = 10; maxRewind = 0.25; }
+
+input Controls { float push; }
+component Ball { int id; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+#if IN_3D
+    physics.gravity = float3(0);
+    Spawn(Body { position = float3(4, 0, 0), velocity = float3(0, 0.2, 0), rewind = true }, Sphere { radius = 0.5 }, Ball { id = 1 });
+    Spawn(Body { position = float3(60, 0, 0), velocity = float3(3, 0, 0), rewind = true }, Sphere { radius = 0.5 }, Ball { id = 2 });
+#else
+    physics.gravity = float2(0);
+    Spawn(Body { position = float2(4, 0), velocity = float2(0, 0.2), rewind = true }, Circle { radius = 0.5 }, Ball { id = 1 });
+    Spawn(Body { position = float2(60, 0), velocity = float2(3, 0), rewind = true }, Circle { radius = 0.5 }, Ball { id = 2 });
+#endif
+}
+
+event(PlayerJoined joined) Join()
+{
+#if IN_3D
+    Spawn(Body { type = BodyType.Kinematic, position = float3(0, joined.player == PlayerID(0) ? 3 : -3, 0) }, Box { size = float3(0.5) }, Owner { player = joined.player });
+#else
+    Spawn(Body { type = BodyType.Kinematic, position = float2(0, joined.player == PlayerID(0) ? 3 : -3) }, Box { size = float2(0.5) }, Owner { player = joined.player });
+#endif
+}
+
+system Drive(Controls controls, mut Body body, with Owner)
+{
+    body.velocity.y = controls.push;
+}
+#if WITH_LISTS
+singleton Told { int sum; int calls; }
+
+// Waits with what it was given, for as long as the match goes
+async void Tell(List<int> numbers, string name) given (mut Told told)
+{
+    while (true)
+    {
+        await Wait.Ticks(7);
+        foreach (var number in numbers) told.sum += number;
+        told.sum += name.length;
+    }
+}
+event(EarlySpawned) Start(with Main)
+{
+    Tell([1, 2, 3], "a name too long to be kept beside the task");
+#if IN_3D
+    mut List<float3> points = [];
+    for (var i = 0; i < 8; i++) points.Add(float3(i % 2 - 0.5, i / 2 % 2 - 0.5, i / 4 - 0.5));
+    Spawn(Body { position = float3(70, 0, 0), velocity = float3(1, 0, 0), rewind = true }, HullCollider { vertices = points }, Ball { id = 3 });
+    Spawn(Body { type = BodyType.Static, position = float3(0, -9, 0) },
+        MeshCollider { vertices = [float3(-9, 0, -9), float3(-9, 0, 9), float3(9, 0, -9)], indices = [0, 1, 2] });
+    Spawn(Body { type = BodyType.Static, position = float3(0, -20, 0) }, HeightFieldCollider { heights = [0, 0, 0, 0], columns = 2, rows = 2 });
+#endif
+}
+
+local singleton Orders { int ticks; }
+view Order(Owner owner, mut Orders orders)
+{
+    if (owner.player != PlayerID(1)) return;
+    orders.ticks += 1;
+    if (orders.ticks % 60 == 1) this.Say([4, 5, 6, orders.ticks], "said by the second player, at some length");
+}
+command(List<int> numbers, string text) Say(mut Told told, with ownership)
+{
+    told.calls += 1;
+    told.sum += numbers.count + text.length;
+}
+#endif

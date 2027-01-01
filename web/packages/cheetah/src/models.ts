@@ -170,16 +170,19 @@ export abstract class ModelSimulation<Model extends object> extends Simulation {
     /**
      * For a 2D renderer, whose camera is no object in the game: what `devices.camera` asks in an input's sample, from where
      * three places of the canvas are in the match: its middle, the middle of its right edge and the middle of its top
-     * edge. That's an orthographic camera looking down -z from 10 in front of the game, with 20 in its view.
+     * edge. That's an orthographic camera looking down -z from 10 in front of the game, with 20 in its view. In a match
+     * that counts in pixels, whose y goes down, it's on the other side and looks along +z, the one way to see it upright,
+     * and what every input carries has it 10 meters in front, as Godot's 2D does.
      */
     protected flatCamera(x: number, y: number, rightX: number, rightY: number, topX: number, topY: number): void {
         const right = Math.hypot(rightX - x, rightY - y), top = Math.hypot(topX - x, topY - y);
         if (this.namedCamera || !(right > 0 && top > 0)) return;
         const { view, lens, toWorld } = this.flat, cos = (rightX - x) / right, sin = (rightY - y) / right;
-        view.set([cos, sin, 0, 0, -sin, cos, 0, 0, 0, 0, 1, 0, x, y, 10, 1]);
-        lens.set([right, 0, 0, 0, 0, top, 0, 0, 0, 0, -10, 0, 0, 0, -10, 1]);
-        toWorld.set([rightX - x, rightY - y, 0, 0, topX - x, topY - y, 0, 0, 0, 0, -10, 0, x, y, 0, 1]);
-        this.pageCamera(toWorld, { x, y, z: 10 }, { x: 0, y: 0, z: -1 },
+        const { pixels } = this.game, up = pixels ? -1 : 1, away = 10 * (pixels ?? 1);
+        view.set([cos, sin, 0, 0, -sin * up, cos * up, 0, 0, 0, 0, up, 0, x, y, away * up, 1]);
+        lens.set([right, 0, 0, 0, 0, top, 0, 0, 0, 0, -away, 0, 0, 0, -away, 1]);
+        toWorld.set([rightX - x, rightY - y, 0, 0, topX - x, topY - y, 0, 0, 0, 0, -10 * up, 0, x, y, 0, 1]);
+        this.pageCamera(toWorld, { x, y, z: 10 * up }, { x: 0, y: 0, z: -up },
             { matrixWorld: { elements: view }, projectionMatrixInverse: { elements: lens } });
     }
 

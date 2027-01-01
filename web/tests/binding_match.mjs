@@ -32,10 +32,10 @@ export const QUARTER = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
 /**
  * A match of a Rider on a Rig (10 right, turned a quarter, twice as large), and a Crate that is only a 2D body. `state`
  * takes the Rider off the Rig, puts the Rig on the Rider, and takes the Crate or the Rig away. `rig` and `rider` are their
- * Transforms: position, rotation, scale.
+ * Transforms: position, rotation, scale. With `pixels` the match counts in them, y down (`purr({ pixels: true })`).
  */
-export function match(name, { rig = [10, 0, 0, ...QUARTER, 2, 2, 1], rider = [3, 0, 0, 0, 0, 0, 1, 1, 1, 1] } = {}) {
-    const game = { name, typesHash: name, runtime: 'purr.js', program: { url: 'game.wasm', sha256: '00' } };
+export function match(name, { rig = [10, 0, 0, ...QUARTER, 2, 2, 1], rider = [3, 0, 0, 0, 0, 0, 1, 1, 1, 1], pixels } = {}) {
+    const game = { name, typesHash: name, runtime: 'purr.js', program: { url: 'game.wasm', sha256: '00' }, ...(pixels && { pixels }) };
     const component = type => ({ kind: 'component', name: type, game });
     const schema = { typesHash: name, enums: [], types: [TRANSFORM_TYPE,
         ...['Rider', 'Rig', 'Crate'].map(type => ({ name: type, kind: 'component', size: 4, fields: [] })), BODY_TYPE] };

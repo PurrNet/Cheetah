@@ -108,6 +108,7 @@ It also lists lines that count frames, like `this.x += 2` with no `dt`. They run
 | `new Enemy()` | The same in simulated code, or `Enemy.spawn({ position })` ([Spawning](spawning.md)) |
 | `class Enemy extends Phaser.GameObjects.Sprite` | `class Enemy extends Simulated`, and `sim.models(Enemy, ...)` creates its sprite |
 | `addEventListener("keydown", ...)` that controls a player | A class that extends `Input` ([Input](input.md)) |
+| Places and speeds in pixels, y down | The same, with `purr({ pixels: true })` ([Count in pixels](physics2d.md#count-in-pixels)) |
 | `setTimeout(..., 500)` | `await Match.wait(0.5)` in an `async` method ([Waiting](coroutines.md)) |
 | `performance.now()`, `Date.now()` | `Match.time`, in seconds |
 | `Math.random()` | The same. Every machine gets the same numbers ([Random](random.md)) |

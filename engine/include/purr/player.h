@@ -82,6 +82,13 @@ static inline void purr_players_remove(purr_player_set *s, const uint32_t i)
     }
 }
 
+// ...and those in `more`
+static inline void purr_players_union(purr_player_set *s, const purr_player_set *more)
+{
+    for (uint32_t i = 0; i < more->words; i++) s->bits[i] |= more->bits[i];
+    if (s->words < more->words) s->words = more->words;
+}
+
 static inline bool purr_players_any(const purr_player_set *s)
 {
     return s->words != 0;

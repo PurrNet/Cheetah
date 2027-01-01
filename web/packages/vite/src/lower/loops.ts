@@ -11,10 +11,19 @@ export function partsOf(e: ts.Expression | undefined): readonly ts.Expression[] 
     return !e ? [] : ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.CommaToken ? [...partsOf(e.left), ...partsOf(e.right)] : [e];
 }
 
-/** Whether `e` is one that a loop has as its step: a variable's `i++`, `i += 2`. (A text's `line += "-"` and `this.at++` are lines of their own) */
+/**
+ * Whether `e` is one that a loop has as its step: a variable's `i++`, `i += 2`. (A text's `line += "-"` and `this.at++` are lines of their own, and so
+ * is `at = came.get(at)`, which may be undefined)
+ */
 export function isLoopStep(checker: ts.TypeChecker, e: ts.Expression): boolean {
-    return ts.isBinaryExpression(e) ? isAssignment(e.operatorToken.kind) && ts.isIdentifier(e.left) && !(checker.getTypeAtLocation(e.left).flags & ts.TypeFlags.StringLike)
+    const set = ts.isBinaryExpression(e) && isAssignment(e.operatorToken.kind) && ts.isIdentifier(e.left) ? checker.getSymbolAtLocation(e.left) : undefined;
+    return ts.isBinaryExpression(e) ? !!set && !(checker.getTypeAtLocation(e.left).flags & ts.TypeFlags.StringLike) && !mayBeNone(checker.getTypeOfSymbol(set))
         : (ts.isPrefixUnaryExpression(e) || ts.isPostfixUnaryExpression(e)) && ts.isIdentifier(e.operand) && (e.operator === ts.SyntaxKind.PlusPlusToken || e.operator === ts.SyntaxKind.MinusMinusToken);
+}
+
+/** Whether `type` may be undefined. */
+export function mayBeNone(type: ts.Type): boolean {
+    return type.isUnion() && type.types.some(t => t.flags & ts.TypeFlags.Undefined);
 }
 
 /** Whether `node` begins with other than one variable, or goes on by other than one step. */
