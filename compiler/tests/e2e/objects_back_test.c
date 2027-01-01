@@ -221,6 +221,32 @@ PURR_TEST(objects_back_many)
     purr_world_free(&was);
 }
 
+// One line makes one a tick: what's kept is the one of its own tick, also where the ticks are played again and it has
+// another number, as another line made one before
+PURR_TEST(objects_back_a_tick)
+{
+    static purr_world w, was;
+    for (int keep = 2; keep < 7; keep++) {
+        purr_local_init(&local);
+        purr_world_init(&w, 1.0f);
+        tick(&w, false, false);
+        purr_world_copy(&was, &w);
+        local.Ui.keepIn = keep;
+        for (int again = 0; again < 2; again++) {
+            purr_world_copy(&w, &was);
+            for (int t = 2; t < 8; t++) {
+                purr_world_set_server_input(&w, (Cmd){.more = true, .many = again && t == 2 ? 3 : 0});
+                purr_world_tick(&w);
+                frame(&w, &was);
+                PURR_CHECK(local.Ui.moreHp == (t < keep ? 0 : keep) && local.Ui.moreTwins == (t >= keep));
+            }
+        }
+        purr_local_free(&local);
+        purr_world_free(&w);
+        purr_world_free(&was);
+    }
+}
+
 PURR_TEST(objects_back)
 {
     purr_debug_log_to(hear);

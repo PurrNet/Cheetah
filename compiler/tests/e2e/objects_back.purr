@@ -1,12 +1,13 @@
 // What this machine keeps of an object of the match's that goes and is back (objects_back_test.c): the tick it went in was
 // guessed wrong, and is played again
 
+shared struct Alpha { int n; string name; } // (So a Unit isn't of the first type: a world's first store has the clock)
 shared struct Unit { int hp; string name; }
 
 input Cmd { bool kill; bool more; int makes; bool first; bool second; bool spawns; int many; }
 
 component Maker { int of; Unit? unit; }
-singleton State { Unit? boss; Unit? live; List<Unit> others; List<Unit> row; int tick; }
+singleton State { Alpha? alpha; Unit? boss; Unit? live; List<Unit> others; List<Unit> row; int tick; }
 
 event Told { Unit unit; }
 
@@ -36,6 +37,10 @@ local singleton Ui
     int rowHp;
     int rowSame;      // Which of them are the match's at the same place, from the last one back: a digit each
     int rowTwice;
+    int keepIn;       // The tick whose `more` it keeps
+    Unit? more;
+    int moreHp;
+    int moreTwins;    // How many of the match's are it
 }
 
 system Play(mut State state, Cmd cmd)
@@ -43,6 +48,7 @@ system Play(mut State state, Cmd cmd)
     state.tick += 1;
     if (state.tick == 1)
     {
+        state.alpha = Alpha { n = 1, name = "alpha" };
         state.others.Add(Unit { hp = 1, name = "first" });
         state.boss = Unit { hp = 100, name = "boss" };
         Send(Told { unit = state.others[0] });
@@ -140,6 +146,18 @@ view Rows(State state, mut Ui ui)
         ui.rowSame = ui.rowSame * 10;
         if (other >= 0 && ui.row[i] == state.row[other]) ui.rowSame += 1;
         for (int k = 0; k < i; k++) if (ui.row[i] == ui.row[k]) ui.rowTwice += 1;
+    }
+}
+
+view More(State state, mut Ui ui)
+{
+    if (ui.more == null && ui.keepIn > 1 && state.tick == ui.keepIn) ui.more = state.others[state.others.count - 1];
+    ui.moreHp = 0;
+    ui.moreTwins = 0;
+    if (ui.more is Unit more)
+    {
+        ui.moreHp = more.hp;
+        foreach (var one in state.others) if (one == more) ui.moreTwins += 1;
     }
 }
 
