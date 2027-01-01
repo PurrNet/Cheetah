@@ -14557,6 +14557,7 @@ static void gen_header(gen *g)
     const uint32_t max_players = prog->max_players ? prog->max_players : PURR_PLAYERS_DEFAULT;
     sb_printf(o, "#define PURR_GAME_PLAYERS %uu\n\n", (unsigned)max_players);
     if (g->opts->info) g->opts->info->max_players = max_players;
+    if (g->opts->info) g->opts->info->pixels = prog->y_down ? prog->meter : 0.0f;
     if (program_corrects(prog)) sb_put(o, "#define PURR_HAS_VIEW_CORRECTIONS 1\n\n");
 
     bool enums = false;

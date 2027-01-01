@@ -31,6 +31,7 @@ import { withMethods } from "./faces.js";
 import { isReadAs, rewritten, type Written } from "./rewritten.js";
 import { DUG_TILES, markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
+import { PIXELS_PHYSICS, PIXELS_SETTINGS, pixelsRefused } from "./pixels.js";
 import { handedType, handsOf } from "./params.js";
 import { unsetOf, type Unset } from "./unset.js";
 import { packetsOf, type PacketBinding } from "./packets.js";
@@ -68,6 +69,8 @@ export { bindPacket, holdsPacket, packagedPackets, PACKET_TEXT, type PacketBindi
 /** The game's settings (Purr's `settings`): the title always, the rest where the project says them. */
 export interface Settings {
     readonly title: string;
+    /** The match counts in the page's pixels, y down (in meters, y up, when left out). */
+    readonly pixels?: boolean;
     /** Ticks a second (60 when left out). */
     readonly tickRate?: number;
     /** Players a match takes (16 when left out). */
@@ -739,10 +742,19 @@ class Writer {
         if (this.settings.earlyInputs === false) out.raw(1, "earlyInputs = false;");
         if (this.settings.hostMigration) out.raw(1, "hostMigration = true;");
         if (this.settings.propagateOwnership === false) out.raw(1, "propagateOwnership = false;");
-        out.raw(1, "rightHanded = true;"); // As glTF is, and every renderer the page can have: what a replay is shown by
+        if (this.settings.pixels) for (const line of PIXELS_SETTINGS) out.raw(1, line);
+        else out.raw(1, "rightHanded = true;"); // As glTF is, and every renderer the page can have: what a replay is shown by
         out.raw(0, "}");
         out.blank();
         out.raw(0, "scene Main { }");
+        if (this.settings.pixels) {
+            const refused = pixelsRefused(this.classes);
+            if (refused) this.problems.push(refused);
+            if (this.classes.physics === 2) {
+                out.blank();
+                for (const line of PIXELS_PHYSICS) out.line(0, line, null);
+            }
+        }
         for (const cls of this.classes.all) this.numberViews(cls);
         for (const cls of this.classes.all) if (!cls.nativeOnly) this.declare(cls);
         for (const ent of this.classes.entities) {
@@ -937,7 +949,7 @@ class Writer {
         };
         const helper = new Code({
             checker: this.checker, classes: this.classes, tree: this.tree, helpers: this.helpers, sharing: this.sharing,
-            shownIndex: this.shownIndex, support: this.support, customSupport: this.customSupport, use: () => {}, useAny: () => {},
+            pixels: !!this.settings.pixels, shownIndex: this.shownIndex, support: this.support, customSupport: this.customSupport, use: () => {}, useAny: () => {},
             started: plain => `${plain.struct.name} { }`, starts: () => [], make: () => "", usePicked: () => "",
         }, dummyMethod, new Out(), this.problems);
         const { params, lines } = helper.compileEntityParts(ent);
@@ -1072,6 +1084,7 @@ class Writer {
 
     private code(method: SimMethod, out: Out, problems: Problem[] = this.problems, as?: Compile, writing = true, called?: Variant[]): Code {
         const context: Context = {
+            pixels: !!this.settings.pixels,
             checker: this.checker, classes: this.classes, tree: this.tree, helpers: this.helpers, sharing: this.sharing,
             shownIndex: this.shownIndex, support: this.support, customSupport: this.customSupport,
             started: plain => this.constants.started(plain, this.constants.startsOf(plain)) ?? `${plain.struct.name} { }`,

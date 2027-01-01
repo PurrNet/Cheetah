@@ -20,7 +20,7 @@ export type Model = Phaser.GameObjects.GameObject & Phaser.GameObjects.Component
 export interface PhaserLoadOptions extends LoadOptions {
     /** The scene that shows the match: `this`, in its `create()`. The match closes when the scene shuts down. */
     readonly scene: Phaser.Scene;
-    /** How many of the scene's pixels one unit of the match is. Default: 100. */
+    /** How many of the scene's pixels one unit of the match is. Default: 100. Leave it out with `purr({ pixels: true })`, where the match counts in pixels itself. */
     readonly pixelsPerUnit?: number;
 }
 
@@ -36,13 +36,15 @@ const isContainer = (model: Model): model is Model & Phaser.GameObjects.Containe
 /**
  * Runs the game and shows its entities with Phaser's game objects. The match has y up and counts in units, and Phaser has
  * y down and counts in pixels: places are turned over and multiplied here, so a sprite stays upright and is drawn in
- * pixels. Phaser frees nothing by itself, so a model is destroyed with its entity.
+ * pixels. With `purr({ pixels: true })` the match counts as Phaser does, and they go as they are. Phaser frees nothing by itself, so a model is destroyed with its entity.
  */
 export class Simulation extends ModelSimulation<Model> {
     /** The scene that shows the match. */
     readonly scene: Phaser.Scene;
     /** How many of the scene's pixels one unit of the match is. */
     readonly pixelsPerUnit: number;
+    /** Which way the match's y goes on the page: 1 is down, in one that counts in pixels (`purr({ pixels: true })`). */
+    private readonly down: number;
     /** Stands for the scene, where a model with no parent is. It's never drawn. */
     private readonly top = {} as Model;
     /** A Container beside each model that is a parent and can't hold children itself (a Sprite), which does it for it. */
@@ -54,7 +56,8 @@ export class Simulation extends ModelSimulation<Model> {
     protected constructor(game: Game, page: PurrPage, schema: Schema, options: PhaserLoadOptions) {
         super(game, page, schema, options);
         this.scene = options.scene;
-        this.pixelsPerUnit = options.pixelsPerUnit ?? 100;
+        this.pixelsPerUnit = game.pixels ? 1 : options.pixelsPerUnit ?? 100;
+        this.down = game.pixels ? 1 : -1;
         this.scene.events.once("shutdown", this.endWithScene, this);
         this.scene.events.once("destroy", this.endWithScene, this);
     }
@@ -63,7 +66,7 @@ export class Simulation extends ModelSimulation<Model> {
     static override readonly optionNames: readonly string[] = [...Core.optionNames, "scene", "pixelsPerUnit"];
 
     /** @internal */
-    static override checkOwnOptions(options: PhaserLoadOptions): void {
+    static override checkOwnOptions(options: PhaserLoadOptions, game?: Game): void {
         const { scene, pixelsPerUnit = 100 } = options as Partial<PhaserLoadOptions>;
         if (!scene || typeof scene !== "object" || !("sys" in scene)) {
             throw new PurrError("PWB0011", "Simulation.load from @purrnet/phaser needs a scene, " +
@@ -71,6 +74,9 @@ export class Simulation extends ModelSimulation<Model> {
         }
         if (!scene.cameras?.main || !scene.add) {
             throw new PurrError("PWB0011", "Simulation.load was given a Phaser scene that hasn't started. Call it in its create().");
+        }
+        if (game?.pixels && options.pixelsPerUnit !== undefined) {
+            throw new PurrError("PWB0010", "The match counts in pixels already. Remove pixelsPerUnit from Simulation.load.");
         }
         if (!(pixelsPerUnit > 0 && pixelsPerUnit < Infinity)) {
             throw new PurrError("PWB0010", `pixelsPerUnit is how many pixels one unit of the match is, a number over 0, not ${described(pixelsPerUnit)}`);
@@ -144,8 +150,8 @@ export class Simulation extends ModelSimulation<Model> {
 
     protected move(model: Model, x: number, y: number, _z: number, qx: number, qy: number, qz: number, qw: number): void {
         model.x = x * this.pixelsPerUnit;
-        model.y = -y * this.pixelsPerUnit;
-        model.rotation = -Math.atan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz)); // Its turn about z
+        model.y = y * this.pixelsPerUnit * this.down;
+        model.rotation = this.down * Math.atan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz)); // Its turn about z
         if (this.carriers.size) this.carry(model);
     }
 
@@ -187,13 +193,13 @@ export class Simulation extends ModelSimulation<Model> {
 
     /** The scene's main camera, as it was last drawn: what the player saw when they pointed. */
     private mainCamera(): void {
-        const camera = this.scene.cameras.main, { width, height } = this.scene.scale, unit = this.pixelsPerUnit;
+        const camera = this.scene.cameras.main, { width, height } = this.scene.scale, unit = this.pixelsPerUnit, down = this.down * unit;
         if (!camera) return;
         const { middle, right, above } = this;
         camera.getWorldPoint(width / 2, height / 2, middle);
         camera.getWorldPoint(width, height / 2, right);
         camera.getWorldPoint(width / 2, 0, above);
-        this.flatCamera(middle.x / unit, -middle.y / unit, right.x / unit, -right.y / unit, above.x / unit, -above.y / unit);
+        this.flatCamera(middle.x / unit, middle.y / down, right.x / unit, right.y / down, above.x / unit, above.y / down);
     }
 
     private endWithScene(): void {

@@ -14,6 +14,7 @@ import { nothing } from "./maybe.js";
 import type { Holds } from "./page-types.js";
 import { Havings } from "./having.js";
 import { Names } from "./names.js";
+import { pickOf, sourcesOf } from "./picks.js";
 import { isAll } from "./literals.js";
 import { isAssignment } from "./lost.js";
 import { problemAt, type Problem, type PType, type SimMethod, type SimStruct } from "./model.js";
@@ -75,6 +76,12 @@ interface Changing {
     readonly kept: ts.Symbol;
     readonly path: readonly string[];
     readonly by: readonly ts.Node[];
+}
+
+/** A list in what a field or a variable keeps: where in it, `["[]"]` of `this.rows[1]`, and its type. */
+interface ListIn {
+    readonly path: readonly string[];
+    readonly type: ts.Type;
 }
 
 interface Changers {
@@ -396,14 +403,19 @@ export class Helpers {
             if (seen.has(at)) continue;
             seen.add(at);
             let found: ts.Node | null = null;
-            const visit = (n: ts.Node): void => {
-                for (let place = this.classes.changed(n, name => CHANGES.has(name)); place && !found;) {
+            const visit = (n: ts.Node, from = this.classes.changed(n, name => CHANGES.has(name))): void => {
+                for (let place = from; place && !found;) {
                     if (ts.isPropertyAccessExpression(place) && this.checker.getSymbolAtLocation(place.name) === kept
                         || ts.isIdentifier(place) && this.checker.getSymbolAtLocation(place) === kept) found = n;
-                    place = this.classes.named(place)?.of ?? (ts.isPropertyAccessExpression(place) || ts.isElementAccessExpression(place) || ts.isNonNullExpression(place)
+                    const named = this.classes.named(place), listed = named && sourcesOf(named.of);
+                    if (listed) {
+                        for (const one of listed) visit(n, one);
+                        return;
+                    }
+                    place = named?.of ?? (ts.isPropertyAccessExpression(place) || ts.isElementAccessExpression(place) || ts.isNonNullExpression(place)
                         || ts.isParenthesizedExpression(place) || ts.isCallExpression(place) ? place.expression as ts.Expression : null);
                 }
-                if (!found) ts.forEachChild(n, visit);
+                if (!found) ts.forEachChild(n, c => visit(c));
             };
             visit(at);
             if (found) return found;
@@ -428,23 +440,39 @@ export class Helpers {
     private changesOn(n: ts.Node): Changing[] {
         const place = this.classes.changed(n, name => CHANGES.has(name)), found: Changing[] = [];
         if (!place) return found;
-        let path: readonly string[] = ts.isCallExpression(n) ? ["()"] : [], by: readonly ts.Node[] = []; // A method's own object is changed in place
-        for (let at: ts.Expression = place; ;) {
+        this.changedFrom(place, n, ts.isCallExpression(n) ? ["()"] : [], [], found); // A method's own object is changed in place
+        return found;
+    }
+
+    /** ...from `place`, which has what `n` changes at `path`. */
+    private changedFrom(place: ts.Expression, n: ts.Node, path: readonly string[], by: readonly ts.Node[], found: Changing[]): void {
+        for (let at = place; ;) {
+            const picked = path.length ? pickOf(at) : null;
+            if (picked) { // [...this.ps].sort(...)[0]!.hp = 1; this.ps.filter(...).pop();
+                if (path[0] !== "[]" || path.length < 2) return; // (Only the new list)
+                at = picked.of;
+                continue;
+            }
             const symbol = ts.isPropertyAccessExpression(at) ? this.checker.getSymbolAtLocation(at.name) : ts.isIdentifier(at) ? this.checker.getSymbolAtLocation(at) : undefined;
             if (symbol) found.push({ kept: symbol, path, by });
-            if (at === place && ts.isIdentifier(at) && !ts.isCallExpression(n)) return found; // slot = other: the variable names another
+            if (!path.length && ts.isIdentifier(at)) return; // slot = other: the variable names another
             if (ts.isParenthesizedExpression(at) || ts.isNonNullExpression(at) || ts.isAsExpression(at)) at = at.expression;
             else if (ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at)) {
-                if (ts.isPropertyAccessExpression(at) && this.classes.isReference(at.expression)) return found; // cell.owner.hp -= 1 is the owner's
+                if (ts.isPropertyAccessExpression(at) && this.classes.isReference(at.expression)) return; // cell.owner.hp -= 1 is the owner's
                 path = [ts.isPropertyAccessExpression(at) ? at.name.text : "[]", ...path];
                 at = at.expression;
             } else if (ts.isCallExpression(at) && ts.isPropertyAccessExpression(at.expression)) {
                 if (!["filter", "slice", "values"].includes(at.expression.name.text)) path = ["[]", ...path]; // this.cells.get(3)!.hp = 1
                 at = at.expression.expression;
+            } else if (ts.isArrayLiteralExpression(at)) {
+                // for (const slot of [this.top, ...this.bag]) slot.count += 1;
+                const [first, ...rest] = path;
+                if (first === "[]" && rest.length) for (const e of at.elements) this.changedFrom(ts.isSpreadElement(e) ? e.expression : e, n, ts.isSpreadElement(e) ? path : rest, by, found);
+                return;
             } else {
                 // for (const brain of this.brains) brain.tick(); const brain = this.brains[0]!; brain.tick();
                 const named = this.classes.named(at);
-                if (!named) return found;
+                if (!named) return;
                 by = [...by, symbol!.valueDeclaration!];
                 if (named.each) path = ["[]", ...path];
                 at = named.of;
@@ -752,8 +780,9 @@ export class Helpers {
      * Where `name`, a copy the match has of what `kept` holds, is read in `root` once that may have changed: TypeScript's
      * is the one that changed. `least`: 2 where it's an element of it, 1 where it's the whole.
      */
-    staleAfter(name: ts.Symbol, root: ts.Node, kept: ts.Symbol | null, least: number, path: readonly string[] = []): { readonly use: ts.Node; readonly by: ts.Node } | null {
-        const uses: ts.Node[] = [], isOne = !!kept && this.depthOf(kept) > this.depthOf(name);
+    staleAfter(name: ts.Symbol, root: ts.Node, kept: ts.Symbol | null, least: number, path: readonly string[] = [], list?: ListIn): { readonly use: ts.Node; readonly by: ts.Node } | null {
+        const uses: ts.Node[] = [], isOne = !!kept && this.depthOf(list ? list.type : this.checker.getTypeOfSymbol(kept)) > this.depthOf(this.checker.getTypeOfSymbol(name));
+        const within = list?.path ?? [];
         const visit = (n: ts.Node): void => {
             // (How many a list of them has is the same in the copy, and not how many one of its lists has)
             if (ts.isIdentifier(n) && n.parent !== name.valueDeclaration && this.checker.getSymbolAtLocation(n) === name && !onlyAsked(n)
@@ -763,20 +792,29 @@ export class Helpers {
         visit(root);
         if (!uses.length) return null;
         const made = name.valueDeclaration!;
-        for (const by of this.changesIn(root, kept, least, path)) {
+        for (const by of this.changesIn(root, kept, within.length + least, [...within, ...path])) {
             if (ts.isVariableDeclaration(made) && by.pos < made.end && by.end >= made.pos) continue;
             // One before it's made has no part in it
             if (made.pos > by.end) continue;
-            const use = runsAfter(by, root, uses) ?? this.nextTurn(by, root, uses, kept, least);
+            const use = runsAfter(by, root, uses) ?? this.nextTurn(by, root, uses, kept, least, within);
             if (use) return { use, by };
         }
         return null;
     }
 
-    /** How many lists are in each other in what `of` has: 2 for `i32[][]`, and for a Map of lists. */
-    private depthOf(of: ts.Symbol): number {
+    /** ...of what the list in the place `list` holds, wherever that is: `this.rows[1]`. */
+    staleOf(name: ts.Symbol, root: ts.Node, list: ts.Expression): { readonly use: ts.Node; readonly by: ts.Node; readonly waits: ts.Node | null } | null {
+        for (const { kept, path } of this.naming.holders({ of: list, each: false })) {
+            const stale = this.staleAfter(name, root, kept, 2, [], { path, type: this.checker.getTypeAtLocation(list) });
+            if (stale) return { ...stale, waits: ts.isAwaitExpression(stale.by) ? this.whileWaiting(kept, path.length + 2, undefined, path) : null };
+        }
+        return null;
+    }
+
+    /** How many lists are in each other in what `of` is: 2 for `i32[][]`, and for a Map of lists. */
+    private depthOf(of: ts.Type): number {
         let depth = 0;
-        for (let type: ts.Type | undefined = this.checker.getNonNullableType(this.checker.getTypeOfSymbol(of)); type && (this.checker.isArrayType(type) || /^(?:Readonly)?Map$/.test(type.getSymbol()?.name ?? "")); depth++) {
+        for (let type: ts.Type | undefined = this.checker.getNonNullableType(of); type && (this.checker.isArrayType(type) || /^(?:Readonly)?Map$/.test(type.getSymbol()?.name ?? "")); depth++) {
             type = this.checker.getTypeArguments(type as ts.TypeReference).at(-1);
         }
         return depth;
@@ -784,9 +822,10 @@ export class Helpers {
 
     /**
      * What a turn of a loop, or of the function of a list's method, changes that a later one reads of its own, `name`, where they go over
-     * a copy of what `kept` holds: `for (const p of this.ps.filter(...)) { sum += p.x; this.ps[1]!.x = 50; }`. `turn`: what each runs.
+     * a copy of what the place `of` holds, or with `each` the list there: `for (const p of this.ps.filter(...)) { sum += p.x; this.ps[1]!.x = 50; }`.
+     * `turn`: what each runs.
      */
-    staleTurn(turn: ts.Node, name: ts.Symbol, kept: ts.Symbol): ts.Node | null {
+    staleTurn(turn: ts.Node, name: ts.Symbol, of: ts.Expression, each = true): ts.Node | null {
         const fields = new Set<string>();
         let whole = false;
         const visit = (n: ts.Node): void => {
@@ -798,15 +837,16 @@ export class Helpers {
             ts.forEachChild(n, visit);
         };
         visit(turn);
-        const loop = ts.isForOfStatement(turn.parent) ? turn.parent : null, paths = whole ? [[]] : fields.size ? [...fields, "()"].map(f => ["[]", f]) : [];
-        return paths.flatMap(path => this.changesIn(turn, kept, 2, path)).find(by => !loop || runsAfter(by, loop, [turn])) ?? null;
+        const loop = ts.isForOfStatement(turn.parent) ? turn.parent : null, paths = whole ? [[]] : fields.size ? [...fields, "()"].map(f => [f]) : [];
+        return this.naming.holders({ of, each }).flatMap(({ kept, path: within }) => paths.flatMap(path => this.changesIn(turn, kept, within.length + 1, [...within, ...path])))
+            .find(by => !loop || runsAfter(by, loop, [turn])) ?? null;
     }
 
     /**
      * ...by the next turn of a loop over it, which `by` is in: `for (const s of slots) { sum += s.count; this.bag[2]!.count = 50; }`
      * goes over the copy, from before. A new list of the objects (`slots.filter(...)`) has the same ones, and no more.
      */
-    private nextTurn(by: ts.Node, root: ts.Node, uses: readonly ts.Node[], kept: ts.Symbol | null, least: number): ts.Node | null {
+    private nextTurn(by: ts.Node, root: ts.Node, uses: readonly ts.Node[], kept: ts.Symbol | null, least: number, within: readonly string[]): ts.Node | null {
         for (let at = by; at !== root && at.parent; at = at.parent) {
             const loop = at.parent;
             if (!ts.isForOfStatement(loop) || loop.statement !== at) continue;
@@ -817,7 +857,7 @@ export class Helpers {
                 || ts.isCallExpression(over) && ts.isPropertyAccessExpression(over.expression) && ["values", "keys", "entries"].includes(over.expression.name.text)) {
                 over = ts.isCallExpression(over) ? (over.expression as ts.PropertyAccessExpression).expression : over.expression;
             }
-            const objects = !kept || this.changesIn(loop.statement, kept, 2).includes(by);
+            const objects = !kept || this.changesIn(loop.statement, kept, within.length + 2, within).includes(by);
             if (objects ? this.namesOf(loop).some(name => this.readIn(loop.statement, name)) : least < 2 && over === use) return use;
         }
         return null;
@@ -959,11 +999,10 @@ export class Helpers {
     }
 
     /** Whether `n` changes an object of `own`, or what has one, that an entity or a class keeps. */
-    private changesOne(n: ts.Node, own: SimStruct): boolean {
+    private changesOne(n: ts.Node, own: SimStruct, from = this.classes.changed(n, name => CHANGES.has(name)), one = false): boolean {
         const place = this.classes.changed(n, name => CHANGES.has(name));
-        if (!place) return false;
-        let one = false;
-        for (let at: ts.Expression = place; ;) {
+        if (!place || !from) return false;
+        for (let at: ts.Expression = from; ;) {
             // The object itself being another from now on (g.brain = new Machine()) leaves this one as it was
             if (at !== place || ts.isCallExpression(n) && this.classes.plainRuns((n.expression as ts.PropertyAccessExpression).name)) {
                 const struct = this.classes.structOfType(this.checker.getTypeAtLocation(at));
@@ -976,6 +1015,8 @@ export class Helpers {
             else {
                 const named = this.classes.named(at);
                 if (!named) return false; // A variable's
+                const listed = sourcesOf(named.of), had = one;
+                if (listed) return listed.some(e => this.changesOne(n, own, e, had));
                 at = named.of;
             }
         }
@@ -1030,13 +1071,14 @@ export class Helpers {
     }
 
     /** Whether `n` gives a place an entity or a class keeps, which has an object of `own` or what one is in, another (`wolf.state = new Hunt()`). */
-    private replacesOne(n: ts.Node, own: SimStruct): boolean {
+    private replacesOne(n: ts.Node, own: SimStruct, from?: ts.Expression): boolean {
         if (!ts.isBinaryExpression(n) || n.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return false;
         const struct = this.classes.structOfType(this.checker.getTypeAtLocation(n.left));
         if (!struct || !this.classes.holds(struct, own)) return false;
-        for (let at: ts.Expression = n.left; ;) {
+        for (let at: ts.Expression = from ?? n.left; ;) {
             if (this.classes.isReference(at) || ts.isIdentifier(at) && !!((this.checker.getSymbolAtLocation(at)?.flags ?? 0) & (ts.SymbolFlags.Class | ts.SymbolFlags.Alias))) return true;
-            const named = this.classes.named(at);
+            const named = this.classes.named(at), listed = named && sourcesOf(named.of);
+            if (listed) return listed.some(one => this.replacesOne(n, own, one));
             if (!named && !ts.isPropertyAccessExpression(at) && !ts.isElementAccessExpression(at) && !ts.isNonNullExpression(at) && !ts.isParenthesizedExpression(at)) return false;
             at = named?.of ?? (at as ts.PropertyAccessExpression).expression;
         }
@@ -1426,7 +1468,8 @@ export class Helpers {
                 continue;
             }
             // const slot = this.bag.find(...); slot.count += 1;
-            const named = this.classes.named(at);
+            const named = this.classes.named(at), listed = named && sourcesOf(named.of);
+            if (listed) return listed.map(one => this.matchField(one)).find(field => field !== null) ?? null;
             if (named) {
                 at = named.of;
                 continue;

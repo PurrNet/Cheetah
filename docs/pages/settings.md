@@ -218,6 +218,7 @@ export default defineConfig({
 | `earlyInputs` | With `"rollback"`, players hear each other's inputs a little before the tick they're for, as they reach the host or the relay. Clients then guess less, and other players look more up to date. Set it to `false` in a game where a changed client that sees an input a moment early would be unfair | `true` |
 | `hostMigration` | Host migration. It works in Player Hosted rooms | `false` |
 | `propagateOwnership` | Propagate ownership | `true` |
+| `pixels` | For a 2D game: the match counts in pixels with y down, as Phaser and PixiJS do ([Count in pixels](physics2d.md#count-in-pixels)). `false` counts in meters with y up | `false` |
 | `authenticator` | Who may join: the module of your `MatchAuthenticator`, like `"./src/auth.ts"`. A dedicated server built with `purr-server` uses the same one | anyone can join |
 | `telemetry` | Sends PurrNet anonymous usage data ([Telemetry](telemetry.md)) | `true` |
 | `title` | The game's name | the name in `package.json` |

@@ -23,6 +23,10 @@ export class Shop extends Simulated {
         if (PRICES.has(WORDS.get(Kind.Axe) ?? "none") || LOUD.has(this.gold)) this.gold = 0;
         for (const [name, price] of PRICES) this.cooldowns.set(name, price);
         this.stock.get("bow")!.names.push("short");
+        for (const [name, stock] of [...this.stock]) {
+            stock.count -= 1;
+            if (stock.count < 1) this.stock.delete(name);
+        }
     }
 
     @on(Events.Started) static open() {

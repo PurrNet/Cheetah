@@ -52,6 +52,11 @@ export interface PurrOptions {
     readonly purr?: string;
     /** The game's name. Default: the name in package.json. */
     readonly title?: string;
+    /**
+     * The match counts in the page's pixels, y down, as Phaser and PixiJS do: a sprite's place on the page is its place in
+     * the match, and a meter is 100 pixels to `Physics2D`. For 2D games. Default: false, which is in meters, y up.
+     */
+    readonly pixels?: boolean;
     /** Match ticks per second. Default: 60. */
     readonly tickRate?: number;
     /** Most players in a match. Default: 16. */
@@ -103,7 +108,7 @@ export interface PurrOptions {
 }
 
 const MODES = ["debug", "release", "distribution"] as const;
-const OPTIONS = ["out", "mode", "purr", "title", "tickRate", "maxPlayers", "timeout", "lateJoiners", "lateJoinLimit", "maxRewind", "prediction", "predictionRange", "earlyInputs", "hostMigration", "propagateOwnership", "authenticator", "telemetry"];
+const OPTIONS = ["out", "mode", "purr", "title", "pixels", "tickRate", "maxPlayers", "timeout", "lateJoiners", "lateJoinLimit", "maxRewind", "prediction", "predictionRange", "earlyInputs", "hostMigration", "propagateOwnership", "authenticator", "telemetry"];
 
 // The dev server's page hears its game's program fail (@purrnet/cheetah's `purr:failure` event, PWB0005) and says
 // so to the server, which puts it in the terminal and that page's overlay (a build's error is in every page's); and
@@ -871,6 +876,9 @@ function check(options: PurrOptions): void {
     }
     if (options.propagateOwnership !== undefined && typeof options.propagateOwnership !== "boolean") {
         throw new Error(prefixed(`purr({ propagateOwnership }) must be true or false, not ${JSON.stringify(options.propagateOwnership)}`));
+    }
+    if (options.pixels !== undefined && typeof options.pixels !== "boolean") {
+        throw new Error(prefixed(`purr({ pixels }) must be true or false, not ${JSON.stringify(options.pixels)}`));
     }
     if (options.telemetry !== undefined && typeof options.telemetry !== "boolean") {
         throw new Error(prefixed(`purr({ telemetry }) must be true or false, not ${JSON.stringify(options.telemetry)}`));

@@ -1,0 +1,316 @@
+One object of a list that a line picks, `[...this.ps].sort(...)[0]!` or a `reduce`, or that a `let` has after a loop, and is then changed, compared or taken out.
+
+### OnePicked
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        const best = [...this.ps].sort((a, b) => b.hp - a.hp)[0]!; best.x = 9; this.say("a", this.ps);
+        const low = [...this.ps].sort((a, b) => a.hp - b.hp).at(-1)!; low.tags.push(this.n++); this.say("b", this.ps);
+        const mid = this.ps.filter(p => p.hp > 2)[this.n++]; if (mid) { this.n++; mid.hp += 10; } this.say("c", this.ps);
+        const last = [...this.ps].reverse().find(p => this.ask(p)); if (last) last.hp = this.n; this.say("d", this.ps);
+        const first = this.ps.filter(p => p.hp > 2).shift()!, end = this.ps.slice(0, 3).pop()!; first.x = 20; end.x = 30; this.say("e", this.ps);
+        const no = this.ps.filter(p => p.hp > 900)[0], past = [...this.ps].reverse()[77]; this.out.push(`${no === undefined} ${!past}`);
+    }
+}
+
+### OneReduced
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        const best = this.ps.reduce((a, b) => a.hp > b.hp ? a : b); best.x = 9; this.say("a", this.ps);
+        const low = this.ps.reduce((a, b) => { this.n++; if (b.hp < a.hp) return b; return a; }, this.ps[3]!); low.hp = 50; this.say("b", this.ps);
+        const near = this.ps.reduce<ItP | null>((a, b) => !a || Math.abs(b.x - 2) < Math.abs(a.x - 2) ? b : a, null); if (near) near.hp = 60; this.say("c", this.ps);
+        const far = this.none.reduce<ItP | null>((a, b) => !a || b.x > a.x ? b : a, null); this.out.push(far === null ? "none" : "one");
+        const some = this.ps.filter(p => p.x > 1).reduce((a, b) => a.hp < b.hp ? a : b); some.hp--; this.say("d", this.ps);
+    }
+}
+
+### OneInside
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        const best = [...this.rows[this.at]!].sort((a, b) => b.hp - a.hp)[0]!; this.at = 0; best.hp = 70; this.say("a", this.rows[0]!); this.say("b", this.rows[1]!);
+        const other = [...this.by.get(1)!].sort((a, b) => a.hp - b.hp)[1]!; other.x = 71; this.say("c", this.by.get(1)!);
+        this.n = this.box.top(); this.say("d", this.box.items);
+        const row = [...this.cells].sort((a, b) => b.length - a.length)[0]!; row.push(5); this.out.push(this.cells.map(r => r.join("")).join("|"));
+        const all = this.made(6), top = [...all].sort((a, b) => b.hp - a.hp)[0]!; top.hp = 1; this.say("e", all);
+    }
+}
+
+### OneStale
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        const best = [...this.ps].sort((a, b) => b.hp - a.hp)[0]!; this.ps[2]!.hp = 90; this.ps[4]!.x = 91; this.all(); this.out.push(`${best.hp} ${best.x}`);
+        best.hp = 0; this.ps.push({ hp: 5, x: 5, tags: [] }); best.hp--; this.out.push(`${best.hp} ${this.ps.indexOf(best)} ${this.ps.includes(best)}`); this.say("a", this.ps);
+        const was = [...this.ps].sort((a, b) => b.hp - a.hp)[0]!, copy = { ...was }; was.hp = 3; this.out.push(`${was.hp} ${copy.hp}`);
+    }
+}
+
+### OneTakenOut
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        const best = [...this.ps].sort((a, b) => b.hp - a.hp)[0]!; best.x = 9; this.ps.splice(this.ps.indexOf(best), 1); this.qs.push(best); this.say("a", this.ps); this.say("b", this.qs);
+        let low = this.ps[0]!; for (const p of this.ps) if (p.hp < low.hp) low = p; low.hp = 30; this.ps = this.ps.filter(p => p !== low); this.qs.push(low); this.say("c", this.ps); this.say("d", this.qs);
+        const mid = this.ps[1]!; this.ps = this.ps.filter(p => p !== mid && p.hp > 1); this.say("e", this.ps);
+        while (this.qs.length) { let most = this.qs[0]!; for (const q of this.qs) if (q.hp > most.hp) most = q; this.n += most.hp; this.qs.splice(this.qs.indexOf(most), 1); this.say("f", this.qs); }
+    }
+}
+
+### LetStrongest
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        let best = this.ps[0]!; for (const p of this.ps) if (p.hp > best.hp) best = p; best.hp -= 4; this.say("a", this.ps);
+        let next: ItP | null = null; for (const p of this.ps) if (!next || p.hp > next.hp) next = p; if (next) { next.hp -= 4; next.tags.push(1); } this.say("b", this.ps);
+        let near: ItP | undefined, far = Infinity; for (let i = 0; i < this.ps.length; i++) { const p = this.ps[i]!, d = Math.abs(p.x - 3); if (d < far) { far = d; near = p; } } if (near) near.x = 80; this.say("c", this.ps);
+        let none: ItP | null = null; for (const p of this.ps) if (p.hp > 900) none = p; this.out.push(`${none === null}`);
+    }
+}
+
+### LetSeveral
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        let best: ItP | null = null, next: ItP | null = null;
+        for (const p of this.ps) { if (!best || p.hp > best.hp) { next = best; best = p; } else if (!next || p.hp > next.hp) next = p; }
+        if (best) best.x = 70; if (next) next.x = 60; this.say("a", this.ps);
+        let one = this.ps.find(p => p.hp > 90); if (!one) one = this.ps[this.n++]; if (one) one.hp = 33; this.say("b", this.ps);
+        let it: ItP | null = this.ps[1]!; for (const p of this.ps) { if (p.hp === 3) { it = null; continue; } if (it) it.x += 2; it = p; } this.say("c", this.ps);
+        let some: ItP | null = null; for (const p of this.ps.filter(p => p.x > 2)) some = !some || p.hp < some.hp ? p : some; if (some) some.hp = 99; this.say("d", this.ps);
+        let won: ItP | null = null; for (const p of [...this.ps].reverse()) won ??= p; won!.hp = 44; this.say("e", this.ps);
+    }
+}
+
+### LetInTurn
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        let best = this.ps[0]!; for (const p of this.ps) { p.hp--; if (p.hp > best.hp) best = p; best.x++; } this.say("a", this.ps); this.out.push(`${best.hp} ${best.x}`);
+        for (const a of this.ps) { let near: ItP | null = null; for (const b of this.ps) if (b !== a && (!near || Math.abs(b.x - a.x) < Math.abs(near.x - a.x))) near = b; if (near) near.hp += a.hp; } this.say("b", this.ps);
+        let row = this.cells[0]!; for (const r of this.cells) if (r.length > row.length) row = r; row.push(8); this.out.push(this.cells.map(r => r.join("")).join("|"));
+    }
+}
+
+### SameOrAnother
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        for (const a of this.ps) for (const b of this.ps) { if (a === b) continue; if (a.x < b.x) a.hp += b.x; } this.say("a", this.ps);
+        for (const a of this.ps) for (const b of this.ps) if (a !== b && a.hp % 5 === b.hp % 5) this.n++; this.say("b", this.ps);
+        for (let i = 0; i < this.ps.length; i++) for (let j = 0; j < this.ps.length; j++) { const a = this.ps[i]!, b = this.ps[j]!; if (a === b) this.n++; else b.hp += i; } this.say("c", this.ps);
+        for (const p of this.ps) { const near = this.ps.filter(q => q !== p && Math.abs(q.x - p.x) < 2); p.hp += near.length; } this.say("d", this.ps);
+        for (const p of this.ps) if (this.ps.some((q, i) => q !== p && i > 1 && q.hp > p.hp)) p.hp = 0; this.say("e", this.ps);
+        const one = this.ps[2]!, other = this.ps.find(q => q !== one && q.hp > 1); if (other) other.hp--; this.out.push(`${this.ps.findIndex(q => q === one)} ${this.ps[2] === one} ${this.ps.every(q => q !== one)}`); this.say("f", this.ps);
+        for (const r of this.cells) for (const s of this.cells) if (r !== s) r.push(s.length); this.out.push(this.cells.map(r => r.join("")).join("|"));
+    }
+}
+
+### FilteredOut
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        for (const p of [...this.ps]) if (p.hp < 2) this.ps = this.ps.filter(q => q !== p); this.say("a", this.ps);
+        for (const p of this.ps) { p.hp--; if (p.hp < 3) this.ps = this.ps.filter(q => q !== p); } this.say("b", this.ps);
+        for (const p of this.ps.filter(p => p.hp > 4)) { this.n += p.x; this.ps = this.ps.filter(q => p !== q); this.qs.push(p); } this.say("c", this.ps); this.say("d", this.qs);
+        const all = this.qs, first = this.qs[0]!; this.qs = this.qs.filter(q => q !== first); this.out.push(`${all.length} ${this.qs.length} ${first.hp}`);
+    }
+}
+
+### ReducedOrNone
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        const nums: i32[] = [3, 8, 5], no: i32[] = [];
+        const top = nums.reduce<i32 | null>((a, b) => a === null || b > a ? b : a, null), low = nums.filter(n => n > 3).reduce<i32 | undefined>((a, b) => a === undefined || b < a ? b : a, undefined), none = no.reduce<i32 | null>((a, b) => a === null || b > a ? b : a, null);
+        this.out.push(`${top ?? 0} ${low ?? 0} ${none === null}`);
+        if (top !== null) this.n = top; this.say("a", []);
+    }
+}
+
+### RowGivenAnother
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        for (const p of this.rows[1]!) { if (p.x === 2) this.rows[1] = this.made(0); this.n += p.hp; } this.say("a", this.rows[1]!);
+        for (const p of this.by.get(1)!) { if (p.x === 1) this.by.set(1, this.made(2)); this.n += p.hp; } this.say("b", this.by.get(1)!);
+    }
+}
+
+### OneChangedInItsLine
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        [...this.ps].sort((a, b) => b.hp - a.hp)[0]!.x = this.n++; this.ps.filter(p => p.hp > 2)[this.at]!.hp += this.n++; this.say("a", this.ps);
+        this.ps.reduce((a, b) => a.hp < b.hp ? a : b).tags.push(this.n); [...this.ps].reverse().find(p => this.ask(p))!.hp--; this.say("b", this.ps);
+        if (this.n > 90) this.ps.slice(1)[0]!.hp = 1; else this.ps.slice(-2)[0]!.hp = 20; for (let i: i32 = 0; i < 3; i++) [...this.ps].sort((a, b) => a.hp - b.hp).at(-1)!.hp -= 4; this.say("c", this.ps);
+        [...this.cells].sort((a, b) => a.length - b.length)[0]!.push(6); this.out.push(this.cells.map(r => r.join("")).join("|")); this.ps.filter(p => p.hp > 900)[0]?.tags.push(1); this.say("d", this.ps);
+    }
+}
+
+### LoopOverNew
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        for (const p of this.made(3)) { p.hp++; if (p.hp > 5) continue; p.tags.push(this.n++); this.qs.push(p); } this.say("a", this.qs);
+        for (const p of this.cells.map(c => ({ hp: c[0]!, x: this.n++, tags: [...c] }))) { p.tags.pop(); this.qs.unshift(p); } this.say("b", this.qs);
+        for (const p of [{ hp: 1, x: this.n++, tags: [1] }, { hp: 2, x: this.n++, tags: [] }]) { p.hp += this.n; this.qs.push(p); } this.say("c", this.qs);
+        [...this.made(2)].sort((a, b) => a.hp - b.hp).slice(0, 2).forEach((p, i) => { p.x = i; this.qs.push(p); }); this.say("d", this.qs);
+        for (const r of this.cells.map(c => [...c])) { r.push(0); this.cells.push(r); if (this.cells.length > 5) break; } this.out.push(this.cells.map(r => r.join("")).join("|"));
+    }
+}
+
+### LoopOverNewPutThenChangedRefused: refused PTS0002
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        for (const p of this.made(3)) { this.qs.push(p); p.hp = 1; } this.say("a", this.qs);
+    }
+}
+
+### OneMovedRefused: refused PTS0002
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        const best = [...this.ps].sort((a, b) => b.hp - a.hp)[0]!; this.ps.shift(); best.hp = 1; this.say("a", this.ps);
+    }
+}
+
+### LetOfTwoListsRefused: refused PTS0002
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        let best = this.ps[0]!; for (const q of this.qs) if (q.hp > best.hp) best = q; best.hp = 1; this.say("a", this.ps);
+    }
+}
+
+### SameOfTwoListsRefused: refused PTS0002
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        const p = this.ps[0]!; if (this.qs.some(q => q === p)) this.n = 1; this.say("a", this.ps);
+    }
+}
+
+### SumOrNoneRefused: refused PTS0002
+type ItP = { hp: i32; x: i32; tags: i32[] };
+class ItBox { items: ItP[] = []; top(): i32 { const best = [...this.items].sort((a, b) => b.hp - a.hp)[0]!; best.hp++; let low = this.items[0]!; for (const p of this.items) if (p.hp < low.hp) low = p; low.x = 40; return best.hp * 10 + low.hp; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; at: i32 = 1; ps: ItP[] = []; qs: ItP[] = []; rows: ItP[][] = []; by = new Map<i32, ItP[]>(); box = new ItBox(); none: ItP[] = []; cells: i32[][] = [[3, 1], [7], [2, 9, 4]];
+    made(k: i32): ItP[] { const all: ItP[] = []; for (let i: i32 = 0; i < 6; i++) all.push({ hp: (i * 3 + k) % 7, x: i, tags: [] }); return all; }
+    ask(p: ItP): boolean { this.n++; return p.hp > 1; } all() { for (const p of this.ps) p.hp += 1; }
+    say(what: string, of: ItP[]) { this.out.push(`${what} ${this.n} ` + of.map(p => `${p.hp}.${p.x}.${p.tags.length}`).join()); }
+    @on(Events.Spawned) run() {
+        this.ps = this.made(1); this.rows = [this.made(2), this.made(3)]; this.by.set(1, this.made(4)); this.box.items = this.made(5);
+        const sum = [1, 2].reduce<i32 | null>((a, b) => a === null ? b : a + b, null); this.n = sum === null ? 1 : 2; this.say("a", this.ps);
+    }
+}

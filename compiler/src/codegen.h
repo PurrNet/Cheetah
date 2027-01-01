@@ -8,6 +8,7 @@ typedef struct game_info {
     bool assets_affect_match; // Gameplay assets contribute to game identity; edits require a build, not only a new pack
     char simulation[65]; // Generated compatibility identity, as lowercase SHA-256.
     uint32_t max_players; // PURR_GAME_PLAYERS for the Unity player's build, including the default.
+    float pixels; // How many a meter is in a world whose y goes down, a page's pixels (settings: yDown, meter); 0 for another
     bool fetched_assets; // An asset is a URL's: asked about at each build, and not among asset_paths
     // The files and folders its assets name (asset_files.h), for whoever
     // watches them: malloc'd, each path malloc'd, for the caller to free.

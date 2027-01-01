@@ -10,7 +10,7 @@
 import { Container3D, Matrix4, Mesh3D, Model3D, View3D, type Skeleton } from "@pixi/3d";
 import { Matrix } from "pixi.js";
 import { Simulation as Core, type Entity, type Game, type LoadOptions } from "@purrnet/cheetah";
-import { described, ModelSimulation, PurrError, type PurrPage, type Schema } from "@purrnet/cheetah/binding";
+import { described, inMeters, ModelSimulation, PurrError, type PurrPage, type Schema } from "@purrnet/cheetah/binding";
 
 /** Options for `Simulation.load`, with the view the game's models are in. */
 export interface Pixi3DLoadOptions extends LoadOptions {
@@ -43,7 +43,8 @@ export class Simulation extends ModelSimulation<Container3D> {
     static override readonly optionNames: readonly string[] = [...Core.optionNames, "view"];
 
     /** @internal */
-    static override checkOwnOptions(options: Pixi3DLoadOptions): void {
+    static override checkOwnOptions(options: Pixi3DLoadOptions, game?: Game): void {
+        inMeters(game, "PixiJS 3D");
         const { view } = options as Partial<Pixi3DLoadOptions>;
         if (!(view instanceof View3D)) {
             throw new PurrError("PWB0011", "Simulation.load from @purrnet/pixi3d needs a view, a PixiJS 3D View3D on app.stage, " +

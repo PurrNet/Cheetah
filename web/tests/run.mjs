@@ -161,6 +161,9 @@ run('a simulated class played in a page (tests/typescript.mjs)', process.execPat
 if (browser) run('pointer aiming through the camera, two machines on purr-relay (tests/camera.mjs)', process.execPath, [
     join(web, 'tests', 'camera.mjs'), '--purr', resolve(purr), '--browser', browser,
 ]);
+if (browser) run('one game counted in meters and in pixels (tests/pixels.mjs)', process.execPath, [
+    join(web, 'tests', 'pixels.mjs'), '--purr', resolve(purr), '--browser', browser,
+]);
 if (browser) run('the 2D demo drawn with PixiJS (tests/pixi.mjs)', process.execPath, [
     join(web, 'tests', 'pixi.mjs'), '--purr', resolve(purr), '--browser', browser,
 ]);
@@ -198,7 +201,7 @@ if (option('--part')) {
     for (let i = 1; i <= parts; i++) steps.push({ ...whole, what: `${whole.what}, ${i}/${parts}`, commandArgs: [...whole.commandArgs, '--shard', `${i}/${parts}`] });
     // Seconds on GitHub's Linux machines, of those that take more than some 10; every step is some machine's, timed or not
     const seconds = { 'lower.mjs': 750 / parts, 'shared_play.mjs': 135, 'app_renderers.mjs': 91, 'auth.mjs': 77, 'wheels.mjs': 63, 'dedicated_server.mjs': 59, 'app.mjs': 57,
-        'consensus.mjs': 51, 'docs_game.mjs': 51, 'animator.mjs': 49, 'shared.mjs': 39, 'camera.mjs': 30, 'physics3d.mjs': 29, 'pixi.mjs': 24, 'typescript.mjs': 20, 'physics2d.mjs': 23, 'port_play.mjs': 15 };
+        'consensus.mjs': 51, 'docs_game.mjs': 51, 'animator.mjs': 49, 'shared.mjs': 39, 'camera.mjs': 30, 'physics3d.mjs': 29, 'pixi.mjs': 24, 'pixels.mjs': 22, 'typescript.mjs': 20, 'physics2d.mjs': 23, 'port_play.mjs': 15 };
     const cost = step => seconds[step.commandArgs.filter(Boolean).map(word => basename(String(word))).find(word => word in seconds)] ?? 3;
     const machines = Array.from({ length: parts }, () => ({ cost: 0, steps: new Set() }));
     const taking = (step, into) => {
