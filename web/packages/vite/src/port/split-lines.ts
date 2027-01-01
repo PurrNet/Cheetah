@@ -21,8 +21,11 @@ export interface Plan {
     readonly turn: string;
     readonly turnTo: string;
     readonly active: string;
-    /** Which of `turn` and `active` a line needs, and whether one reads the turn for itself: Phaser's is within half a turn. */
-    readonly needs: Set<"turn" | "active" | "half">;
+    /** Whether it's shown, where a line of the match's says so, and the method that shows it: who joins later sees it so too. */
+    readonly visible: string;
+    readonly show: string;
+    /** Which of `turn`, `active` and `visible` a line needs, and whether one reads the turn for itself: Phaser's is within half a turn. */
+    readonly needs: Set<"turn" | "active" | "visible" | "half">;
 }
 
 /** A parameter of a split class's constructor, a member of what it's handed, or a field, that goes: the scene, which its sprite has, or a frame that nobody gives. */
@@ -49,6 +52,12 @@ const SETTERS: Readonly<Record<string, string>> = { alpha: "setAlpha", tint: "se
 /** The engine's own that are no look: its events, its data, its body and its scene. */
 export const OTHERS: ReadonlySet<string> = new Set(["on", "once", "off", "emit", "addListener", "removeListener", "removeAllListeners", "setData", "getData", "incData", "toggleData", "data", "body", "scene", "destroy", "active", "x", "y", "z", "w", "rotation", "angle", "scale", "scaleX", "scaleY",
     "setInteractive", "setImmovable", ...PLACES]);
+
+/** What a line on lines of their own is written with between them: `; ` where its whole function is on one line. */
+export function between(own: Edits, at: ts.Node): string {
+    const block = ts.findAncestor(at, ts.isBlock), start = own.text.lastIndexOf("\n", at.getStart() - 1) + 1;
+    return block && block.getStart() >= start ? "; " : `${own.semicolon ? ";" : ""}${own.newline}${own.indentOf(at.getStart())}`;
+}
 
 /** Whether `e` only reads and works out, so nothing it calls can move the thing: the project's own functions could. */
 export function isPure(checker: ts.TypeChecker, e: ts.Node): boolean {
@@ -88,6 +97,8 @@ interface Move {
 export class Lines {
     /** What a method that draws is handed of its own object, by where it reads that: `health` for `this.health`. */
     readonly handing = new Map<ts.Node, string>();
+    /** Lines of a constructor whose look has gone to the sprite's function: `this.setScale(2)` of `this.setScale(2).setTint(red)`. */
+    readonly lookless = new Set<ts.Node>();
     /** What is called on a sprite where there may be none: `this.sprite?.setTint(red);`. */
     private readonly soft = new Set<ts.Node>();
 
@@ -106,15 +117,26 @@ export class Lines {
         return made && this.plans.get(made);
     }
 
-    /** Whether `e` is what an engine's own method of a split class gives back. */
-    private isChained(e: ts.Expression): boolean {
+    /** The plan of the thing of which `e` is what an engine's own method gives back. */
+    private isChained(e: ts.Expression): Plan | undefined {
         for (let at = bare(e); ts.isCallExpression(at);) {
             const on = bare(at.expression);
-            if (!ts.isPropertyAccessExpression(on) || !this.isEngines(on)) return false;
-            if (this.planOf(on.expression)) return true;
+            if (!ts.isPropertyAccessExpression(on) || !this.isEngines(on)) return undefined;
+            const plan = this.planOf(on.expression);
+            if (plan) return plan;
             at = bare(on.expression);
         }
-        return false;
+        return undefined;
+    }
+
+    /** The plan of the thing that `on.name`, an engine's own, is asked of: `setVisible` of `this.setActive(false).setVisible(false)`. */
+    asked(on: ts.PropertyAccessExpression): Plan | undefined {
+        return this.isEngines(on) ? this.planOf(on.expression) ?? this.isChained(on.expression) : undefined;
+    }
+
+    /** Whether `name`, a method of the engine's, sets what the match has of such a thing. */
+    isPlaces(name: string, plan: Plan): boolean {
+        return PLACES.has(name) || name === "setVisible" && plan.needs.has("visible");
     }
 
     /** Whether `of.name` is the engine's, or the project's word for one of its own: `body: Phaser.Physics.Arcade.Body;`. */
@@ -178,7 +200,7 @@ export class Lines {
 
     /** What each of `made` is, on lines of their own. */
     private joined(made: readonly string[], at: ts.Node, own: Edits): string {
-        return made.join(`${own.semicolon ? ";" : ""}${own.newline}${own.indentOf(at.getStart())}`);
+        return made.join(between(own, at));
     }
 
     private both(one: ts.Statement, next: ts.Statement, into: Into | null): string | null {
@@ -244,7 +266,7 @@ export class Lines {
     private set(to: ts.PropertyAccessExpression, plan: Plan, op: ts.SyntaxKind, by: ts.Expression | null, into: Into | null): string[] | null {
         const { text: name } = to.name;
         if (!isPath(to.expression)) return null;
-        if (op === A.EqualsToken && Object.hasOwn(SETTERS, name) && by) return [`${this.spriteOf(to.expression, plan, into)}.${SETTERS[name]}(${this.text(by, into)})`];
+        if (op === A.EqualsToken && Object.hasOwn(SETTERS, name) && by && !(name === "visible" && plan.needs.has("visible"))) return [`${this.spriteOf(to.expression, plan, into)}.${SETTERS[name]}(${this.text(by, into)})`];
         const is = this.place(name, this.on(to.expression, into), plan, op, by, into, to);
         return is === null ? null : [is];
     }
@@ -284,21 +306,38 @@ export class Lines {
             case "active":
                 plan.needs.add("active");
                 return sign ? null : `${on}.${plan.active} = ${v}`;
+            case "visible": return sign ? null : `${on}.${plan.visible} = ${v}`;
             default: return null;
         }
     }
 
-    /** `this.setPosition(1, 2).setTint(red)`: where it is by itself, and its look by itself. */
-    private called(e: ts.CallExpression, into: Into | null): string[] | null {
+    /** Each method that `e` calls one after the other, the first first. */
+    private links(e: ts.Expression): readonly { readonly name: string; readonly call: ts.CallExpression }[] {
         const links: { readonly name: string; readonly call: ts.CallExpression }[] = [];
-        let at: ts.Expression = e;
-        for (;;) {
+        for (let at = e; ;) {
             at = bare(at);
             const on = ts.isCallExpression(at) ? bare(at.expression) : null;
-            if (!on || !ts.isPropertyAccessExpression(on)) break;
+            if (!on || !ts.isPropertyAccessExpression(on)) return links;
             links.unshift({ name: on.name.text, call: at as ts.CallExpression });
             at = on.expression;
         }
+    }
+
+    /** The calls of `e` that say how it looks, where others of it say where it is: `setTint(red)` of `this.setScale(2).setTint(red)`. */
+    looksOf(e: ts.Expression): readonly ts.CallExpression[] {
+        const links = this.links(e), first = links[0] && bare(links[0].call.expression) as ts.PropertyAccessExpression, plan = first && bare(first.expression).kind === A.ThisKeyword && this.planOf(first.expression);
+        if (!plan || !links.some(l => this.isPlaces(l.name, plan)) || !links.every(l => this.isPlaces(l.name, plan) || !OTHERS.has(l.name))) return [];
+        return links.filter(l => !this.isPlaces(l.name, plan)).map(l => l.call);
+    }
+
+    /** ...as a line of the sprite's function. */
+    looks(calls: readonly ts.CallExpression[], into: Into): string {
+        return `${into.sprite}${calls.map(c => `.${(bare(c.expression) as ts.PropertyAccessExpression).name.text}(${c.arguments.map(a => this.text(a, into)).join(", ")})`).join("")}`;
+    }
+
+    /** `this.setPosition(1, 2).setTint(red)`: where it is by itself, and its look by itself. */
+    private called(e: ts.CallExpression, into: Into | null): string[] | null {
+        const links = this.links(e);
         const first = links[0] && bare(links[0].call.expression) as ts.PropertyAccessExpression, plan = first && this.planOf(first.expression);
         if (!plan || !this.isEngines(first)) {
             const start = this.start(e);
@@ -306,7 +345,7 @@ export class Lines {
             return null;
         }
         if (links.length === 1 && links[0]!.name === "destroy") return [`${this.on(first.expression, into)}.destroy()`]; // (Simulated has its own)
-        if (!links.some(l => PLACES.has(l.name))) {
+        if (!links.some(l => this.isPlaces(l.name, plan))) {
             this.soft.add(first);
             return null;
         }
@@ -314,7 +353,8 @@ export class Lines {
         const all: string[] = [], on = this.on(first.expression, into), args = (call: ts.CallExpression) => call.arguments.map(a => this.text(a, into)).join(", ");
         let look = "";
         for (const { name, call } of links) {
-            if (!PLACES.has(name)) {
+            if (!this.isPlaces(name, plan)) {
+                if (this.lookless.has(e)) continue;
                 look = `${look || this.spriteOf(first.expression, plan, into)}.${name}(${args(call)})`;
                 continue;
             }
@@ -331,7 +371,7 @@ export class Lines {
         if (given.some(ts.isSpreadElement)) return null;
         if (name === "setPosition") return !a ? `${on}.position = ${vec}.zero` : b || isPure(this.checker, a) ? `${on}.position = new ${vec}(${this.text(a, into)}, ${this.text(b ?? a, into)}, 0)` : null;
         if (name === "setScale") return b ? `${on}.localScale = new ${vec}(${this.text(a!, into)}, ${this.text(b, into)}, 1)` : a ? this.place("scale", on, plan, A.EqualsToken, a, into, a) : `${on}.localScale = ${vec}.one`;
-        const of = { setX: "x", setY: "y", setRotation: "rotation", setAngle: "angle", setActive: "active" }[name]!;
+        const of = { setX: "x", setY: "y", setRotation: "rotation", setAngle: "angle", setActive: "active", setVisible: "visible" }[name]!;
         if (a) return this.place(of, on, plan, A.EqualsToken, a, into, a);
         if (of !== "rotation" && of !== "angle") return null;
         plan.needs.add("turn");
@@ -376,6 +416,9 @@ export class Lines {
             case "active":
                 plan.needs.add("active");
                 return write(plan.active);
+            case "visible":
+                if (plan.needs.has("visible")) return write(plan.visible);
+                break;
             case "scene": if (into && isThis) return own.put(e.getStart(), e.end, into.scene);
         }
         const of = isAlias ? "scene" : name.text;
@@ -401,7 +444,7 @@ export class Lines {
             // this.scene.sys.canvas.width, this.scene.scale.height, this.scene.cameras.main.width
             let of: ts.Expression = on, text = "";
             while (ts.isPropertyAccessExpression(of) && !this.sceneOf(of)) text = `${of.name.text}.${text}`, of = bare(of.expression);
-            if (/^(?:(?:sys\.)?(?:game\.)?(?:canvas|scale|config|scale\.gameSize)|cameras\.main)\.$/.test(text) && this.sceneOf(of)) this.say(e, `The canvas isn't as large on each machine. Write its ${name} as a number.`, true);
+            if (/^(?:(?:sys\.)?(?:game\.)?(?:canvas|scale|config|scale\.gameSize)|cameras\.main)\.$/.test(text) && this.sceneOf(of)) this.say(e, `The canvas has another size on each machine. Write its ${name} as a number.`, true);
             return;
         }
         if (ts.isPropertyAccessExpression(on) && on.name.text === "time" && /^(?:addEvent|delayedCall)$/.test(name) && this.sceneOf(on.expression)) this.say(e.parent, `A timer of the scene runs on this machine alone. Count the time down in ${this.tickAt(e)}.`);
@@ -420,7 +463,7 @@ export class Lines {
         if (!name || !chance && !/^(?:Float)?Between$/.test(name) || !isBuiltIn(this.checker, e)) return false;
         const isWhole = /^(?:Between|between|integerInRange)$/.test(name), isKnown = name === "frac" ? !e.arguments.length : (isWhole || /^(?:FloatBetween|realInRange)$/.test(name)) && e.arguments.length === 2 && isPure(this.checker, a!);
         if (!isKnown) {
-            this.say(e, "Phaser's random numbers are another on each machine. Use Math.random().");
+            this.say(e, "Phaser's random numbers differ on each machine. Use Math.random().");
             return false;
         }
         if (name === "frac") own.put(e.getStart(), e.end, "Math.random()");

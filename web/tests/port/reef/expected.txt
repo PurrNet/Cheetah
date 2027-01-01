@@ -131,13 +131,14 @@ src/fish.ts: ported
 src/pearl.ts: ported
 --- src/pearl.ts
 +++ src/pearl.ts (ported)
-@@ -1,28 +1,37 @@
-+import { Match, simulate, Simulated, Vec3, View } from "@purrnet/cheetah";
+@@ -1,28 +1,42 @@
++import { Match, simulate, Simulated, Vec3, view } from "@purrnet/cheetah";
  import Phaser from "phaser";
  
 -export class Pearl extends Phaser.GameObjects.Image {
 +export class Pearl extends Simulated {
 +    sprite: Phaser.GameObjects.Image | null = null;
++    visible = true;
      taken = false;
      private age = 0;
      private wait = 0;
@@ -161,15 +162,19 @@ src/pearl.ts: ported
          if (this.wait > 0) return;
          this.taken = false;
 -        this.setVisible(true);
-+        View(() => this.sprite?.setVisible(true));
++        this.visible = true;
      }
  
      take(): void {
          this.taken = true;
          this.wait = 2010;
 -        this.setVisible(false);
-+        View(() => this.sprite?.setVisible(false));
++        this.visible = false;
      }
++
++    @view show() {
++        this.sprite?.setVisible(this.visible);
++    }
 +}
 +
 +/** Makes what shows a Pearl. */
@@ -188,9 +193,7 @@ Done:
   src/fish.ts:28: wrapped: `this.sprite?.setFlipY(Math.abs(this.turn * 180 / Math.PI)...` in `View(() => ...)`: It only draws.
   src/fish.ts:40: wrapped: `this.sprite?.setAlpha(0.4)` in `View(() => ...)`: It only draws.
   src/pearl.ts:4: split: Pearl: its picture is in sprite, which pearlSprite makes
-  src/pearl.ts:15: tick: update: delta was in milliseconds
-  src/pearl.ts:23: wrapped: `this.sprite?.setVisible(true)` in `View(() => ...)`: It only draws.
-  src/pearl.ts:29: wrapped: `this.sprite?.setVisible(false)` in `View(() => ...)`: It only draws.
+  src/pearl.ts:16: tick: update: delta was in milliseconds
 
 Stays as it is:
   src/reef.ts:7: Reef is a Phaser Scene, so it stays the page's.
@@ -198,11 +201,12 @@ Stays as it is:
 Check these:
   src/eel.ts:17: These lines run once a tick now. Check their speed.
 
-Left for you (15 things):
+Left for you (16 things):
   src/eel.ts:5: The match counts in meters, with y up. Write purr({ pixels: true }) in your Vite config.
   src/eel.ts:5: The page shows no Eel yet. Add sim.models(Eel, eel => eelSprite(this, eel)) to its scene.
   src/fish.ts:5: The page shows no Fish yet. Add sim.models(Fish, fish => fishSprite(this, fish)) to its scene.
   src/fish.ts:11: Keys reads this machine's keyboard. Make it a class that extends Input.
+  src/fish.ts:40: A player who joins later doesn't see this. Keep it in a field and show it in a @view.
   src/pearl.ts:4: The page shows no Pearl yet. Add sim.models(Pearl, pearl => pearlSprite(this, pearl)) to its scene.
   src/reef.ts:22: The page can't make a Fish. Make it in a @simulate, @on or @command method.
   src/reef.ts:23: The page can't make a Pearl. Make it in a @simulate, @on or @command method.
@@ -210,7 +214,7 @@ Left for you (15 things):
   src/reef.ts:30: The match calls Fish.update each tick. Take this call out.
   src/reef.ts:32: The match calls Pearl.update each tick. Take this call out.
   src/reef.ts:33,39: Fish isn't a Phaser object any more. Use its sprite or its position.
-  src/reef.ts:34: PTS0007: The page can't call take: it changes taken (pearl.ts:27), which only the match can. Call it in a @simulate, @on or @command method.
+  src/reef.ts:34: PTS0007: The page can't call take: it changes taken (pearl.ts:28), which only the match can. Call it in a @simulate, @on or @command method.
   src/reef.ts:35: PTS0007: The page can't call eat: it changes score (fish.ts:32), which only the match can. Call it in a @simulate, @on or @command method.
   src/reef.ts:38: The match calls Eel.update each tick. Take this call out.
   src/reef.ts:39: PTS0007: The page can't call bitten: it changes score (fish.ts:38), which only the match can. Call it in a @simulate, @on or @command method.

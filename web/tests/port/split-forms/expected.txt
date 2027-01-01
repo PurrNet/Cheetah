@@ -1,8 +1,8 @@
 src/things.ts: ported
 --- src/things.ts
 +++ src/things.ts (ported)
-@@ -1,96 +1,152 @@
-+import { Quat, simulate, Simulated, Vec3, View } from '@purrnet/cheetah'
+@@ -1,96 +1,157 @@
++import { Quat, simulate, Simulated, Vec3, view, View } from '@purrnet/cheetah'
  import { GameObjects, Scene } from 'phaser'
  
  // Phaser's classes one by one, no semicolons, and a brace on a line of its own
@@ -12,6 +12,7 @@ src/things.ts: ported
 +  sprite: GameObjects.Sprite | null = null
 +  turn = 0
 +  active = true
++  visible = true
    #steps = 0
    static all = 0
  
@@ -49,7 +50,7 @@ src/things.ts: ported
 +    this.localScale = new Vec3(this.localScale.x * 1.01, this.localScale.y, 1)
 +    this.turnTo(this.turn - 0.1)
 +    if (this.active) this.position = new Vec3(this.position.x + this.speed, this.position.x + this.speed, 0)
-+    else { this.localScale = new Vec3(1, 2, 1); this.turnTo(0); View(() => this.sprite?.setVisible(false)); }
++    else { this.localScale = new Vec3(1, 2, 1); this.turnTo(0); this.visible = false; }
 +    for (let i = 0; i < 2; i++) this.position = new Vec3(0, this.step(i), 0).add(new Vec3(this.position.x, 0, 0))
 +    const { x, y } = this.position
 +    if (x > y) View(() => this.sprite?.play('crab-run'))
@@ -71,6 +72,10 @@ src/things.ts: ported
 +  turnTo(turn: number) {
 +    this.turn = turn
 +    this.rotation = Quat.axisAngle(Vec3.forward, turn)
++  }
++
++  @view show() {
++    this.sprite?.setVisible(this.visible)
 +  }
  }
  
@@ -207,24 +212,23 @@ src/things.ts: ported
 
 Done:
   src/things.ts:5: split: Crab: its picture is in sprite, which crabSprite makes
-  src/things.ts:22: tick: update
-  src/things.ts:30: wrapped: `this.sprite?.setVisible(false)` in `View(() => ...)`: It only draws.
-  src/things.ts:33: wrapped: `this.sprite?.play('crab-run')` in `View(() => ...)`: It only draws.
-  src/things.ts:43: wrapped: `this.sprite?.setFlipX(at.position.x < this.position.x)` in `View(() => ...)`: It only draws.
-  src/things.ts:63: split: Sign: its picture is in sprite, which signSprite makes
-  src/things.ts:74: tick: update
-  src/things.ts:76: wrapped: `if (this.count % 60 === 0) this.sprite?.setText(`${this.c...` and the line after it in `View(() => { ... })`: It runs every tick. A @view method shows it every frame.
-  src/things.ts:89: split: Cart: its picture is in sprite, which cartSprite makes
-  src/things.ts:99: tick: update
-  src/things.ts:101: wrapped: `this.wheel.rotation += 0.1` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
-  src/things.ts:119: split: Early: its picture is in sprite, which earlySprite makes
-  src/things.ts:128: tick: update
+  src/things.ts:23: tick: update
+  src/things.ts:34: wrapped: `this.sprite?.play('crab-run')` in `View(() => ...)`: It only draws.
+  src/things.ts:44: wrapped: `this.sprite?.setFlipX(at.position.x < this.position.x)` in `View(() => ...)`: It only draws.
+  src/things.ts:68: split: Sign: its picture is in sprite, which signSprite makes
+  src/things.ts:79: tick: update
+  src/things.ts:81: wrapped: `if (this.count % 60 === 0) this.sprite?.setText(`${this.c...` and the line after it in `View(() => { ... })`: It runs every tick. A @view method shows it every frame.
+  src/things.ts:94: split: Cart: its picture is in sprite, which cartSprite makes
+  src/things.ts:104: tick: update
+  src/things.ts:106: wrapped: `this.wheel.rotation += 0.1` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
+  src/things.ts:124: split: Early: its picture is in sprite, which earlySprite makes
+  src/things.ts:133: tick: update
 
 Stays as it is:
   src/scene.ts:4: Beach is a Phaser Scene, so it stays the page's.
 
 Check these:
-  src/things.ts:24,75,101: These lines run once a tick now. Check their speed.
+  src/things.ts:25,80,106: These lines run once a tick now. Check their speed.
 
 Left for you (15 things):
   src/scene.ts:12: The page can't make a Crab. Make it in a @simulate, @on or @command method.
@@ -233,15 +237,15 @@ Left for you (15 things):
   src/scene.ts:16: The page can't make an Early. Make it in a @simulate, @on or @command method.
   src/scene.ts:20: The match calls Crab.update each tick. Take this call out.
   src/things.ts:5: The page shows no Crab yet. Add sim.models(Crab, crab => crabSprite(this, crab)) to its scene.
-  src/things.ts:19: There is no sprite yet when a Crab is made. Draw this in crabSprite.
-  src/things.ts:63: The page shows no Sign yet. Add sim.models(Sign, sign => signSprite(this, sign)) to its scene.
-  src/things.ts:89: The page shows no Cart yet. Add sim.models(Cart, cart => cartSprite(this, cart)) to its scene.
-  src/things.ts:96,97: There is no sprite yet when a Cart is made. Draw this in cartSprite.
-  src/things.ts:112: Tile is a Phaser Image. Put its game part in a class that extends Simulated.
-  src/things.ts:119: The page shows no Early yet. Add sim.models(Early, early => earlySprite(this, early)) to its scene.
-  src/things.ts:124: PTS0003: A constructor can't use console. Use it in a @view.
-  src/things.ts:132: PTS0002: Can't set a field of this.position (a Vec3). Assign a whole new value.
-  src/things.ts:136: The canvas isn't as large on each machine. Write its width as a number.
+  src/things.ts:20: There is no sprite yet when a Crab is made. Draw this in crabSprite.
+  src/things.ts:68: The page shows no Sign yet. Add sim.models(Sign, sign => signSprite(this, sign)) to its scene.
+  src/things.ts:94: The page shows no Cart yet. Add sim.models(Cart, cart => cartSprite(this, cart)) to its scene.
+  src/things.ts:101,102: There is no sprite yet when a Cart is made. Draw this in cartSprite.
+  src/things.ts:117: Tile is a Phaser Image. Put its game part in a class that extends Simulated.
+  src/things.ts:124: The page shows no Early yet. Add sim.models(Early, early => earlySprite(this, early)) to its scene.
+  src/things.ts:129: PTS0003: A constructor can't use console. Use it in a @view.
+  src/things.ts:137: PTS0002: Can't set a field of this.position (a Vec3). Assign a whole new value.
+  src/things.ts:141: The canvas has another size on each machine. Write its width as a number.
 
 Nothing was written. Run it again with `--write` to write these changes.
 (code 4)

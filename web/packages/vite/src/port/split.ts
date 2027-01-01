@@ -10,7 +10,7 @@ import type { Calls } from "./calls.js";
 import { a, TICKS, type Line, type Made } from "./classes.js";
 import { bare, Draws, isBlended, tweensOf, TWEENS } from "./draws.js";
 import type { Edits } from "./edits.js";
-import { isPure, Lines, OTHERS, type Gone, type Into, type Plan } from "./split-lines.js";
+import { between, isPure, Lines, OTHERS, type Gone, type Into, type Plan } from "./split-lines.js";
 import type { Note } from "./ticks.js";
 import { engineBase, engineClass, isSupers } from "./units.js";
 
@@ -119,6 +119,7 @@ class Splitter {
             if (plan) for (const one of line.all) this.plans.set(one.node, plan);
             return !!plan;
         });
+        this.showing(done);
         for (const line of done) for (const one of line.all) this.goes(this.plans.get(one.node)!, one);
         for (const line of done) this.types(this.plans.get(line.top.node)!);
         for (const line of done) for (const one of line.all) this.write(this.plans.get(one.node)!, one);
@@ -129,6 +130,15 @@ class Splitter {
         const covered = [...this.parts.values()].flatMap(({ init }) => [...init]).filter(m => ts.isMethodDeclaration(m) && this.left.some(n => n.file === m.getSourceFile() && n.at >= m.getStart() && n.to <= m.end))
             .flatMap(m => this.given.calls.of(m as ts.MethodDeclaration)).map(call => ({ file: call.getSourceFile(), at: call.getStart(), to: call.end, message: "" }));
         return { changes: this.changes, left: this.left, covered, hidden: this.hidden, whole: this.whole, done, sprites: new Map(done.map(line => [line.top, this.plans.get(line.top.node)!.sprite])), why: this.why };
+    }
+
+    /** Which of them a line of the match's hides or shows, but for what their constructors do: the match has that in a field then. */
+    private showing(done: readonly Line[]): void {
+        const ours = new Map([...done.flatMap(line => line.all), ...this.given.others].map(one => [one.node as ts.Node, one]));
+        for (const at of ["setVisible", "visible"].flatMap(name => this.given.calls.named(name))) {
+            const on = at.parent, one = ts.isPropertyAccessExpression(on) && on.name === at ? ours.get(ts.findAncestor(on, ts.isClassDeclaration)!) : undefined, plan = one && this.lines.asked(on as ts.PropertyAccessExpression);
+            if (plan && !ts.findAncestor(on, n => this.initOf(one).has(n))) plan.needs.add("visible");
+        }
     }
 
     private own(n: ts.Node): Edits {
@@ -157,7 +167,7 @@ class Splitter {
             taken.add(is);
             return is;
         };
-        return { line, maker, type: `${this.phasers(top.file, "GameObjects")}.${kind}`, sprite: free("sprite"), turn: free("turn"), turnTo: free("turnTo"), active: free("active"), needs: new Set() };
+        return { line, maker, type: `${this.phasers(top.file, "GameObjects")}.${kind}`, sprite: free("sprite"), turn: free("turn"), turnTo: free("turnTo"), active: free("active"), visible: free("visible"), show: free("show"), needs: new Set() };
     }
 
     /** What `file` calls `name` of Phaser's: `Phaser.Scene`, or `Scene` where it imports them one by one. */
@@ -213,8 +223,11 @@ class Splitter {
     }
 
     /** The constructor of `one`, and each method that nothing but those calls. */
-    private initOf(one: Made): Set<ts.Node> {
+    private initOf(one: Made): ReadonlySet<ts.Node> {
+        const had = this.inits.get(one);
+        if (had) return had;
         const maker = makerOf(one.node), all = new Set<ts.Node>(maker ? [maker] : []);
+        this.inits.set(one, all);
         const methods = one.node.members.filter((m): m is ts.MethodDeclaration => ts.isMethodDeclaration(m) && !!m.body && !TICKS.includes(m.name.getText()) && !(ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static));
         for (let some = true; some;) {
             some = false;
@@ -227,6 +240,8 @@ class Splitter {
         }
         return all;
     }
+
+    private readonly inits = new Map<Made, ReadonlySet<ts.Node>>();
 
     /** What `one`'s constructor is handed and its fields hold that go: the scene, and a frame that nobody gives. */
     private goes(plan: Plan, one: Made): void {
@@ -540,17 +555,17 @@ class Splitter {
         if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
             const to = bare(e.left), made = bare(e.right);
             if (ts.isPropertyAccessExpression(to) && to.expression.kind === ts.SyntaxKind.ThisKeyword && this.pagesField(to)) return this.makesPicture(made);
-            return ts.isPropertyAccessExpression(to) && (this.lines.start(to) ? this.isOfLook(to) : this.onPicture(to));
+            return ts.isPropertyAccessExpression(to) && (this.lines.start(to) ? this.isOfLook(parts, to) : this.onPicture(to));
         }
         if (!ts.isCallExpression(e)) return false;
         if (this.makesPicture(e)) return true;
         if (this.isTween(e)) return !tweensOf(e.arguments[0]).some(n => TWEENS.test(n));
-        return this.lines.start(e) ? this.isOfLook(e) : this.onPicture(e) || this.onlyDraws(parts, e);
+        return this.lines.start(e) ? this.isOfLook(parts, e) : this.onPicture(e) || this.onlyDraws(parts, e);
     }
 
     /** Whether each that `e` names of its own engine's part is of its look: `this.setOrigin(0.5).setDepth(1)`. */
-    private isOfLook(e: ts.Expression): boolean {
-        for (let at = bare(e); ts.isCallExpression(at) || ts.isPropertyAccessExpression(at); at = bare(at.expression)) if (ts.isPropertyAccessExpression(at) && OTHERS.has(at.name.text)) return false;
+    private isOfLook({ plan }: Parts, e: ts.Expression): boolean {
+        for (let at = bare(e); ts.isCallExpression(at) || ts.isPropertyAccessExpression(at); at = bare(at.expression)) if (ts.isPropertyAccessExpression(at) && (OTHERS.has(at.name.text) || plan.needs.has("visible") && /^(?:setVisible|visible)$/.test(at.name.text))) return false;
         return true;
     }
 
@@ -614,7 +629,7 @@ class Splitter {
 
     /** A tween that moves the thing itself. */
     private tween(one: Made, n: ts.Node): void {
-        if (ts.isCallExpression(n) && this.isTween(n) && tweensOf(n.arguments[0]).some(name => TWEENS.test(name)) && /\btargets\s*:\s*(?:\[\s*)?this\b(?!\s*\.)/.test(n.getText())) this.say(n, `This tween moves ${one.name} whatever ${this.lines.tickAt(n)} does. Move it at the top of ${this.lines.tickAt(n)}.`);
+        if (ts.isCallExpression(n) && this.isTween(n) && tweensOf(n.arguments[0]).some(name => TWEENS.test(name)) && /\btargets\s*:\s*(?:\[\s*)?this\b(?!\s*\.)/.test(n.getText())) this.say(n, `A tween moves ${one.name} on this machine alone. Move it in ${this.lines.tickAt(n)}, before any return.`);
         ts.forEachChild(n, c => this.tween(one, c));
     }
 
@@ -624,10 +639,34 @@ class Splitter {
         return !!from && ts.isPropertyAccessExpression(from) && (from.name.text === "tweens" ? /^(?:add|chain|create)$/.test((on as ts.PropertyAccessExpression).name.text) : from.name.text === "add" && (on as ts.PropertyAccessExpression).name.text === "tween") && this.lines.sceneOf(from.expression);
     }
 
+    /** Whether a line under `whole` in the constructor gives `this.name` another value: the sprite's function, which runs later, has only that one. */
+    private isPutAfter(name: string, whole: ts.Node): boolean {
+        const f = ts.findAncestor(whole, ts.isFunctionLike);
+        if (!f) return false;
+        let last = this.lasts.get(f);
+        if (!last) {
+            const puts = new Map<string, number>(), put = (e: ts.Expression, at: number) => {
+                const to = bare(e);
+                if (ts.isPropertyAccessExpression(to) && to.expression.kind === ts.SyntaxKind.ThisKeyword) puts.set(to.name.text, at);
+            };
+            const look = (n: ts.Node): void => {
+                if (ts.isBinaryExpression(n) && n.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && n.operatorToken.kind <= ts.SyntaxKind.LastAssignment) put(n.left, n.end);
+                if (ts.isPrefixUnaryExpression(n) || ts.isPostfixUnaryExpression(n)) put(n.operand, n.end);
+                ts.forEachChild(n, look);
+            };
+            look(f);
+            this.lasts.set(f, last = puts);
+        }
+        return (last.get(name) ?? 0) > whole.end;
+    }
+
+    private readonly lasts = new Map<ts.Node, ReadonlyMap<string, number>>();
+
     /** Whether all that `n`, of the line `whole`, names is there in the sprite's function too. */
     private isFree(parts: Parts, n: ts.Node, whole: ts.Node): boolean {
         if (ts.isFunctionLike(n) || ts.isAwaitExpression(n)) return false;
         if (ts.isPrivateIdentifier(n)) return false;
+        if (ts.isPropertyAccessExpression(n) && n.expression.kind === ts.SyntaxKind.ThisKeyword && this.isPutAfter(n.name.text, whole) && !this.pagesField(n)) return false;
         if (ts.isPropertyAccessExpression(n) && !(n.expression.kind === ts.SyntaxKind.ThisKeyword)) {
             const symbol = this.checker.getSymbolAtLocation(n.name);
             if (symbol && this.gone.get(symbol)?.isScene || this.isHanded(parts, n)) return true;
@@ -658,7 +697,7 @@ class Splitter {
             if (s === first) continue;
             if (!this.leaves(parts, s, empty)) {
                 stays.push(s);
-                this.early(parts, s);
+                if (!this.parted(parts, s)) this.early(parts, s);
                 continue;
             }
             let last = i; // (Those that go after it go as one, with what is said between them)
@@ -668,6 +707,16 @@ class Splitter {
             i = last;
         }
         this.lines.list(stays);
+    }
+
+    /** Takes the look out of a line that says where the thing is too, `this.setScale(2).setTint(red)`, to the sprite's function. */
+    private parted(parts: Parts, s: ts.Statement): boolean {
+        const e = ts.isExpressionStatement(s) ? bare(s.expression) : null, looks = e ? this.lines.looksOf(e) : [], given = looks.flatMap(c => [...c.arguments]);
+        if (!looks.length || !given.every(a => this.isFree(parts, a, s) && isPure(this.checker, a))) return false;
+        given.forEach(a => this.keepsOf(parts, a));
+        parts.moved.push(`${this.lines.looks(looks, parts.into)}${this.own(s).semicolon ? ";" : ""}`);
+        this.lines.lookless.add(e!);
+        return true;
     }
 
     /** Takes `s` out of the constructor: to the sprite's function where it's the picture's. */
@@ -732,7 +781,7 @@ class Splitter {
         this.body(parts, maker.body!, empty, line);
         const all = made ? ["super()", ...this.placed(parts.plan, call)] : [this.lines.text(call)];
         for (const { name, by } of parts.keeps.values()) all.push(`this.${name} = ${by}`);
-        own.put(call.getStart(), call.end, all.join(`${own.semicolon ? ";" : ""}${own.newline}${own.indentOf(call.getStart())}`));
+        own.put(call.getStart(), call.end, all.join(between(own, call)));
     }
 
     private isGone(name: ts.Node): boolean {
@@ -768,10 +817,11 @@ class Splitter {
         const { plan, one, moved, into } = parts, own = this.own(one.node), isTop = one === plan.line.top, { self, sprite, scene } = into, end = own.semicolon ? ";" : "", nl = own.newline;
         const unit = one.node.members[0] && own.indentOf(one.node.members[0].getStart()) || "    ", of = this.functionOf(one), type = this.phasers(one.file, "Scene");
         if (!isTop && !moved.length) return;
-        const above = isTop ? null : plan.line.all.find(a => a === one.above && a !== plan.line.top && this.pictures.has(a)) ?? plan.line.top;
-        const make = isTop ? `${scene}.add.${plan.maker}(${[...plan.maker === "graphics" ? [] : ["0", "0"], ...made!].join(", ")})` : `${this.functionOf(above!)}(${scene}, ${self})`;
+        let above = isTop ? null : one.above;
+        while (above && above !== plan.line.top && !this.pictures.has(above)) above = above.above;
+        const make = isTop ? `${scene}.add.${plan.maker}(${[...plan.maker === "graphics" ? [] : ["0", "0"], ...made!].join(", ")})` : `${this.imports(one, above!)}(${scene}, ${self})`;
         const rows = moved.length ? [`const ${sprite} = ${make}${end}`, ...isTop ? [`${self}.${plan.sprite} = ${sprite}${end}`] : [], ...moved, `return ${sprite}${end}`] : [`${self}.${plan.sprite} = ${make}${end}`, `return ${self}.${plan.sprite}${end}`];
-        const isExported = ts.getModifiers(one.node)?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) || /\bexport\s*\{[^}]*\}/.test(own.text);
+        const isExported = ts.getModifiers(one.node)?.some(m => m.kind === ts.SyntaxKind.ExportKeyword) || one.file.statements.some(ts.isExportAssignment) || /\bexport\s*\{[^}]*\}/.test(own.text);
         own.put(one.node.end, one.node.end, [`${nl}`, `/** Makes what shows ${a(one.name)}. */`, `${isExported ? "export " : ""}function ${of}(${scene}: ${type}, ${self}: ${one.name}) {`, ...rows.map(row => unit + row.replaceAll("\n", `\n${unit}`)), "}"].join(nl));
         this.pictures.add(one);
         this.changes.push({ file: one.file, at: one.node.name!.getStart(), what: one.name, why: `its picture is in ${plan.sprite}, which ${of} makes` });
@@ -780,11 +830,29 @@ class Splitter {
 
     private readonly pictures = new Set<Made>();
 
+    /** The function that makes what shows `above`, as the file of `one` calls it: imported where that's another file. */
+    private imports(one: Made, above: Made): string {
+        const name = this.functionOf(above), { file } = one;
+        if (file === above.file) return name;
+        const from = file.statements.find((s): s is ts.ImportDeclaration => ts.isImportDeclaration(s) && !!s.importClause && !s.importClause.isTypeOnly && this.checker.getSymbolAtLocation(s.moduleSpecifier)?.valueDeclaration === above.file);
+        const names = from?.importClause!.namedBindings, own = this.own(one.node), had = this.brought.get(file) ?? this.brought.set(file, new Set()).get(file)!;
+        if (names && ts.isNamespaceImport(names)) return `${names.name.text}.${name}`;
+        if (had.has(name)) return name;
+        had.add(name);
+        const last = names?.elements.at(-1);
+        if (last) own.put(last.end, last.end, `, ${name}`);
+        else if (from) own.put(names?.getStart() ?? from.importClause!.name!.end, names?.end ?? from.importClause!.name!.end, `${names ? "" : ", "}{ ${name} }`);
+        else own.bring(name, above.file.fileName);
+        return name;
+    }
+
+    private readonly brought = new Map<ts.SourceFile, Set<string>>();
+
     /** What `one` gets: its sprite, what its constructor keeps for that, and its turn. */
     private fields(plan: Plan, one: Made): void {
         const own = this.own(one.node), { members } = one.node, end = own.semicolon ? ";" : "", nl = own.newline, isTop = one === plan.line.top, parts = this.parts.get(one)!;
         const indent = members[0] ? own.indentOf(members[0].getStart()) : "    ", unit = indent || "    ", block = (rows: readonly string[]) => rows.map(row => row && `${nl}${indent}${row}` || nl).join("");
-        const keeps = [...parts.keeps.values()].map(k => `${k.name}${k.isOptional ? "?" : ""}: ${k.type}${end}`), rows = isTop ? [`${plan.sprite}: ${plan.type} | null = null${end}`, ...keeps, ...plan.needs.has("turn") ? [`${plan.turn} = 0${end}`] : [], ...plan.needs.has("active") ? [`${plan.active} = true${end}`] : []] : keeps;
+        const keeps = [...parts.keeps.values()].map(k => `${k.name}${k.isOptional ? "?" : ""}: ${k.type}${end}`), rows = isTop ? [`${plan.sprite}: ${plan.type} | null = null${end}`, ...keeps, ...plan.needs.has("turn") ? [`${plan.turn} = 0${end}`] : [], ...plan.needs.has("active") ? [`${plan.active} = true${end}`] : [], ...plan.needs.has("visible") ? [`${plan.visible} = true${end}`] : []] : keeps;
         const given = ["x: number", "y: number", ...[...parts.keeps.values()].map(k => `${k.by}: ${k.type}`)];
         const maker = isTop && !parts.maker ? [`constructor(${given.join(", ")}) {`, `${unit}super()${end}`, `${unit}this.position = new ${own.use("Vec3")}(x, y, 0)${end}`, ...[...parts.keeps.values()].map(k => `${unit}this.${k.name} = ${k.by}${end}`), "}"] : [];
         // (An empty line between the fields and what isn't one, where the class has none there, and the one that went with `body`)
@@ -795,12 +863,14 @@ class Splitter {
         if (maker.length && !under) rows.push("", ...maker);
         if (rows.length) own.put(members.pos, members.pos, block(rows) + (isApart ? "" : nl));
         if (under) own.put(under.end, under.end, block(["", ...maker]));
-        if (!isTop || !plan.needs.has("turn")) return;
+        if (!isTop || !plan.needs.has("turn") && !plan.needs.has("visible")) return;
         const last = own.text.lastIndexOf("\n", one.node.end - 1) + 1, at = own.text.slice(last, one.node.end - 1).trim() ? one.node.end - 1 : last;
         // (Where a line reads it, it's within half a turn, as Phaser has it)
         const says = plan.needs.has("half") ? [`/** Turns it to \`${plan.turn}\`, in radians, and keeps that within half a turn. */`, `${plan.turnTo}(${plan.turn}: number) {`, `${unit}this.${plan.turn} = ${plan.turn} - Math.round(${plan.turn} / (2 * Math.PI)) * 2 * Math.PI${end}`]
             : [`/** Turns it to \`${plan.turn}\`, in radians. */`, `${plan.turnTo}(${plan.turn}: number) {`, `${unit}this.${plan.turn} = ${plan.turn}${end}`];
-        own.put(at, at, `${block(["", ...says, `${unit}this.rotation = ${own.use("Quat")}.axisAngle(${own.use("Vec3")}.forward, ${plan.turn})${end}`, "}"]).slice(nl.length)}${nl}`);
+        const turns = plan.needs.has("turn") ? ["", ...says, `${unit}this.rotation = ${own.use("Quat")}.axisAngle(${own.use("Vec3")}.forward, ${plan.turn})${end}`, "}"] : [];
+        const shows = plan.needs.has("visible") ? ["", `@${own.use("view")} ${plan.show}() {`, `${unit}this.${plan.sprite}?.setVisible(this.${plan.visible})${end}`, "}"] : [];
+        own.put(at, at, `${block([...turns, ...shows]).slice(nl.length)}${nl}`);
     }
 }
 

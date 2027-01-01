@@ -108,8 +108,8 @@ src/buoy.ts: ported
 src/ghost.ts: ported
 --- src/ghost.ts
 +++ src/ghost.ts (ported)
-@@ -1,32 +1,36 @@
-+import { Match, Quat, simulate, Simulated, Vec3, View } from "@purrnet/cheetah";
+@@ -1,32 +1,37 @@
++import { Match, Quat, simulate, Simulated, Vec3, view, View } from "@purrnet/cheetah";
  import Phaser from "phaser";
  
 -export class Ghost extends Phaser.GameObjects.Image {
@@ -117,6 +117,7 @@ src/ghost.ts: ported
 +  sprite: Phaser.GameObjects.Image | null = null;
 +  texture: string;
 +  turn = 0;
++  visible = true;
    protected lives = 2;
    private points: Phaser.GameObjects.Group;
    private timer: Phaser.Time.TimerEvent;
@@ -158,18 +159,22 @@ src/ghost.ts: ported
      this.destroy();
    }
  
-@@ -36,23 +40,41 @@
+@@ -36,23 +41,45 @@
    }
  
    blink() {
 -    this.setVisible(!this.visible);
-+    View(() => this.sprite?.setVisible(!this.sprite!.visible));
++    this.visible = !this.visible;
    }
 +
 +  /** Turns it to `turn`, in radians. */
 +  turnTo(turn: number) {
 +    this.turn = turn;
 +    this.rotation = Quat.axisAngle(Vec3.forward, turn);
++  }
++
++  @view show() {
++    this.sprite?.setVisible(this.visible);
 +  }
  }
  
@@ -208,6 +213,50 @@ src/ghost.ts: ported
 +export function bossSprite(scene: Phaser.Scene, boss: Boss) {
 +  const sprite = ghostSprite(scene, boss);
 +  boss.crown = scene.add.image(0, 0, "crown").setDepth(2);
++  return sprite;
+ }
+src/giant.ts: ported
+--- src/giant.ts
++++ src/giant.ts (ported)
+@@ -1,19 +1,34 @@
++import { Vec3 } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+-import { Ghost } from "./ghost";
++import { Ghost, ghostSprite } from "./ghost";
+ 
+ // Its base is in another file, its constructor is on one line, and one line says where it is and how it looks
+ export class Giant extends Ghost {
+-  constructor(scene: Phaser.Scene, x: number, y: number) { super(scene, x, y); this.setScale(3).setTint(0x66ccff); }
++  constructor(x: number, y: number) { super(x, y); this.localScale = Vec3.one.scale(3); }
+ }
+ 
++/** Makes what shows a Giant. */
++export function giantSprite(scene: Phaser.Scene, giant: Giant) {
++  const sprite = ghostSprite(scene, giant);
++  sprite.setTint(0x66ccff);
++  return sprite;
++}
++
+ export class King extends Giant {
+   private rank = 1;
+ 
+-  constructor(scene: Phaser.Scene) {
+-    super(scene, 10, 20);
+-    this.setAlpha(0.9).setPosition(30, 40).setFlipX(true);
++  constructor() {
++    super(10, 20);
++    this.position = new Vec3(30, 40, 0);
+     // (Its rank is another when its sprite is made)
+-    this.setDepth(this.rank);
++    this.sprite?.setDepth(this.rank);
+     this.rank = 4;
+   }
++}
++
++/** Makes what shows a King. */
++export function kingSprite(scene: Phaser.Scene, king: King) {
++  const sprite = giantSprite(scene, king);
++  sprite.setAlpha(0.9).setFlipX(true);
 +  return sprite;
  }
 src/lamp.ts: ported
@@ -262,12 +311,13 @@ Done:
   src/buoy.ts:48: wrapped: `this.drawBar(this.life)` in `View(() => ...)`: It only draws.
   src/buoy.ts:49: wrapped: `this.sprite?.setAlpha(0.5)` in `View(() => ...)`: It only draws.
   src/ghost.ts:4: split: Ghost: its picture is in sprite, which ghostSprite makes
-  src/ghost.ts:26: tick: update: delta was in milliseconds
-  src/ghost.ts:32: wrapped: `this.sprite?.scene.tweens.add({ targets: this.sprite, alp...` in `View(() => ...)`: It only draws.
-  src/ghost.ts:43: wrapped: `this.sprite?.setVisible(!this.sprite!.visible)` in `View(() => ...)`: It only draws.
-  src/ghost.ts:59: split: Boss: its picture is in sprite, which bossSprite makes
-  src/ghost.ts:68: tick: update
-  src/ghost.ts:70: wrapped: `this.crown.setPosition(this.position.x, this.position.y -...` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
+  src/ghost.ts:27: tick: update: delta was in milliseconds
+  src/ghost.ts:33: wrapped: `this.sprite?.scene.tweens.add({ targets: this.sprite, alp...` in `View(() => ...)`: It only draws.
+  src/ghost.ts:64: split: Boss: its picture is in sprite, which bossSprite makes
+  src/ghost.ts:73: tick: update
+  src/ghost.ts:75: wrapped: `this.crown.setPosition(this.position.x, this.position.y -...` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
+  src/giant.ts:6: split: Giant: its picture is in sprite, which giantSprite makes
+  src/giant.ts:17: split: King: its picture is in sprite, which kingSprite makes
   src/lamp.ts:5: split: Lamp: its picture is in sprite2, which lampSprite makes
   src/lamp.ts:17: split: preUpdate to update: Phaser calls it each frame
   src/lamp.ts:17: tick: update
@@ -276,20 +326,25 @@ Done:
 Stays as it is:
   src/scene.ts:7: Harbor is a Phaser Scene, so it stays the page's.
 
-Left for you (21 things):
+Left for you (26 things):
   src/buoy.ts:12: The page shows no Buoy yet. Add sim.models(Buoy, buoy => buoySprite(this, buoy)) to its scene.
   src/buoy.ts:12: Buoy had an Arcade body. Give it a Physics2D.Body and a collider.
+  src/buoy.ts:49: A player who joins later doesn't see this. Keep it in a field and show it in a @view.
   src/crate.ts:3: Crate moves by its Arcade body. Put its game part in a class that extends Simulated.
   src/crate.ts:10: Barrel moves by its Arcade body. Put its game part in a class that extends Simulated.
   src/ghost.ts:4: The page shows no Ghost yet. Add sim.models(Ghost, ghost => ghostSprite(this, ghost)) to its scene.
-  src/ghost.ts:9: points is a Phaser group, which is this machine's. Make it a list.
-  src/ghost.ts:17: A timer of the scene runs on this machine alone. Count the time down in update.
-  src/ghost.ts:23: This tween moves Ghost whatever update does. Move it at the top of update.
-  src/ghost.ts:29: The canvas isn't as large on each machine. Write its width as a number.
-  src/ghost.ts:33: The scene's registry is this machine's. Keep the number in a field of the match.
-  src/ghost.ts:59: The page shows no Boss yet. Add sim.models(Boss, boss => bossSprite(this, boss)) to its scene, above Ghost's.
-  src/ghost.ts:71: PTS0003: Phaser belongs to the page. Use it in View(() => ...).
+  src/ghost.ts:10: points is a Phaser group, which is this machine's. Make it a list.
+  src/ghost.ts:18: A timer of the scene runs on this machine alone. Count the time down in update.
+  src/ghost.ts:24: A tween moves Ghost on this machine alone. Move it in update, before any return.
+  src/ghost.ts:30: The canvas has another size on each machine. Write its width as a number.
+  src/ghost.ts:34: The scene's registry is this machine's. Keep the number in a field of the match.
+  src/ghost.ts:64: The page shows no Boss yet. Add sim.models(Boss, boss => bossSprite(this, boss)) to its scene, above Ghost's.
+  src/ghost.ts:76: PTS0003: Phaser belongs to the page. Use it in View(() => ...).
+  src/giant.ts:6: The page shows no Giant yet. Add sim.models(Giant, giant => giantSprite(this, giant)) to its scene, above Ghost's.
+  src/giant.ts:17: The page shows no King yet. Add sim.models(King, king => kingSprite(this, king)) to its scene, above Giant's.
+  src/giant.ts:24: There is no sprite yet when a King is made. Draw this in kingSprite.
   src/lamp.ts:5: The page shows no Lamp yet. Add sim.models(Lamp, lamp => lampSprite(this, lamp)) to its scene.
+  src/lamp.ts:26: A player who joins later doesn't see this. Keep it in a field and show it in a @view.
   src/scene.ts:13: The page can't make a Buoy. Make it in a @simulate, @on or @command method.
   src/scene.ts:14: The page can't make a Ghost. Make it in a @simulate, @on or @command method.
   src/scene.ts:14: The page can't make a Boss. Make it in a @simulate, @on or @command method.
