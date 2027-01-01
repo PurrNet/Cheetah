@@ -5653,13 +5653,18 @@ export class Code {
         const e = skipOuter(node);
         if (ts.isArrayLiteralExpression(e)) {
             const spread = e.elements.find(ts.isSpreadElement);
-            return spread ? this.sharedFrom(spread.expression) ?? spread.expression.getText() : null;
+            return spread ? this.sharedFrom(spread.expression) ?? (this.isNewCopy(e) ? null : spread.expression.getText()) : null;
         }
         if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && ["filter", "slice", "sort", "toSorted", "reverse", "toReversed"].includes(e.expression.name.text)) {
             const from = e.expression.expression;
-            return this.sharedFrom(from) ?? (ts.isCallExpression(skipOuter(from)) ? null : from.getText());
+            return this.sharedFrom(from) ?? (ts.isCallExpression(skipOuter(from)) || this.isNewCopy(skipOuter(from)) ? null : from.getText());
         }
         return ts.isCallExpression(e) || ts.isPropertyAccessExpression(e) && this.ctx.helpers.callees(e).length ? this.listsGiven(e)[0]?.getText() ?? null : null;
+    }
+
+    /** Whether `e` copies what a method of the game gives, `[...this.make(3)]`, which is nobody else's unless that gives a list's own. */
+    private isNewCopy(e: ts.Expression): boolean {
+        return ts.isArrayLiteralExpression(e) && e.elements.length === 1 && e.elements.every(one => ts.isSpreadElement(one) && ts.isCallExpression(skipOuter(one.expression)) && this.ctx.helpers.callees(skipOuter(one.expression) as ts.CallExpression).length > 0);
     }
 
     /** The line that puts the list `list`, of `of`, in the order the call `node` gives. `places`: the list that `list` has the places in, of what the order is asked of. */

@@ -113,6 +113,13 @@ export class Squad extends Simulated {
         light.weight += 1;
         this.slots = this.slots.filter(s => s !== light);
 
+        // ...and in the line that picks it, and the objects of a list that the loop's line makes
+        [...this.slots].sort((a, b) => a.weight - b.weight)[0]!.weight += 1;
+        for (const s of this.scores.map(n => ({ id: n, weight: 1, name: "" }))) {
+            s.weight += this.slots.length;
+            this.slots.push(s);
+        }
+
         // One in another's
         this.any = this.scores.some(s => this.slots.some(one => one.id === s));
     }

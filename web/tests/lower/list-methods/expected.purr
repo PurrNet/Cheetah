@@ -196,6 +196,20 @@ system Squad_tick(mut Squad purrSelf, World purrWorld)
     }
     purrSelf.slots[purrAt25].weight += 1.0;
     purrSelf.slots = purrSelf.slots.Where(s, purrAt27) { return purrAt27 != purrAt25; };
+    {
+        mut List<int> purrPicks28 = purrPlaces(purrSelf.slots.count);
+        purrPicks28.Sort(purrAt29, purrAt30) { return purrSelf.slots[purrAt29].weight - purrSelf.slots[purrAt30].weight < 0; }
+        int purrAt31 = 0 < purrPicks28.count ? purrPicks28[0] : -1;
+        purrSelf.slots[purrAt31].weight += 1.0;
+    }
+    {
+        mut List<Slot> given2 = purrSelf.scores.Select<Slot>(n) { return (Slot { id = n, weight = 1.0, name = "" }); };
+        for (mut int purrAt32 = 0; purrAt32 < given2.count; purrAt32++)
+        {
+            given2[purrAt32].weight += purrSelf.slots.count;
+            purrSelf.slots.Add(given2[purrAt32]);
+        }
+    }
     purrSelf.any = purrSelf.scores.Any(s) { return purrSelf.slots.Any(one) { return one.id == s; }; };
 }
 
