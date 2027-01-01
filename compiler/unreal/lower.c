@@ -361,7 +361,6 @@ static bool is_tree_type(const type *t)
 // What code reaches
 
 static bool has_body(method *m); // versions.inc
-static void put_run_names(const lowering *l, sb *out, const method *m);
 
 static bool has(decl *const *items, const int count, const decl *d)
 {
