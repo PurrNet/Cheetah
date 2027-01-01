@@ -1,0 +1,109 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "should-predict-queries";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Hero
+{
+    int hp = 10;
+}
+
+component Guard
+{
+    PlayerID target;
+    float3 post = float3(5.0, 0.0, 5.0);
+}
+
+component HeroEntity { }
+
+component GuardEntity { }
+
+[Tick]
+system Hero_hurt(mut Hero purrSelf)
+{
+    purrSelf.hp -= 1;
+}
+
+event(PlayerJoined e) Hero_join()
+{
+    Spawn(HeroEntity, Hero, Body { type = BodyType.Dynamic }, Sphere { radius = 1.0 }).Add(Owner { player = e.player });
+    Spawn(GuardEntity, Guard { target = e.player }, Body { type = BodyType.Kinematic }, Sphere { radius = 1.0 });
+}
+
+event(Spawned) Guard_lay(with Guard)
+{
+    Navigation.SetGround(this, Navigation.NavMesh { });
+}
+
+predict Guard_sees(with Guard, Body purrBody, Physics purrPhysics, query (with Hero) purrAllHero, World purrWorld, PlayerID player)
+{
+    foreach (var purrRow1 in purrAllHero)
+    {
+        if (purrWorld.Get<Owner>(purrRow1.entity).player != player)
+        {
+            continue;
+        }
+        RayHit hit = purrRaycast3D(purrPhysics, purrBody.position, purrWorld.Get<Body>(purrRow1.entity).position, purrBody, false, QueryFilter { category = -1 });
+        if (hit.entity == purrRow1.entity)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+predict Guard_touches(with Guard, Body purrBody, Physics purrPhysics, World purrWorld, PlayerID player)
+{
+    return purrOverlapSphere3D(purrPhysics, Sphere { radius = 4.0 }, purrBody.position, quaternion.identity, false, QueryFilter { category = -1 }).Any(other) { return purrWorld.Has<Hero>(other) && purrWorld.Get<Owner>(other).player == player; };
+}
+
+predict Guard_nearest(with Guard, Body purrBody, query (with Hero) purrAllHero, World purrWorld, PlayerID player)
+{
+    mut List<Entity<Hero>> heroes = [];
+    foreach (var purrRow1 in purrAllHero)
+    {
+        heroes.Add(purrRow1.entity);
+    }
+    heroes.Sort(a, b) { return Math.Distance(purrWorld.Get<Body>(a).position, purrBody.position) - Math.Distance(purrWorld.Get<Body>(b).position, purrBody.position) < 0; }
+    return purrWorld.Has<Hero>(heroes[0]) && purrWorld.Get<Owner>(heroes[0]).player == player;
+}
+
+predict Guard_inside(Guard purrSelf, Body purrBody, PlayerID player)
+{
+    mut Geometry.Mesh mesh = Geometry.Mesh { };
+    mesh.vertices = [purrBody.position, purrSelf.post];
+    mesh.vertices.Add(float3(0.0, 0.0, 0.0));
+    return purrSelf.target == player && mesh.vertices.count > 2;
+}
+
+predict Guard_walks(Guard purrSelf, Body purrBody, PlayerID player)
+{
+    return purrSelf.target == player && purrGroundPath(purrBody.position, purrSelf.post, -1).status == Navigation.PathStatus.Complete;
+}
+
+struct PurrNavPath { Navigation.PathStatus status; List<float3> corners; }
+
+PurrNavPath purrGroundPath(float3 from, float3 to, int mask)
+{
+    mut List<float3> corners = [];
+    Navigation.PathStatus st = Navigation.BakedPath("", from, to, mask, corners);
+    return PurrNavPath { status = st, corners = corners };
+}
+
+List<Entity> purrOverlapSphere3D(Physics physics, Sphere shape, float3 at, quaternion rotation, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Overlap(shape, at, rotation, out var found, includeSensors, filter)) return found;
+    return [];
+}
+
+RayHit purrRaycast3D(Physics physics, float3 from, float3 to, Body ignore, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Raycast(from, to, out var hit, ignore, includeSensors, filter)) return hit;
+    return default;
+}
