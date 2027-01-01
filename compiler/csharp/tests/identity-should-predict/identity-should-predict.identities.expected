@@ -1,0 +1,130 @@
+{ "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Boss", "class": "Boss", "base": "Enemy", "file": "Boss.cs", "line": 4, "transform": true,
+      "fields": [],
+      "requires": ["Enemy"],
+      "methods": [{ "purr": "Boss_ChasesMe", "method": "ChasesMe", "kind": "predict", "line": 6 }],
+      "commands": [] },
+    { "name": "Coin", "class": "Coin", "base": "Pickup", "file": "Coin.cs", "line": 3, "transform": false,
+      "fields": [],
+      "requires": ["Pickup"],
+      "methods": [{ "purr": "Coin_Wanted", "method": "Wanted", "kind": "predict", "line": 5 }],
+      "commands": [] },
+    { "name": "Counter", "class": "Counter", "file": "Counter.cs", "line": 16, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "home", "key": "home", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "stats", "key": "stats", "kind": "state", "serialized": true, "shape": 3 },
+        { "name": "slots", "key": "slots", "kind": "state", "serialized": true, "shape": 4, "default": "[default, default, default]" },
+        { "name": "items", "key": "items", "kind": "state", "serialized": true, "shape": 4, "default": "[]" }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Counter_NewList", "method": "NewList", "kind": "predict", "line": 26 }, { "purr": "Counter_Filled", "method": "Filled", "kind": "predict", "line": 36 }, { "purr": "Counter_Raised", "method": "Raised", "kind": "predict", "line": 44 }, { "purr": "Counter_Turned", "method": "Turned", "kind": "predict", "line": 53 }, { "purr": "Counter_Healed", "method": "Healed", "kind": "predict", "line": 62 }, { "purr": "Counter_Sorted", "method": "Sorted", "kind": "predict", "line": 70 }, { "purr": "Counter_Halved", "method": "Halved", "kind": "predict", "line": 79 }, { "purr": "Counter_Given", "method": "Given", "kind": "predict", "line": 86 }, { "purr": "Counter_Swapped", "method": "Swapped", "kind": "predict", "line": 93 }, { "purr": "Counter_Counted", "method": "Counted", "kind": "predict", "line": 101 }],
+      "commands": [] },
+    { "name": "Enemy", "class": "Enemy", "file": "Enemy.cs", "line": 11, "transform": true,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "mood", "key": "mood", "kind": "state", "serialized": true, "shape": 5 },
+        { "name": "seen", "key": "seen", "kind": "state", "serialized": true, "shape": 6, "default": "[]" },
+        { "name": "shield", "key": "shield", "kind": "state", "serialized": true, "shape": 7 },
+        { "name": "range", "key": "range", "kind": "state", "serialized": true, "shape": 8, "default": "5" }
+      ],
+      "requires": [],
+      "movesTransform": true,
+      "methods": [{ "purr": "Enemy_ChasesMe", "method": "ChasesMe", "kind": "predict", "line": 22 }, { "purr": "Enemy_Move", "method": "Move", "kind": "simulate", "line": 25 }, { "purr": "Enemy_Threatens", "method": "Threatens", "kind": "predict", "line": 40 }],
+      "commands": [] },
+    { "name": "Gem", "class": "Gem", "base": "Pickup", "file": "Gem.cs", "line": 6, "transform": true,
+      "fields": [],
+      "requires": ["Pickup"],
+      "methods": [{ "purr": "Gem_Wanted", "method": "Wanted", "kind": "predict", "line": 9 }],
+      "commands": [] },
+    { "name": "Ghost", "class": "Ghost", "base": "Enemy", "file": "Ghost.cs", "line": 2, "transform": true,
+      "fields": [
+        { "name": "fades", "key": "fades", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": ["Enemy"],
+      "methods": [],
+      "commands": [] },
+    { "name": "Guard", "class": "Guard", "file": "Guard.cs", "line": 8, "transform": true,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "prey", "key": "prey", "kind": "state", "serialized": true, "shape": 9 },
+        { "name": "others", "key": "others", "kind": "state", "serialized": true, "shape": 10 },
+        { "name": "heroes", "key": "heroes", "kind": "state", "serialized": true, "shape": 10, "default": "[]" },
+        { "name": "hate", "key": "hate", "kind": "state", "serialized": true, "shape": 11, "default": "[]" },
+        { "name": "range", "key": "range", "kind": "state", "serialized": true, "shape": 8, "default": "5" },
+        { "name": "home", "key": "home", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "grudge", "key": "grudge", "kind": "state", "serialized": true, "shape": 12 }
+      ],
+      "requires": ["Health"],
+      "methods": [{ "purr": "Guard_SeesMine", "method": "SeesMine", "kind": "predict", "line": 20 }, { "purr": "Guard_HatesMe", "method": "HatesMe", "kind": "predict", "line": 26 }, { "purr": "Guard_HuntsMe", "method": "HuntsMe", "kind": "predict", "line": 28 }, { "purr": "Guard_AnyOfMine", "method": "AnyOfMine", "kind": "predict", "line": 30 }, { "purr": "Guard_MineIsFar", "method": "MineIsFar", "kind": "predict", "line": 32 }, { "purr": "Guard_ByRange", "method": "ByRange", "kind": "predict", "line": 35 }, { "purr": "Guard_NearestIsMine", "method": "NearestIsMine", "kind": "predict", "line": 41 }, { "purr": "Guard_Healthy", "method": "Healthy", "kind": "predict", "line": 53 }, { "purr": "Guard_Strong", "method": "Strong", "kind": "predict", "line": 55 }, { "purr": "Guard_Late", "method": "Late", "kind": "predict", "line": 57 }, { "purr": "Guard_FirstIsMine", "method": "FirstIsMine", "kind": "predict", "line": 60 }, { "purr": "Guard_OnTeamTwo", "method": "OnTeamTwo", "kind": "predict", "line": 67 }, { "purr": "Guard_LastIsMine", "method": "LastIsMine", "kind": "predict", "line": 73 }],
+      "commands": [] },
+    { "name": "Health", "class": "Health", "file": "Health.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "hp", "key": "hp", "kind": "state", "serialized": true, "shape": 1, "default": "10" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Hero", "class": "Hero", "file": "Hero.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "who", "key": "who", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "team", "key": "team", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [],
+      "statics": { "singleton": "HeroStatics", "fields": [{ "name": "rounds", "key": "rounds", "kind": "state", "shape": 1 }] } },
+    { "name": "Pickup", "class": "Pickup", "file": "Pickup.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "by", "key": "by", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Rocket", "class": "Rocket", "file": "Rocket.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "speed", "key": "speed", "kind": "state", "serialized": true, "shape": 8, "default": "2" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Seeker", "class": "Seeker", "file": "Seeker.cs", "line": 4, "transform": false,
+      "fields": [
+        { "name": "target", "key": "target", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "number", "type": "PlayerID" },
+    { "form": "number", "type": "int" },
+    { "form": "float3", "type": "float3", "cs": "UnityEngine.Vector3" },
+    { "form": "struct", "type": "Stats", "fields": [{ "name": "hp", "key": "hp", "shape": 1 }] },
+    { "form": "list", "type": "List<int>", "element": 1 },
+    { "form": "enum", "type": "Mood", "enum": "Mood" },
+    { "form": "list", "type": "List<PlayerID>", "element": 0 },
+    { "form": "entity", "type": "Entity", "of": "Health" },
+    { "form": "number", "type": "float" },
+    { "form": "entity", "type": "Entity", "of": "Hero" },
+    { "form": "list", "type": "List<Entity>", "element": 9 },
+    { "form": "literal", "type": "Map<PlayerID, int>", "cs": "System.Collections.Generic.Dictionary<PurrNet.PlayerID, int>" },
+    { "form": "literal", "type": "int?" }
+  ],
+  "enums": [
+    { "name": "Mood", "members": ["Calm", "Angry", "Scared"], "values": [0, 1, 2] }
+  ],
+  "movesTransforms": true,
+  "changes": [
+    { "class": "Gem", "method": "Wanted", "file": "Gem.cs", "line": 9 },
+    { "class": "Guard", "method": "Healthy", "file": "Guard.cs", "line": 53 },
+    { "class": "Guard", "method": "MineIsFar", "file": "Guard.cs", "line": 32 },
+    { "class": "Guard", "method": "NearestIsMine", "file": "Guard.cs", "line": 41 },
+    { "class": "Guard", "method": "SeesMine", "file": "Guard.cs", "line": 20 }
+  ],
+  "classes": [
+    { "name": "Game", "class": "Game", "file": "Game.cs", "line": 15, "methods": [{ "purr": "Game_Setup", "method": "Setup", "kind": "on", "line": 18 }, { "purr": "Game_Joined", "method": "Joined", "kind": "on", "line": 31 }], "commands": [] },
+    { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 8, "methods": [{ "purr": "Rules_Homing", "method": "Homing", "kind": "predict", "line": 11 }, { "purr": "Rules_Near", "method": "Near", "kind": "predict", "line": 14 }, { "purr": "Rules_Loot", "method": "Loot", "kind": "predict", "line": 23 }, { "purr": "Rules_Rich", "method": "Rich", "kind": "predict", "line": 26 }, { "purr": "Rules_Crowded", "method": "Crowded", "kind": "predict", "line": 29 }], "commands": [] }
+  ] }

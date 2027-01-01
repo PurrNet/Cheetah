@@ -2048,7 +2048,7 @@ namespace PurrNet.Cheetah.CSharp
                         f.Runs.Remove(run);
                 }
                 EitherSettled(f);
-                if (open.Count > 0 && f.Shown.Any(l => l.RefusalId == null))
+                if (open.Count > 0 && !f.Predicts && f.Shown.Any(l => l.RefusalId == null)) // (a [ShouldPredict] shows nothing: Identity.ShouldPredict)
                 {
                     var first = f.Shown.First(l => l.RefusalId == null);
                     var type = (TypeDeclarationSyntax)f.Syntax.Parent;

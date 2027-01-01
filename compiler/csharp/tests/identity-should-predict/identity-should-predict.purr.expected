@@ -1,0 +1,642 @@
+settings
+{
+    title = "Filters";
+    tickRate = 30;
+    maxPlayers = 4;
+}
+
+component Boss { }
+
+predict Boss_ChasesMe(PlayerID player, with Boss)
+{
+    return Boss_ChasesMe(player);
+}
+
+component Coin { }
+
+predict Coin_Wanted(PlayerID player, with Coin)
+{
+    return Coin_Wanted(player);
+}
+
+component Counter
+{
+    PlayerID target;
+    int hp;
+    float3 home;
+    Stats stats;
+    List<int> slots = [default, default, default];
+    List<int> items = [];
+}
+
+predict Counter_NewList(PlayerID player, with Counter)
+{
+    return Counter_NewList(player);
+}
+
+predict Counter_Filled(PlayerID player, with Counter)
+{
+    return Counter_Filled(player);
+}
+
+predict Counter_Raised(PlayerID player, with Counter)
+{
+    return Counter_Raised(player);
+}
+
+predict Counter_Turned(PlayerID player, with Counter)
+{
+    return Counter_Turned(player);
+}
+
+predict Counter_Healed(PlayerID player, with Counter)
+{
+    return Counter_Healed(player);
+}
+
+predict Counter_Sorted(PlayerID player, with Counter)
+{
+    return Counter_Sorted(player);
+}
+
+predict Counter_Halved(PlayerID player, with Counter)
+{
+    return Counter_Halved(player);
+}
+
+predict Counter_Given(PlayerID player, with Counter)
+{
+    return Counter_Given(player);
+}
+
+predict Counter_Swapped(PlayerID player, with Counter)
+{
+    return Counter_Swapped(player);
+}
+
+predict Counter_Counted(PlayerID player, with Counter)
+{
+    return Counter_Counted(player);
+}
+
+component Enemy
+{
+    PlayerID target;
+    Mood mood;
+    List<PlayerID> seen = [];
+    Entity<Health> shield;
+    float range = 5;
+
+    bool Hunting
+    {
+        get
+        {
+            return mood == Mood.Angry && target != default;
+        }
+    }
+}
+
+predict Enemy_ChasesMe(PlayerID player, with Enemy, without Boss)
+{
+    return Enemy_ChasesMe(player);
+}
+
+[Tick]
+system Enemy_Move(mut Transform transform, World world, with Enemy, without Boss)
+{
+    if (Enemy_ChasesMe(world.Get<Owner>(this).player)) transform.position += float3(0, 0, 1);
+}
+
+[Tick]
+system Boss_Move(mut Transform transform, World world, with Enemy, with Boss)
+{
+    if (Boss_ChasesMe(world.Get<Owner>(this).player)) transform.position += float3(0, 0, 1);
+}
+
+predict Enemy_Threatens(PlayerID player, with Enemy)
+{
+    return Enemy_Threatens(player);
+}
+
+scene Main { }
+
+component Bounty
+{
+    int coins;
+}
+
+singleton Round
+{
+    int number;
+    bool over;
+}
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Boss, Enemy { shield = Spawn(Health) }, Transform);
+    Spawn(Ghost, Enemy, Transform);
+    Spawn(Coin, Pickup);
+    Spawn(Gem, Pickup, Transform);
+    Spawn(Guard, Health, Transform);
+    Spawn(Counter);
+    Spawn(Rocket, Seeker);
+    Spawn(Rocket, Bounty { coins = 20 });
+}
+
+event(PlayerJoined joined) Game_Joined()
+{
+    Spawn(Hero { who = joined.player });
+}
+
+component Gem { }
+
+predict Gem_Wanted(PlayerID player, with Gem)
+{
+    return Gem_Wanted(player);
+}
+
+component Ghost
+{
+    int fades;
+}
+
+component Guard
+{
+    PlayerID target;
+    Entity<Hero> prey;
+    List<Entity<Hero>> others;
+    List<Entity<Hero>> heroes = [];
+    Map<PlayerID, int> hate = [];
+    float range = 5;
+    float3 home;
+    int? grudge;
+}
+
+predict Guard_SeesMine(PlayerID player, with Guard)
+{
+    return Guard_SeesMine(player);
+}
+
+predict Guard_HatesMe(PlayerID player, with Guard)
+{
+    return Guard_HatesMe(player);
+}
+
+predict Guard_HuntsMe(PlayerID player, with Guard)
+{
+    return Guard_HuntsMe(player);
+}
+
+predict Guard_AnyOfMine(PlayerID player, with Guard)
+{
+    return Guard_AnyOfMine(player);
+}
+
+predict Guard_MineIsFar(PlayerID player, with Guard)
+{
+    return Guard_MineIsFar(player);
+}
+
+predict Guard_ByRange(PlayerID player, with Guard)
+{
+    return Guard_ByRange(player);
+}
+
+predict Guard_NearestIsMine(PlayerID player, with Guard)
+{
+    return Guard_NearestIsMine(player);
+}
+
+predict Guard_Healthy(PlayerID player, with Guard)
+{
+    return Guard_Healthy(player);
+}
+
+predict Guard_Strong(PlayerID player, with Guard)
+{
+    return Guard_Strong(player);
+}
+
+predict Guard_Late(PlayerID player, with Guard)
+{
+    return Guard_Late(player);
+}
+
+predict Guard_FirstIsMine(PlayerID player, with Guard)
+{
+    return Guard_FirstIsMine(player);
+}
+
+predict Guard_OnTeamTwo(PlayerID player, with Guard)
+{
+    return Guard_OnTeamTwo(player);
+}
+
+predict Guard_LastIsMine(PlayerID player, with Guard)
+{
+    return Guard_LastIsMine(player);
+}
+
+component Health
+{
+    int hp = 10;
+
+    bool Alive
+    {
+        get
+        {
+            return hp > 0;
+        }
+    }
+}
+
+component Hero
+{
+    PlayerID who;
+    int team;
+}
+
+component Pickup
+{
+    PlayerID by;
+}
+
+component Rocket
+{
+    float speed = 2;
+}
+
+predict Rules_Homing(Rocket rocket, Seeker seeker, PlayerID player)
+{
+    return Rules_Homing(rocket, seeker, player);
+}
+
+predict Rules_Near(PlayerID player, with Rocket, without Seeker)
+{
+    return Rules_Near(this, player);
+}
+
+predict Rules_Loot(PlayerID player, Bounty bounty, Round round)
+{
+    return Rules_Loot(player, bounty, round);
+}
+
+predict Rules_Rich(World world, PlayerID player, with Bounty)
+{
+    return Rules_Rich(this, world, player);
+}
+
+dev predict Rules_Crowded(Enemy enemy, PlayerID player, query (Enemy enemy) all)
+{
+    return Rules_Crowded(enemy, player, all);
+}
+
+component Seeker
+{
+    PlayerID target;
+}
+
+bool Boss_ChasesMe(PlayerID player) given (Enemy enemy, World world)
+{
+    if (world.Has<Health>(enemy.shield) && world.Get<Health>(enemy.shield).Alive) return false;
+    foreach (var one in enemy.seen)
+    {
+        if (one == player) return true;
+    }
+    return Enemy_ChasesMe(player);
+}
+
+bool Coin_Wanted(PlayerID player) given (Pickup pickup)
+{
+    return pickup.by == player;
+}
+
+struct Stats
+{
+    int hp;
+
+    mut void Heal()
+    {
+        hp++;
+    }
+
+    int Twice
+    {
+        get
+        {
+            return hp * 2;
+        }
+    }
+}
+
+bool Counter_NewList(PlayerID player) given (Counter counter)
+{
+    mut List<int> mine = [];
+    mine.Add(3);
+    foreach (var item in counter.items) mine.Add(item);
+    mine.Sort(a, b)
+    {
+        return a < b;
+    }
+    return mine.count > 1;
+}
+
+bool Counter_Filled(PlayerID player) given (Counter counter)
+{
+    mut List<int> mine = counter.items;
+    Counter_Fill(mine);
+    return mine[0] > 1;
+}
+
+bool Counter_Raised(PlayerID player) given (Counter counter)
+{
+    mut int h = counter.hp;
+    Counter_Raise(h);
+    h++;
+    return h > 3;
+}
+
+bool Counter_Turned(PlayerID player) given (Counter counter)
+{
+    mut var dir = counter.home;
+    dir = UnityVector3Normalized(dir);
+    dir.x = 0;
+    return dir.y > 0;
+}
+
+bool Counter_Healed(PlayerID player) given (Counter counter)
+{
+    mut var copy = counter.stats;
+    copy.Heal();
+    return copy.Twice > 3;
+}
+
+bool Counter_Sorted(PlayerID player) given (Counter counter)
+{
+    mut List<int> copy = [];
+    foreach (var item in counter.slots)
+    {
+        copy.Add(item);
+    }
+    copy.Sort(a, b)
+    {
+        return a < b;
+    }
+    copy[0] = 2;
+    return copy[1] > 1;
+}
+
+bool Counter_Halved(PlayerID player) given (Counter counter)
+{
+    Counter_Half(counter.hp, out int half);
+    return half > 1;
+}
+
+bool Counter_Given(PlayerID player) given (Counter counter)
+{
+    mut PlayerID player2 = player;
+    player2 = counter.target;
+    return player2 != default;
+}
+
+bool Counter_Swapped(PlayerID player) given (Counter counter)
+{
+    mut int a = counter.hp;
+    mut int b = 3;
+    var aNext = b;
+    var bNext = a;
+    a = aNext;
+    b = bNext;
+    return a > b;
+}
+
+bool Counter_Counted(PlayerID player) given (Counter counter)
+{
+    mut Map<int, int> map = [];
+    foreach (var i in counter.items)
+    {
+        map.TryGet(i, out int n);
+        map[i] = n + 1;
+    }
+    return map.count > 2;
+}
+
+enum Mood
+{
+    Calm,
+    Angry,
+    Scared,
+}
+
+bool Enemy_ChasesMe(PlayerID player) given (Enemy enemy)
+{
+    return enemy.target == player;
+}
+
+bool Enemy_Threatens(PlayerID player) given (Enemy enemy)
+{
+    return enemy.Hunting && enemy.seen.Contains(player);
+}
+
+bool Gem_Wanted(PlayerID player) given (Transform transform)
+{
+    var camera = PurrPlayerCamera.Of(player);
+    var to = transform.position - camera.position;
+    return Math.Length(to) < 30 && Math.Dot(Math.Mul(camera.rotation, float3(0, 0, 1)), UnityVector3Normalized(to)) > 0.5;
+}
+
+bool Guard_SeesMine(PlayerID player) given (Transform transform, Guard guard, World world)
+{
+    mut Entity<Hero> mine = default;
+    foreach (var h in guard.heroes)
+    {
+        if (world.Get<Hero>(h).who == player)
+        {
+            mine = h;
+            break;
+        }
+    }
+    return world.Has<Hero>(mine) && Math.Distance(world.LocalToWorld(mine).c3.xyz, transform.position) < guard.range;
+}
+
+bool Guard_HatesMe(PlayerID player) given (Guard guard)
+{
+    return guard.hate.TryGet(player, out int much) && much > 3;
+}
+
+bool Guard_HuntsMe(PlayerID player) given (Guard guard, World world)
+{
+    return world.Has<Hero>(guard.prey) && UnityKept(guard.prey, out var hero) && world.Has<Hero>(hero) && world.Get<Hero>(hero).who == player;
+}
+
+bool Guard_AnyOfMine(PlayerID player) given (Guard guard, World world)
+{
+    return purr_value {
+        mut bool any = false;
+        foreach (var h in guard.heroes)
+        {
+            if (world.Get<Hero>(h).who == player && world.Get<Hero>(h).team > 0)
+            {
+                any = true;
+                break;
+            }
+        }
+        return any;
+    } || guard.others.count > 3;
+}
+
+bool Guard_MineIsFar(PlayerID player) given (Guard guard, World world, Entity self)
+{
+    return world.Get<Owner>(self).player == player ? guard.range > 3 : Math.LengthSq(guard.home) > 4;
+}
+
+bool Guard_ByRange(PlayerID player) given (Guard guard)
+{
+    return (guard.range < 1 ? false : guard.range > 10 ? true : guard.target == player);
+}
+
+bool Guard_NearestIsMine(PlayerID player) given (Transform transform, World world, query (with Hero) everyHero)
+{
+    mut float best = 3.4028235E+38;
+    mut Entity<Hero> nearest = default;
+    foreach (var hero in everyHero)
+    {
+        float d = Math.LengthSq((world.LocalToWorld(hero.entity).c3.xyz - transform.position));
+        if (d < best)
+        {
+            best = d;
+            nearest = hero.entity;
+        }
+    }
+    return world.Has<Hero>(nearest) && world.Get<Hero>(nearest).who == player;
+}
+
+bool Guard_Healthy(PlayerID player) given (Guard guard, World world, Entity self)
+{
+    return world.Has<Health>(self) && world.Get<Health>(self).Alive && guard.target == player;
+}
+
+bool Guard_Strong(PlayerID player) given (Guard guard, Health health)
+{
+    return health.hp > 3 && guard.target == player;
+}
+
+bool Guard_Late(PlayerID player) given (Guard guard, Time time, HeroStatics heroStatics)
+{
+    return time.now > 3 && time.tick > 90 && (guard.grudge != null) && guard.grudge! > 1 && heroStatics.rounds < 3;
+}
+
+bool Guard_FirstIsMine(PlayerID player) given (Guard guard, World world)
+{
+    mut List<Entity<Hero>> sorted = [];
+    foreach (var h in guard.heroes)
+    {
+        if (!(world.Get<Hero>(h).team == 1)) continue;
+        sorted.Add(h);
+    }
+    sorted.Sort(a, b)
+    {
+        return world.LocalToWorld(a).c3.xyz.x < world.LocalToWorld(b).c3.xyz.x;
+    }
+    return sorted.count > 0 && world.Get<Hero>(sorted[0]).who == player;
+}
+
+bool Guard_OnTeamTwo(PlayerID player) given (Guard guard, World world)
+{
+    return Guard_OnTeamTwo_mine(player) || Guard_TeamOf(player) == 2;
+}
+
+bool Guard_LastIsMine(PlayerID player) given (Guard guard, World world)
+{
+    var last = Guard_Last(guard.heroes);
+    return world.Has<Hero>(last) && world.Get<Hero>(last).who == player;
+}
+
+bool Rules_Homing(in Rocket rocket, in Seeker seeker, PlayerID player)
+{
+    return seeker.target == player && rocket.speed > 1;
+}
+
+bool Rules_Near(Entity<Rocket> rocket, PlayerID player) given (World world, query (Enemy enemy) everyEnemy)
+{
+    foreach (var enemy in everyEnemy)
+    {
+        if (enemy.enemy.target == player && Math.Distance(world.LocalToWorld(enemy.entity).c3.xyz, world.LocalToWorld(rocket).c3.xyz) < enemy.enemy.range) return true;
+    }
+    return false;
+}
+
+bool Rules_Loot(PlayerID player, purr_ref Bounty bounty, Round round)
+{
+    return bounty.coins > round.number && !round.over;
+}
+
+bool Rules_Rich(Entity entity, World world, PlayerID player)
+{
+    return world.Get<Bounty>(entity).coins > 10;
+}
+
+dev bool Rules_Crowded(Enemy enemy, PlayerID player, query (Enemy enemy) all)
+{
+    mut int near = 0;
+    foreach (var row in all)
+    {
+        if (row.enemy.target == player) near++;
+    }
+    return near > 2;
+}
+
+void Counter_Fill(mut List<int> into)
+{
+    into.Add(1);
+}
+
+void Counter_Raise(mut int of)
+{
+    of++;
+}
+
+void Counter_Half(int of, out int half)
+{
+    half = of / 2;
+}
+
+bool Guard_OnTeamTwo_mine(PlayerID player) given (Guard guard)
+{
+    return guard.target == player;
+}
+
+int Guard_TeamOf(PlayerID of) given (Guard guard, World world)
+{
+    for (int i = 0; i < guard.heroes.count; i++)
+    {
+        if (world.Get<Hero>(guard.heroes[i]).who == of) return world.Get<Hero>(guard.heroes[i]).team;
+    }
+    return -1;
+}
+
+T Guard_Last<T>(List<T> of)
+{
+    return of.count > 0 ? of[of.count - 1] : default;
+}
+
+// The statics of `Hero` that the simulation's code reads or writes: one value each for the match
+singleton HeroStatics
+{
+    int rounds;
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}
+
+// Unity's Vector3.normalized: the vector over its length, or zero when its length is 1e-5 or less.
+float3 UnityVector3Normalized(float3 value)
+{
+    var length = Math.Length(value);
+    if (length > 0.00001) return value / length;
+    return float3(0);
+}

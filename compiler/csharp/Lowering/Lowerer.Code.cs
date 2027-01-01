@@ -32,7 +32,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // A kind of code the simulation runs, as its C# says it: a message names the attribute, never Purr's word
         static string Attributed(string kind) =>
-            kind == "system" ? "a [Simulate] method" : kind == "event" ? "an [On<T>] method" : kind == "view" ? "a [View] method" : kind == "command" ? "a [Command] method" : "a " + kind;
+            kind == "system" ? "a [Simulate] method" : kind == "event" ? "an [On<T>] method" : kind == "view" ? "a [View] method" : kind == "command" ? "a [Command] method" : kind == PredictMark ? "a [ShouldPredict] method" : "a " + kind;
 
         void Begin(SyntaxNode node, string kind)
         {

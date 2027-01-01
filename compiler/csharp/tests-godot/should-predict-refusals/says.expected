@@ -1,0 +1,9 @@
+# What a [ShouldPredict] method can't do or read, in Godot's words
+PCS0621 `GlobalPosition` can't change here, because `MovesPart` is [ShouldPredict]. Change it in a [Simulate] method.
+PCS0621 `MoveAndSlide()` can't run here, because `Slides` is [ShouldPredict]. Do it in a [Simulate] method.
+PCS0621 `EmitSignal(SignalName.Hit, 3)` can't run here, because `Emits` is [ShouldPredict]. Do it in a [Simulate] method.
+PCS0621 `GD.Randf()` can't roll here, because `Rolls` is [ShouldPredict]. Roll in a [Simulate] method and keep the result in a field.
+PCS0621 `GD.Print("asked")` can't run here, because `Prints` is [ShouldPredict]. Log in a [Simulate] or a [View] method.
+PCS0622 `Input.IsActionPressed("jump")` can't be read here, because `OfKeys` is [ShouldPredict]. Read it in a [Simulate] method, and keep it in a field.
+PCS0622 `GetViewport().GetCamera3D().GlobalPosition.Length()` can't be read here, because `OfView` is [ShouldPredict]. Use `PlayerCamera.Of(player)` for the player's camera.
+PCS0622 `IsOwner` can't be read here, because `OfOwner` is [ShouldPredict]. Write `OwnerId == player`.

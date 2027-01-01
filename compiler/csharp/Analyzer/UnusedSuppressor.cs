@@ -1,4 +1,4 @@
-// A method marked [Simulate], [View], [On<T>], [OnChanged] or [Command] is called by the simulation, never by the game's
+// A method marked [Simulate], [View], [On<T>], [OnChanged], [Command] or [ShouldPredict] is called by the simulation, never by the game's
 // own C#: Visual Studio's and VS Code's IDE0051 ("private member is unused") would grey it out and offer to delete it. This
 // suppresses that diagnostic on such a method, as Microsoft.Unity.Analyzers does for Unity's messages. (Rider reads
 // JetBrains' MeansImplicitUse on the attributes themselves, in PurrNet.Cheetah.Api.) A [ViewCall] or a [Worker] is called by
@@ -15,7 +15,7 @@ namespace PurrNet.Cheetah.CSharp
     {
         // Outside the lowering's PCS0000 to PCS0999, which are PurrAnalyzer's diagnostics
         internal static readonly SuppressionDescriptor Rule = new SuppressionDescriptor("PCS1000", "IDE0051",
-            "The simulation calls a method marked [Simulate], [View], [On<T>], [OnChanged] or [Command]");
+            "The simulation calls a method marked [Simulate], [View], [On<T>], [OnChanged], [Command] or [ShouldPredict]");
 
         public override ImmutableArray<SuppressionDescriptor> SupportedSuppressions => ImmutableArray.Create(Rule);
 
@@ -47,6 +47,7 @@ namespace PurrNet.Cheetah.CSharp
                     case "OnAttribute`1":
                     case "OnChangedAttribute":
                     case "CommandAttribute":
+                    case "ShouldPredictAttribute":
                         return true;
                 }
             }

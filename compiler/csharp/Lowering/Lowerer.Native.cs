@@ -8,7 +8,7 @@ namespace PurrNet.Cheetah.CSharp
     {
         internal static bool IsNativeEntry(IMethodSymbol method) =>
             method != null && Has(method, "Native") && IsPurr(Attribute(method, "Native").AttributeClass, "NativeAttribute")
-            && !Entries.Any(k => Has(method, k));
+            && !MethodMarks.Any(k => Has(method, k));
 
         static bool IsUnityBuffer(ITypeSymbol t) => t is INamedTypeSymbol n && n.Name == "NativeArray" &&
             n.Arity == 1 && NamespaceEquals(n.ContainingNamespace, "Unity.Collections");

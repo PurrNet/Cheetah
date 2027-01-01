@@ -80,7 +80,8 @@ namespace PurrNet.Cheetah.CSharp
         // ---- Names ----
 
         string IsOwnerRefused(SyntaxNode at) =>
-            RefuseAt(at, "PCS0587",
+            code != null && shouldPredictSeen.Contains(code.Method) ? "default" // (said where it is asked: Identity.ShouldPredict)
+            : RefuseAt(at, "PCS0587",
                     "`isOwner` differs between machines, so simulated code can't read it. Check it in a [View] method, or limit a [Command] to the owner with `[WithOwnership]`.");
 
         // A component looked up, where the code reads it: as the World has it there. Null for any other name
@@ -303,7 +304,7 @@ namespace PurrNet.Cheetah.CSharp
 
         void NotAFilter(SyntaxNode at, INamedTypeSymbol type, bool written = false)
         {
-            if (AddedAround(at, type)) // (the method is for the entities that have none too)
+            if (AddedAround(at, type) || code.Predicts) // (the method is for the entities that have none too; or nothing hands it more)
                 return;
             string name = type.Name;
             string variable = char.ToLowerInvariant(name[0]) + name.Substring(1);
