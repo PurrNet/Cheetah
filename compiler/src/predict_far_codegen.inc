@@ -938,7 +938,7 @@ static void gen_near_same_arches_written(gen *g, const bool waits)
                      "            const purr_entity *const ent = purr_table_column(s, %s, c, 0u);\n"
                      "            const purr_entity *const ent2 = purr_table_column(t, %s, c, 0u);\n"
                      "            if (ent != ent2 && memcmp(ent, ent2, (size_t)n * sizeof *ent) != 0) return false;\n"
-                     "            const bool whole = purr_table_whole(s, c);\n",
+                     "            const bool whole = purr_table_whole(s, c);\n            (void)whole;\n",
                   arch_name(g, a), arch_name(g, a), arch_shift(g, a), arch_shift(g, a), cols, cols);
         // Check Owner first if its pages differ: even an all-far chunk must catch a far row given to `player`.
         if (owner >= 0 && arch_stores(g, a, owner)) {
@@ -1406,14 +1406,24 @@ static void gen_near_same(gen *g)
         sb_put(o, "    }\n    return true;\n}\n\n");
     }
     if (waits) gen_near_frames(g, &types);
+    // Below 16 match archetypes, the written-out form is small (<150 KB, <0.1 s at -O2)
+    // and keeps compile-time column/shift constants for small games.
+    const bool use_table = arch_side_count(g, false) >= 16;
     sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n");
     gen_near_same_prelude(g, &types, stored_far, waits);
-    gen_near_same_arches_table(g, stored_far, waits);
+    if (use_table) gen_near_same_arches_table(g, stored_far, waits);
+    else gen_near_same_arches_written(g, waits);
     sb_put(o, "    return true;\n}\n\n");
     if (g->opts->test_near_same_parity) {
-        sb_put(o, "bool purr_test_near_same_table(const purr_world *p, const purr_world *q, const purr_player_set *near, purr_player_id player)\n{\n"
-                  "    return purr_game_near_same(p, q, near, player);\n}\n\n"
-                  "bool purr_test_near_same_written(const purr_world *predicted_world, const purr_world *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n");
+        sb_put(o, "bool purr_test_near_same_table(const purr_world *predicted_world, const purr_world *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n");
+        if (use_table) {
+            sb_put(o, "    return purr_game_near_same(predicted_world, confirmed_world, near, player);\n}\n\n");
+        } else {
+            gen_near_same_prelude(g, &types, stored_far, waits);
+            gen_near_same_arches_table(g, stored_far, waits);
+            sb_put(o, "    return true;\n}\n\n");
+        }
+        sb_put(o, "bool purr_test_near_same_written(const purr_world *predicted_world, const purr_world *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n");
         gen_near_same_prelude(g, &types, stored_far, waits);
         gen_near_same_arches_written(g, waits);
         sb_put(o, "    return true;\n}\n\n");
