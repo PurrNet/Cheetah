@@ -30,6 +30,7 @@ typedef struct purr_client_wait_kind {
     uint32_t handle;     // Where a row keeps its handle's number, 0 where nothing kept it; or 0: no task of the kind is kept
     bool told;           // Whether any wait of this kind is ever told
     bool entities;       // What it's told with names entities: whether it may be told goes by who sees those too
+    bool objects;        // ...or objects of the match's: who has those
 } purr_client_wait_kind;
 
 typedef struct purr_client_wait_game {
@@ -68,10 +69,11 @@ typedef struct purr_client_waits {
 } purr_client_waits;
 
 // The waits `recipient` may be told in `world` that differ from those of `before` (NULL: a world with none), and those
-// told in `before` that ended. `touched`: the entities whose own part of what the recipient sees differs. Both worlds
-// the match's, or both one player's machine's. Leaves the thread reading `world`'s text
+// told in `before` that ended. `touched`: the entities whose own part of what the recipient sees differs. `objects`: some
+// of the match's objects came to the recipient, or left. Both worlds the match's, or both one player's machine's. Leaves
+// the thread reading `world`'s text
 void purr_client_waits_compare(const purr_client_wait_game *g, const void *world, const void *before, purr_player_id recipient,
-                               const purr_entity *touched, uint32_t touched_count, purr_client_waits *out);
+                               const purr_entity *touched, uint32_t touched_count, bool objects, purr_client_waits *out);
 void purr_client_waits_free(purr_client_waits *l);
 
 // Adds each to the sum of its group of `count` (purr_client_sums, purr/session.h): its owner's, by the owner's name

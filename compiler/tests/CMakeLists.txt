@@ -3340,6 +3340,11 @@ purr_e2e_test(objects_hidden_fails) # ...also those a function that fails leaves
 purr_e2e_test(objects_hidden_input) # ...nor what the hidden player sends, of an input that has objects and makes some
 purr_e2e_test(objects_hidden_waits) # ...nor what a task that waits keeps of them, and that one a player's machine guessed wrong lets go of its own
 target_compile_definitions(purrc_e2e_objects_hidden_waits PRIVATE PURR_CLIENT_SPANS_CHECK PURR_MAKING_CHECKS)
+purr_add_game(purrc_e2e_objects_hidden_waits_stored OBJECTS_STORED SOURCES e2e/objects_hidden_waits.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/objects_hidden_waits_test.c")
+target_include_directories(purrc_e2e_objects_hidden_waits_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_compile_definitions(purrc_e2e_objects_hidden_waits_stored PRIVATE HIDDEN_WAITS_STORED PURR_CLIENT_SPANS_CHECK PURR_MAKING_CHECKS)
+add_test(NAME purrc_e2e_objects_hidden_waits_stored COMMAND purrc_e2e_objects_hidden_waits_stored)
 purr_e2e_test(objects_placed)  # A prefab with objects of the match's placed on this machine alone, and tasks that wait with one
 # ...as another program, an engine's, reads and writes them: each place a value of its own
 purr_add_game(purrc_e2e_objects_given EMBED SOURCES e2e/objects_given.purr NAME game
