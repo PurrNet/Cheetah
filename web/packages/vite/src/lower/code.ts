@@ -11170,6 +11170,10 @@ export class Code {
         if (type.k === "enum" && (value.type.k === "int" || value.whole !== undefined)) {
             return `${purrType(type)}(${value.whole !== undefined ? intText(value.whole) : value.code})`;
         }
+        if (type.k === "enum" && value.type.k === "float") {
+            if (value.rounded) return `${purrType(type)}(int(${value.code}))`;
+            throw this.refuse("PTS0005", node, `${node.getText()} may be a fraction, and ${spoken(type)} is a whole number. Use Math.floor(${node.getText()}).`);
+        }
         if (isWordType(type)) {
             if (value.type.k === type.k) return value.code;
             const word = value.textLiteral === undefined ? null : wordPurr(type, value.textLiteral);

@@ -206,6 +206,14 @@ export class Twice extends Simulated {
     }
 }
 
+enum Way { Up, Down }
+
+export class Turned extends Simulated {
+    way = Way.Up;
+    private pick(): number { return Math.random() * 2; }
+    @simulate turn() { this.way = this.pick(); } // expect: PTS0005
+}
+
 // A variable whose own line is refused: nothing is said of the lines after it that use it
 export class Left extends Simulated {
     hp: i32 = 1; name = ""; at: Vec3 = Vec3.zero;
