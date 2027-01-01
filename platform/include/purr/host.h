@@ -1947,10 +1947,8 @@ static inline void purr_run_tweaks_poll(const purr_host_game *game)
     const size_t length = purr_web_tweaks_copy(bytes, sizeof bytes);
     if (!length || length > sizeof bytes) return;
 #else
-    FILE *f = fopen(api->values, "rb");
-    if (!f) return;
-    const size_t length = fread(bytes, 1, sizeof bytes, f);
-    fclose(f);
+    const size_t length = purr_platform_read_start(api->values, bytes, sizeof bytes);
+    if (!length) return;
 #endif
     const uint64_t h = purr_run_bytes_hash(bytes, length);
     if (h == purr_run_tweaks_seen) return;

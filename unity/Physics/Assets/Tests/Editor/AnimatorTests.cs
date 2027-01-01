@@ -376,9 +376,10 @@ namespace Yard.EditorTests
             Has("  \"bones\": [\n    { \"name\": \"Hips\", \"parent\": -1, \"position\": [0, 1, 0], \"rotation\": [0, 0, 0, 1], \"scale\": [1, 1, 1], \"mirror\": -1, \"mirrorFix\": [0, 0, 0, 1] },\n" +
                 $"    {{ \"name\": \"Hips/Hand\", \"parent\": 0, \"position\": [0.5, 0, 0], \"rotation\": [0, 0, {PurrAnimators.Num(turned.z)}, {PurrAnimators.Num(turned.w)}], \"scale\": [1, 1, 1], \"mirror\": -1, \"mirrorFix\": [0, 0, 0, 1] }}\n  ],\n");
             Has("  \"human\": []\n}\n");
-            Assert.AreEqual(2, beside.Length);
-            StringAssert.StartsWith("PURRANIM 2 ", beside[0]);
+            Assert.AreEqual(3, beside.Length, "it has nothing the match makes nothing of");
+            StringAssert.StartsWith("PURRANIM 3 ", beside[0]);
             StringAssert.StartsWith("clips ", beside[1]);
+            Assert.AreEqual($"in {Folder}/Fighter.controller", beside[2]);
             Assert.AreEqual(4, beside[1].Split(' ').Length, "three clips: " + beside[1]);
 
             // Idle: 61 samples, the hand's alone a track, its y at each; looping, not rooted
