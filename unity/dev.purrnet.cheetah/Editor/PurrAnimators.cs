@@ -523,9 +523,7 @@ namespace PurrNet.Cheetah.Editor
                 var parts = new[] { "curve", clip.name, AssetDatabase.GetAssetPath(clip), TypeName(b.type), b.propertyName, Num(least), Num(most), b.path, row, swaps ? "1" : "0", keys };
                 lines.Add(string.Join("\t", parts.Select(p => p.Replace('\t', ' ').Replace('\n', ' '))));
             }
-            string KeysOf(EditorCurveBinding b, AnimationCurve curve) =>
-                b.type == typeof(GameObject) || typeof(Collider).IsAssignableFrom(b.type) || typeof(Collider2D).IsAssignableFrom(b.type) || typeof(MonoBehaviour).IsAssignableFrom(b.type)
-                    ? Keys(clip, curve, b.isDiscreteCurve) : "";
+            string KeysOf(EditorCurveBinding b, AnimationCurve curve) => InMatch(b.type) ? Keys(clip, curve, b.isDiscreteCurve) : "";
             foreach (var b in AnimationUtility.GetCurveBindings(clip))
             {
                 if (b.type == null || typeof(Transform).IsAssignableFrom(b.type) || b.type == typeof(Animator)) continue; // (none: its script is gone)
@@ -549,6 +547,18 @@ namespace PurrNet.Cheetah.Editor
 #endif
             foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip))
                 if (b.type != null) Say(b, 0, 1, true);
+        }
+
+        // Whether the match may have a value of a type's
+        static bool InMatch(Type type)
+        {
+#if PURR_UNITY_PHYSICS // (a project without the module has no Collider)
+            if (typeof(Collider).IsAssignableFrom(type)) return true;
+#endif
+#if PURR_UNITY_PHYSICS2D
+            if (typeof(Collider2D).IsAssignableFrom(type)) return true;
+#endif
+            return type == typeof(GameObject) || typeof(MonoBehaviour).IsAssignableFrom(type);
         }
 
         const float KeysRate = 60; // How often a second a curve that isn't straight between two keys is sampled
