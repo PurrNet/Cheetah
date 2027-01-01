@@ -1017,21 +1017,42 @@ static double physics_material_value(const yaml_document *d, const char *now, co
 
 static yaml_node *physics_settings_read(const project *p, const char *file, yaml_file *f);
 
+#define PACKAGES_SLEEP_SPEED 0.05 // Box3D.BodySettings.sleepSpeed's own, and Box2D.Body's
+static const struct physics_defaults *physics_defaults_of(project *p, const bool flat)
+{
+    struct physics_defaults *all = &p->physics_defaults[flat];
+    if (all->read) return all;
+    yaml_file f;
+    const yaml_node *settings = physics_settings_read(p, flat ? "Physics2DSettings.asset" : "DynamicsManager.asset", &f);
+    const yaml_node *material = yaml_get(settings, "m_DefaultMaterial");
+    all->material = strtoll(yaml_text(material, "fileID", "0"), NULL, 10);
+    snprintf(all->guid, sizeof all->guid, "%s", yaml_text(material, "guid", ""));
+    // Linear Sleep Tolerance is that speed. Sleep Threshold is an energy by mass, of the speeds of a fifth of a second's steps
+    // added up, ten at Unity's rate (measured: at 0.5 a body sleeps below 0.1 m/s). The packages' own speed is above both of
+    // Unity's, so a setting that was raised never makes a body sleep later
+    const double own = flat ? 0.01 : 0.005;
+    const double set = fmax(yaml_number(settings, flat ? "m_LinearSleepTolerance" : "m_SleepThreshold", own), 0);
+    const double slow = flat ? set : sqrt(2 * set) / 10;
+    all->sleep_speed = fabs(set - own) <= own * 1e-5 || (set > own && slow <= PACKAGES_SLEEP_SPEED) ? -1 : slow;
+    yaml_free(&f);
+    all->read = true;
+    return all;
+}
+
 // The project's Default Material of 3D physics, or of 2D's, which a collider has where it names none: its asset's guid, or
 // NULL, where the project names none either and Unity's own default is meant
 static const char *physics_default_material(project *p, const bool flat, int64_t *id)
 {
-    struct default_material *m = &p->default_materials[flat];
-    if (!m->read) {
-        yaml_file f;
-        const yaml_node *named = yaml_get(physics_settings_read(p, flat ? "Physics2DSettings.asset" : "DynamicsManager.asset", &f), "m_DefaultMaterial");
-        m->id = strtoll(yaml_text(named, "fileID", "0"), NULL, 10);
-        snprintf(m->guid, sizeof m->guid, "%s", yaml_text(named, "guid", ""));
-        yaml_free(&f);
-        m->read = true;
-    }
-    *id = m->id;
-    return m->id && m->guid[0] ? m->guid : NULL;
+    const struct physics_defaults *all = physics_defaults_of(p, flat);
+    *id = all->material;
+    return all->material && all->guid[0] ? all->guid : NULL;
+}
+
+// How slow a body is that may fall asleep, in meters a second, where the project changed that: 0 for never, and -1 where it
+// didn't, which is the package's own then
+static double physics_sleep_speed(project *p, const bool flat)
+{
+    return physics_defaults_of(p, flat)->sleep_speed;
 }
 
 // The Physics Material that is object `id` of the asset `guid`, into `m`: whether it's in the project
@@ -1047,6 +1068,12 @@ static bool physics_material_at(project *p, const char *guid, const int64_t id, 
     m->friction_combine = (int)physics_material_value(d, "m_FrictionCombine", "frictionCombine", PHYSICS_AVERAGE);
     m->bounce_combine = (int)physics_material_value(d, "m_BounceCombine", "bounceCombine", PHYSICS_AVERAGE);
     m->name = yaml_text(d->body, "m_Name", "");
+    // Box3D has one friction, for what rests and what slides
+    if (!p->quiet && !a->still_said && fabs(physics_material_value(d, "m_StaticFriction", "staticFriction", m->friction) - m->friction) > 1e-6) {
+        a->still_said = true;
+        say_warning_at(a->local, 0, 0, "%s has a Static Friction of its own, which does nothing in the match. Set it to its Dynamic Friction, %g",
+                       m->name, m->friction);
+    }
     return true;
 }
 
@@ -1313,6 +1340,7 @@ static void physics_shape(emitter *e, const node *n, const owned *o, const physi
 // active object, an entity or not (an object whose only collider is a MeshCollider left out is none), and nothing of what
 // UnityOnlyPhysics keeps Unity's. An inactive object is none of the simulation's, so nothing of it is said.
 static void physics2d_unsaid(const emitter *e, const node *n);
+static void settings_unsaid(const emitter *e, const node *n);
 
 // The name of the body of Unity's own an object has: "Rigidbody" or "Rigidbody2D"
 static const char *physics_unitys_type(const node *n)
@@ -1362,6 +1390,7 @@ static void physics_said(const emitter *e, const node *n)
     }
     physics_unsaid(e, n);
     physics2d_unsaid(e, n); // Unity's 2D physics (unity_physics2d.inc)
+    settings_unsaid(e, n); // What it has changed that does nothing (unity_settings.inc)
     for (int i = 0; i < n->child_count; i++) physics_said(e, n->children[i]);
 }
 
@@ -1595,6 +1624,9 @@ static void physics_controller_write(emitter *e, node *n, const owned *cc, const
     if (r != 0.5) physics_put(&values, "radius", r);
     if (h != 2) physics_put(&values, "height", h);
     if (offset[0] != 0 || offset[1] != 0 || offset[2] != 0) physics_put_vector(&values, "offset", offset);
+    const physics_material m = physics_material_of(e->p, cc); // What a body rubs and bounces on, as it does on any collider
+    if (m.friction != 0.6) physics_put(&values, "friction", m.friction);
+    if (m.bounce != 0) physics_put(&values, "bounce", m.bounce);
     indent(&e->out, depth);
     if (values.n) putf(&e->out, "Box3D.Capsule { %s };\n", values.s);
     else puts_(&e->out, "Box3D.Capsule;\n");
@@ -1780,7 +1812,8 @@ static void physics_write(emitter *e, node *n, const int depth)
         // code reads or sets them (physics_sent), or in a game whose code does another object's (the facts'
         // "locksEveryBody"), has the settings with none locked too, which that code locks
         const long frozen = (long)physics_number(rb, "m_Constraints", 0);
-        if ((frozen & 126) || physics_sent(n, PHYSICS_SETTINGS_NEED) || e->p->locks_every_body) {
+        const double slow = physics_number(rb, "m_IsKinematic", 0) != 0 ? -1 : physics_sleep_speed(e->p, false);
+        if ((frozen & 126) || slow >= 0 || physics_sent(n, PHYSICS_SETTINGS_NEED) || e->p->locks_every_body) {
             static const char *const locks[] = {"lockPositionX", "lockPositionY", "lockPositionZ",
                                                 "lockRotationX", "lockRotationY", "lockRotationZ"};
             text set = {0};
@@ -1788,6 +1821,8 @@ static void physics_write(emitter *e, node *n, const int depth)
             for (int a = 0; a < 6; a++) {
                 if (frozen & (2L << a)) putf(&set, "%s%s = true", set.n ? ", " : "", locks[a]);
             }
+            if (slow == 0) puts_(&set, set.n ? ", sleeping = false" : "sleeping = false");
+            if (slow > 0) physics_put(&set, "sleepSpeed", slow);
             indent(&e->out, depth);
             if (set.n) putf(&e->out, "Box3D.BodySettings { %s };\n", set.s);
             else puts_(&e->out, "Box3D.BodySettings;\n");
@@ -1840,7 +1875,7 @@ static void physics_write(emitter *e, node *n, const int depth)
     physics_laid *all;
     const int count = physics_lay(n, &all);
     bool filtered = cc != NULL, off = false; // (a controller's capsule is under one)
-    const owned *mixes = NULL; // Whose material says how they all mix (physics_lay)
+    const owned *mixes = cc; // Whose material says how they all mix (physics_lay): a controller's capsule is the entity's own
     const physics_laid *first = NULL; // The entity's first collider, and the others' kinds: which follows a bone (animator_bone)
     text others = {0};
     for (int i = 0; i < count; i++) {
@@ -2248,6 +2283,7 @@ static char *layer_declarations(project *p, char *before)
 }
 
 static void physics2d_settings(const project *p, text *t);
+static void project_settings_said(const project *p, const yaml_node *settings, bool flat);
 
 // The source of what the project's settings say of the match (UNITY_PROJECT_PATH), NULL for nothing: with Box3D in the
 // build, Physics' gravity, Bounce Threshold and Default Max Angular Speed as the match starts, bodies damped as Unity
@@ -2269,6 +2305,7 @@ static char *physics_project_source(const project *p)
         // The simulation's queries meet triggers unless a query says QueryTriggerInteraction.Ignore, as Unity's do by
         // its default setting: a project that turned it off is told, where its simulated code asks
         const bool hit_triggers = yaml_number(dynamics, "m_QueriesHitTriggers", 1) != 0;
+        project_settings_said(p, dynamics, false); // (unity_settings.inc)
         if (dynamics) yaml_free(&physics);
         // (each query it lowers asks through UnityQueryFilter: Lowerer.Unity.Physics.Queries.cs)
         if (!hit_triggers && csharp_says(p, (const char *const[]){"UnityQueryFilter(", NULL})) {
