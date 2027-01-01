@@ -1536,6 +1536,14 @@ static void gen_far_bounds(gen *g)
 // chunk's tags are written (its page made its own) only where one changes.
 // `near`: whose of what it doesn't tag is.
 // `box` is a pointer when shared by predict_far and predict_ahead (`box_ptr`), else local `box`.
+static void gen_far_skip_begin(sb *o)
+{
+    sb_put(o, "        const uint32_t nk = arch_kids ? arch_kids[a] : 0u;\n"
+              "        if (nk && nk == purr_table_live(t)) continue;\n"
+              "        const uint64_t skip_mark = nk ? purr_scratch_mark() : 0u;\n"
+              "        const uint64_t *const skip = nk ? purr_predict_far_skip_bits(t->count, arch_head[a], kids) : NULL;\n");
+}
+
 static void gen_predict_far_body(gen *g, const bool box_ptr)
 {
     const program *prog = g->prog;
@@ -1551,8 +1559,7 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
         // Scan the hierarchy's map once to find which rows actually have a parent.
         // Archetypes and chunks without any parented rows take the exact same fast
         // path as a game without a hierarchy; only parented rows walk up in Pass 2.
-        sb_printf(o, "    typedef struct { uint32_t arch, row, next; purr_entity e, parent; } purr_far_kid;\n"
-                     "    const uint64_t purr_far_mark = purr_scratch_mark();\n"
+        sb_printf(o, "    const uint64_t purr_far_mark = purr_scratch_mark();\n"
                      "    uint32_t *arch_head = NULL, *arch_kids = NULL;\n"
                      "    purr_far_kid *kids = NULL;\n"
                      "    uint32_t kid_count = 0u;\n"
@@ -1616,18 +1623,8 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                       "        if (!t->chunks) continue;\n"
                       "        const purr_columns *const cols = purr_arches[a].columns;\n");
             if (hier) {
-                sb_put(o, "        const uint32_t nk = arch_kids ? arch_kids[a] : 0u;\n"
-                          "        if (nk && nk == purr_table_live(t)) continue;\n"
-                          "        uint64_t *skip = NULL;\n"
-                          "        const uint64_t skip_mark = nk ? purr_scratch_mark() : 0u;\n"
-                          "        if (nk) {\n"
-                          "            const size_t words = ((size_t)t->count + 63u) >> 6;\n"
-                          "            skip = purr_scratch_memory(words * sizeof *skip);\n"
-                          "            memset(skip, 0, words * sizeof *skip);\n"
-                          "            for (uint32_t ki = arch_head[a]; ki != UINT32_MAX; ki = kids[ki].next)\n"
-                          "                if (kids[ki].row < t->count) skip[kids[ki].row >> 6] |= UINT64_C(1) << (kids[ki].row & 63u);\n"
-                          "        }\n"
-                          "        if (purr_far_fast[fi].own_col == UINT16_MAX)\n"
+                gen_far_skip_begin(o);
+                sb_put(o, "        if (purr_far_fast[fi].own_col == UINT16_MAX)\n"
                           "            any |= purr_predict_far_all_skip(t, cols, purr_far_fast[fi].far_col, skip);\n"
                           "        else\n"
                           "            any |= purr_predict_far_owned_col_skip(t, cols, purr_far_fast[fi].far_col, purr_far_fast[fi].own_col,\n"
@@ -1683,18 +1680,8 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                          "        if (!t->chunks) continue;\n",
                       bdot);
             if (hier) {
-                sb_printf(o, "        const uint32_t nk = arch_kids ? arch_kids[a] : 0u;\n"
-                             "        if (nk && nk == purr_table_live(t)) continue;\n"
-                             "        uint64_t *skip = NULL;\n"
-                             "        const uint64_t skip_mark = nk ? purr_scratch_mark() : 0u;\n"
-                             "        if (nk) {\n"
-                             "            const size_t words = ((size_t)t->count + 63u) >> 6;\n"
-                             "            skip = purr_scratch_memory(words * sizeof *skip);\n"
-                             "            memset(skip, 0, words * sizeof *skip);\n"
-                             "            for (uint32_t ki = arch_head[a]; ki != UINT32_MAX; ki = kids[ki].next)\n"
-                             "                if (kids[ki].row < t->count) skip[kids[ki].row >> 6] |= UINT64_C(1) << (kids[ki].row & 63u);\n"
-                             "        }\n"
-                             "        any |= purr_predict_far_box_f32_skip(t, purr_arches[a].columns, purr_far_fast[fi].far_col,\n"
+                gen_far_skip_begin(o);
+                sb_printf(o, "        any |= purr_predict_far_box_f32_skip(t, purr_arches[a].columns, purr_far_fast[fi].far_col,\n"
                              "                                             purr_far_fast[fi].col_x, purr_far_fast[fi].dims, %splaced, %slo, %shi, since, clock,\n"
                              "                                             purr_far_fast[fi].own_col != UINT16_MAX ? (uint32_t)purr_far_fast[fi].own_col : UINT32_MAX,\n"
                              "                                             purr_far_fast[fi].own_sp != UINT16_MAX ? (uint32_t)purr_far_fast[fi].own_sp : UINT32_MAX, near, skip);\n"
@@ -1723,18 +1710,8 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                       "        purr_table *const t = purr_arch_table(w, a);\n"
                       "        if (!t->chunks) continue;\n");
             if (hier) {
-                sb_put(o, "        const uint32_t nk = arch_kids ? arch_kids[a] : 0u;\n"
-                          "        if (nk && nk == purr_table_live(t)) continue;\n"
-                          "        uint64_t *skip = NULL;\n"
-                          "        const uint64_t skip_mark = nk ? purr_scratch_mark() : 0u;\n"
-                          "        if (nk) {\n"
-                          "            const size_t words = ((size_t)t->count + 63u) >> 6;\n"
-                          "            skip = purr_scratch_memory(words * sizeof *skip);\n"
-                          "            memset(skip, 0, words * sizeof *skip);\n"
-                          "            for (uint32_t ki = arch_head[a]; ki != UINT32_MAX; ki = kids[ki].next)\n"
-                          "                if (kids[ki].row < t->count) skip[kids[ki].row >> 6] |= UINT64_C(1) << (kids[ki].row & 63u);\n"
-                          "        }\n"
-                          "        (void)purr_predict_far_none_skip(t, purr_arches[a].columns, purr_far_none[fi].far_col,\n"
+                gen_far_skip_begin(o);
+                sb_put(o, "        (void)purr_predict_far_none_skip(t, purr_arches[a].columns, purr_far_none[fi].far_col,\n"
                           "                                         purr_far_none[fi].own_col != UINT16_MAX ? (uint32_t)purr_far_none[fi].own_col : UINT32_MAX,\n"
                           "                                         purr_far_none[fi].own_sp != UINT16_MAX ? (uint32_t)purr_far_none[fi].own_sp : UINT32_MAX, near, skip);\n"
                           "        if (nk) purr_scratch_reset(skip_mark);\n"
@@ -1774,19 +1751,7 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                   "        const purr_columns *const cols = purr_arches[a].columns;\n"
                   "        const uint8_t sh = purr_arches[a].shift;\n"
                   "        const uint32_t far_col = purr_comp_col_purr_far[a] - 1u;\n");
-        if (hier) {
-            sb_put(o, "        const uint32_t nk = arch_kids ? arch_kids[a] : 0u;\n"
-                      "        if (nk && nk == purr_table_live(t)) continue;\n"
-                      "        uint64_t *skip = NULL;\n"
-                      "        const uint64_t skip_mark = nk ? purr_scratch_mark() : 0u;\n"
-                      "        if (nk) {\n"
-                      "            const size_t words = ((size_t)t->count + 63u) >> 6;\n"
-                      "            skip = purr_scratch_memory(words * sizeof *skip);\n"
-                      "            memset(skip, 0, words * sizeof *skip);\n"
-                      "            for (uint32_t ki = arch_head[a]; ki != UINT32_MAX; ki = kids[ki].next)\n"
-                      "                if (kids[ki].row < t->count) skip[kids[ki].row >> 6] |= UINT64_C(1) << (kids[ki].row & 63u);\n"
-                      "        }\n");
-        }
+        if (hier) gen_far_skip_begin(o);
         sb_printf(o, "        for (uint32_t c = 0u; c < t->chunks; c++) {\n"
                      "            const uint32_t n = purr_table_rows(t, sh, c);\n"
                      "            const purr_entity *const ent = purr_table_column(t, cols, c, 0u);\n"

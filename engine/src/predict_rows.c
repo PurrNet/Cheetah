@@ -490,6 +490,17 @@ bool purr_predict_far_box_f32(purr_table *const t, const purr_columns *const col
     return any;
 }
 
+uint64_t *purr_predict_far_skip_bits(const uint32_t row_count, const uint32_t head, const purr_far_kid *const kids)
+{
+    const size_t words = ((size_t)row_count + 63u) >> 6;
+    uint64_t *const skip = purr_scratch_memory(words * sizeof *skip);
+    memset(skip, 0, words * sizeof *skip);
+    for (uint32_t ki = head; ki != UINT32_MAX; ki = kids[ki].next) {
+        if (kids[ki].row < row_count) skip[kids[ki].row >> 6] |= UINT64_C(1) << (kids[ki].row & 63u);
+    }
+    return skip;
+}
+
 static inline bool skip_row(const uint64_t *const skip_bits, const uint32_t row)
 {
     return (skip_bits[row >> 6] >> (row & 63u) & 1u) != 0u;

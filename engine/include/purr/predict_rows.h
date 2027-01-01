@@ -127,6 +127,16 @@ static inline __attribute__((always_inline)) void purr_lane_cow_1(purr_page **sl
 void purr_predict_arch_flags(const purr_table *t, const purr_columns *cols, uint32_t far_col, bool need_far,
                              bool *has_near, bool *has_far);
 
+// Parented row entry collected once per predict_far pass for hierarchy games.
+typedef struct purr_far_kid {
+    uint32_t arch, row, next;
+    purr_entity e, parent;
+} purr_far_kid;
+
+// Builds a scratch-allocated row bitset marking every parented row in an archetype's
+// intrusive `kids` list (head == UINT32_MAX when empty).
+uint64_t *purr_predict_far_skip_bits(uint32_t row_count, uint32_t head, const purr_far_kid *kids);
+
 // Chunk-wise far tagging helpers for Prediction.Owned and predictionRange.
 // Each computes the exact same answer per row as generated `purr_predict_row`
 // (box bounds for Range, direct Owner column or unowned archetype for Owned)
