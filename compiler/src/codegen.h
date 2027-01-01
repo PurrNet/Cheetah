@@ -72,6 +72,7 @@ typedef struct codegen_options {
     bool again; // It's that second time
     bool no_objects; // Every one is a plain value, whatever the game's files say: for comparisons
     const struct sharing_options *sharing; // If set, which types' objects are in the store is written there (mentions.h)
+    bool rows_apart;         // Each kind's loops written anew, not taken from one alike (row_kind): for comparisons.
     bool no_cached;          // `cached` functions run every time they're called, remembering nothing: for comparisons.
     bool keep_transforms;    // Every Transform a prefab offers is kept, reached or not (transform_kept.inc): for comparisons.
     bool server; // Preserve the client compatibility identity; emit server build metadata.
