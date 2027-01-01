@@ -95,6 +95,8 @@ export function split(lines: readonly Line[], given: With): Split {
 class Splitter {
     private readonly plans = new Map<ts.Node, Plan>();
     private readonly gone = new Map<ts.Symbol, Gone>();
+    /** ...and by their plan. */
+    private readonly goneOf = new Map<Plan, ts.Symbol[]>();
     private readonly changes: SplitChange[] = [];
     private readonly left: SplitNote[] = [];
     private readonly whole = new Map<Made, Whole>();
@@ -229,7 +231,9 @@ class Splitter {
     /** What `one`'s constructor is handed and its fields hold that go: the scene, and a frame that nobody gives. */
     private goes(plan: Plan, one: Made): void {
         const go = (symbol: ts.Symbol | undefined, isScene: boolean) => {
-            if (symbol) this.gone.set(symbol, { plan, isScene });
+            if (!symbol) return;
+            if (!this.gone.has(symbol)) (this.goneOf.get(plan) ?? this.goneOf.set(plan, []).get(plan)!).push(symbol);
+            this.gone.set(symbol, { plan, isScene });
         };
         const maker = makerOf(one.node);
         for (const p of maker?.parameters ?? []) {
@@ -270,7 +274,7 @@ class Splitter {
 
     /** The project's types of what the constructors of `plan` are handed, without what goes. */
     private types(plan: Plan): void {
-        for (const symbol of [...this.gone].filter(([, g]) => g.plan === plan).map(([s]) => s)) for (const d of symbol.declarations ?? []) {
+        for (const symbol of this.goneOf.get(plan) ?? []) for (const d of symbol.declarations ?? []) {
             if (!ts.isPropertySignature(d) || !this.given.isWhole(d.getSourceFile())) continue;
             const own = this.own(d), owner = d.parent, name = ts.isInterfaceDeclaration(owner) ? owner.name.text : ts.isTypeAliasDeclaration(owner.parent) ? owner.parent.name.text : null;
             own.cut(d);

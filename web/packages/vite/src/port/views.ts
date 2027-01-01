@@ -69,8 +69,8 @@ export class Views {
     private readonly names = new Map<ts.Symbol, ts.Identifier[]>();
     /** The page's objects that are a part of another: `this.body.add(this.wheel)`. */
     private parts: Set<ts.Symbol> | undefined;
-    /** The project's methods by each name. */
-    private readonly methods = new Map<string, readonly ts.MethodDeclaration[]>();
+    /** By each name of a method: the classes that have one, and those that one of these extends. */
+    private readonly methods = new Map<string, { readonly own: ReadonlySet<ts.Node>; readonly under: ReadonlySet<ts.Node> }>();
 
     /**
      * `ticks`: what the match calls of the classes that it has, `ours`, whose methods may have a View.
@@ -273,19 +273,24 @@ export class Views {
     /** Whether no class under or above `f`'s has another method for it: which of them runs isn't known. */
     private isAlone(f: ts.FunctionLikeDeclaration): boolean {
         if (!ts.isMethodDeclaration(f)) return true;
-        const name = f.name.getText(), has = this.methods.get(name) ?? this.calls.named(name).flatMap(at => ts.isMethodDeclaration(at.parent) && at.parent.name === at ? [at.parent] : []);
-        this.methods.set(name, has);
-        return has.every(m => m === f || !this.isUnder(m.parent, f.parent) && !this.isUnder(f.parent, m.parent));
+        const name = f.name.getText();
+        let has = this.methods.get(name);
+        if (!has) {
+            const own = this.calls.named(name).flatMap(at => ts.isMethodDeclaration(at.parent) && at.parent.name === at ? [at.parent.parent] : []);
+            this.methods.set(name, has = { own: new Set(own), under: new Set(own.flatMap(one => this.above(one))) });
+        }
+        return !has.under.has(f.parent) && !this.above(f.parent).some(one => has.own.has(one));
     }
 
-    /** Whether the class `one` is `top`, or extends it. */
-    private isUnder(one: ts.Node, top: ts.Node): boolean {
-        for (let at: ts.Node | undefined = one, n = 0; at && n < 40; n++) {
-            if (at === top) return true;
+    /** The classes that `one` extends, from the next on. */
+    private above(one: ts.Node): readonly ts.Node[] {
+        const all: ts.Node[] = [];
+        for (let at: ts.Node | undefined = one; at && all.length < 40;) {
             const base: ts.Expression | undefined = ts.isClassLike(at) ? at.heritageClauses?.find(c => c.token === ts.SyntaxKind.ExtendsKeyword)?.types[0] : undefined;
             at = base && this.checker.getTypeAtLocation(base).getSymbol()?.declarations?.find(ts.isClassLike);
+            if (at) all.push(at);
         }
-        return false;
+        return all;
     }
 
     /** Whether the match runs the line with `n`, and not in a View. */
