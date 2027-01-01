@@ -144,8 +144,11 @@ static bool editor_key(const build *b, const char *name, const file_list *output
     return ok;
 }
 
-static bool installed_library(const build *b, const char *name, file_list *objects)
+static bool installed_library(const build *from, const char *name, file_list *objects)
 {
+    build as_library = *from; // Only read. What works wherever it's loaded (config_flags) goes in a program too
+    as_library.library = true;
+    const build *b = &as_library;
     char *dir = path_join(b->root, "lib/editor");
     char *key = format("%s/%s.sha256", dir, name);
     char *expected = sys_file_size(key) == 64 ? sys_read_file(key, NULL) : NULL;
@@ -173,7 +176,6 @@ static const char *const *engine_of_this_machine(void *user)
     if (!editor_defaults(&editor_build)) return NULL;
     build here = *b; // Only read, but for what says what it's for
     here.opts = &editor_build;
-    here.library = true;
     here.universal = false;
     here.cache = format("%s/.purr/build-code", b->folder, NULL); // Where its program is made, for every build of the game
     const target game = build_target;

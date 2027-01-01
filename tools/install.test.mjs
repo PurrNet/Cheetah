@@ -192,6 +192,7 @@ test("the packaged CLI builds from a relocated installation and project", {
     const output = join(project, process.platform === "win32" ? "My build 雪.exe" : "My build 雪");
     run(work, command, ["build", project, "-o", output]);
     assert.ok(existsSync(output), `missing native game at ${output}`);
+    assert.ok(!existsSync(join(project, ".purr/native-debug/engine")), "a plain game takes the engine that came with purr");
 
     // The release runs this test on each host. A correct build alone could hide a
     // relocation miss: also prove the staged libraries replaced the native jobs.

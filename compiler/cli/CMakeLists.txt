@@ -198,6 +198,8 @@ if(PURR_NODE AND NOT PURR_EMBED_LLVM)
     add_test(NAME purr_cli_build_overlap COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_overlap_test.mjs"
         "$<TARGET_FILE:purr_cli>" "$<TARGET_FILE:purr_cli_build_compiler>" "${CMAKE_CURRENT_BINARY_DIR}/build overlap test"
         "$<TARGET_FILE:purr_cli_unity_schema_library>" "${PROJECT_SOURCE_DIR}/unity/Sample/Library/Purr/package/schema.json")
+    add_test(NAME purr_cli_shipped_engine COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/shipped_engine_test.mjs"
+        "$<TARGET_FILE:purr_cli>" "$<TARGET_FILE:purr_cli_build_compiler>" "${CMAKE_CURRENT_BINARY_DIR}/shipped engine test")
     add_test(NAME purr_cli_build_report COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_report_test.mjs"
         "$<TARGET_FILE:purr_cli>" "$<TARGET_FILE:purr_cli_build_compiler>" "${CMAKE_CURRENT_BINARY_DIR}/build report test")
     add_test(NAME purr_cli_generation COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/generation_test.mjs"
