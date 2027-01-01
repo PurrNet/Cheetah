@@ -1,4 +1,4 @@
-// The first player's game beside the game as it was: a pearl, a bite, and a bend. And two machines in one room, the second with a
+// The first player's game beside the game as it was: a pearl, a bite, and a bend, and a crab that bumps into rocks. And two machines in one room, the second with a
 // slow line: with a range of 700 pixels it predicts the eel and the crate that are near its fish, and shows the far ones as the
 // first's machine last confirmed them, until its fish gets there.
 import { join } from 'node:path';
@@ -61,6 +61,10 @@ export async function play({ web, url, open, check }) {
             check(`${what}: at the same place after each of ${TICKS} ticks`, a.length === TICKS * each && b.length === a.length && far < 0,
                 far < 0 ? `${a.length} and ${b.length} places` : `tick ${tick + 1}: ${JSON.stringify(a.slice(tick * each, tick * each + each))}, and ${JSON.stringify(b.slice(tick * each, tick * each + each))} before it was ported`);
         }
+        // The two physics hear of a bump a tick apart or so, and the crab walks 2 pixels a tick
+        const [crab, then] = [now, before].map(({ places }) => places[3].map(([x]) => x)), apart = Math.max(...crab.map((x, i) => Math.abs(x - then[i])));
+        const turns = all => { let way = 0; return all.flatMap((x, i) => { const to = Math.sign(Math.round((x - (all[i - 1] ?? x)) * 10)), is = to && way && to !== way; way = to || way; return is ? [i] : []; }); };
+        check('the crab: turns at the same rocks', crab.length === TICKS && turns(crab).length >= 3 && turns(crab).length === turns(then).length && turns(crab).every((t, i) => Math.abs(t - turns(then)[i]) <= 2 * (i + 1)) && apart <= 2 * 2 * (turns(then).length + 1), `${apart} apart, turns at ${turns(crab)} and ${turns(then)}`);
         const turned = now.turns.findIndex((turn, i) => Math.abs(turn - before.turns[i]) > 0.001);
         check('...turned the same way, with the same score and pearls', turned < 0 && `${now.scores}` === `${before.scores}` && `${now.taken}` === `${before.taken}`, `${turned}\n${now.scores}\n${before.scores}`);
     } finally {

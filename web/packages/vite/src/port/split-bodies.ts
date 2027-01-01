@@ -614,12 +614,14 @@ export class Bodies {
     /** What `one`'s constructor says of its body, and those of the classes above it. */
     private shape(one: Made): Shape {
         const line = this.plans.get(one.node)!.line, shape: Shape = one.above && line.all.includes(one.above) ? { ...this.shape(one.above) } : { size: null, circle: null, offset: null, immovable: false, floats: false, bounce: null, scale: [1, 1], origin: [0.5, 0.5] };
-        const isCentred = !/\.(?:Graphics|Container)$/.test(engineBase(this.checker, line.top.node) ?? ""), yes = (e: ts.Expression | undefined) => !e || this.constants.of(e) !== false, init = this.given.initOf(one), number = (e: ts.Expression | undefined) => {
+        const engines = engineBase(this.checker, line.top.node) ?? "", isCentred = !/\.(?:Graphics|Container)$/.test(engines), yes = (e: ts.Expression | undefined) => !e || this.constants.of(e) !== false, init = this.given.initOf(one), number = (e: ts.Expression | undefined) => {
             const is = e && this.constants.of(e);
             return typeof is === "number" ? is : null;
         };
         /** `this.width` of a Zone, as its constructor is told it. */
         const drawn = this.drawn(one), its = (e: ts.Expression) => drawn && ts.isPropertyAccessExpression(bare(e)) && /^this\.(?:width|height)$/.test(bare(e).getText()) ? drawn[bare(e).getText() === "this.width" ? 0 : 1] : e;
+        /** `setSize` of an Arcade sprite is its body's, whatever its types say. */
+        const isArcades = /\.Arcade\.(?:Image|Sprite)$/.test(engines);
         const call = (name: string, [x, y, z]: readonly ts.Expression[], isBodys: boolean): void => {
             if ((name === "setSize" && isBodys || name === "setBodySize") && x) {
                 Object.assign(shape, { size: [its(x), its(y ?? x)], circle: null });
@@ -649,7 +651,7 @@ export class Bodies {
                 if (!at || !links.length || at.kind !== A.ThisKeyword && !this.isBody(at)) continue;
                 const of = [...init].find(m => ts.isMethodDeclaration(m) && this.calls.of(m).includes(links[0]!.call));
                 if (of) run(of);
-                else for (const l of links) call(l.name, l.call.arguments, this.isBody(at));
+                else for (const l of links) call(l.name, l.call.arguments, isArcades || this.isBody(at));
             }
         };
         const maker = [...init].find(ts.isConstructorDeclaration);
@@ -1009,8 +1011,8 @@ export class Bodies {
             const [x, y] = [name(one), name(two)], first = x ?? y!, other = x ? two : one, ours = x && y ? x === y ? `another ${x}` : y : null, named = bare(call.arguments[x ? 1 : 0] ?? call);
             /** One of the project's that is still Phaser's. */
             const stays = [...other.made].map(m => (m as ts.ClassDeclaration).name?.text).filter(Boolean)[0], word = ts.isPropertyAccessExpression(named) ? named.name.text : ts.isIdentifier(named) ? named.text : "something";
-            this.given.say(call, isHeard || !isBump ? `Phaser no longer tells when ${first} meets ${ours ?? stays ?? (other.hasTiles ? "a tile" : word)}. Hear it in ${first} with @on(Physics2D.Touched).`
-                : ours ? `${first} bumps into ${ours} by its own body. Take this line out.`
+            if (isHeard || !isBump) this.given.say(call, `Phaser no longer tells when ${first} meets ${ours ?? stays ?? (other.hasTiles ? "a tile" : word)}. Hear it in ${first} with @on(Physics2D.Touched).`);
+            if (isBump && !(isHeard && ours)) this.given.say(call, ours ? `${first} bumps into ${ours} by its own body. Take this line out.`
                 : stays ? `${first} doesn't bump into ${stays}, which is still Phaser's. Give ${stays} a Physics2D.Body.`
                 : other.hasTiles ? `${first} bumps into none of Phaser's tiles. Give the match a Physics2D.TilemapCollider.`
                 : other.hasOthers ? `${first} bumps into none of Phaser's pictures. Give those a static Physics2D.Body.`

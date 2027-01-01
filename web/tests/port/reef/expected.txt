@@ -1,3 +1,54 @@
+src/crab.ts: ported
+--- src/crab.ts
++++ src/crab.ts (ported)
+@@ -1,24 +1,38 @@
++import { defineEntity, Physics2D, simulate, Simulated, Vec2, Vec3, View } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ 
+ /** Walks to and fro between two rocks. */
+-export class Crab extends Phaser.Physics.Arcade.Image {
++export class Crab extends Simulated {
++    // Its body is in CrabEntity. Boxes bump into each other a little differently than in Phaser.
++    sprite: Phaser.GameObjects.Image | null = null;
+     private speed = 120;
+ 
+-    constructor(scene: Phaser.Scene, x = 0, y = 0) {
+-        super(scene, x, y, "crab");
+-        scene.add.existing(this);
+-        scene.physics.add.existing(this);
+-        this.setSize(24, 14);
++    constructor(x = 0, y = 0) {
++        super();
++        this.position = new Vec3(x, y, 0);
+     }
+ 
+-    update(): void {
+-        this.setVelocityX(this.speed);
+-        this.setFlipX(this.speed < 0);
++    @simulate update(body: Physics2D.Body): void {
++        body.velocity = new Vec2(this.speed, body.velocity.y);
++        View(() => this.sprite?.setFlipX(this.speed < 0));
+     }
+ 
+     turn(): void {
+         this.speed = -this.speed;
+     }
++}
++
++/** A Crab with its body. */
++export const CrabEntity = defineEntity({
++    crab: Crab,
++    body: new Physics2D.Body({ gravityScale: 0, fixedRotation: true }),
++    box: new Physics2D.BoxCollider({ size: new Vec2(24, 14), friction: 0 }),
++});
++
++/** Makes what shows a Crab. */
++export function crabSprite(scene: Phaser.Scene, crab: Crab) {
++    crab.sprite = scene.add.image(0, 0, "crab");
++    return crab.sprite;
+ }
+ 
+ export class Rock extends Phaser.Physics.Arcade.Image {
 src/eel.ts: ported
 --- src/eel.ts
 +++ src/eel.ts (ported)
@@ -184,6 +235,9 @@ src/pearl.ts: ported
  }
 
 Done:
+  src/crab.ts:5: split: Crab: its picture is in sprite, which crabSprite makes, and its body in CrabEntity
+  src/crab.ts:15: tick: update
+  src/crab.ts:17: wrapped: `this.sprite?.setFlipX(this.speed < 0)` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
   src/eel.ts:5: split: Eel: its picture is in sprite, which eelSprite makes
   src/eel.ts:16: tick: update
   src/eel.ts:23: wrapped: `this.tail.rotation = Math.sin(this.age / 6) * 0.5` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
@@ -196,28 +250,33 @@ Done:
   src/pearl.ts:16: tick: update: delta was in milliseconds
 
 Stays as it is:
-  src/reef.ts:7: Reef is a Phaser Scene, so it stays the page's.
+  src/reef.ts:8: Reef is a Phaser Scene, so it stays the page's.
 
 Check these:
   src/eel.ts:17: These lines run once a tick now. Check their speed.
 
-Left for you (16 things):
-  src/eel.ts:5: The match counts in meters, with y up. Write purr({ pixels: true }) in your Vite config.
+Left for you (21 things):
+  src/crab.ts:5: The match counts in meters, with y up. Write purr({ pixels: true }) in your Vite config.
+  src/crab.ts:5: The page shows no Crab yet. Add sim.models(Crab, crab => crabSprite(this, crab)) to its scene.
   src/eel.ts:5: The page shows no Eel yet. Add sim.models(Eel, eel => eelSprite(this, eel)) to its scene.
   src/fish.ts:5: The page shows no Fish yet. Add sim.models(Fish, fish => fishSprite(this, fish)) to its scene.
   src/fish.ts:11: Keys reads this machine's keyboard. Make it a class that extends Input.
   src/fish.ts:40: A player who joins later doesn't see this. Keep it in a field and show it in a @view.
   src/pearl.ts:4: The page shows no Pearl yet. Add sim.models(Pearl, pearl => pearlSprite(this, pearl)) to its scene.
-  src/reef.ts:22: The page can't make a Fish. Make it in a @simulate, @on or @command method.
-  src/reef.ts:23: The page can't make a Pearl. Make it in a @simulate, @on or @command method.
-  src/reef.ts:24: The page can't make an Eel. Make it in a @simulate, @on or @command method.
-  src/reef.ts:30: The match calls Fish.update each tick. Take this call out.
-  src/reef.ts:32: The match calls Pearl.update each tick. Take this call out.
-  src/reef.ts:33,39: Fish isn't a Phaser object any more. Use its sprite or its position.
-  src/reef.ts:34: PTS0007: The page can't call take: it changes taken (pearl.ts:28), which only the match can. Call it in a @simulate, @on or @command method.
-  src/reef.ts:35: PTS0007: The page can't call eat: it changes score (fish.ts:32), which only the match can. Call it in a @simulate, @on or @command method.
-  src/reef.ts:38: The match calls Eel.update each tick. Take this call out.
-  src/reef.ts:39: PTS0007: The page can't call bitten: it changes score (fish.ts:38), which only the match can. Call it in a @simulate, @on or @command method.
+  src/reef.ts:26: The page can't make a Fish. Make it in a @simulate, @on or @command method.
+  src/reef.ts:27: The page can't make a Pearl. Make it in a @simulate, @on or @command method.
+  src/reef.ts:28: The page can't make an Eel. Make it in a @simulate, @on or @command method.
+  src/reef.ts:29: The page can't make a Crab. Make it in a @simulate, @on or @command method.
+  src/reef.ts:30: Phaser no longer tells when Crab meets Rock. Hear it in Crab with @on(Physics2D.Touched).
+  src/reef.ts:30: Crab doesn't bump into Rock, which is still Phaser's. Give Rock a Physics2D.Body.
+  src/reef.ts:36: The match calls Fish.update each tick. Take this call out.
+  src/reef.ts:38: The match calls Pearl.update each tick. Take this call out.
+  src/reef.ts:39,45: Fish isn't a Phaser object any more. Use its sprite or its position.
+  src/reef.ts:40: PTS0007: The page can't call take: it changes taken (pearl.ts:28), which only the match can. Call it in a @simulate, @on or @command method.
+  src/reef.ts:41: PTS0007: The page can't call eat: it changes score (fish.ts:32), which only the match can. Call it in a @simulate, @on or @command method.
+  src/reef.ts:44: The match calls Eel.update each tick. Take this call out.
+  src/reef.ts:45: PTS0007: The page can't call bitten: it changes score (fish.ts:38), which only the match can. Call it in a @simulate, @on or @command method.
+  src/reef.ts:47: The match calls Crab.update each tick. Take this call out.
 
 Nothing was written. Run it again with `--write` to write these changes.
 (code 4)

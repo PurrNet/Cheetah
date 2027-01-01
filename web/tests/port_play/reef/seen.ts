@@ -25,7 +25,7 @@ Object.assign(window, {
     crates: () => Crate.far.length,
     seen: () => ({
         keys: [...Recorder.keys], scores: [...Recorder.scores], taken: [...Recorder.taken], turns: [...Recorder.turns],
-        places: [Recorder.fish, Recorder.pearls, Recorder.eels].map(points), crates: [Crate.near, Crate.far].map(points),
+        places: [Recorder.fish, Recorder.pearls, Recorder.eels, Recorder.crab].map(points), crates: [Crate.near, Crate.far].map(points),
     }),
     frames: () => frames,
     score: () => (page.scene.getScene("reef").children.list.find((one) => one.type === "Text") as Phaser.GameObjects.Text).text,

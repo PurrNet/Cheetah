@@ -1,3 +1,32 @@
+diff --git a/src/crab.ts b/src/crab.ts
+index 395ad17..371a83d 100644
+--- a/src/crab.ts
++++ b/src/crab.ts
+@@ -1,4 +1,4 @@
+-import { defineEntity, Physics2D, simulate, Simulated, Vec2, Vec3, View } from "@purrnet/cheetah";
++import { defineEntity, on, Physics2D, simulate, Simulated, Vec2, Vec3, View } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ 
+ /** Walks to and fro between two rocks. */
+@@ -17,7 +17,7 @@ export class Crab extends Simulated {
+         View(() => this.sprite?.setFlipX(this.speed < 0));
+     }
+ 
+-    turn(): void {
++    @on(Physics2D.Touched) turn(): void {
+         this.speed = -this.speed;
+     }
+ }
+@@ -43,3 +43,9 @@ export class Rock extends Phaser.Physics.Arcade.Image {
+         this.setSize(20, 40);
+     }
+ }
++
++/** What a Crab bumps into, beside Phaser's picture of it. */
++export const RockEntity = defineEntity({
++    body: new Physics2D.Body({ type: "static" }),
++    box: new Physics2D.BoxCollider({ size: new Vec2(20, 40) }),
++});
 diff --git a/src/fish.ts b/src/fish.ts
 index e179d1f..3c2c80c 100644
 --- a/src/fish.ts
@@ -68,16 +97,18 @@ index ede6fde..2a8a826 100644
      }
  }
 diff --git a/src/reef.ts b/src/reef.ts
-index ede2057..7b6d51c 100644
+index de64b53..35fe750 100644
 --- a/src/reef.ts
 +++ b/src/reef.ts
-@@ -1,44 +1,41 @@
+@@ -1,51 +1,46 @@
 +import { Simulation } from "@purrnet/phaser";
  import Phaser from "phaser";
+-import { Crab, Rock } from "./crab";
 -import { Eel } from "./eel";
 -import { Fish } from "./fish";
 -import { Keys } from "./keys";
 -import { Pearl } from "./pearl";
++import { Crab, crabSprite, Rock } from "./crab";
 +import { Eel, eelSprite } from "./eel";
 +import { Fish, fishSprite } from "./fish";
 +import { game } from "./game/game.js";
@@ -87,6 +118,7 @@ index ede2057..7b6d51c 100644
 -    fish!: Fish;
 -    pearls: Pearl[] = [];
 -    eels: Eel[] = [];
+-    crab!: Crab;
 +    sim: Simulation | null = null;
      private score!: Phaser.GameObjects.Text;
  
@@ -100,9 +132,14 @@ index ede2057..7b6d51c 100644
          this.draw("pearl", 12, 12);
          this.draw("eel", 36, 10);
          this.draw("tail", 20, 6);
+         this.draw("crab", 24, 14);
+         this.draw("rock", 20, 40);
 -        this.fish = new Fish(this, 100, 300, new Keys());
 -        for (const x of [400, 700, 1000]) this.pearls.push(new Pearl(this, x, 300));
 -        this.eels.push(new Eel(this, 600, 300, 100), new Eel(this, 2000, 300, 100));
+-        this.crab = new Crab(this, 1200, 60);
+-        this.physics.add.collider(this.crab, [new Rock(this, 1100, 60), new Rock(this, 1300, 60)], () => this.crab.turn());
++        for (const x of [1100, 1300]) new Rock(this, x, 60);
          this.score = this.add.text(10, 10, "0").setScrollFactor(0);
 -        this.cameras.main.startFollow(this.fish);
 +        // ?relay=ws://... meets on that relay
@@ -115,6 +152,7 @@ index ede2057..7b6d51c 100644
 +        });
 +        sim.models(Pearl, (pearl) => pearlSprite(this, pearl));
 +        sim.models(Eel, (eel) => eelSprite(this, eel));
++        sim.models(Crab, (crab) => crabSprite(this, crab));
 +        this.sim = sim;
      }
  
@@ -130,6 +168,7 @@ index ede2057..7b6d51c 100644
 -            eel.update();
 -            if (Phaser.Math.Distance.BetweenPoints(this.fish, eel) < 30) this.fish.bitten();
 -        }
+-        this.crab.update();
 -        this.score.setText(`${this.fish.score}`);
 +    update(): void {
 +        this.sim?.frame();
@@ -140,11 +179,12 @@ index ede2057..7b6d51c 100644
      /** A texture with no file: a light ellipse. */
 diff --git b/src/rules.ts b/src/rules.ts
 new file mode 100644
-index 0000000..0a6e6a5
+index 0000000..56d04ce
 --- /dev/null
 +++ b/src/rules.ts
-@@ -0,0 +1,30 @@
-+import { Events, on, simulate, Simulated, type i32 } from "@purrnet/cheetah";
+@@ -0,0 +1,33 @@
++import { Events, on, simulate, Simulated, Vec2, type i32 } from "@purrnet/cheetah";
++import { CrabEntity, RockEntity } from "./crab";
 +import { Eel } from "./eel";
 +import { Fish } from "./fish";
 +import { Pearl } from "./pearl";
@@ -159,6 +199,8 @@ index 0000000..0a6e6a5
 +            for (const x of [400, 700, 1000]) new Pearl(x, 300);
 +            new Eel(600, 300, 100);
 +            new Eel(2000, 300, 100);
++            CrabEntity.spawn({ position: new Vec2(1200, 60) });
++            for (const x of [1100, 1300]) RockEntity.spawn({ position: new Vec2(x, 60) });
 +        }
 +        Rules.players++;
 +    }
