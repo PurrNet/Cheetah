@@ -1,0 +1,74 @@
+Three.js's MathUtils that only work a number out: each part once, in the order it's written, and Three.js's own answer. Numbers are said in whole parts, as 64 bits show more of one than 32.
+
+### ThreeClamp
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; hp: i32 = 7; at: f32 = 0.5;
+    next(by: i32): i32 { this.n = this.n * 10 + by; return by; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${THREE.MathUtils.clamp(this.at, 0, 1)} ${THREE.MathUtils.clamp(this.at * 4, 0, 1)} ${THREE.MathUtils.clamp(this.at - 3, -1.5, 1)}`);
+        this.hp = THREE.MathUtils.clamp(this.hp + 5, 0, 10); this.out.push(`${this.hp}`);
+        this.hp = THREE.MathUtils.clamp(this.next(3), this.next(4), this.next(5)); this.out.push(`${this.hp} ${this.n}`);
+        this.out.push(`${THREE.MathUtils.clamp(5, 8, 2)} ${THREE.MathUtils.clamp(this.hp, 8, 2)}`);
+        const left = this.hp - THREE.MathUtils.clamp(this.hp, 1, 2) * 2; this.out.push(`${left}`);
+    }
+}
+
+### ThreeOrder
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0;
+    next(by: f32): f32 { this.n += 1; return by * this.n; }
+    say(v: f32) { this.out.push(`${Math.round(v * 1000)} ${this.n}`); this.n = 0; }
+    @on(Events.Spawned) run() {
+        this.say(THREE.MathUtils.clamp(this.next(9), this.next(1), this.next(2)));
+        this.say(THREE.MathUtils.lerp(this.next(1), this.next(2), this.next(0.25)));
+        this.say(THREE.MathUtils.damp(this.next(8), this.next(2), this.next(1), this.next(0.125)));
+        this.say(THREE.MathUtils.mapLinear(this.next(4), this.next(1), this.next(5), this.next(0.5), this.next(3)));
+        this.say(THREE.MathUtils.inverseLerp(this.next(1), this.next(2), this.next(1)));
+        this.say(THREE.MathUtils.smoothstep(this.next(2), this.next(0.5), this.next(1)));
+        this.say(THREE.MathUtils.smootherstep(this.next(2), this.next(0.5), this.next(1)));
+        this.say(THREE.MathUtils.euclideanModulo(this.next(-7.5), this.next(1.5)));
+        this.say(THREE.MathUtils.pingpong(this.next(5), this.next(1)));
+        this.say(THREE.MathUtils.pingpong(this.next(1.25))); this.say(THREE.MathUtils.pingpong(this.next(-3.25)));
+        this.say(THREE.MathUtils.degToRad(this.next(90))); this.say(THREE.MathUtils.radToDeg(this.next(2)));
+    }
+}
+
+### ThreeEnds
+export class It extends Simulated {
+    out: string[] = []; x: f32 = 2; turns: i32 = -7;
+    @on(Events.Spawned) run() {
+        const { x } = this;
+        this.out.push(`${THREE.MathUtils.smoothstep(x, 2, 3)} ${THREE.MathUtils.smoothstep(x, 1, 2)} ${THREE.MathUtils.smoothstep(x, 1, 3)}`);
+        this.out.push(`${THREE.MathUtils.smootherstep(x, 2, 3)} ${THREE.MathUtils.smootherstep(x, 1, 2)} ${THREE.MathUtils.smootherstep(x, 1, 3)}`);
+        this.out.push(`${THREE.MathUtils.inverseLerp(x, x, 5)} ${THREE.MathUtils.inverseLerp(x, 4, 5)} ${THREE.MathUtils.lerp(x, 4, 0)} ${THREE.MathUtils.lerp(x, 4, 1)}`);
+        this.turns = THREE.MathUtils.euclideanModulo(this.turns, 4); this.out.push(`${this.turns} ${THREE.MathUtils.euclideanModulo(-4, 4) === 0}`);
+        this.out.push(`${Math.round(90 * THREE.MathUtils.DEG2RAD * 100)} ${Math.round(x * THREE.MathUtils.RAD2DEG)}`);
+    }
+}
+
+### ThreeByName
+const { clamp, lerp: itMix, DEG2RAD: IT_TURN } = THREE.MathUtils;
+const itModulo = THREE.MathUtils.euclideanModulo, ItMaths = THREE.MathUtils;
+const IT_QUARTER = THREE.MathUtils.degToRad(90), IT_LIMITS = { most: THREE.MathUtils.clamp(12, 0, 10), turn: THREE.MathUtils.DEG2RAD };
+function itClamped(x: f32): f32 { return THREE.MathUtils.clamp(x, 0, 1); }
+export class It extends Simulated {
+    static readonly half = THREE.MathUtils.degToRad(180);
+    out: string[] = []; angle: f32 = THREE.MathUtils.degToRad(45); lane: i32 = 1;
+    @on(Events.Spawned) run() {
+        this.out.push(`${clamp(this.lane, 2, 3)} ${itMix(this.lane, 3, 0.5)} ${itModulo(-1, 3)} ${ItMaths.clamp(this.lane, 5, 6)}`);
+        this.out.push(`${Math.round(IT_QUARTER * 1000)} ${Math.round(It.half * 1000)} ${Math.round(this.angle * 1000)} ${Math.round(IT_TURN * 100000)}`);
+        this.out.push(`${IT_LIMITS.most} ${Math.round(IT_LIMITS.turn * 100000)} ${itClamped(this.lane + 4)} ${itClamped(-2)}`);
+        this.lane = clamp(this.lane + 5, 0, 2); this.out.push(`${this.lane}`);
+    }
+}
+
+### ThreeMissing
+export class It extends Simulated {
+    out: string[] = []; aim: f32 | null = null; calls: i32 = 0;
+    near(): f32 { this.calls += 1; return 3; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${THREE.MathUtils.clamp(this.aim ?? this.near(), 0, 2)} ${this.calls}`); this.aim = 1;
+        this.out.push(`${THREE.MathUtils.clamp(this.aim ?? this.near(), 0, 2)} ${this.calls}`);
+        const far = this.aim !== null && THREE.MathUtils.lerp(this.aim, this.near(), 0.5) > 1.5; this.out.push(`${far} ${this.calls}`);
+    }
+}

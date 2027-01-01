@@ -14,6 +14,7 @@ import { oneField } from "./again.js";
 import { CUT, cutOf, type Cut } from "./cuts.js";
 import { writesIn } from "./effects.js";
 import { Forms, goesOn, hides, NAME, type Form } from "./forms.js";
+import { GivenAs } from "./given-as.js";
 import { Gives } from "./gives.js";
 import { functionOf, LocalFunctions, madeText, onOneLine, type Lifted } from "./lifted.js";
 import { isApart, isLeft, isLoopStep, loopNamed, loopOf, partsOf } from "./loops.js";
@@ -160,9 +161,9 @@ export function rewritten(program: ts.Program, from: readonly ts.SourceFile[], s
     const objects = new Objects(checker, asked, node => isMatchs(node, reached), isPages, isTaken);
     const overrides = new Overrides(checker, asked), rests = new Rests(checker, asked, overrides, f => (ts.isMethodSignature(f) ? ts.isInterfaceDeclaration(f.parent)
         : isMatchs(f, reached) && (reached.has(f as Outer) ? modules.isSeen(f as Outer) : !ts.isArrowFunction(f) && !ts.isFunctionExpression(f) || isConstant(f))));
-    const gives = new Gives(checker, asked, overrides, f => ts.isMethodSignature(f) || isMatchs(f, reached)), functions = new LocalFunctions(checker, isTaken, modules, reached, objects, rests, gives);
+    const gives = new Gives(checker, asked, overrides, f => ts.isMethodSignature(f) || isMatchs(f, reached)), functions = new LocalFunctions(checker, isTaken, modules, reached, objects, rests, gives), given = new GivenAs(checker, sources);
     for (const file of asked) {
-        const written = new Rewriter(checker, file, members, false, functions, objects, rests, gives).written();
+        const written = new Rewriter(checker, file, members, false, functions, objects, rests, gives, given).written();
         if (written) files.set(file.fileName, written);
     }
     // (The page's other files: only what they read and set of the match's)
@@ -212,8 +213,8 @@ class Rewriter {
 
     constructor(private readonly checker: ts.TypeChecker, private readonly file: ts.SourceFile, private readonly members: Accessors, private readonly pages = false,
                 private readonly functions: LocalFunctions | null = null, private readonly objects: Objects | null = null, private readonly rests: Rests | null = null,
-                private readonly untyped: Gives | null = null) {
-        this.forms = new Forms(checker, e => this.stays(e), e => this.isLine(e));
+                private readonly untyped: Gives | null = null, given: GivenAs | null = null) {
+        this.forms = new Forms(checker, e => this.stays(e), e => this.isLine(e), given);
     }
 
     written(): Written | null {

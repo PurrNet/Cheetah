@@ -71,6 +71,10 @@ export class Ship extends Simulated {
 - **Names.** `Simulated` has an `alive` already, so your class's own `alive` becomes `isAlive` in the whole project.
 - **Types**, where the values say which: `hp: any = 10` becomes `hp: i32 = 10`, and `target!: string` becomes `target?: string`
   where your code asks whether it's `undefined`.
+- **Lines that only draw**, like `this.mesh.visible = false`, `this.label.setText("Hit")` or `this.hitSound.play()`. They go in
+  `View(() => ...)` where they stand, so they run once for each player ([Views](views.md)). A line that moves, turns or sizes a
+  mesh or a sprite stays and is listed for you, as that can be where the thing is in the match. So does a line that changes what
+  your simulated code reads, like `if (this.mesh.visible)`.
 
 A file it can't read whole is never changed, and running it again changes nothing.
 

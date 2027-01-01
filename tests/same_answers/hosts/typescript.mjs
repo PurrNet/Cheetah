@@ -31,6 +31,8 @@ import effects from "./typescript/effects.mjs";
 
 const web = join(dirname(fileURLToPath(import.meta.url)), "../../../web");
 const IMPORT = 'import { Events, Match, on, Quat, Simulated, simulate, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";\n';
+// A case that names THREE has it: Node runs Three.js's own
+const THREE = 'import * as THREE from "three";\n', asks = source => /\bTHREE\b/.test(source);
 
 // JavaScript's own strengths, but a shift's, which is in parentheses beside `<` and `>`: TypeScript takes the bare
 // `a << 4 > (b)` for a call of `a` with a type between `<` and `>`, and refuses it
@@ -128,7 +130,8 @@ export default async function typescript(options) {
     mkdirSync(src, { recursive: true });
     writeFileSync(join(game, "tsconfig.json"), JSON.stringify({ compilerOptions: { target: "ES2022", module: "ESNext", moduleResolution: "Bundler",
         lib: ["ES2022"], types: [], strict: true, noEmit: true, skipLibCheck: true,
-        paths: { "@purrnet/cheetah": [resolve(web, "packages/cheetah/dist/index.d.ts").replaceAll("\\", "/")] } }, include: ["src"] }));
+        paths: { "@purrnet/cheetah": [resolve(web, "packages/cheetah/dist/index.d.ts").replaceAll("\\", "/")],
+            three: [resolve(web, "node_modules/@types/three/index.d.ts").replaceAll("\\", "/")] } }, include: ["src"] }));
     const frontend = new Frontend(game);
     const named = c => c.source.replace(/\bIt(?=[A-Z_]|\b)/g, c.name);
 
@@ -137,7 +140,8 @@ export default async function typescript(options) {
         const answers = new Map(), page = join(options.work, "plain.mjs");
         const code = c => ts.transpileModule(named(c), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, experimentalDecorators: true } }).outputText.replace(/^export /gm, "");
         for (let left = list; left.length;) {
-            writeFileSync(page, `const say = said => console.log("@@" + JSON.stringify(said));\nasync function one(name, code) {\n    say([name]);\n    try {\n`
+            const three = left.some(c => asks(c.source)) ? `globalThis.THREE = await import(${JSON.stringify(pathToFileURL(join(web, "node_modules/three/build/three.module.js")).href)});\n` : "";
+            writeFileSync(page, `${three}const say = said => console.log("@@" + JSON.stringify(said));\nasync function one(name, code) {\n    say([name]);\n    try {\n`
                 + `        const it = new Function(\`${PAGE}\${code}\\nconst it = new \${name}(); it.run(); return it;\`)();\n`
                 + `        if (/\\bawait\\b/.test(code)) for (let tick = 0; tick < 2; tick++) await new Promise(setImmediate);\n`
                 + `        say([name, it.out]);\n    } catch (e) {\n        say([name, { error: String(e.message) }]);\n    }\n}\n`
@@ -161,7 +165,7 @@ export default async function typescript(options) {
     function lower(list) {
         rmSync(src, { recursive: true, force: true });
         mkdirSync(src);
-        for (const c of list) writeFileSync(join(src, c.name + ".ts"), IMPORT + named(c));
+        for (const c of list) writeFileSync(join(src, c.name + ".ts"), IMPORT + named(c) + (asks(c.source) ? THREE : ""));
         writeFileSync(join(src, "Starter.ts"), IMPORT + list.map(c => `import { ${c.name} } from "./${c.name}.js";\n`).join("") +
             `export class Starter extends Simulated {\n    @on(Events.Started) static start() {\n${list.map(c => `        ${c.name}.spawn();\n`).join("")}    }\n}\n`);
         return frontend.lower({ title: "Same" });

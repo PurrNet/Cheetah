@@ -33,7 +33,7 @@ src/coin.ts: ported
 --- src/coin.ts
 +++ src/coin.ts (ported)
 @@ -1,7 +1,8 @@
-+import { Match, simulate, Simulated } from "@purrnet/cheetah";
++import { Match, simulate, Simulated, View } from "@purrnet/cheetah";
  import * as THREE from "three";
  import type { Car } from "./car";
  
@@ -58,6 +58,24 @@ src/coin.ts: ported
          this.age += delta;
          this.mesh.rotation.y = this.age * 3;
          this.mesh.position.y = 1 + Math.sin(this.age * 2) * 0.2;
+@@ -21,7 +24,7 @@
+             this.wait -= delta;
+             if (this.wait <= 0) {
+                 this.taken = false;
+-                this.mesh.visible = true;
++                View(() => { this.mesh.visible = true; });
+             }
+             return;
+         }
+@@ -30,7 +33,7 @@
+         if (dx * dx + dz * dz < 2) {
+             this.taken = true;
+             this.wait = 2.01;
+-            this.mesh.visible = false;
++            View(() => { this.mesh.visible = false; });
+             car.score++;
+         }
+     }
 src/ghost.ts: ported
 --- src/ghost.ts
 +++ src/ghost.ts (ported)
@@ -91,6 +109,8 @@ Done:
   src/car.ts:21: tick: update: delta was in seconds
   src/coin.ts:5: simulated: Coin
   src/coin.ts:18: tick: update: delta was in seconds
+  src/coin.ts:27: wrapped: `this.mesh.visible = true` in `View(() => ...)`: It only draws.
+  src/coin.ts:36: wrapped: `this.mesh.visible = false` in `View(() => ...)`: It only draws.
   src/ghost.ts:5: simulated: Ghost
   src/ghost.ts:17: tick: update: delta was in seconds
 
@@ -104,7 +124,7 @@ Left for you (21 things):
   src/coin.ts:13: PTS0003: A constructor can't set mesh, it's this machine's. Set it in sim.models(Coin, ...).
   src/coin.ts:14: PTS0003: A constructor can't use mesh, it's this machine's. Use it in sim.models(Coin, ...).
   src/coin.ts:18: The match hands update no Car. Loop over Car.findAll() instead.
-  src/coin.ts:21,22,27,31,32,36: PTS0002: update can't use mesh, it's this machine's. Use it in a @view.
+  src/coin.ts:21,22,31,32: PTS0002: update can't use mesh, it's this machine's. Use it in a @view.
   src/ghost.ts:7: PTS0001: Vector3 isn't supported in simulated code. Use f32, i32, boolean, string, Vec2, Vec3, Quat, PlayerID, an entity reference (Runner | null), a list, Map or Set.
   src/ghost.ts:10: PTS0001: A constructor can't take scene, it's this machine's. Use it in sim.models(Ghost, ...).
   src/ghost.ts:12: PTS0003: A constructor can't set mesh, it's this machine's. Set it in sim.models(Ghost, ...).
