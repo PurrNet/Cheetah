@@ -960,7 +960,7 @@ static void gen_store_row(sb *o, const decl *d)
               name, name, name, by_param(true), d->shared_index, name, causal_keyed ? ", purr_by" : "", name);
     for (int fi = 0; fi < d->fields.count; fi++) {
         const char *fn = field_cname(&d->fields.items[fi]);
-        if (fi + 1 == d->key_field) sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = purr_object_key(purr_by, st->now);\n", name, fn, name);
+        if (fi + 1 == d->key_field) sb_printf(o, "    const uint32_t purr_now = (st - %d)->now;\n    *purr_smut_%s_%s(st, (%s){id}) = purr_object_key(purr_by, purr_now);\n", d->shared_index, name, fn, name);
         else sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = init.%s;\n", name, fn, name, fn);
     }
     sb_printf(o, "    return (%s){id};\n}\n\n", name);
