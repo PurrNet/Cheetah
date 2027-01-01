@@ -59,9 +59,10 @@
 //
 // Left out, each counted and told at the end:
 // - An entity far in one and near in the other, or ended there. It crossed the edge since the tick `kept` has what's far
-//   from, which the check above holds to a quarter of a second. Only with predictionRange, and never one the player owns. While there is
-//   one: what only one of the two has that isn't the player's own, as what crossed may have made it or hit it, and singletons.
-//   Each is still held against the worlds it is drawn from.
+//   from, which the check above holds to a quarter of a second. Only with predictionRange, and never one the player owns. In
+//   a sharded world so is one only one of the two has here, where a neighbour's predicted ticks have it as far (far_beside).
+//   While there is one: what only one of the two has that isn't the player's own, as what crossed may have made it or hit it,
+//   and singletons. Each is still held against the worlds it is drawn from.
 // - A near row marked `tainted` (base.purr): something far was close enough to change it. That it may differ is a
 //   finding of its own (`--strict` has it fail). So with what is gone in one of the two, where something far was close
 //   enough to end it (far_close), what lies by the way something went that is far in one and near in the other
@@ -746,11 +747,40 @@ static bool of_what_crossed(const seen *s, const void *world, const uint32_t pla
     return crossed && !purr_player_equal(whose(s, place, world), me);
 }
 
+#if KEPT_SHARDS
+static const purr_shard_client *beside[2]; // The two compared, with their clients of the other shards near
+
+// Whether another shard's predicted world has it as far in either of the two. It's as old there as those ticks are, and so is
+// what they gave this shard or kept from it: one of the two may have it here and the other not
+static bool far_beside(const purr_entity e)
+{
+    for (int n = 0; n < 2; n++) {
+        for (uint32_t shard = 0; beside[n] && shard < purr_shard_client_room(beside[n]); shard++) {
+            const purr_client *const c = purr_shard_client_session(beside[n], shard);
+            const purr_world *const world = c ? purr_client_view(c).current : NULL;
+            if (world && purr_entity_alive(&world->entities, e) && purr_has_purr_far(world, e)) return true;
+        }
+    }
+    return false;
+}
+#endif
+
 // Whether an entity is far in one of the two and near in the other
 static bool one_crossed(const seen *const *now, const purr_entity e)
 {
     const uint32_t i = now ? place_in(now[0], e) : UINT32_MAX, j = now ? place_in(now[1], e) : UINT32_MAX;
+#if KEPT_SHARDS
+    if (i == UINT32_MAX || j == UINT32_MAX) return far_beside(e);
+#endif
     return !KEPT_OWNED && i != UINT32_MAX && j != UINT32_MAX && now[0]->far[i] != now[1]->far[j];
+}
+
+// Whether something drawn as near is far in the predicted world it's drawn from: it's there for what's near on it, or as what
+// it was on ended (check_drawn holds it to that), and what's on it is compared by itself
+static bool drawn_along(const seen *now, const purr_entity e)
+{
+    const uint32_t i = now ? place_in(now, e) : UINT32_MAX;
+    return i != UINT32_MAX && now->far[i];
 }
 
 static bool where_is(const seen *s, const uint32_t place, float at[2])
@@ -835,7 +865,7 @@ static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const see
         const uint32_t j = place_in(a, e);
         how[i] = 0;
         if (j == UINT32_MAX) {
-            if (one_crossed(now, e) || (!k->far[i] && of_what_crossed(k, guessed, i, any, me))) all.edge++;
+            if (one_crossed(now, e) || (!k->far[i] && (drawn_along(now ? now[0] : NULL, e) || of_what_crossed(k, guessed, i, any, me)))) all.edge++;
             else if (!k->far[i]) (k->marked[i] || far_close(k, i, now ? now[1] : a) || far_close(k, i, ab) ? marked_off : wrong)(what, k->tick, "an entity only kept", name);
             continue;
         }
@@ -849,8 +879,10 @@ static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const see
         bool marked = k->marked[i] || a->marked[j] || given || k->touched[i] != a->touched[j]
                       || (!k->far[i] && !a->far[j] && guessed_apart(guessed, guessed2, whose(k, i, guessed), whose(a, j, guessed2), me)), far = k->far[i], crossed = k->far[i] != a->far[j];
 #if KEPT_SHARDS
-        // A predicted handover can replace a confirmed ghost. Its [Native] marks stay on the shard it left.
-        marked |= sure && purr_has_purr_ghost(sure, e);
+        // A predicted handover can replace a confirmed ghost. Its [Native] marks stay on the shard it left. Between two
+        // other shards it can be in no confirmed world of this one for a tick
+        marked |= sure && (purr_has_purr_ghost(sure, e)
+                           || (e.birth < ((const purr_world *)sure)->purr_identity_clock && !purr_entity_alive(&((const purr_world *)sure)->entities, e)));
 #endif
         for (int n = 0; n < 2; n++) { // The tick before, where a view blends the two
             const seen *s = n ? ab : kb, *o = n ? kb : ab;
@@ -876,7 +908,7 @@ static uint8_t *kinds_of(const seen *k, const seen *a, const seen *kb, const see
     for (uint32_t j = 0; j < a->count; j++) {
         const purr_entity e = purr_packet_entity(a->match.bytes, a->match.size, j, NULL);
         if (a->far[j] || place_in(k, e) != UINT32_MAX) continue;
-        if (one_crossed(now, e) || of_what_crossed(a, guessed2, j, any, me)) {
+        if (one_crossed(now, e) || drawn_along(now ? now[1] : NULL, e) || of_what_crossed(a, guessed2, j, any, me)) {
             all.edge++;
             continue;
         }
@@ -1121,11 +1153,15 @@ static void check_trees(const char *what, const void *world, const uint32_t tick
 static void check_trees(const char *what, const void *world, const uint32_t tick) { (void)what, (void)world, (void)tick; }
 #endif
 
+static double tick_seconds;
+
 #if KEPT_SHARDS
-// Whether a confirmed tick from `tick` on has something as another shard's that this row has as this one's own, or the other way
+// Whether a confirmed tick from `tick` on has something as another shard's that this row has as this one's own, or the other
+// way, or one before it that a neighbour's ticks, which gave it to this shard, may have begun from: at most a quarter of a second
 static bool went_over(const watched *w, const purr_entity e, const uint8_t marked, const uint32_t tick, const uint32_t verified)
 {
-    for (uint32_t at = tick; at <= verified; at++) {
+    const uint32_t older = (uint32_t)(STALE_SECONDS / tick_seconds + 1e-6) + 1u;
+    for (uint32_t at = tick > older ? tick - older : 0u; at <= verified; at++) {
         const sure_tick *const sure = &w->ring[at % RING];
         const uint32_t place = sure->there && sure->has.tick == at ? place_in(&sure->has, e) : UINT32_MAX;
         if (place != UINT32_MAX && ((marked ^ sure->has.marked[place]) & MARK_GHOST)) return true;
@@ -1164,7 +1200,9 @@ static const seen *far_of(watched *w, const seen *s, const uint32_t verified, co
             }
 #endif
             if (s->far[i] && j == UINT32_MAX) { // Only what a predicted tick made since, out there, may be
-                if (purr_packet_entity(s->match.bytes, s->match.size, i, NULL).birth < sure->has.clock) is = false;
+                // In a sharded world, what was there before is a neighbour's, whose ticks gave it to this shard: they may have
+                // begun before this one's or after them, and may be wrong. It's drawn once it is confirmed (check_drawn)
+                if (!KEPT_SHARDS && purr_packet_entity(s->match.bytes, s->match.size, i, NULL).birth < sure->has.clock) is = false;
                 how[i] = 0;
             }
 #if !KEPT_OWNED
@@ -1175,7 +1213,11 @@ static const seen *far_of(watched *w, const seen *s, const uint32_t verified, co
         for (uint32_t j = 0; is && j < sure->has.count; j++) {
             const uint32_t i = sure->has.far[j]
                 ? place_in(s, purr_packet_entity(sure->has.match.bytes, sure->has.match.size, j, NULL)) : 0u;
-            if (i == UINT32_MAX) is = false; // Far, and gone from the predicted world
+            bool gone = i == UINT32_MAX; // Far, and gone from the predicted world
+#if KEPT_SHARDS
+            gone = gone && !(sure->has.marked[j] & MARK_GHOST); // (A neighbour's went where that one's ticks have it)
+#endif
+            if (gone) is = false;
         }
 #endif
         if (explaining && !is) wrong("far", s->tick, "other things are far than in the confirmed tick", "");
@@ -1186,8 +1228,6 @@ static const seen *far_of(watched *w, const seen *s, const uint32_t verified, co
     }
     return NULL;
 }
-
-static double tick_seconds;
 
 // A client may run its predictions again in the middle of the confirmed ticks one update brings, and what's far is then of
 // one no frame shows. Such a run starts from the confirmed world, which it is asked what's far in first
@@ -1901,13 +1941,15 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
         wrong("drawn", v->verified_tick, "views saw other objects than the worlds have", more);
     }
 #endif
-#if KEPT_KIND_CARRIED && !KEPT_SHARDS // (A shard has a neighbour's links as they were sent, and its own of now)
+#if KEPT_KIND_CARRIED
     if (local->Seen.under != local->Seen.listed || local->Seen.wrong) {
         snprintf(more, sizeof more, "%d under others, %d found under them, %d under another", local->Seen.under, local->Seen.listed, local->Seen.wrong);
         wrong("drawn", v->verified_tick, "views saw things under others otherwise than by their children", more);
     }
 #endif
-    if (rows == local->Looked.rows && sum == local->Looked.sum) return;
+    // (A place or two right at a step of Told can be on either side of it by a blend's last bit: only_rounded)
+    const int64_t off = local->Looked.sum - sum, steps = (off + (off < 0 ? -2049 : 2049)) / 4099;
+    if (rows == local->Looked.rows && llabs(steps) + llabs(off - steps * 4099) <= 2) return;
     snprintf(more, sizeof more, "%d rows, %lld and %d rows, %lld", local->Looked.rows, (long long)local->Looked.sum, rows, (long long)sum);
     wrong("drawn", v->verified_tick, "views saw otherwise than the packet has it", more);
 }
@@ -2492,6 +2534,9 @@ static void play(const uint64_t seed)
             now_client = (int)i;
             if ((uint32_t)f == back[i] || (uint32_t)f == joins[i]) watching[i].same_moment = watching[i].unlike = 0;
             if ((uint32_t)f == back[i] || (uint32_t)f == joins[i]) for (uint32_t t = 0; t < RING; t++) watching[i].ring[t].there = false;
+#if KEPT_SHARDS
+            for (int n = 0; n < 2; n++) beside[n] = sides[n].players[i];
+#endif
             if (sides[0].clients[i]) watch(&watching[i], &began[i], &sides[0], &sides[1], i, sides[0].game.early_inputs, sides[0].game.early_inputs && step < 1.0 / 60.0 - 1e-9);
             for (uint32_t k = 0; k < began[i].count; k++) {
                 purr_game_api.free_world(began[i].worlds[k]);
