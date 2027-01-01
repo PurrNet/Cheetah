@@ -1,0 +1,27 @@
+component Bell
+{
+    int rung;
+}
+
+[Tick]
+system Bell_Tick(mut Bell bell)
+{
+    bell.rung++;
+    this.Send(Rang { times = bell.rung });
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    Spawn(Bell);
+}
+
+event Rang
+{
+    int times;
+}
+
+// C# of the game hears `Rang` on this machine ([On<T>, Local] or PurrEvents.Subscribe<T>)
+[Embed]
+local event(Rang heard) PurrEmbed_Rang() { }
