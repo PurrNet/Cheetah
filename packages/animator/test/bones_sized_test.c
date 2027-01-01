@@ -40,6 +40,8 @@ PURR_TEST(shapes_on_bones_have_the_size_code_gives)
     Box3D_Sphere ball = purr_get_Box3D_Sphere(&w, w.Rig.ball);
     Box3D_Capsule capsule = purr_get_Box3D_Capsule(&w, w.Rig.capsule);
     PURR_CHECK(is("the box is at", box.offset, 1, 1, 1) && is("...of", box.size, 2, 4, 6));
+    const Box3D_Box steady = purr_get_Box3D_Box(&w, w.Rig.steady);
+    PURR_CHECK(is("the one that doesn't grow is at", steady.offset, 0.5f, 1, 1) && is("...of", steady.size, 1, 2, 3));
     PURR_CHECK(is("the ball is at", ball.offset, 0, 3, 1) && fabsf(ball.radius - 1.5f) < 1e-3f);
     PURR_CHECK(stands(capsule.rotation, 0, 1, 0) && fabsf(capsule.radius - 1) < 1e-3f && fabsf(capsule.height - 4) < 1e-3f);
     for (; tick < 15; tick++) purr_world_tick(&w);
