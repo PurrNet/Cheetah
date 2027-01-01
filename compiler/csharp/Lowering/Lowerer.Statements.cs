@@ -630,7 +630,7 @@ namespace PurrNet.Cheetah.CSharp
 
             bool mut = allowMut && mutableLocals.Contains(local);
             // Purr's `[]` takes its type from where it goes, so a `var` holding a new list says its type.
-            bool newCollection = v.Initializer != null && MakesCollection(v.Initializer.Value) && IsShared(type);
+            bool newCollection = v.Initializer != null && MakesCollection(v.Initializer.Value) && IsShared(type) && !IsBuilder(type);
             // ...and so does one of an interface, which any class that implements it is (Identity.Interfaces)
             // ...and so does one given a scene by its path, which names a prefab only where its type is said (Godot.Prefabs)
             string typeName = d.Type.IsVar && !newCollection && !(v.Initializer?.Value is DefaultExpressionSyntax) && !IsSimulatedInterface(type) && !GodotNamesLoaded(v.Initializer?.Value, model) ? "var" : TypeOf(local, type, d.Type);
@@ -730,6 +730,9 @@ namespace PurrNet.Cheetah.CSharp
             // `last = hand; hand = new List<int>();`: the one list goes from one place to the other (Lowerer.Data.Moved.cs)
             if (HandedOver(assignment.Right))
                 return;
+            // (One StringBuilder that nothing adds to can be in both)
+            if (IsBuilder(type) && ReachAnywhere(KeptAt(Strip(assignment.Left)).Of) < 0 && ReachAnywhere(KeptAt(Strip(assignment.Right)).Of) < 0)
+                return;
             // A local taken from a place and pointed at another is reported where it's declared (PCS0400).
             if (assignment.Left is IdentifierNameSyntax left && model.GetSymbolInfo(left).Symbol is ILocalSymbol local
                 && local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax declarator
@@ -750,12 +753,12 @@ namespace PurrNet.Cheetah.CSharp
 
         static string Describe(ExpressionSyntax e) => "`" + e + "`";
 
-        // C#'s reference types that Purr holds as values: lists, maps, sets and arrays.
+        // C#'s reference types that Purr holds as values: lists, maps, sets, arrays, and a StringBuilder, which is text.
         static bool IsShared(ITypeSymbol type) =>
-            type is IArrayTypeSymbol || IsCollection(type, "List") || IsCollection(type, "Dictionary") || IsCollection(type, "HashSet") || IsQueue(type) || IsStack(type);
+            IsBuilder(type) || type is IArrayTypeSymbol || IsCollection(type, "List") || IsCollection(type, "Dictionary") || IsCollection(type, "HashSet") || IsQueue(type) || IsStack(type);
 
         static string CollectionKind(ITypeSymbol type) =>
-            type is IArrayTypeSymbol ? "array" : IsCollection(type, "Dictionary") ? "map" : IsCollection(type, "HashSet") ? "set" : IsQueue(type) ? "queue" : IsStack(type) ? "stack" : "list";
+            type is IArrayTypeSymbol ? "array" : IsBuilder(type) ? "StringBuilder" : IsCollection(type, "Dictionary") ? "map" : IsCollection(type, "HashSet") ? "set" : IsQueue(type) ? "queue" : IsStack(type) ? "stack" : "list";
 
         // (Godot's own `Array<T>`, which its nodes give, is a List in the match; of scenes it stays refused, with what to write)
         static bool IsCollection(ITypeSymbol type, string name) =>

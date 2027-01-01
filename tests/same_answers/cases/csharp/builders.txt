@@ -1,4 +1,5 @@
-A StringBuilder cut short by its length, what is picked in the call that adds it, and a list made in a Join.
+A StringBuilder cut short by its length, what is picked in the call that adds it, a list made in a Join,
+and one StringBuilder by two names, which is one object in C#.
 
 ### BuilderLength
 public class It
@@ -31,9 +32,210 @@ public class It
     void Run() { var a = string.Join("-", new[] { 1, 2 }); var b = string.Join("-", new List<int> { 3, 4 }); var c = string.Join(", ", new[] { "a", "b" }); var d = string.Join("-", new[] { 1.5f, 2 }); Say($"{a} {b} {c} {d}"); }
 }
 
-### BuilderHanded: refused PCS0015
+### BuilderHanded
 public class It
 {
     static void Header(System.Text.StringBuilder sb, int n) { sb.Append("Round "); sb.Append(n); }
     void Run() { var sb = new System.Text.StringBuilder(); Header(sb, 3); sb.Append("!"); Header(sb, 4); Say($"{sb.ToString()}"); }
+}
+
+### BuilderTwoNames
+public class It
+{
+    void Run() { var a = new System.Text.StringBuilder("hi"); var b = a; b.Append("!"); Say($"{a.ToString()} {b.ToString()}"); }
+}
+
+### BuilderFieldNamed
+public class It
+{
+    System.Text.StringBuilder log = new System.Text.StringBuilder();
+    string Text(int n) { var s = log; s.Clear(); s.Append("n").Append(n); return s.ToString(); }
+    void Run() { var a = Text(1); var b = Text(2); Say($"{a} {b} {log.ToString()}"); }
+}
+
+### BuilderTwoFields: refused PCS0402
+public class It
+{
+    System.Text.StringBuilder log = new System.Text.StringBuilder("a"), other = new System.Text.StringBuilder("b");
+    void Run() { other = log; other.Append("x"); Say($"{log.ToString()} {other.ToString()}"); }
+}
+
+### BuilderTwoFieldsRead
+public class It
+{
+    System.Text.StringBuilder log = new System.Text.StringBuilder("a"), other = new System.Text.StringBuilder("b");
+    void Run() { other = log; Say($"{log.ToString()} {other.ToString()}"); }
+}
+
+### BuilderKeptThen: refused PCS0402
+public class It
+{
+    System.Text.StringBuilder last = new System.Text.StringBuilder();
+    void Run() { var s = new System.Text.StringBuilder(); s.Append("x"); last = s; s.Append("y"); Say($"{last.ToString()}"); }
+}
+
+### BuilderKept
+public class It
+{
+    System.Text.StringBuilder shown = new System.Text.StringBuilder();
+    void Show(System.Text.StringBuilder s) { shown = s; }
+    void Run() { var s = new System.Text.StringBuilder(); s.Append("x"); Show(s); Say($"{shown}"); }
+}
+
+### BuilderKeptNew
+public class It
+{
+    System.Text.StringBuilder shown = new System.Text.StringBuilder(), now = new System.Text.StringBuilder();
+    void Run() { now.Append("x"); shown = now; now = new System.Text.StringBuilder(); now.Append("y"); Say($"{shown} {now}"); }
+}
+
+### BuilderListed: refused PCS0402
+public class It
+{
+    List<System.Text.StringBuilder> all = new List<System.Text.StringBuilder>();
+    void Run() { var s = new System.Text.StringBuilder("a"); all.Add(s); s.Append("x"); Say($"{all[0].ToString()} {s.ToString()}"); }
+}
+
+### BuilderEach
+public class It
+{
+    List<System.Text.StringBuilder> all = new List<System.Text.StringBuilder> { new System.Text.StringBuilder("a"), new System.Text.StringBuilder("b") };
+    void Run() { foreach (var s in all) s.Append("x"); Say($"{all[0].ToString()} {all[1].ToString()}"); }
+}
+
+### BuilderInMap
+public class It
+{
+    Dictionary<int, System.Text.StringBuilder> all = new Dictionary<int, System.Text.StringBuilder>();
+    void Run() { if (!all.TryGetValue(1, out var s)) { s = new System.Text.StringBuilder("n"); all[1] = s; } s.Append("x"); Say($"{all[1].ToString()}"); }
+}
+
+### BuilderGiven: refused PCS0403
+public class It
+{
+    System.Text.StringBuilder log = new System.Text.StringBuilder("l");
+    System.Text.StringBuilder Log() { return log; }
+    void Run() { var s = Log(); s.Append("x"); Say($"{log.ToString()} {s.ToString()}"); }
+}
+
+### BuilderGivenBack: refused PCS0402
+public class It
+{
+    System.Text.StringBuilder Same(System.Text.StringBuilder s) => s;
+    void Run() { var a = new System.Text.StringBuilder("a"); var b = Same(a); b.Append("x"); Say($"{a.ToString()} {b.ToString()}"); }
+}
+
+### BuilderPicked: refused PCS0403
+public class It
+{
+    int n = 1;
+    void Run() { var a = new System.Text.StringBuilder("a"); var b = new System.Text.StringBuilder("b"); var c = n > 0 ? a : b; c.Append("x"); Say($"{a.ToString()} {b.ToString()} {c.ToString()}"); }
+}
+
+### BuilderInStruct: refused PCS0401
+public struct BuilderInStructHolder { public System.Text.StringBuilder text; public int n; }
+public class It
+{
+    BuilderInStructHolder h;
+    void Run() { h.text = new System.Text.StringBuilder("a"); var c = h; c.text.Append("x"); Say($"{h.text.ToString()} {c.text.ToString()}"); }
+}
+
+### BuilderCompared: refused PCS0155
+public class It
+{
+    void Run() { var a = new System.Text.StringBuilder("a"); var b = a; Say($"{a == b} {a.ToString() == b.ToString()}"); }
+}
+
+### BuilderSwapped
+public class It
+{
+    System.Text.StringBuilder a = new System.Text.StringBuilder("a"), b = new System.Text.StringBuilder("b");
+    void Run() { var t = a; a = b; b = t; a.Append("1"); b.Append("2"); Say($"{a} {b}"); }
+}
+
+### BuilderHandedElement
+public class It
+{
+    List<System.Text.StringBuilder> all = new List<System.Text.StringBuilder> { new System.Text.StringBuilder("a"), new System.Text.StringBuilder("b") };
+    System.Text.StringBuilder log = new System.Text.StringBuilder("l");
+    void Add(System.Text.StringBuilder sb, int n) { sb.Append(n); }
+    void Run() { Add(all[1], 3); Add(log, 4); Add(all[0], all.Count); Say($"{all[0]} {all[1]} {log}"); }
+}
+
+### BuilderHandedTwice
+public class It
+{
+    void Two(System.Text.StringBuilder a, System.Text.StringBuilder b) { a.Append("1"); b.Append("2"); a.Append(b.Length); }
+    void Run() { var s = new System.Text.StringBuilder("s"); Two(s, s); Say($"{s}"); }
+}
+
+### BuilderHandedField
+public class It
+{
+    System.Text.StringBuilder log = new System.Text.StringBuilder("l");
+    void Add(System.Text.StringBuilder sb) { log.Append("x"); sb.Append("y"); log.Append(sb.Length); }
+    void Run() { Add(log); Say($"{log}"); }
+}
+
+### BuilderHandedOn
+public class It
+{
+    void Inner(System.Text.StringBuilder sb) { sb.AppendLine("i"); }
+    void Outer(System.Text.StringBuilder sb) { sb.Append("o"); Inner(sb); Inner(sb); }
+    void Run() { var s = new System.Text.StringBuilder(); Outer(s); Say($"{s} {s.Length}"); }
+}
+
+### BuilderHandedMidLine
+public class It
+{
+    int Add(System.Text.StringBuilder sb) { sb.Append("m"); return sb.Length; }
+    void Run() { var s = new System.Text.StringBuilder(); var n = Add(s) + Add(s) * 10; Say($"{n} {s}"); Say($"{s} {Add(s)} {s}"); if (Add(s) > 3) Say($"{s}"); }
+}
+
+### BuilderHandedBack
+public class It
+{
+    System.Text.StringBuilder Add(System.Text.StringBuilder sb, int n) { sb.Append(n); return sb; }
+    void Run() { var s = new System.Text.StringBuilder("s"); Add(s, 1); Say($"{Add(s, 2)} {s}"); }
+}
+
+### BuilderHandedAnother: refused PCS0015
+public class It
+{
+    void Other(System.Text.StringBuilder sb) { sb.Append("1"); sb = new System.Text.StringBuilder("new"); sb.Append("2"); Say($"{sb}"); }
+    void Run() { var s = new System.Text.StringBuilder("s"); Other(s); Say($"{s}"); }
+}
+
+### BuilderHandedClass
+public class BuilderHandedClassPage : object
+{
+    public System.Text.StringBuilder text = new System.Text.StringBuilder("p");
+    public void Write(System.Text.StringBuilder to) { to.Append(text); text.Append("!"); }
+}
+public class It
+{
+    BuilderHandedClassPage page = new BuilderHandedClassPage();
+    void Run() { var s = new System.Text.StringBuilder("s"); page.Write(s); page.Write(s); Say($"{s} {page.text}"); page.Write(page.text); Say($"{page.text}"); }
+}
+
+### BuilderHandedList
+public class It
+{
+    List<System.Text.StringBuilder> all = new List<System.Text.StringBuilder> { new System.Text.StringBuilder("a"), new System.Text.StringBuilder("b") };
+    void Each(List<System.Text.StringBuilder> rows) { foreach (var r in rows) r.Append("x"); rows[0].Append("y"); rows.Add(new System.Text.StringBuilder("c")); }
+    void Run() { Each(all); Say($"{all[0]} {all[1]} {all[2]}"); }
+}
+
+### BuilderCutInMethod
+public class It
+{
+    void Cut(System.Text.StringBuilder sb) { sb.Length = 1; }
+    void Run() { var s = new System.Text.StringBuilder("abc"); Cut(s); Say($"{s.ToString()}"); }
+}
+
+### BuilderAlias
+public class It
+{
+    void Add(System.Text.StringBuilder sb) { var t = sb; t.Append("x"); }
+    void Run() { var s = new System.Text.StringBuilder("a"); Add(s); Say($"{s.ToString()}"); }
 }
