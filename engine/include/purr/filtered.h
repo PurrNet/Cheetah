@@ -14,7 +14,7 @@
 // A row's answer. Those between are a yes, or a no that hasn't lasted yet, with the ticks it has left.
 #define PURR_FILTERED_NO 0u     // No, and it lasted
 #define PURR_FILTERED_MOST 253u // The most ticks a no waits
-#define PURR_FILTERED_NEW 254u  // Only of the world before: it didn't have the entity
+#define PURR_FILTERED_NEW 254u  // The world before didn't have the entity
 #define PURR_FILTERED_NONE 255u // No filter matches it: it goes by the match's settings, or by what it's under
 
 typedef struct purr_filtered_rows {
@@ -29,6 +29,7 @@ typedef struct purr_filtered {
     uint32_t turned;      // Entities a filter says yes to now, and didn't in the world before (or that it left out, and that none
     uint32_t turned_room; // matches any more), or that went to another parent: what ran without them has to run again
     purr_entity *turned_to;
+    uint32_t arrived;     // Rows yet to be asked about, PURR_FILTERED_NEW: only where another shard's messages came after the rest
     uint32_t count;       // The tables some filter matches rows of
     purr_filtered_rows of[];
 } purr_filtered;

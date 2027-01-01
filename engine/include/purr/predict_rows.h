@@ -145,6 +145,11 @@ uint64_t *purr_predict_far_skip_bits(uint32_t row_count, uint32_t head, const pu
 // (box bounds for Range, direct Owner column or unowned archetype for Owned)
 // and is only emitted when no custom per-object filter overrides `purr_predict_row`.
 bool purr_predict_far_all(purr_table *t, const purr_columns *cols, uint32_t far_col);
+// By what a game's own filters say of each row (`says`, purr/filtered.h), and the rows none matches as they are: `rest` is how
+// many of those there are, for the loops here, which purr_predict_far_skip_said has leave the others out
+bool purr_predict_far_said(purr_table *t, const purr_columns *cols, uint32_t far_col, const uint8_t *says, uint32_t own_col,
+                           uint32_t own_sp, purr_player_set *near, uint32_t *rest);
+void purr_predict_far_skip_said(uint64_t *skip_bits, const uint8_t *says, uint32_t rows);
 bool purr_predict_far_all_skip(purr_table *t, const purr_columns *cols, uint32_t far_col, const uint64_t *skip_bits);
 bool purr_predict_far_owned_col(purr_table *t, const purr_columns *cols, uint32_t far_col, uint32_t own_col,
                                 uint32_t own_sp, purr_player_id player, purr_player_set *near);
@@ -164,6 +169,17 @@ bool purr_predict_far_none_skip(purr_table *t, const purr_columns *cols, uint32_
 // Tag carry-over page identity checks for Prediction.Owned.
 bool purr_predict_same_cols(const purr_table *a, const purr_table *b, const purr_columns *cols, uint32_t pres_col,
                             uint32_t first_col, uint32_t lane_count);
+// Whether chunk `c` of both has the very same rows, and pages of those columns
+static inline bool purr_predict_same_chunk(const purr_table *a, const purr_table *b, const purr_columns *cols, const uint32_t c,
+                                           const uint32_t pres_col, const uint32_t first_col, const uint32_t lane_count)
+{
+    if (c >= b->chunks || purr_table_rows(a, cols->shift, c) != purr_table_rows(b, cols->shift, c)) return false;
+    const size_t base = (size_t)c * cols->count;
+    if (a->pages[base] != b->pages[base]) return false;
+    if (pres_col != UINT32_MAX && a->pages[base + pres_col] != b->pages[base + pres_col]) return false;
+    for (uint32_t k = 0u; k < lane_count; k++) if (a->pages[base + first_col + k] != b->pages[base + first_col + k]) return false;
+    return true;
+}
 bool purr_predict_same_list(const purr_heaps *ha, purr_list a, const purr_heaps *hb, purr_list b, uint32_t elem_size);
 bool purr_near_same_list_bytes(const purr_heaps *ha, purr_list a, const purr_heaps *hb, purr_list b, uint32_t size);
 

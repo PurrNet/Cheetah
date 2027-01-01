@@ -86,21 +86,24 @@ void purr_filtered_settle(purr_filtered *const f, const purr_entity *const now, 
 {
     const uint8_t yes = (uint8_t)(hold < 1u ? 1u : hold > PURR_FILTERED_MOST ? PURR_FILTERED_MOST : hold);
     const uint8_t gone = (uint8_t)(ticks > yes ? yes : ticks);
-    uint32_t left_out = 0u, named = 0u, turned = 0u;
-    for (uint32_t i = 0u; i < n; i++) { // No branches: clang runs it in lanes
-        const uint8_t w = was[i], s = says[i];
-        const uint8_t left = w >= PURR_FILTERED_NEW ? 0u : w > gone ? (uint8_t)(w - gone) : 0u;
-        const uint8_t is = s == PURR_FILTERED_NONE ? s : s ? yes : left;
-        says[i] = is;
-        left_out += is == 0u;
-        named += w == PURR_FILTERED_NONE && s == 1u;
-        turned += (w == 0u && is != 0u) | (w >= PURR_FILTERED_NEW && s == 1u);
-    }
-    f->left_out += left_out;
-    f->named += named;
-    if (!turned) return;
-    turned_room(f, turned);
-    for (uint32_t i = 0u; i < n; i++) {
-        if (says[i] && (!was[i] || (was[i] >= PURR_FILTERED_NEW && says[i] != PURR_FILTERED_NONE))) f->turned_to[f->turned++] = now[i];
+    for (uint32_t from = 0u; from < n; from += 128u) { // No branches, and counts of a byte: clang runs it 16 rows at a time
+        const uint32_t to = n - from < 128u ? n : from + 128u;
+        uint8_t no = 0u, first = 0u, yet = 0u;
+        for (uint32_t i = from; i < to; i++) {
+            const uint8_t w = was[i], s = says[i];
+            const uint8_t left = w >= PURR_FILTERED_NEW ? 0u : w > gone ? (uint8_t)(w - gone) : 0u;
+            const uint8_t is = s == PURR_FILTERED_NONE ? s : s ? yes : left;
+            says[i] = is;
+            no = (uint8_t)(no + (is == 0u));
+            first = (uint8_t)(first + ((w == PURR_FILTERED_NONE) & (s == 1u)));
+            yet = (uint8_t)(yet + (((w == 0u) & (is != 0u)) | ((w >= PURR_FILTERED_NEW) & (s == 1u))));
+        }
+        f->left_out += no;
+        f->named += first;
+        if (!yet) continue;
+        turned_room(f, yet);
+        for (uint32_t i = from; i < to; i++) {
+            if (says[i] && (!was[i] || (was[i] >= PURR_FILTERED_NEW && says[i] != PURR_FILTERED_NONE))) f->turned_to[f->turned++] = now[i];
+        }
     }
 }

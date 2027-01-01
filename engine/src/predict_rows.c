@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "purr/filtered.h"
 #include "purr/text.h"
 
 // See purr/predict_rows.h.
@@ -503,6 +504,51 @@ bool purr_predict_far_box_f32(purr_table *const t, const purr_columns *const col
     for (uint32_t c = 0u; c < t->chunks; c++)
         any |= predict_far_box_chunk(t, cols, c, far_col, col_x, dims, lo, hi, since, clock, own_col, own_sp, near);
     return any;
+}
+
+bool purr_predict_far_said(purr_table *const t, const purr_columns *const cols, const uint32_t far_col,
+                           const uint8_t *const says, const uint32_t own_col, const uint32_t own_sp,
+                           purr_player_set *const near, uint32_t *const rest)
+{
+    uint32_t known = 0u;
+    bool any = false;
+    for (uint32_t c = 0u; c < t->chunks; c++) {
+        const uint32_t n = purr_table_rows(t, cols->shift, c);
+        const uint8_t *const s = says + ((size_t)c << cols->shift);
+        const uint8_t *const tags = purr_table_column(t, cols, c, far_col);
+        uint8_t other = 0u, far = 0u;
+        for (uint32_t from = 0u; from < n; from += 128u) { // A count of a byte: clang runs it 16 rows at a time
+            const uint32_t to = n - from < 128u ? n : from + 128u;
+            uint8_t has = 0u;
+            for (uint32_t i = from; i < to; i++) {
+                const uint8_t said = s[i] != PURR_FILTERED_NONE, no = s[i] == PURR_FILTERED_NO;
+                has = (uint8_t)(has + said);
+                far |= no;
+                other |= (uint8_t)(said & ((tags[i] != 0u) ^ no));
+            }
+            known += has;
+        }
+        any |= far != 0u;
+        if (other) {
+            uint8_t *restrict const rw = purr_table_column_mut(t, cols, c, far_col);
+            for (uint32_t i = 0u; i < n; i++) rw[i] = s[i] == PURR_FILTERED_NONE ? rw[i] : s[i] == PURR_FILTERED_NO;
+        }
+        if (own_col == UINT32_MAX || !near) continue;
+        const purr_player_id *const own = purr_table_column(t, cols, c, own_col);
+        const uint8_t *const sp = own_sp != UINT32_MAX ? purr_table_column(t, cols, c, own_sp) : NULL;
+        for (uint32_t i = 0u; i < n; i++) {
+            if (s[i] == PURR_FILTERED_NO || s[i] == PURR_FILTERED_NONE || (sp && !sp[i])) continue;
+            const int32_t who = purr_player_index(own[i]);
+            if (who >= 0) purr_players_add(near, (uint32_t)who);
+        }
+    }
+    *rest = purr_table_live(t) - known;
+    return any;
+}
+
+void purr_predict_far_skip_said(uint64_t *const skip_bits, const uint8_t *const says, const uint32_t rows)
+{
+    for (uint32_t i = 0u; i < rows; i++) skip_bits[i >> 6] |= (uint64_t)(says[i] != PURR_FILTERED_NONE) << (i & 63u);
 }
 
 uint64_t *purr_predict_far_skip_bits(const uint32_t row_count, const uint32_t head, const purr_far_kid *const kids)

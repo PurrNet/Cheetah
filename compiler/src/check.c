@@ -16927,6 +16927,7 @@ static void logs_look(decl *d)
 // ...or through the functions it calls, as mark_roll_callers finds the ones that roll
 static void mark_log_callers(const checker *c)
 {
+    for (int i = 0; i < c->prog->filters.count; i++) logs_look(c->prog->filters.items[i]); // ...also one that calls nothing
     for (int i = 0; i < c->calls.count; i++) {
         logs_look(c->calls.items[i].from);
         logs_look(c->calls.items[i].to);

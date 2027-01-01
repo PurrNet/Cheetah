@@ -1470,10 +1470,9 @@ static void gen_far_asks(gen *g)
     } else sb_put(o, "    return purr_shard_where(w, e, p);\n}\n\n");
 }
 
-// Whether whole-chunk lane loops (purr_predict_far_all, purr_predict_far_owned_col,
-// purr_predict_far_box_f32) and purr_beyond_slot may answer in place of calling
-// purr_predict_row per row. They compute the exact same answer as purr_predict_row, which a filter answers in its own way.
-static bool far_can_fast_chunk(const gen *g)
+// Whether purr_beyond_slot may answer by a row's lanes, which computes the exact same answer as purr_predict_row: a filter
+// answers in its own way.
+static bool far_slot_fast(const gen *g)
 {
     return !filters_on(g);
 }
@@ -1528,7 +1527,7 @@ static void gen_far_bounds(gen *g)
     if (ranged) sb_put(o, "    double p[3];\n");
     sb_printf(o, "    return !purr_predict_row(w, e, box, %s);\n}\n\n", ranged ? "purr_far_where(w, e, p) ? p : NULL" : "NULL");
     // Same answer as purr_beyond(w, s->entity, box) using the slot's archetype and row directly (no entity lookup).
-    if (!p->owned_prediction && far_can_fast_chunk(g) && p->archetypes.count) {
+    if (p->predict_range > 0.0 && p->archetypes.count && (!filters_on(g) || p->hierarchy[0])) {
         sb_put(o, "// kind: 0 = FAR_NOWHERE (never far when unparented), 2 = f32 2D, 3 = f32 3D, 4 = fallback purr_beyond.\n"
                   "static const struct { uint16_t col_x; uint8_t kind; } purr_far_pos[PURR_ARCHETYPE_COUNT] = {\n");
         for (int a = 0; a < p->archetypes.count; a++) {
@@ -1545,7 +1544,7 @@ static void gen_far_bounds(gen *g)
     }
     sb_put(o, "PURR_HELPER bool purr_beyond_slot(const purr_world *w, const purr_entity_slot *s, const purr_far_bounds *box)\n{\n"
               "    (void)w; (void)s; (void)box;\n");
-    if (!far_can_fast_chunk(g)) {
+    if (!far_slot_fast(g)) {
         sb_put(o, "    return purr_beyond(w, s->entity, box);\n}\n\n");
     } else if (p->owned_prediction) {
         if (p->owner && p->owner->index >= 0 && comp_stored_count(g, p->owner->index)) {
@@ -1597,21 +1596,139 @@ static void gen_far_bounds(gen *g)
 // chunk's tags are written (its page made its own) only where one changes.
 // `near`: whose of what it doesn't tag is.
 // `box` is a pointer when shared by predict_far and predict_ahead (`box_ptr`), else local `box`.
-static void gen_far_skip_begin(sb *o)
+// `said`: the table's rows that a filter has an answer for (in the confirmed world a run starts from) are tagged by it first.
+// `own_col` and `own_sp` are where the loop has whose each row is.
+static void gen_far_skip_begin(sb *o, const bool hier, const char *said)
 {
-    sb_put(o, "        const uint32_t nk = arch_kids ? arch_kids[a] : 0u;\n"
-              "        if (nk && nk == purr_table_live(t)) continue;\n"
-              "        const uint64_t skip_mark = nk ? purr_scratch_mark() : 0u;\n"
-              "        const uint64_t *const skip = nk ? purr_predict_far_skip_bits(t->count, arch_head[a], kids) : NULL;\n");
+    if (said) sb_printf(o, "        const uint32_t own_col = %s[fi].own_col != UINT16_MAX ? (uint32_t)%s[fi].own_col : UINT32_MAX;\n"
+                           "        const uint32_t own_sp = %s[fi].own_sp != UINT16_MAX ? (uint32_t)%s[fi].own_sp : UINT32_MAX;\n"
+                           "        const uint8_t *const says = purr_filtered_at[a] == UINT16_MAX ? NULL : w->purr_filtered->of[purr_filtered_at[a]].says;\n"
+                           "        uint32_t rest = purr_table_live(t);\n"
+                           "        if (says) any |= purr_predict_far_said(t, purr_arches[a].columns, %s[fi].far_col, says, own_col, own_sp, near, &rest);\n"
+                           "        if (!rest) continue;\n"
+                           "        const bool some = rest < purr_table_live(t);\n", said, said, said, said, said);
+    if (hier) sb_printf(o, "        const uint32_t nk = arch_kids ? arch_kids[a] : 0u;\n"
+                           "        if (nk && nk == purr_table_live(t)) continue;\n"
+                           "        const uint64_t skip_mark = %s ? purr_scratch_mark() : 0u;\n"
+                           "        %suint64_t *const skip = %s ? purr_predict_far_skip_bits(t->count, %s, kids) : NULL;\n",
+                        said ? "nk || some" : "nk", said ? "" : "const ", said ? "nk || some" : "nk", said ? "nk ? arch_head[a] : UINT32_MAX" : "arch_head[a]");
+    else if (said) sb_put(o, "        const uint32_t nk = 0u;\n        const uint64_t skip_mark = some ? purr_scratch_mark() : 0u;\n"
+                             "        uint64_t *const skip = some ? purr_predict_far_skip_bits(t->count, UINT32_MAX, NULL) : NULL;\n");
+    if (said) sb_put(o, "        if (some) purr_predict_far_skip_said(skip, says, t->count);\n");
 }
 
-static void gen_predict_far_body(gen *g, const bool box_ptr)
+static void gen_far_skip_end(sb *o, const bool said)
+{
+    sb_printf(o, "        if (nk%s) purr_scratch_reset(skip_mark);\n    }\n", said ? " || some" : "");
+}
+
+// What the filters say of a row with a parent, in the loop over those (pass 2): its own answer, or the nearest's above it
+static void gen_far_said_above(gen *g, const int hmap, const bool owner_stored)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    sb_printf(o, "            int says = purr_filters_kept(w, (purr_location){a, row});\n"
+                 "%s {\n"
+                 "                if (!had_said || !purr_entity_equal(kids[ki].parent, said_of)) {\n"
+                 "                    had_said = true;\n                    said = -1;\n"
+                 "                    purr_entity up = said_of = kids[ki].parent;\n"
+                 "                    for (uint32_t depth = 1u; depth < 4096u; depth++) {\n"
+                 "                        const purr_location at = purr_entity_location(&w->entities, up);\n"
+                 "                        said = purr_filters_kept(w, at);\n"
+                 "                        if (said >= 0) break;\n"
+                 "                        if (at.archetype < PURR_ARCHETYPE_COUNT ? !arch_kids[at.archetype] : !purr_entity_alive(&w->entities, up)) break;\n"
+                 "                        up = purr_map%d_cget(&purr_said_links, w->purr_hierarchy.nodes, up).parent;\n"
+                 "                        if (purr_entity_is_null(up)) break;\n"
+                 "                    }\n                }\n                says = said;\n            }\n"
+                 "            if (says >= 0) {\n"
+                 "                const bool is_far = says == 0;\n                any |= is_far;\n",
+              prog->owned_prediction ? "            if (says < 0)" : "            if (says < 0 && box->known) says = purr_filters_say(w, kids[ki].e, box);\n"
+                                                                "            else if (says < 0)", hmap);
+    if (owner_stored) {
+        const decl *od = prog->owner;
+        sb_printf(o, "                %s whose;\n"
+                     "                if (!is_far && near && purr_load_%s_at(w, (purr_location){a, row}, &whose)) {\n"
+                     "                    const int32_t who = purr_player_index(whose.%s);\n"
+                     "                    if (who >= 0) purr_players_add(near, (uint32_t)who);\n                }\n",
+                  type_cname(od), type_cname(od), field_cname(&od->fields.items[0]));
+    }
+    sb_put(o, "                purr_table *const st = purr_arch_table(w, a);\n"
+              "                const purr_columns *const scols = purr_arches[a].columns;\n"
+              "                const uint32_t sc = row >> scols->shift, sr = row & ((1u << scols->shift) - 1u);\n"
+              "                if ((((const uint8_t *)purr_table_column(st, scols, sc, far_c1 - 1u))[sr] != 0u) != is_far)\n"
+              "                    ((uint8_t *)purr_table_column_mut(st, scols, sc, far_c1 - 1u))[sr] = is_far ? 1u : 0u;\n"
+              "                continue;\n            }\n");
+}
+
+// A row in the middle of a run (FAR_AGAIN): whose it is, and where the confirmed world has the table
+static void gen_far_again_columns(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    sb_put(o, "        const purr_table *const had = purr_arch_table_c(box->known, a);\n");
+    const int at = prog->owner ? prog->owner->index : -1;
+    if (at >= 0 && comp_stored_count(g, at)) {
+        sb_printf(o, "        const uint32_t own_col = purr_comp_col_%s[a] == UINT16_MAX ? UINT32_MAX : purr_comp_col_%s[a];\n"
+                     "        const uint32_t own_sp = %s, own_lanes = %du;\n",
+                  type_cname(prog->owner), type_cname(prog->owner), comp_sparse(g, at) ? "own_col == UINT32_MAX ? UINT32_MAX : own_col - 1u" : "UINT32_MAX",
+                  comp_lanes(prog->owner));
+    } else sb_put(o, "        const uint32_t own_col = UINT32_MAX, own_sp = UINT32_MAX, own_lanes = 0u;\n");
+}
+
+// ...and what has a parent, which goes by what that's under too, or had one in the confirmed world
+static void gen_far_again_row(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    sb_put(o, "PURR_HELPER void purr_far_again_row(purr_world *w, const purr_entity e, const purr_location at, const purr_far_bounds *box, purr_player_set *near)\n{\n"
+              "    (void)near;\n"
+              "    if (at.archetype >= PURR_ARCHETYPE_COUNT || purr_comp_col_purr_far[at.archetype] == UINT16_MAX) return;\n"
+              "    const bool is_far = purr_beyond(w, e, box);\n");
+    if (prog->owner && prog->owner->index >= 0 && comp_stored_count(g, prog->owner->index)) {
+        const decl *od = prog->owner;
+        sb_printf(o, "    %s whose;\n"
+                     "    if (!is_far && near && purr_load_%s_at(w, at, &whose)) {\n"
+                     "        const int32_t who = purr_player_index(whose.%s);\n"
+                     "        if (who >= 0) purr_players_add(near, (uint32_t)who);\n    }\n",
+                  type_cname(od), type_cname(od), field_cname(&od->fields.items[0]));
+    }
+    sb_put(o, "    if (is_far == purr_has_purr_far_at(w, at)) return;\n"
+              "    *(uint8_t *)purr_table_cell(purr_arch_table(w, at.archetype), purr_arches[at.archetype].columns, at.row, purr_comp_col_purr_far[at.archetype] - 1u) = is_far ? 1u : 0u;\n"
+              "}\n\n");
+}
+
+static void gen_far_again_loose(gen *g, const int hmap)
+{
+    sb_printf(&g->c, "    if (box->known->purr_hierarchy.nodes.live) {\n"
+                     "        const purr_world *const q = box->known;\n"
+                     "        purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
+                     "        purr_list_view had, has;\n"
+                     "        purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&q->heap;\n"
+                     "        purr_list_view_find(&had, q->purr_hierarchy.nodes.entries, sizeof(purr_map%d_entry));\n"
+                     "        purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n"
+                     "        purr_list_view_find(&has, w->purr_hierarchy.nodes.entries, sizeof(purr_map%d_entry));\n"
+                     "        purr_world_heaps[PURR_IN_MATCH] = match;\n"
+                     "        for (uint32_t i = 0u; i < had.count; i++) {\n"
+                     "            const uint32_t run = i < has.count ? purr_list_view_shared(&had, &has, i, sizeof(purr_map%d_entry)) : 0u;\n"
+                     "            if (run) {\n                i += run - 1u;\n                continue;\n            }\n"
+                     "            const purr_map%d_entry *const en = purr_list_view_at(&had, i, sizeof *en);\n"
+                     "            if (!en || !purr_map_live(en) || purr_entity_is_null(en->value.parent)) continue;\n"
+                     "            if (!purr_entity_alive(&w->entities, en->key) || !purr_entity_is_null(purr_far_parent(w, en->key))) continue;\n"
+                     "            purr_far_again_row(w, en->key, purr_entity_location(&w->entities, en->key), box, near);\n"
+                     "        }\n    }\n", hmap, hmap, hmap, hmap);
+}
+
+// By whole chunks, which a game with filters does where the world has their answers beside it, or each row by itself. _AGAIN is
+// that for Prediction.Owned's look in the middle of a run: what's as in the confirmed world, `box->known`, keeps its tags
+typedef enum far_way { FAR_BY_CHUNKS, FAR_BY_ROWS, FAR_AGAIN } far_way;
+
+static void gen_predict_far_body(gen *g, const bool box_ptr, const far_way way)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
     const int far = prog->predict_far->index;
-    const bool fast_chunk = far_can_fast_chunk(g);
-    const bool hier = prog->hierarchy[0] != NULL && fast_chunk && comp_stored_count(g, far) > 0; // (Or nothing can be far)
+    const bool fast_chunk = way == FAR_BY_CHUNKS, said = fast_chunk && filters_on(g), ranged = prog->predict_range > 0.0;
+    const bool hier = prog->hierarchy[0] != NULL && way != FAR_BY_ROWS && comp_stored_count(g, far) > 0; // (Or nothing can be far)
     const bool owner_stored = prog->owner && prog->owner->index >= 0 && comp_stored_count(g, prog->owner->index) > 0;
     const int hmap = hier ? prog->hierarchy[0]->fields.items[0].type.decl->index : -1;
     const char *bref = box_ptr ? "box" : "&box";
@@ -1683,15 +1800,14 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                       "        purr_table *const t = purr_arch_table(w, a);\n"
                       "        if (!t->chunks) continue;\n"
                       "        const purr_columns *const cols = purr_arches[a].columns;\n");
-            if (hier) {
-                gen_far_skip_begin(o);
+            if (hier || said) {
+                gen_far_skip_begin(o, hier, said ? "purr_far_fast" : NULL);
                 sb_put(o, "        if (purr_far_fast[fi].own_col == UINT16_MAX)\n"
                           "            any |= purr_predict_far_all_skip(t, cols, purr_far_fast[fi].far_col, skip);\n"
                           "        else\n"
                           "            any |= purr_predict_far_owned_col_skip(t, cols, purr_far_fast[fi].far_col, purr_far_fast[fi].own_col,\n"
-                          "                                                    purr_far_fast[fi].own_sp != UINT16_MAX ? (uint32_t)purr_far_fast[fi].own_sp : UINT32_MAX, player, near, skip);\n"
-                          "        if (nk) purr_scratch_reset(skip_mark);\n"
-                          "    }\n");
+                          "                                                    purr_far_fast[fi].own_sp != UINT16_MAX ? (uint32_t)purr_far_fast[fi].own_sp : UINT32_MAX, player, near, skip);\n");
+                gen_far_skip_end(o, said);
             } else {
                 sb_put(o, "        if (purr_far_fast[fi].own_col == UINT16_MAX)\n"
                           "            any |= purr_predict_far_all(t, cols, purr_far_fast[fi].far_col);\n"
@@ -1713,12 +1829,12 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
             const bool has_owner = prog->owner && prog->owner->index >= 0 && arch_stores(g, a, prog->owner->index);
             const bool direct_own = far_direct_owner(g, a, &own_col, &own_sp);
             if (!has_owner || direct_own) {
-                if (far_pos_lanes_f32(g, a, &col_x, &dims)) {
+                if (ranged && far_pos_lanes_f32(g, a, &col_x, &dims)) {
                     far_box_item it = {(uint16_t)a, (uint16_t)far_col, (uint16_t)col_x,
                                        direct_own ? (uint16_t)own_col : UINT16_MAX,
                                        (direct_own && own_sp >= 0) ? (uint16_t)own_sp : UINT16_MAX, (uint8_t)dims};
                     vec_push(fast, it);
-                } else if (far_source(g, a, &unused) == FAR_NOWHERE) {
+                } else if (!ranged || far_source(g, a, &unused) == FAR_NOWHERE) { // (Without a range filters alone leave things out)
                     far_none_item it = {(uint16_t)a, (uint16_t)far_col,
                                         direct_own ? (uint16_t)own_col : UINT16_MAX,
                                         (direct_own && own_sp >= 0) ? (uint16_t)own_sp : UINT16_MAX};
@@ -1740,15 +1856,14 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                          "        purr_table *const t = purr_arch_table(w, a);\n"
                          "        if (!t->chunks) continue;\n",
                       bdot);
-            if (hier) {
-                gen_far_skip_begin(o);
+            if (hier || said) {
+                gen_far_skip_begin(o, hier, said ? "purr_far_fast" : NULL);
                 sb_printf(o, "        any |= purr_predict_far_box_f32_skip(t, purr_arches[a].columns, purr_far_fast[fi].far_col,\n"
                              "                                             purr_far_fast[fi].col_x, purr_far_fast[fi].dims, %splaced, %slo, %shi, since, clock,\n"
                              "                                             purr_far_fast[fi].own_col != UINT16_MAX ? (uint32_t)purr_far_fast[fi].own_col : UINT32_MAX,\n"
-                             "                                             purr_far_fast[fi].own_sp != UINT16_MAX ? (uint32_t)purr_far_fast[fi].own_sp : UINT32_MAX, near, skip);\n"
-                             "        if (nk) purr_scratch_reset(skip_mark);\n"
-                             "    }\n",
+                             "                                             purr_far_fast[fi].own_sp != UINT16_MAX ? (uint32_t)purr_far_fast[fi].own_sp : UINT32_MAX, near, skip);\n",
                           bdot, bdot, bdot);
+                gen_far_skip_end(o, said);
             } else {
                 sb_printf(o, "        any |= purr_predict_far_box_f32(t, purr_arches[a].columns, purr_far_fast[fi].far_col,\n"
                              "                                        purr_far_fast[fi].col_x, purr_far_fast[fi].dims, %splaced, %slo, %shi, since, clock,\n"
@@ -1770,13 +1885,12 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                       "        const uint32_t a = purr_far_none[fi].arch;\n"
                       "        purr_table *const t = purr_arch_table(w, a);\n"
                       "        if (!t->chunks) continue;\n");
-            if (hier) {
-                gen_far_skip_begin(o);
+            if (hier || said) {
+                gen_far_skip_begin(o, hier, said ? "purr_far_none" : NULL);
                 sb_put(o, "        (void)purr_predict_far_none_skip(t, purr_arches[a].columns, purr_far_none[fi].far_col,\n"
                           "                                         purr_far_none[fi].own_col != UINT16_MAX ? (uint32_t)purr_far_none[fi].own_col : UINT32_MAX,\n"
-                          "                                         purr_far_none[fi].own_sp != UINT16_MAX ? (uint32_t)purr_far_none[fi].own_sp : UINT32_MAX, near, skip);\n"
-                          "        if (nk) purr_scratch_reset(skip_mark);\n"
-                          "    }\n");
+                          "                                         purr_far_none[fi].own_sp != UINT16_MAX ? (uint32_t)purr_far_none[fi].own_sp : UINT32_MAX, near, skip);\n");
+                gen_far_skip_end(o, said);
             } else {
                 sb_put(o, "        (void)purr_predict_far_none_skip(t, purr_arches[a].columns, purr_far_none[fi].far_col,\n"
                           "                                         purr_far_none[fi].own_col != UINT16_MAX ? (uint32_t)purr_far_none[fi].own_col : UINT32_MAX,\n"
@@ -1795,7 +1909,7 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
             const bool direct_own = far_direct_owner(g, a, &own_col, &own_sp);
             if (fast_chunk && prog->owned_prediction && (!has_owner || direct_own)) continue;
             if (fast_chunk && !prog->owned_prediction && (!has_owner || direct_own)
-                && (far_pos_lanes_f32(g, a, &col_x, &dims) || far_source(g, a, &unused) == FAR_NOWHERE)) continue;
+                && (!ranged || far_pos_lanes_f32(g, a, &col_x, &dims) || far_source(g, a, &unused) == FAR_NOWHERE)) continue;
             vec_push(slow_far, (uint16_t)a);
         } else if (prog->input && prog->owner && prog->owner->index >= 0 && arch_stores(g, a, prog->owner->index)) {
             vec_push(always_near_own, (uint16_t)a);
@@ -1812,8 +1926,10 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                   "        const purr_columns *const cols = purr_arches[a].columns;\n"
                   "        const uint8_t sh = purr_arches[a].shift;\n"
                   "        const uint32_t far_col = purr_comp_col_purr_far[a] - 1u;\n");
-        if (hier) gen_far_skip_begin(o);
+        if (hier) gen_far_skip_begin(o, true, NULL);
+        if (way == FAR_AGAIN) gen_far_again_columns(g);
         sb_printf(o, "        for (uint32_t c = 0u; c < t->chunks; c++) {\n"
+                     "%s"
                      "            const uint32_t n = purr_table_rows(t, sh, c);\n"
                      "            const purr_entity *const ent = purr_table_column(t, cols, c, 0u);\n"
                      "            const uint8_t *const tags = purr_table_column(t, cols, c, far_col);\n"
@@ -1822,6 +1938,7 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                      "                if (purr_row_gone(&ent[i])) continue;\n%s"
                      "                const bool is_far = purr_beyond(w, ent[i], %s);\n"
                      "                any |= is_far;\n",
+                  way == FAR_AGAIN ? "            if (purr_predict_same_chunk(t, had, cols, c, own_sp, own_col, own_col == UINT32_MAX ? 0u : own_lanes)) continue;\n" : "",
                   hier ? "                if (skip) { const uint32_t row = (c << sh) + i; if (skip[row >> 6] >> (row & 63u) & 1u) continue; }\n" : "",
                   bref);
         if (owner_stored) {
@@ -1845,7 +1962,19 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
         // and reusing the last parent's answer across sibling children.
         sb_put(o, "    if (kid_count) {\n"
                   "        purr_text_use((purr_heaps *)(uintptr_t)&w->heap, purr_far_saved_local);\n");
-        if (prog->owned_prediction) {
+        if (said) sb_put(o, "        purr_map_view purr_said_links;\n        purr_map_view_none(&purr_said_links);\n"
+                            "        purr_entity said_of = {0};\n        bool had_said = false;\n        int said = -1;\n");
+        if (way == FAR_AGAIN) {
+            sb_put(o, "        for (uint32_t ki = 0u; ki < kid_count; ki++) purr_far_again_row(w, kids[ki].e, (purr_location){kids[ki].arch, kids[ki].row}, box, near);\n");
+        } else if (!prog->owned_prediction && !ranged) { // Only by what the filters say
+            sb_put(o, "        for (uint32_t ki = 0u; ki < kid_count; ki++) {\n"
+                      "            const uint32_t a = kids[ki].arch, row = kids[ki].row;\n"
+                      "            const uint16_t far_c1 = purr_comp_col_purr_far[a];\n"
+                      "            if (far_c1 == UINT16_MAX) continue;\n");
+            gen_far_said_above(g, hmap, owner_stored);
+            sb_put(o, "            uint8_t *const tag = purr_table_column_mut(purr_arch_table(w, a), purr_arches[a].columns, row >> purr_arches[a].shift, far_c1 - 1u);\n"
+                      "            tag[row & ((1u << purr_arches[a].shift) - 1u)] = 0u;\n        }\n");
+        } else if (prog->owned_prediction) {
             if (owner_stored) {
                 const decl *od = prog->owner;
                 sb_printf(o, "        purr_map_view purr_far_links;\n"
@@ -1855,8 +1984,9 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                              "        for (uint32_t ki = 0u; ki < kid_count; ki++) {\n"
                              "            const uint32_t a = kids[ki].arch, row = kids[ki].row;\n"
                              "            const uint16_t far_c1 = purr_comp_col_purr_far[a];\n"
-                             "            if (far_c1 == UINT16_MAX) continue;\n"
-                             "            bool is_far = true, own_found = false;\n"
+                             "            if (far_c1 == UINT16_MAX) continue;\n");
+                if (said) gen_far_said_above(g, hmap, owner_stored);
+                sb_printf(o, "            bool is_far = true, own_found = false;\n"
                              "            %s of;\n"
                              "            if (purr_comp_col_%s[a] != UINT16_MAX && purr_load_%s_at(w, (purr_location){a, row}, &of)) {\n"
                              "                is_far = !purr_player_equal(of.%s, player);\n"
@@ -1902,8 +2032,9 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                 sb_put(o, "        for (uint32_t ki = 0u; ki < kid_count; ki++) {\n"
                           "            const uint32_t a = kids[ki].arch, row = kids[ki].row;\n"
                           "            const uint16_t far_c1 = purr_comp_col_purr_far[a];\n"
-                          "            if (far_c1 == UINT16_MAX) continue;\n"
-                          "            any = true;\n"
+                          "            if (far_c1 == UINT16_MAX) continue;\n");
+                if (said) gen_far_said_above(g, hmap, owner_stored);
+                sb_put(o, "            any = true;\n"
                           "            purr_table *const t = purr_arch_table(w, a);\n"
                           "            const purr_columns *const cols = purr_arches[a].columns;\n"
                           "            const uint8_t sh = purr_arches[a].shift;\n"
@@ -1922,9 +2053,10 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                          "        for (uint32_t ki = 0u; ki < kid_count; ki++) {\n"
                          "            const uint32_t a = kids[ki].arch, row = kids[ki].row;\n"
                          "            const uint16_t far_c1 = purr_comp_col_purr_far[a];\n"
-                         "            if (far_c1 == UINT16_MAX) continue;\n"
-                         "            bool root_far = false;\n"
-                         "            if (%splaced) {\n"
+                         "            if (far_c1 == UINT16_MAX) continue;\n", bdot);
+            if (said) gen_far_said_above(g, hmap, owner_stored);
+            sb_printf(o, "            bool root_far = false;\n"
+                         "            if (%splaced%s) {\n"
                          "                if (have_last && purr_entity_equal(kids[ki].parent, last_parent)) {\n"
                          "                    root_far = last_far;\n"
                          "                } else {\n"
@@ -1972,7 +2104,7 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                          "            bool is_far = root_far;\n"
                          "            if (is_far && keep_born && !tags[r] && kids[ki].e.birth >= since && kids[ki].e.birth + 1u < clock) is_far = false;\n"
                          "            any |= is_far;\n",
-                      bdot, bdot, hmap, bdot, bdot, bdot, bdot, bdot, bdot, bdot, bdot, bdot, bdot, bdot, bdot);
+                      bdot, said ? " && purr_far_has_place[a]" : "", hmap, bdot, bdot, bdot, bdot, bdot, bdot, bdot, bdot, bdot, bdot, bdot, bdot);
             if (owner_stored) {
                 const decl *od = prog->owner;
                 sb_printf(o, "            if (!is_far && near && purr_comp_col_%s[a] != UINT16_MAX) {\n"
@@ -1989,6 +2121,7 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
         sb_put(o, "        purr_text_use(purr_far_saved_match, purr_far_saved_local);\n"
                   "    }\n"
                   "    purr_scratch_reset(purr_far_mark);\n");
+        if (way == FAR_AGAIN) gen_far_again_loose(g, hmap);
     }
     if (always_near_own.count) {
         const decl *od = prog->owner;
@@ -2000,8 +2133,10 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                      "            const purr_table *const t = purr_arch_table_c(w, a);\n"
                      "            if (!t->chunks) continue;\n"
                      "            const purr_columns *const cols = purr_arches[a].columns;\n"
-                     "            const uint8_t sh = purr_arches[a].shift;\n"
-                     "            for (uint32_t c = 0u; c < t->chunks; c++) {\n"
+                     "            const uint8_t sh = purr_arches[a].shift;\n");
+        if (way == FAR_AGAIN) gen_far_again_columns(g);
+        sb_printf(o, "            for (uint32_t c = 0u; c < t->chunks; c++) {\n"
+                     "%s"
                      "                const uint32_t n = purr_table_rows(t, sh, c);\n"
                      "                const purr_entity *const ent = purr_table_column(t, cols, c, 0u);\n"
                      "                for (uint32_t i = 0u; i < n; i++) {\n"
@@ -2011,6 +2146,7 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                      "                        const int32_t who = purr_player_index(of.%s);\n"
                      "                        if (who >= 0) purr_players_add(near, (uint32_t)who);\n"
                      "                    }\n                }\n            }\n        }\n    }\n",
+                  way == FAR_AGAIN ? "                if (purr_predict_same_chunk(t, had, cols, c, own_sp, own_col, own_col == UINT32_MAX ? 0u : own_lanes)) continue;\n" : "",
                   type_cname(od), type_cname(od), field_cname(&od->fields.items[0]));
     }
     if (asks_any_input(prog)) sb_put(o, "    for (uint32_t i = 0; near && i < PURR_GAME_PLAYERS; i++) purr_players_add(near, i); // A camera is anyone's\n");
@@ -2029,16 +2165,25 @@ static void gen_predict_far(gen *g)
     if (stored && !prog->owned_prediction) {
         sb_put(o, "PURR_HELPER bool purr_predict_far_run(purr_world *w, const purr_far_bounds *box, const purr_player_id player, purr_player_set *near)\n{\n"
                   "    bool any = false;\n    (void)w; (void)box; (void)player;\n");
-        gen_predict_far_body(g, true);
+        gen_predict_far_body(g, true, filters_on(g) ? FAR_BY_ROWS : FAR_BY_CHUNKS);
+        if (filters_on(g)) {
+            sb_put(o, "    return any;\n}\n\n"
+                      "// The same where the filters' answers are beside the world\n"
+                      "PURR_HELPER bool purr_predict_far_start(purr_world *w, const purr_far_bounds *box, const purr_player_id player, purr_player_set *near)\n{\n"
+                      "    bool any = false;\n    (void)box; (void)player;\n");
+            gen_predict_far_body(g, true, FAR_BY_CHUNKS);
+        }
         sb_put(o, "    return any;\n}\n\n"
                   "static bool purr_game_predict_far(void *world, const purr_player_id player, purr_player_set *near)\n{\n"
                   "    purr_world *w = world;\n");
+        sb_put(o, "    const purr_far_bounds box = purr_far_bounds_of(w, player);\n");
+        if (filters_on(g) && sharded(g)) sb_put(o, "    purr_filters_arrived(w, &box);\n");
         if (filters_on(g) && prog->predict_range <= 0.0 && !globals) {
             sb_put(o, "    if (w->purr_filtered && !w->purr_filtered->left_out) { // No filter says no, and the rest is predicted\n"
                       "        purr_filtered_share(&w->purr_filtered, NULL);\n        w->purr_predicting = true;\n        return false;\n    }\n");
         }
-        sb_put(o, "    const purr_far_bounds box = purr_far_bounds_of(w, player);\n"
-                  "    const bool any = purr_predict_far_run(w, &box, player, near);\n");
+        sb_put(o, filters_on(g) ? "    const bool any = w->purr_filtered ? purr_predict_far_start(w, &box, player, near) : purr_predict_far_run(w, &box, player, near);\n"
+                                : "    const bool any = purr_predict_far_run(w, &box, player, near);\n");
         if (filters_on(g)) sb_put(o, "    purr_filtered_share(&w->purr_filtered, NULL); // Its tags say it from here on\n");
         if (globals) sb_put(o, "    (void)any;\n    return true; // Work can be excluded even without a far entity.\n}\n\n");
         else sb_put(o, "    return any;\n}\n\n");
@@ -2052,11 +2197,15 @@ static void gen_predict_far(gen *g)
             sb_put(o, "    purr_far_bounds box = purr_far_bounds_of(w, player);\n    box.tagged = true;\n    box.known = q;\n");
             if (prog->predict_range > 0.0) {
                 sb_put(o, "    const bool born = w->entities.key_clock >= q->purr_identity_clock;\n"
-                          "    if (born && w->purr_identity_clock > q->purr_identity_clock + 1u) box.since = q->purr_identity_clock;\n"
-                          "    return purr_predict_far_run(w, &box, player, near) || born");
-                sb_put(o, globals ? " || true;\n}\n\n" : ";\n}\n\n");
-            } else sb_put(o, globals ? "    (void)purr_predict_far_run(w, &box, player, near);\n    return true;\n}\n\n"
-                                     : "    return purr_predict_far_run(w, &box, player, near);\n}\n\n");
+                          "    if (born && w->purr_identity_clock > q->purr_identity_clock + 1u) box.since = q->purr_identity_clock;\n");
+            }
+            sb_put(o, "    purr_filtered_share(&w->purr_filtered, NULL);\n"
+                      "    if (q->purr_filtered) w->purr_filtered = purr_filters_carried(w, q);\n"
+                      "    purr_filters_arrived(w, &box);\n"
+                      "    const bool any = w->purr_filtered ? purr_predict_far_start(w, &box, player, near) : purr_predict_far_run(w, &box, player, near);\n"
+                      "    purr_filtered_share(&w->purr_filtered, NULL);\n");
+            if (globals) sb_put(o, "    (void)any;\n");
+            sb_put(o, globals ? "    return true;\n}\n\n" : prog->predict_range > 0.0 ? "    return any || born;\n}\n\n" : "    return any;\n}\n\n");
         } else sb_put(o, "    if (w->entities.key_clock < q->purr_identity_clock) return purr_game_predict_far(w, player, near);\n"
                   "    // Fix the set at the first pending birth even if nothing else is far. Its next tick may leave range.\n"
                   "    if (w->purr_identity_clock <= q->purr_identity_clock + 1u) {\n"
@@ -2067,22 +2216,36 @@ static void gen_predict_far(gen *g)
     } else if (filters_on(g)) { // Prediction.Owned
         sb_put(o, "PURR_HELPER void purr_predict_far_run(purr_world *w, const purr_far_bounds *box, const purr_player_id player, purr_player_set *near)\n{\n"
                   "    bool any = false;\n    (void)w; (void)box; (void)player;\n");
-        gen_predict_far_body(g, true);
+        gen_predict_far_body(g, true, FAR_BY_ROWS);
         sb_put(o, "    (void)any;\n}\n\n"
+                  "// The same where the filters' answers are beside the world\n"
+                  "PURR_HELPER void purr_predict_far_start(purr_world *w, const purr_far_bounds *box, const purr_player_id player, purr_player_set *near)\n{\n"
+                  "    bool any = false;\n    (void)box; (void)player;\n");
+        gen_predict_far_body(g, true, FAR_BY_CHUNKS);
+        sb_put(o, "    (void)any;\n}\n\n");
+        if (prog->hierarchy[0]) gen_far_again_row(g);
+        sb_put(o, "// ...and again in the middle of a run, as far as it's another world than the confirmed one\n"
+                  "PURR_HELPER void purr_predict_far_again(purr_world *w, const purr_far_bounds *box, purr_player_set *near)\n{\n"
+                  "    bool any = false;\n");
+        gen_predict_far_body(g, true, FAR_AGAIN);
+        sb_printf(o, "    (void)any;\n}\n\n"
                   "static bool purr_game_predict_far(void *world, const purr_player_id player, purr_player_set *near)\n{\n"
                   "    purr_world *w = world;\n    const purr_far_bounds box = purr_far_bounds_of(w, player);\n"
-                  "    purr_predict_far_run(w, &box, player, near);\n"
+                  "%s"
+                  "    if (w->purr_filtered) purr_predict_far_start(w, &box, player, near);\n"
+                  "    else purr_predict_far_run(w, &box, player, near);\n"
                   "    purr_filtered_share(&w->purr_filtered, NULL); // Its tags say it from here on\n"
                   "    return true; // Work can be excluded even without a far entity.\n}\n\n"
                   "static bool purr_game_predict_ahead(void *world, const void *confirmed, purr_player_id player, purr_player_set *near)\n{\n"
                   "    purr_world *w = world;\n    purr_far_bounds box = purr_far_bounds_of(w, player);\n"
                   "    box.tagged = true;\n    box.known = confirmed;\n"
-                  "    purr_predict_far_run(w, &box, player, near);\n    return true;\n}\n\n");
+                  "    purr_predict_far_again(w, &box, near);\n    return true;\n}\n\n",
+                  sharded(g) ? "    purr_filters_arrived(w, &box);\n" : "");
     } else {
         sb_put(o, "static bool purr_game_predict_far(void *world, const purr_player_id player, purr_player_set *near)\n{\n"
                   "    purr_world *w = world;\n    bool any = false;\n    (void)w;\n    (void)player;\n");
         if (stored) sb_put(o, "    const purr_far_bounds box = purr_far_bounds_of(w, player);\n    (void)box;\n");
-        gen_predict_far_body(g, false);
+        gen_predict_far_body(g, false, FAR_BY_CHUNKS);
         if (globals || prog->owned_prediction) sb_put(o, "    (void)any;\n    return true; // Work can be excluded even without a far entity.\n}\n\n");
         else sb_put(o, "    return any;\n}\n\n");
     }

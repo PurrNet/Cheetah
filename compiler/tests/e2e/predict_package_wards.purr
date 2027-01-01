@@ -4,3 +4,8 @@ namespace Wards;
 component Ward { int ticks; bool left; }
 
 predict Warded(Ward ward, PlayerID player) { return !ward.left; }
+
+// Nothing in the game has one
+component Gate { bool open; }
+
+predict Gated(Gate gate, PlayerID player) { return gate.open; }

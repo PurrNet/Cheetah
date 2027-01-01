@@ -22,20 +22,11 @@ static void sample(void *user, const uint32_t tick, void *input)
 static bool find_item(const void *world_v, const int32_t kind, Item *out)
 {
     const purr_world *w = world_v;
-    if (!w) return false;
-    for (uint32_t r = 0u; r < w->arch0_Item_Transform.count; r++) {
-        const purr_entity *ent = purr_table_column(&w->arch0_Item_Transform, &purr_columns_arch0_Item_Transform,
-                                                   r >> purr_columns_arch0_Item_Transform.shift, 0u);
-        if (purr_row_gone(&ent[r & ((1u << purr_columns_arch0_Item_Transform.shift) - 1u)])) continue;
-        const Item it = PURR_AT(w, arch0_Item_Transform, Item, r);
-        if (it.kind == kind) { *out = it; return true; }
-    }
-    for (uint32_t r = 0u; r < w->arch2_Owner_Item_Transform.count; r++) {
-        const purr_entity *ent = purr_table_column(&w->arch2_Owner_Item_Transform, &purr_columns_arch2_Owner_Item_Transform,
-                                                   r >> purr_columns_arch2_Owner_Item_Transform.shift, 0u);
-        if (purr_row_gone(&ent[r & ((1u << purr_columns_arch2_Owner_Item_Transform.shift) - 1u)])) continue;
-        const Item it = PURR_AT(w, arch2_Owner_Item_Transform, Item, r);
-        if (it.kind == kind) { *out = it; return true; }
+    for (uint32_t i = 0u; w && i < purr_entity_slots_used(&w->entities); i++) {
+        const purr_entity e = purr_entity_in_slot(&w->entities, i);
+        if (!purr_has_Item(w, e) || purr_get_Item(w, e).kind != kind) continue;
+        *out = purr_get_Item(w, e);
+        return true;
     }
     return false;
 }
@@ -137,13 +128,13 @@ PURR_TEST(predict_owned_parent_pickup_moves_next_predicted_tick)
     rig_stop(&r);
 }
 
-PURR_TEST(predict_owned_giveaway_stops_predicting_next_tick)
+static void check_stops(const int32_t kind)
 {
     rig r;
-    rig_start(&r, 3);
+    rig_start(&r, kind);
     const purr_client_status before = purr_client_status_of(r.clients[0]);
     Item it = {0};
-    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), 3, &it));
+    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), kind, &it));
     const int32_t base_moved = it.moved;
 
     r.drv.trigger_tick = before.predicted_tick;
@@ -152,9 +143,20 @@ PURR_TEST(predict_owned_giveaway_stops_predicting_next_tick)
     PURR_REQUIRE(r.drv.fired);
     PURR_REQUIRE(after.verified_tick < r.drv.trigger_tick);
     PURR_REQUIRE(after.predicted_tick >= r.drv.trigger_tick + 4u);
-    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), 3, &it));
+    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), kind, &it));
     // Item ran on trigger_tick itself (still owned before tick), then stopped on trigger_tick + 1..end.
     PURR_CHECK(it.moved - base_moved == 1);
     PURR_CHECK(after.resyncs == 0u);
     rig_stop(&r);
+}
+
+PURR_TEST(predict_owned_giveaway_stops_predicting_next_tick)
+{
+    check_stops(3);
+}
+
+// What it was under had it predicted, and it has no parent at all now
+PURR_TEST(predict_owned_put_down_stops_predicting_next_tick)
+{
+    check_stops(4);
 }

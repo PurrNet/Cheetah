@@ -4129,6 +4129,10 @@ add_test(NAME purrc_e2e_predict_package_delay COMMAND purrc_e2e_predict_package_
 purr_e2e_test(predict_owned)
 purr_e2e_test(verified_tree) # ...and a struct that holds others of itself
 purr_e2e_test(predict_owned_retag)
+purr_add_game(purrc_e2e_predict_owned_retag_filters SOURCES e2e/predict_owned_retag.purr NAME game DEFINES FILTERS # ...with a filter in the game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_owned_retag_test.c)
+target_include_directories(purrc_e2e_predict_owned_retag_filters PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_predict_owned_retag_filters COMMAND purrc_e2e_predict_owned_retag_filters)
 purr_e2e_test(owned_dependencies)
 # A dense cyclic producer graph must stay data, rather than thousands of C
 # branches that exhaust embedded Clang's stack under release optimization.
@@ -4158,7 +4162,7 @@ purr_add_game(purrc_e2e_predict_range_control SOURCES e2e/predict_owned.purr NAM
 target_include_directories(purrc_e2e_predict_range_control PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_compile_definitions(purrc_e2e_predict_range_control PRIVATE PURR_TEST_RANGE=1)
 add_test(NAME purrc_e2e_predict_range_control COMMAND purrc_e2e_predict_range_control)
-foreach(mode IN ITEMS ALL RANGE OWNED)
+foreach(mode IN ITEMS ALL RANGE OWNED FILTERS)
     set(target purrc_e2e_predict_ghost_${mode})
     purr_add_game(${target} SOURCES e2e/predict_ghost.purr NAME game DEFINES ${mode}
         HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_ghost_test.c)
