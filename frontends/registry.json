@@ -103,6 +103,10 @@
           "status": "done",
           "tests": ["compiler/csharp/tests", "unity/tests/run.mjs"]
         },
+        "should-predict": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests/identity-should-predict", "unity/Identities/Assets/Tests/Play/ShouldPredictTests.cs"]
+        },
         "native-functions": {
           "status": "done",
           "tests": ["compiler/csharp/tests/native-functions", "purr_unity_weaver", "unity/Identities/Assets/Tests/Editor/NativeFunctionTests.cs"]
@@ -875,6 +879,10 @@
         "view-calls": {
           "status": "done",
           "tests": ["purr_godot_csharp_lower", "purr_docs_godot_csharp"]
+        },
+        "should-predict": {
+          "status": "done",
+          "tests": ["compiler/csharp/tests-godot/should-predict", "godot/tests/csharp/net_csharp.gd"]
         },
         "native-functions": {
           "status": "done",
