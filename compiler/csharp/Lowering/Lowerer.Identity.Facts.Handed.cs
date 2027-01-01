@@ -17,9 +17,14 @@ namespace PurrNet.Cheetah.CSharp
     {
         static bool HandedItself(Facts f) => !f.Entry && !IsMember(f.Method);
 
+        // A struct's or a data class's method that is handed an object's component, which alone asks what may change (Facts.Changes)
+        bool AsksChanges(Facts f) => IsMember(f.Method) && Handed(f).Any(b => IsIdentity(b.Type));
+
         // In `Reach`: whether anything new is known of `f`, of the components that it or what it calls may change
         bool ReachHanded(Facts f)
         {
+            if (!f.ChangesAsked)
+                return false;
             bool changed = false;
             foreach (var reached in f.Edited.Concat(Bounds(f).Where(b => b.Use == Access.Write).Select(b => b.Type)).Concat(f.Lookups.Values.Where(l => l.Written).Select(l => l.Type)).ToList())
                 changed |= f.Changes.Add(reached);

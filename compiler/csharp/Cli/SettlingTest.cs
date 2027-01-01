@@ -1,4 +1,6 @@
-// A game of a long chain of calls, which lowers on any thread's stack (Lowering/Lowerer.Identity.Facts.cs, Learn).
+// What callers hold for the methods they call (Lowering/Lowerer.Identity.Facts.Settling.cs). A method learned as the code is
+// written is settled with those it changes alone, so each test's game is lowered a second time with every method settled
+// again each time, and the two have to be the same. And a game of a long chain of calls lowers at all.
 
 using System;
 using System.Collections.Generic;
@@ -11,6 +13,24 @@ using PurrNet.Cheetah.CSharp;
 
 static partial class Program
 {
+    // What differs of a game lowered with every method settled again, or null
+    static string SettledLikeWhole(LoweringResult result, Func<LoweringResult> lower)
+    {
+        const string settled = "the lowering that settles what changed alone (Facts.Settling)";
+        Lowerer.SettlesAll = true;
+        try
+        {
+            var whole = lower();
+            string said(LoweringResult of) => string.Join("\n", of.Diagnostics);
+            return Differs("what is said", said(whole), said(result), settled) ?? Differs("the Purr", whole.Purr, result.Purr, settled)
+                ?? Differs("the facts", whole.Identities() ?? "", result.Identities() ?? "", settled) ?? Differs("the hints", whole.ThreadHints(), result.ThreadHints(), settled);
+        }
+        finally
+        {
+            Lowerer.SettlesAll = false;
+        }
+    }
+
     const int ChainLong = 1500;
 
     // A chain of methods, each calling the next, on a stack of half a megabyte: what one call of the lowering's a method takes
@@ -34,6 +54,8 @@ static partial class Program
         const string first = "void Chain_M0() given (mut Transform transform, mut Chain chain)";
         if (problems.Count == 0 && !result.Purr.Contains(first))
             problems.Add("The chain's first method isn't `" + first + "`:\n" + string.Join("\n", result.Purr.Split('\n').Where(line => line.Contains("_M0("))));
+        if (SettledLikeWhole(result, () => Lowerer.Lower(game)) is string other)
+            problems.Add(other);
         return problems;
     }
 }

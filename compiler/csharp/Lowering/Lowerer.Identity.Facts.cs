@@ -186,6 +186,9 @@ namespace PurrNet.Cheetah.CSharp
             public readonly HashSet<ISymbol> Edited = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
             // ...by it or by what it calls (Identity.Facts.Handed)
             public readonly HashSet<ISymbol> Changes = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+            public bool ChangesAsked; // ...which it or what runs it asks: no other's are looked for
+            public int Nth; // Which it is of those learned
+            public int CallsKept; // How many of its calls `CallersOf` has
             // ...and whether it sets an object's layer, which its colliders' filters follow (Unity.Physics.Layers)
             public bool LayerSet, ColliderSwitched, ControllerSwitched;
             // It asks or sets what an entity has beside its class's fields: its tag, its layer, Godot's `Entity`. One it's handed
@@ -355,9 +358,6 @@ namespace PurrNet.Cheetah.CSharp
 
         readonly Dictionary<IMethodSymbol, Facts> facts = new Dictionary<IMethodSymbol, Facts>(SymbolEqualityComparer.Default);
         readonly Dictionary<SyntaxTree, CachedModel> models;
-
-        // The facts of the code being lowered, or null where there are none (a property, an operator, a constant)
-        Facts code;
 
         CachedModel ModelOf(SyntaxTree tree)
         {
@@ -794,6 +794,7 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 f.Match |= match;
                 f.Local |= local;
+                Unsettle(f);
                 foreach (var run in Runs(f).Concat(f.Later))
                     if (facts.TryGetValue(run, out var callee))
                         next.Push(callee);
@@ -871,7 +872,7 @@ namespace PurrNet.Cheetah.CSharp
             if (syntax == null && accessor == null || IsGenerated(method) && !TakesNode(method))
                 return null;
             var f = new Facts { Method = method, Syntax = syntax, Accessor = accessor, Model = ModelOf((SyntaxNode)syntax ?? accessor), Entry = syntax != null && Entries.Any(k => Has(method, k)) };
-            facts[method] = f;
+            Keep(f);
             if (!IsStaticCase(method) && IsIdentity(method.ContainingType)) // (a lambda in a static method is static: Identity.Events)
             {
                 f.Identity = method.ContainingType;
@@ -922,7 +923,10 @@ namespace PurrNet.Cheetah.CSharp
                 f.Aliases[p] = bound;
             }
             if (IsGenerated(method)) // A .purr file's function: its code is Purr's (Lowerer.Godot.Components.cs)
+            {
+                Whole(f);
                 return f;
+            }
             f.TimeParameter = method.Parameters.FirstOrDefault(p => IsPurr(p.Type, "Time"));
             f.WorldParameter = method.Parameters.FirstOrDefault(p => IsPurr(p.Type, "World"));
             f.PhysicsParameter = method.Parameters.FirstOrDefault(p => IsBox3DPhysics(p.Type));
@@ -951,6 +955,7 @@ namespace PurrNet.Cheetah.CSharp
             TouchFacts(f);
             StoppableLearned(f);
             FamilyBodies(f); // A slot calls each body it may run (Lowerer.Values.Hierarchy.cs)
+            Whole(f);
             return f;
         }
 
@@ -1846,219 +1851,156 @@ namespace PurrNet.Cheetah.CSharp
             return raised;
         }
 
-        // ---- Settling: what callers hold for the methods they call, then the names ----
+        // ---- Settling: what callers hold for the methods they call, then the names (Identity.Facts.Settling) ----
 
-        void Settle()
+        // What a method's own calls and raises reach is what it reaches: whether anything new came of them
+        bool ReachCalls(Facts f)
         {
-            foreach (var f in facts.Values)
+            bool changed = ReachRaised(f); // What the methods its raises call reach (Identity.Events)
+            foreach (var site in f.Calls)
             {
-                // The frame's own time for code only this machine's reaches; the tick's for the simulation's
-                bool local = f.Local && !f.Match;
-                f.Time = f.Time || f.UsesTick || f.UsesDelta && !local;
-                // The devices, for what reads them where a method can be handed any (Identity.Input); the screen (Identity.Screen)
-                SettleScreen(f);
-                f.Devices = f.Devices || f.DevicesParameter != null || f.ReadsDevices && NoDevices(f) == null;
-                // The layer matrix the code changes, which a method that reads it is handed (Unity.Physics2D.LayerMatrix)
-                SettleLayerReads2D(f);
-            }
-            SettleSnapped(); // Whose writes of a body's place are its Transform's too (Unity.Physics.Snap)
-            foreach (var f in facts.Values.Where(f => f.Above))
-            {
-                Raise(ref f.World, Access.Read);
-                f.Placed = true;
-            }
-            Reach();
-            SettleSampled(); // Who reads Godot's actions for an input's `Sample` (Godot.InputMap)
-            foreach (var f in facts.Values)
-                Name(f);
-            // A query a method hands a function is bound as the function reads it: the rows' component where any
-            // function down the calls reads their fields
-            for (bool changed = true; changed;)
-            {
-                changed = false;
-                foreach (var f in facts.Values)
+                // A component looked up is read where the call is handed it: `if (TryGetComponent(out Shield
+                // shield)) shield.Mark();` asks only whether there is one where `Mark` takes the World and the
+                // entity, not the Shield (Lowerer.Identity.Given.cs). Read wherever the callee isn't settled here.
+                if (site.Looked != null && !site.Looked.Read && (IsOpenSite(site) || !facts.TryGetValue(site.Callee, out var handed)
+                    || handed.Entry || handed.Self != null && handed.Self.Use != Access.None))
                 {
-                    foreach (var site in f.Calls)
+                    site.Looked.Read = true;
+                    changed = true;
+                }
+                // One whose body turns on the entity's class is settled with the bodies it may run (Identity.Inherit)
+                if (IsOpenSite(site))
+                {
+                    changed |= ReachTargets(f, site);
+                    continue;
+                }
+                if (!facts.TryGetValue(site.Callee, out var callee))
+                    continue;
+                // A method that changes its component, called on one looked up, changes that one
+                if (callee.Self != null && site.Looked != null && callee.Self.Use == Access.Write && !site.Looked.Written)
+                {
+                    site.Looked.Written = true;
+                    changed = true;
+                }
+                // What a call reaches is purrc's to hand on (`given`), but what one of a struct's method is
+                // passed, its caller has (Identity.Given, `MemberArguments`)
+                changed |= IsMember(callee.Method) ? Passes(f, callee) : PassesForMember(f, callee);
+                if (callee.WorldParameter == null)
+                    changed |= Raise(ref f.World, callee.World);
+                if (callee.Switches2D && !f.Switches2D)
+                {
+                    f.Switches2D = true;
+                    changed = true;
+                }
+                if (callee.Shapes2D && !f.Shapes2D)
+                {
+                    f.Shapes2D = true;
+                    changed = true;
+                }
+                if (callee.Sizes3D && !f.Sizes3D || callee.Sizes2D && !f.Sizes2D)
+                {
+                    f.Sizes3D |= callee.Sizes3D;
+                    f.Sizes2D |= callee.Sizes2D;
+                    changed = true;
+                }
+                if (callee.Platforms2D && !f.Platforms2D)
+                {
+                    f.Platforms2D = true;
+                    changed = true;
+                }
+                // The devices a callee reads are its caller's to pass on, where the caller can be handed any
+                // and the call is for its own entity: another entity's are another player's (Identity.Input)
+                if (callee.Devices && !callee.Entry && callee.DevicesParameter == null && !f.Devices && NoDevices(f) == null && !ForAnother(site, f))
+                {
+                    f.Devices = true;
+                    changed = true;
+                }
+                if (callee.ViewTime && !callee.Entry && callee.ViewTimeParameter == null && !f.ViewTime && NoDevices(f) == null && !ForAnother(site, f))
+                {
+                    f.ViewTime = true;
+                    changed = true;
+                }
+                changed |= ReachScreen(f, callee, site);
+                // A method called for another entity is handed that entity and its component: the caller's
+                // own are no part of it, and a reference's component is read or changed through the World
+                var through = site.Through == null ? null : HeldOf(site.Through, f);
+                if (through != null && through.Kind != Hold.Own)
+                {
+                    // ...and its components of the classes above its own (Identity.Inherit)
+                    changed |= ReachLineage(f, through, callee);
+                }
+                else if (HandedComponent(f, site.Receiver))
+                {
+                    // ...and one called on a component the code is handed runs for that component's entity
+                    // (Identity.Entities, Handed), which needs what it runs beside that (NeedsOf)
+                    changed |= HandedReach(site.Receiver, callee) | calledOnHanded.Add(callee.Method);
+                }
+                else if (PicksItsOwnAt(f, site) || LooksItUp(site, callee))
+                {
+                    // The code isn't handed what this body reaches of the entity, which needs it all the same (NeedsOf)
+                    changed |= pickedByClass.Add(callee.Method) | f.Beside.Add(callee.Method);
+                    changed |= Raise(ref f.ChunksStreaming, callee.ChunksStreaming); // (that is no entity's)
+                }
+                else
+                {
+                    changed |= Raise(ref f.Transform, callee.Transform);
+                    changed |= Raise(ref f.GodotBody3D, callee.GodotBody3D);
+                    changed |= Raise(ref f.GodotBody2D, callee.GodotBody2D);
+                    changed |= Raise(ref f.GodotChar3D, callee.GodotChar3D);
+                    changed |= Raise(ref f.GodotChar2D, callee.GodotChar2D);
+                    changed |= Raise(ref f.GodotLayers, callee.GodotLayers);
+                    changed |= Raise(ref f.GodotVehicle, callee.GodotVehicle);
+                    changed |= Raise(ref f.GodotAngles, callee.GodotAngles);
+                    changed |= Raise(ref f.ChunksStreaming, callee.ChunksStreaming);
+                    int beside = f.Beside.Count;
+                    f.Beside.UnionWith(callee.Beside);
+                    changed |= f.Beside.Count != beside;
+                    if (callee.Placed && !f.Placed)
+                        f.Placed = changed = true;
+                    if (callee.Entity && !f.Entity)
                     {
-                        // (a function says its own, and purrc hands them on, but to one a struct's method calls: PassesForMember)
-                        if (!facts.TryGetValue(site.Callee, out var callee) || callee.Entry || !IsMember(callee.Method) && !IsMember(f.Method) && !f.ForMember)
-                            continue;
-                        foreach (var query in callee.Queries.Where(q => q.Read))
+                        f.Entity = true;
+                        changed = true;
+                    }
+                    if (callee.Looks && !f.Looks)
+                        f.Looks = changed = true;
+                    if (callee.Self != null && site.Receiver != null)
+                        changed |= Raise(ref site.Receiver.Use, callee.Self.Use);
+                    foreach (var need in callee.Components.Where(b => b.Parameter == null || callee.Entry))
+                    {
+                        var mine = f.Find(need.Type);
+                        if (mine == null || need.Needed && !mine.Needed)
                         {
-                            var mine = f.Queries.FirstOrDefault(q => SameQuery(q, query));
-                            if (mine == null || mine.Read)
-                                continue;
-                            mine.Read = changed = true;
+                            mine = f.Bind(need.Type, need.Needed, need.At, need.By);
+                            changed = true;
                         }
+                        changed |= Raise(ref mine.Use, need.Use);
                     }
                 }
-            }
-        }
-
-        void Reach()
-        {
-            for (bool changed = true; changed;)
-            {
-                changed = false;
-                // Where a component looked up through the World is read or changed, which asks the World of its method
-                foreach (var f in facts.Values)
-                    foreach (var lookup in f.Lookups.Values)
-                        changed |= Place(f, lookup);
-                // An AddComponent that has to give its entity a Transform asks the World whether it has one
-                foreach (var f in facts.Values)
-                    foreach (var added in f.Adds)
-                        if (GivesTransform(f, added.Call, added.Type) || IsLink(added.Type)) // (...and one of a link, whether it has one already)
-                            changed |= Raise(ref f.World, Access.Read);
-                foreach (var f in facts.Values.ToList())
+                foreach (var argument in site.Arguments)
                 {
-                    changed |= ReachRaised(f); // What the methods its raises call reach (Identity.Events)
-                    foreach (var site in f.Calls)
+                    // A parameter that is a reference takes the entity, which is no use of the component
+                    if (!callee.Aliases.TryGetValue(argument.Parameter, out var parameter))
+                        continue;
+                    var use = Max(parameter.Use, Access.Read);
+                    // A component looked up (`if (TryGetComponent(out Shield a)) Take(a);`) handed to a method
+                    // that changes it is changed where its test is, as one the code changes itself (Place)
+                    if (argument.Bound == null && use == Access.Write && Strip(argument.Value) is IdentifierNameSyntax named
+                        && f.Model.GetSymbolInfo(named).Symbol is ILocalSymbol local && f.Lookups.TryGetValue(local, out var looked) && !looked.Written)
                     {
-                        // A component looked up is read where the call is handed it: `if (TryGetComponent(out Shield
-                        // shield)) shield.Mark();` asks only whether there is one where `Mark` takes the World and the
-                        // entity, not the Shield (Lowerer.Identity.Given.cs). Read wherever the callee isn't settled here.
-                        if (site.Looked != null && !site.Looked.Read && (IsOpenSite(site) || !facts.TryGetValue(site.Callee, out var handed)
-                            || handed.Entry || handed.Self != null && handed.Self.Use != Access.None))
-                        {
-                            site.Looked.Read = true;
-                            changed = true;
-                        }
-                        // One whose body turns on the entity's class is settled with the bodies it may run (Identity.Inherit)
-                        if (IsOpenSite(site))
-                        {
-                            changed |= ReachTargets(f, site);
-                            continue;
-                        }
-                        if (!facts.TryGetValue(site.Callee, out var callee))
-                            continue;
-                        // A method that changes its component, called on one looked up, changes that one
-                        if (callee.Self != null && site.Looked != null && callee.Self.Use == Access.Write && !site.Looked.Written)
-                        {
-                            site.Looked.Written = true;
-                            changed = true;
-                        }
-                        // What a call reaches is purrc's to hand on (`given`), but what one of a struct's method is
-                        // passed, its caller has (Identity.Given, `MemberArguments`)
-                        changed |= IsMember(callee.Method) ? Passes(f, callee) : PassesForMember(f, callee);
-                        if (callee.WorldParameter == null)
-                            changed |= Raise(ref f.World, callee.World);
-                        if (callee.Switches2D && !f.Switches2D)
-                        {
-                            f.Switches2D = true;
-                            changed = true;
-                        }
-                        if (callee.Shapes2D && !f.Shapes2D)
-                        {
-                            f.Shapes2D = true;
-                            changed = true;
-                        }
-                        if (callee.Sizes3D && !f.Sizes3D || callee.Sizes2D && !f.Sizes2D)
-                        {
-                            f.Sizes3D |= callee.Sizes3D;
-                            f.Sizes2D |= callee.Sizes2D;
-                            changed = true;
-                        }
-                        if (callee.Platforms2D && !f.Platforms2D)
-                        {
-                            f.Platforms2D = true;
-                            changed = true;
-                        }
-                        // The devices a callee reads are its caller's to pass on, where the caller can be handed any
-                        // and the call is for its own entity: another entity's are another player's (Identity.Input)
-                        if (callee.Devices && !callee.Entry && callee.DevicesParameter == null && !f.Devices && NoDevices(f) == null && !ForAnother(site, f))
-                        {
-                            f.Devices = true;
-                            changed = true;
-                        }
-                        if (callee.ViewTime && !callee.Entry && callee.ViewTimeParameter == null && !f.ViewTime && NoDevices(f) == null && !ForAnother(site, f))
-                        {
-                            f.ViewTime = true;
-                            changed = true;
-                        }
-                        changed |= ReachScreen(f, callee, site);
-                        // A method called for another entity is handed that entity and its component: the caller's
-                        // own are no part of it, and a reference's component is read or changed through the World
-                        var through = site.Through == null ? null : HeldOf(site.Through, f);
-                        if (through != null && through.Kind != Hold.Own)
-                        {
-                            // ...and its components of the classes above its own (Identity.Inherit)
-                            changed |= ReachLineage(f, through, callee);
-                        }
-                        else if (HandedComponent(f, site.Receiver))
-                        {
-                            // ...and one called on a component the code is handed runs for that component's entity
-                            // (Identity.Entities, Handed), which needs what it runs beside that (NeedsOf)
-                            changed |= HandedReach(site.Receiver, callee) | calledOnHanded.Add(callee.Method);
-                        }
-                        else if (PicksItsOwnAt(f, site) || LooksItUp(site, callee))
-                        {
-                            // The code isn't handed what this body reaches of the entity, which needs it all the same (NeedsOf)
-                            changed |= pickedByClass.Add(callee.Method) | f.Beside.Add(callee.Method);
-                            changed |= Raise(ref f.ChunksStreaming, callee.ChunksStreaming); // (that is no entity's)
-                        }
-                        else
-                        {
-                            changed |= Raise(ref f.Transform, callee.Transform);
-                            changed |= Raise(ref f.GodotBody3D, callee.GodotBody3D);
-                            changed |= Raise(ref f.GodotBody2D, callee.GodotBody2D);
-                            changed |= Raise(ref f.GodotChar3D, callee.GodotChar3D);
-                            changed |= Raise(ref f.GodotChar2D, callee.GodotChar2D);
-                            changed |= Raise(ref f.GodotLayers, callee.GodotLayers);
-                            changed |= Raise(ref f.GodotVehicle, callee.GodotVehicle);
-                            changed |= Raise(ref f.GodotAngles, callee.GodotAngles);
-                            changed |= Raise(ref f.ChunksStreaming, callee.ChunksStreaming);
-                            int beside = f.Beside.Count;
-                            f.Beside.UnionWith(callee.Beside);
-                            changed |= f.Beside.Count != beside;
-                            if (callee.Placed && !f.Placed)
-                                f.Placed = changed = true;
-                            if (callee.Entity && !f.Entity)
-                            {
-                                f.Entity = true;
-                                changed = true;
-                            }
-                            if (callee.Looks && !f.Looks)
-                                f.Looks = changed = true;
-                            if (callee.Self != null && site.Receiver != null)
-                                changed |= Raise(ref site.Receiver.Use, callee.Self.Use);
-                            foreach (var need in callee.Components.Where(b => b.Parameter == null || callee.Entry))
-                            {
-                                var mine = f.Find(need.Type);
-                                if (mine == null || need.Needed && !mine.Needed)
-                                {
-                                    mine = f.Bind(need.Type, need.Needed, need.At, need.By);
-                                    changed = true;
-                                }
-                                changed |= Raise(ref mine.Use, need.Use);
-                            }
-                        }
-                        foreach (var argument in site.Arguments)
-                        {
-                            // A parameter that is a reference takes the entity, which is no use of the component
-                            if (!callee.Aliases.TryGetValue(argument.Parameter, out var parameter))
-                                continue;
-                            var use = Max(parameter.Use, Access.Read);
-                            // A component looked up (`if (TryGetComponent(out Shield a)) Take(a);`) handed to a method
-                            // that changes it is changed where its test is, as one the code changes itself (Place)
-                            if (argument.Bound == null && use == Access.Write && Strip(argument.Value) is IdentifierNameSyntax named
-                                && f.Model.GetSymbolInfo(named).Symbol is ILocalSymbol local && f.Lookups.TryGetValue(local, out var looked) && !looked.Written)
-                            {
-                                looked.Written = true;
-                                changed = true;
-                            }
-                            if (argument.Bound != null)
-                                changed |= Raise(ref argument.Bound.Use, use);
-                            else if (HeldOf(argument.Value, f) is Held passed)
-                                changed |= Reached(f, HandedAs(passed, argument.Parameter.Type, argument.Value, f), use);
-                            // ...and the entity of a component it is handed, where it needs it (Identity.Entities, Handed)
-                            if (parameter.EntityHanded)
-                                changed |= EntityPassed(f, argument);
-                        }
+                        looked.Written = true;
+                        changed = true;
                     }
-                    changed |= ReachHanded(f); // (Identity.Facts.Handed)
-                    changed |= ReachCopies(f); // (Identity.Copies)
+                    if (argument.Bound != null)
+                        changed |= Raise(ref argument.Bound.Use, use);
+                    else if (HeldOf(argument.Value, f) is Held passed)
+                        changed |= Reached(f, HandedAs(passed, argument.Parameter.Type, argument.Value, f), use);
+                    // ...and the entity of a component it is handed, where it needs it (Identity.Entities, Handed)
+                    if (parameter.EntityHanded)
+                        changed |= EntityPassed(f, argument);
                 }
             }
+            return changed;
         }
 
         // A property of a component the code looked up, or that the entity may lack: what it reads of the entity is the
@@ -2097,6 +2039,8 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             bool changed = !callee.ForMember;
             callee.ForMember = true;
+            if (changed)
+                Changed(callee);
             return Passes(f, callee) || changed;
         }
 
@@ -2107,6 +2051,9 @@ namespace PurrNet.Cheetah.CSharp
             mine = theirs;
             return true;
         }
+
+        static bool ReadHere(Facts f, FoundQuery query) =>
+            f.Found.Values.Any(loop => loop.Query == query && loop.Read && !loop.Written) || IsRigidbody(query.Type); // (...and a search for the Rigidbodies reads its rows' type: Unity.Physics.Kept, IsBodySearch)
 
         // The names a method's code declares: its parameters', its locals', its lambdas' parameters'
         Dictionary<string, int> DeclaredNames(Facts f)
@@ -2224,7 +2171,7 @@ namespace PurrNet.Cheetah.CSharp
                 // The component is a binding where a loop reads its rows as the query has them. A loop that also
                 // changes its rows reads them through the World (they are references from the change on), and a
                 // binding nothing reads is purrc's error: `with` then, which makes no other system wait either.
-                query.Read = f.Found.Values.Any(loop => loop.Query == query && loop.Read && !loop.Written) || IsRigidbody(query.Type); // (...and a search for the Rigidbodies reads its rows' type: Unity.Physics.Kept, IsBodySearch)
+                query.Read = ReadHere(f, query);
                 query.Changed = f.Found.Values.Any(loop => loop.Query == query && loop.Changed);
                 query.Name = unique("every" + QueryLabel(query), "all" + QueryLabel(query));
                 query.Binding = camel(QueryLabel(query));
@@ -2265,10 +2212,11 @@ namespace PurrNet.Cheetah.CSharp
         List<Need> NeedsOf(INamedTypeSymbol identity, out bool transform, IReadOnlyList<INamedTypeSymbol> with = null)
         {
             // The components of the classes above it first (Identity.Inherit)
-            var needs = LineageNeeds(identity, with).ToList();
-            transform = godotReferencedTransforms?.Contains(identity) == true;
+            var needs = LineageNeeds(identity, with, out transform);
+            transform |= godotReferencedTransforms?.Contains(identity) == true;
+            var own = FactsOn(identity).ToList();
             // ...and the methods an `Invoke` names, which the handler written for each is handed the same
-            foreach (var f in facts.Values.Where(f => (f.Entry || invokedLater.Contains(f.Method)) && Same(f.Identity, identity)).OrderBy(f => f.Syntax.SpanStart))
+            foreach (var f in own.Where(f => f.Entry || invokedLater.Contains(f.Method)).OrderBy(f => f.Syntax.SpanStart))
             {
                 transform |= f.Transform != Access.None;
                 foreach (var bound in f.Components.Where(b => b.Needed && !needs.Any(n => Same(n.Type, b.Type))))
@@ -2276,7 +2224,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             // ...and the methods other code calls for one of its entities (Identity.Entities, Beyond): what they reach
             // of it beyond its fields, it needs
-            foreach (var f in facts.Values.Where(f => !f.Entry && calledForAnother.Contains(f.Method) && Same(f.Identity, identity)).OrderBy(f => f.Code.SpanStart))
+            foreach (var f in own.Where(f => !f.Entry && calledForAnother.Contains(f.Method)).OrderBy(f => f.Code.SpanStart))
             {
                 transform |= f.Transform != Access.None;
                 foreach (var bound in f.Components.Where(b => b.Needed && b.Parameter == null && !needs.Any(n => Same(n.Type, b.Type))))
@@ -2285,7 +2233,7 @@ namespace PurrNet.Cheetah.CSharp
             // ...and what those run without being handed what it reaches, where the entity has the component it's of, or code may
             // add one: a lone `Weapon` needs nothing of what `if (TryGetComponent(out Weapon weapon)) hit = weapon.Damage;` asks
             // of a Player's
-            var called = facts.Values.Where(f => IsUnder(identity, f.Identity)).OrderBy(f => f.Code.SpanStart).ToList();
+            var called = Lineage(identity).SelectMany(FactsOn).OrderBy(f => f.Code.SpanStart).ThenBy(f => f.Nth).ToList();
             var running = called.Where(f => f.Entry || invokedLater.Contains(f.Method) || calledForAnother.Contains(f.Method)).ToList();
             var handed = called.Where(f => calledOnHanded.Contains(f.Method)).ToList();
             bool MayHave(INamedTypeSymbol type) => with == null || IsUnder(identity, type) || needs.Any(n => IsUnder(n.Type, type)) || with.Any(w => IsUnder(w, type))
@@ -2300,8 +2248,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             // (each entity with a body's class is given a Transform the body reaches: one it doesn't use is no error, as a component
             // it lacks would be)
-            transform |= facts.Values.Any(f => f.Transform != Access.None && pickedByClass.Contains(f.Method) && Same(f.Identity, identity));
-            transform |= LineageTransform(identity);
+            transform |= own.Any(f => f.Transform != Access.None && pickedByClass.Contains(f.Method));
             return needs;
         }
 

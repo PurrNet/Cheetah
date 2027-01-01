@@ -176,7 +176,39 @@ namespace PurrNet.Cheetah.CSharp
     public sealed partial class Lowerer
     {
         readonly Compilation compilation;
-        readonly List<LoweringDiagnostic> diagnostics = new List<LoweringDiagnostic>();
+        readonly List<LoweringDiagnostic> diagnostics = new List<LoweringDiagnostic>(); // (added to by Say and taken from by Unsay alone)
+
+        // How many of them are errors: a hint, which there may be of the same line, is none
+        int Refusals;
+
+        // ...and the hints, by where they are
+        readonly Dictionary<(string Id, SyntaxTree Tree, int At), List<LoweringDiagnostic>> hintsAt = new Dictionary<(string, SyntaxTree, int), List<LoweringDiagnostic>>();
+
+        static (string, SyntaxTree, int) HintAt(string id, Location location) => (id, location.SourceTree, location.SourceSpan.Start);
+
+        void Say(LoweringDiagnostic said)
+        {
+            diagnostics.Add(said);
+            if (!said.IsHint)
+                Refusals++;
+            else if (said.Location != null)
+            {
+                if (!hintsAt.TryGetValue(HintAt(said.Id, said.Location), out var list))
+                    hintsAt[HintAt(said.Id, said.Location)] = list = new List<LoweringDiagnostic>();
+                list.Add(said);
+            }
+        }
+
+        // Those said since there were `count` are not
+        void Unsay(int count)
+        {
+            for (int i = count; i < diagnostics.Count; i++)
+                if (!diagnostics[i].IsHint)
+                    Refusals--;
+                else if (diagnostics[i].Location != null)
+                    hintsAt[HintAt(diagnostics[i].Id, diagnostics[i].Location)].Remove(diagnostics[i]);
+            diagnostics.RemoveRange(count, diagnostics.Count - count);
+        }
 
         // What's written, by Purr namespace ("" is the global one), in the order namespaces were first written to.
         readonly Dictionary<string, StringBuilder> spaces = new Dictionary<string, StringBuilder>();
@@ -999,7 +1031,7 @@ namespace PurrNet.Cheetah.CSharp
                 else if (refusedLines.Contains(line))
                     return;
             }
-            diagnostics.Add(new LoweringDiagnostic(location, id, message, summary));
+            Say(new LoweringDiagnostic(location, id, message, summary));
         }
 
         // The ids the identity spelling added: PCS05xx, PGCxxxx (Godot C#), and the hints
