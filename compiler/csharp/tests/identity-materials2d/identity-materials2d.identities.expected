@@ -103,6 +103,7 @@
   "enums": [],
   "collidersApart2D": true,
   "namesColliderParts": true,
+  "givesMaterials2D": true,
   "classes": [
     { "name": "Rules", "class": "Rules", "file": "Rules.cs", "line": 27, "methods": [{ "purr": "Rules_Setup", "method": "Setup", "kind": "on", "line": 30 }], "commands": [] }
   ] }

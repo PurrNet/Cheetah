@@ -117,6 +117,7 @@ system UnrealLooseInLevel(Box3D.Body body, with PlainParents.Parent)
 }
 
 [Tick]
+[Stage(UnrealStages.Ticks)]
 system AShelfCart_Go(AShelfCart self, mut UnrealLifeSpan self_UnrealLifeSpan, Transform purrPlace, Time purrTime, mut World purrWorld)
 {
     Entity purrMe = this;
@@ -143,6 +144,7 @@ void AShelfBook_Say(purr_ref string When) given (AShelfBook self, Entity purrMe,
 }
 
 [Tick]
+[Stage(UnrealStages.Ticks)]
 system AShelfBook_Step(mut AShelfBook self, mut Transform purrPlace, Time purrTime, mut World purrWorld)
 {
     Entity purrMe = this;
@@ -250,6 +252,7 @@ system AShelfBook_Step(mut AShelfBook self, mut Transform purrPlace, Time purrTi
 }
 
 [Tick]
+[Stage(UnrealStages.Ticks)]
 system AShelfJar_Look(mut AShelfJar self, Transform purrPlace, Time purrTime, World purrWorld)
 {
     Entity purrMe = this;
@@ -264,6 +267,7 @@ system AShelfJar_Look(mut AShelfJar self, Transform purrPlace, Time purrTime, Wo
 }
 
 [Tick]
+[Stage(UnrealStages.Ticks)]
 system AShelfCrate_Fall(with AShelfCrate, Transform purrPlace, mut Box3D.Body purrBody, Time purrTime, World purrWorld)
 {
     Entity purrMe = this;
@@ -492,7 +496,7 @@ double UnrealTimerTicks(float seconds, float dt)
     return Math.Max(Math.Abs(ticks - whole) < 0.001 + ticks * 0.000001 ? whole : ticks, 0.01);
 }
 
-[After(AShelfCart_Go, AShelfBook_Step, AShelfJar_Look, AShelfCrate_Fall)]
+[After(UnrealStages.Ticks)]
 [After(Box3D.PhysicsStages.Step)]
 system UnrealLifeSpans(UnrealLifeSpan life, Time time, mut World world)
 {
@@ -500,6 +504,9 @@ system UnrealLifeSpans(UnrealLifeSpan life, Time time, mut World world)
     PlainParents.LetStand(world, this, world.LocalToWorld(this).c3.xyz, UnrealTurnOf(world, this, world.Get<Transform>(this)), UnrealScaleIn(world, this));
     this.DestroyAlone<ASimulatedActor>();
 }
+
+// The simulated methods of a tick, which timers and life spans wait for
+enum UnrealStages { Ticks }
 
 [After(Box3D.PhysicsStages.Step)]
 system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, mut World world, with ASimulatedActor)

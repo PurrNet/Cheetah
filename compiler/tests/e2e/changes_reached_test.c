@@ -103,3 +103,35 @@ PURR_TEST(followed_ones_are_marked)
     }
     purr_world_free(&world);
 }
+
+// ...and so are a query's rows, whatever else changes them in the same tick
+PURR_TEST(rows_are_marked)
+{
+    play(-1, 5);
+    MARKED(OfRows, MarkedRows, 2);
+    MARKED(OfAway, MarkedAway, 1);
+    MARKED(OfPassed, MarkedPassed, 1);
+    MARKED(OfSaid, MarkedSaid, 1);
+    MARKED(OfBoth, Left, 1);
+    MARKED(OfBoth, Right, 1);
+    MARKED(StepThree, StepTwo, 1);
+    MARKED(StepThree, StepOne, 1);
+    MARKED(Spot, MarkedSpot, 1);
+    int all = 0, with = 0;
+    COUNT(MarkedShed, OfShed, all, with); // Marked in the tick that took it
+    PURR_CHECK(all == 2 && with == 0);
+    all = with = 0;
+    COUNT(StepThree, OfSteps, all, with);
+    PURR_CHECK(all == 1 && with == 0);
+    all = with = 0;
+    COUNT(OfCoated, Coated, all, with);
+    PURR_CHECK(all == 1 && with == 0);
+    all = with = 0;
+    COUNT(OfSpot, MarkedSpot, all, with);
+    PURR_CHECK(all == 2 && with == 1);
+    for (uint32_t i = 0; i < world.entities.next_unused; i++) {
+        const purr_entity e = purr_entity_in_slot(&world.entities, i);
+        if (purr_has_Nested(&world, e)) PURR_CHECK(purr_get_Nested(&world, e).at.x == 8.0f);
+    }
+    purr_world_free(&world);
+}

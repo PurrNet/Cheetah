@@ -103,7 +103,7 @@ void UnityCollider2DSetMaterialShape(mut World world, Entity collider, UnityPhys
         bounce = 0;
         combines = 33;
     }
-    mut int had = world.Has<Box2D.Mixing>(collider) ? -1 : 33;
+    mut int had = -1;
     if (world.TryGet<UnityCollider2DShape>(collider, out var shape))
     {
         if (material.which == 0)
@@ -122,19 +122,12 @@ void UnityCollider2DSetMaterialShape(mut World world, Entity collider, UnityPhys
             }
         }
     }
-    if (combines != had)
+    if (combines != had && world.Has<Box2D.Mixing>(collider))
     {
         Box2D.Mixing mixing = UnityMixing2D(combines);
-        if (world.Has<Box2D.Mixing>(collider))
+        world.Edit<Box2D.Mixing>(collider, kept)
         {
-            world.Edit<Box2D.Mixing>(collider, kept)
-            {
-                kept = mixing;
-            }
-        }
-        else
-        {
-            collider.Add(mixing);
+            kept = mixing;
         }
     }
     if (world.TryGet<Box2D.Box>(collider, out var box) && (box.friction != friction || box.bounce != bounce))
@@ -193,7 +186,8 @@ void UnityCollider2DSetMaterialShape(mut World world, Entity collider, UnityPhys
 // it, in the object's space, and the object's x and y axes on its body, by which a new Offset moves the shape there;
 // which material of its own it has, 0 for none, and the friction and bounciness it has without one, and how they combine, its
 // Rigidbody2D's material's or Unity's default; and how what it has now combines, Unity's number for the friction's mode and
-// 8 times the bounciness's. The build writes it from the Inspector beside each of the collider's shapes.
+// 8 times the bounciness's. The build writes it from the Inspector beside each of the collider's shapes, and where
+// code gives one a material, the Mixing that changes with it.
 component UnityCollider2DShape
 {
     float2 offset;
