@@ -390,16 +390,6 @@ func make_car() -> void:
 			% mp.text.get_slice("\n", 1))
 	else:
 		print("ok   max players, default 16 and 8")
-	# The suggested lookup must work in simulated code, where get_node is refused.
-	var dp := PurrLower.new()
-	dp.lower([{"path": "res://dollar_problem.gd", "text": FileAccess.get_file_as_string(dir.path_join("dollar_problem.gd"))}], [], actions, "Test")
-	cases += 1
-	var hint: String = "" if dp.errors.is_empty() else dp.errors[0].message
-	if "@export" not in hint or "Simulated.find_all" not in hint or "get_node" in hint:
-		failed += 1
-		printerr("FAIL PGD0035 message: expected simulated node lookup guidance, got %s" % str(dp.errors))
-	else:
-		print("ok   PGD0035 names @export and Simulated.find_all")
 	# A script with Windows' line ends (CRLF) continues a line with `\` too
 	var crlf := PurrLower.new()
 	crlf.lower([{"path": "res://continuation.gd", "text": FileAccess.get_file_as_string(dir.path_join("continuation.gd")).replace("\r\n", "\n").replace("\n", "\r\n")}], [], actions, "Test")

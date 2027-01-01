@@ -430,6 +430,8 @@ static int compile_main(const int argc, char **argv)
             sharing.values = argv[++i];
         } else if (strcmp(argv[i], "--no-cached") == 0) { // Hidden, the same
             opts.no_cached = true;
+        } else if (strcmp(argv[i], "--rows-apart") == 0) { // Hidden, the same: the C is the same with it, and takes longer
+            opts.rows_apart = true;
         } else if (strcmp(argv[i], "--keep-transforms") == 0) { // Hidden, the same: another layout, which plays with no other build
             opts.keep_transforms = true;
         } else if (strcmp(argv[i], "--no-line") == 0) {

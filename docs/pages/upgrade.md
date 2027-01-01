@@ -246,6 +246,8 @@ send it to an object there instead, or check the distance in the handler. What r
 **An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
 :::
 
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
 :::unity
 **Two Physics Materials** now mix as their **Friction Combine** and **Bounce Combine** say, as in Unity, in 3D and 2D. In 3D
 that's the average of the two unless you set it, so bodies slide a little differently, and a ball bounces half as much off a
@@ -292,6 +294,9 @@ the start. Entry transitions still count each time the state machine is entered 
 **Humanoid animation**: a state's **Foot IK** now counts, and a layer whose Avatar Mask has the root off leaves the hips to the
 layer under it, both as in Unity.
 
+**A clip that swaps sprites or changes colours, materials, lights or blend shapes** now shows it on every machine. Take out
+the second `Animator` or the script that played them.
+
 **The build now warns of every physics and animator setting you changed that does nothing in the match**, such as **Exclude
 Layers** or **IK Pass**, and of a clip that turns a hitbox on and off. Nothing plays differently.
 :::
@@ -317,6 +322,12 @@ as fast.
 bone goes where you see the bone, and root motion goes as far.
 
 **A `TileMapLayer` that's off** no longer has a body in the match.
+
+**What an animation does to looks** (a sprite's frame, a colour, a light, a blend shape) now shows on every machine. Take out the
+second `AnimationPlayer` or the script that played it.
+
+**An `AnimationTree`'s saved parameters** (a blend position, a condition) are now what the match starts with, where it started
+with 0 and off. Set them in the Inspector to what your game begins with.
 
 **The project's sleep speed**, and with Jolt Physics its **Allow Sleep**, **Bounce Velocity Threshold** and **World Node**, now count.
 With World Node set to **Node B**, a joint to the world has its limits the other way around than before, as in Godot.

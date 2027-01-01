@@ -1227,6 +1227,99 @@ slower to ask. An Actor that isn't simulated and that no simulated one points at
 simulated code asks for. In `Tick`, code of yours may give an Actor any tag simulated code doesn't name.
 :::
 
+:::godot
+### A node by its path
+
+Simulated code finds a node of its own scene as any script does, with `$Door`, `%Door` or `get_node("../Door")`. The node needs
+no script: a `Marker3D` comes into the match for its place.
+
+```gdscript godot file=lever.gd
+class_name Lever
+extends SimulatedIdentity
+
+@onready var door: Door = $"../Door"
+@onready var handle: Marker3D = %Handle
+
+
+#@simulate
+func _pull(_delta: float) -> void:
+	door.open = position.distance_to(handle.global_position) < 1.0
+```
+
+```gdscript godot support file=door.gd
+class_name Door
+extends SimulatedIdentity
+
+var open := false
+```
+
+A node that code made isn't in the opened scene, so `$"../Door"` finds nothing from it. Start from the scene's root, with
+`get_tree().current_scene`:
+
+```gdscript godot file=visitor.gd
+class_name Visitor   # code makes it
+extends SimulatedIdentity
+
+var door: Door
+
+
+#@on(spawned)
+func _came() -> void:
+	door = get_tree().current_scene.get_node("Door") as Door
+```
+
+- **Write the path there.** The build finds the node, so a path worked out as the game runs is an error. To choose one of several,
+  hold them in a field: `@onready var doors: Array[Door] = [$Door1, $Door2]`.
+- **A path that names nothing is an error of the build.** Where only some scenes have the node, use `get_node_or_null` and test it.
+- **A path starts from the script's own node or from the scene's root**, not from another node (`other.get_node("Door")`).
+- A `Label` or another node with no place isn't in the match. Use it in `_process` or `Simulated.view(func(): ...)`.
+:::
+
+:::godot-csharp
+### A node by its path
+
+Simulated code finds a node of its own scene as any script does, with `GetNode<Door>("../Door")` or `GetNode<Door>("%Door")`. The
+node needs no script: a `Marker3D` comes into the match for its place.
+
+```csharp godot-csharp file=Lever.cs
+public partial class Lever : SimulatedIdentity
+{
+    Door door;
+
+    public override void _Ready() => door = GetNode<Door>("../Door");
+
+    [Simulate]
+    void Pull() => door.Open = Position.DistanceTo(GetNode<Node3D>("%Handle").GlobalPosition) < 1;
+}
+```
+
+```csharp godot-csharp support file=Door.cs
+public partial class Door : SimulatedIdentity
+{
+    public bool Open;
+}
+```
+
+A node that code made isn't in the opened scene, so `GetNode<Door>("../Door")` finds nothing from it. Start from the scene's
+root, with `GetTree().CurrentScene`:
+
+```csharp godot-csharp file=Visitor.cs
+public partial class Visitor : SimulatedIdentity   // code makes it
+{
+    public Door Door;
+
+    [On<Events.Spawned>]
+    void Came() => Door = GetTree().CurrentScene.GetNode<Door>("Door");
+}
+```
+
+- **Write the path there.** The build finds the node, so a path worked out as the game runs is an error. To choose one of several,
+  hold them in a field: `[Export] public Door[] Doors;`.
+- **A path that names nothing is an error of the build.** Where only some scenes have the node, use `GetNodeOrNull` and test it.
+- **A path starts from the script's own node or from the scene's root**, not from another node (`Other.GetNode<Door>("Door")`).
+- A `Label` or another node with no place isn't in the match. Use it in `_Process`, a `[View]` method or `View(() => ...)`.
+:::
+
 :::unity
 Every simulated object is also an entity of the match, an `Entity`. A field of a simulated class's type
 (`public Target target;`) names another object and reads better, but an `Entity` kept in a field does the same: it

@@ -6,7 +6,7 @@ import ts from "@typescript/typescript6";
 import { threeMath } from "../lower/three-math.js";
 import { CHANGES } from "../lower/helpers.js";
 import type { Calls } from "./calls.js";
-import { bare, Draws, type Drawn } from "./draws.js";
+import { bare, Draws, type Drawn, isBlended } from "./draws.js";
 import type { Edits } from "./edits.js";
 import type { Note } from "./ticks.js";
 
@@ -69,14 +69,15 @@ export class Views {
     private readonly names = new Map<ts.Symbol, ts.Identifier[]>();
     /** The page's objects that are a part of another: `this.body.add(this.wheel)`. */
     private parts: Set<ts.Symbol> | undefined;
-    /** How many methods the project has by each name. */
-    private readonly methods = new Map<string, number>();
+    /** By each name of a method: the classes that have one, and those that one of these extends. */
+    private readonly methods = new Map<string, { readonly own: ReadonlySet<ts.Node>; readonly under: ReadonlySet<ts.Node> }>();
 
     /**
      * `ticks`: what the match calls of the classes that it has, `ours`, whose methods may have a View.
      * `without`: lines that the front end took no View of. `whole`: each `if` that goes in a View with what it asks.
+     * `parted`: the classes that split.ts has parted from their picture, so that none of the page's objects says where one is, each with the field that has its picture.
      */
-    constructor(private readonly checker: ts.TypeChecker, private readonly calls: Calls, private readonly ticks: ReadonlySet<ts.Node>, private readonly ours: ReadonlySet<ts.Node>, private readonly without: ReadonlySet<ts.Node>, private readonly whole: ReadonlySet<ts.Node>) {
+    constructor(private readonly checker: ts.TypeChecker, private readonly calls: Calls, private readonly ticks: ReadonlySet<ts.Node>, private readonly ours: ReadonlySet<ts.Node>, private readonly without: ReadonlySet<ts.Node>, private readonly whole: ReadonlySet<ts.Node>, private readonly parted: ReadonlyMap<ts.Node, string> = new Map()) {
         this.draws = new Draws(checker);
         // (A method that changes what the match has is the match's, whoever calls it now)
         const next = [...ticks, ...[...ours].flatMap(c => (c as ts.ClassDeclaration).members.filter(m => ts.isMethodDeclaration(m) && !!m.body && !isPages(m) && this.isChanging(m)))];
@@ -131,7 +132,7 @@ export class Views {
                 found.delete(s);
                 again = true;
                 const read = readOf(reader.at), { draw } = reader;
-                if (read && draw && !draw.moves && (read === draw.first || draw.sets.includes(read)) && !draw.of.valueDeclaration?.getSourceFile().isDeclarationFile) left.push({ file: s.getSourceFile(), at: s.getStart(), message: `${called(ts.findAncestor(reader.at, n => this.runs.has(n)))} reads ${draw.of.name}.${read}. Keep it in a field of the match's.` });
+                if (read && draw && (!draw.moves || this.isOnlyLook(draw)) && (read === draw.first || draw.sets.includes(read)) && !draw.of.valueDeclaration?.getSourceFile().isDeclarationFile) left.push({ file: s.getSourceFile(), at: s.getStart(), message: `${called(ts.findAncestor(reader.at, n => this.runs.has(n)))} reads ${draw.of.name}.${read}. Keep it in a field of the match's.` });
             }
         }
         const all = this.own.size;
@@ -220,7 +221,7 @@ export class Views {
         const drawn = this.draws.of(e);
         if (drawn) {
             const root = this.root(drawn.root, does);
-            if (root === null || drawn.moves && !this.isPart(root)) return false;
+            if (root === null || drawn.moves && !this.isPart(root) && !this.isOnlyLook(root)) return false;
             if (root) does.draws.push({ ...root, first: root.first ?? drawn.first, sets: root.first ? [...drawn.sets, root.first] : drawn.sets, once: drawn.once, moves: drawn.moves });
             return drawn.given.every(g => this.reads(g, does));
         }
@@ -236,7 +237,7 @@ export class Views {
         const to = this.checker.getResolvedSignature(e)?.declaration as ts.FunctionLikeDeclaration | undefined, on = ts.isPropertyAccessExpression(e.expression) ? e.expression.expression : null;
         if (!to?.body || to.getSourceFile().isDeclarationFile || !(!on || this.reads(on, does)) || !e.arguments.every(g => this.reads(g, does))) return false;
         const own = this.function(to);
-        if (!own) return false;
+        if (!own || [to, ...own.runs].some(f => this.isBetween(f))) return false;
         does.draws.push(...own.draws);
         does.uses.push(...own.uses);
         for (const f of [to, ...own.runs]) does.runs.add(f);
@@ -254,12 +255,42 @@ export class Views {
         return is ? does : null;
     }
 
-    /** Whether no class has another method for `f`: which of them runs isn't known. */
+    /** Whether `f` reads a number of the match's that a frame has between two ticks: drawn once by that, it stays wrong, so its View is in there, where the number is the tick's. */
+    private isBetween(f: ts.Node): boolean {
+        const look = (n: ts.Node): boolean => {
+            const made = ts.isPropertyAccessExpression(n) ? this.checker.getSymbolAtLocation(n.name)?.valueDeclaration : undefined;
+            if (made && (ts.isPropertyDeclaration(made) || ts.isAccessor(made)) && (this.ours.has(made.parent) || made.getSourceFile().isDeclarationFile && /^(?:position|rotation|localPosition|localRotation|localScale)$/.test((n as ts.PropertyAccessExpression).name.text) && !this.draws.isPages(this.checker.getTypeAtLocation((n as ts.PropertyAccessExpression).expression)))
+                && isBlended(this.checker, this.checker.getTypeAtLocation(n))) return true;
+            return !!ts.forEachChild(n, look);
+        };
+        const had = this.between.get(f) ?? look((f as ts.FunctionLikeDeclaration).body!);
+        this.between.set(f, had);
+        return had;
+    }
+
+    private readonly between = new Map<ts.Node, boolean>();
+
+    /** Whether no class under or above `f`'s has another method for it: which of them runs isn't known. */
     private isAlone(f: ts.FunctionLikeDeclaration): boolean {
         if (!ts.isMethodDeclaration(f)) return true;
         const name = f.name.getText();
-        if (!this.methods.has(name)) this.methods.set(name, this.calls.named(name).filter(at => ts.isMethodDeclaration(at.parent) && at.parent.name === at).length);
-        return this.methods.get(name)! < 2;
+        let has = this.methods.get(name);
+        if (!has) {
+            const own = this.calls.named(name).flatMap(at => ts.isMethodDeclaration(at.parent) && at.parent.name === at ? [at.parent.parent] : []);
+            this.methods.set(name, has = { own: new Set(own), under: new Set(own.flatMap(one => this.above(one))) });
+        }
+        return !has.under.has(f.parent) && !this.above(f.parent).some(one => has.own.has(one));
+    }
+
+    /** The classes that `one` extends, from the next on. */
+    private above(one: ts.Node): readonly ts.Node[] {
+        const all: ts.Node[] = [];
+        for (let at: ts.Node | undefined = one; at && all.length < 40;) {
+            const base: ts.Expression | undefined = ts.isClassLike(at) ? at.heritageClauses?.find(c => c.token === ts.SyntaxKind.ExtendsKeyword)?.types[0] : undefined;
+            at = base && this.checker.getTypeAtLocation(base).getSymbol()?.declarations?.find(ts.isClassLike);
+            if (at) all.push(at);
+        }
+        return all;
     }
 
     /** Whether the match runs the line with `n`, and not in a View. */
@@ -318,6 +349,17 @@ export class Views {
             else if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression)) [first, e] = [e.expression.name.text, e.expression.expression];
             else return null;
         }
+    }
+
+    /** Whether the thing is a field of a class that has where it is for itself: `this.lifeBar.x = this.position.x`. */
+    private isOnlyLook(root: Use | undefined): boolean {
+        const made = root?.of.valueDeclaration;
+        return !!made && ts.isPropertyDeclaration(made) && this.parted.has(made.parent);
+    }
+
+    /** Whether the thing is the picture of such a class, which the match reads nothing of. */
+    private isPicture(use: Use): boolean {
+        return this.isOnlyLook(use) && this.parted.get(use.of.valueDeclaration!.parent) === use.of.name;
     }
 
     /** Whether the thing is a part of another of the page's: `this.body.add(this.wheel)`. */
@@ -397,7 +439,7 @@ export class Views {
     /** The first line of the match's own, in none of `found`, that reads what `does` sets, or sets what it reads. */
     private reader(does: Does, round: Round): { readonly at: ts.Identifier; readonly draw: Draw | null } | null {
         for (const draw of does.draws) for (const at of this.others(draw, round)) if (readsBack(this.checker, at, draw)) return { at, draw };
-        for (const use of does.uses) for (const at of this.others(use, round)) if (changes(at, use)) return { at, draw: null };
+        for (const use of does.uses) if (!this.isPicture(use)) for (const at of this.others(use, round)) if (changes(at, use)) return { at, draw: null };
         return null;
     }
 

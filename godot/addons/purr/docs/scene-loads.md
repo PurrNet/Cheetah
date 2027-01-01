@@ -152,8 +152,9 @@ func _spawning(_delta: float) -> void:
 	wave = 1 + int(Match.time_since_level_load / 30.0)   # a wave each 30 seconds of this level
 ```
 
-Add a node to the scene with `get_tree().current_scene.add_child(made)`, and find its nodes with `Simulated.find_all(Type)`. The
-scene's children as this machine holds them, and its other members, are an error in simulated code that says what to write.
+Add a node to the scene with `get_tree().current_scene.add_child(made)`, and find its nodes with `Simulated.find_all(Type)` or
+`get_tree().current_scene.get_node("Door")`, which is null in a scene that has none there. The scene's
+children as this machine holds them, and its other members, are an error in simulated code that says what to write.
 
 In a view or test, Godot can give the new root a generated name such as `@Node2D@2` during a reload.
 To check a reload of the same file, save the old root's instance ID first. Wait with a timeout for a

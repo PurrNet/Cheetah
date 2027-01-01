@@ -191,6 +191,18 @@ purr_add_game(purr_animator_posed SOURCES animator/animator_bridge.c animator/te
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/posed_test.c)
 target_include_directories(purr_animator_posed PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_animator_posed COMMAND purr_animator_posed)
+# ...and what a frame between two ticks shows
+purr_add_game(purr_animator_between SOURCES animator/animator_bridge.c animator/test/between.purr NAME between
+    PACKAGES Animator animator/animator.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/between_test.c)
+target_include_directories(purr_animator_between PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_between COMMAND purr_animator_between)
+# ...and what stays of the looks a state changed, where a controller has one that leaves them be
+purr_add_game(purr_animator_looks SOURCES animator/animator_bridge.c animator/test/looks.purr NAME looks
+    PACKAGES Animator animator/animator.purr animator/looks.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/looks_test.c)
+target_include_directories(purr_animator_looks PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_looks COMMAND purr_animator_looks)
 
 file(WRITE "${PURR_PACKAGE_ORDER}" [=[
 execute_process(

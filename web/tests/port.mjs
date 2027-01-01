@@ -42,7 +42,7 @@ function project(name, as = name, change = text => Buffer.from(text)) {
     const to = join(out, as);
     rmSync(to, { recursive: true, force: true });
     mkdirSync(join(to, 'src'), { recursive: true });
-    cpSync(join(cases, name, 'tsconfig.json'), join(to, 'tsconfig.json'));
+    for (const file of ['tsconfig.json', 'vite.config.ts']) if (existsSync(join(cases, name, file))) cpSync(join(cases, name, file), join(to, file));
     for (const file of readdirSync(join(cases, name, 'src'))) writeFileSync(join(to, 'src', file), change(readFileSync(join(cases, name, 'src', file), 'utf8').replaceAll('\r\n', '\n'), file));
     return to;
 }
@@ -107,6 +107,14 @@ async function byName() {
     check(/src\/hud\.ts:1: Hud shows things or runs the page, by its name\. Name its file to make it simulated\./.test(found.said) && named.code === 3, 'a script that shows things is ported by its name alone', found.said + named.said);
 }
 
+/** What extends an engine's object is parted the same whatever the game counts in, and one that counts in meters is told of the setting. */
+async function inMeters() {
+    const pixels = project('split', 'split-pixels'), plain = project('split', 'split-meters'), config = join(plain, 'vite.config.ts'), lines = of => asSaid(of).split('\n').filter(line => !/^Left for you/.test(line));
+    writeFileSync(config, readFileSync(config, 'utf8').replace('pixels: true', ''));
+    const was = lines(await port(pixels, 'src')), got = lines(await port(plain, 'src')), more = got.filter(line => !was.includes(line)), less = was.filter(line => !got.includes(line));
+    check(!/pixels/.test(readFileSync(config, 'utf8')) && !less.length && more.length === 1 && /^ {2}vite\.config\.ts:\d+: The match counts in meters, with y up\. Write purr\(\{ pixels: true \}\) in vite\.config\.ts\.$/.test(more[0]), 'a split class is the same without `pixels: true`, with one line more', [...less.map(l => `- ${l}`), ...more.map(l => `+ ${l}`)].join('\n'));
+}
+
 async function otherLetters() {
     const root = project('clean', 'latin', text => Buffer.from(`// Caf\u00e9\n${text}`, 'latin1')), before = scripts(root), got = await port(root, '--write', 'src');
     check(got.code === 4 && /This file isn't written in UTF-8\. Save it as UTF-8, then port again\./.test(got.said) && isSame(before, scripts(root)), "a file that isn't UTF-8 stays as it is", got.said + got.errors);
@@ -130,7 +138,7 @@ async function throughPurr() {
     }
 }
 
-const jobs = [...readdirSync(cases).sort().map(name => [name, () => one(name)]), ['endings', endings], ['applied', applied], ['codes', codes], ['byName', byName], ['otherLetters', otherLetters], ...purr ? [['throughPurr', throughPurr]] : []]
+const jobs = [...readdirSync(cases).sort().map(name => [name, () => one(name)]), ['endings', endings], ['applied', applied], ['codes', codes], ['byName', byName], ['inMeters', inMeters], ['otherLetters', otherLetters], ...purr ? [['throughPurr', throughPurr]] : []]
     .filter(([name]) => !only || name === only);
 await Promise.all(Array.from({ length: 4 }, async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) await job[1]().catch(e => check(false, job[0], e.stack));

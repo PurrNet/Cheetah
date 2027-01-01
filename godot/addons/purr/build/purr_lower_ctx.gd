@@ -3689,6 +3689,8 @@ func _expr(e: Dictionary, target := false) -> Array:
 			err(e, "PGD0062", "Simulated code takes no awaited value. Await on a line of its own: a timer, `get_tree().physics_frame` or an async helper on this script.")
 			return ["", ""]
 	if e.k == "scene_node":
+		if not e.car:
+			return PurrLowerNode.found(self, e)
 		err(e, "PGD0035", PurrLowerObstacle.no_node(self, e) + ("`$` isn't supported here. Name a wheel with a field of the script and its type: `@onready var front_left: VehicleWheel3D = $FrontLeft`. For another simulated node" if e.car
 			else "`$` isn't supported here. For a collision shape, write `$CollisionShape3D.disabled` or give it a field with its type: `@onready var door: CollisionShape3D = $Door`. For another simulated node")
 			+ ", assign an `@export` field in the Inspector or use `Simulated.find_all(Class)`. Access scene-only nodes in `_process`.", e.text)
@@ -5860,6 +5862,9 @@ func _attr(e: Dictionary, target: bool) -> Array:
 			return [held, its]
 		if other == "" and e.has("obj") and PurrLowerAgent.godots(_gd_text(e.obj)) != "":
 			err(e, PurrLowerAgent.CODE, PurrLowerAgent.godots(_gd_text(e.obj)))
+		elif other == "" and e.has("obj") and not PurrLowerNode.path_of(e.obj).is_empty() and _godots(name) != "":
+			var said: String = PurrLowerNode.path_of(e.obj).said
+			err(e.obj, "PGD0060", "`%s.%s` is what this machine shows, so simulated code can't use it. Use it in `Simulated.view(func(): ...)` or `_process`." % [said, name], said)
 		elif other == "":
 			err(e, "PGD0060", "Can't read `%s` without the node's class. Write `(node as Target).%s` or type the variable (`var t: Target`)." % [name, name], _godots(name))
 		elif not _without(e, other + "." + name):
@@ -5977,6 +5982,9 @@ func _called(e: Dictionary) -> Array:
 	if callee.k != "name" and callee.k != "attr":
 		err(e, "PGD0013", "The match calls a function by its name. This calls what an expression gives.")
 		return ["", ""]
+	var node := PurrLowerNode.found(self, e)
+	if not node.is_empty():
+		return node
 	if callee.k == "attr" and callee.obj.k == "attr" and callee.obj.name == "current_scene" and is_get_tree(callee.obj.obj):
 		return _scene_read(e, callee.name + "()", false)
 	# Input's arguments are a key's constant or an action's name, read as written; print's text is kept as text

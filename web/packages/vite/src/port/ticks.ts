@@ -55,9 +55,10 @@ export function ticksOf(line: Line, calls: Calls, loops: Loops): Set<string> {
     return new Set(all.length ? all : named.slice(0, 1));
 }
 
-export function simulate(line: Line, units: Units, calls: Calls, loops: Loops, edits: (file: ts.SourceFile) => Edits, checker: ts.TypeChecker): Simulated {
+/** `isSplit`: it extends `Simulated` already, by split.ts. */
+export function simulate(line: Line, units: Units, calls: Calls, loops: Loops, edits: (file: ts.SourceFile) => Edits, checker: ts.TypeChecker, isSplit = false): Simulated {
     const out: Simulated = { changes: [], left: [], steps: [], names: ticksOf(line, calls, loops) }, { top } = line;
-    extend(top, edits(top.file), out);
+    if (!isSplit) extend(top, edits(top.file), out);
     for (const name of out.names) {
         const own = line.ticks.filter(m => m.name.getText() === name);
         // (A class that overrides one is one by what it overrides)
@@ -110,7 +111,7 @@ function tick(first: ts.MethodDeclaration, all: readonly ts.MethodDeclaration[],
             }
         }
         const gone = method.parameters.map((_, i) => given[i] ? i : -1).filter(i => i >= 0), lines: string[] = [], said: string[] = [];
-        drop(method.parameters, gone, own);
+        own.without(method.parameters, method.parameters.map((_, i) => gone.includes(i)));
         for (const i of gone) {
             const time = given[i]!, p = method.parameters[i]!;
             if (time === "unused" || !uses(p, checker).length) continue;
@@ -118,7 +119,7 @@ function tick(first: ts.MethodDeclaration, all: readonly ts.MethodDeclaration[],
             said.push(`${p.name.getText(file)} was ${UNITS[time.in]}`);
         }
         if (method.body) own.first(method.body, lines);
-        for (const call of supers(method, name)) drop(call.arguments, gone, own);
+        for (const call of supers(method, name)) own.without(call.arguments, call.arguments.map((_, i) => gone.includes(i)));
         out.changes.push({ file, at, step: "tick", what: name, why: said.join(", ") });
         method.parameters.forEach((p, i) => {
             if (!given[i] && TIMES.test(p.name.getText(file))) out.left.push({ file, at: p.getStart(file), name: p.name.getText(file),
@@ -158,16 +159,6 @@ function supers(method: ts.MethodDeclaration, name: string): readonly ts.CallExp
     };
     if (method.body) look(method.body);
     return all;
-}
-
-/** Takes those of a list out, with the commas between. */
-function drop(list: ts.NodeArray<ts.Node>, gone: readonly number[], own: Edits): void {
-    if (!gone.length || !list.length) return;
-    if (gone.length >= list.length) {
-        own.put(list.pos, list.end, "");
-        return;
-    }
-    for (const i of gone) if (list[i]) own.put(i ? list[i - 1]!.end : list.pos, i ? list[i]!.end : list[1]!.getStart(own.file), "");
 }
 
 /** The fields that say where something is or how long it has been, by their names. */

@@ -1,0 +1,82 @@
+// What a frame between two ticks shows of an animator: its bones on their way from the earlier pose to the later, and its
+// clips' times and weights (between_test.c). At 16 ticks a second Right goes one right a tick, and Up one up from 100.
+
+using Animator;
+
+scene Main;
+
+asset List<byte> RightSamples = "clips/Right.clip";
+asset List<byte> UpSamples = "clips/Up.clip";
+
+data Clip Right { length = 1, rate = 4, frames = 5, tracks = 2, trackOf = [0, 1], samples = RightSamples, hash = 1 }
+data Clip Up { length = 1, rate = 4, frames = 5, tracks = 2, trackOf = [0, 1], samples = UpSamples, hash = 2 }
+
+// A layer over it with the second bone alone
+data Controller Mover
+{
+    layers = [Layer { machine = 0 }, Layer { machine = 1, weight = 1, firstMask = 0 }],
+    machines = [Machine { defaultState = 0 }, Machine { defaultState = 3 }],
+    states = [
+        State { motion = 0, firstTransition = 0, transitions = 2 }, State { motion = 1 }, State { motion = 0 },
+        State { machine = 1, motion = -1 }, State { machine = 1, motion = 1 }
+    ],
+    // One that takes no time, and one of a quarter second
+    transitions = [
+        Transition { destination = 1, firstCondition = 0, conditions = 1, fixedDuration = true },
+        Transition { destination = 2, firstCondition = 1, conditions = 1, fixedDuration = true, duration = 0.25 }
+    ],
+    conditions = [Condition { parameter = 0, mode = ConditionMode.If }, Condition { parameter = 1, mode = ConditionMode.If }],
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }],
+    parameterNames = ["cut", "fade"],
+    motions = [MotionNode { clip = Clip.Right }, MotionNode { clip = Clip.Up }],
+    bones = [Bone { }, Bone { }],
+    boneNames = ["A", "B"],
+    masks = [false, true],
+    tellsClips = true
+}
+
+// What the test asks for in a tick
+singleton Asked { int play; int layer; float at; bool cut; bool fade; bool snap; bool sets; float set; }
+
+local singleton Screen { bool unseen; float3 a; float3 b; float3 match; List<ShownClip> clips; }
+
+event(EarlySpawned) Setup(with Main, mut Asked asked)
+{
+    asked.play = -1;
+    Spawn(Animated { controller = Controller.Mover });
+}
+
+[Before(AnimatorStages.Step)]
+system Ask(mut Asked asked, mut Animated a)
+{
+    if (a.values.count > 0)
+    {
+        a.values[0] = asked.cut ? 1 : 0;
+        a.values[1] = asked.fade ? 1 : 0;
+    }
+    if (asked.play >= 0) Play(a, asked.play, asked.layer, asked.at);
+    if (asked.snap) this.Snap();
+    asked.play = -1;
+    asked.cut = false;
+    asked.fade = false;
+    asked.snap = false;
+}
+
+[After(AnimatorStages.Step)]
+system Put(Asked asked, mut Animated a)
+{
+    a.set.Clear();
+    if (asked.sets) a.set.Add(BoneSet { bone = 1, pose = BonePose { position = float3(0, 0, asked.set) } });
+}
+
+[Before(Shown)]
+view Say(Screen s, mut Animated a) { a.unseen = s.unseen; }
+
+[After(Shown)]
+view See(mut Screen s, Animated a)
+{
+    s.a = a.pose[0].position;
+    s.b = a.pose[1].position;
+    s.match = ModelPose(a, 0).position;
+    s.clips = a.shownClips;
+}

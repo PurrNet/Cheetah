@@ -38,7 +38,7 @@ export class Inputs {
             const is = this.reads(cls);
             return is ? { name: cls.name?.text ?? node.name.text, is, by: cls } : null;
         }
-        const own = this.checker.getSymbolAtLocation(node.name), is = own && this.listened().get(own) || this.phasers(type) || (type.flags & ts.TypeFlags.Object ? this.from(own, new Set()) : null);
+        const own = this.checker.getSymbolAtLocation(node.name), is = own && this.listened().get(own) || this.phasers(type) || (type.flags & ts.TypeFlags.Object ? this.from(own, new Set()) : type.flags & ts.TypeFlags.Any ? this.asked(own) : null);
         return is ? { name: node.name.text, is, by: null } : null;
     }
 
@@ -96,6 +96,16 @@ export class Inputs {
         const own = [...type.aliasTypeArguments ?? [], ...type.getSymbol()?.name === "__type" || type.getSymbol()?.name === "__object" ? type.getProperties().slice(0, 8).map(p => this.checker.getTypeOfSymbol(p)) : []];
         for (const one of own) {
             const is = this.phasers(one, false);
+            if (is) return is;
+        }
+        return null;
+    }
+
+    /** Phaser's own that lines put in `symbol`, a field of no type: `private cursors: any`, with `this.scene.input.keyboard.createCursorKeys()` in it. */
+    private asked(symbol: ts.Symbol | undefined): string | null {
+        for (const put of symbol ? this.calls.puts(symbol) : []) {
+            const e = put?.by, on = e && ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) ? e.expression.expression : undefined;
+            const is = e && (this.phasers(this.checker.getTypeAtLocation(e)) ?? (on && this.phasers(this.checker.getNonNullableType(this.checker.getTypeAtLocation(on)))));
             if (is) return is;
         }
         return null;

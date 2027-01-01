@@ -6,7 +6,7 @@ extends EditorPlugin
 
 const Kit := preload("res://tests/test_kit.gd")
 const BROKEN := "res://PanelBrokenCs.cs"
-const SOURCE := "using Godot;\nusing PurrNet.Cheetah;\n\npublic partial class PanelBrokenCs : SimulatedIdentity\n{\n    public int Count;\n\n    [Simulate]\n    void Step()\n    {\n        GetNode(\"Body\");\n    }\n}\n"
+const SOURCE := "using Godot;\nusing PurrNet.Cheetah;\n\npublic partial class PanelBrokenCs : SimulatedIdentity\n{\n    public int Count;\n\n    [Simulate]\n    void Step()\n    {\n        GetNode(Count.ToString());\n    }\n}\n"
 const LINE := 11
 const LIMIT_MS := 60000
 
