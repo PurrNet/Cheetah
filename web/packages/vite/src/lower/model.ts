@@ -691,6 +691,8 @@ export interface Problem {
     readonly message: string;
     /** What an editor can write there: `to` in place of `from`. */
     readonly fix?: { readonly from: string; readonly to: string };
+    /** What to write where the thing it is about is declared, if that compiles: `hp?: i32` for `hp!: i32`. */
+    readonly declare?: { readonly file: string; readonly line: number; readonly column: number; readonly from: string; readonly to: string };
 }
 
 export function problemAt(code: string, node: ts.Node, message: string): Problem {

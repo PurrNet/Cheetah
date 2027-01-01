@@ -10302,31 +10302,40 @@ export class Code {
     private neverNone(node: ts.Expression, type: PType, asked: "null" | "undefined", equal: string): Refused {
         const name = node.getText();
         if (type.k === "player" && asked === "null") return this.refuse("PTS0002", node, `${name} is ${spoken(type)}, which is never null in simulated code. Use ${name} ${equal} noPlayer.`);
-        return this.refuse("PTS0002", node, this.unsetSaid(node, type) ?? (type.k === "player" ? `${name} is noPlayer when empty, never undefined. Use ${equal} noPlayer.`
-            : `${name} is never ${asked}. Remove the check.`));
+        return this.refuseUnset(node, type, type.k === "player" ? `${name} is noPlayer when empty, never undefined. Use ${equal} noPlayer.` : `${name} is never ${asked}. Remove the check.`);
     }
 
     /** ...with `node ?? other` and `node ??= other`. */
     private neverOther(node: ts.Expression, type: PType, operator: "??" | "??=" | "||" | "?."): Refused {
-        return this.refuse("PTS0002", node, this.unsetSaid(node, type) ?? (type.k === "player" ? `${node.getText()} is noPlayer when empty, never undefined. Check === noPlayer instead of ${operator}.`
-            : `${operator} doesn't work on ${spoken(type)}. Use an if.`));
+        return this.refuseUnset(node, type, type.k === "player" ? `${node.getText()} is noPlayer when empty, never undefined. Check === noPlayer instead of ${operator}.` : `${operator} doesn't work on ${spoken(type)}. Use an if.`);
+    }
+
+    /** ...in the words of its declaration where that is what's wrong, or with `else_`. */
+    private refuseUnset(node: ts.Expression, type: PType, else_: string): Refused {
+        const unset = this.unsetSaid(node, type), from = this.problems.length, refused = this.refuse("PTS0002", node, unset?.said ?? else_), last = this.problems[from];
+        if (last && unset?.declare) this.problems[from] = { ...last, declare: unset.declare };
+        return refused;
     }
 
     /** What is wrong with asking whether `node` has a value where it's declared as one that has, and nothing gives it one: `hp!: i32`. */
-    private unsetSaid(node: ts.Expression, type: PType): string | null {
+    private unsetSaid(node: ts.Expression, type: PType): { readonly said: string; readonly declare?: Problem["declare"] } | null {
         const made = unsetAt(this.checker, this.classes.options, node), unsaid = made ? null : this.unsaid(node, type);
         if (!made) return unsaid;
         const name = made.name.getText(), as = made.type?.getText() ?? this.checker.typeToString(this.checker.getTypeAtLocation(made));
-        return `${node.getText()} is ${startOf(type)} until it's set, never undefined. Write ${ts.isPropertyDeclaration(made) ? `${name}?: ${as}` : `${name}: ${as} | undefined`}.`;
+        const to = ts.isPropertyDeclaration(made) ? `${name}?: ${as}` : `${name}: ${as} | undefined`;
+        return { said: `${node.getText()} is ${startOf(type)} until it's set, never undefined. Write ${to}.`, ...made.type ? declared(made.name, made.type, to) : {} };
     }
 
     /** ...where a line gives it what may be missing, and its type doesn't say so: `const name: string = this.names[i]!`. */
-    private unsaid(node: ts.Expression, type: PType): string | null {
+    private unsaid(node: ts.Expression, type: PType): { readonly said: string; readonly declare?: Problem["declare"] } | null {
         const none = alwaysThere(this.checker, this.classes.options, node, type) && this.classes.nones.unsaid(node), at = skipOuter(node);
         if (!none) return null;
         const made = ts.isCallExpression(at) ? this.checker.getResolvedSignature(at)?.declaration : this.checker.getSymbolAtLocation(ts.isPropertyAccessExpression(at) ? at.name : at)?.valueDeclaration;
-        const as = (made as ts.VariableDeclaration | undefined)?.type?.getText() ?? this.checker.typeToString(this.checker.getTypeAtLocation(node));
-        return `${node.getText()} can't be ${none} by its type. Declare it ${as} | ${none}.`;
+        const given = (made as ts.VariableDeclaration | undefined)?.type, as = given?.getText() ?? this.checker.typeToString(this.checker.getTypeAtLocation(node));
+        const said = `${node.getText()} can't be ${none} by its type. Declare it ${as} | ${none}.`;
+        if (given) return { said, ...declared(given, given, `${ts.isFunctionTypeNode(given) ? `(${as})` : as} | ${none}`) };
+        // (`const first = this.names[0]!`. What a loop or a pattern names takes no type)
+        return { said, ...made && ts.isVariableDeclaration(made) && ts.isIdentifier(made.name) && ts.isVariableStatement(made.parent.parent) ? declared(made.name, made.name, `${made.name.text}: ${as} | ${none}`) : {} };
     }
 
     /** `left op right` of two values: arithmetic, a comparison, text joined. */
@@ -10947,6 +10956,12 @@ export class Code {
     }
 }
 
+
+/** `to` for what is written from `from` to the end of `end`, as what a declaration has to be (Problem.declare). */
+function declared(from: ts.Node, end: ts.Node, to: string): Pick<Problem, "declare"> {
+    const file = from.getSourceFile(), start = from.getStart(file), { line, character } = file.getLineAndCharacterOfPosition(start);
+    return file.isDeclarationFile ? {} : { declare: { file: file.fileName, line: line + 1, column: character + 1, from: file.text.slice(start, end.end), to } };
+}
 
 /** What to write for a list JavaScript's Array would make: `new Array(4)`, `Array(4).fill(0)`, `Array.from(...)`. */
 function noArray(written: string): string {
