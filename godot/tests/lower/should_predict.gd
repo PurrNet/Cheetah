@@ -33,7 +33,9 @@ func is_helper(player) -> bool:
 #@should_predict
 func _is_seen(player: int) -> bool:
 	var cam := PlayerCamera.of(player)
+	assert(shown_from > 0.0, "nobody would see it")
 	if not in_front(cam):
+		print("behind ", player, " at ", cam.position)   # (a line in the log changes nothing)
 		return false
 	return cam.position.distance_to(global_position) < shown_from
 

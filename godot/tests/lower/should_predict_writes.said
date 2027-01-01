@@ -8,7 +8,7 @@ asked.gd:58:7 `adds_by_a_name` calls `mine.append`, and `#@should_predict` only 
 asked.gd:65:2 `sets_by_a_name` changes `mine[0]`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
 asked.gd:71:15 `takes` calls `items.pop_back`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
 asked.gd:76:9 `rolls` calls `randf`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
-asked.gd:81:2 `logs` calls `print`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+asked.gd:81:24 `logs_what_it_takes` calls `items.pop_back`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
 asked.gd:87:8 `emits` calls `heard.emit`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
 asked.gd:93:2 `removes` calls `queue_free`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
 asked.gd:99:2 `makes` calls `add_child`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).

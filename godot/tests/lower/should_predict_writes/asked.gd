@@ -77,8 +77,8 @@ func rolls(_player: int) -> bool:
 
 
 #@should_predict
-func logs(_player: int) -> bool:
-	print("asked")
+func logs_what_it_takes(_player: int) -> bool:
+	print("asked ", items.pop_back())
 	return true
 
 
