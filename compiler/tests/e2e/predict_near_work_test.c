@@ -96,6 +96,27 @@ PURR_TEST(predict_near_work_touches_only_near_rows_and_pages)
     }
     PURR_CHECK(live_far_eph == 18u);
 
+    // Mixed far/non-far sys_arch_table (Count): positioned Counters skip far rows (only 4 near advance),
+    // while unpositioned Counters (no purr_far column, reading purr_zero_bytes) always advance all 12 rows.
+    // Total ticks on `pred`: 1 confirmed + 4 predicted = 5 ticks.
+    uint32_t pos_near_ok = 0u, pos_far_ok = 0u, unpos_ok = 0u;
+    for (uint32_t row = 0u; row < pred.arch2_Body_Counter.count; row++) {
+        const Counter c = PURR_AT(&pred, arch2_Body_Counter, Counter, row);
+        if (c.id < 4) {
+            PURR_CHECK(c.ticks == 5);
+            pos_near_ok++;
+        } else {
+            PURR_CHECK(c.ticks == 1);
+            pos_far_ok++;
+        }
+    }
+    for (uint32_t row = 0u; row < pred.arch3_Counter.count; row++) {
+        const Counter c = PURR_AT(&pred, arch3_Counter, Counter, row);
+        PURR_CHECK(c.ticks == 5);
+        unpos_ok++;
+    }
+    PURR_CHECK(pos_near_ok == 4u && pos_far_ok == 12u && unpos_ok == 12u);
+
     purr_world_free(&pred);
     purr_world_free(&base);
 }

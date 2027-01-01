@@ -26,6 +26,12 @@ component Ephemeral
     int left;
 }
 
+component Counter
+{
+    int id;
+    int ticks;
+}
+
 input Controls
 {
     float2 move;
@@ -48,6 +54,16 @@ event(EarlySpawned) Setup(with Main)
         var pos = i < 2 ? float3(2, 0, 0) : float3(500, 0, 0);
         var life = i < 2 ? 2 : 100;
         Spawn(Body { position = pos, extra = 1.0 }, Ephemeral { left = life });
+    }
+    // Mixed far/non-far archetypes for one system (Count): positioned counters have purr_far, unpositioned do not.
+    for (var i = 0; i < 16; i++)
+    {
+        var pos = i < 4 ? float3(1, 0, 0) : float3(500, 0, 0);
+        Spawn(Body { position = pos, extra = 2.0 }, Counter { id = i });
+    }
+    for (var i = 0; i < 12; i++)
+    {
+        Spawn(Counter { id = 100 + i });
     }
 }
 
@@ -73,4 +89,9 @@ system TickEphemeral(mut Body body, mut Ephemeral ephemeral)
     body.ran += 1;
     ephemeral.left -= 1;
     if (ephemeral.left <= 0) this.Destroy();
+}
+
+system Count(mut Counter c)
+{
+    c.ticks += 1;
 }

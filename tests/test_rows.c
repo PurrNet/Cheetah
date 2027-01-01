@@ -802,3 +802,162 @@ PURR_TEST(a_pages_version_is_the_number_of_its_hash)
     purr_page_release(b, 1);
     purr_page_release(copy, 1);
 }
+
+// Table-driven sparse filters in purr_rows_span_next and purr_rows_place match a direct per-row check
+static const uint32_t sparse_sizes[] = {sizeof(purr_entity), 4, 1, 1};
+static const purr_columns sparse_cols = {4, 6, sparse_sizes}; // 64 rows per chunk: entities, int32 val, sparse A, sparse B
+
+typedef struct sparse_world {
+    purr_table table;
+} sparse_world;
+
+static void sparse_admits_1_without(const void *world, const uint32_t chunk, const uint32_t count, uint64_t *bits)
+{
+    const sparse_world *w = world;
+    const uint8_t *a = purr_table_column(&w->table, &sparse_cols, chunk, 2);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!a[i]) bits[i >> 6] |= UINT64_C(1) << (i & 63u);
+    }
+}
+
+static void sparse_admits_2_mixed(const void *world, const uint32_t chunk, const uint32_t count, uint64_t *bits)
+{
+    const sparse_world *w = world;
+    const uint8_t *a = purr_table_column(&w->table, &sparse_cols, chunk, 2);
+    const uint8_t *b = purr_table_column(&w->table, &sparse_cols, chunk, 3);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!a[i] && b[i]) bits[i >> 6] |= UINT64_C(1) << (i & 63u);
+    }
+}
+
+PURR_TEST(rows_span_next_matches_per_row_filter)
+{
+    purr_entities entities = {0};
+    purr_table t = {0};
+    // 4 chunks of 64 rows: chunk 0 all-zero A, chunk 1 all-nonzero A, chunk 2 alternating, chunk 3 pseudo-random
+    uint32_t rng = 0x12345678u;
+    for (uint32_t i = 0; i < 256u; i++) {
+        const purr_entity e = purr_entity_create(&entities);
+        const uint32_t row = purr_table_add(&t, &sparse_cols);
+        *(purr_entity *)purr_table_cell(&t, &sparse_cols, row, 0) = e;
+        *(int32_t *)purr_table_cell(&t, &sparse_cols, row, 1) = (int32_t)i;
+        const uint32_t c = i >> 6;
+        rng = rng * 1664525u + 1013904223u;
+        uint8_t va = c == 0 ? 0u : c == 1 ? 1u : c == 2 ? (uint8_t)(i & 1u) : (uint8_t)((rng >> 24) % 3u == 0u);
+        uint8_t vb = c == 0 ? 1u : c == 1 ? 0u : c == 2 ? (uint8_t)((i >> 1) & 1u) : (uint8_t)((rng >> 16) & 1u);
+        *(uint8_t *)purr_table_cell(&t, &sparse_cols, row, 2) = va;
+        *(uint8_t *)purr_table_cell(&t, &sparse_cols, row, 3) = vb;
+        purr_entity_set_location(&entities, e, (purr_location){0, row});
+    }
+
+    const purr_rows_sparse cases[][2] = {
+        {{2, 0}, {UINT16_MAX, 0}}, // 1 filter: without A
+        {{2, 1}, {UINT16_MAX, 0}}, // 1 filter: with A
+        {{UINT16_MAX, 0}, {UINT16_MAX, 0}}, // sentinel: no filter
+        {{2, 0}, {3, 1}}, // 2 filters: without A, with B
+        {{2, 1}, {3, 0}}, // 2 filters: with A, without B
+        {{2, 0}, {3, 0}}, // 2 filters: without A, without B
+        {{2, 1}, {3, 1}}, // 2 filters: with A, with B
+    };
+    const uint32_t counts[] = {1, 1, 1, 2, 2, 2, 2};
+
+    for (uint32_t ci = 0; ci < sizeof counts / sizeof *counts; ci++) {
+        for (uint32_t c = 0; c < 4u; c++) {
+            const uint8_t *a = purr_table_column(&t, &sparse_cols, c, 2);
+            const uint8_t *b = purr_table_column(&t, &sparse_cols, c, 3);
+            const uint32_t bounds[][2] = {{0, 64}, {5, 59}, {17, 18}, {0, 1}, {63, 64}};
+            for (uint32_t bi = 0; bi < sizeof bounds / sizeof *bounds; bi++) {
+                const uint32_t from = bounds[bi][0], to = bounds[bi][1];
+                uint64_t got_mask = 0u, want_mask = 0u;
+                for (uint32_t r = from; r < to; r++) {
+                    bool ok = true;
+                    for (uint32_t f = 0; f < counts[ci]; f++) {
+                        if (cases[ci][f].column == UINT16_MAX) continue;
+                        const uint8_t v = cases[ci][f].column == 2 ? a[r] : b[r];
+                        if ((v != 0u) != (cases[ci][f].need != 0u)) ok = false;
+                    }
+                    if (ok) want_mask |= UINT64_C(1) << r;
+                }
+                uint32_t scan = from, rfrom = 0, rto = 0, prev_to = from;
+                bool first = true;
+                while (purr_rows_span_next(&t, &sparse_cols, c, cases[ci], counts[ci], &scan, to, &rfrom, &rto)) {
+                    PURR_CHECK(rfrom >= from && rfrom < rto && rto <= to);
+                    if (!first) PURR_CHECK(rfrom > prev_to); // Spans are maximal (no adjacent unmerged runs)
+                    first = false;
+                    prev_to = rto;
+                    for (uint32_t r = rfrom; r < rto; r++) got_mask |= UINT64_C(1) << r;
+                }
+                PURR_CHECK(got_mask == want_mask);
+            }
+        }
+    }
+
+    purr_table_free(&t, &sparse_cols);
+    purr_entities_free(&entities);
+}
+
+PURR_TEST(rows_walk_sparse_filters_match_admits)
+{
+    purr_entities entities = {0};
+    sparse_world w = {0};
+    uint32_t rng = 0x9e3779b9u;
+    // 4 chunks of 64 rows: all-pass, none-pass, mixed, and mixed-with-holes
+    for (uint32_t i = 0; i < 256u; i++) {
+        const purr_entity e = purr_entity_create(&entities);
+        const uint32_t row = purr_table_add(&w.table, &sparse_cols);
+        *(purr_entity *)purr_table_cell(&w.table, &sparse_cols, row, 0) = e;
+        *(int32_t *)purr_table_cell(&w.table, &sparse_cols, row, 1) = (int32_t)i;
+        const uint32_t c = i >> 6;
+        rng = rng * 1664525u + 1013904223u;
+        uint8_t va = c == 0 ? 0u : c == 1 ? 1u : (uint8_t)((rng >> 24) & 1u);
+        uint8_t vb = c == 0 ? 1u : c == 1 ? 0u : (uint8_t)((rng >> 16) & 1u);
+        *(uint8_t *)purr_table_cell(&w.table, &sparse_cols, row, 2) = va;
+        *(uint8_t *)purr_table_cell(&w.table, &sparse_cols, row, 3) = vb;
+        purr_entity_set_location(&entities, e, (purr_location){0, row});
+    }
+    // Create holes in chunk 0 (all-pass chunk with holes) and chunk 3 (mixed chunk with holes)
+    purr_table_remove(&w.table, &sparse_cols, 10u, &entities, 0);
+    purr_table_remove(&w.table, &sparse_cols, 200u, &entities, 0);
+    purr_table_remove(&w.table, &sparse_cols, 205u, &entities, 0);
+
+    const purr_rows_component comp[] = {{1, 4, -1}};
+    const purr_rows_sparse f1[] = {{2, 0}};
+    const purr_rows_sparse f2[] = {{2, 0}, {3, 1}};
+    const purr_rows_place cb_places[2] = {
+        {0, (uint32_t)offsetof(sparse_world, table), &sparse_cols, comp, sparse_admits_1_without, NULL, 0},
+        {0, (uint32_t)offsetof(sparse_world, table), &sparse_cols, comp, sparse_admits_2_mixed, NULL, 0},
+    };
+    const purr_rows_place tbl_places[2] = {
+        {0, (uint32_t)offsetof(sparse_world, table), &sparse_cols, comp, NULL, f1, 1},
+        {0, (uint32_t)offsetof(sparse_world, table), &sparse_cols, comp, NULL, f2, 2},
+    };
+
+    for (uint32_t mode = 0; mode < 2u; mode++) {
+        uint64_t seen_cb[4] = {0}, seen_tbl[4] = {0};
+        uint64_t as_cb[4] = {0}, as_tbl[4] = {0};
+        for (int pass = 0; pass < 2; pass++) {
+            purr_rows_walk walk;
+            purr_rows rows;
+            purr_rows_walk_begin(&walk, &w, &entities, pass ? &tbl_places[mode] : &cb_places[mode], 1, 1, NULL, "SparseTest");
+            while (purr_rows_walk_next(&walk, &rows)) {
+                if (purr_rows_asked(&rows)) {
+                    (pass ? as_tbl : as_cb)[rows.chunk] = rows.admitted_as;
+                    purr_rows_all_due(&rows);
+                    continue;
+                }
+                const int32_t *vals = purr_rows_ints(&rows, 0, 0);
+                for (uint32_t i = 0; i < purr_rows_count(&rows); i++) {
+                    const uint32_t idx = (uint32_t)vals[i];
+                    (pass ? seen_tbl : seen_cb)[idx >> 6] |= UINT64_C(1) << (idx & 63u);
+                }
+            }
+        }
+        for (uint32_t c = 0; c < 4u; c++) {
+            PURR_CHECK(as_cb[c] == as_tbl[c]);
+            PURR_CHECK(seen_cb[c] == seen_tbl[c]);
+        }
+    }
+
+    purr_table_free(&w.table, &sparse_cols);
+    purr_entities_free(&entities);
+}
