@@ -850,9 +850,10 @@ static void read_data(project *p, const json *data, const int base)
 static bool active_kept;
 static bool active_left; // ...or an assembly that turns nothing off leaves out of its code what is off all the same
 static bool off_found; // An assembly's code searches for objects with a component, the ones that are off too (unity_active.inc)
+static bool clips_turn_off, clips_switch_3d; // Whether a clip turns an object with a simulated class off, or a 3D collider (unity_clip_match.inc)
 static bool held_ever; // Whether an asset has an object that is off where nothing turns objects off (unity_referenced.inc)
 static bool either_kept; // Whether an assembly has a field the Inspector decides, whose mark is declared (unity_effects.inc)
-static int active_sent; // ...and of the events its turns send, Enabling (1) and Disabling (2), and Unstarted (4)
+static int active_sent; // ...and of the events its turns send, Enabling (1) and Disabling (2), and Unstarted (4); a clip's, those (16) and (32)
 static void active_read(const json *facts);
 // The game's code asks what is under an object that may be any entity's (unity_children.inc)
 static bool children_any;
@@ -2163,6 +2164,8 @@ typedef struct owned {
     bool off;                // A simulated class's script saved disabled (unity_active.inc)
 } owned;
 
+typedef struct clip_put clip_put; // unity_clip_match.inc
+
 struct node {
     char *name;
     double pos[3], rot[4], scale[3];
@@ -2200,8 +2203,20 @@ struct node {
     int id_count, id_capacity;
     int64_t instance; // The prefab instance it came from, in the file being expanded; 0 for that file's own
     char *emitted;    // Its entity's name, once it has one
+    clip_put *puts;   // What a PurrAnimator's clips set of it in the match (unity_clip_match.inc)
+    int put_count, put_capacity;
+    const node *put_by;  // ...whose
+    bool *plays;         // Of a PurrAnimator's object: which of its clips' curves those are
+    bool clip_turns;     // A clip turns it on and off,
+    bool clip_switches;  // ...or its colliders, or makes one a trigger,
+    bool clip_sizes;     // ...or sizes one,
+    bool clip_offsets;   // ...or sets a 2D one's Offset
     node *copy;       // Itself in the copy being made of its tree (unity_sources.inc)
 };
+static bool clip_keeps_off(const node *n), clip_shapes_off(const node *n), clip_turns_shapes(const node *n); // unity_clip_match.inc
+
+// Whether an object is on as it's saved, or a clip turns it on
+static bool turned_on(const node *n) { return n->active || n->clip_turns; }
 
 // ...which of them the asset being written has (unity_referenced.inc, unity_active.inc): whether it has one that is off
 // where nothing turns objects off, and the root of the prefab being written, which is made on however it was saved
@@ -2264,6 +2279,8 @@ static void free_node(node *n)
     free(n->ids);
     free(n->name);
     free(n->emitted);
+    free(n->puts);
+    free(n->plays);
     free(n);
 }
 
@@ -5674,6 +5691,8 @@ static void check_identities(emitter *e, const node *n)
 
 static void active_body(emitter *e, const node *n, int depth, const char *package); // unity_active.inc
 static void hints_note(const emitter *e, const node *n, const char *what, const char *why); // unity_hints.inc
+static void clip_puts_write(emitter *e, const node *n, const owned *part, int depth); // unity_clip_match.inc
+
 #include "unity_kept.inc"
 #include "unity_physics.inc"
 #include "unity_meshes.inc"
@@ -5718,6 +5737,7 @@ static bool entity_itself(const node *n) { return entity_besides(n) || obstacle_
 #include "unity_animated.inc"
 #include "unity_navmeshes.inc"
 #include "unity_links.inc"
+#include "unity_clip_match.inc"
 
 // An entity's GameObject: one in the match that is an entity by itself (entity_itself), by being under one whose code asks
 // what is under it (unity_children.inc), by being on a path the code finds objects by (unity_names.inc), or by being
@@ -5893,7 +5913,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     }
     names_write(e, n, depth, transform); // ...and the name the code finds it by (unity_names.inc)
     // Its layer, where it isn't Default and the game's simulated C# reads an object's (`gameObject.layer`)
-    if (n->layer && e->p->object_layers) {
+    if (n->layer && (e->p->object_layers || (n->clip_switches && physics_shaped(n)))) {
         indent(&e->out, depth);
         putf(&e->out, "UnityEngine.Layer { value = %d };\n", n->layer);
     }
@@ -5958,6 +5978,7 @@ static void write_entity(emitter *e, node *n, const trs placement, const int dep
     tilemap_write(e, n, depth); // ...its Tilemap and its Grid, where the code uses those (unity_tilemaps.inc)
     // ...and the bone it is of one (unity_posed.inc)
     if (transform && !physics_transformless(e, n) && !referenced_unplaced(n)) posed_write(e, n, depth);
+    clip_puts_write(e, n, NULL, depth); // ...and what clips set of it (unity_clip_match.inc)
     const owned *mc = purr_extra_owned(n, &mesh_collider_component);
     if (mc && physics_number(mc, "m_Enabled", 1) != 0) {
         if (!physics_entity(n) && !has_component(n, "Box3D.Body")) {
@@ -6089,6 +6110,7 @@ static char *write_prefab(project *p, const asset *a, node **roots, const int co
                           text *map)
 {
     referenced_mark(p, a, roots, count); // (held_any and held_root are this asset's until the end)
+    for (int i = 0; i < count; i++) clip_marks(p, roots[i]);
     for (int i = 0; i < count; i++) {
         if (roots[i] == held_root || in_match(roots[i])) posed_marks(roots[i]);
     }
@@ -6761,7 +6783,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     }
     meshes_begin(&p); // What the MeshColliders it reads name (unity_meshes.inc)
     animators_begin(&p); // ...and the PurrAnimators (unity_animators.inc)
-    clip_sets_told.n = 0;
+    clip_sets_begin(); // ...and what its clips set
     navmeshes_begin(&p); // ...and the NavMeshSurfaces (unity_navmeshes.inc)
     tilemaps_begin(&p); // ...and the Tilemaps (unity_tilemaps.inc)
     if (!unity_mappings_read(packages, package_count, &p.mappings)) p.failed = true;

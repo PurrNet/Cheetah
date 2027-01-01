@@ -47,6 +47,7 @@ typedef struct anim_pair {
     char *ignored; // Its .txt's lines of what the match makes nothing of (PurrAnimators.cs's Ignored), and its clips' curves...
     anim_curve *curves; // ...once clip_curves_read has read them
     int curve_count;
+    int played_count; // ...of which the match plays this many things (unity_clip_match.inc)
     bake_controller *is; // Its bones by their paths from the avatar's root (Armature/Hips/Spine), parents first
     int *clips; // In animators.clips
     int clip_count;
@@ -81,6 +82,10 @@ static const map_component animator_component = {.name = (char *)"PurrAnimator"}
 // ---------------------------------------------------------------------------
 // The facts
 
+static void clip_things_reset(void); // unity_clip_match.inc
+static void clip_things_text(text *t);
+static void clip_sizes_text(const project *p, text *t);
+
 static void animators_reset(void)
 {
     for (int i = 0; i < animators.name_count; i++) {
@@ -88,6 +93,7 @@ static void animators_reset(void)
         free(n->class_name), free(n->kind), free(n->name), free(n->type), free(n->at), free(n->on), free(n->said);
     }
     animators.name_count = 0;
+    clip_things_reset();
     animators.events = (bake_events){0};
 }
 
@@ -279,8 +285,8 @@ static anim_pair *anim_pair_of(const char *controller, const int64_t controller_
     x->text = disk_read(row, NULL);
     char *said = disk_read(head, NULL);
     if (x->text || said) {
-        // Of the version this reads (`PURRANIM 6 <dependency hash>`)
-        if (x->text && said && strncmp(said, "PURRANIM 6 ", 11) == 0) {
+        // Of the version this reads (`PURRANIM 7 <dependency hash>`)
+        if (x->text && said && strncmp(said, "PURRANIM 7 ", 11) == 0) {
             const char *in = strstr(said, "\nin ");
             x->ignored = in ? dup(in + 1) : NULL;
             anim_listen();
@@ -1026,6 +1032,8 @@ static char *animators_take(char **wanted, text *map)
     puts_(&t, "// The controllers and clips the project's PurrAnimators play, as the editor exported them\n"
               "namespace UnityEngine.Animators\n{\n");
     puts_(&t, b->out.data);
+    clip_things_text(&t);
     puts_(&t, "}\n");
+    clip_sizes_text(animators.p, &t);
     return t.s;
 }

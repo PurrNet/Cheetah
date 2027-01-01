@@ -130,7 +130,7 @@ struct State
     bool waits; // ...and one that's left for good is entered where it was
     Way way;
     float startsFrom = -1; // where its Motion Time goes from as it's entered: none is where it's put
-#if PACKAGE_NAMED_lookSets
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
     bool leaves; // what its clips don't set of the looks stays as it was (looks.purr)
 #endif
 }
@@ -285,10 +285,15 @@ data Controller
     List<int> boneHashes; // each bone's name's hash, for a host whose code names bones by it (BoneOfHash)
     bool tellsClips; // whether Show tells the clips it shows (Animated.shownClips), for a host that plays what's in them
     int hash; // ...which finds its own of them by this, its row's name's
-#if PACKAGE_NAMED_lookSets
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
     List<LookSet> looks; // where a state leaves what it doesn't set as it was (State.leaves), which clip has what
     int lookSets;
     bool mixesLooks; // whether Show mixes them by set (TellSets), as Unity does, or tells what was left beside what plays
+#endif
+#if PACKAGE_NAMED_curveSets
+    List<ClipCurve> clipCurves; // what its clips set of the match beside bones (curves.purr)
+    int curveSets;
+    bool curvesKeep; // whether one of its states leaves one of them as it was (SetByClip.moved)
 #endif
     bool stacked; // whether a layer over every bone is in the place of those under it, by its weight: it moves the object
     // for them, and what it hides fires no events. Else each layer fires its own, and the first alone moves the object
@@ -327,6 +332,10 @@ data Clip
     List<string> eventFunctions; // an event's Function each
     List<string> eventStrings; // and its String
     int hash; // Animator.StringToHash of its name
+#if PACKAGE_NAMED_curveSets
+    List<Curve> curves; // what it sets of the match beside bones (curves.purr)
+    List<Key> keys;
+#endif
 }
 
 // ---------------------------------------------------------------- what plays
@@ -474,7 +483,7 @@ component Animated
     quaternion rootRotation = quaternion.identity;
     [Snap] IK ik; // the match's goals: LocalPose, ModelPose and Poses are the pose with them solved
     List<BoneSet> set; // this tick's bones code moved, over all of it, IK too (posed.purr)
-#if PACKAGE_NAMED_lookSets
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
     List<KeptLook> kept; // what states that were left had of the looks, and nothing set since
 #endif
     ViewBetween between;
@@ -1359,7 +1368,7 @@ void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, 
     // Only a clock-driven exit locates a boundary inside this tick. Convert its overshoot
     // back to scaled seconds before applying the destination's own speed and length.
     mut float carry = 0;
-#if PACKAGE_NAMED_lookSets
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
     mut float left = 0; // how long ago that was, in the state's own time
 #endif
     if (t.hasExitTime && scale > 0 && l.time > l.last && c.states[l.state].timeParameter < 0)
@@ -1368,7 +1377,7 @@ void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, 
         var speed = StateSpeed(c, a.values, l.state);
         if (speed > 0)
         {
-#if PACKAGE_NAMED_lookSets
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
             left = l.time - boundary + 0.0001; // (at a loop's very end it's at its start)
 #endif
             carry = Math.Clamp(((l.time - boundary) - l.timeError) * StateLength(c, a, layer, l.state) / speed, 0, scale);
@@ -1388,7 +1397,7 @@ void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, 
     Change(a, layer, destination, true);
     if (!(duration > 0))
     {
-#if PACKAGE_NAMED_lookSets
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
         Keep(c, a, layer, l, destination, left);
 #endif
         Change(a, layer, l.state, false);
@@ -1410,7 +1419,7 @@ void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, 
 
 void Finish(mut Animated a, int layer, mut LayerPlay l)
 {
-#if PACKAGE_NAMED_lookSets
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
     Keep(a.controller, a, layer, l, l.next);
 #endif
     Change(a, layer, l.state, false);
@@ -1457,7 +1466,7 @@ void Interrupt(Controller c, mut Animated a, int layer, mut LayerPlay l, int ind
     else if (weight >= 0.5)
     {
         // Held already: what it showed most is held now, the destination where it was
-#if PACKAGE_NAMED_lookSets
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
         Keep(c, a, layer, l, l.next);
 #endif
         l.heldFrom = l.next;
@@ -2312,7 +2321,7 @@ void FireLeading(mut Animated a, int index, List<bool> led, float part)
 
 void Weigh(mut Animated a, int layer, float weight)
 {
-#if PACKAGE_NAMED_lookSets
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
     Lowered(a, layer, weight);
 #endif
     a.weights[layer] = weight;
@@ -3560,7 +3569,7 @@ void Play(mut Animated a, int state, int layer, float normalizedTime)
     var at = PlayedLayer(c, state, layer);
     if (at < 0) return;
     var l = a.layers[at];
-#if PACKAGE_NAMED_lookSets
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
     Keep(c, a, at, l, state);
 #endif
     Change(a, at, l.state, false);
@@ -3645,7 +3654,7 @@ void Rebind(mut Animated a)
     a.weights.Clear();
     a.layers.Clear();
     a.under.Clear();
-#if PACKAGE_NAMED_lookSets
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
     a.kept.Clear();
 #endif
     Start(a);
@@ -3818,8 +3827,8 @@ List<ShownClip> ClipsBetween(List<ToldClip> was, List<ToldClip> now, float t)
 List<ToldClip> Told(Controller c, Animated a)
 {
     mut List<ToldClip> clips = [];
-#if PACKAGE_NAMED_lookSets
-    if (c.mixesLooks)
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
+    if (c.mixesLooks && c.lookSets > 0)
     {
         TellSets(c, a, clips);
         return clips;

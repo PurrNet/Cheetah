@@ -949,6 +949,14 @@ endforeach()
 purr_e2e_test(identity_active_moved SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/game.purr"
     "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/bake.purr" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_moved/objects.tprefab"
     e2e/identity_active_moved_scene.purr)
+# ...and by a clip of its animator's, in a game whose code turns nothing (compiler/csharp/tests/identity-active-clips)
+foreach(file identity-active-clips.purr.expected bake.purr objects.tprefab)
+    string(REPLACE "identity-active-clips.purr.expected" "game.purr" to "${file}")
+    configure_file("${PROJECT_SOURCE_DIR}/compiler/csharp/tests/identity-active-clips/${file}" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_clips/${to}" COPYONLY)
+endforeach()
+purr_e2e_test(identity_active_clips SOURCES "${CMAKE_CURRENT_BINARY_DIR}/identity_active_clips/game.purr"
+    "${CMAKE_CURRENT_BINARY_DIR}/identity_active_clips/bake.purr" "${CMAKE_CURRENT_BINARY_DIR}/identity_active_clips/objects.tprefab"
+    e2e/identity_active_moved_scene.purr)
 # What is above the objects at the top of a Unity scene, which the match has under the scene's own entity
 # (compiler/csharp/tests/identity-scene-top), with what Unity's build declares: its own, and identity-active-moved's
 foreach(file identity-scene-top.purr.expected bake.purr objects.tprefab)

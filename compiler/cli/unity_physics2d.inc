@@ -80,12 +80,12 @@ static const map_component *physics2d_switched(const node *n) { return physics2d
 static const map_component *physics2d_shaping(const node *n) { return physics2d_needing(n, PHYSICS2D_SHAPE_NEED); }
 
 // Whether code may turn a 2D collider of the object off or on, or make it a trigger: a class of its object's, or code
-// that switches another object's (every_collider). One that is off in the Inspector is the simulation's then too, its
+// that switches another object's (every_collider), or a clip. One that is off in the Inspector is the simulation's then too, its
 // filter `off`
-static bool physics2d_switchable(const node *n) { return every_collider.switches_2d || physics2d_switched(n) != NULL; }
+static bool physics2d_switchable(const node *n) { return every_collider.switches_2d || n->clip_switches || physics2d_switched(n) != NULL; }
 
 // ...or set its offset or its material
-static bool physics2d_moved(const node *n) { return every_collider.shapes_2d || physics2d_shaping(n) != NULL; }
+static bool physics2d_moved(const node *n) { return every_collider.shapes_2d || n->clip_offsets || physics2d_shaping(n) != NULL; }
 
 // Whether each of the object's 2D colliders is entities of its own, the first of them the object's: where code changes
 // one, or asks which of them is one, a trigger or a kind of Unity's
@@ -1270,7 +1270,7 @@ typedef struct physics2d_weights {
 static void physics2d_weigh(const node *n, const node *body, const physics2d_frame *b, physics2d_weights *w)
 {
     // (a body saved off weighs what it will once code turns it on)
-    if (physics_unity_only(n) || (n != body && (!n->active || physics2d_rigidbody(n)))) return;
+    if (physics_unity_only(n) || (n != body && (!turned_on(n) || physics2d_rigidbody(n)))) return;
     physics2d_collider *all;
     const int count = physics2d_colliders_of(n, b, &all);
     for (int i = 0; i < count; i++) {
@@ -1279,7 +1279,7 @@ static void physics2d_weigh(const node *n, const node *body, const physics2d_fra
         w->tiles |= sh->form == PHYSICS2D_PIECES;
         if (sh->unity_area == 0) continue;
         w->colliders += i == 0 || all[i].o != all[i - 1].o;
-        w->switched |= physics2d_switchable(n);
+        w->switched |= physics2d_switchable(n) || clip_turns_shapes(n);
     }
     free(all);
     for (int i = 0; i < n->child_count; i++) physics2d_weigh(n->children[i], body, b, w);
@@ -1379,7 +1379,7 @@ typedef struct physics2d_mass_sum {
 static void physics2d_masses(const node *n, const node *body, const physics2d_frame *b, const owned *rb, const physics2d_weights *w,
                              physics2d_mass_sum *sum)
 {
-    if (physics_unity_only(n) || (n != body && (!n->active || physics2d_rigidbody(n)))) return;
+    if (physics_unity_only(n) || (n != body && (!turned_on(n) || physics2d_rigidbody(n)))) return;
     physics2d_collider *all;
     const int count = physics2d_colliders_of(n, b, &all);
     for (int i = 0; i < count; i++) {
@@ -1730,9 +1730,9 @@ static bool put_material2d(emitter *e, const node *n, const owned *o, const map_
 // ---------------------------------------------------------------------------
 // Writing the shapes
 
-// A shape's component, of material `m`; `density` where it's on a Rigidbody2D's body (`weighed`)
+// A shape's component, of material `m`; `density` where it's on a Rigidbody2D's body (`weighed`); `off` until a clip turns it on
 static void physics2d_shape_put(emitter *e, const physics2d_shape *sh, const physics2d_material *m, const bool weighed,
-                                const double density, const int depth)
+                                const double density, const bool off, const int depth)
 {
     text values = {0};
     puts_(&values, "");
@@ -1763,6 +1763,7 @@ static void physics2d_shape_put(emitter *e, const physics2d_shape *sh, const phy
     physics_put(&values, "friction", m->friction);
     if (m->bounce != 0) physics_put(&values, "bounce", m->bounce);
     if (sh->sensor) physics2d_flag(&values, "sensor");
+    if (off) physics2d_flag(&values, "off");
     indent(&e->out, depth);
     putf(&e->out, "Box2D.%s { %s };\n", physics2d_forms[sh->form], values.s);
     free(values.s);
@@ -1785,10 +1786,10 @@ static bool physics2d_sizes(const node *n)
     return resizes(n) || physics2d_on_bone(n);
 }
 
-// ...or either may move it on the body it's a part of (part_moves)
+// ...or either may move it on the body it's a part of (part_moves), or a clip set its Offset
 static bool physics2d_goes(const node *n)
 {
-    return part_moves(n, physics2d_body(n)) || physics2d_sizes(n);
+    return part_moves(n, physics2d_body(n)) || physics2d_sizes(n) || n->clip_offsets;
 }
 
 // Beside a shape of the collider `o`, where it is on `n`'s own object: the point of it each point of the shape is, in the
@@ -2093,7 +2094,7 @@ static void physics2d_collider_put(emitter *e, const node *n, const physics2d_co
         tiles_put_collider(e, n, c, &m, weighs != NULL, density, b, own, depth);
         return;
     }
-    physics2d_shape_put(e, &c->shape, &m, weighs != NULL, density, depth);
+    physics2d_shape_put(e, &c->shape, &m, weighs != NULL, density, clip_shapes_off(n), depth);
     physics2d_part_at(e, n, c->o, c->kind, &c->shape, depth);
 }
 
@@ -2273,6 +2274,7 @@ static void physics2d_write(emitter *e, node *n, const int depth)
         physics2d_filter(e, n, depth + 1, physics2d_switch_of(n, &all[i]), all[i].o);
         physics2d_shape_need_put(e, n, &frame, &all[i], depth + 1);
         if (platform && physics2d_used_by_effector(all[i].o)) physics2d_one_way(e, n, platform, depth + 1);
+        clip_puts_write(e, n, all[i].o, depth + 1); // What clips set of it (unity_clip_match.inc)
         indent(&e->out, depth);
         puts_(&e->out, "}\n");
     }

@@ -656,9 +656,9 @@ static bool physics_switched(const node *n)
 }
 
 // Whether code may turn on a 3D collider that is off in the Inspector: a class of its object's, or code that switches
-// another object's (every_collider). It's the simulation's all the same then, made off, a filter of no category and no
+// another object's (every_collider), or a clip. It's the simulation's all the same then, made off, a filter of no category and no
 // mask (physics_write), and weighs what a trigger does (physics_weightless)
-static bool physics_switchable(const node *n) { return every_collider.switches_3d || physics_switched(n); }
+static bool physics_switchable(const node *n) { return every_collider.switches_3d || n->clip_switches || physics_switched(n); }
 
 // Whether each of the object's 3D colliders is an entity of its own, the first of them the object's: where code turns
 // one off, makes one a trigger, or asks which of them is one
@@ -968,7 +968,7 @@ static double physics_volume_of(const node *n, const owned *o, const physics_kin
 // body saved off has what it will once code turns it on
 static double physics_volume(const node *n, const node *body, const bool triggers)
 {
-    if (physics_unity_only(n) || (n != body && (!n->active || physics_owned(n, PHYSICS_RIGIDBODY)))) return 0;
+    if (physics_unity_only(n) || (n != body && (!turned_on(n) || physics_owned(n, PHYSICS_RIGIDBODY)))) return 0;
     double v = 0;
     for (int k = PHYSICS_BOX; k <= PHYSICS_TERRAIN; k++) {
         const owned **all;
@@ -1327,6 +1327,7 @@ static void physics_shape(emitter *e, const node *n, const owned *o, const physi
     if (mass && solid && !physics_switchable(n) && physics_weightless(o))
         physics_put(&values, "density", 0); // As Unity's, but where nothing else weighs
     if (physics_number(o, "m_IsTrigger", 0) != 0) puts_(&values, values.n ? ", sensor = true" : "sensor = true");
+    if (clip_shapes_off(n)) puts_(&values, values.n ? ", off = true" : "off = true");
     indent(&e->out, depth);
     if (values.n) putf(&e->out, "Box3D.%s { %s };\n", shape, values.s);
     else putf(&e->out, "Box3D.%s;\n", shape);
@@ -1383,7 +1384,7 @@ static void physics_unitys_said(const emitter *e, const node *n)
 
 static void physics_said(const emitter *e, const node *n)
 {
-    if (!physics_components[0].name || !n->active || physics_owned(n, PHYSICS_UNITY_ONLY)) return;
+    if (!physics_components[0].name || !turned_on(n) || physics_owned(n, PHYSICS_UNITY_ONLY)) return;
     if (physics_unitys_own(n)) {
         physics_unitys_said(e, n);
         return;
@@ -1597,6 +1598,7 @@ static void physics_more_part(emitter *e, node *n, const physics_laid *laid, con
     made_at(e, n, "Box3D", depth + 1); // Its Transform is none of its own, so its scale is its object's
     physics_filter(e, n, physics_number(o, "m_Enabled", 1) == 0, depth + 1);
     animator_bone(e, n, o, kind, mass ? body : NULL, depth + 1, NULL); // On a bone, it follows it (unity_animators.inc)
+    clip_puts_write(e, n, o, depth + 1); // ...and what clips set of it (unity_clip_match.inc)
     indent(&e->out, depth);
     puts_(&e->out, "}\n");
 }
@@ -2203,7 +2205,8 @@ static char *layer_declarations(project *p, char *before)
     const bool box2d = p->layers_set && unity_rules_of(&p->mappings, "Box2D.Body");
     // The steps are named by code that sets a layer, and by `[Before(Stages.Physics)]`, `[After(Stages.Physics)]`
     const bool steps = p->layers_set || p->physics_steps;
-    p->layer_matrix = p->layer_matrix || box3d;
+    p->layer_matrix = p->layer_matrix || box3d || clips_switch_3d; // (a clip that turns a collider on has it meet its layer's again)
+    p->object_layers = p->object_layers || clips_switch_3d;
     // Where the code changes Physics 2D's matrix, the match's rows start from the project's (physics2d_statics)
     p->layer_matrix_2d = p->layer_matrix_2d || box2d || p->layers_live_2d;
     // An assembly's code that reads the matrix as the project's can't see what another's changes as the game runs: the

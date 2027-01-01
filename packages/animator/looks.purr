@@ -5,7 +5,7 @@
 
 namespace Animator;
 
-#if PACKAGE_NAMED_lookSets
+#if PACKAGE_NAMED_lookSets || PACKAGE_NAMED_curveSets
 // A clip that has a set of the looks' values. A set is those that the controller's clips always have together, so that a
 // clip has all of one or none of it
 struct LookSet
@@ -36,6 +36,16 @@ bool Swaps(Controller c, int set)
     foreach (var one in c.looks)
         if (one.set == set) return one.swaps;
     return false;
+}
+
+// The looks' sets, and after them those of what clips set of the match, where those are left by set too (KeptCurveOf)
+int SetsOf(Controller c)
+{
+#if PACKAGE_NAMED_curveSets
+    return c.mixesLooks ? c.lookSets : c.lookSets + c.curveSets;
+#else
+    return c.lookSets;
+#endif
 }
 
 // Whether a motion always sets it: all of a tree's clips do
@@ -123,7 +133,7 @@ void KeepOf(Controller c, mut Animated a, int layer, LayerPlay l, int entered, f
     var weight = layer == 0 ? 1 : Math.Saturate(a.weights[layer]);
     if (weight <= 0 || Adds(c.layers[layer].blending)) return;
     var puts = PutsBack(c, a, layer, entered);
-    for (var set = 0; set < c.lookSets; set++)
+    for (var set = 0; set < SetsOf(c); set++)
     {
         if (entered >= 0 && Sets(c, MotionOf(c, layer, entered), set)) continue;
         mut List<Leaf> now = [];
@@ -222,6 +232,20 @@ void ByWeight(mut List<Leaf> leaves)
         }
 }
 
+// What the layers mix to of a set, over what was left of it
+void MixLayers(Controller c, Animated a, int set, mut List<Leaf> now)
+{
+    AddKept(a, set, now);
+    mut bool under = a.layers.count > 1 && PutsBack(c, a, 1, -1);
+    for (var i = 0; i < a.layers.count; i++)
+    {
+        var weight = i == 0 ? 1 : Math.Saturate(a.weights[i]);
+        if (weight <= 0 || Adds(c.layers[i].blending)) continue;
+        // By its weight over a layer that has it: over what was there already it comes to all of it, frame after frame
+        if (MixSet(c, a, i, a.layers[SourceLayer(c, i)], set, under || Swaps(c, set) ? weight : 1, 0, now)) under = true;
+    }
+}
+
 // What's shown of every set, for a host that plays each on its own: what the layers mix to, a set as a layer, then each
 // additive layer's own, a set of it as a layer after those
 void TellSets(Controller c, Animated a, mut List<ToldClip> clips)
@@ -229,15 +253,7 @@ void TellSets(Controller c, Animated a, mut List<ToldClip> clips)
     for (var set = 0; set < c.lookSets; set++)
     {
         mut List<Leaf> now = [];
-        AddKept(a, set, now);
-        mut bool under = a.layers.count > 1 && PutsBack(c, a, 1, -1);
-        for (var i = 0; i < a.layers.count; i++)
-        {
-            var weight = i == 0 ? 1 : Math.Saturate(a.weights[i]);
-            if (weight <= 0 || Adds(c.layers[i].blending)) continue;
-            // By its weight over a layer that has it: over what was there already it comes to all of it, frame after frame
-            if (MixSet(c, a, i, a.layers[SourceLayer(c, i)], set, under || Swaps(c, set) ? weight : 1, 0, now)) under = true;
-        }
+        MixLayers(c, a, set, now);
         if (Swaps(c, set)) ByWeight(now);
         TellClips(clips, set, now, 1, 0, now.count);
     }
@@ -263,6 +279,6 @@ void TellSets(Controller c, Animated a, mut List<ToldClip> clips)
 void TellKept(Animated a, mut List<ToldClip> clips)
 {
     foreach (var one in a.kept)
-        clips.Add(ToldClip { clip = ShownClip { hash = one.clip.hash, layer = -1, weight = one.weight, time = one.time, group = one.set } });
+        if (one.set < a.controller.lookSets) clips.Add(ToldClip { clip = ShownClip { hash = one.clip.hash, layer = -1, weight = one.weight, time = one.time, group = one.set } });
 }
 #endif

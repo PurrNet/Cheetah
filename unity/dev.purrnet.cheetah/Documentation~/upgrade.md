@@ -68,6 +68,9 @@ the editor has purr write the folder again, Unity compiles it, and your scripts 
 **A clip that swaps sprites or changes colours, materials, lights or blend shapes** now shows it on every machine. Take out
 the second `Animator` or the script that played them.
 
+**A clip that turns a hitbox on and off**, changes a collider or sets a field of your simulated class now does so in the match
+too. Take out the code that made up for it.
+
 ## From 0.58 and older
 
 Players now hear each other's inputs a little before the tick they're for. A changed client could see an input early and
@@ -127,7 +130,7 @@ the start. Entry transitions still count each time the state machine is entered 
 layer under it, both as in Unity.
 
 **The build now warns of every physics and animator setting you changed that does nothing in the match**, such as **Exclude
-Layers** or **IK Pass**, and of a clip that turns a hitbox on and off. Nothing plays differently.
+Layers** or **IK Pass**. Nothing plays differently.
 
 **A player in a `.purr` file's component, event or struct** is a `PlayerID` in C#, where it was a `uint`.
 

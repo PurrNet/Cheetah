@@ -1,0 +1,257 @@
+// What clips set of the match beside bones: a hitbox that's on for a part of a swing, a collider's size, a field of a
+// simulated class. A clip has its keys of each (Clip.curves), its controller says what its clips set and how that blends
+// (Controller.clipCurves), and the entity it's on has SetByClips. What's set is worked out of what plays, as the pose is:
+// nothing of it is kept but what it was at the last tick, where a state leaves what its clips don't set. The systems that put
+// it where it goes, after the step and before the physics', are written for each game (CurveOf). In a game with such clips
+// alone, whose file and rows say `curveSets`.
+
+namespace Animator;
+
+#if PACKAGE_NAMED_curveSets
+// How what two clips say of it blends: evenly, to a whole number, on while anything of it is, on from half, or the one that
+// shows more
+enum Mixes { Evenly, Whole, Any, Half, Most }
+
+// Something that a controller's clips set, by the hash of its name, as its clips have it, in one of its sets (LookSet)
+struct ClipCurve
+{
+    int hash;
+    int set;
+    Mixes mixes;
+}
+
+// A clip's keys of one
+struct Curve
+{
+    int hash;
+    int firstKey;
+    int keys;
+}
+
+struct Key
+{
+    float time;
+    float value;
+    bool holds; // ...until the next one, and else goes there evenly
+}
+
+// Beside the components of an entity that clips set something of: which of the controller's curves, which of its own things
+// (by the game's systems), and what that is where no clip sets it
+component SetByClips
+{
+    Entity animated;
+    List<SetByClip> sets;
+}
+
+struct SetByClip
+{
+    int curve;
+    int thing;
+    float rest;
+    float moved; // how far from that it was at the last tick, where a controller's states leave it (Controller.curvesKeep)
+}
+
+const float ON_TIME = 0.0001; // A key at a tick's own time is in that tick, whatever its rounding
+
+// What a clip has of one at a time, which a loop takes around
+float CurveAt(Clip clip, int hash, float time, float rest)
+{
+    var length = ClipLength(clip);
+    var t = clip.loop && length > 0 ? time - Math.Floor((time + ON_TIME) / length) * length : time;
+    foreach (var curve in clip.curves)
+    {
+        if (curve.hash != hash || curve.keys <= 0) continue;
+        mut int low = 0;
+        mut int high = curve.keys;
+        while (high - low > 1)
+        {
+            var middle = (low + high) / 2;
+            if (clip.keys[curve.firstKey + middle].time <= t + ON_TIME) low = middle;
+            else high = middle;
+        }
+        var key = clip.keys[curve.firstKey + low];
+        if (key.holds || low + 1 == curve.keys) return key.value;
+        var next = clip.keys[curve.firstKey + low + 1];
+        return next.time > key.time ? Math.Lerp(key.value, next.value, Math.Saturate((t - key.time) / (next.time - key.time))) : next.value;
+    }
+    return rest;
+}
+
+// What one of a controller's curves has come to with what plays, `rest` being what it is where no clip sets it. On is 1
+float CurveOf(Animated a, int curve, float rest)
+{
+    mut float moved = 0;
+    return CurveOf(a, curve, rest, moved);
+}
+
+// ...and of a controller with a state that leaves it as it was (Controller.curvesKeep), asked once a tick: `moved` is how far
+// from `rest` it was at the last one
+float CurveOf(Animated a, int curve, float rest, mut float moved)
+{
+    var c = a.controller;
+    if (curve < 0 || curve >= c.clipCurves.count || a.layers.count == 0) return rest;
+    var one = c.clipCurves[curve];
+    if (!c.mixesLooks) return KeptCurveOf(c, a, one, rest);
+    var swaps = one.mixes == Mixes.Most;
+    mut float value = rest + moved;
+    mut float under = value; // what a state that leaves it has: what a layer under it set, or else what it was
+    mut bool shown = true; // Unity shows `rest` where nothing plays, and has what it was still
+    for (var i = 0; i < a.layers.count; i++)
+    {
+        var weight = i == 0 ? 1 : Math.Saturate(a.weights[i]);
+        if (weight <= 0) continue;
+        if (Adds(c.layers[i].blending) && !swaps)
+        {
+            if (AddCurve(c, a, i, one, weight, rest, value)) under = value;
+            continue;
+        }
+        var l = a.layers[SourceLayer(c, i)];
+        var from = LeftSide(c, a, i, one, l, rest, under);
+        var to = SideOf(c, a, i, one, l.next, l.nextTime, l.nextLast, l.nextPacer, rest, under);
+        var w = PartOf(c, l);
+        var side = Between(from, to, w, swaps);
+        if (i == 0) shown = side.plays && (!swaps || side.sets || side.leaves);
+        if (!side.plays && i == 0) value = rest;
+        if (!side.plays || (i > 0 && !side.sets && !side.leaves)) continue;
+        shown = shown || i > 0;
+        // One that hardly shows, as the other has nothing in it, and a layer by its weight
+        var share = weight * (i == 0 || l.next < 0 || from.plays == to.plays ? 1 : from.plays ? 1 - w : w);
+        var low = swaps && i > 0 && share < 0.5;
+        value = low ? rest : swaps ? side.value : Math.Lerp(value, side.value, share);
+        if (!low && (side.sets || !swaps)) under = value;
+    }
+    if (c.curvesKeep && shown && !Waits(c, a)) moved = value - rest;
+    if (one.mixes == Mixes.Whole) return Math.Floor(value + 0.5);
+    if (one.mixes == Mixes.Any) return Math.Abs(value) > 0.001 ? 1 : 0;
+    return value;
+}
+
+// Whether a blend goes all through from what it was as the blend began, as Unity's does out of a state that leaves everything,
+// unless a layer comes to such a state or is in it
+bool Waits(Controller c, Animated a)
+{
+    mut var waits = false;
+    for (var i = 0; i < a.layers.count; i++)
+    {
+        var l = a.layers[SourceLayer(c, i)];
+        if (LeavesAll(c, i, l.next >= 0 ? l.next : l.state)) return false;
+        waits = waits || (l.next >= 0 && !l.held && LeavesAll(c, i, l.state));
+    }
+    return waits;
+}
+
+bool LeavesAll(Controller c, int layer, int state) { return state >= 0 && c.states[state].leaves && MotionOf(c, layer, state) < 0; }
+
+// What a state has of a curve. One with nothing in it has no part in a blend, unless it leaves things as they were
+struct Side
+{
+    bool plays;
+    bool sets; // some clip of it has the curve
+    bool leaves; // what none has stays as it was
+    float value;
+}
+
+Side SideOf(Controller c, Animated a, int layer, ClipCurve one, int state, float time, float last, int pacer, float rest, float under)
+{
+    mut var side = Side { value = rest };
+    if (state < 0) return side;
+    side.leaves = c.states[state].leaves;
+    if (side.leaves) side.value = under;
+    mut var p = Playing { shows = 1 };
+    StateLeaves(c, a, layer, state, 1, time, last, pacer, false, p);
+    side.plays = side.leaves || p.leaves.count > 0;
+    // A tree's clip without it has what the state has where none does. Of things that are one or another the clip that
+    // shows most has its own, and the scene's has no say
+    mut float all = 0;
+    mut float sum = 0;
+    mut float unset = 0;
+    mut float most = 0;
+    mut float its = 0;
+    foreach (var leaf in p.leaves)
+    {
+        if (leaf.weight <= 0) continue;
+        all += leaf.weight;
+        if (!HasSet(c, leaf.clip, one.set))
+        {
+            unset += leaf.weight;
+            continue;
+        }
+        side.sets = true;
+        var at = CurveAt(leaf.clip, one.hash, leaf.time, rest);
+        sum += leaf.weight * at;
+        if (leaf.weight < most) continue;
+        most = leaf.weight;
+        its = at;
+    }
+    if (!side.sets) return side;
+    if (one.mixes != Mixes.Most) side.value = (sum + unset * side.value) / all;
+    else if (!side.leaves || unset <= most) side.value = its;
+    return side;
+}
+
+// ...what the state has that a layer is in, or a blend that was interrupted
+Side LeftSide(Controller c, Animated a, int layer, ClipCurve one, LayerPlay l, float rest, float under)
+{
+    if (!l.held) return SideOf(c, a, layer, one, l.state, l.time, l.last, l.pacer, rest, under);
+    return Between(SideOf(c, a, layer, one, l.heldFrom, l.heldFromTime, l.heldFromTime, -1, rest, under),
+        SideOf(c, a, layer, one, l.heldTo, l.heldToTime, l.heldToTime, -1, rest, under), l.heldWeight, one.mixes == Mixes.Most);
+}
+
+Side Between(Side from, Side to, float part, bool swaps)
+{
+    if (!to.plays) return from;
+    if (!from.plays) return to;
+    mut var side = Side { plays = true, sets = from.sets || to.sets, leaves = from.leaves || to.leaves };
+    var left = from.sets || from.leaves;
+    var entered = to.sets || to.leaves;
+    side.value = !swaps ? Math.Lerp(from.value, to.value, part) : left && (!entered || part < 0.5) ? from.value : to.value;
+    return side;
+}
+
+// What an additive layer puts on it: how far its clips' keys are from their first. Whether it has any
+bool AddCurve(Controller c, Animated a, int layer, ClipCurve one, float weight, float rest, mut float value)
+{
+    mut var p = Playing { };
+    mut bool any = false;
+    LayerLeaves(c, a, layer, p);
+    foreach (var leaf in p.leaves)
+    {
+        if (!HasSet(c, leaf.clip, one.set)) continue;
+        value += weight * leaf.weight * (CurveAt(leaf.clip, one.hash, leaf.time, rest) - CurveAt(leaf.clip, one.hash, 0, rest));
+        any = true;
+    }
+    return any;
+}
+
+// ...where the host leaves what a state's clips don't set by set (looks.purr), as Godot does
+float KeptCurveOf(Controller c, Animated a, ClipCurve one, float rest)
+{
+    mut List<Leaf> now = [];
+    MixLayers(c, a, one.set, now);
+    mut float left = 1;
+    foreach (var leaf in now) left -= leaf.weight;
+    if (one.mixes == Mixes.Most)
+    {
+        mut float most = 0;
+        mut float its = rest;
+        foreach (var leaf in now)
+        {
+            if (leaf.weight < most) continue;
+            most = leaf.weight;
+            its = CurveAt(leaf.clip, one.hash, leaf.time, rest);
+        }
+        return most >= left ? its : rest;
+    }
+    mut float value = left > 0.00001 ? left * rest : 0;
+    foreach (var leaf in now) value += leaf.weight * CurveAt(leaf.clip, one.hash, leaf.time, rest);
+    for (var i = 1; i < a.layers.count; i++)
+    {
+        var weight = Math.Saturate(a.weights[i]);
+        if (weight > 0 && Adds(c.layers[i].blending)) AddCurve(c, a, i, one, weight, rest, value);
+    }
+    if (one.mixes == Mixes.Whole) return Math.Floor(value + 0.5);
+    if (one.mixes == Mixes.Any) return value > 0.00001 ? 1 : 0;
+    if (one.mixes == Mixes.Half) return value >= 0.5 ? 1 : 0;
+    return value;
+}
+#endif

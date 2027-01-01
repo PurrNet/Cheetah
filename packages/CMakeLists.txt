@@ -209,6 +209,12 @@ purr_add_game(purr_animator_blend_times SOURCES animator/animator_bridge.c anima
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/blend_times_test.c)
 target_include_directories(purr_animator_blend_times PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_animator_blend_times COMMAND purr_animator_blend_times)
+# ...and what clips set of the match beside bones
+purr_add_game(purr_animator_curves SOURCES animator/animator_bridge.c animator/test/curves.purr NAME curves
+    PACKAGES Animator animator/animator.purr animator/looks.purr animator/curves.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/curves_test.c)
+target_include_directories(purr_animator_curves PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_curves COMMAND purr_animator_curves)
 
 file(WRITE "${PURR_PACKAGE_ORDER}" [=[
 execute_process(

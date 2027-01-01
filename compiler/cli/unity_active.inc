@@ -19,6 +19,10 @@ static void active_read(const json *facts)
     active_kept = active_kept || (active && active->kind == JSON_TRUE);
     const json *left = json_get(facts, "leavesOff");
     active_left = active_left || (left && left->kind == JSON_TRUE);
+    // (the turns by a clip that its messages hear: unity_clip_match.inc)
+    const json *on = json_get(facts, "hearsEnabling"), *off = json_get(facts, "hearsDisabling");
+    if (on && on->kind == JSON_TRUE) active_sent |= 16;
+    if (off && off->kind == JSON_TRUE) active_sent |= 32;
     const json *found = json_get(facts, "findsOff");
     off_found = off_found || (found && found->kind == JSON_TRUE);
     // ...and the events its turns send (`active_sent`, reset with `active_kept`): each is declared where one sends it,
@@ -39,7 +43,7 @@ static void active_read(const json *facts)
 // Whether an object's own flag is off in the match. A prefab's one root is made on where nothing turns objects off.
 static bool saved_off(const node *n)
 {
-    return !n->active && (active_kept || n != held_root);
+    return !n->active && (active_kept || (n != held_root && !n->clip_turns));
 }
 
 // ...where a simulated field or a search keeps an object of this asset that is off (held_any): one it is set to or finds,
@@ -47,21 +51,27 @@ static bool saved_off(const node *n)
 static bool held(const node *n)
 {
     if (n->referenced || n->found || n == held_root) return true;
-    return n->active && (!n->parent || held(n->parent));
+    return turned_on(n) && (!n->parent || held(n->parent));
 }
 
 // Whether a GameObject is in the match: on, or saved off where the code turns objects off, or where a simulated field
-// or a search has it or one under it (`leads`). One a prefab's instance took away (m_RemovedGameObjects) is in none.
+// or a search has it or one under it (`leads`), or a clip turns it on (unity_clip_match.inc). One a prefab's instance took
+// away (m_RemovedGameObjects) is in none.
 static bool in_match(const node *n)
 {
     if (n->gone) return false;
     if (active_kept) return true;
-    return held_any ? n->leads || held(n) : n->active;
+    return held_any ? n->leads || held(n) : turned_on(n);
 }
 
 // The components an entity's object has while it is off, written with its other components (write_entity).
 static void active_write(emitter *e, const node *n, const int depth)
 {
+    if (clip_keeps_off(n)) { // By a clip, which turns it on: its methods wait for that (unity_clip_match.inc)
+        indent(&e->out, depth);
+        puts_(&e->out, "UnityEngine.Inactive;\n");
+        return;
+    }
     if (!active_kept && !held_any) return;
     bool off = false;
     for (const node *up = n; up && !off; up = up->parent) off = saved_off(up);
@@ -97,7 +107,7 @@ static bool entity_below(const node *n)
 
 static bool active_between(const node *n)
 {
-    return active_kept && !n->active && in_match(n) && entity_below(n);
+    return active_kept && in_match(n) && (n->clip_turns || (!n->active && entity_below(n)));
 }
 
 // An entity's body out of the physics while its object is off, as Unity has a Rigidbody or a collider of an object saved
@@ -215,7 +225,7 @@ static void settle_text(text *t, const project *p)
 // (Lowerer.Identity.Active.cs, ActiveDeclarations). NULL where nothing is declared and nothing was before.
 static char *active_declarations(const project *p, char *before)
 {
-    if (!active_kept && !active_left && !held_ever) return before;
+    if (!active_kept && !active_left && !held_ever && !clips_turn_off) return before;
     text t = {0};
     // ([TickEnd]: a turn on is the component taken away, which all code sees at the tick's end, so a turn off is as late)
     puts_(&t, before ? before : "");
@@ -226,7 +236,13 @@ static char *active_declarations(const project *p, char *before)
                   "// Inactive and Dormant, and InactiveSelf where its own flag is what is off\n"
                   "namespace UnityEngine\n{\n");
         if (held_ever) puts_(&t, "    [Sparse, TickEnd] component InactiveSelf { }\n"); // Unity's side looks at each frame's, where there is one
-        puts_(&t, "    [TickEnd] component Inactive { }\n    [Sparse] component Dormant { }\n}\n");
+        puts_(&t, "    [TickEnd] component Inactive { }\n    [Sparse] component Dormant { }\n");
+        if (clips_turn_off) {
+            puts_(&t, "    // ClipTurns: a clip turns objects with a class of the game's, which hears it where this says so\n");
+            if (active_sent & 16) puts_(&t, "    event Enabling { }\n");
+            if (active_sent & 32) puts_(&t, "    event Disabling { }\n");
+        }
+        puts_(&t, "}\n");
         return t.s;
     }
     puts_(&t, "// Unity's objects that are off: an entity has InactiveSelf while `activeSelf` is false, and Inactive while\n"

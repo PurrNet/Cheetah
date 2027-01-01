@@ -25,7 +25,7 @@ namespace PurrNet.Cheetah.Editor
     // Nothing is said of it: the Console is for what needs fixing.
     static partial class PurrAnimators
     {
-        const uint Version = 6; // Of the exports: purr reads this one alone (unity_animators.inc)
+        const uint Version = 7; // Of the exports: purr reads this one alone (unity_animators.inc)
         const uint SamplesVersion = 1; // ...and of a .clip's samples (animator_bridge.c)
         const string AvatarFix = "In the model's Rig tab select Generic or Humanoid, choose Create From This Model and Apply. " +
             "Assign the Avatar under that model to PurrAnimator, keeping the model separate from the gameplay prefab.";
@@ -514,31 +514,97 @@ namespace PurrNet.Cheetah.Editor
 
         // The clip's curves that aren't a place, a turn, a size or a muscle, a line each: purr knows which of them are the match's,
         // and lists the others for each machine to play itself (unity_clip_sets.inc). One of things with nothing between them (an
-        // enum's, or a sprite or a material, which goes from 0 to 1) says so: a blend shows one of the two
+        // enum's, or a sprite or a material, which goes from 0 to 1) says so: a blend shows one of the two. One that may be the
+        // match's has its keys too (Keys)
         static void Curves(AnimationClip clip, string row, List<string> lines)
         {
-            void Say(EditorCurveBinding b, float least, float most, bool swaps)
+            void Say(EditorCurveBinding b, float least, float most, bool swaps, string keys = "")
             {
-                var parts = new[] { "curve", clip.name, AssetDatabase.GetAssetPath(clip), TypeName(b.type), b.propertyName, Num(least), Num(most), b.path, row, swaps ? "1" : "0" };
+                var parts = new[] { "curve", clip.name, AssetDatabase.GetAssetPath(clip), TypeName(b.type), b.propertyName, Num(least), Num(most), b.path, row, swaps ? "1" : "0", keys };
                 lines.Add(string.Join("\t", parts.Select(p => p.Replace('\t', ' ').Replace('\n', ' '))));
             }
+            string KeysOf(EditorCurveBinding b, AnimationCurve curve) =>
+                b.type == typeof(GameObject) || typeof(Collider).IsAssignableFrom(b.type) || typeof(Collider2D).IsAssignableFrom(b.type) || typeof(MonoBehaviour).IsAssignableFrom(b.type)
+                    ? Keys(clip, curve, b.isDiscreteCurve) : "";
             foreach (var b in AnimationUtility.GetCurveBindings(clip))
             {
                 if (b.type == null || typeof(Transform).IsAssignableFrom(b.type) || b.type == typeof(Animator)) continue; // (none: its script is gone)
                 if (b.type == typeof(GameObject) && b.propertyName != "m_IsActive") continue;
-                var keys = AnimationUtility.GetEditorCurve(clip, b)?.keys;
-                if (keys != null && keys.Length > 0) Say(b, keys.Min(k => k.value), keys.Max(k => k.value), b.isDiscreteCurve);
+                var curve = AnimationUtility.GetEditorCurve(clip, b);
+#if !UNITY_7000_0_OR_NEWER
+                // (an enum's numbers, which are the bits of its keys' values)
+                if (curve != null && b.isDiscreteCurve) curve = new AnimationCurve(curve.keys.Select(k => new Keyframe(k.time, BitConverter.SingleToInt32Bits(k.value), float.PositiveInfinity, float.PositiveInfinity)).ToArray());
+#endif
+                if (curve != null && curve.length > 0) Say(b, curve.keys.Min(k => k.value), curve.keys.Max(k => k.value), b.isDiscreteCurve, KeysOf(b, curve));
             }
 #if UNITY_7000_0_OR_NEWER
             foreach (var b in Steps(clip))
             {
                 if (b.type == null || (b.type == typeof(GameObject) && b.propertyName != "m_IsActive")) continue;
                 var keys = AnimationUtility.GetDiscreteCurve(clip, b);
-                if (keys != null && keys.Length > 0) Say(b, keys.Min(k => k.value), keys.Max(k => k.value), true);
+                if (keys == null || keys.Length == 0) continue;
+                var steps = new AnimationCurve(keys.Select(k => new Keyframe(k.time, k.value, float.PositiveInfinity, float.PositiveInfinity)).ToArray());
+                Say(b, keys.Min(k => k.value), keys.Max(k => k.value), true, KeysOf(b, steps));
             }
 #endif
             foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip))
                 if (b.type != null) Say(b, 0, 1, true);
+        }
+
+        const float KeysRate = 60; // How often a second a curve that isn't straight between two keys is sampled
+
+        // A curve's keys over the part of it the clip plays, each `<time>:<value>:<whether it holds that until the next>` with a space
+        // between: those of a stepped or a straight stretch as they are, and any other sampled
+        static string Keys(AnimationClip clip, AnimationCurve curve, bool steps)
+        {
+            var settings = AnimationUtility.GetAnimationClipSettings(clip);
+            float from = settings.startTime, length = clip.length;
+            var keys = curve.keys;
+            bool Holds(int k) => steps || k + 1 >= keys.Length || float.IsInfinity(keys[k].outTangent) || float.IsInfinity(keys[k + 1].inTangent);
+            bool Straight(int k)
+            {
+                float time = keys[k + 1].time - keys[k].time, slope = (keys[k + 1].value - keys[k].value) / time, near = 0.0001f * Mathf.Max(1, Mathf.Abs(slope));
+                return keys[k].weightedMode == WeightedMode.None && keys[k + 1].weightedMode == WeightedMode.None
+                    && Mathf.Abs(keys[k].outTangent - slope) <= near && Mathf.Abs(keys[k + 1].inTangent - slope) <= near;
+            }
+            var said = new List<(float time, float value, bool holds)>();
+            void Put(float time, float value, bool holds)
+            {
+                if (said.Count > 0 && said[said.Count - 1].time >= time) said.RemoveAt(said.Count - 1);
+                said.Add((time, value, holds));
+            }
+            // (which key's stretch the clip starts in: before the first, that one's value)
+            var first = 0;
+            while (first + 1 < keys.Length && keys[first + 1].time <= from) first++;
+            Put(0, curve.Evaluate(from), keys[first].time > from || Holds(first));
+            for (var k = first; k < keys.Length; k++)
+            {
+                var time = keys[k].time - from;
+                if (time > length) break;
+                if (time > 0) Put(time, keys[k].value, Holds(k));
+                if (Holds(k)) continue;
+                var end = Mathf.Min(keys[k + 1].time - from, length);
+                if (!Straight(k))
+                    for (var at = Mathf.Floor(Mathf.Max(time, 0) * KeysRate) + 1; at / KeysRate < end; at++)
+                        if (at / KeysRate > time) Put(at / KeysRate, curve.Evaluate(from + at / KeysRate), false);
+                if (end < keys[k + 1].time - from) Put(end, curve.Evaluate(from + end), true);
+            }
+            // (a loop's Cycle Offset starts it later on its way around)
+            if (settings.loopTime && settings.cycleOffset != 0 && length > 0) said = Shifted(said, length, Mathf.Repeat(settings.cycleOffset, 1) * length);
+            return string.Join(" ", said.Select(k => Num(k.time) + ":" + Num(k.value) + (k.holds ? ":1" : ":0")));
+        }
+
+        static List<(float time, float value, bool holds)> Shifted(List<(float time, float value, bool holds)> keys, float length, float by)
+        {
+            var at = keys.FindLastIndex(k => k.time <= by);
+            var from = keys[at];
+            var value = from.value;
+            if (!from.holds && at + 1 < keys.Count) value = Mathf.Lerp(from.value, keys[at + 1].value, (by - from.time) / (keys[at + 1].time - from.time));
+            var shifted = new List<(float time, float value, bool holds)> { (0, value, from.holds) };
+            for (var i = at + 1; i < keys.Count; i++) shifted.Add((keys[i].time - by, keys[i].value, keys[i].holds));
+            for (var i = 0; i <= at; i++) shifted.Add((keys[i].time + length - by, keys[i].value, keys[i].holds));
+            shifted.Add((length, value, true));
+            return shifted;
         }
 
 #if UNITY_7000_0_OR_NEWER
