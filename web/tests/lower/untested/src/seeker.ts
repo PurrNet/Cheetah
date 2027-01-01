@@ -162,7 +162,7 @@ export class Seeker extends Simulated {
         this.spare?.removeOwnership();
         // (`null` is a parent to give, no parent)
         this.setParent(this.target);
-        Shell.spawn({ position: Vec3.zero, parent: this.spare });
+        Health.spawn({ position: Vec3.zero, parent: this.spare });
         if (this.spare === null) return;
         this.setParent(this.spare);
         Visibility.setComponent(this.spare, Health, Audience.none);

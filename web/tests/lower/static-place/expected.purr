@@ -40,12 +40,14 @@ component Box { }
 
 component Heavy { }
 
+component Light { }
+
 event(EarlySpawned) Places_open(with Main)
 {
     Spawn(Car, Transform { localPosition = float3(1.0, 0.0, 0.0) });
     Spawn(Box, Crate, Body { type = BodyType.Dynamic });
     Spawn(Heavy, Coin, Body { type = BodyType.Dynamic });
-    Spawn(Coin, Transform);
+    Spawn(Light, Coin, Transform);
 }
 
 [Tick]

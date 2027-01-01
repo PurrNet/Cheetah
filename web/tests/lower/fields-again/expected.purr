@@ -107,15 +107,15 @@ event(Spawned) Den_begin(Den purrSelf, mut World purrWorld)
     {
         purrEdit2.hp = purrValue2;
     }
-    Crate_spawn_hp(7, Spawn(Crate, Box, Transform));
+    Crate_spawn_hp(7, Spawn(Pile, Crate, Box, Transform));
     Pile_spawn(Spawn(Pile, Crate, Box, Transform));
 }
 
-Entity<Crate> Crate_spawn_hp(int hp, Entity<Crate> purrMade) given (mut World purrWorld)
+Entity<Crate> Crate_spawn_hp(int hp, Entity<Pile> purrMade) given (mut World purrWorld)
 {
-    Crate_constructor() at purrMade;
+    Crate_constructor() at Entity<Crate>(purrMade);
     purrWorld.Edit<Box>(purrMade, purrSet) { purrSet.hp = hp; }
-    return purrMade;
+    return Entity<Crate>(purrMade);
 }
 
 Entity<King> King_new(int first, float? speed, Entity<King> purrMade)

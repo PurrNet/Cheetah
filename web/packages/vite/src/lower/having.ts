@@ -234,7 +234,7 @@ export class Havings {
             if ((ts.isVariableDeclaration(n) || ts.isBindingElement(n) || ts.isParameter(n)) && ts.isIdentifier(n.name) && this.classes.isKept(this.checker.getTypeAtLocation(n.name))) {
                 all.push({ name: this.checker.getSymbolAtLocation(n.name)!, made: n });
             } else if (ts.isCallExpression(n) || ts.isNewExpression(n)) {
-                for (const method of this.helpers.callees(n)) this.calls.set(method, [...this.calls.get(method) ?? [], n]);
+                for (const method of this.helpers.takers(n)) this.calls.set(method, [...this.calls.get(method) ?? [], n]);
             }
             ts.forEachChild(n, visit);
         };

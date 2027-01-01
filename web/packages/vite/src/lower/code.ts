@@ -212,6 +212,8 @@ interface Value {
     readonly ratio?: { readonly over: string; readonly under: string } | undefined;
     /** Of a sort's `a.hp - b.hp` of i32s: `a.hp < b.hp`, whether it's under 0. */
     readonly less?: string;
+    /** `new Crate()` and `Crate.spawn()` of an entity that runs no constructor: the spawn alone, for a line that does nothing with what it gives. */
+    readonly spawned?: string;
     /** Whether it has a value, of one that may be missing where that isn't Purr's own `T?` (Kept.there). */
     readonly there?: string | undefined;
     /** Of `this.held?.from`, a `Vec3 | null`: whether there is a this.held. Without one it is undefined, and null is what a held one's from may be. */
@@ -2469,7 +2471,8 @@ export class Code {
             return;
         }
         if (ts.isNewExpression(e) && (this.classes.classOf(this.checker.getSymbolAtLocation(e.expression))?.kind === "simulated" || this.ctx.helpers.doesMore(e))) {
-            this.out.line(indent, `${this.construct(e).code};`, node);
+            const made = this.construct(e);
+            this.out.line(indent, `${made.spawned ?? made.code};`, node);
             return;
         }
         const asked = ts.isCallExpression(e) && !this.guarding.has(e) ? this.askedOf(e, true) : [];
@@ -2578,7 +2581,7 @@ export class Code {
             if (!this.edits.length) {
                 // `animator.getBool(this.next());`: what it's given does something, and nothing takes what it gives
                 // ...and a number that's rolled is the match's next one
-                this.out.line(indent, `${(acts || value.code.startsWith("Random.")) && !["void", "entity", "defined"].includes(value.type.k) ? "_ = " : ""}${value.code};`, node);
+                this.out.line(indent, `${(acts || value.code.startsWith("Random.")) && !["void", "entity", "defined"].includes(value.type.k) ? "_ = " : ""}${value.spawned ?? value.code};`, node);
                 return;
             }
             // Another entity's method that changes it: run where it's edited
@@ -8576,9 +8579,11 @@ export class Code {
             : { code: `float${parts}(${values.join(", ")})`, type: parts === 2 ? VEC2 : VEC3 };
     }
 
-    /** `new Enemy(3)`: an entity of the class, which its constructor runs on where it has one. */
+    /** `new Enemy(3)`: an entity of the class, which its constructor runs on where it has one. Of a class that one defineEntity has, the whole of that. */
     private make(cls: SimClass, node: ts.NewExpression): Value {
         this.canSpawn(cls, node);
+        const whole = this.wholeOf(cls, node);
+        if (whole) return this.makeWhole(cls, whole, node);
         const maker = makerOf(cls), type: PType = { k: "entity", of: cls };
         const spawned = `Spawn(${[...this.componentsMade(cls), "Transform"].join(", ")})`;
         if (!maker) {
@@ -8589,6 +8594,39 @@ export class Code {
         const params = maker.params.map(p => ({ type: purrType(handedType(p)), name: purrLocal(p.name, this.classes.all) }));
         this.makingFunction(name, `new ${cls.name}`, purrType(type), [{ cls, maker, args: params.map(p => p.name) }], params, [], []);
         return { code: `${name}(${[...args, spawned].join(", ")})`, type };
+    }
+
+    /** The entity that `new` and `spawn` of `cls` make, where one defineEntity has the class: refused where more have. */
+    private wholeOf(cls: SimClass, node: ts.Node): SimEntity | undefined {
+        const all = this.classes.entitiesOf(cls);
+        if (all.length < 2) return all[0];
+        throw this.refuse("PTS0002", node, `${cls.name} is in ${all.slice(0, -1).map(e => e.name).join(", ")} and ${all.at(-1)!.name}. Spawn the one you mean, like ${all[0]!.name}.spawn({ ... }).`);
+    }
+
+    /**
+     * `new Bullet(at, 300)` of the class that `ent` has: a spawn of it, whose other classes' constructors have their defaults
+     * and run first. Bullet's own is handed the values, and nothing that the spawn gives is set again after it.
+     */
+    private makeWhole(cls: SimClass, ent: SimEntity, node: ts.NewExpression): Value {
+        const maker = makerOf(cls), type: PType = { k: "entity", of: cls }, made: PType = { k: "defined", of: ent };
+        if (!maker) this.args(node, 0);
+        const args = maker ? this.makerGiven(maker, node) : [], spawned = this.spawnEntity(ent, node, cls);
+        const params = maker?.params.map(p => ({ type: purrType(handedType(p)), name: purrLocal(p.name, this.classes.all) })) ?? [];
+        const parts = makersOf(ent, cls).map(p => ({ ...p, args: p.cls === cls ? params.map(q => q.name) : this.madeAlone(p, node, `new ${cls.name}(...)`, null) }));
+        if (!parts.length) return { code: `${purrType(type)}(${spawned.code})`, type, spawned: spawned.code };
+        const name = this.classes.functions.of(`${cls.name}_new`, `new ${cls.name}`);
+        this.makingFunction(name, `new ${cls.name}`, purrType(made), parts, params, [], [], cls);
+        return { code: `${name}(${[...args, spawned.code].join(", ")})`, type };
+    }
+
+    /** What a constructor that is handed nothing runs with, each its own default: refused where one has none, by what `made` it. `with`: whose `new` would do. */
+    private madeAlone({ cls, maker }: { readonly cls: SimClass; readonly maker: SimMethod }, node: ts.Node, made: string, instead: SimClass | null): string[] {
+        const names = maker.params.filter(p => !p.loose).map(p => p.name), defaults = names.length === 1 ? "it a default" : "them defaults";
+        if (names.length) {
+            throw this.refuse("PTS0002", node, `${made} can't give ${names.join(" and ")} to ${cls.name}'s constructor. ` +
+                (instead ? `Use new ${instead.name}(${names.join(", ")}), or give ${defaults}.` : `Give ${defaults}.`));
+        }
+        return handsOf(this.tree, maker).map(h => zeroOf(h.type));
     }
 
     /** Refuses making one of `cls` where this code can't, or where the class can't be made. */
@@ -8615,10 +8653,11 @@ export class Code {
     /**
      * The function that runs the constructors of `parts` on an entity just spawned, and then sets the fields a spawn gives,
      * which TypeScript has only once there is an object. Its place, which the spawn gives it from the start, is set again
-     * where they may have moved it. Handed what `params` are, the values, and the entity last, which it gives back.
+     * where they may have moved it. Handed what `params` are, the values, and the entity last, which it gives back: as an
+     * object of `gives`, where it's the `new` or the `spawn` of that class.
      */
     private makingFunction(name: string, named: string, type: string, parts: readonly { cls: SimClass; maker: SimMethod; args: readonly string[] }[],
-                           params: readonly { type: string; name: string }[], values: readonly SpawnValue[], places: readonly string[]): void {
+                           params: readonly { type: string; name: string }[], values: readonly SpawnValue[], places: readonly string[], gives?: SimClass): void {
         const lines: string[] = [];
         const [placed, ...placeFields] = places;
         if (placed) lines.push(`${placed} purrPlace = purrWorld.Get<${placed}>(purrMade);`);
@@ -8632,28 +8671,26 @@ export class Code {
             lines.push(`purrWorld.Edit<${owner.name}>(purrMade, purrSet) { ${values.filter(v => v.owner === owner).map(v => `purrSet.${v.field.purr} = ${v.name};`).join(" ")} }`);
         }
         const takes = [...params.map(p => `${p.type} ${p.name}`), ...values.map(v => `${purrType(v.field.type)} ${v.name}`), `${type} purrMade`];
+        const own = parts.find(p => p.cls === gives) ?? parts[0]!;
         this.customSupport.set(name, Object.assign([
-            `${type} ${name}(${takes.join(", ")})${placed || values.length ? " given (mut World purrWorld)" : ""}`,
+            `${gives ? `Entity<${gives.name}>` : type} ${name}(${takes.join(", ")})${placed || values.length ? " given (mut World purrWorld)" : ""}`,
             "{",
             ...lines.map(line => `    ${line}`),
-            "    return purrMade;",
+            `    return ${gives ? `Entity<${gives.name}>(purrMade)` : "purrMade"};`,
             "}",
-        ], { is: { named, at: parts[0]!.maker.begins!.written ?? parts[0]!.cls.node.name! } }));
+        ], { is: { named, at: own.maker.begins!.written ?? own.cls.node.name! } }));
     }
 
     /**
      * A spawn that runs the constructors of `parts`, whose parameters it can't give: `Enemy.spawn({ hp: 5, position: at })`.
-     * `spawned`: the entity with its place, `component` and its fields that `pose` gives, and what goes on it after.
+     * `spawned`: the entity with its place, `component` and its fields that `pose` gives, and what goes on it after: `whole`,
+     * where it's the spawn of a class that one has.
      */
     private spawnMade(node: ts.CallExpression, of: string, type: PType, parts: readonly { cls: SimClass; maker: SimMethod }[], values: readonly SpawnValue[],
-                      place: { readonly component: string; readonly fields: readonly string[]; readonly owner: boolean }, spawned: string): string {
+                      place: { readonly component: string; readonly fields: readonly string[]; readonly owner: boolean }, spawned: string, whole?: SimEntity): string {
         for (const { cls, maker } of parts) {
-            const needs = maker.params.filter(p => !p.loose), { helpers } = this.ctx;
-            if (needs.length) {
-                const names = needs.map(p => p.name), defaults = needs.length === 1 ? "it a default" : "them defaults";
-                throw this.refuse("PTS0002", node, `spawn can't give ${names.join(" and ")} to ${cls.name}'s constructor. ` +
-                    (type.k === "entity" ? `Use new ${cls.name}(${names.join(", ")}), or give ${defaults}.` : `Give ${defaults}.`));
-            }
+            const { helpers } = this.ctx, news = this.classes.entitiesOf(cls), isMade = news.length > 1 ? false : type.k === "entity" || parts.every(p => p.cls === cls || p.maker.params.every(q => q.loose));
+            this.madeAlone({ cls, maker }, node, "spawn", isMade ? cls : null);
             const calls = (name: string) => (n: ts.Node) => ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === name;
             const owned = place.owner ? helpers.asMade(maker, calls("giveOwnership")) : null;
             if (owned) throw this.refuse("PTS0002", node, `${cls.name}'s constructor sets the owner too. Set it in one place.`);
@@ -8665,7 +8702,8 @@ export class Code {
         const wanted = [of, "spawn", ...values.map(v => v.name)].join("_");
         const name = this.classes.functions.of(wanted, `${of}.spawn ${values.map(v => `${v.owner.name}.${v.field.name}`).join()} ${places.join()}`);
         // (Each constructor works out the values that it isn't given)
-        this.makingFunction(name, `${of}.spawn`, purrType(type), parts.map(p => ({ ...p, args: handsOf(this.tree, p.maker).map(h => zeroOf(h.type)) })), [], values, places);
+        this.makingFunction(name, `${of}.spawn`, purrType(whole ? { k: "defined", of: whole } : type), parts.map(p => ({ ...p, args: handsOf(this.tree, p.maker).map(h => zeroOf(h.type)) })), [], values, places,
+            whole && type.k === "entity" ? type.of! : undefined);
         return `${name}(${[...values.map(v => v.code), spawned].join(", ")})`;
     }
 
@@ -8709,6 +8747,8 @@ export class Code {
 
     private spawn(cls: SimClass, node: ts.CallExpression): Value {
         this.canSpawn(cls, node);
+        const whole = this.wholeOf(cls, node);
+        if (whole) return this.spawnEntity(whole, node, cls);
         const [given] = this.args(node, [0, 1]), maker = makerOf(cls);
         // Each field to the class that declares it: Elite { rank = 2 }, Harvester, Unit { hp = 40 }
         const fields = new Map<SimClass, string[]>(), values: SpawnValue[] = [];
@@ -8731,13 +8771,7 @@ export class Code {
                 else if (name === "inChunk") {
                     inChunk = this.typed(value, CHUNK);
                 } else {
-                    const found = this.tree.field(name, cls);
-                    if (!found) {
-                        const holds = this.tree.pageTyped(name, cls);
-                        throw this.refuse("PTS0002", p.name, holds ? `spawn can't set ${name}, it's this machine's. ${instead(holds, `Set it in ${madeIn(holds, cls.name)}.`)}` : this.tree.isLocal(name, cls)
-                            ? `${name} is @local, so spawn can't set it`
-                            : `${cls.name} has no field ${name}. spawn takes its fields, position, rotation and owner.`);
-                    }
+                    const found = this.spawnField(cls, p.name);
                     if (maker) {
                         values.push(this.spawnValue(found, value));
                         continue;
@@ -8761,6 +8795,15 @@ export class Code {
         return this.parentSpawn({ code, type }, parent, world);
     }
 
+    /** The field `name` that a spawn of `cls` gives. */
+    private spawnField(cls: SimClass, name: ts.Identifier): { readonly field: SimField; readonly owner: SimClass } {
+        const found = this.tree.field(name.text, cls), holds = found ? undefined : this.tree.pageTyped(name.text, cls);
+        if (found) return found;
+        throw this.refuse("PTS0002", name, holds ? `spawn can't set ${name.text}, it's this machine's. ${instead(holds, `Set it in ${madeIn(holds, cls.name)}.`)}` : this.tree.isLocal(name.text, cls)
+            ? `${name.text} is @local, so spawn can't set it`
+            : `${cls.name} has no field ${name.text}. spawn takes its fields, position, rotation and owner.`);
+    }
+
     /** A field that a spawn sets once the constructor has run, by the name its function has it. */
     private spawnValue({ field, owner }: { readonly field: SimField; readonly owner: SimClass }, value: ts.Expression): SpawnValue {
         return { field, owner, name: purrLocal(field.name, this.classes.all), code: this.typed(value, field.type) };
@@ -8768,17 +8811,21 @@ export class Code {
 
     // ----------------------------------------------------------------------------------------- defineEntity & physics
 
-    /** `Crate.spawn({ position: ..., crate: { hp: 50 } })` -> `Spawn(...)` (wrapped in `purrAttachParts_Crate` if compound). */
     /** A worker, or what one calls, spawning an entity: the match's alone to do. */
     private workerSpawn(name: string, node: ts.Node): Refused {
         return this.workerCant(node, `spawn a ${name}`,
             "Return what it made, and send a @command with it from the @view that awaits the worker: the match spawns there.", "is no part of the match");
     }
 
-    private spawnEntity(ent: SimEntity, node: ts.CallExpression): Value {
+    /**
+     * `Crate.spawn({ position: ..., crate: { hp: 50 } })` -> `Spawn(...)` (wrapped in `purrAttachParts_Crate` if compound).
+     * `of`: it's `CrateState.spawn({ position: ..., hp: 50 })`, or the `new` of that class, which one defineEntity has.
+     */
+    private spawnEntity(ent: SimEntity, node: ts.CallExpression | ts.NewExpression, of?: SimClass): Value {
         if (this.isInput) throw this.refuse("PTS0002", node, "An input's sample can only read devices");
         if (this.worker) throw this.workerSpawn(ent.name, node);
-        const [given] = this.args(node, [0, 1]);
+        // (`new` of a class it has gives nothing but that one's constructor its values: makeWhole runs those)
+        const [given] = ts.isCallExpression(node) ? this.args(node, [0, 1]) : [];
         const { parent, world, position: positionExpr, rotation: rotationExpr, scale } = this.spawnPose(given, ent.hasBody);
         let angleExpr: ts.Expression | null = null;
         let ownerExpr: ts.Expression | null = null;
@@ -8790,19 +8837,23 @@ export class Code {
         const optionsOf = (slot: SimEntitySlot & { readonly options: ReadonlyMap<string, ts.Expression> }) => anew.has(slot.key) ? new Map<string, ts.Expression>() : slot.options;
         if (given) {
             if (!ts.isObjectLiteralExpression(given)) {
-                throw this.refuse("PTS0002", given, `${ent.name}.spawn takes an object literal`);
+                throw this.refuse("PTS0002", given, of ? `Pass ${of.name}.spawn an object literal: ${of.name}.spawn({ speed: 2, position: at })` : `${ent.name}.spawn takes an object literal`);
             }
+            const own = of && ent.slots.find(s => s.kind === "simulated" && s.cls === of)!.key;
             for (const p of given.properties) {
                 if ((!ts.isPropertyAssignment(p) && !ts.isShorthandPropertyAssignment(p)) || !ts.isIdentifier(p.name)) {
-                    throw this.refuse("PTS0002", p, `${ent.name}.spawn needs a name for each option`);
+                    throw this.refuse("PTS0002", p, of ? "Name each spawn field, like speed: 2" : `${ent.name}.spawn needs a name for each option`);
                 }
                 const key = p.name.text;
                 const val = ts.isPropertyAssignment(p) ? p.initializer : p.name;
                 if (key === "position" || key === "rotation" || key === "parent" || localPose(key)) continue;
-                if (key === "angle") angleExpr = val;
+                if (key === "angle" && !own) angleExpr = val;
                 else if (key === "owner") ownerExpr = val;
                 else if (key === "inChunk") inChunkExpr = val;
-                else {
+                else if (own) {
+                    this.spawnField(of!, p.name);
+                    slotOverrides.set(own, (slotOverrides.get(own) ?? new Map<string, ts.Expression>()).set(key, val));
+                } else {
                     const slot = ent.slots.find(s => s.key === key);
                     if (!slot) {
                         throw this.refuse("PTS0002", p.name, `${ent.name} has no component ${key}. Use ` +
@@ -8833,7 +8884,7 @@ export class Code {
         }
         const parts: string[] = [ent.name];
         // 1. Simulated component slots (including their inheritance chains)
-        const emittedSim = new Set<SimClass>(), makers = makersOf(ent), values: SpawnValue[] = [];
+        const emittedSim = new Set<SimClass>(), makers = makersOf(ent, of), values: SpawnValue[] = [];
         for (const slot of ent.slots) {
             if (slot.kind !== "simulated") continue;
             const overrides = slotOverrides.get(slot.key), maker = makerOf(slot.cls);
@@ -8889,7 +8940,7 @@ export class Code {
                 } else {
                     const pv = this.receiver(positionExpr);
                     if (pv.type.k === "vec2") bodyFields.push(`position = ${pv.code}`);
-                    else if (pv.type.k === "vec3") bodyFields.push(`position = float2(${pv.code}.x, ${pv.code}.y)`);
+                    else if (pv.type.k === "vec3") bodyFields.push(`position = ${/^\w+$/.test(pv.code) ? pv.code : `(${pv.code})`}.xy`);
                     else throw this.refuse("PTS0001", positionExpr, `A 2D position needs a Vec2 or Vec3, and this is ${spoken(pv.type)}`);
                 }
                 merged.delete("position");
@@ -8898,8 +8949,8 @@ export class Code {
                 bodyFields.push(`rotation = ${this.typed(rotationExpr, QUAT)}`);
                 merged.delete("rotation");
             }
-            if (angleExpr && bodySlot.dim === 2) {
-                bodyFields.push(`angle = ${this.typed(angleExpr, FLOAT)}`);
+            if ((angleExpr || rotationExpr) && bodySlot.dim === 2) {
+                bodyFields.push(`angle = ${angleExpr ? this.typed(angleExpr, FLOAT) : `${this.bodyAngle()}(${this.typed(rotationExpr!, QUAT)})`}`);
                 merged.delete("angle");
             }
             for (const [k, expr] of merged) {
@@ -9058,16 +9109,17 @@ export class Code {
             this.needs.attachParts.add(ent);
             spawned = `purrAttachParts_${ent.name}(${[spawned, ...kept].join(", ")})`;
         }
-        const type: PType = { k: "defined", of: ent };
+        if (ts.isNewExpression(node)) return { code: spawned, type: { k: "defined", of: ent } };
+        const type: PType = of ? { k: "entity", of } : { k: "defined", of: ent };
         if (makers.length) {
-            const body = !!bodySlot || !!controllerSlot;
-            spawned = this.spawnMade(node, ent.name, type, makers, values, {
+            const body = !!bodySlot || !!controllerSlot, turned = angleExpr || rotationExpr && bodySlot?.dim === 2;
+            spawned = this.spawnMade(node, of?.name ?? ent.name, type, makers, values, {
                 component: body ? `${PACKAGE}Body` : "Transform",
-                fields: body ? [...positionExpr ? ["position"] : [], ...rotationExpr ? ["rotation"] : [], ...angleExpr ? ["angle"] : []]
+                fields: body ? [...positionExpr ? ["position"] : [], ...rotationExpr && !turned ? ["rotation"] : [], ...turned ? ["angle"] : []]
                     : [...positionExpr ? ["localPosition"] : [], ...rotationExpr ? ["localRotation"] : [], ...scale ? ["localScale"] : []],
                 owner: !!ownerExpr,
-            }, spawned);
-        }
+            }, spawned, of && ent);
+        } else if (of) return this.parentSpawn({ code: `${purrType(type)}(${spawned})`, type, spawned }, parent, world);
         return this.parentSpawn({ code: spawned, type }, parent, world);
     }
 

@@ -36,7 +36,7 @@ system Asker_look(mut Asker purrSelf, Physics purrPhysics)
 event(EarlySpawned) Asker_start(with Main)
 {
     Spawn(Eye, Asker, Transform { localPosition = float3(0.0, 50.0, 0.0) });
-    Spawn(Wall, Body { position = float2(float3(0.0, 0.0, 0.0).x, float3(0.0, 0.0, 0.0).y), type = BodyType.Static }, CollisionFilter { category = 2, mask = 2 }, Box { size = float2(1.0, 2.0) });
+    Spawn(Wall, Body { position = (float3(0.0, 0.0, 0.0)).xy, type = BodyType.Static }, CollisionFilter { category = 2, mask = 2 }, Box { size = float2(1.0, 2.0) });
 }
 
 List<RayHit> purrCastAllCircle2D(Physics physics, Circle shape, float2 from, float angle, float2 to, Body ignore, bool includeSensors, QueryFilter filter, float skin)

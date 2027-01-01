@@ -1287,6 +1287,18 @@ export class Classes {
         return typeof value === "number" ? value : undefined;
     }
 
+    private readonly entitiesBy = new Map<SimClass, SimEntity[]>();
+
+    /** The entities that have `cls` itself, and not just a class under it, among their parts: `new` and `spawn` of it make the one, where it's one (Code.wholeOf). */
+    entitiesOf(cls: SimClass): readonly SimEntity[] {
+        if (!this.entitiesBy.size) {
+            for (const ent of this.entities) for (const slot of ent.slots) {
+                if (slot.kind === "simulated") this.entitiesBy.set(slot.cls, [...this.entitiesBy.get(slot.cls) ?? [], ent]);
+            }
+        }
+        return this.entitiesBy.get(cls) ?? [];
+    }
+
     /** The defined entity of a variable symbol's declaration. */
     entityOf(symbol: ts.Symbol | undefined): SimEntity | undefined {
         if (!symbol) return undefined;
@@ -1406,7 +1418,7 @@ export class Classes {
         return found;
     }
 
-    /** The classes the game spawns by themselves, `Spin.spawn()` or `new Spin()`: an entity with a Transform and no body. */
+    /** The classes the game spawns by themselves, `Spin.spawn()` or `new Spin()` of one that no entity has: an entity with a Transform and no body. */
     private alone(): Set<SimClass> {
         if (this.spawnedAlone) return this.spawnedAlone;
         const alone = this.spawnedAlone = new Set<SimClass>();
@@ -1414,7 +1426,7 @@ export class Classes {
             const made = ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "spawn" ? node.expression.expression
                 : ts.isNewExpression(node) ? node.expression : undefined;
             const cls = made && this.classOf(this.checker.getSymbolAtLocation(made));
-            if (cls) alone.add(cls);
+            if (cls && !this.entitiesOf(cls).length) alone.add(cls);
             node.forEachChild(visit);
         };
         for (const file of this.files) visit(file);

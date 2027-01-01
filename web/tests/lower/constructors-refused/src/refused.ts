@@ -69,7 +69,7 @@ export class Uses extends Simulated {
     }
     @on(Events.Spawned) go() {
         Needs.spawn({ hp: 3 }); // expect: PTS0002 includes: spawn can't give hp and speed to Needs's constructor. Use new Needs(hp, speed), or give them defaults.
-        Pair.spawn(); // expect: PTS0002 includes: spawn can't give hp and speed to Needs's constructor. Give them defaults.
+        Pair.spawn(); // expect: PTS0002 includes: spawn can't give hp and speed to Needs's constructor. Use new Needs(hp, speed), or give them defaults.
         new Needs(3); // expect: PTS0010 PTS0002
         Under.spawn({ position: Vec3.one }); // expect: PTS0002 includes: Under's constructor sets a parent, so this position is unclear. Set it on the next line.
         new Whole({ hp: 1, speed: 2 }); // (Said where its parameter is)

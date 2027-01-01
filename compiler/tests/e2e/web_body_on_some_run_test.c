@@ -1,5 +1,4 @@
-// One class on an entity with a body, on one without and spawned alone (web/tests/lower/body-on-some, whose lowered Purr
-// this is), run with the Box3D package: each turns and rises a meter a tick from its own place
+// One class on an entity with a body and on two without (web/tests/lower/body-on-some, whose lowered Purr this is), run with the Box3D package: each turns and rises a meter a tick from its own place
 
 #include <math.h>
 #include <stdio.h>
