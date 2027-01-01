@@ -1558,6 +1558,14 @@ static void gen_far_bounds(gen *g)
 // chunk's tags are written (its page made its own) only where one changes.
 // `near`: whose of what it doesn't tag is.
 // `box` is a pointer when shared by predict_far and predict_ahead (`box_ptr`), else local `box`.
+static void gen_far_skip_begin(sb *o)
+{
+    sb_put(o, "        const uint32_t nk = arch_kids ? arch_kids[a] : 0u;\n"
+              "        if (nk && nk == purr_table_live(t)) continue;\n"
+              "        const uint64_t skip_mark = nk ? purr_scratch_mark() : 0u;\n"
+              "        const uint64_t *const skip = nk ? purr_predict_far_skip_bits(t->count, arch_head[a], kids) : NULL;\n");
+}
+
 static void gen_predict_far_body(gen *g, const bool box_ptr)
 {
     const program *prog = g->prog;
@@ -1573,8 +1581,7 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
         // Scan the hierarchy's map once to find which rows actually have a parent.
         // Archetypes and chunks without any parented rows take the exact same fast
         // path as a game without a hierarchy; only parented rows walk up in Pass 2.
-        sb_printf(o, "    typedef struct { uint32_t arch, row, next; purr_entity e, parent; } purr_far_kid;\n"
-                     "    const uint64_t purr_far_mark = purr_scratch_mark();\n"
+        sb_printf(o, "    const uint64_t purr_far_mark = purr_scratch_mark();\n"
                      "    uint32_t *arch_head = NULL, *arch_kids = NULL;\n"
                      "    purr_far_kid *kids = NULL;\n"
                      "    uint32_t kid_count = 0u;\n"
@@ -1638,18 +1645,8 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                       "        if (!t->chunks) continue;\n"
                       "        const purr_columns *const cols = purr_arches[a].columns;\n");
             if (hier) {
-                sb_put(o, "        const uint32_t nk = arch_kids ? arch_kids[a] : 0u;\n"
-                          "        if (nk && nk == purr_table_live(t)) continue;\n"
-                          "        uint64_t *skip = NULL;\n"
-                          "        const uint64_t skip_mark = nk ? purr_scratch_mark() : 0u;\n"
-                          "        if (nk) {\n"
-                          "            const size_t words = ((size_t)t->count + 63u) >> 6;\n"
-                          "            skip = purr_scratch_memory(words * sizeof *skip);\n"
-                          "            memset(skip, 0, words * sizeof *skip);\n"
-                          "            for (uint32_t ki = arch_head[a]; ki != UINT32_MAX; ki = kids[ki].next)\n"
-                          "                if (kids[ki].row < t->count) skip[kids[ki].row >> 6] |= UINT64_C(1) << (kids[ki].row & 63u);\n"
-                          "        }\n"
-                          "        if (purr_far_fast[fi].own_col == UINT16_MAX)\n"
+                gen_far_skip_begin(o);
+                sb_put(o, "        if (purr_far_fast[fi].own_col == UINT16_MAX)\n"
                           "            any |= purr_predict_far_all_skip(t, cols, purr_far_fast[fi].far_col, skip);\n"
                           "        else\n"
                           "            any |= purr_predict_far_owned_col_skip(t, cols, purr_far_fast[fi].far_col, purr_far_fast[fi].own_col,\n"
@@ -1705,18 +1702,8 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                          "        if (!t->chunks) continue;\n",
                       bdot);
             if (hier) {
-                sb_printf(o, "        const uint32_t nk = arch_kids ? arch_kids[a] : 0u;\n"
-                             "        if (nk && nk == purr_table_live(t)) continue;\n"
-                             "        uint64_t *skip = NULL;\n"
-                             "        const uint64_t skip_mark = nk ? purr_scratch_mark() : 0u;\n"
-                             "        if (nk) {\n"
-                             "            const size_t words = ((size_t)t->count + 63u) >> 6;\n"
-                             "            skip = purr_scratch_memory(words * sizeof *skip);\n"
-                             "            memset(skip, 0, words * sizeof *skip);\n"
-                             "            for (uint32_t ki = arch_head[a]; ki != UINT32_MAX; ki = kids[ki].next)\n"
-                             "                if (kids[ki].row < t->count) skip[kids[ki].row >> 6] |= UINT64_C(1) << (kids[ki].row & 63u);\n"
-                             "        }\n"
-                             "        any |= purr_predict_far_box_f32_skip(t, purr_arches[a].columns, purr_far_fast[fi].far_col,\n"
+                gen_far_skip_begin(o);
+                sb_printf(o, "        any |= purr_predict_far_box_f32_skip(t, purr_arches[a].columns, purr_far_fast[fi].far_col,\n"
                              "                                             purr_far_fast[fi].col_x, purr_far_fast[fi].dims, %splaced, %slo, %shi, since, clock,\n"
                              "                                             purr_far_fast[fi].own_col != UINT16_MAX ? (uint32_t)purr_far_fast[fi].own_col : UINT32_MAX,\n"
                              "                                             purr_far_fast[fi].own_sp != UINT16_MAX ? (uint32_t)purr_far_fast[fi].own_sp : UINT32_MAX, near, skip);\n"
@@ -1745,18 +1732,8 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                       "        purr_table *const t = purr_arch_table(w, a);\n"
                       "        if (!t->chunks) continue;\n");
             if (hier) {
-                sb_put(o, "        const uint32_t nk = arch_kids ? arch_kids[a] : 0u;\n"
-                          "        if (nk && nk == purr_table_live(t)) continue;\n"
-                          "        uint64_t *skip = NULL;\n"
-                          "        const uint64_t skip_mark = nk ? purr_scratch_mark() : 0u;\n"
-                          "        if (nk) {\n"
-                          "            const size_t words = ((size_t)t->count + 63u) >> 6;\n"
-                          "            skip = purr_scratch_memory(words * sizeof *skip);\n"
-                          "            memset(skip, 0, words * sizeof *skip);\n"
-                          "            for (uint32_t ki = arch_head[a]; ki != UINT32_MAX; ki = kids[ki].next)\n"
-                          "                if (kids[ki].row < t->count) skip[kids[ki].row >> 6] |= UINT64_C(1) << (kids[ki].row & 63u);\n"
-                          "        }\n"
-                          "        (void)purr_predict_far_none_skip(t, purr_arches[a].columns, purr_far_none[fi].far_col,\n"
+                gen_far_skip_begin(o);
+                sb_put(o, "        (void)purr_predict_far_none_skip(t, purr_arches[a].columns, purr_far_none[fi].far_col,\n"
                           "                                         purr_far_none[fi].own_col != UINT16_MAX ? (uint32_t)purr_far_none[fi].own_col : UINT32_MAX,\n"
                           "                                         purr_far_none[fi].own_sp != UINT16_MAX ? (uint32_t)purr_far_none[fi].own_sp : UINT32_MAX, near, skip);\n"
                           "        if (nk) purr_scratch_reset(skip_mark);\n"
@@ -1796,19 +1773,7 @@ static void gen_predict_far_body(gen *g, const bool box_ptr)
                   "        const purr_columns *const cols = purr_arches[a].columns;\n"
                   "        const uint8_t sh = purr_arches[a].shift;\n"
                   "        const uint32_t far_col = purr_comp_col_purr_far[a] - 1u;\n");
-        if (hier) {
-            sb_put(o, "        const uint32_t nk = arch_kids ? arch_kids[a] : 0u;\n"
-                      "        if (nk && nk == purr_table_live(t)) continue;\n"
-                      "        uint64_t *skip = NULL;\n"
-                      "        const uint64_t skip_mark = nk ? purr_scratch_mark() : 0u;\n"
-                      "        if (nk) {\n"
-                      "            const size_t words = ((size_t)t->count + 63u) >> 6;\n"
-                      "            skip = purr_scratch_memory(words * sizeof *skip);\n"
-                      "            memset(skip, 0, words * sizeof *skip);\n"
-                      "            for (uint32_t ki = arch_head[a]; ki != UINT32_MAX; ki = kids[ki].next)\n"
-                      "                if (kids[ki].row < t->count) skip[kids[ki].row >> 6] |= UINT64_C(1) << (kids[ki].row & 63u);\n"
-                      "        }\n");
-        }
+        if (hier) gen_far_skip_begin(o);
         sb_printf(o, "        for (uint32_t c = 0u; c < t->chunks; c++) {\n"
                      "            const uint32_t n = purr_table_rows(t, sh, c);\n"
                      "            const purr_entity *const ent = purr_table_column(t, cols, c, 0u);\n"
@@ -2162,12 +2127,14 @@ static bool far_available(const program *p, const decl *d)
             if (v->type.decl == d) return true;
             if (v->type.kind == TY_QUERY && d->kind == DECL_COMPONENT && mask_has(v->query_need_mask, d->index)) return true;
         }
+        for (int k = 0; k < h->world_uses.count; k++) if (h->world_uses.items[k].component == d) return true;
         if (d == p->owner && h->ownership != OWNERSHIP_NONE) return true;
     }
     return false;
 }
 
-// Views may also look through World, outside their parameters and queries.
+// Views may also look through World, outside their parameters and queries
+// (including hierarchy Transform walks, which check.c records in world_uses).
 // Give those reads a snapshot with the referenced components as confirmed.
 static bool far_lookup(const program *p, const decl *d)
 {
@@ -2177,7 +2144,7 @@ static bool far_lookup(const program *p, const decl *d)
         if (d == p->owner && v->ownership != OWNERSHIP_NONE) return true;
         for (int k = 0; k < v->world_uses.count; k++) if (v->world_uses.items[k].component == d) return true;
     }
-    return far_available(p, d) || (d == p->transform && p->hierarchy[0]);
+    return far_available(p, d);
 }
 
 static bool far_cameras(const program *p)
@@ -2223,19 +2190,24 @@ static void gen_far_reads(gen *g)
     const program *p = g->prog;
     sb *o = &g->c;
     const bool members = comp_stored_count(g, p->predict_far->index) != 0;
-    bool lookups = false;
-    for (int i = 0; i < p->components.count; i++) lookups |= far_lookup(p, p->components.items[i]);
+    int plain_lookups = 0, rich_lookups = 0, avail_singletons = 0;
     bool kept_heap = false;
     for (int i = 0; i < p->components.count; i++) {
         const decl *d = p->components.items[i];
+        if (!far_lookup(p, d)) continue;
         if (far_available(p, d) && decl_has_text(d)) kept_heap = true;
+        if (comp_lanes(d) > 0 && comp_stored_count(g, i) > 0) {
+            if (decl_has_text(d) || decl_has_shared(d)) rich_lookups++;
+            else plain_lookups++;
+        }
     }
     for (int i = 0; i < p->singletons.count; i++) {
         const decl *d = p->singletons.items[i];
         if (!far_singleton(g, d) || !far_available(p, d)) continue;
-        lookups = true;
+        avail_singletons++;
         kept_heap |= decl_has_text(d);
     }
+    const bool lookups = plain_lookups > 0 || rich_lookups > 0 || avail_singletons > 0;
     int sparse = 0;
     if (members) {
         for (int i = 0; i < p->components.count; i++) {
@@ -2259,24 +2231,16 @@ static void gen_far_reads(gen *g)
         if (sparse) {
             sb_printf(o, "PURR_HELPER bool purr_draw_presence(purr_world *draw, const purr_world *p, const purr_world *q)\n{\n"
                          "    for (uint32_t h = 0; h < PURR_ARCHETYPE_COUNT; h++) {\n"
-                         "        if (purr_comp_col_purr_far[h] == UINT16_MAX) continue;\n"
+                         "        const uint16_t far_c1 = purr_comp_col_purr_far[h];\n"
+                         "        if (far_c1 == UINT16_MAX) continue;\n"
                          "        const purr_table *s = purr_arch_table_c(p, h), *t = purr_arch_table_c(q, h);\n"
+                         "        if (!s->chunks || !t->chunks) continue;\n"
                          "        const purr_columns *cols = purr_arches[h].columns;\n"
                          "        for (uint32_t k = 0; k < %du; k++) {\n"
                          "            const uint32_t col = purr_far_presence[k][h];\n"
                          "            if (col == UINT16_MAX) continue;\n"
-                         "            for (uint32_t c = 0; c < s->chunks && c < t->chunks; c++) {\n"
-                         "                const uint32_t i = c * cols->count + col - 1u;\n"
-                         "                if (s->pages[i] == t->pages[i]) continue;\n"
-                         "                if (!draw) return false;\n"
-                         "                const purr_entity *a = purr_table_column(s, cols, c, 0), *b = purr_table_column(t, cols, c, 0);\n"
-                         "                const uint8_t *far = purr_table_column(s, cols, c, purr_comp_col_purr_far[h] - 1u);\n"
-                         "                const uint8_t *x = purr_table_column(s, cols, c, col - 1u), *y = purr_table_column(t, cols, c, col - 1u);\n"
-                         "                const uint32_t n = purr_table_rows(s, cols->shift, c), m = purr_table_rows(t, cols->shift, c);\n"
-                         "                for (uint32_t r = 0; r < n && r < m; r++) {\n"
-                         "                    if (x[r] == y[r] || !far[r] || purr_row_gone(a + r) || !purr_entity_equal(a[r], b[r])) continue;\n"
-                         "                    *(uint8_t *)purr_table_cell(purr_arch_table(draw, h), cols, (c << cols->shift) + r, col - 1u) = y[r];\n"
-                         "                }\n            }\n        }\n    }\n    return true;\n}\n\n", sparse);
+                         "            if (!purr_draw_far_presence(draw ? purr_arch_table(draw, h) : NULL, s, t, cols, (uint32_t)(far_c1 - 1u), col - 1u)) return false;\n"
+                         "        }\n    }\n    return true;\n}\n\n", sparse);
         }
         sb_put(o, "PURR_HELPER void purr_draw_members(purr_world *draw, const purr_world *w, const purr_world *q, purr_player_id player)\n"
                   "{\n");
@@ -2391,12 +2355,42 @@ static void gen_far_reads(gen *g)
                   "        purr_table_copy(purr_arch_table(to, a), purr_arch_table_c(from, a), purr_arches[a].columns);\n"
                   "    }\n}\n\n");
     }
+    if (members && plain_lookups > 0) {
+        sb_put(o, "static const struct { const uint16_t *cols; uint16_t lanes; bool sparse; } purr_far_lookups[] = {\n");
+        for (int i = 0; i < p->components.count; i++) {
+            const decl *d = p->components.items[i];
+            if (!far_lookup(p, d) || comp_lanes(d) <= 0 || comp_stored_count(g, i) <= 0 || decl_has_text(d) || decl_has_shared(d)) continue;
+            sb_printf(o, "    {purr_comp_col_%s, %uu, %s},\n", type_cname(d), (unsigned)comp_lanes(d), comp_sparse(g, i) ? "true" : "false");
+        }
+        sb_put(o, "};\n\n");
+    }
     sb_put(o, "PURR_HELPER purr_world *purr_draw_reads(const purr_world *w, const purr_world *q, purr_local *local, uint32_t side, bool packet)\n{\n"
               "    (void)packet;\n"
               "    if (!w || !q || w == q || !local) return NULL;\n");
     if (members) {
         sb_printf(o, "    const bool changed = !purr_same_places(w, q)%s;\n", sparse ? " || !purr_draw_presence(NULL, w, q)" : "");
         sb_printf(o, "    if (!changed%s) return NULL;\n", (lookups || far_cameras(p)) ? " && packet" : "");
+        if (!far_cameras(p) && !avail_singletons && !rich_lookups && plain_lookups > 0) {
+            sb_put(o, "    if (!changed) {\n"
+                      "        bool any_diff = false;\n"
+                      "        for (uint32_t a = 0u; !any_diff && a < PURR_ARCHETYPE_COUNT; a++) {\n"
+                      "            const uint16_t far_c1 = purr_comp_col_purr_far[a];\n"
+                      "            if (far_c1 == UINT16_MAX) continue;\n"
+                      "            const purr_table *wt = purr_arch_table_c(w, a), *qt = purr_arch_table_c(q, a);\n"
+                      "            if (!wt->chunks) continue;\n"
+                      "            const purr_columns *cols = purr_arches[a].columns;\n"
+                      "            for (uint32_t k = 0u; k < sizeof purr_far_lookups / sizeof purr_far_lookups[0]; k++) {\n"
+                      "                const uint16_t col = purr_far_lookups[k].cols[a];\n"
+                      "                if (col == UINT16_MAX) continue;\n"
+                      "                if (purr_draw_far_component_differs(wt, qt, cols, (uint32_t)(far_c1 - 1u), col, purr_far_lookups[k].lanes)) {\n"
+                      "                    any_diff = true;\n"
+                      "                    break;\n"
+                      "                }\n"
+                      "            }\n"
+                      "        }\n"
+                      "        if (!any_diff) return NULL;\n"
+                      "    }\n");
+        }
         sb_printf(o, "    const purr_player_id player = local->%s.%s;\n", type_cname(p->session), field_cname(&p->session->fields.items[1]));
     }
     if (draw_rows_only(g)) sb_put(o, "    if (!packet && purr_draw_subset(w, q, player)) {\n"
@@ -2441,20 +2435,44 @@ static void gen_far_reads(gen *g)
         sb_put(o, "    for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) if (!purr_players_has(near, i)) {\n"
                   "        draw->inputs[i] = q->inputs[i];\n        draw->previous_inputs[i] = q->previous_inputs[i];\n    }\n");
     }
-    if (members && lookups) {
-        sb_put(o, "    for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {\n"
-                  "        const purr_entity e = purr_entity_in_slot(&w->entities, i);\n"
-                  "        if (purr_entity_is_null(e) || !purr_has_purr_far(w, e)) continue;\n");
+    if (members && plain_lookups > 0) {
+        sb_put(o, "    for (uint32_t a = 0u; a < PURR_ARCHETYPE_COUNT; a++) {\n"
+                  "        const uint16_t far_c1 = purr_comp_col_purr_far[a];\n"
+                  "        if (far_c1 == UINT16_MAX) continue;\n"
+                  "        purr_table *dt = purr_arch_table(draw, a);\n"
+                  "        const purr_table *qt = purr_arch_table_c(q, a);\n"
+                  "        if (!dt->chunks || !qt->chunks) continue;\n"
+                  "        const purr_columns *cols = purr_arches[a].columns;\n"
+                  "        for (uint32_t k = 0u; k < sizeof purr_far_lookups / sizeof purr_far_lookups[0]; k++) {\n"
+                  "            const uint16_t col = purr_far_lookups[k].cols[a];\n"
+                  "            if (col == UINT16_MAX) continue;\n"
+                  "            purr_draw_far_component(dt, qt, cols, &q->entities, a, (uint32_t)(far_c1 - 1u), col, purr_far_lookups[k].lanes, purr_far_lookups[k].sparse);\n"
+                  "        }\n    }\n");
+    }
+    if (members && rich_lookups > 0) {
         for (int i = 0; i < p->components.count; i++) {
             const decl *d = p->components.items[i];
-            if (!far_lookup(p, d) || !comp_lanes(d)) continue;
+            if (!far_lookup(p, d) || comp_lanes(d) <= 0 || comp_stored_count(g, i) <= 0 || (!decl_has_text(d) && !decl_has_shared(d))) continue;
             const char *n = type_cname(d);
-            sb_printf(o, "        { %s v;\n            if (purr_load_%s(q, e, &v)) {\n", n, n);
-            gen_confirmed_copy(o, d, "v", "                ");
-            if (far_available(p, d) && decl_has_text(d)) sb_printf(o, "                purr_own_%s(&v, %s);\n", n, decl_where(d));
-            sb_printf(o, "                purr_set_%s(draw, e, v);\n            }\n        }\n", n);
+            sb_printf(o, "    for (uint32_t a = 0u; a < PURR_ARCHETYPE_COUNT; a++) {\n"
+                         "        const uint16_t far_c1 = purr_comp_col_purr_far[a];\n"
+                         "        if (far_c1 == UINT16_MAX || purr_comp_col_%s[a] == UINT16_MAX) continue;\n"
+                         "        const purr_table *dt = purr_arch_table_c(draw, a);\n"
+                         "        if (!dt->chunks) continue;\n"
+                         "        const purr_columns *cols = purr_arches[a].columns;\n"
+                         "        for (uint32_t c = 0u; c < dt->chunks; c++) {\n"
+                         "            const uint32_t n = purr_table_rows(dt, cols->shift, c);\n"
+                         "            const uint8_t *far = purr_table_column(dt, cols, c, (uint32_t)(far_c1 - 1u));\n"
+                         "            if (purr_bytes_all_zero(far, n)) continue;\n"
+                         "            const purr_entity *ent = purr_table_column(dt, cols, c, 0u);\n"
+                         "            for (uint32_t r = 0u; r < n; r++) {\n"
+                         "                if (purr_row_gone(ent + r) || !far[r]) continue;\n"
+                         "                %s v;\n"
+                         "                if (purr_load_%s(q, ent[r], &v)) {\n", n, n, n);
+            gen_confirmed_copy(o, d, "v", "                    ");
+            if (far_available(p, d) && decl_has_text(d)) sb_printf(o, "                    purr_own_%s(&v, %s);\n", n, decl_where(d));
+            sb_printf(o, "                    purr_set_%s(draw, ent[r], v);\n                }\n            }\n        }\n    }\n", n);
         }
-        sb_put(o, "    }\n");
     }
     if (kept_heap) sb_put(o, "    purr_world_heaps[PURR_IN_MATCH] = heap;\n");
     sb_put(o, "    return draw;\n}\n\n"
