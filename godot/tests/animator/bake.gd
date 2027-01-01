@@ -152,7 +152,7 @@ func how_spaces_go() -> void:
 	under.free()
 	if not old:
 		faults(object({"Move": line([plays("walk"), line([plays("walk")])], {"sync_mode": 2})}, {"walk": animation(1.0)}, {"blend_parameters": {"Move": "x", "Move_1": "y"}}),
-			"PGD0204", ["BlendSpace1D `Move` of `Guard`", "no Cyclic Sync Mode", "Independent"])
+			"PGD0204", ["BlendSpace1D `Move` of `Guard`", "a Cyclic Sync Mode", "Independent"])
 
 
 # Called by a clip's method keys, as Godot plays them
