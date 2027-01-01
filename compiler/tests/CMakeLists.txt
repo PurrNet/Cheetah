@@ -3604,7 +3604,11 @@ if(PURR_PLATFORM)
 endif()
 add_test(NAME purrc_many_kinds_codegen
     COMMAND "${CMAKE_COMMAND}" "-DRELEASE=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_many_kinds"
-        "-DPLAY=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_many_kinds_play" -P "${CMAKE_CURRENT_SOURCE_DIR}/many_kinds_codegen.cmake")
+        "-DPLAY=${CMAKE_CURRENT_BINARY_DIR}/purr/purrc_e2e_many_kinds_play"
+        "-DPURRC=$<TARGET_FILE:purrc>"
+        "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/e2e/many_kinds.purr"
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purr/many_kinds_predict"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/many_kinds_codegen.cmake")
 purr_e2e_test(previous NO_TEST) # `previous` query bindings: the tick's start whatever ran since, on threads one thread's world, no part of the world
 # ...and the same game with every loop gone through plainly (NO_LOOP_INDEXES), which prints the same tick by tick.
 # Both are run by purrc_previous_same alone, which fails where either fails its own checks
@@ -3876,6 +3880,10 @@ foreach(mode IN ITEMS RANGE OWNED)
     endif()
     add_test(NAME ${live_parity} COMMAND ${live_parity})
 endforeach()
+purr_add_game(purrc_e2e_predict_many_kinds_parity SOURCES e2e/predict_many_kinds_parity.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_many_kinds_parity_test.c)
+target_include_directories(purrc_e2e_predict_many_kinds_parity PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_predict_many_kinds_parity COMMAND purrc_e2e_predict_many_kinds_parity)
 purr_add_game(purrc_e2e_predict_blend_parity SOURCES e2e/predict_blend_parity.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_blend_parity_test.c)
 target_include_directories(purrc_e2e_predict_blend_parity PRIVATE "${PROJECT_SOURCE_DIR}/tests")

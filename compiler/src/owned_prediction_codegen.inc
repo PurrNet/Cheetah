@@ -210,55 +210,98 @@ static void gen_prediction_selection(gen *g)
     if (!predicts_near(g) || !p->systems.count) return;
     prediction_plan *plan = prediction_plan_of(g);
     sb *o = &g->c;
-    sb_printf(o, "static void purr_predict_select(purr_world *w)\n{\n    bool eligible[%d] = {0};\n    (void)eligible;\n    memset(w->purr_selected, 0, sizeof w->purr_selected);\n", p->systems.count);
+    const int sys_n = p->systems.count;
+    const int words = (sys_n + 63) / 64;
+    const int match_n = arch_side_count(g, false);
+    const bool has_far_col = comp_stored_count(g, p->predict_far->index) > 0;
     bool asks_far = false;
-    for (int i = 0; i < p->systems.count; i++) asks_far |= mask_has(p->systems.items[i]->need_mask, p->predict_far->index);
-    if (arch_side_count(g, false)) {
-        sb_printf(o, "    bool has_near[%d] = {0}, has_far[%d] = {0};\n    (void)has_near; (void)has_far;\n",
-                  p->archetypes.count, p->archetypes.count);
-        const bool has_far_col = comp_stored_count(g, p->predict_far->index) > 0;
+    for (int i = 0; i < sys_n; i++) asks_far |= mask_has(p->systems.items[i]->need_mask, p->predict_far->index);
+    const bool use_far_bits = asks_far && has_far_col;
+    uint64_t *global_elig = arena_alloc((size_t)words * sizeof *global_elig);
+    uint64_t *root_bits = arena_alloc((size_t)words * sizeof *root_bits);
+    memset(global_elig, 0, (size_t)words * sizeof *global_elig);
+    memset(root_bits, 0, (size_t)words * sizeof *root_bits);
+    for (int i = 0; i < sys_n; i++) {
+        const decl *s = p->systems.items[i];
+        const uint64_t bit = UINT64_C(1) << (i & 63);
+        if (!s->per_entity) global_elig[i >> 6] |= bit;
+        if (prediction_root(s, &plan->uses[i]) || prediction_produces(&plan->uses[i], &plan->outside))
+            root_bits[i >> 6] |= bit;
+    }
+    sb_printf(o, "static void purr_predict_select(purr_world *w)\n{\n    uint64_t elig[%d] = {", words);
+    for (int w = 0; w < words; w++) sb_printf(o, "%sUINT64_C(0x%llx)", w ? ", " : "", (unsigned long long)global_elig[w]);
+    sb_put(o, "};\n");
+    if (match_n > 0) {
+        uint64_t *row_bits = arena_alloc((size_t)words * sizeof *row_bits);
+        sb_printf(o, "    static const uint64_t purr_arch_near_sys[PURR_MATCH_ARCHETYPES][%d] = {\n", words);
+        for (int a = 0; a < p->archetypes.count; a++) {
+            if (arch_local(g, a)) continue;
+            memset(row_bits, 0, (size_t)words * sizeof *row_bits);
+            for (int i = 0; i < sys_n; i++) {
+                const decl *s = p->systems.items[i];
+                if (s->per_entity && !mask_has(s->need_mask, p->predict_far->index) && runs_on(g, s, a))
+                    row_bits[i >> 6] |= UINT64_C(1) << (i & 63);
+            }
+            sb_put(o, "        {");
+            for (int w = 0; w < words; w++) sb_printf(o, "%sUINT64_C(0x%llx)", w ? ", " : "", (unsigned long long)row_bits[w]);
+            sb_put(o, "},\n");
+        }
+        sb_put(o, "    };\n");
+        if (use_far_bits) {
+            sb_printf(o, "    static const uint64_t purr_arch_far_sys[PURR_MATCH_ARCHETYPES][%d] = {\n", words);
+            for (int a = 0; a < p->archetypes.count; a++) {
+                if (arch_local(g, a)) continue;
+                memset(row_bits, 0, (size_t)words * sizeof *row_bits);
+                for (int i = 0; i < sys_n; i++) {
+                    const decl *s = p->systems.items[i];
+                    if (s->per_entity && mask_has(s->need_mask, p->predict_far->index) && runs_on(g, s, a))
+                        row_bits[i >> 6] |= UINT64_C(1) << (i & 63);
+                }
+                sb_put(o, "        {");
+                for (int w = 0; w < words; w++) sb_printf(o, "%sUINT64_C(0x%llx)", w ? ", " : "", (unsigned long long)row_bits[w]);
+                sb_put(o, "},\n");
+            }
+            sb_put(o, "    };\n");
+        }
         const bool has_cache = has_far_col && rows_cache_count(g) > 0;
         if (has_cache) {
-            sb_printf(o, "    static const int16_t purr_far_plan[%d] = {", p->archetypes.count);
-            for (int a = 0; a < p->archetypes.count; a++) {
-                const int pid = !arch_local(g, a) && arch_stores(g, a, p->predict_far->index) ? rows_cache_far_plan(g, a) : -1;
-                sb_printf(o, "%s%d", a ? ", " : "", pid);
+            sb_put(o, "    static const int16_t purr_far_plan[PURR_MATCH_ARCHETYPES] = {");
+            for (int a = 0, ai = 0; a < p->archetypes.count; a++) {
+                if (arch_local(g, a)) continue;
+                const int pid = arch_stores(g, a, p->predict_far->index) ? rows_cache_far_plan(g, a) : -1;
+                sb_printf(o, "%s%d", ai++ ? ", " : "", pid);
             }
             sb_put(o, "};\n");
         }
-        sb_put(o, "    for (uint32_t a = 0; a < PURR_MATCH_ARCHETYPES; a++) {\n"
-                  "        const uint32_t arch = purr_match_arches[a];\n"
+        sb_put(o, "    for (uint32_t ai = 0u; ai < PURR_MATCH_ARCHETYPES; ai++) {\n"
+                  "        const uint32_t arch = purr_match_arches[ai];\n"
                   "        const purr_table *t = purr_arch_table_c(w, arch);\n");
         if (has_far_col) {
-            sb_put(o, "        const uint16_t col = purr_comp_col_purr_far[arch];\n"
-                      "        if (col == UINT16_MAX) { has_near[arch] = t->count != 0; continue; }\n");
+            sb_put(o, "        bool near_ok = false, far_ok = false;\n        (void)far_ok;\n"
+                      "        const uint16_t col = purr_comp_col_purr_far[arch];\n"
+                      "        if (col == UINT16_MAX) {\n            near_ok = t->count != 0u;\n        }");
             if (has_cache) {
-                sb_put(o, "        const int16_t pid = purr_far_plan[arch];\n"
-                          "        if (!t->holes && pid >= 0 && w->purr_rows_cache && w->purr_rows_cache->abi == PURR_ROWS_CACHE_ABI\n"
-                          "            && (uint32_t)pid < w->purr_rows_cache->plans && w->purr_rows_cache->plan[pid].chunks == t->chunks\n"
-                          "            && w->purr_rows_cache->plan[pid].all_ready) {\n"
-                          "            const uint32_t pass = w->purr_rows_cache->plan[pid].total_pass;\n"
-                          "            has_near[arch] = pass > 0u;\n            has_far[arch] = pass < t->count;\n            continue;\n        }\n");
+                sb_put(o, " else if (!t->holes && purr_far_plan[ai] >= 0 && w->purr_rows_cache && w->purr_rows_cache->abi == PURR_ROWS_CACHE_ABI\n"
+                          "            && (uint32_t)purr_far_plan[ai] < w->purr_rows_cache->plans && w->purr_rows_cache->plan[purr_far_plan[ai]].chunks == t->chunks\n"
+                          "            && w->purr_rows_cache->plan[purr_far_plan[ai]].all_ready) {\n"
+                          "            const uint32_t pass = w->purr_rows_cache->plan[purr_far_plan[ai]].total_pass;\n"
+                          "            near_ok = pass > 0u;\n            far_ok = pass < t->count;\n        }");
             }
-            sb_printf(o, "        purr_predict_arch_flags(t, purr_arches[arch].columns, col - 1u, %s, &has_near[arch], &has_far[arch]);\n",
-                      asks_far ? "true" : "false");
-        } else sb_put(o, "        has_near[arch] = t->count != 0;\n");
+            sb_printf(o, " else {\n            purr_predict_arch_flags(t, purr_arches[arch].columns, col - 1u, %s, &near_ok, &far_ok);\n        }\n"
+                         "        if (near_ok) for (uint32_t j = 0u; j < %du; j++) elig[j] |= purr_arch_near_sys[ai][j];\n",
+                      use_far_bits ? "true" : "false", (unsigned)words);
+            if (use_far_bits) {
+                sb_printf(o, "        if (far_ok) for (uint32_t j = 0u; j < %du; j++) elig[j] |= purr_arch_far_sys[ai][j];\n", (unsigned)words);
+            }
+        } else {
+            sb_printf(o, "        if (t->count != 0u) for (uint32_t j = 0u; j < %du; j++) elig[j] |= purr_arch_near_sys[ai][j];\n", (unsigned)words);
+        }
         sb_put(o, "    }\n");
     }
-    for (int i = 0; i < p->systems.count; i++) {
-        const decl *s = p->systems.items[i];
-        const bool wants_far = mask_has(s->need_mask, p->predict_far->index);
-        if (!s->per_entity) sb_printf(o, "    eligible[%d] = true;\n", i);
-        else for (int a = 0; a < p->archetypes.count; a++) {
-            if (!runs_on(g, s, a)) continue;
-            sb_printf(o, "    eligible[%d] |= has_%s[%d];\n", i, wants_far ? "far" : "near", a);
-        }
-        if (prediction_root(s, &plan->uses[i]) || prediction_produces(&plan->uses[i], &plan->outside))
-            sb_printf(o, "    w->purr_selected[%d] = eligible[%d];\n", i, i);
-    }
+    sb_printf(o, "    static const uint64_t root[%d] = {", words);
+    for (int w = 0; w < words; w++) sb_printf(o, "%sUINT64_C(0x%llx)", w ? ", " : "", (unsigned long long)root_bits[w]);
+    sb_put(o, "};\n");
     // Propagate selection through producer bitsets instead of scanning an edge list each tick.
-    const int sys_n = p->systems.count;
-    const int words = (sys_n + 63) / 64;
     bool has_edges = false;
     for (int consumer = 0; !has_edges && consumer < sys_n; consumer++) {
         for (int producer = 0; !has_edges && producer < sys_n; producer++) {
@@ -279,31 +322,29 @@ static void gen_prediction_selection(gen *g)
             sb_put(o, "},\n");
         }
         sb_printf(o, "    };\n"
-                     "    uint64_t elig[%d] = {0}, sel[%d] = {0}, front[%d] = {0};\n"
-                     "    for (uint32_t i = 0; i < %du; i++) {\n"
-                     "        const uint64_t bit = UINT64_C(1) << (i & 63u);\n"
-                     "        if (eligible[i]) elig[i >> 6] |= bit;\n"
-                     "        if (w->purr_selected[i]) { sel[i >> 6] |= bit; front[i >> 6] |= bit; }\n"
-                     "    }\n"
+                     "    uint64_t sel[%d], front[%d];\n"
+                     "    for (uint32_t j = 0u; j < %du; j++) sel[j] = front[j] = elig[j] & root[j];\n"
                      "    for (;;) {\n"
                      "        uint64_t next[%d] = {0}, any = 0u;\n"
-                     "        for (uint32_t k = 0; k < %du; k++) {\n"
+                     "        for (uint32_t k = 0u; k < %du; k++) {\n"
                      "            uint64_t m = front[k];\n"
                      "            while (m) {\n"
                      "                const uint32_t c = (k << 6) + (uint32_t)__builtin_ctzll(m);\n"
                      "                m &= m - 1u;\n"
-                     "                for (uint32_t j = 0; j < %du; j++) next[j] |= deps[c][j];\n"
+                     "                for (uint32_t j = 0u; j < %du; j++) next[j] |= deps[c][j];\n"
                      "            }\n"
                      "        }\n"
-                     "        for (uint32_t j = 0; j < %du; j++) {\n"
+                     "        for (uint32_t j = 0u; j < %du; j++) {\n"
                      "            front[j] = next[j] & elig[j] & ~sel[j];\n"
                      "            sel[j] |= front[j];\n"
                      "            any |= front[j];\n"
                      "        }\n"
                      "        if (!any) break;\n"
                      "    }\n"
-                     "    for (uint32_t i = 0; i < %du; i++) w->purr_selected[i] = (sel[i >> 6] >> (i & 63u) & 1u) != 0u;\n",
-                  words, words, words, (unsigned)sys_n, words, (unsigned)words, (unsigned)words, (unsigned)words, (unsigned)sys_n);
+                     "    for (uint32_t i = 0u; i < %du; i++) w->purr_selected[i] = (sel[i >> 6] >> (i & 63u) & 1u) != 0u;\n",
+                  words, words, (unsigned)words, words, (unsigned)words, (unsigned)words, (unsigned)words, (unsigned)sys_n);
+    } else {
+        sb_printf(o, "    for (uint32_t i = 0u; i < %du; i++) w->purr_selected[i] = ((elig[i >> 6] & root[i >> 6]) >> (i & 63u) & 1u) != 0u;\n", (unsigned)sys_n);
     }
     sb_put(o, "}\n\n");
 }
