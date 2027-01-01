@@ -4029,7 +4029,14 @@ foreach(filter_game predict_filter predict_turns)
         add_test(NAME ${target} COMMAND ${target})
     endforeach()
 endforeach()
-purr_e2e_test(predict_reads) # ...and what they may read: everything the match has
+purr_e2e_test(predict_reads) # ...and what they may read: everything the match has, with lists and objects of their own
+foreach(filter_mode PLAIN RANGE OWNED)
+    string(TOLOWER "purrc_e2e_predict_makes_${filter_mode}" target)
+    purr_add_game(${target} SOURCES e2e/predict_makes.purr NAME game DEFINES ${filter_mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_reads_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 purr_e2e_test(predict_owned)
 purr_e2e_test(verified_tree) # ...and a struct that holds others of itself
 purr_e2e_test(predict_owned_retag)
