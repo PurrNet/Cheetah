@@ -2334,6 +2334,8 @@ purr_e2e_test(given_fails) # ...and one there of a function that fails
 purr_e2e_test(given_maybe) # ...and one at a Maybe, which does nothing at all where there's nobody
 purr_e2e_test(given_loops) # ...and in a loop's condition, whose rounds each make their own
 purr_e2e_test(query_local_fields) # Current attached local fields through read-only and mutable query bindings
+purr_e2e_test(query_fields_made) # A view's own local fields, held while its loop makes other entities'
+purr_e2e_test(query_fields_nested) # ...and a row's, held by the loop around
 purr_e2e_test(event_containers) # Selectively retained container values in local event journals
 if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_queries PRIVATE purr_platform)

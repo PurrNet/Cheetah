@@ -2179,6 +2179,24 @@ static bool query_reaches(const program *prog, const decl *part)
     return false;
 }
 
+// Whether a component's local fields are changed through a query: a row of them is made inside code that holds others
+static bool query_changes(const program *prog, const decl *part)
+{
+    for (int i = 0; i < prog->decls.count; i++) {
+        const decl *d = prog->decls.items[i];
+        if (mask_has(d->query_mut_fields, part->part_of->index)) return true;
+        for (int k = 0; k < d->methods.count; k++)
+            if (mask_has(d->methods.items[k]->query_mut_fields, part->part_of->index)) return true;
+    }
+    return false;
+}
+
+// What makes such a row: where code holds others, one that leaves them where they are
+static const char *fields_add(const program *prog, const decl *part)
+{
+    return query_changes(prog, part) ? "purr_attached_add_still" : "purr_attached_add";
+}
+
 static bool correction_snap(const field *f)
 {
     for (int i = 0; i < f->attributes.count; i++) {
@@ -19034,7 +19052,7 @@ static void gen_local_fields(gen *g)
 
         sb_printf(o, "// A row for an entity that has none, with the defaults, its own\n");
         sb_printf(o, "PURR_HELPER uint32_t purr_attach_%s(purr_local *l, const purr_entity e)\n{\n", type);
-        sb_printf(o, "    const uint32_t row = purr_attached_add(&l->%s, %s, e);\n", table, columns);
+        sb_printf(o, "    const uint32_t row = %s(&l->%s, %s, e);\n", fields_add(prog, part), table, columns);
         path_list generators = {0};
         random_paths(prog, part, "", &generators);
         if (has_defaults(part) || generators.count) {
@@ -19072,7 +19090,7 @@ static void gen_local_fields(gen *g)
         sb_printf(o, "    else purr_fresh_%s(&v);\n    return v;\n}\n\n", type);
         sb_printf(o, "void purr_set_%s(purr_local *local, purr_entity e, %s value)\n{\n", type, type);
         sb_printf(o, "    uint32_t row = purr_attached_find(&local->%s, %s, e);\n", table, columns);
-        sb_printf(o, "    if (row == PURR_ATTACHED_NONE) row = purr_attached_add(&local->%s, %s, e);\n", table, columns);
+        sb_printf(o, "    if (row == PURR_ATTACHED_NONE) row = %s(&local->%s, %s, e);\n", fields_add(prog, part), table, columns);
         sb_printf(o, "    memcpy(purr_attached_cell(&local->%s, %s, row), &value, sizeof value);\n}\n\n", table, columns);
     }
 }
@@ -28456,8 +28474,9 @@ static void gen_row_field_puts(gen *g, const decl *sys, const char *pad)
         const decl *part = local_part_of(p->type);
         sb_printf(&g->c, "%sif (purr_lr%d == PURR_ATTACHED_NONE && memcmp(&purr_ln%d, &purr_%s%d, sizeof purr_ln%d) != 0) {\n", pad, i,
                   i, seeds_fields(g, part) ? "lz" : "fresh", i, i);
-        sb_printf(&g->c, "%s    *(%s *)purr_attached_cell(&purr_l->%s, %s, purr_attached_add(&purr_l->%s, %s, purr_ent[purr_i])) = purr_ln%d;\n%s}\n",
-                  pad, type_cname(part), fields_table(part), fields_columns(part), fields_table(part), fields_columns(part), i, pad);
+        sb_printf(&g->c, "%s    *(%s *)purr_attached_cell(&purr_l->%s, %s, %s(&purr_l->%s, %s, purr_ent[purr_i])) = purr_ln%d;\n%s}\n",
+                  pad, type_cname(part), fields_table(part), fields_columns(part), fields_add(g->prog, part), fields_table(part), fields_columns(part),
+                  i, pad);
     }
 }
 
@@ -40515,6 +40534,9 @@ static void gen_world_bytes(gen *g, const bool local)
     // as it's freed (a native reload carrying it over), or another program's table's (the web's)
     for (int i = 0; i < fields.count; i++) {
         sb_printf(o, "    ok = ok && purr_attached_unpack(&w->%s, %s, &bytes);\n", fields_table(fields.items[i]), fields_columns(fields.items[i]));
+        if (query_changes(prog, fields.items[i])) {
+            sb_printf(o, "    if (ok) purr_table_stay(&w->%s.rows, %s);\n", fields_table(fields.items[i]), fields_columns(fields.items[i]));
+        }
     }
     for (int i = 0; i < resident_count; i++) {
         sb_printf(o, "    ok = ok && purr_resident_unpack(&w->%s.%s, &bytes);\n", type_cname(residents[i].singleton), field_cname(residents[i].f));
