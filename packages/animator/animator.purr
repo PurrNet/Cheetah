@@ -237,6 +237,7 @@ data Controller
     // shows still is gone back to where it is, transitions are taken before a step's time is, and a layer that doesn't
     // show waits. Else as Unity's: what was interrupted is held where it was, and every layer goes on
     bool goesOn;
+    bool startsInDefault; // whether a layer begins in its machine's default state, its Entry's transitions unasked until Exit
     int groups; // ...and how many sync groups its states are in
     List<int> syncedMotions; // -1 where a synced layer has no motion for a state
     List<Bone> bones; // parents before children
@@ -1146,6 +1147,13 @@ int Enter(Controller c, mut List<float> values, int machine, int depth)
     return -1;
 }
 
+// The state a layer begins in
+int FirstState(Controller c, mut List<float> values, int machine)
+{
+    if (c.startsInDefault && machine >= 0) return c.machines[machine].defaultState;
+    return Enter(c, values, machine, 0);
+}
+
 // Out of a state machine through its Exit: its node's transitions in its parent, else on up; the root's Exit is
 // its Entry again
 int Exit(Controller c, mut List<float> values, int machine, int depth)
@@ -1399,7 +1407,7 @@ void StepLayer(Controller c, mut Animated a, int index, float dt, mut List<ExitI
     if (l.state < 0)
     {
         mut List<float> values = a.values;
-        var first = Enter(c, values, layer.machine, 0);
+        var first = FirstState(c, values, layer.machine);
         a.values = values;
         if (first < 0) return;
         l = Entered(c, a, first, 0);
@@ -1704,7 +1712,7 @@ void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float sc
     if (first)
     {
         mut List<float> values = a.values;
-        var state = Enter(c, values, layer.machine, 0);
+        var state = FirstState(c, values, layer.machine);
         a.values = values;
         if (state < 0) return;
         l = Entered(c, a, state, 0);

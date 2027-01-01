@@ -715,6 +715,37 @@ data Controller Strides
     groups = 1
 }
 
+component Starter { }
+
+// Entry goes to Armed while the parameter is on, as it is from the start: a layer begins there, or in its default state
+// and goes there through Exit
+data Controller Starts
+{
+    parameters = [Parameter { kind = ParameterKind.Bool, value = 1 }],
+    parameterNames = ["Armed"],
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0, entries = 1 }],
+    states = [State { motion = 0, firstTransition = 1, transitions = 1 }, State { motion = 0 }],
+    stateNames = ["Calm", "Armed"],
+    transitions = [Transition { destination = 1, conditions = 1 }, Transition { exit = true, hasExitTime = true, exitTime = 1 }],
+    conditions = [Condition { mode = ConditionMode.If }],
+    motions = [MotionNode { clip = Clip.NodClip }]
+}
+
+data Controller StartsInDefault
+{
+    parameters = [Parameter { kind = ParameterKind.Bool, value = 1 }],
+    parameterNames = ["Armed"],
+    layers = [Layer { machine = 0 }],
+    machines = [Machine { defaultState = 0, entries = 1 }],
+    states = [State { motion = 0, firstTransition = 1, transitions = 1 }, State { motion = 0 }],
+    stateNames = ["Calm", "Armed"],
+    transitions = [Transition { destination = 1, conditions = 1 }, Transition { exit = true, hasExitTime = true, exitTime = 1 }],
+    conditions = [Condition { mode = ConditionMode.If }],
+    motions = [MotionNode { clip = Clip.NodClip }],
+    startsInDefault = true
+}
+
 component Gaiter { }
 
 // A blend space as Unreal's Third Person template has it: Nod stands still and has no marks, Stride has a foot down four
@@ -815,6 +846,13 @@ singleton GoProbe
     float value;
     List<Seen> shows;
     int under;
+}
+
+// The state each of the two Starters is in
+singleton StartProbe
+{
+    int byEntry = -1;
+    int inDefault = -1;
 }
 
 singleton StrideProbe
@@ -994,6 +1032,8 @@ event(EarlySpawned) Setup(with Main)
     Spawn(Strider, Animated { controller = Controller.Strides });
     Spawn(Gaiter, Animated { controller = Controller.Gaits });
     Spawn(Goer, Animated { controller = Controller.Going });
+    Spawn(Starter, Animated { controller = Controller.Starts });
+    Spawn(Starter, Animated { controller = Controller.StartsInDefault });
 }
 
 [Before(AnimatorStages.Step)]
@@ -1077,6 +1117,13 @@ system WatchGoer(mut GoProbe p, Animated a, with Goer)
             p.shows.Add(Seen { layer = i, state = state, weight = leaf.weight, time = leaf.time });
         }
     }
+}
+
+[After(AnimatorStages.Step)]
+system WatchStarts(mut StartProbe p, Animated a, with Starter)
+{
+    if (a.controller == Controller.Starts) p.byEntry = Info(a, 0, false).state;
+    else p.inDefault = Info(a, 0, false).state;
 }
 
 [Before(AnimatorStages.Step)]

@@ -312,6 +312,7 @@
     ],
     "boneHashes": true,
     "goesOn": true,
+    "startsInDefault": true,
     "groups": 1,
     "tellsClips": true,
     "stacked": true,

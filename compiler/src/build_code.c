@@ -82,7 +82,8 @@ static void quote_arg(sb *o, const char *arg)
 }
 #endif
 
-static build_process start_process(const char *const *argv, const char *log)
+// On Windows it starts in `folder`, where one is given
+static build_process start_process(const char *const *argv, const char *log, const char *folder)
 {
     build_process p = {0};
 #ifdef _WIN32
@@ -108,7 +109,7 @@ static build_process start_process(const char *const *argv, const char *log)
     if (!command) abort();
     memcpy(command, line.data, line.len + 1);
     // Below normal: build code and the engine's compiles share the machine with whoever is building
-    if (CreateProcessA(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, NULL, NULL, &si, &pi)) {
+    if (CreateProcessA(NULL, command, NULL, NULL, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, NULL, folder, &si, &pi)) {
         CloseHandle(pi.hThread);
         p.process = pi.hProcess;
         p.started = true;
@@ -116,6 +117,7 @@ static build_process start_process(const char *const *argv, const char *log)
     free(command);
     CloseHandle(out);
 #else
+    (void)folder;
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_addopen(&actions, 1, log, O_WRONLY | O_CREAT | O_TRUNC, 0644);
@@ -652,7 +654,7 @@ static void compile_next(compile_batch *b)
     vec_push(argv, NULL);
     sb log = {0};
     sb_printf(&log, "%s/%d.log", b->logs, i);
-    b->running[i] = start_process(argv.items, log.data);
+    b->running[i] = start_process(argv.items, log.data, NULL);
     if (!b->running[i].started && b->ok) b->ok = false, b->failed = i;
 }
 
@@ -687,8 +689,8 @@ static bool compile_all(const codegen_options *opts, const char *const *common, 
     return compile_finish(&b, failed);
 }
 
-// The engine's objects, compiled once for these flags and these sources, in `folder`: started by engine_start,
-// before the program is generated (they don't depend on it), and finished by engine_finish after
+// The engine's objects: those this purr came with, or else compiled once for these flags and these sources, in `folder`,
+// started by engine_start, before the program is generated (they don't depend on it), and finished by engine_finish after
 typedef struct engine_build {
     engine_files files;
     sb dir, stamp;
@@ -699,6 +701,12 @@ typedef struct engine_build {
 static bool engine_start(const codegen_options *opts, const char *folder, const char *const *common, path_list *objects,
                          engine_build *e)
 {
+    const char *const *made = opts->build_engine_made ? opts->build_engine_made(opts->build_engine_user) : NULL;
+    if (made) {
+        *e = (engine_build){.done = true};
+        for (int i = 0; made[i]; i++) vec_push(*objects, str_to_cstr(str_from(made[i])));
+        return true;
+    }
     purr_sha256 hash;
     purr_sha256_init(&hash);
     for (int i = 0; opts->build_cc[i]; i++) purr_sha256_add(&hash, opts->build_cc[i], strlen(opts->build_cc[i]) + 1);
@@ -875,7 +883,7 @@ static bool run_program(program *prog, const codegen_options *opts, root_info *r
     vec_push(argv, "-lpthread");
 #endif
     vec_push(argv, NULL);
-    build_process cc = start_process(argv.items, log.data);
+    build_process cc = start_process(argv.items, log.data, NULL);
     if (wait_process(&cc, 0) != 0) {
         diag_error_rule(first->at, "the build code didn't compile");
         note_log(log.data, 12);
@@ -885,9 +893,14 @@ static bool run_program(program *prog, const codegen_options *opts, root_info *r
     sb_printf(&results, "%s/results.bin", folder.data);
     sb_printf(&run_log, "%s/run.log", folder.data);
     remove(results.data);
+#ifdef _WIN32
+    // Arguments reach the program in this PC's code page, which not every folder's name can be said in: it's in there
+    const char *const run[] = {exe.data, "build.pack", "results.bin", NULL};
+#else
     const char *const run[] = {exe.data, pack.data, results.data, NULL};
+#endif
     compile_progress("Running build code", NULL, 0, 0);
-    build_process p = start_process(run, run_log.data);
+    build_process p = start_process(run, run_log.data, folder.data);
     const int code = wait_process(&p, BUILD_CODE_SECONDS);
     size_t size = 0;
     uint8_t *data = read_all(results.data, &size);

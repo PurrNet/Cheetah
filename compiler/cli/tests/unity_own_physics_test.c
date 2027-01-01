@@ -621,6 +621,51 @@ PURR_TEST(unity_own_physics_the_projects_default_material)
     }
 }
 
+// A setting that does nothing in the match is said where it's changed: one object's together, and a scene's objects that have
+// the same ones once, with how many. Not on a collider that isn't there, or one that's Unity's own
+PURR_TEST(unity_own_physics_settings_that_do_nothing)
+{
+    enum { CRATES = 40 };
+    char *root = scratch("settings");
+    static char scene[65536];
+    int n = snprintf(scene, sizeof scene, "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n");
+    for (int i = 0; i < CRATES + 4; i++) {
+        const int id = (i + 1) * 100;
+        char name[32];
+        snprintf(name, sizeof name, i < CRATES ? "Crate%d" : i == CRATES ? "Lone" : i == CRATES + 1 ? "Plain" : i == CRATES + 2 ? "Off" : "Kept", i + 1);
+        const int include = i < CRATES ? 8 : 0, exclude = i == CRATES + 1 ? 0 : 32;
+        n += snprintf(scene + n, sizeof scene - (size_t)n,
+                      "--- !u!1 &%d\nGameObject:\n  m_Component:\n  - component: {fileID: %d}\n  - component: {fileID: %d}\n%s"
+                      "  m_Name: %s\n  m_IsActive: 1\n",
+                      id, id + 1, id + 2, i == CRATES + 3 ? "  - component: {fileID: 4403}\n" : "", name);
+        n += snprintf(scene + n, sizeof scene - (size_t)n,
+                      "--- !u!4 &%d\nTransform:\n  m_GameObject: {fileID: %d}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+                      "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: 0}\n"
+                      "--- !u!65 &%d\nBoxCollider:\n  m_GameObject: {fileID: %d}\n"
+                      "  m_IncludeLayers:\n    serializedVersion: 2\n    m_Bits: %d\n"
+                      "  m_ExcludeLayers:\n    serializedVersion: 2\n    m_Bits: %d\n  m_IsTrigger: 0\n  m_Enabled: %d\n",
+                      id + 1, id, id + 2, id, include, exclude, i != CRATES + 2);
+    }
+    snprintf(scene + n, sizeof scene - (size_t)n, "--- !u!114 &4403\nMonoBehaviour:\n  m_GameObject: {fileID: 4400}\n  m_Enabled: 1\n"
+                                                  "  m_Script: {fileID: 11500000, guid: " PURR_UNITY_ONLY_PHYSICS_GUID ", type: 3}\n");
+    put(root, "Assets/Yard.unity", scene);
+    put(root, "Assets/Yard.unity.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000001\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[8192];
+    PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
+    PURR_CHECK(has(said, "Assets/Yard.unity: warning: Crate1 (\"Crate1\") and 39 more have a BoxCollider with Include Layers and "
+                         "Exclude Layers set, which do nothing in the match. Set them to Nothing\n"));
+    PURR_CHECK(has(said, "Assets/Yard.unity: warning: Lone (\"Lone\") has a BoxCollider with Exclude Layers set, which does "
+                         "nothing in the match. Set it to Nothing\n"));
+    PURR_CHECK(times(said, "warning") == 2);
+    // ...and each of them in the editor's record of its own object
+    PURR_CHECK(times(s.objects, "Include Layers and Exclude Layers set") == CRATES && times(s.objects, "with Exclude Layers set") == 1);
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
+}
+
 // A Rigidbody and a joint of Unity's own are Unity's physics', and the match has none of them: Joints.unity and
 // Chain.prefab, whose bodies and joints are the package's (PurrRigidbody, PurrHingeJoint, PurrFixedJoint,
 // PurrSpringJoint, PurrCharacterJoint, PurrConfigurableJoint), bake to bodies and joints; with every one made Unity's
@@ -770,6 +815,29 @@ static void kicker_prefab(const char *root, const char *name, const char *guid, 
     snprintf(file, sizeof file, "Assets/%s.prefab.meta", name);
     snprintf(text, sizeof text, "fileFormatVersion: 2\nguid: %s\n", guid);
     put(root, file, text);
+}
+
+// A CharacterController's Physics Material is its capsule's, as a collider's is
+PURR_TEST(unity_own_physics_a_character_controllers_material)
+{
+    char *root = scratch("slippery");
+    put(root, "Assets/Ice.physicMaterial", "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!134 &13400000\nPhysicMaterial:\n"
+                                           "  m_Name: Ice\n  dynamicFriction: 0.05\n  staticFriction: 0.05\n  bounciness: 0.5\n"
+                                           "  frictionCombine: 2\n  bounceCombine: 0\n");
+    put(root, "Assets/Ice.physicMaterial.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000009\n");
+    kicker_prefab(root, "Skater", "7e570000000000000000000000000001", "  - component: {fileID: 103}\n",
+                  "--- !u!143 &103\nCharacterController:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n"
+                  "  m_Material: {fileID: 13400000, guid: 7e570000000000000000000000000009, type: 2}\n");
+    char *assets = path_join(root, "Assets");
+    unity_sources s;
+    static char said[4096];
+    PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
+    const char *skater = text_of(&s, "Assets/Skater.prefab");
+    PURR_CHECK(has(skater, "friction = 0.05, bounce = 0.5 }") && has(skater, "    Box3D.Mixing { friction = Box3D.Mix.Minimum };\n"));
+    PURR_CHECK(lacks(said, "warning"));
+    unity_sources_free(&s);
+    free(assets);
+    free(root);
 }
 
 // A simulated class whose C# reads its object's body (GetComponent<PurrRigidbody>()) needs the Box3D.Body the
@@ -2513,6 +2581,93 @@ PURR_TEST(unity_own_physics_project_settings)
     text = settings_of(root, box3d, 1, said, sizeof said);
     PURR_CHECK(says(said, ""));
     free(text);
+    // What the match does its own way is said where it's changed, all of it at once: not at Unity's default, and what
+    // matters to code alone only where there's such code
+#define PHYSICS(fields) "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!55 &1\nPhysicsManager:\n  m_ObjectHideFlags: 0\n" fields
+    static const char *const changed[][2] = {
+        {PHYSICS("  m_SleepThreshold: 0.005\n  m_DefaultSolverIterations: 6\n  m_DefaultSolverVelocityIterations: 1\n"
+                 "  m_FastMotionThreshold: 3.4028235e+38\n  m_GenerateOnTriggerStayEvents: 0\n  m_DefaultContactOffset: 0.001\n"), ""},
+        {PHYSICS("  m_FrictionType: 1\n"), "ProjectSettings/DynamicsManager.asset: warning: Project Settings > Physics has "
+                                           "Friction Type changed, which does nothing in the match. Reset it\n"},
+        {PHYSICS("  m_DefaultSolverIterations: 12\n  m_SolverType: 1\n  m_QueriesHitBackfaces: 1\n"),
+         "ProjectSettings/DynamicsManager.asset: warning: Project Settings > Physics has Default Solver Iterations, "
+         "Queries Hit Backfaces and Solver Type changed, which do nothing in the match. Reset them\n"},
+    };
+#undef PHYSICS
+    for (size_t i = 0; i < sizeof changed / sizeof changed[0]; i++) {
+        put(root, "ProjectSettings/DynamicsManager.asset", changed[i][0]);
+        text = settings_of(root, box3d, 1, said, sizeof said);
+        PURR_CHECK(says(said, changed[i][1]));
+        free(text);
+    }
+    free(root);
+}
+
+// A Physics Material's Static Friction does nothing in the match: said once of a material whose two differ, however many have it
+PURR_TEST(unity_own_physics_static_friction)
+{
+    char *root = scratch("still"), *assets = path_join(root, "Assets");
+    static const char *const stills[][2] = {
+        {"0.1", ""}, {"0.6", "Assets/Ice.physicMaterial: warning: Ice has a Static Friction of its own, which does nothing in the match. "
+                             "Set it to its Dynamic Friction, 0.1\n"}};
+    for (size_t i = 0; i < sizeof stills / sizeof stills[0]; i++) {
+        char text[512];
+        static char said[4096];
+        snprintf(text, sizeof text, "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n--- !u!134 &13400000\nPhysicsMaterial:\n  m_Name: Ice\n"
+                                    "  m_DynamicFriction: 0.1\n  m_StaticFriction: %s\n", stills[i][0]);
+        put(root, "Assets/Ice.physicMaterial", text);
+        put(root, "Assets/Ice.physicMaterial.meta", "fileFormatVersion: 2\nguid: 7e570000000000000000000000000009\n");
+        for (int k = 0; k < 3; k++) {
+            char name[16], guid[40];
+            snprintf(name, sizeof name, "Crate%d", k);
+            snprintf(guid, sizeof guid, "7e57000000000000000000000000000%d", k);
+            unitys_prefab(root, name, guid, "  - component: {fileID: 103}\n",
+                          "--- !u!65 &103\nBoxCollider:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Size: {x: 1, y: 1, z: 1}\n"
+                          "  m_Material: {fileID: 13400000, guid: 7e570000000000000000000000000009, type: 2}\n");
+        }
+        unity_sources s;
+        PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
+        PURR_CHECK(has(text_of(&s, "Assets/Crate1.prefab"), "friction = 0.1") && says(said, stills[i][1]));
+        unity_sources_free(&s);
+    }
+    free(assets);
+    free(root);
+}
+
+// Sleep Threshold is every dynamic body's, where the project changed it: the speed a body falls asleep below in Unity by it
+PURR_TEST(unity_own_physics_sleep_threshold)
+{
+    static const struct { const char *threshold, *body, *settings; } cases[] = {
+        {"0.005", "", NULL},
+        {"0.02", "", NULL}, // (0.02 m/s in Unity, which the package's own is above already)
+        {"0.5", "", "Box3D.BodySettings { sleepSpeed = 0.1 };\n"},
+        {"0.00005", "", "Box3D.BodySettings { sleepSpeed = 0.001 };\n"},
+        {"0", "", "Box3D.BodySettings { sleeping = false };\n"},
+        {"0.5", "  m_Constraints: 4\n", "Box3D.BodySettings { lockPositionY = true, sleepSpeed = 0.1 };\n"},
+        {"0.5", "  m_IsKinematic: 1\n", NULL},
+    };
+    char *root = scratch("sleeps"), *assets = path_join(root, "Assets");
+    static char said[4096];
+    put(root, "ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.0.85f2\n");
+    put(root, "Assets/Game.purr", "scene Main { }\n");
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        char file[1024];
+        snprintf(file, sizeof file, "%%YAML 1.1\n%%TAG !u! tag:unity3d.com,2011:\n--- !u!55 &1\nPhysicsManager:\n  m_ObjectHideFlags: 0\n"
+                                    "  m_SleepThreshold: %s\n", cases[i].threshold);
+        put(root, "ProjectSettings/DynamicsManager.asset", file);
+        snprintf(file, sizeof file, "--- !u!114 &103\nMonoBehaviour:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n"
+                                    "  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_GUID ", type: 3}\n  m_Mass: 1\n%s"
+                                    "--- !u!65 &104\nBoxCollider:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n  m_Size: {x: 1, y: 1, z: 1}\n",
+                 cases[i].body);
+        unitys_prefab(root, "Crate", "5ee9000000000000000000000000f001", "  - component: {fileID: 103}\n  - component: {fileID: 104}\n", file);
+        unity_sources s;
+        PURR_REQUIRE(bake_saying(assets, box3d, 1, &s, said, sizeof said));
+        const char *crate = text_of(&s, "Assets/Crate.prefab");
+        PURR_CHECK(has(crate, "Box3D.Body {") && says(said, ""));
+        PURR_CHECK(cases[i].settings ? has(crate, cases[i].settings) : lacks(crate, "BodySettings"));
+        unity_sources_free(&s);
+    }
+    free(assets);
     free(root);
 }
 

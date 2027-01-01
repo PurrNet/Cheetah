@@ -163,6 +163,7 @@ game/transitions/interrupted_destination_unordered: differs: as B's own way inte
 game/transitions/interrupted_destinationthensource: differs: as B's own way interrupts A to B, the state is B, and Unity still says A
 game/transitions/interrupted_destinationthensource_unordered: differs: as B's own way interrupts A to B, the state is B, and Unity still says A
 game/transitions/interrupted_sourcethendestination: differs: Current State Then Next State, ordered: Next State's way interrupts, and Unity's doesn't
+game/transitions/no_write_defaults_hand: differs: Write Defaults off: what a state doesn't move goes back to where the scene has it. The build warns of it
 game/blends/simpledirectional2d_inside: differs: a 2D directional blend tree weighs its clips otherwise
 game/blends/simpledirectional2d_outside: differs: a 2D directional blend tree weighs its clips otherwise
 game/blends/freeformdirectional2d_inside: differs: a 2D directional blend tree weighs its clips otherwise

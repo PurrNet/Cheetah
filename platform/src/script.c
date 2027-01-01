@@ -691,7 +691,7 @@ static bool player_of(const char **at, uint32_t *player, char *error, const size
 
 bool purr_script_load(const char *path)
 {
-    FILE *file = fopen(path, "rb" PURR_OWN_FILE);
+    FILE *file = purr_own_file_open(path, "rb");
     if (!file) {
         fprintf(stderr, "purr: can't read the script %s: %s\n", path, strerror(errno));
         return false;
@@ -826,7 +826,7 @@ bool purr_script_interactive_open(const char *path)
 {
     interactive = true;
     if (!first_player()) return true;
-    replay = fopen(path, "wb" PURR_OWN_FILE);
+    replay = purr_own_file_open(path, "wb");
     if (!replay) {
         fprintf(stderr, "purr: --interactive: can't write replay %s: %s\n", path, strerror(errno));
         return false;

@@ -892,7 +892,7 @@ static void ahead_read(void)
     for (;;) {
         const uint64_t i = __atomic_fetch_add(&ahead.next, 1u, __ATOMIC_RELAXED);
         if (i >= pieces || __atomic_load_n(&ahead.failed, __ATOMIC_RELAXED)) break;
-        if (!f) f = fopen(ahead.path, "rb" PURR_OWN_FILE);
+        if (!f) f = purr_own_file_open(ahead.path, "rb");
         const uint64_t at = i * AHEAD_PIECE, left = ahead.length - at;
         const size_t want = left < AHEAD_PIECE ? (size_t)left : (size_t)AHEAD_PIECE;
 #ifdef _WIN32
@@ -924,7 +924,7 @@ static void *ahead_thread(void *unused)
 void purr_jobs_read_ahead(const char *path)
 {
     if (ahead.started || strlen(path) >= sizeof ahead.path) return;
-    FILE *f = fopen(path, "rb" PURR_OWN_FILE);
+    FILE *f = purr_own_file_open(path, "rb");
     if (!f) return;
 #ifdef _WIN32
     const int64_t length = _fseeki64(f, 0, SEEK_END) == 0 ? _ftelli64(f) : -1;
