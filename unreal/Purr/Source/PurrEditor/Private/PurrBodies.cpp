@@ -668,6 +668,7 @@ TArray<FString> FPurrBodies::Of(const AActor* Actor, TArray<FChild>& Children)
 	{
 		Body += FString::Printf(TEXT(", mass = %s, gravityScale = %s, linearDamping = %s, angularDamping = %s, bullet = %s"), *Number(Is->Mass), *Number(Is->GravityScale), *Number(Is->LinearDamping),
 			*Number(Is->AngularDamping), Said(Is->bUseCCD)) + (Is->bRewind ? TEXT(", rewind = true") : TEXT(""))
+			+ (bDynamic && !Is->bStartAwake ? TEXT(", asleep = true") : TEXT(""))
 			+ (Is->bOverrideMaxAngularVelocity ? TEXT(", maxAngularVelocity = ") + Number(FMath::DegreesToRadians(FMath::Abs(Is->MaxAngularVelocity))) : FString());
 	}
 	Out.Add(Body + TEXT(" }"));
