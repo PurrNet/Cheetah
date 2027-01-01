@@ -31,6 +31,76 @@ void b3DestroySolverSet( b3World* world, int setIndex )
 	set->setIndex = B3_NULL_INDEX;
 }
 
+// Purr: the touching contacts a set's bodies, which are waking, have with ones that were awake already, which took them as
+// static ones (b3World_HoldBodies)
+static void b3FindHeldContacts( b3World* world, const b3SolverSet* set, int* contactIds )
+{
+	int count = 0;
+	for ( int i = 0; i < set->bodySims.count; ++i )
+	{
+		int contactKey = world->bodies.data[set->bodySims.data[i].bodyId].headContactKey;
+		while ( contactKey != B3_NULL_INDEX )
+		{
+			const b3Contact* contact = b3Array_Get( world->contacts, contactKey >> 1 );
+			if ( contact->setIndex == b3_awakeSet && contact->colorIndex != B3_NULL_INDEX )
+			{
+				contactIds[count++] = contactKey >> 1;
+			}
+			contactKey = contact->edges[contactKey & 1].nextKey;
+		}
+	}
+}
+
+// Purr: ...which are between two awake bodies once the set woke. Each was in the awake one's island alone, in a color the
+// held one may have another contact in: it's in the island of both from here on, and a color neither is in.
+static void b3RelinkHeldContacts( b3World* world, const int* contactIds, int count )
+{
+	for ( int i = 0; i < count; ++i )
+	{
+		b3Contact* contact = b3Array_Get( world->contacts, contactIds[i] );
+		b3SnapTouchContact( world, contactIds[i] );
+		b3RemoveContactFromGraph( world, contact->edges[0].bodyId, contact->edges[1].bodyId, contact->colorIndex,
+								  contact->localIndex, ( contact->flags & b3_simMeshContact ) != 0 );
+		contact->colorIndex = B3_NULL_INDEX;
+		b3UnlinkContact( world, contact );
+		b3LinkContact( world, contact );
+	}
+	for ( int i = 0; i < count; ++i )
+	{
+		b3AddContactToGraph( world, b3Array_Get( world->contacts, contactIds[i] ) );
+	}
+}
+
+// Purr: whether a joint is between two islands: one whose other body isn't dynamic and stayed awake as this one was held
+static inline bool b3IsPartedJoint( b3World* world, const b3Joint* joint )
+{
+	int islandIdA = world->bodies.data[joint->edges[0].bodyId].islandId;
+	int islandIdB = world->bodies.data[joint->edges[1].bodyId].islandId;
+	return joint->islandId != B3_NULL_INDEX && islandIdA != B3_NULL_INDEX && islandIdB != B3_NULL_INDEX && islandIdA != islandIdB;
+}
+
+// Purr: ...which makes them one island again, as the joint did when it was made. The bodies that woke are the awake
+// set's `count` from `first` on.
+static void b3RelinkHeldJoints( b3World* world, int first, int count )
+{
+	for ( int i = 0; i < count; ++i )
+	{
+		// Linking wakes the other body where it fell asleep since, whose bodies come after these
+		int bodyId = world->solverSets.data[b3_awakeSet].bodySims.data[first + i].bodyId;
+		int jointKey = world->bodies.data[bodyId].headJointKey;
+		while ( jointKey != B3_NULL_INDEX )
+		{
+			b3Joint* joint = b3Array_Get( world->joints, jointKey >> 1 );
+			jointKey = joint->edges[jointKey & 1].nextKey;
+			if ( b3IsPartedJoint( world, joint ) )
+			{
+				b3UnlinkJoint( world, joint );
+				b3LinkJoint( world, joint );
+			}
+		}
+	}
+}
+
 // Wake a solver set. Does not merge islands.
 // Contacts can be in several places:
 // 1. non-touching contacts in the disabled set
@@ -43,6 +113,14 @@ void b3WakeSolverSet( b3World* world, int setIndex )
 	b3SolverSet* set = b3Array_Get( world->solverSets, setIndex );
 	b3SolverSet* awakeSet = b3Array_Get( world->solverSets, b3_awakeSet );
 	b3SolverSet* disabledSet = b3Array_Get( world->solverSets, b3_disabledSet );
+
+	// Purr: how many contacts its bodies have with awake ones that took them as static ones (b3World_HoldBodies)
+	int heldCount = 0;
+
+	// Purr: where the bodies that wake come in the awake set, and how many joints they have with one of another island
+	int firstWoken = awakeSet->bodySims.count;
+	int wokenCount = set->bodySims.count;
+	int partedJoints = 0;
 
 	b3Body* bodies = world->bodies.data;
 
@@ -89,7 +167,8 @@ void b3WakeSolverSet( b3World* world, int setIndex )
 				// If this contact is awake but not touching I need to fixup the body sim index here.
 				if ( contact->setIndex == b3_awakeSet )
 				{
-					B3_ASSERT( contact->colorIndex == B3_NULL_INDEX );
+					// Purr: one that touches, whose other body was awake as this one was held, is linked anew
+					heldCount += contact->colorIndex != B3_NULL_INDEX ? 1 : 0;
 					if ( edgeIndex == 0 )
 					{
 						contact->encodedBodySimA = encodedBodySimIndex;
@@ -137,6 +216,13 @@ void b3WakeSolverSet( b3World* world, int setIndex )
 		}
 	}
 
+	int* heldContacts = NULL;
+	if ( heldCount > 0 )
+	{
+		heldContacts = b3AllocScratch( (size_t)heldCount * sizeof( int ) );
+		b3FindHeldContacts( world, set, heldContacts );
+	}
+
 	// Transfer touching contacts from sleeping set to constraint graph.
 	{
 		int contactCount = set->contactIndices.count;
@@ -162,6 +248,7 @@ void b3WakeSolverSet( b3World* world, int setIndex )
 			B3_ASSERT( joint->setIndex == setIndex );
 			b3AddJointToGraph( world, jointSim, joint );
 			joint->setIndex = b3_awakeSet;
+			partedJoints += b3IsPartedJoint( world, joint ) ? 1 : 0;
 		}
 	}
 
@@ -183,8 +270,22 @@ void b3WakeSolverSet( b3World* world, int setIndex )
 	}
 
 	// destroy the sleeping set
+	// Purr: a held one that woke is held again (b3World_IsHolding)
+	world->heldWoke |= set->held;
 	b3DestroySolverSet( world, setIndex );
+
+	if ( heldCount > 0 )
+	{
+		b3RelinkHeldContacts( world, heldContacts, heldCount );
+		b3FreeScratch( heldContacts, (size_t)heldCount * sizeof( int ) );
+	}
+	if ( partedJoints > 0 )
+	{
+		b3RelinkHeldJoints( world, firstWoken, wokenCount );
+	}
 }
+
+static void b3SleepIsland( b3World* world, int islandId );
 
 void b3TrySleepIsland( b3World* world, int islandId )
 {
@@ -210,6 +311,14 @@ void b3TrySleepIsland( b3World* world, int islandId )
 			}
 		}
 	}
+
+	b3SleepIsland( world, islandId );
+}
+
+// Purr: puts an awake island to sleep as it is, apart from whether it may (b3TrySleepIsland)
+static void b3SleepIsland( b3World* world, int islandId )
+{
+	b3Island* island = b3Array_Get( world->islands, islandId );
 
 	// island is sleeping
 	// - create new sleeping solver set
@@ -328,6 +437,20 @@ void b3TrySleepIsland( b3World* world, int islandId )
 				{
 					// contact is touching and will be moved separately
 					B3_ASSERT( ( contact->flags & b3_contactTouchingFlag ) != 0 );
+
+					// Purr: but one of another island's, whose body stays awake as this one is held
+					// (b3World_HoldBodies): the solver takes this one as a body that doesn't move
+					if ( contact->islandId != islandId )
+					{
+						if ( edgeIndex == 0 )
+						{
+							contact->encodedBodySimA = B3_NULL_INDEX;
+						}
+						else
+						{
+							contact->encodedBodySimB = B3_NULL_INDEX;
+						}
+					}
 					continue;
 				}
 
@@ -611,6 +734,13 @@ void b3MergeSolverSets( b3World* world, int setId1, int setId2 )
 		}
 	}
 
+	// Purr: a held set joined with one that isn't holds nothing from here on: what's to be held is held again
+	if ( set1->held != set2->held )
+	{
+		set1->held = false;
+		world->heldWoke = true;
+	}
+
 	// destroy the merged set
 	// Warning: need to be careful not to destroy things that got transferred, like triangle caches.
 	b3DestroySolverSet( world, setId2 );
@@ -746,31 +876,231 @@ bool b3IsHeldBody( b3World* world, const b3Body* body )
 		   b3Array_Get( world->solverSets, body->setIndex )->held;
 }
 
-// Purr: whether every body of a set's or an island's is one of those given (a bit for each body id)
-static bool b3AllGiven( const uint64_t* given, const int* bodyIds, int count, int stride )
+// Purr: how many bodies of a set's or an island's are among those given (a bit for each body id)
+static int b3CountGiven( const uint64_t* given, const int* bodyIds, int count, int stride )
 {
+	int found = 0;
 	for ( int i = 0; i < count; ++i )
 	{
 		int bodyId = *(const int*)( (const char*)bodyIds + (size_t)i * (size_t)stride );
-		if ( ( given[bodyId >> 6] & ( (uint64_t)1 << ( bodyId & 63 ) ) ) == 0 )
+		found += (int)( given[bodyId >> 6] >> ( bodyId & 63 ) & 1 );
+	}
+	return found;
+}
+
+// Purr: how many bodies that would be held stay awake for what they do to the ones that aren't: this many and one more
+// for every four of those (b3KeepReached)
+#define B3_REACH_LEAST 64
+#define B3_REACH_SHARE 4
+
+static inline bool b3IsGiven( const uint64_t* given, int bodyId )
+{
+	return ( given[bodyId >> 6] & ( (uint64_t)1 << ( bodyId & 63 ) ) ) != 0;
+}
+
+static inline void b3TakeGiven( uint64_t* given, int bodyId )
+{
+	given[bodyId >> 6] &= ~( (uint64_t)1 << ( bodyId & 63 ) );
+}
+
+// Purr: wakes the sleeping sets whose bodies awake ones touch: ones held before, where another held one woke or the
+// world was made from an image since. What's between them is one island again, to be held or not by what's far now, as a
+// contact of two bodies that sleep in two sets would be in the wrong one once either wakes.
+static void b3WakeTouched( b3World* world )
+{
+	const b3SolverSet* awakeSet = b3Array_Get( world->solverSets, b3_awakeSet );
+	int contactCount = 0;
+	for ( int i = 0; i < awakeSet->islandSims.count; ++i )
+	{
+		contactCount += world->islands.data[awakeSet->islandSims.data[i].islandId].contacts.count;
+	}
+	size_t idsSize = (size_t)( contactCount > 0 ? contactCount : 1 ) * sizeof( int );
+	int* bodyIds = b3AllocScratch( idsSize );
+	int count = 0;
+	for ( int i = 0; i < awakeSet->islandSims.count; ++i )
+	{
+		const b3Island* island = world->islands.data + awakeSet->islandSims.data[i].islandId;
+		for ( int k = 0; k < island->contacts.count; ++k )
 		{
-			return false;
+			const b3ContactLink* link = island->contacts.data + k;
+			if ( world->bodies.data[link->bodyIdA].setIndex >= b3_firstSleepingSet )
+			{
+				bodyIds[count++] = link->bodyIdA;
+			}
+			else if ( world->bodies.data[link->bodyIdB].setIndex >= b3_firstSleepingSet )
+			{
+				bodyIds[count++] = link->bodyIdB;
+			}
 		}
 	}
-	return count > 0;
+	for ( int i = 0; i < count; ++i )
+	{
+		int setIndex = world->bodies.data[bodyIds[i]].setIndex;
+		if ( setIndex >= b3_firstSleepingSet )
+		{
+			b3WakeSolverSet( world, setIndex );
+		}
+	}
+	b3FreeScratch( bodyIds, idsSize );
+}
+
+// Purr: takes from the bodies to hold the ones that move what isn't held: all that's joined to a dynamic body that
+// stays awake, by any number of joints, and what touches one, the nearest by contacts first, as far as
+// B3_REACH_LEAST goes. So a crate being pushed gives way as it does on the server, a rag doll isn't torn in two, and
+// a pile a body is in the middle of doesn't come along whole. A body that isn't dynamic feels nothing, so nothing
+// stays awake for it.
+static void b3KeepReached( b3World* world, uint64_t* given )
+{
+	b3SolverSet* awakeSet = b3Array_Get( world->solverSets, b3_awakeSet );
+	int awakeCount = awakeSet->bodySims.count;
+	size_t queueSize = (size_t)( awakeCount > 0 ? awakeCount : 1 ) * sizeof( int );
+	int* queue = b3AllocScratch( queueSize );
+	int count = 0;
+	for ( int i = 0; i < awakeCount; ++i )
+	{
+		int bodyId = awakeSet->bodySims.data[i].bodyId;
+		if ( b3IsGiven( given, bodyId ) == false )
+		{
+			queue[count++] = bodyId;
+		}
+	}
+
+	int left = B3_REACH_LEAST + count / B3_REACH_SHARE;
+	for ( int i = 0; i < count; ++i )
+	{
+		b3Body* body = b3Array_Get( world->bodies, queue[i] );
+		if ( body->type != b3_dynamicBody )
+		{
+			continue;
+		}
+
+		int jointKey = body->headJointKey;
+		while ( jointKey != B3_NULL_INDEX )
+		{
+			b3Joint* joint = b3Array_Get( world->joints, jointKey >> 1 );
+			int otherId = joint->edges[( jointKey & 1 ) ^ 1].bodyId;
+			jointKey = joint->edges[jointKey & 1].nextKey;
+			if ( b3IsGiven( given, otherId ) && world->bodies.data[otherId].setIndex == b3_awakeSet )
+			{
+				b3TakeGiven( given, otherId );
+				queue[count++] = otherId;
+			}
+		}
+
+		int contactKey = left > 0 ? body->headContactKey : B3_NULL_INDEX;
+		while ( contactKey != B3_NULL_INDEX && left > 0 )
+		{
+			b3Contact* contact = b3Array_Get( world->contacts, contactKey >> 1 );
+			int otherId = contact->edges[( contactKey & 1 ) ^ 1].bodyId;
+			contactKey = contact->edges[contactKey & 1].nextKey;
+			if ( ( contact->flags & b3_contactTouchingFlag ) != 0 && b3IsGiven( given, otherId ) &&
+				 world->bodies.data[otherId].setIndex == b3_awakeSet )
+			{
+				b3TakeGiven( given, otherId );
+				queue[count++] = otherId;
+				left -= 1;
+			}
+		}
+	}
+	b3FreeScratch( queue, queueSize );
+}
+
+// Purr: an awake body that isn't to be held
+static inline bool b3StaysAwake( b3World* world, const uint64_t* given, int bodyId )
+{
+	return world->bodies.data[bodyId].setIndex == b3_awakeSet && b3IsGiven( given, bodyId ) == false;
+}
+
+// Purr: the bodies of an awake island that are to be held, into an island of their own, with what's between them alone.
+// A contact with a body that stays awake is that one's, as when one starts (b3LinkContact). Which island it is.
+static int b3PartHeld( b3World* world, const uint64_t* given, int islandId, int heldCount )
+{
+	int partId = b3CreateIsland( world, b3_awakeSet )->islandId;
+	b3Island* part = b3Array_Get( world->islands, partId );
+	b3Island* island = b3Array_Get( world->islands, islandId );
+	b3Array_Reserve( part->bodies, heldCount );
+	b3Array_Reserve( part->contacts, island->contacts.count );
+	b3Array_Reserve( part->joints, island->joints.count );
+
+	int kept = 0;
+	for ( int i = 0; i < island->bodies.count; ++i )
+	{
+		int bodyId = island->bodies.data[i];
+		b3Body* body = b3Array_Get( world->bodies, bodyId );
+		if ( b3IsGiven( given, bodyId ) )
+		{
+			body->islandId = partId;
+			body->islandIndex = part->bodies.count;
+			b3Array_Push( part->bodies, bodyId );
+		}
+		else
+		{
+			body->islandIndex = kept;
+			island->bodies.data[kept++] = bodyId;
+		}
+	}
+	island->bodies.count = kept;
+
+	kept = 0;
+	for ( int i = 0; i < island->contacts.count; ++i )
+	{
+		b3ContactLink link = island->contacts.data[i];
+		b3Contact* contact = b3Array_Get( world->contacts, link.contactId );
+		if ( b3StaysAwake( world, given, link.bodyIdA ) || b3StaysAwake( world, given, link.bodyIdB ) )
+		{
+			contact->islandIndex = kept;
+			island->contacts.data[kept++] = link;
+		}
+		else
+		{
+			contact->islandId = partId;
+			contact->islandIndex = part->contacts.count;
+			b3Array_Push( part->contacts, link );
+		}
+	}
+	island->contacts.count = kept;
+
+	// All that's joined to a dynamic body that stays awake stays awake (b3KeepReached), so a joint with a held
+	// body moves nothing that isn't
+	kept = 0;
+	for ( int i = 0; i < island->joints.count; ++i )
+	{
+		b3JointLink link = island->joints.data[i];
+		b3Joint* joint = b3Array_Get( world->joints, link.jointId );
+		if ( b3IsGiven( given, link.bodyIdA ) == false && b3IsGiven( given, link.bodyIdB ) == false )
+		{
+			joint->islandIndex = kept;
+			island->joints.data[kept++] = link;
+		}
+		else
+		{
+			joint->islandId = partId;
+			joint->islandIndex = part->joints.count;
+			b3Array_Push( part->joints, link );
+		}
+	}
+	island->joints.count = kept;
+
+	// Neither may be connected any more
+	part->constraintRemoveCount = island->constraintRemoveCount + 1;
+	island->constraintRemoveCount += 1;
+	return partId;
 }
 
 // Purr: hold bodies for a client's predicted ticks, which leave out what's far from its player (box3d.h).
-// What it writes is followed as falling asleep is (b3TrySleepIsland), and the sets with them (b3SnapTrack).
+// What it writes is followed as falling asleep is (b3SleepIsland), and the sets with them (b3SnapTrack).
 void b3World_HoldBodies( b3WorldId worldId, const b3BodyId* bodyIds, int count )
 {
 	b3World* world = b3GetWorldFromId( worldId );
 	B3_ASSERT( world->locked == false );
-	if ( world->locked || world->holding || count <= 0 )
+	if ( world->locked || b3World_IsHolding( worldId ) || count <= 0 )
 	{
 		return;
 	}
 
+	b3WakeTouched( world );
+
+	// The static ones are left out: they're in no island, and nothing else tells them from an awake one below
 	int words = ( world->bodies.count + 63 ) >> 6;
 	uint64_t* given = b3AllocScratch( (size_t)words * sizeof( uint64_t ) );
 	memset( given, 0, (size_t)words * sizeof( uint64_t ) );
@@ -781,8 +1111,12 @@ void b3World_HoldBodies( b3WorldId worldId, const b3BodyId* bodyIds, int count )
 			continue;
 		}
 		int bodyId = bodyIds[i].index1 - 1;
-		given[bodyId >> 6] |= (uint64_t)1 << ( bodyId & 63 );
+		if ( world->bodies.data[bodyId].setIndex >= b3_awakeSet )
+		{
+			given[bodyId >> 6] |= (uint64_t)1 << ( bodyId & 63 );
+		}
 	}
+	b3KeepReached( world, given );
 
 	// Sleeping sets of given bodies alone stay so. A set made by an island falling asleep below isn't
 	// looked at again: it's held as it's made.
@@ -790,52 +1124,57 @@ void b3World_HoldBodies( b3WorldId worldId, const b3BodyId* bodyIds, int count )
 	for ( int setIndex = b3_firstSleepingSet; setIndex < setCount; ++setIndex )
 	{
 		b3SolverSet* set = world->solverSets.data + setIndex;
-		if ( set->setIndex == B3_NULL_INDEX || set->bodySims.count == 0 )
+		if ( set->setIndex == B3_NULL_INDEX || set->bodySims.count == 0 || set->held )
 		{
 			continue;
 		}
-		if ( b3AllGiven( given, &set->bodySims.data[0].bodyId, set->bodySims.count, (int)sizeof( b3BodySim ) ) )
+		if ( b3CountGiven( given, &set->bodySims.data[0].bodyId, set->bodySims.count, (int)sizeof( b3BodySim ) ) ==
+			 set->bodySims.count )
 		{
 			set->held = true;
 			b3SnapTouchSleepingSet( world, setIndex );
 		}
 	}
 
-	// Awake islands of given bodies alone fall asleep, held. Which, first: each one that falls asleep
+	// The given bodies of awake islands fall asleep, held. Which islands, first: each one that falls asleep
 	// moves others in the awake set's array.
 	b3SolverSet* awakeSet = b3Array_Get( world->solverSets, b3_awakeSet );
 	int islandCount = awakeSet->islandSims.count;
-	int* islandIds = b3AllocScratch( ( islandCount > 0 ? islandCount : 1 ) * sizeof( int ) );
-	int holdCount = 0;
+	size_t idsSize = (size_t)( islandCount > 0 ? islandCount : 1 ) * sizeof( int );
+	int* islandIds = b3AllocScratch( idsSize );
 	for ( int i = 0; i < islandCount; ++i )
 	{
-		int islandId = awakeSet->islandSims.data[i].islandId;
-		b3Island* island = b3Array_Get( world->islands, islandId );
-		if ( b3AllGiven( given, island->bodies.data, island->bodies.count, (int)sizeof( int ) ) )
-		{
-			islandIds[holdCount++] = islandId;
-		}
+		islandIds[i] = awakeSet->islandSims.data[i].islandId;
 	}
 
 	world->holding = true;
-	for ( int i = 0; i < holdCount; ++i )
+	world->heldWoke = false;
+	for ( int i = 0; i < islandCount; ++i )
 	{
-		b3Island* island = b3Array_Get( world->islands, islandIds[i] );
-		int firstBodyId = island->bodies.data[0];
-		b3TrySleepIsland( world, islandIds[i] );
-		b3Body* body = b3Array_Get( world->bodies, firstBodyId );
-		if ( body->setIndex >= b3_firstSleepingSet )
+		int islandId = islandIds[i];
+		b3Island* island = b3Array_Get( world->islands, islandId );
+		int heldCount = b3CountGiven( given, island->bodies.data, island->bodies.count, (int)sizeof( int ) );
+		if ( heldCount == 0 )
 		{
-			b3Array_Get( world->solverSets, body->setIndex )->held = true;
+			continue;
 		}
+		if ( heldCount < island->bodies.count )
+		{
+			islandId = b3PartHeld( world, given, islandId, heldCount );
+		}
+		int firstBodyId = b3Array_Get( world->islands, islandId )->bodies.data[0];
+		b3SleepIsland( world, islandId );
+		b3Array_Get( world->solverSets, world->bodies.data[firstBodyId].setIndex )->held = true;
 	}
 
-	b3FreeScratch( islandIds, ( islandCount > 0 ? islandCount : 1 ) * sizeof( int ) );
+	b3FreeScratch( islandIds, idsSize );
 	b3FreeScratch( given, (size_t)words * sizeof( uint64_t ) );
+	b3ValidateSolverSets( world );
+	b3ValidateContacts( world );
 }
 
 bool b3World_IsHolding( b3WorldId worldId )
 {
 	b3World* world = b3GetWorldFromId( worldId );
-	return world != NULL && world->holding;
+	return world != NULL && world->holding && world->heldWoke == false;
 }

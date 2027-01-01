@@ -1708,6 +1708,13 @@ static bool note_task_side(const checker *c, const int side, const loc at)
     return note_side(c->method, side, at);
 }
 
+// A call of `site.to`. Where no code makes it (a default, a constant), nothing says whose it is
+static void note_call(checker *c, const call_site site)
+{
+    if (site.from) vec_push(c->calls, site);
+    else site.to->called_by_none = true;
+}
+
 // Code that uses a struct's operator calls it, so what the operator's code
 // does (calling C) counts for the code that uses it too.
 static void note_operator_call(checker *c, decl *op, const expr *e)
@@ -1715,11 +1722,8 @@ static void note_operator_call(checker *c, decl *op, const expr *e)
     decl *from = reading_code(c);
     if (!op) return;
     const call_site site = {from, op, e, c->parallel != NULL, c->compare != NULL, c->in_sanitize, c->in_extrapolate, false, false};
-    if (!from) {
-        vec_push(c->bare, site);
-        return;
-    }
-    vec_push(c->calls, site);
+    if (!from) vec_push(c->bare, site);
+    note_call(c, site);
 }
 
 static bool device_group_type(const type t)
@@ -3870,6 +3874,7 @@ static bool unity_authored(const loc at)
 // none. Such a value names nothing that isn't in the text (field.code_writes)
 static bool authored_value(const expr *e)
 {
+    e = unboxed(e);
     if (e->prefab_reference || e->kind == E_DEFAULT || e->kind == E_NULL) return true;
     if (e->kind != E_LIST || e->entries || e->sized) return false;
     for (int i = 0; i < e->args.count; i++) {
@@ -3887,6 +3892,9 @@ static bool gives_entities(const type t)
     return false;
 }
 
+// The struct as it's written, of a class that is kept as an object: what either's field has, the other's has (tick_places.inc)
+static const decl *written_struct(const decl *d) { return d && d->is_object && !d->is_box ? d->value_of : d; }
+
 static void note_give(const checker *c, const void *to, const str field, const expr *value, const expr *under)
 {
     const entity_give give = {to, field, value, under, reading_code(c)};
@@ -3899,9 +3907,9 @@ static void note_give_at(const checker *c, const expr *target, const expr *value
     if (!gives_entities(value->type)) return;
     const bool into = target->kind == E_INDEX || target->type.kind == TY_LIST || target->type.kind == TY_SET;
     while (target->kind == E_INDEX) target = target->object;
-    if (target->kind == E_MEMBER && target->field && target->object) note_give(c, target->object->type.decl, target->field->name, value, NULL);
+    if (target->kind == E_MEMBER && target->field && target->object) note_give(c, written_struct(target->object->type.decl), target->field->name, value, NULL);
     if (target->kind != E_NAME) return;
-    if (target->bind == BIND_FIELD && target->field && c->method) note_give(c, c->method->owner, target->field->name, value, NULL);
+    if (target->bind == BIND_FIELD && target->field && c->method) note_give(c, written_struct(c->method->owner), target->field->name, value, NULL);
     if (target->bind == BIND_LOCAL && into) note_give(c, target->local, (str){0}, value, NULL);
 }
 
@@ -4006,7 +4014,7 @@ static type check_literal(checker *c, expr *e)
         }
         if (!authored_value(init->value)) {
             init->field->code_writes = true;
-            if (gives_entities(value)) note_give(c, d, init->name, init->value, NULL);
+            if (gives_entities(value)) note_give(c, written_struct(d), init->name, init->value, NULL);
         }
         for (int j = 0; j < i; j++) {
             if (str_eq(e->inits.items[j].name, init->name)) {
@@ -5852,12 +5860,8 @@ static void check_method_args(checker *c, expr *e, decl *m)
     e->method = m;
     note_edit_call(c, m);
     e->names_taken = true;
-    decl *from = reading_code(c);
-    if (from) {
-        const call_site site = {from, m, e, c->parallel != NULL, c->compare != NULL, c->in_sanitize, c->in_extrapolate,
-                                c->statement_call == e, c->loop_depth > 0 || c->loop_header > 0};
-        vec_push(c->calls, site);
-    }
+    note_call(c, (call_site){reading_code(c), m, e, c->parallel != NULL, c->compare != NULL, c->in_sanitize, c->in_extrapolate,
+                             c->statement_call == e, c->loop_depth > 0 || c->loop_header > 0});
     int *param_of = arena_alloc(sizeof(int) * (size_t)(e->args.count ? e->args.count : 1));
     const bool bound = bind_args(c, e, m, param_of, true), goes_out = c->goes_out;
     c->goes_out = takes_copies(m);
@@ -7250,12 +7254,8 @@ static decl *check_overloaded_args(checker *c, expr *e, decl *first)
     e->call = m->kind == DECL_FUNCTION ? CALL_FUNCTION : CALL_METHOD;
     e->method = m;
     note_edit_call(c, m);
-    decl *from = reading_code(c);
-    if (from) {
-        const call_site site = {from, m, e, c->parallel != NULL, c->compare != NULL, c->in_sanitize, c->in_extrapolate,
-                                c->statement_call == e, c->loop_depth > 0 || c->loop_header > 0};
-        vec_push(c->calls, site);
-    }
+    note_call(c, (call_site){reading_code(c), m, e, c->parallel != NULL, c->compare != NULL, c->in_sanitize, c->in_extrapolate,
+                             c->statement_call == e, c->loop_depth > 0 || c->loop_header > 0});
     const bool goes_out = c->goes_out;
     c->goes_out = takes_copies(m);
     for (int i = 0; i < written; i++) {
@@ -8029,10 +8029,55 @@ static void camera_part_of(checker *c, const expr *object, const str reader)
     }
 }
 
-// The camera an input carries is read in `e`. In a view or a local handler that's no part of how the match goes.
+// The camera an input carries is read in `e`. Whether that's part of how the match goes: settle_cameras.
 static void note_camera(checker *c, const expr *e)
 {
-    if (!is_local_code(reading_code(c))) c->prog->camera_goes_by |= e == c->camera_object ? c->camera_part : CAMERA_WHOLE;
+    vec_push(c->prog->camera_reads, ((camera_read){reading_code(c), e == c->camera_object ? c->camera_part : CAMERA_WHOLE}));
+}
+
+// A local handler that doesn't wait: it has this machine's state, and no match's
+static bool local_handler(const decl *d)
+{
+    return is_local_code(d) && !d->is_view && !d->is_async;
+}
+
+// Whether only the calls of it that the checker saw run a function. Any other code runs for a reason of its own.
+static bool run_by_calls(const decl *code)
+{
+    return (code->kind == DECL_FUNCTION || code->kind == DECL_METHOD) && code->body && !code->called_by_none && !code->attributes.count
+        && !code->is_extern && !code->is_virtual && !code->is_override && !code->replaced_by && !code->is_worker && !code->embed_worker
+        && !code->native_entry && !code->is_interpolate && !code->is_build;
+}
+
+// Which parts of the cameras in the inputs the match goes by: those its systems, handlers, tasks and inputs read, and
+// every function one of them gets to. What only views and other local code get to is no part of it: a guess that was
+// wrong in that alone is right (purr_game.give_unread). Where it isn't sure who runs a function, the match does.
+static void settle_cameras(const checker *c)
+{
+    program *prog = c->prog;
+    if (!prog->camera_reads.count) return;
+    for (int i = 0; i < c->calls.count; i++) {
+        const call_site *site = &c->calls.items[i];
+        const decl *from = site->from;
+        const char *who = local_handler(from) ? "a local handler" : from->is_interpolate ? "Interpolate" : from->is_operator ? "an operator"
+                        : from->kind != DECL_INPUT ? NULL : site->extrapolating ? "Extrapolate" : site->sanitizing ? "Sanitize" : "Sample";
+        if (!who || !site->to->reads_cameras) continue; // (Any other code is handed the match's world, or its callers answer for it)
+        diag_error_rule(site->call->at, "'" STR_FMT "' reads a player's camera, so %s can't call it", STR_ARG(site->to->name), who);
+        diag_note("call it in a %s", local_handler(from) ? "view" : "system");
+    }
+#define MATCH_RUNS(code) (!is_local_code(code) && ((code)->match_runs || !run_by_calls(code)))
+    for (bool changed = true; changed;) {
+        changed = false;
+        for (int i = 0; i < c->calls.count; i++) { // (Of async functions too)
+            const call_site *site = &c->calls.items[i];
+            if (!site->to->match_runs && MATCH_RUNS(site->from)) site->to->match_runs = changed = true;
+        }
+    }
+    for (int i = 0; i < prog->camera_reads.count; i++) {
+        const camera_read *read = &prog->camera_reads.items[i];
+        if (!read->code || MATCH_RUNS(read->code)) prog->camera_goes_by |= read->part;
+    }
+#undef MATCH_RUNS
 }
 
 static type check_call(checker *c, expr *e)
@@ -8665,8 +8710,14 @@ static type check_player_camera_call(checker *c, expr *e)
                           "a handler, a view or a function they call", c->in_input ? input_code(c) : "this code");
         return T_ERR;
     }
+    if (local_handler(code)) {
+        diag_error_rule(e->at, "a local handler can't read a player's camera");
+        diag_note("read it in a view");
+        return T_ERR;
+    }
     if (in_async_function(c) && !note_side(code, TASK_MATCH, e->at)) return T_ERR;
     code->reads_cameras = code->world_match = true;
+    vec_push(c->prog->camera_reads, ((camera_read){code, CAMERA_WHOLE}));
     c->prog->player_camera->named = true;
     e->call = CALL_PLAYER_CAMERA;
     return (type){TY_STRUCT, c->prog->player_camera};
@@ -11150,6 +11201,7 @@ static type check_method(checker *c, expr *e)
                        STR_ARG(e->name));
             return T_ERR;
         }
+        if (c->prog->shards && str_eq_c(owner, "Shards") && reading_code(c)) reading_code(c)->reads_shard = true;
         if (str_eq_c(owner, "Shards") && str_eq_c(e->name, "Of") && c->system && !local_code(c)) {
             diag_error_rule(e->at, "only views and local handlers can call Shards.Of");
             return T_ERR;
@@ -12600,6 +12652,8 @@ static type check_member(checker *c, expr *e)
         if (str_eq_c(e->object->name, "Application") && str_eq_c(e->member, "title")) c->prog->uses_title = true;
         if (str_eq_c(e->object->name, "Frame") && refuse_frame_clock(c, e->at, e->member, false)) return T_ERR;
         const type member = resolve_builtin_member(e->object->name, e);
+        if (c->prog->shards && str_eq_c(e->object->name, "Shards") && str_eq_c(e->member, "delay") && reading_code(c))
+            reading_code(c)->reads_shard = true;
         if (str_eq_c(e->object->name, "Frame") && member.kind == TY_ERROR) {
             diag_note("use 'Frame.dt', the seconds since this machine's previous frame");
         } else if (str_eq_c(e->object->name, "Frame")) {
@@ -17958,12 +18012,8 @@ static void check_assign(checker *c, const stmt *s)
         set->type = T_VOID_;
         vec_push(set->args, assigned);
         vec_push(set->arg_want, target);
-        decl *from = reading_code(c);
-        if (from) {
-            const call_site site = {from, method, set, c->parallel != NULL, c->compare != NULL, c->in_sanitize, c->in_extrapolate,
-                                    true, c->loop_depth > 0 || c->loop_header > 0};
-            vec_push(c->calls, site);
-        }
+        note_call(c, (call_site){reading_code(c), method, set, c->parallel != NULL, c->compare != NULL, c->in_sanitize, c->in_extrapolate,
+                                 true, c->loop_depth > 0 || c->loop_header > 0});
         ((stmt *)s)->property_set = set;
         if (!c->step_assignment) {
             ((stmt *)s)->kind = S_EXPR;
@@ -30313,7 +30363,6 @@ bool check(program *prog)
         decl *owner = prog->decls.items[i];
         for (int k = -1; k < owner->methods.count; k++) {
             decl *code = k < 0 ? owner : owner->methods.items[k];
-            if (code->reads_cameras && !is_local_code(code)) prog->camera_goes_by = CAMERA_WHOLE;
             if ((code->preparation_reads & 1u) && code->kind == DECL_SYSTEM && code->is_local
                 && !code->is_view && !code->is_async)
                 diag_error_rule(code->at, "a local handler can't call Scene.IsPrepared: call it in a view");
@@ -30341,6 +30390,7 @@ bool check(program *prog)
         else if (site->from->kind == DECL_SYSTEM && !is_local_code(site->from))
             diag_error_rule(site->call->at, "only local code can call this helper, which uses Scene.IsPrepared");
     }
+    settle_cameras(&c);
     check_render_resource_calls(&c);
     check_io_calls(&c);
     check_frame_time_calls(&c);

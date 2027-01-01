@@ -388,7 +388,8 @@ void b2CreateContact( b2World* world, b2Shape* shapeA, b2Shape* shapeB )
 // - a body changes type from dynamic to kinematic or static
 // - a shape is destroyed
 // - contact filtering is modified
-void b2DestroyContact( b2World* world, b2Contact* contact )
+// Purr: `wakeBodies` as in Box3D: the step wakes none, as a held body (b2World_HoldBodies) stays so when one leaves it
+void b2DestroyContact( b2World* world, b2Contact* contact, bool wakeBodies )
 {
 	// Remove pair from set
 	uint64_t pairKey = B2_SHAPE_PAIR_KEY( contact->shapeIdA, contact->shapeIdB );
@@ -527,7 +528,7 @@ void b2DestroyContact( b2World* world, b2Contact* contact )
 	contact->localIndex = B2_NULL_INDEX;
 	b2FreeId( &world->contactIdPool, contactId );
 
-	if ( touching )
+	if ( wakeBodies && touching )
 	{
 		b2WakeBody( world, bodyA );
 		b2WakeBody( world, bodyB );

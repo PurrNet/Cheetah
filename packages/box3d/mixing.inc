@@ -24,7 +24,7 @@ static void mix_shape(const int64_t shape, const uint32_t by)
     note('M', &by, sizeof by);
 }
 
-#define MIXED_IN states_made // Which state of C's world its shapes are in (bridge.c)
+#define MIXED_IN on->made // Which state of C's world its shapes are in, of those in its arena (bridge.c, in_line)
 
 // The shapes of an entity (its records, shapes.inc) told how they mix, or `asked` whether they do so already
 static bool mix_entity(physics *p, const purr_entity *entity, const uint32_t by, const bool asked)
@@ -53,7 +53,7 @@ void b3t_keep_mixing(purr_rows *rows, physics *p)
         if (keeping && count && !purr_shard_world_now() && purr_rows_same(rows, PURR_ROWS_ENTITIES, 0, 0, &content, &version)
             && purr_rows_same(rows, 0, 0, sizeof(mixing), &content, &version)) {
             const uint64_t state[3] = {MIXED_IN, shapes_made, p->mixed};
-            key = run_key(rows, 'M', purr_hash_more(version, state, sizeof state));
+            key = run_key(rows, 'M', in_line(purr_hash_more(version, state, sizeof state)));
         }
         if (key && kept_has(key)) return;
     }

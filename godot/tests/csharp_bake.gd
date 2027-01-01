@@ -678,6 +678,14 @@ func _settings_in_code() -> void:
 			and other[0].begins_with("Max Players (8) in Project Settings > Cheetah does nothing, because"), str(agreed) + str(other))
 	for name: String in had:
 		ProjectSettings.set_setting(name, before[name])
+	var range_before: Variant = ProjectSettings.get_setting(PurrBuild.PREDICTION_RANGE)
+	ProjectSettings.set_setting(PurrBuild.PREDICTION_RANGE, 40.5)
+	var ranged := PurrBuildCSharp.new()._emit_scene_purr("component A\n{\n}\n", [], [], [], [], [], "none")
+	var left := PurrBuildCSharp.settings_unused("settings\n{\n}", false)
+	var has := PurrBuildCSharp.settings_unused("settings\n{\n    predictionRange = 40.5;\n}", false)
+	ProjectSettings.set_setting(PurrBuild.PREDICTION_RANGE, range_before)
+	_check("a prediction range is the game's, and one that settings in code put out of use is said", ranged.contains(" predictionRange = 40.5;") and left.size() == 1 \
+			and left[0].begins_with("Prediction Range (40.5) in Project Settings > Cheetah does nothing, because") and has.is_empty(), ranged + str(left) + str(has))
 	Engine.physics_ticks_per_second = 30
 	var slower := PurrBuildCSharp.settings_unused("settings\n{\n    maxPlayers = 4;\n}", false)
 	var same := PurrBuildCSharp.settings_unused("settings\n{\n    tickRate = 60;\n}", false)

@@ -1,0 +1,26 @@
+settings {
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 2;
+#endif
+}
+component Pilot { [Position] float2 at; }
+component Shot { [Position] float2 at; int age; }
+component Marker { [Position] float2 at; }
+input Controls { bool fire; }
+local singleton Picture { int age; }
+scene Main { }
+event(PlayerJoined joined) Join()
+{
+    Spawn(Pilot { }, Owner { player = joined.player });
+#if MARKER
+    Spawn(Marker { at = float2(100, 0) });
+#endif
+}
+system Fire(Controls input, with Pilot, with Owner)
+{
+    if (input.fire) Spawn(Shot { });
+}
+system Fly(mut Shot shot) { shot.age++; shot.at.x += 2; }
+view Show(Shot shot, mut Picture picture) { picture.age = shot.age + 1; }

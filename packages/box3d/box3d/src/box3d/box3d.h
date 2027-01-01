@@ -231,13 +231,14 @@ B3_API void b3World_EnableSSE2Fallback( b3WorldId worldId, bool flag );
 B3_API int b3World_GetAwakeBodyCount( b3WorldId worldId );
 
 /// Purr: hold these bodies where they are for the steps that follow, for a client's predicted ticks, which leave
-/// out what's far from its player. Each island all of whose bodies are given is put to sleep, and each sleeping
-/// set all of whose bodies are given stays asleep: a body touching one meets it as a static body, without waking
-/// it. An island with any other body in it isn't held. Only a restore of the world (its resident pages, or an
-/// image) lets them go; calls while the world holds bodies do nothing.
+/// out what's far from its player. A body touching a held one meets it as a static body, without waking it. Those
+/// that move what isn't given stay awake: all that's joined to a dynamic body that isn't held, and the nearest of
+/// what touches one, up to 64 and one more for every four that weren't given. So do the bodies of a sleeping set
+/// any of whose bodies wasn't given, which sleep on, and may wake. A restore of the world (its resident pages, or an
+/// image) lets them go. Calls while the world holds bodies do nothing, unless one woke since: then it's held again.
 B3_API void b3World_HoldBodies( b3WorldId worldId, const b3BodyId* bodyIds, int count );
 
-/// Purr: whether the world holds bodies (b3World_HoldBodies)
+/// Purr: whether the world holds bodies (b3World_HoldBodies), and none of them woke since
 B3_API bool b3World_IsHolding( b3WorldId worldId );
 
 /// Purr: the joints the next step measures (b3JointMeasures), which that step takes and no other: the request is
@@ -599,6 +600,19 @@ B3_API b3WorldId b3World_StructLoad( int worldId, const void* in );
 /// After a struct was put back, or a build took the arena over from another: the scratch this process has
 /// (the stack, the workers' arenas, the mutex), this build's callbacks and constants.
 B3_API void b3World_Relink( b3WorldId worldId, b3EnqueueTaskCallback* enqueue, b3FinishTaskCallback* finish, void* context );
+/// Leaves the slot of a world whose state's memory its owner lets go of whole: the scratch is freed, and nothing of the
+/// state is read, written or freed.
+B3_API void b3World_Abandon( b3WorldId worldId );
+/// Memory whose bytes were copied from `from` to `to`.
+typedef struct b3MovedRange
+{
+	const void* from;
+	const void* to;
+	size_t size;
+} b3MovedRange;
+/// After a struct was put back whose state's memory was copied to another address, all of it or a part: every pointer of
+/// the state's into one of the ranges points to the same place in its copy. Other pointers stay.
+B3_API void b3World_Rebase( b3WorldId worldId, const b3MovedRange* moved, int count );
 /// Says through b3SetTouchHooks what of the state may have been written since the last time: the bodies, shapes
 /// and contacts the snapshot track marked, with their manifolds, and the rest of the state whole, but for what
 /// holds nothing between steps. Then starts the marks over, as an image does. A world that had something done

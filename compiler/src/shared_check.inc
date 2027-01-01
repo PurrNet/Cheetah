@@ -1565,6 +1565,10 @@ static void shared_effects(program *prog)
         d->can_cycle = false;
         d->cycle_scc = -1;
         if (d->kind == DECL_STRUCT && d->is_shared) {
+            if (prog->shared_structs.count == MAX_OBJECT_TYPES) {
+                diag_error_rule(d->at, "too many types of objects; the limit is %d for now", MAX_OBJECT_TYPES);
+                break;
+            }
             d->shared_index = prog->shared_structs.count;
             vec_push(prog->shared_structs, d);
         }
@@ -1572,8 +1576,9 @@ static void shared_effects(program *prog)
     if (!prog->shared_structs.count) return;
     prog->uses_shared = true;
     shared_prog = prog;
-    shared_every = mask_none();
-    for (int i = 0; i < prog->shared_structs.count; i++) shared_every = mask_or(shared_every, mask_bit(i));
+    uint64_t every[MAX_OBJECT_TYPES / 64] = {0};
+    for (int i = 0; i < prog->shared_structs.count; i++) every[i / 64] |= (uint64_t)1 << (i % 64);
+    shared_every = mask_of(every, MAX_OBJECT_TYPES / 64);
     for (int i = 0; i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
         if (d->kind == DECL_GENERIC_STRUCT) continue; // (Its code is each instance's own)

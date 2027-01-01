@@ -1215,6 +1215,7 @@ static func settings_unused(block: String, script_unused: bool) -> PackedStringA
 			["Late Joiners", _build().LATE_JOINERS, "lateJoiners", "Checked"], ["Late Join Limit", _build().LATE_JOIN_LIMIT, "lateJoinLimit", str(PurrLower.DEFAULT_LATE_JOIN_LIMIT)],
 			["Host Migration", _build().HOST_MIGRATION, "hostMigration", "false"], ["Propagate Ownership", _build().PROPAGATE_OWNERSHIP, "propagateOwnership", "true"],
 			["Max Rewind", _build().MAX_REWIND, "maxRewind", "0"], ["Prediction", _build().PREDICTION, "prediction", "Rollback"],
+			["Prediction Range", _build().PREDICTION_RANGE, "predictionRange", "0"],
 			["Early Inputs", _build().EARLY_INPUTS, "earlyInputs", "true"]]:
 		if not ProjectSettings.has_setting(one[1]):
 			continue
@@ -1743,7 +1744,8 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 		var rewind := float(ProjectSettings.get_setting(_build().MAX_REWIND, 0.0))
 		if rewind > 0.0:
 			extra += " maxRewind = %s;" % PurrLower._float(rewind)
-		extra += PurrLower.prediction_setting(int(ProjectSettings.get_setting(_build().PREDICTION, 0)))
+		extra += PurrLower.prediction_setting(int(ProjectSettings.get_setting(_build().PREDICTION, 0)),
+				float(ProjectSettings.get_setting(_build().PREDICTION_RANGE, 0.0)))
 		if not ProjectSettings.get_setting(_build().EARLY_INPUTS, true):
 			extra += " earlyInputs = false;"
 		out.append("settings { title = \"%s\"; tickRate = %d; maxPlayers = %d;%s }" % [title, PurrLower.tick_rate(), max_p, extra])

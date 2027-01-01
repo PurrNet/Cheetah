@@ -28,6 +28,9 @@ typedef struct b3NameCache
 void b3NameCacheMapRange( const b3NameCache* cache, int which, const void** start, size_t* size );
 // Purr: an empty map points at this build's constants: made empty again in a world another build left
 void b3NameCacheRelink( b3NameCache* cache );
+struct b3MovedRange;
+// Purr: the names' pointers in a world whose memory was copied to another address (b3World_Rebase)
+void b3NameCacheMove( b3NameCache* cache, const struct b3MovedRange* moved, int count );
 
 b3NameCache b3CreateNameCache( void );
 void b3DestroyNameCache( b3NameCache* cache );

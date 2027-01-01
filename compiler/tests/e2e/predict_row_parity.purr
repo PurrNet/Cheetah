@@ -1,0 +1,30 @@
+settings
+{
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 25;
+#endif
+}
+
+input Controls { float move; }
+
+component Pos3 { [Position] float3 at; bool dead; }
+component Pos2 { [Position] float2 at; bool dead; }
+component Tag { int id; bool dead; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    // 4200 unowned Pos3 rows (> 4096 to exercise parallel chunk tagging too),
+    // plus owned Pos3, owned Pos2, and unpositioned Tag rows.
+    for (var i = 0; i < 4200; i++) Spawn(Pos3 { at = float3(float(i), 0, 0) });
+    for (var i = 0; i < 400; i++) Spawn(Pos3 { at = float3(float(i), 0, 0) }, Owner { player = PlayerID(i % 4) });
+    for (var i = 0; i < 400; i++) Spawn(Pos2 { at = float2(float(i), 0) }, Owner { player = PlayerID(i % 4) });
+    for (var i = 0; i < 200; i++) Spawn(Tag { id = i });
+}
+
+system Prune3(Pos3 p) { if (p.dead) this.Destroy(); }
+system Prune2(Pos2 p) { if (p.dead) this.Destroy(); }
+system PruneTag(Tag t) { if (t.dead) this.Destroy(); }

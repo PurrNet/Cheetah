@@ -245,7 +245,9 @@ static inline int32_t flags_left(const int32_t flags, const bool asleep)
 #define SHARED_BODIES 2048
 #endif
 
-#define WORLDS 4
+// A client that predicts only what's near keeps two going, the server's ticks and its own: this is enough for a
+// server and three such clients in one program. With too few, each takes another's and ticks start from an image
+#define WORLDS 8
 
 typedef struct body_controls {
     int64_t id;
@@ -1390,9 +1392,35 @@ static void enter_asked(purr_rows *rows, const physics *p)
     if (nothing) kept_add(key);
 }
 
+// An entity that became this player's in a predicted tick (Prediction.Owned) was far in the ones before, so its body is
+// held still (HoldFar). It's woken where it is, with its component's speeds: it has none in the set it's held in
+static void let_go_near(const purr_rows *rows)
+{
+    const b2World *c = b2GetWorldFromId(active->id);
+    if (!c->holding) return;
+    const uint32_t count = purr_rows_count(rows);
+    for (uint32_t i = 0; i < count; i++) {
+        if (!purr_rows_has(rows, i)) continue;
+        body b;
+        purr_rows_get(rows, 0, i, &b);
+        const b2BodyId id = body_of(active, b.id);
+        if (b.id == 0 || !b2Body_IsValid(id)) continue;
+        const int set = c->bodies.data[id.index1 - 1].setIndex;
+        if (set < b2_firstSleepingSet || !c->solverSets.data[set].held) continue;
+        note('y', &b.id, sizeof b.id);
+        note('y', &b.velocity, sizeof b.velocity);
+        note('y', &b.spin, sizeof b.spin);
+        b2Body_SetAwake(id, true);
+        if (!numbers_good(&b)) continue; // Enter puts them right
+        b2Body_SetLinearVelocity(id, (b2Vec2){b.velocity.x, b.velocity.y});
+        b2Body_SetAngularVelocity(id, b.spin);
+    }
+}
+
 void b2t_enter(purr_rows *rows, physics *p)
 {
     if (purr_rows_asked(rows)) {
+        let_go_near(rows);
         touch_wrong(rows, p); // What Begin put right without writing a row, of this chunk's (changed.inc)
         enter_asked(rows, p);
         return;
@@ -1685,34 +1713,54 @@ static void tune(const world *w, const float stiffness, const float damping, con
 
 // The bodies far from this client's player in a predicted tick (`with Far`,
 // predictionRange), which HoldFar gives the step to hold where they are
-// (b2World_HoldBodies): each island or sleeping set of them alone doesn't move,
-// and a near body meets it as a static one. Only predicted worlds are tagged,
-// so a server's tick and a confirmed one give none. Each run of predicted ticks
+// (b2World_HoldBodies): they don't move, but for the ones a near body moves, and
+// a near body meets them as static ones. Only predicted worlds are tagged, so a
+// server's tick and a confirmed one give none. Each run of predicted ticks
 // starts from a confirmed world, which holds nothing, and holds them once: the
 // ticks after it find the world holding, and give none either.
 static b2BodyId *far_bodies;
 static int32_t far_count, far_room;
+static bool far_held; // Whether the world held them already when HoldFar looked
 static int32_t holds, held; // For tests: holds made, and awake bodies they put to sleep
 
 int32_t b2t_holds(void) { return holds; }
 int32_t b2t_held(void) { return held; }
 
+static void give_far(const int64_t id)
+{
+    if (far_count == far_room) {
+        const int32_t room = far_room ? far_room * 2 : 256;
+        far_bodies = purr_realloc(far_bodies, (size_t)far_room * sizeof *far_bodies, (size_t)room * sizeof *far_bodies);
+        far_room = room;
+    }
+    far_bodies[far_count++] = body_of(active, id);
+}
+
 void b2t_hold_far(purr_rows *rows, physics *p)
 {
     (void)p;
-    if (!active || !active->made || b2World_IsHolding(active->id)) return;
+    if (!active || !active->made) return;
+    far_held = b2World_IsHolding(active->id);
+    if (far_held) return;
     const uint32_t count = purr_rows_count(rows);
     const int32_t *ids = purr_rows_ints(rows, 0, offsetof(body, id));
     const int32_t *ids_high = purr_rows_ints(rows, 0, offsetof(body, id) + 4);
     for (uint32_t i = 0; i < count; i++) {
-        if (ids[i] == 0) continue; // Not made yet
-        if (far_count == far_room) {
-            const int32_t room = far_room ? far_room * 2 : 256;
-            far_bodies = purr_realloc(far_bodies, (size_t)far_room * sizeof *far_bodies, (size_t)room * sizeof *far_bodies);
-            far_room = room;
-        }
-        far_bodies[far_count++] = body_of(active, (int64_t)((uint64_t)(uint32_t)ids[i] | (uint64_t)(uint32_t)ids_high[i] << 32));
+        if (ids[i] != 0) give_far((int64_t)((uint64_t)(uint32_t)ids[i] | (uint64_t)(uint32_t)ids_high[i] << 32)); // Else not made yet
     }
+}
+
+// Whether the world held them when HoldFar looked, and something since woke one: a near body it lies on was turned off, or is
+// a belt that goes another way or mixes otherwise now. Simulate then gives them again
+bool b2t_hold_lost(void)
+{
+    return far_held && active && !b2World_IsHolding(active->id);
+}
+
+void b2t_hold_again(const int64_t body, int64_t *stamp)
+{
+    (void)stamp;
+    if (body != 0) give_far(body);
 }
 
 // The bodies MoveTargets found sent to a place this tick (targets.inc): how many, with none sent from here on; each
@@ -1777,6 +1825,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     // step would leave it as it is. The stamp stays, which says so.
     const int32_t far = far_count;
     far_count = 0;
+    far_held = false;
     // A tick the match's time scale gives no fixed step: the world isn't stepped (held.inc)
     step_held = hold_asked;
     if (step_held) {

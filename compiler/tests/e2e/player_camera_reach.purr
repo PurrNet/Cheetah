@@ -1,0 +1,102 @@
+// Who reaches the code that reads a camera: what only a view or this machine's other code gets to is no part of how the
+// match goes, and can be given to a tick that ran. Each of the match's ways to it, in a game of its own, reads one part of the camera or
+// all of it (player_camera_reach_test.c). The view reads all of it in every one of them, through the same code.
+settings { maxPlayers = 4; }
+scene Main { }
+
+input Hand { int held; }
+
+component Holder
+{
+    PlayerID player;
+    int sum;
+    int kept;
+
+    int Turned(Hand hand) { return int(PurrCameraDegrees(hand.purrCamera).y * 1000.0); }
+    int Beside(int n) { return n + sum; }
+    int seen { get { return Lens(PurrPlayerCamera.Of(player).fieldOfView); } }
+    int next { get { return sum + 1; } set { sum = High(PurrPlayerCamera.Of(player).position) + value; } }
+}
+
+int High(float3 place) { return int(place.x * 1000.0); }
+int Lens(float view) { return int(view * 100.0); }
+int Placed(Hand hand) { return High(PurrCameraPlace(hand.purrCamera)); }
+int Lensed(Hand hand) { return Lens(PurrCameraFieldOfView(hand.purrCamera)); }
+int Through(Hand hand) { return Lensed(hand) + 1; }
+int Of(PlayerID player) { return High(PurrPlayerCamera.Of(player).position); }
+int Of(int n) { return n; } // The match calls this one in every game
+int Picked<T>(T value, Hand hand) { return Placed(hand); }
+void Measured(Hand hand, mut int to, Action content) { to += Lensed(hand); content(); }
+
+struct Box<T>
+{
+    T value;
+    int Turn(Hand hand) { return int(PurrCameraDegrees(hand.purrCamera).y * 1000.0); }
+}
+
+event(PlayerJoined joined) Join() { Spawn(Holder { player = joined.player }, Owner { player = joined.player }); }
+
+system Hold(mut Holder holder, Hand hand)
+{
+    holder.kept = Of(hand.held) + holder.Beside(1) + holder.next;
+    holder.sum += hand.held;
+}
+
+#if NAMED // Functions, and methods
+system Reach(mut Holder holder, Hand hand) { holder.sum += Placed(hand) + holder.Turned(hand); }
+#elif DEEP // A function's function, and one that's handed a block
+system Reach(mut Holder holder, Hand hand)
+{
+    mut int to = Through(hand);
+    Measured(hand, to) { to += Placed(hand); }
+    holder.sum += to;
+}
+#elif GENERIC // A generic function, and a generic struct's method
+system Reach(mut Holder holder, Hand hand)
+{
+    Box<int> box = Box<int> { value = 1 };
+    holder.sum += Picked(1.5, hand) + box.Turn(hand);
+}
+#elif GETTER
+system Reach(mut Holder holder) { holder.kept += holder.seen; }
+#elif SETTER
+system Reach(mut Holder holder) { holder.next = 3; }
+#elif HANDLER
+event Look { int n; }
+system Reach(with Holder) { this.Send(Look { n = 1 }); }
+event(Look look) Looked(mut Holder holder) { holder.sum += Of(holder.player) + look.n; }
+#elif TASK // Nothing but a task that waits for another reads it
+async int Later(PlayerID player) { await Wait.Ticks(1); return Of(player); }
+async void Start(mut Holder holder, PlayerID player) { int found = await Later(player); holder.sum += found; }
+system Reach(mut Holder holder) { Start(holder, holder.player); }
+#elif QUERIED
+int All(query (Holder holder) holders)
+{
+    mut int all = 0;
+    foreach (var each in holders) all += Of(each.holder.player);
+    return all;
+}
+singleton Total { int all; }
+system Reach(mut Total total, query (Holder holder) holders) { total.all += All(holders); }
+#endif
+
+// The view, in each of them
+local singleton Drawn { int all; Func<PlayerID, int> rule; }
+local event Told { PlayerID player; }
+async local event(Told told) Hear(mut Drawn drawn) { await Wait.Frames(1); drawn.all += Of(told.player); }
+async void Follow(mut Drawn drawn) { await Wait.Frames(1); drawn.all += Of(PlayerID(1)); }
+
+view Draw(mut Drawn drawn, Holder holder)
+{
+    PlayerID player = PlayerID(1);
+    int more = 2;
+    drawn.rule = Of;
+    Func<PlayerID, int> lambda = (PlayerID who) => Of(who) + more;
+    drawn.all += Of(player) + holder.seen + holder.Beside(1) + drawn.rule(player) + lambda(player);
+    Twice() { drawn.all += Of(player); }
+    drawn.all += Given(player);
+    Send(Told { player = player });
+    Follow(drawn);
+}
+void Twice(Action content) { content(); content(); }
+int Given<T>(T value) { return Of(PlayerID(1)); }

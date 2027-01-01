@@ -1,0 +1,55 @@
+settings {
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+component Unit { [Position] float2 at; int runs; int value; int watching; Entity target; }
+singleton Census { int count; }
+singleton Mixed { int driven; int counted; }
+singleton Wind { int value; }
+local singleton Drawn { int count; int driven; int counted; }
+scene Main { }
+event(EarlySpawned) Setup(with Main)
+{
+    var other = Spawn(Unit { at = float2(100, 0) }, Owner { player = PlayerID(1) });
+    Spawn(Unit { target = other }, Owner { player = PlayerID(0) });
+}
+async void Pulse(mut Unit unit)
+{
+    while (true) { await Wait.Ticks(1); unit.runs++; }
+}
+async void Report(mut Unit unit)
+{
+    await Wait.Ticks(2);
+    unit.watching = 100;
+}
+system Watch(mut Unit unit)
+{
+    if (unit.target != default) unit.watching = Task.Count(unit.target, Report);
+}
+// Even a far task must run when a near row needs what it writes.
+async void Relay(mut Wind wind)
+{
+    while (true) { await Wait.Ticks(1); wind.value += 10; }
+}
+event(Spawned) Begin(mut Unit unit, mut Wind wind)
+{
+    Pulse(unit);
+    if (unit.at.x > 50) { Relay(wind); Report(unit); }
+}
+system Count(mut Census census, query (Unit unit) units)
+{
+    foreach (var row in units) census.count += row.unit.runs + 1;
+}
+system Blow(mut Wind wind) { wind.value++; }
+[After(Blow)]
+system Drive(mut Unit unit, mut Mixed mixed, Wind wind) { unit.value = wind.value; mixed.driven++; }
+system Together(mut Mixed mixed) { mixed.counted++; }
+view Look(Census census, Mixed mixed, mut Drawn drawn)
+{
+    drawn.count = census.count;
+    drawn.driven = mixed.driven;
+    drawn.counted = mixed.counted;
+}

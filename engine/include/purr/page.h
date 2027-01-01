@@ -31,7 +31,7 @@
 typedef struct purr_page {
     uint32_t refs;   // References to it: one from each world or snapshot that has it, or more (see purr_heap)
     uint32_t size;   // Bytes after the header
-    uint32_t first;  // A heap's: where it starts, in pages
+    uint32_t first;  // A heap's: where it starts, in pages. An arena's: which of its kind's (purr/resident.h)
     uint32_t hashed; // The bytes `hash` covers, or UINT32_MAX until it's hashed again
     uint64_t hash;
     // 0, but while a chunk's rows are written in pieces (purr_table_lanes_begin_pieces): the page this one

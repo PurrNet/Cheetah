@@ -9,6 +9,7 @@
 // Components and archetypes a game can have. Components are bits of a mask,
 // which spawn sites, filters and archetypes are made of.
 #define MAX_COMPONENTS 1024
+#define MAX_OBJECT_TYPES 16384 // Classes, and each type of list, map, set, grid and array of a game whose those are objects
 #define MAX_ARCHETYPES 1024
 // Parameters of one system, view, handler or query. Generated functions take up to three each (rows_parameters in
 // codegen.c), and WebAssembly allows a function 1000.
@@ -58,7 +59,11 @@ static inline comp_mask mask_bit(const int i)
 {
     comp_mask m = {.words = i / 64 + 1};
     if (m.words <= MASK_NEAR) m.near_words[i / 64] = (uint64_t)1 << (i % 64);
-    else m.far_words = &mask_bits[i % 64][MAX_COMPONENTS / 64 - m.words];
+    else if (i >= MAX_COMPONENTS) { // (A type of objects, of more than there can be components)
+        uint64_t *const far = arena_alloc(sizeof(uint64_t) * (size_t)m.words);
+        far[m.words - 1] = (uint64_t)1 << (i % 64);
+        m.far_words = far;
+    } else m.far_words = &mask_bits[i % 64][MAX_COMPONENTS / 64 - m.words];
     return m;
 }
 
@@ -110,7 +115,7 @@ static inline comp_mask mask_or(const comp_mask a, const comp_mask b)
     if (mask_subset(a, b)) return b;
     const uint64_t *x = mask_words(&a), *y = mask_words(&b);
     const int words = a.words > b.words ? a.words : b.words;
-    uint64_t w[MAX_COMPONENTS / 64];
+    uint64_t w[MAX_OBJECT_TYPES / 64];
     for (int i = 0; i < words; i++) w[i] = (i < a.words ? x[i] : 0) | (i < b.words ? y[i] : 0);
     return mask_of(w, words);
 }
@@ -121,7 +126,7 @@ static inline comp_mask mask_and(const comp_mask a, const comp_mask b)
     if (mask_subset(b, a)) return b;
     const uint64_t *x = mask_words(&a), *y = mask_words(&b);
     const int words = a.words < b.words ? a.words : b.words;
-    uint64_t w[MAX_COMPONENTS / 64];
+    uint64_t w[MAX_OBJECT_TYPES / 64];
     for (int i = 0; i < words; i++) w[i] = x[i] & y[i];
     return mask_of(w, words);
 }
@@ -131,7 +136,7 @@ static inline comp_mask mask_andnot(const comp_mask a, const comp_mask b)
 {
     if (!mask_intersects(a, b)) return a;
     const uint64_t *x = mask_words(&a), *y = mask_words(&b);
-    uint64_t w[MAX_COMPONENTS / 64];
+    uint64_t w[MAX_OBJECT_TYPES / 64];
     for (int i = 0; i < a.words; i++) w[i] = x[i] & ~(i < b.words ? y[i] : 0);
     return mask_of(w, a.words);
 }
@@ -1473,6 +1478,7 @@ typedef struct decl {
     // (`world_asks`: it asks its World about entities and no component of theirs, which is no use of one: Exists,
     // ChildCount, Child, FirstChild and NextSibling. 1 the match's, 2 this machine's)
     unsigned world_asks;
+    bool reads_shard; // Reads the current thread's shard or border delay
     bool world_match;
     bool world_local;
     bool world_sets;
@@ -1564,6 +1570,8 @@ typedef struct decl {
                            // (one that's [Each] hears those of its entity's scene without reading it)
     unsigned preparation_reads; // Match/local scene metadata, propagated through helpers.
     bool reads_cameras;         // PurrPlayerCamera.Of, its own or a helper's: it's handed the match's world
+    bool called_by_none;        // Called where no code runs: a default, a constant
+    bool match_runs;            // A system, a handler or a task of the match gets to it (settle_cameras, where a camera is read)
     VEC(struct decl *) sent_events; // Preparation restrictions include synchronous event handlers.
     bool waits_each;    // [Coroutine]: each await in it takes a tick at least, also of what is done at once (gen_wait_a_tick)
     bool ended_by_name; // An async function or handler some Task.CancelAll names
@@ -2491,6 +2499,11 @@ typedef struct data_row {
     decl *of;    // The data type, once it's found
 } data_row;
 
+typedef struct camera_read { // The camera an input carries, read
+    decl *code; // By which code: NULL where none runs
+    int part;   // ...and which part (CAMERA_PLACE and so on)
+} camera_read;
+
 // The value of a constant or of a row's field, which the checker changes as it checks it, and what was written
 typedef struct constant_written {
     const expr *checked;
@@ -2692,6 +2705,7 @@ typedef struct program {
     bool camera_read; // The game reads a camera through PurrCamera's helpers: its input carries purrCamera, embed or not
     enum { CAMERA_PLACE = 1, CAMERA_TURN = 2, CAMERA_LENS = 4, CAMERA_WHOLE = 7 } camera_goes_by; // What the match's
                       // code reads of the cameras inputs carry. A guess wrong in the rest is right (purr_game.give_unread)
+    VEC(camera_read) camera_reads; // ...and every read of them (settle_cameras)
     decl *animation, *bone, *skeleton, *pose, *bone_transform, *animations, *bones, *playback;
     decl *blend_shape, *blend_shapes; // Made the first time a program names them, so others keep their C
     decl *humanoid_rig, *humanoid_bone, *humanoid_status, *retarget_map, *retarget_error;

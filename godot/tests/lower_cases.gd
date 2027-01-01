@@ -311,6 +311,21 @@ func make_car() -> void:
 		printerr("FAIL prediction: the game's settings should say it only when it isn't Rollback: '%s'" % "', '".join(modes))
 	else:
 		print("ok   prediction, the default and the others")
+	# Prediction Range (Project Settings > Cheetah > Prediction Range, cheetah/prediction_range) is the game's setting, with
+	# Rollback alone
+	var ranged := PackedStringArray()
+	for which in 3:
+		var nears := PurrLower.new()
+		nears.set("prediction", which)
+		nears.set("prediction_range", 40.5)
+		nears.lower(stick, [], actions, "Test")
+		ranged.append(nears.text.get_slice("\n", 1))
+	cases += 1
+	if "predictionRange" in modes[0] or not " predictionRange = 40.5;" in ranged[0] or ranged[1] != modes[1] or ranged[2] != modes[2]:
+		failed += 1
+		printerr("FAIL prediction range: the game's settings should say it with Rollback alone, and only above 0: '%s'" % "', '".join(ranged))
+	else:
+		print("ok   prediction range, with Rollback alone")
 	# Timeout (Project Settings > Cheetah > Timeout, cheetah/timeout) is the game's setting
 	var waits := PurrLower.new()
 	waits.set("timeout", 12)

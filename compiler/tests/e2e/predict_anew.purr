@@ -1,0 +1,69 @@
+// The predicted ticks near a player run again for their age every quarter of a second, a few a frame where all at once is
+// too much for one (engine/src/session_anew.h). Drifters go in and out of the first player's range as nobody could know,
+// each says so as it turns, and the second player, who's far away, pushes some of them (predict_anew_test.c)
+
+settings { predictionRange = 10; maxPlayers = 2; }
+
+component Body { [Position] float2 position; }
+
+component Drifter
+{
+    int id;
+    float speed;
+    int pushes;
+}
+
+input Controls { float2 move; int push; }
+
+event Turned { int id; int tick; }
+
+local singleton Heard
+{
+    int times;
+    int sum;
+    int sure;
+    int sureSum;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 60; i++)
+        Spawn(Body { position = float2(i % 12 * 5 - 28, i / 12 * 3 - 6) }, Drifter { id = i, speed = 0.05 + 0.01 * (i % 7) });
+}
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Body { position = joined.player == PlayerID(0) ? float2(0) : float2(200, 0) }, Owner { player = joined.player });
+}
+
+system Drive(Controls input, mut Body body, with Owner, query (Drifter drifter) all, mut World world)
+{
+    body.position += input.move;
+    if (input.push == 0) return;
+    foreach (var it in all)
+        if (it.drifter.id % 12 == input.push) world.Edit<Drifter>(it.entity, drifter) { drifter.pushes++; }
+}
+
+system Drift(mut Body body, mut Drifter drifter, Time time)
+{
+    body.position.x += drifter.speed;
+    if ((body.position.x > 30 && drifter.speed > 0) || (body.position.x < -30 && drifter.speed < 0) || (time.tick + drifter.id * 7) % 97 == 0)
+    {
+        drifter.speed = -drifter.speed;
+        this.Send(Turned { id = drifter.id, tick = time.tick });
+    }
+}
+
+local event(Turned turned) Hear(mut Heard heard)
+{
+    heard.times += 1;
+    heard.sum += turned.id * 7919 + turned.tick;
+}
+
+local event(verified Turned turned) HearSure(mut Heard heard)
+{
+    heard.sure += 1;
+    heard.sureSum += turned.id * 7919 + turned.tick;
+}
