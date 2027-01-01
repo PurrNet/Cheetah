@@ -155,3 +155,213 @@ export class It extends Simulated {
         const s = this.state; s.leave?.(); s.leave?.(); s.tick(this); const all: ItState[] = [new ItRun(), new ItIdle()]; for (const one of all) { one.enter?.(this); one.leave?.(); one.tick(this); }
     this.out.push(`${this.n}`); }
 }
+
+### FaceNeeded1
+interface ItA { tick: (it: It) => i32; }
+interface ItB { leave?: () => void; tick(): i32; readonly word: () => string }
+interface ItC { log: (first: i32, ...more: i32[]) => i32; find: (i: i32) => string; pick: (<T extends i32>(a: T) => i32); }
+interface ItD { tick(): i32; leave?: () => void; } 
+class ItIdle implements ItA { n: i32 = 0; tick(it: It) { return ++this.n; } }
+class ItRun implements ItA { tick(it: It) { return 10; } }
+class ItIdleB implements ItB { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } word() { return "idle" + this.n; } }
+class ItRunB implements ItB { tick() { return 10; } word() { return "run"; } }
+class ItLog implements ItC { all: i32[] = []; words: string[] = ["a"]; log(first: i32, ...more: i32[]) { this.all.push(first, ...more); return more.length; } find(i: i32) { return this.words[i]!; } pick(a: i32) { return a + 1; } }
+class ItLog2 implements ItC { n: i32 = 0; log(first: i32, ...more: i32[]) { this.n += first; return this.n; } find(i: i32) { return "b"; } pick(a: i32) { return a; } }
+class ItIdleD implements ItD { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } }
+class ItRunD implements ItD { tick() { return 10; } }
+export class It extends Simulated {
+    out: string[] = []; a: ItA = new ItIdle(); b: ItB = new ItIdleB(); c: ItC = new ItLog(); d: ItD = new ItIdleD(); bs: ItB[] = [new ItIdleB(), new ItRunB()];
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.a.tick(this)}`); this.a = new ItRun(); this.out.push(`${this.a.tick(this)}`);
+    }
+}
+
+### FaceNeeded2
+interface ItA { tick: (it: It) => i32; }
+interface ItB { leave?: () => void; tick(): i32; readonly word: () => string }
+interface ItC { log: (first: i32, ...more: i32[]) => i32; find: (i: i32) => string; pick: (<T extends i32>(a: T) => i32); }
+interface ItD { tick(): i32; leave?: () => void; } 
+class ItIdle implements ItA { n: i32 = 0; tick(it: It) { return ++this.n; } }
+class ItRun implements ItA { tick(it: It) { return 10; } }
+class ItIdleB implements ItB { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } word() { return "idle" + this.n; } }
+class ItRunB implements ItB { tick() { return 10; } word() { return "run"; } }
+class ItLog implements ItC { all: i32[] = []; words: string[] = ["a"]; log(first: i32, ...more: i32[]) { this.all.push(first, ...more); return more.length; } find(i: i32) { return this.words[i]!; } pick(a: i32) { return a + 1; } }
+class ItLog2 implements ItC { n: i32 = 0; log(first: i32, ...more: i32[]) { this.n += first; return this.n; } find(i: i32) { return "b"; } pick(a: i32) { return a; } }
+class ItIdleD implements ItD { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } }
+class ItRunD implements ItD { tick() { return 10; } }
+export class It extends Simulated {
+    out: string[] = []; a: ItA = new ItIdle(); b: ItB = new ItIdleB(); c: ItC = new ItLog(); d: ItD = new ItIdleD(); bs: ItB[] = [new ItIdleB(), new ItRunB()];
+    @on(Events.Spawned) run() {
+        
+        this.b.leave?.(); this.out.push(`${this.b.tick()} ${this.b.leave !== undefined}`); this.b = new ItRunB(); this.b.leave?.(); this.out.push(`${this.b.tick()} ${!this.b.leave}`);
+    }
+}
+
+### FaceNeeded3
+interface ItA { tick: (it: It) => i32; }
+interface ItB { leave?: () => void; tick(): i32; readonly word: () => string }
+interface ItC { log: (first: i32, ...more: i32[]) => i32; find: (i: i32) => string; pick: (<T extends i32>(a: T) => i32); }
+interface ItD { tick(): i32; leave?: () => void; } 
+class ItIdle implements ItA { n: i32 = 0; tick(it: It) { return ++this.n; } }
+class ItRun implements ItA { tick(it: It) { return 10; } }
+class ItIdleB implements ItB { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } word() { return "idle" + this.n; } }
+class ItRunB implements ItB { tick() { return 10; } word() { return "run"; } }
+class ItLog implements ItC { all: i32[] = []; words: string[] = ["a"]; log(first: i32, ...more: i32[]) { this.all.push(first, ...more); return more.length; } find(i: i32) { return this.words[i]!; } pick(a: i32) { return a + 1; } }
+class ItLog2 implements ItC { n: i32 = 0; log(first: i32, ...more: i32[]) { this.n += first; return this.n; } find(i: i32) { return "b"; } pick(a: i32) { return a; } }
+class ItIdleD implements ItD { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } }
+class ItRunD implements ItD { tick() { return 10; } }
+export class It extends Simulated {
+    out: string[] = []; a: ItA = new ItIdle(); b: ItB = new ItIdleB(); c: ItC = new ItLog(); d: ItD = new ItIdleD(); bs: ItB[] = [new ItIdleB(), new ItRunB()];
+    @on(Events.Spawned) run() {
+        
+        this.d.leave?.(); this.out.push(`${this.d.tick()}`); this.d = new ItRunD(); this.d.leave?.(); this.out.push(`${this.d.tick()}`);
+    }
+}
+
+### FaceNeeded4
+interface ItA { tick: (it: It) => i32; }
+interface ItB { leave?: () => void; tick(): i32; readonly word: () => string }
+interface ItC { log: (first: i32, ...more: i32[]) => i32; find: (i: i32) => string; pick: (<T extends i32>(a: T) => i32); }
+interface ItD { tick(): i32; leave?: () => void; } 
+class ItIdle implements ItA { n: i32 = 0; tick(it: It) { return ++this.n; } }
+class ItRun implements ItA { tick(it: It) { return 10; } }
+class ItIdleB implements ItB { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } word() { return "idle" + this.n; } }
+class ItRunB implements ItB { tick() { return 10; } word() { return "run"; } }
+class ItLog implements ItC { all: i32[] = []; words: string[] = ["a"]; log(first: i32, ...more: i32[]) { this.all.push(first, ...more); return more.length; } find(i: i32) { return this.words[i]!; } pick(a: i32) { return a + 1; } }
+class ItLog2 implements ItC { n: i32 = 0; log(first: i32, ...more: i32[]) { this.n += first; return this.n; } find(i: i32) { return "b"; } pick(a: i32) { return a; } }
+class ItIdleD implements ItD { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } }
+class ItRunD implements ItD { tick() { return 10; } }
+export class It extends Simulated {
+    out: string[] = []; a: ItA = new ItIdle(); b: ItB = new ItIdleB(); c: ItC = new ItLog(); d: ItD = new ItIdleD(); bs: ItB[] = [new ItIdleB(), new ItRunB()];
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.b.word()} ${this.b.word().length}`); this.b = new ItRunB(); this.out.push(this.b.word());
+    }
+}
+
+### FaceNeeded5
+interface ItA { tick: (it: It) => i32; }
+interface ItB { leave?: () => void; tick(): i32; readonly word: () => string }
+interface ItC { log: (first: i32, ...more: i32[]) => i32; find: (i: i32) => string; pick: (<T extends i32>(a: T) => i32); }
+interface ItD { tick(): i32; leave?: () => void; } 
+class ItIdle implements ItA { n: i32 = 0; tick(it: It) { return ++this.n; } }
+class ItRun implements ItA { tick(it: It) { return 10; } }
+class ItIdleB implements ItB { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } word() { return "idle" + this.n; } }
+class ItRunB implements ItB { tick() { return 10; } word() { return "run"; } }
+class ItLog implements ItC { all: i32[] = []; words: string[] = ["a"]; log(first: i32, ...more: i32[]) { this.all.push(first, ...more); return more.length; } find(i: i32) { return this.words[i]!; } pick(a: i32) { return a + 1; } }
+class ItLog2 implements ItC { n: i32 = 0; log(first: i32, ...more: i32[]) { this.n += first; return this.n; } find(i: i32) { return "b"; } pick(a: i32) { return a; } }
+class ItIdleD implements ItD { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } }
+class ItRunD implements ItD { tick() { return 10; } }
+export class It extends Simulated {
+    out: string[] = []; a: ItA = new ItIdle(); b: ItB = new ItIdleB(); c: ItC = new ItLog(); d: ItD = new ItIdleD(); bs: ItB[] = [new ItIdleB(), new ItRunB()];
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.c.log(1, 2, 3)} ${this.c.log(4)}`); this.c = new ItLog2(); this.out.push(`${this.c.log(1, 2, 3)} ${this.c.log(4)}`);
+    }
+}
+
+### FaceNeeded6
+interface ItA { tick: (it: It) => i32; }
+interface ItB { leave?: () => void; tick(): i32; readonly word: () => string }
+interface ItC { log: (first: i32, ...more: i32[]) => i32; find: (i: i32) => string; pick: (<T extends i32>(a: T) => i32); }
+interface ItD { tick(): i32; leave?: () => void; } 
+class ItIdle implements ItA { n: i32 = 0; tick(it: It) { return ++this.n; } }
+class ItRun implements ItA { tick(it: It) { return 10; } }
+class ItIdleB implements ItB { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } word() { return "idle" + this.n; } }
+class ItRunB implements ItB { tick() { return 10; } word() { return "run"; } }
+class ItLog implements ItC { all: i32[] = []; words: string[] = ["a"]; log(first: i32, ...more: i32[]) { this.all.push(first, ...more); return more.length; } find(i: i32) { return this.words[i]!; } pick(a: i32) { return a + 1; } }
+class ItLog2 implements ItC { n: i32 = 0; log(first: i32, ...more: i32[]) { this.n += first; return this.n; } find(i: i32) { return "b"; } pick(a: i32) { return a; } }
+class ItIdleD implements ItD { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } }
+class ItRunD implements ItD { tick() { return 10; } }
+export class It extends Simulated {
+    out: string[] = []; a: ItA = new ItIdle(); b: ItB = new ItIdleB(); c: ItC = new ItLog(); d: ItD = new ItIdleD(); bs: ItB[] = [new ItIdleB(), new ItRunB()];
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.c.find(0)} ${this.c.find(5) ?? "none"}`); this.c = new ItLog2(); this.out.push(this.c.find(3) ?? "none");
+    }
+}
+
+### FaceNeeded7
+interface ItA { tick: (it: It) => i32; }
+interface ItB { leave?: () => void; tick(): i32; readonly word: () => string }
+interface ItC { log: (first: i32, ...more: i32[]) => i32; find: (i: i32) => string; pick: (<T extends i32>(a: T) => i32); }
+interface ItD { tick(): i32; leave?: () => void; } 
+class ItIdle implements ItA { n: i32 = 0; tick(it: It) { return ++this.n; } }
+class ItRun implements ItA { tick(it: It) { return 10; } }
+class ItIdleB implements ItB { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } word() { return "idle" + this.n; } }
+class ItRunB implements ItB { tick() { return 10; } word() { return "run"; } }
+class ItLog implements ItC { all: i32[] = []; words: string[] = ["a"]; log(first: i32, ...more: i32[]) { this.all.push(first, ...more); return more.length; } find(i: i32) { return this.words[i]!; } pick(a: i32) { return a + 1; } }
+class ItLog2 implements ItC { n: i32 = 0; log(first: i32, ...more: i32[]) { this.n += first; return this.n; } find(i: i32) { return "b"; } pick(a: i32) { return a; } }
+class ItIdleD implements ItD { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } }
+class ItRunD implements ItD { tick() { return 10; } }
+export class It extends Simulated {
+    out: string[] = []; a: ItA = new ItIdle(); b: ItB = new ItIdleB(); c: ItC = new ItLog(); d: ItD = new ItIdleD(); bs: ItB[] = [new ItIdleB(), new ItRunB()];
+    @on(Events.Spawned) run() {
+        
+        for (const b of this.bs) { b.leave?.(); this.out.push(`${b.tick()} ${b.word()} ${b.leave === undefined}`); }
+    }
+}
+
+### FaceNeeded8
+interface ItA { tick: (it: It) => i32; }
+interface ItB { leave?: () => void; tick(): i32; readonly word: () => string }
+interface ItC { log: (first: i32, ...more: i32[]) => i32; find: (i: i32) => string; pick: (<T extends i32>(a: T) => i32); }
+interface ItD { tick(): i32; leave?: () => void; } 
+class ItIdle implements ItA { n: i32 = 0; tick(it: It) { return ++this.n; } }
+class ItRun implements ItA { tick(it: It) { return 10; } }
+class ItIdleB implements ItB { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } word() { return "idle" + this.n; } }
+class ItRunB implements ItB { tick() { return 10; } word() { return "run"; } }
+class ItLog implements ItC { all: i32[] = []; words: string[] = ["a"]; log(first: i32, ...more: i32[]) { this.all.push(first, ...more); return more.length; } find(i: i32) { return this.words[i]!; } pick(a: i32) { return a + 1; } }
+class ItLog2 implements ItC { n: i32 = 0; log(first: i32, ...more: i32[]) { this.n += first; return this.n; } find(i: i32) { return "b"; } pick(a: i32) { return a; } }
+class ItIdleD implements ItD { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } }
+class ItRunD implements ItD { tick() { return 10; } }
+export class It extends Simulated {
+    out: string[] = []; a: ItA = new ItIdle(); b: ItB = new ItIdleB(); c: ItC = new ItLog(); d: ItD = new ItIdleD(); bs: ItB[] = [new ItIdleB(), new ItRunB()];
+    @on(Events.Spawned) run() {
+        
+        if (this.b.leave) this.b.leave(); this.out.push(`${this.b.tick()}`);
+    }
+}
+
+### FaceNeeded9
+interface ItA { tick: (it: It) => i32; }
+interface ItB { leave?: () => void; tick(): i32; readonly word: () => string }
+interface ItC { log: (first: i32, ...more: i32[]) => i32; find: (i: i32) => string; pick: (<T extends i32>(a: T) => i32); }
+interface ItD { tick(): i32; leave?: () => void; } 
+class ItIdle implements ItA { n: i32 = 0; tick(it: It) { return ++this.n; } }
+class ItRun implements ItA { tick(it: It) { return 10; } }
+class ItIdleB implements ItB { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } word() { return "idle" + this.n; } }
+class ItRunB implements ItB { tick() { return 10; } word() { return "run"; } }
+class ItLog implements ItC { all: i32[] = []; words: string[] = ["a"]; log(first: i32, ...more: i32[]) { this.all.push(first, ...more); return more.length; } find(i: i32) { return this.words[i]!; } pick(a: i32) { return a + 1; } }
+class ItLog2 implements ItC { n: i32 = 0; log(first: i32, ...more: i32[]) { this.n += first; return this.n; } find(i: i32) { return "b"; } pick(a: i32) { return a; } }
+class ItIdleD implements ItD { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } }
+class ItRunD implements ItD { tick() { return 10; } }
+export class It extends Simulated {
+    out: string[] = []; a: ItA = new ItIdle(); b: ItB = new ItIdleB(); c: ItC = new ItLog(); d: ItD = new ItIdleD(); bs: ItB[] = [new ItIdleB(), new ItRunB()];
+    @on(Events.Spawned) run() {
+        
+        const i = this.a.tick(this); this.out.push(["x", "y", "z"][i]!);
+    }
+}
+
+### FaceNeeded10: refused PTS0002
+interface ItA { tick: (it: It) => i32; }
+interface ItB { leave?: () => void; tick(): i32; readonly word: () => string }
+interface ItC { log: (first: i32, ...more: i32[]) => i32; find: (i: i32) => string; pick: (<T extends i32>(a: T) => i32); }
+interface ItD { tick(): i32; leave?: () => void; } 
+class ItIdle implements ItA { n: i32 = 0; tick(it: It) { return ++this.n; } }
+class ItRun implements ItA { tick(it: It) { return 10; } }
+class ItIdleB implements ItB { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } word() { return "idle" + this.n; } }
+class ItRunB implements ItB { tick() { return 10; } word() { return "run"; } }
+class ItLog implements ItC { all: i32[] = []; words: string[] = ["a"]; log(first: i32, ...more: i32[]) { this.all.push(first, ...more); return more.length; } find(i: i32) { return this.words[i]!; } pick(a: i32) { return a + 1; } }
+class ItLog2 implements ItC { n: i32 = 0; log(first: i32, ...more: i32[]) { this.n += first; return this.n; } find(i: i32) { return "b"; } pick(a: i32) { return a; } }
+class ItIdleD implements ItD { n: i32 = 0; tick() { return ++this.n; } leave() { this.n = 50; } }
+class ItRunD implements ItD { tick() { return 10; } }
+export class It extends Simulated {
+    out: string[] = []; a: ItA = new ItIdle(); b: ItB = new ItIdleB(); c: ItC = new ItLog(); d: ItD = new ItIdleD(); bs: ItB[] = [new ItIdleB(), new ItRunB()];
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.c.pick(3)}`);
+    }
+}

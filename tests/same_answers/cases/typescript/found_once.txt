@@ -1980,3 +1980,339 @@ export class It extends Simulated {
         this.w.get(this.bump())!.unshift(this.bump(), this.bump());
         this.say(); }
 }
+
+### FoundMore1
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const [a] = this.by.get(this.next())!.splice(0, 1); this.out.push(`${a ?? -1}`);
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore2
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const cut = this.by.get(this.next())!.splice(0, 2); this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore3
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const cut = this.by.get(1)!.splice(this.next(), 2); this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore4
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const x = this.by.get(this.next())!.splice(this.next(), 1)[0]; this.out.push(`${x}`);
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore5
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const cut = this.held.get(1)!.items.splice(-2, 1); this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore6
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const [a = 7, b] = this.held.get(this.next() + 1)!.items.splice(this.next(), this.next() + 1); this.out.push(`${a} ${b}`);
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore7: refused PTS0002
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const cut = this.bag(1).items.splice(0, 2); this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore8: refused PTS0002
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const [a] = this.bag(this.next()).items.splice(this.next(), 1); this.out.push(`${a}`);
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore9
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const cut = this.who().list.splice(1, 2); this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore10
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const cut = this.who().bags[this.next()]!.items.splice(1, 2, this.next()); this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore11
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const cut = this.near!.list.splice(1, 2); this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore12: refused PTS0002
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const cut = this.near?.list.splice(1, 2); this.out.push(cut?.join() ?? "none");
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore13: refused PTS0002
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const cut = this.by.get(9)?.splice(1, 2); this.out.push(cut?.join() ?? "none");
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore14: refused PTS0002
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const cut = this.by.get(1)?.splice(1, 2) ?? []; this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore15: refused PTS0002
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        let cut: i32[] = []; cut = this.list.splice(0, 2); this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore16: refused PTS0002
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const items = this.bag(1).items; const cut = items.splice(0, 2); this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore17
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const items = this.who().list; items.pop(); this.out.push(items.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore18
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        for (const k of [2, 0]) { const [a] = this.by.get(k)!.splice(this.next(), 1); this.out.push(`${a}`); }
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore19: refused PTS0002
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const a = this.list.splice(0, 2), b = 3; this.out.push(a.join() + b);
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore20
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const more = [7, 8]; const cut = this.list.splice(1, 2, ...more); this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore21
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const cut = this.by.get(this.next())!.splice(this.next(), 1, ...this.list, this.next()); this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore22
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        const cut = this.list.splice(1, 1, ...this.list); this.out.push(cut.join());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore23: refused PTS0002
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        this.bag(1); this.bags[this.next()]!.items.push(5, 6);
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore24
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        this.by.get(this.next())!.push(5, this.next());
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore25
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        this.who().list.push(5, 6);
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore26
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        this.near!.bags[this.next()]!.items.push(5, 6, 7);
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore27
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        this.near?.bags[this.next()]?.items.push(5, 6, 7);
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}
+
+### FoundMore28
+class ItBag { items: i32[] = [9, 2, 3]; n: i32 = 0; }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; bags: ItBag[] = [new ItBag(), new ItBag()]; by = new Map<i32, i32[]>([[0, [9, 2, 3]], [1, [4, 3, 1]], [2, [6]], [3, []]]); held = new Map<i32, ItBag>([[1, new ItBag()]]); near: It | null = null; list: i32[] = [1, 2, 3, 4];
+    next(): i32 { return this.n++; } bag(i: i32): ItBag { this.n += 1; return this.bags[i]!; } who(): It { this.n += 1; return this; }
+    @on(Events.Spawned) run() { this.near = this;
+        
+        this.by.get(this.next())?.push(5, 6, 7);
+        this.out.push(`${this.n} ${this.bags.map(b => b.items.join(",")).join("|")} ${[0, 1, 2, 3].map(k => this.by.get(k)?.join(",") ?? "-").join("|")} ${this.held.get(1)!.items.join(",")} ${this.list.join(",")}`);
+    }
+}

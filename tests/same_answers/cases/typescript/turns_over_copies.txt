@@ -1,0 +1,801 @@
+Loops and list methods over a copy of what the match keeps, `this.ps.filter(...)`, `[...this.ps]` and `[this.a, this.b]`, whose turns change the one it is a copy of: refused where a later turn reads what changed.
+
+### TurnsOver1: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const p of this.ps.filter(a => a.x > 0)) { t += p.x; this.ps[1]!.x = 50; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver2: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const p of this.ps.slice(0)) { t += p.x; this.ps[1]!.x = 50; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver3: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const p of [...this.ps]) { t += p.x; this.ps[1]!.x = 50; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver4: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const p of [...this.ps].reverse()) { t += p.x; this.ps[0]!.x = 50; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver5: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const p of [this.p, this.q]) { t += p.x; this.q.x = 50; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver6
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const p of [this.p, this.q]) t += p.x;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver7: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const p of [this.p, this.q]) { this.q.x = 50; t += p.x; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver8: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const p = [this.p, this.q][1]!; this.q.x = 50; t = p.x;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver9
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const p = [this.p, this.q][1]!; t = p.x;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver10: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const p = [...this.ps][1]!; this.ps[1]!.x = 50; t = p.x;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver11: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const all = [...this.ps]; const p = all[1]!; this.ps[1]!.x = 50; t = p.x;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver12: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const all = [...this.ps]; for (const p of all) { t += p.x; this.ps[1]!.x = 50; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver13: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const p = [...this.ps].sort((a, b) => b.x - a.x)[0]!; this.ps[1]!.x = 50; t = p.x;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver14: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const ps = [this.p, this.q]; this.q.x = 50; t = ps[1]!.x;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver15
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        t = [this.p, this.q].reduce((s, p) => s + p.x, 0);
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver16: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const p of [...this.ps, this.p]) { t += p.x; this.p.x = 50; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver17
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const p of this.ps.filter(a => a.x > 0)) { t += p.x; this.n++; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver18
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const r of this.rows.filter(a => a.length > 0)) { t += r[0]!; this.n++; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver19: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const r of this.rows.filter(a => a.length > 0)) { t += r[0]!; this.rows[1]![0] = 50; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver20: refused PTS0002
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const r of [...this.rows].reverse()) { t += r.length; this.rows[0]!.push(50); }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsOver21
+interface ItP { x: i32; y: i32 }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2 }, { x: 3, y: 4 }]; p: ItP = { x: 5, y: 6 }; q: ItP = { x: 7, y: 8 }; rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        for (const p of this.ps.filter(a => a.x > 0)) { if (p.x === 1) { this.ps[1]!.x = 50; break; } }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.p.x} ${this.q.x}`);
+    }
+}
+
+### TurnsRead1
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of this.ps.filter(a => a.x > 0)) { t += p.x; this.mark(1); }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead2: refused PTS0002
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of this.ps.filter(a => a.x > 0)) { t += p.x; this.move(1); }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead3
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of this.ps.filter(a => a.x > 0)) { t += p.x; this.ps[1]!.y = 9; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead4
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of this.ps.filter(a => a.x > 0)) { t += p.x; this.names.push(p.tag); }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead5
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const u of this.us.filter(u => u.hp > 1)) { t += u.hp; u.hit(1); this.us[1]!.hit(2); }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead6
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const u of [...this.us]) { t += u.hp; this.us[1]!.hp -= 2; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead7
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const u of [this.us[0]!, this.us[1]!]) { t += u.hp; this.us[1]!.hp -= 2; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead8
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of this.ps.filter(a => a.x > 0)) { t += p.x; this.ps.push({ x: 9, y: 9, tag: "n" }); }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead9
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of [...this.ps]) { if (p.x === 1) this.ps.splice(0, 1); t += p.x; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead10
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of [...this.ps]) { t += p.x; this.ps[1] = { x: 50, y: 1, tag: "z" }; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead11
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of [this.p, this.q]) { t += p.x; this.n += 1; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead12
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of [this.p, this.q]) { t += p.x; this.names.push(p.tag); }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead13
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of [this.p, this.q]) { if (p.x === 7) { this.q.x = 50; break; } t += p.x; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead14: refused PTS0002
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of [...this.by.values()]) { t += p.x; this.by.get("l")!.x = 50; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead15
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of this.by.values()) { t += p.x; this.by.get("l")!.x = 50; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead16
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const [k, p] of this.by) { t += p.x; this.by.get("l")!.x = 50; this.names.push(k); }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead17
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of this.ps) { t += p.x; this.ps[1]!.x = 50; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead18: refused PTS0002
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of this.ps.slice()) { const at = p.x; t += at; this.move(1); }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead19
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of this.ps.filter(a => a.x > 0)) { this.move(0); this.names.push("m"); t++; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead20: refused PTS0002
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        for (const p of this.ps.filter(a => a.x > 0)) { t += p.x; if (p.x > 2) this.ps[0]!.x = 50; }
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead21: refused PTS0002
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        this.ps.filter(a => a.x > 0).forEach(p => { t += p.x; this.ps[1]!.x = 50; });
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead22
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        this.ps.filter(a => a.x > 0).forEach(p => { t += p.x; this.next(); });
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead23: refused PTS0002
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        t = this.ps.filter(a => a.x > 0).reduce((s, p) => { this.ps[1]!.x = 50; return s + p.x; }, 0);
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead24
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        t = this.ps.map(p => { this.ps[1]!.x = 50; return p.x; })[1]!;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead25: refused PTS0002
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        const xs = [this.p, this.q].map(p => { this.q.x = 50; return p.x; }); t = xs[1]!;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead26
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        t = this.ps.find(p => { this.ps[1]!.x = 50; return p.x === 50; })?.x ?? 7;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead27: refused PTS0002
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        t = [this.p, this.q].filter(p => p.x > 5).map(p => { this.p.x = 9; return p.x + this.next(); })[0]!;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead28: refused PTS0002
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        t = [this.p, this.q].findIndex(p => { this.q.x = 50; return p.x === 50; });
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead29
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        if ([this.p, this.q].some(p => p.x > 6)) t = 4; this.q.x = 50;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead30: refused PTS0002
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        const total = [...this.ps, this.q].map(p => p.x); this.q.x = 3; t = total[2]!;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}
+
+### TurnsRead31
+interface ItP { x: i32; y: i32; tag: string }
+export class ItU extends Simulated { hp: i32 = 3; name = "u"; hit(n: i32) { this.hp -= n; } }
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 1; ps: ItP[] = [{ x: 1, y: 2, tag: "a" }, { x: 3, y: 4, tag: "b" }]; p: ItP = { x: 5, y: 6, tag: "p" }; q: ItP = { x: 7, y: 8, tag: "q" }; us: ItU[] = []; names: string[] = []; by: Map<string, ItP> = new Map([["k", { x: 1, y: 1, tag: "k" }], ["l", { x: 2, y: 1, tag: "l" }]]);
+    next() { return this.n++; }
+    mark(i: i32) { this.ps[i]!.y += 10; }
+    move(i: i32) { this.ps[i]!.x += 10; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        this.us.push(ItU.spawn({}), ItU.spawn({ hp: 9 }));
+        
+        t = this.ps.filter(a => a.x > 0).map(p => { this.mark(1); return p.x; })[1]!;
+        this.out.push(`${t} ${this.n} ${this.ps[0]?.x} ${this.ps[1]?.x} ${this.ps[0]?.y} ${this.ps[1]?.y} ${this.p.x} ${this.q.x} ${this.names.join()} ${this.us.map(u => u.hp).join()} ${this.by.get("k")?.x}`);
+    }
+}

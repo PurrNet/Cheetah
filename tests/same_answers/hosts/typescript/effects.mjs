@@ -241,6 +241,9 @@ const places = {
         "this.rows = #gate.rows.map(r => [...r, #int]);", "[this.rows[0]![0], this.rows[1]![0]] = [#int, #int];", "this.rows[#int & 1]![#int & 1] ??= #int;", "this.rows[#int & 1]![#int & 1] ||= #int;", "this.rows[#int & 1]!.sort((a, b) => b - a);",
         "this.rows.sort((a, b) => a.length - b.length);", "{ const grid: i32[][] = [[#int], []]; grid[1]!.push(#int); this.r = grid.flat().length; }", "{ const grid = Array.from({ length: 2 }, () => [#int, 1]); grid[#int & 1]![0]! += #int; this.r = grid[1]![0]!; }", "{ const row = this.rows[#int & 3]; this.r = row ? row[#int & 1] ?? #int : 0; }", "this.near?.rows[#int & 1]!.push(#int);",
         "#found?.rows[#int & 1]?.push(#int);",
+        "this.rows[#int & 1]!.push(5, 6);", "this.list.push(5, this.n, 6);", "{ const [one] = #gate.rows[#int & 1]!.splice(#int & 1, 1); this.r = one ?? #int; }", "{ const best = [...this.rows].sort((a, b) => a.length - b.length)[0]!; this.r = best.length + #int; }",
+        "{ const open = [[#int, 1]]; const [x, y] = open.pop()!; open.push([x! + #int, y!]); this.r = open[0]![0]! * 10 + open[0]![1]!; }", "for (const [x, y] of [[1, 0], [0, 1]] as const) this.r += x * #int + y;",
+        "{ const [x, y] = ([[1, 0], [0, 1]] as const)[#int & 1]!; this.r = x * 10 + y + #int; }", "{ const at = [3, 4][#int & 3]; if (at !== undefined) this.r = at + #int; }",
     ],
 };
 
