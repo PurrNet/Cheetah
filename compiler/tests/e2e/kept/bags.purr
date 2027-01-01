@@ -1,0 +1,273 @@
+// Objects that several places have, as a class's instances are in C#, GDScript and TypeScript (the last line says which structs
+// are plain values): bags a carrier has for itself, or with one near or far, or a whole team, in lists, as a map's keys and in
+// rings, made and let go of in play, near and far and by a system for no one in particular.
+//
+// What one of them holds is part of whatever has it. So something marked `tainted` marks what has an object of its own too, and so
+// does what's about as far as predictionRange: one machine has it near, and runs it, and another not (base.purr).
+
+struct Token { int worth; }
+struct Bag { int coins; int spent; string name; Token mark; List<int> notes; float hue; }
+shared struct Medal { int of; }
+shared struct Link { int number; Link? next; }
+
+component Carrier { [Position] float2 at; float2 way; int kind; int every; int until; int done; Bag bag; [Native] long tainted; [Native] long touched; }
+component Rack { [Position] float2 at; int every; int until; List<Bag> bags; Map<Medal, int> weights; Medal medal; [Native] long tainted; }
+component Chain { [Position] float2 at; int every; int until; Link? head; int length; [Native] long tainted; }
+component Purse { [Position] float2 at; Bag bag; Token mark; int given; [Native] long tainted; }
+component Dropped { [Position] float2 at; int left; Bag bag; [Native] long tainted; } // By a carrier that lets go of its bag: the last one to have it
+singleton Vault { Bag best; List<Bag> all; int ticks; }
+shared struct Crate { int n; }
+singleton Stock { Crate crate; int count; } // Nothing near goes by it, and no near tick changes it
+singleton VaultMark { [Native] long tainted; } // (One that has objects can't have the mark itself)
+
+Bag Filled(int coins, Token mark) { return Bag { coins = coins, name = $"b{coins}", mark = mark, notes = [coins] }; }
+
+// What the rest of a tick goes after (base.purr)
+system Mark(mut Vault vault) { vault.ticks += 1; }
+
+event(EarlySpawned) Fill(with Main, mut Vault vault)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    var team = Filled(50, Token { worth = 9 });
+    vault.best = random.NextInt(3) == 0 ? team : Filled(70, Token { worth = 2 });
+    mut Bag last = team;
+    var count = 6 + random.NextInt(14);
+    for (var i = 0; i < count; i++)
+    {
+        // Its own, the last one's, the team's, one with the last one's token, or the vault's
+        var kind = random.NextInt(8);
+        var bag = kind < 3 ? Filled(i, Token { worth = i }) : kind < 5 ? last : kind == 5 ? team : kind == 6 ? Filled(i, last.mark) : random.NextInt(3) == 0 ? vault.best : last;
+        last = bag;
+        if (random.NextInt(6) == 0) vault.all.Add(bag);
+        var every = random.NextInt(3) == 0 ? 2 + random.NextInt(6) : 15 + random.NextInt(120);
+        Spawn(Carrier { at = i % 3 == 0 ? Anywhere(random, 70) : i % 3 == 1 ? Anywhere(random, 14) : Anywhere(random, 34),
+                        way = float2(random.NextFloat() - 0.5, random.NextFloat() - 0.5) * 0.06, kind = random.NextInt(7), every = every, until = every, bag = bag });
+    }
+    for (var i = 0; i < 3; i++)
+    {
+        var every = 10 + random.NextInt(80);
+        mut Rack rack = Rack { at = i == 0 ? Anywhere(random, 12) : Anywhere(random, 70), every = every, until = every };
+        for (var k = 0; k < 5; k++) rack.bags.Add(random.NextInt(3) == 0 ? last : Filled(k, last.mark));
+        rack.medal = Medal { of = i };
+        rack.weights[rack.medal] = 3;
+        Spawn(rack);
+        Spawn(Chain { at = i == 0 ? Anywhere(random, 12) : Anywhere(random, 70), every = 5 + random.NextInt(60), until = 5 });
+    }
+}
+
+event(PlayerJoined joined) Give(mut Field field, query (Carrier c) carriers)
+{
+    mut var bag = Filled(5, Token { worth = 5 });
+    var pick = field.random.NextInt(12);
+    mut var i = 0;
+    foreach (var row in carriers) { if (i == pick) bag = row.c.bag; i++; }
+    Spawn(Purse { at = float2(field.joined * field.apart, 1), bag = bag, mark = bag.mark }, Owner { player = joined.player });
+    for (var k = 0; k < 2; k++)
+    {
+        Spawn(Carrier { at = float2(field.joined * field.apart, 2 + k), kind = field.random.NextInt(7), every = 3 + field.random.NextInt(50), until = 4,
+                        bag = k == 0 ? bag : Filled(k, bag.mark) }, Owner { player = joined.player });
+    }
+}
+
+bool Shares(Bag a, Bag b) { return a == b || a.mark == b.mark; }
+bool Has(List<Bag> bags, Bag bag) { foreach (var b in bags) if (Shares(b, bag)) return true; return false; }
+
+// Which bags something about as far as predictionRange may change, or something marked
+bool Risky(Bag bag, query (Carrier c) carriers, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops)
+{
+    foreach (var row in carriers)
+    {
+        if (!Shares(row.c.bag, bag)) continue;
+        if (row.c.tainted != 0) return true;
+        foreach (var hero in heroes) if (AtEdge(row.c.at, hero.h.at)) return true;
+    }
+    foreach (var row in racks)
+    {
+        if (!Has(row.r.bags, bag)) continue;
+        if (row.r.tainted != 0) return true;
+        foreach (var hero in heroes) if (AtEdge(row.r.at, hero.h.at)) return true;
+    }
+    foreach (var row in purses)
+    {
+        if (!Shares(row.p.bag, bag) && row.p.mark != bag.mark) continue;
+        if (row.p.tainted != 0) return true;
+        foreach (var hero in heroes) if (AtEdge(row.p.at, hero.h.at)) return true;
+    }
+    foreach (var row in drops)
+    {
+        if (!Shares(row.d.bag, bag)) continue;
+        if (row.d.tainted != 0) return true;
+        foreach (var hero in heroes) if (AtEdge(row.d.at, hero.h.at)) return true;
+    }
+    return false;
+}
+
+system MarkCarriers(mut Carrier c, query (Carrier c) carriers, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
+{
+    if (Risky(c.bag, carriers, racks, heroes, purses, drops)) c.tainted = time.tick + 1;
+    if (mark.tainted != 0 && Shares(vault.best, c.bag)) c.tainted = time.tick + 1;
+}
+
+system MarkRacks(mut Rack r, query (Carrier c) carriers, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
+{
+    foreach (var bag in r.bags) if (Risky(bag, carriers, racks, heroes, purses, drops)) r.tainted = time.tick + 1;
+    if (mark.tainted != 0 && Has(r.bags, vault.best)) r.tainted = time.tick + 1;
+}
+
+system MarkPurses(mut Purse p, query (Carrier c) carriers, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
+{
+    if (Risky(p.bag, carriers, racks, heroes, purses, drops)) p.tainted = time.tick + 1;
+    if (mark.tainted != 0 && Shares(vault.best, p.bag)) p.tainted = time.tick + 1;
+}
+
+system MarkDrops(mut Dropped d, query (Carrier c) carriers, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Vault vault, VaultMark mark, Time time)
+{
+    if (Risky(d.bag, carriers, racks, heroes, purses, drops)) d.tainted = time.tick + 1;
+    if (mark.tainted != 0 && Shares(vault.best, d.bag)) d.tainted = time.tick + 1;
+}
+
+system MarkVault(Vault vault, mut VaultMark mark, query (Carrier c) carriers, query (Rack r) racks, query (Hero h) heroes, query (Purse p) purses, query (Dropped d) drops, Time time)
+{
+    if (Risky(vault.best, carriers, racks, heroes, purses, drops)) mark.tainted = time.tick + 1;
+    foreach (var bag in vault.all) if (Risky(bag, carriers, racks, heroes, purses, drops)) mark.tainted = time.tick + 1;
+}
+
+[After(Drive)]
+system Carry(mut Carrier c)
+{
+    c.at += c.way;
+    if (Math.Abs(c.at.x) > 72 || Math.Abs(c.at.y) > 72) c.way = -c.way;
+    c.until -= 1;
+    if (c.until > 0) return;
+    c.until = c.every;
+    c.done += 1;
+    if (c.kind == 0) c.bag = Filled(c.done, Token { worth = c.done });  // Another, and the old one may go
+    else if (c.kind == 1) { c.bag.coins += 1; c.bag.hue += 0.5; }
+    else if (c.kind == 2) c.bag.mark = Token { worth = c.bag.coins };
+    else if (c.kind == 3) { c.bag.notes.Add(c.done); if (c.bag.notes.count > 6) c.bag.notes.RemoveAt(0); c.bag.name = $"c{c.bag.notes.count}{c.done % 5}"; }
+    else if (c.kind == 4) c.bag.mark.worth += 1;                          // Not its own, but one it leads to
+    else if (c.kind == 5) { Spawn(Dropped { at = c.at, left = 2 + c.done % 30, bag = c.bag }); c.bag = Filled(c.done, c.bag.mark); }
+    else if (c.done % 3 == 0) c.bag = Bag { coins = c.bag.coins, name = c.bag.name, mark = c.bag.mark, notes = [1] };
+}
+
+[After(Carry)]
+system Fade(mut Dropped d)
+{
+    d.left -= 1;
+    d.bag.spent += 1;
+    if (d.left <= 0) this.Destroy();
+}
+
+#if NAPS
+// What a task has of the objects, which its carrier may have let go of meanwhile
+event(Spawned) Begin(mut Carrier c, Time time) { if (c.every % 3 == 0) Nap(c, time); }
+
+async void Nap(mut Carrier c, Time time)
+{
+    while (true)
+    {
+        mut var bag = c.bag;
+        await Wait.Ticks(5 + c.every % 7);
+        bag.coins += 1;
+        if (bag != c.bag) c.done += bag.coins % 7;
+        c.touched = time.tick + 1; // What changes what the vault can have too goes on in predicted ticks, whoever is far
+    }
+}
+#endif
+
+[After(Carry)]
+system Turn(mut Rack r)
+{
+    r.until -= 1;
+    if (r.until > 0) return;
+    r.until = r.every;
+    mut var first = r.bags[0];
+    r.bags.RemoveAt(0);
+    if (first.coins % 3 == 0) r.bags.Add(Filled(first.coins + 1, first.mark));
+    else { first.coins += 1; r.bags.Add(first); }
+    if (first.coins % 4 == 0) r.medal = Medal { of = first.coins };
+    if (r.weights.count > 4) r.weights.Clear();
+    r.weights[r.medal] = first.coins;
+    foreach (var of in r.weights) of.key.of += 1;
+}
+
+[After(Turn)]
+system Reel(mut Chain c)
+{
+    c.until -= 1;
+    if (c.until > 0) return;
+    c.until = c.every;
+    c.length += 1;
+    if (c.length % 9 == 0) { c.head = null; return; }
+    var made = Link { number = c.length, next = c.head };
+    if (c.length % 9 == 8) { if (c.head is Link head) head.next = made; } // In a ring
+    c.head = made;
+}
+
+[After(Reel)]
+system Restock(mut Stock stock)
+{
+    stock.count += 1;
+    if (stock.count % 50 == 1) stock.crate = Crate { n = stock.count };
+}
+
+// Only what an object holds, for no one in particular: that it changes what holds one is for the compiler to see
+[After(Reel)]
+system Interest(Vault vault)
+{
+    mut var best = vault.best;
+    if (vault.ticks % 40 == 0) best.coins += 1;
+    if (vault.ticks % 90 == 0) foreach (var bag in vault.all) { mut var it = bag; it.spent += 1; }
+}
+
+// ...and what reads it after
+[After(Interest)]
+system Spend(Controls input, mut Purse purse, with Owner)
+{
+    if (input.fire) purse.bag.coins -= 1;
+    if (input.act) { purse.given += purse.bag.coins; purse.bag = Filled(purse.given % 7, purse.mark); }
+    if (purse.bag.coins % 5 == 0) purse.bag.spent += 1;
+}
+
+// What views see of the objects, which has to be what the world each thing is drawn from has in them (bags.h)
+local singleton Held { long sum; long vault; int stock; int pairs; int seen; }
+
+long Worth(Bag bag)
+{
+    mut long sum = bag.coins * 3 + bag.spent * 5 + bag.name.length * 7 + bag.mark.worth * 11;
+    for (var i = 0; i < bag.notes.count; i++) sum += bag.notes[i] * (13 + i);
+    return sum;
+}
+
+view LookCarriers(Carrier it, mut Looked looked, mut Held held) { looked.rows += 1; looked.sum += Told(it.at); held.sum += Worth(it.bag); }
+view LookRacks(query (Rack it) all, mut Looked looked, mut Held held)
+{
+    foreach (var row in all)
+    {
+        looked.rows += 1;
+        looked.sum += Told(row.it.at);
+        for (var i = 0; i < row.it.bags.count; i++) held.sum += Worth(row.it.bags[i]) * (i + 1);
+        held.sum += row.it.medal.of * 19;
+        foreach (var of in row.it.weights) held.sum += of.key.of * 23 + of.value * 29;
+    }
+}
+view LookChains(Chain it, mut Looked looked, mut Held held)
+{
+    looked.rows += 1;
+    looked.sum += Told(it.at);
+    mut var at = it.head;
+    for (var i = 1; i <= 12; i++) { if (at is Link link) { held.sum += link.number * i; at = link.next; } }
+}
+view LookPurses(Purse it, mut Looked looked, mut Held held) { looked.rows += 1; looked.sum += Told(it.at); held.sum += Worth(it.bag) * 17 + it.mark.worth; }
+view LookDrops(Dropped it, mut Looked looked, mut Held held) { looked.rows += 1; looked.sum += Told(it.at); held.sum += Worth(it.bag) * 37; }
+view LookStock(Stock stock, mut Held held) { held.stock = stock.crate.n * 100 + stock.count; }
+view LookVault(Vault vault, mut Held held)
+{
+    held.vault = Worth(vault.best);
+    for (var i = 0; i < vault.all.count; i++) held.vault += Worth(vault.all[i]) * (i + 1);
+}
+view LookPairs(query (Carrier c) one, query (Carrier c) other, mut Held held)
+{
+    foreach (var a in one) { held.seen += 1; foreach (var b in other) if (a.c.bag == b.c.bag) held.pairs += 1; }
+}
+// plain values:

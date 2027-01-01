@@ -116,6 +116,18 @@
 extern const purr_embed_game purr_game_embed;
 extern const purr_layout purr_game_layout;
 
+// How a packet has each type. In a game with objects that several places have, a field with one has a plain value there, all
+// that the object holds, so the layout isn't the worlds'. Only the schema is made from it: the build has the game call this
+// for purr_schema_json (compiler/tests/CMakeLists.txt)
+static const purr_layout *packets;
+uint32_t purr_schema_json(const purr_layout *layout, const purr_embed_game *embed, uint64_t hash, uint64_t types_hash, const char *title,
+                          uint32_t tick_rate, const purr_dev_command *dev, char *out, uint32_t capacity)
+{
+    (void)embed, (void)hash, (void)types_hash, (void)title, (void)tick_rate, (void)dev, (void)out, (void)capacity;
+    packets = layout;
+    return 0;
+}
+
 #ifndef KEPT_OWNED
 #define KEPT_OWNED 0
 #endif
@@ -163,6 +175,8 @@ static bool purr_has_purr_far(const void *world, purr_entity e)
 #define EACH_MARKED(X) X(Hero) X(Leaf) X(Lamp)
 #elif KEPT_KIND_SIGHT
 #define EACH_MARKED(X) X(Hero) X(Ghost) X(Post)
+#elif KEPT_KIND_BAGS
+#define EACH_MARKED(X) X(Hero) X(Carrier) X(Rack) X(Chain) X(Purse) X(Dropped)
 #elif KEPT_KIND_BALLS
 #define EACH_MARKED(X) X(Hero) X(Ball) X(Pusher) X(Floor)
 #endif
@@ -207,6 +221,8 @@ static int32_t mark_at[NAMES], touch_at[NAMES]; // Where a type has its `tainted
 static uint8_t writers[NAMES][64]; // A singleton's: the systems that write it, by number, as KEPT_C has them (learn_predicted)
 static bool always[NAMES];         // ...and code that isn't a system's may
 static bool skipped_field[NAMES][64], skipped_type[NAMES], of_match[NAMES]; // ...and a singleton that is the match's, not a machine's
+static bool held_field[NAMES][64]; // Has an object that several places can have
+static int32_t mark_in[NAMES];     // A singleton whose `tainted` is in one beside it, <Name>Mark
 static int32_t looked_at[NAMES]; // Where a component has the position views tell of (base.purr): -1 for none
 static int32_t placed_at[NAMES]; // ...or any
 static uint8_t placed_dims[NAMES];
@@ -240,9 +256,9 @@ static void learn_predicted(void)
     while (fgets(line, sizeof line, f)) {
         if (!strncmp(line, start, sizeof start - 1u)) {
             type = -1;
-            for (uint32_t t = 0; t < purr_game_layout.type_count; t++) {
+            for (uint32_t t = 0; t < packets->type_count; t++) {
                 char name[128];
-                snprintf(name, sizeof name, "%s(", purr_game_layout.types[t].name);
+                snprintf(name, sizeof name, "%s(", packets->types[t].name);
                 for (char *c = name; *c; c++) if (*c == '.') *c = '_';
                 if (!strncmp(line + sizeof start - 1u, name, strlen(name))) type = (int32_t)t;
             }
@@ -270,24 +286,32 @@ static bool predicts(const void *world, const uint32_t type)
     return true;
 #else
     const purr_world *w = world;
-    if (!strcmp(purr_game_layout.types[type].name, "Time")) return true;
+    if (!strcmp(packets->types[type].name, "Time")) return true;
     bool any = always[type];
     for (uint32_t i = 0; i < sizeof w->purr_selected; i++) any |= w->purr_selected[i] && (writers[type][i / 8u] >> i % 8u & 1u);
     return any;
 #endif
 }
 
+#if KEPT_KIND_BAGS
+static bool predicts_named(const void *world, const char *name)
+{
+    for (uint32_t t = 0; t < packets->type_count; t++) if (!strcmp(packets->types[t].name, name)) return predicts(world, t);
+    return false;
+}
+#endif
+
 static void learn_types(void)
 {
-    MUST(purr_game_layout.type_count <= NAMES);
+    MUST(packets->type_count <= NAMES);
     for (uint32_t i = 0; i < purr_game_layout.match.singleton_count; i++) of_match[purr_game_layout.match.singletons[i].type] = true;
     purr_local_init(&quiet);
     // A package's own handles, which its C keeps ([Native]), and the marks
     static const char *const natives[] = {"tainted", "touched", "run", "id", "cache", "settingsApplied", "box", "sphere", "capsule", "mesh", "hull",
                                           "heightField", "body"};
-    for (uint32_t t = 0; t < purr_game_layout.type_count; t++) {
-        const purr_layout_type *type = &purr_game_layout.types[t];
-        mark_at[t] = touch_at[t] = looked_at[t] = placed_at[t] = -1;
+    for (uint32_t t = 0; t < packets->type_count; t++) {
+        const purr_layout_type *type = &packets->types[t];
+        mark_at[t] = touch_at[t] = looked_at[t] = placed_at[t] = mark_in[t] = -1;
         skipped_type[t] = !strcmp(type->name, "purr_far"); // (Tags are compared by themselves)
         bool own = false; // Box3D's Physics: all of it from `bodies` on is its C's
         for (uint32_t f = 0; f < type->field_count && f < 64u; f++) {
@@ -306,8 +330,27 @@ static void learn_types(void)
             own |= !strcmp(type->name, "Box3D.Physics") && !strcmp(type->fields[f].name, "bodies");
             own |= !strcmp(type->name, "purr_shard_state"); // What a shard has for others, of far things too: a client sends none
             if (own) skipped_field[t][f] = true;
+            if (!strcmp(type->name, "Rack") && !strcmp(type->fields[f].name, "weights")) skipped_field[t][f] = true; // Its keys are numbers of objects (bags.h)
+            MUST(!strcmp(type->fields[f].name, purr_game_layout.types[t].fields[f].name));
+            held_field[t][f] = purr_game_layout.types[t].fields[f].kind == PURR_LAYOUT_OBJECT;
         }
     }
+    for (uint32_t t = 0; t < packets->type_count; t++) {
+        char name[128];
+        snprintf(name, sizeof name, "%sMark", packets->types[t].name);
+        for (uint32_t m = 0; m < packets->type_count; m++) if (mark_at[m] >= 0 && !strcmp(packets->types[m].name, name)) mark_in[t] = (int32_t)m;
+    }
+}
+
+// The tick a singleton is marked as of, one up (0: it isn't)
+static bool section_of(const purr_packet *p, uint32_t kind, uint32_t type, purr_packet_part *out);
+static int64_t singleton_mark(const purr_packet *p, const uint32_t type)
+{
+    const uint32_t in = mark_in[type] >= 0 ? (uint32_t)mark_in[type] : type;
+    int64_t mark = 0;
+    purr_packet_part part;
+    if (mark_at[in] >= 0 && section_of(p, PURR_PACKET_SINGLETON, in, &part) && part.count) memcpy(&mark, part.values + mark_at[in], sizeof mark);
+    return mark;
 }
 
 // Marks are the tick they were made in, one up. One from before what `kept` has far things from changes nothing now
@@ -338,7 +381,7 @@ static void see_entities(seen *s, const void *world)
     uint32_t at = 0;
     purr_packet_part part;
     while (purr_packet_next(s->match.bytes, s->match.size, &at, &part)) {
-        const bool tags = !world && part.kind == PURR_PACKET_COMPONENT && !strcmp(purr_game_layout.types[part.type].name, "purr_far");
+        const bool tags = !world && part.kind == PURR_PACKET_COMPONENT && !strcmp(packets->types[part.type].name, "purr_far");
         for (uint32_t i = 0; tags && i < part.count; i++) s->far[part.rows[i]] = 1;
         for (int n = 0; part.kind == PURR_PACKET_COMPONENT && n < 2; n++) {
             const int32_t where = n ? touch_at[part.type] : mark_at[part.type];
@@ -407,7 +450,7 @@ typedef struct tally {
 } tally;
 
 typedef struct found {
-    uint64_t seeds, frames, rows, far_rows, edge, marked, marked_off, views, inputs, events, confirmed, kept, newer, plain, given, later, waiting, apart, said, two, births, births_out;
+    uint64_t seeds, frames, rows, far_rows, edge, marked, marked_off, views, inputs, events, confirmed, kept, newer, plain, given, later, waiting, apart, said, two, births, births_out, objects, pairs, pairs_off;
     uint64_t wrong, wrong_seeds, first_seed;
     uint32_t oldest;
     uint64_t waited, waited_ticks, waited_drawn; // Rows that waited, the ticks kept with one, and frames that drew one elsewhere
@@ -473,16 +516,17 @@ static bool only_rounded(const purr_layout_field *f, const uint8_t *x, const uin
 
 // Whether the fields of `type` at `x` in `a` and at `y` in `b` are the same. Tells of each that isn't through `say`
 typedef void say_fn(const char *what, uint32_t tick, const char *name, const char *more);
+static bool far_raw; // A predicted world's far rows: an object one has may be something near's too, which changes it there (bags.purr)
 static bool same_fields(const seen *a, const purr_packet *pa, const purr_packet *pb, const uint32_t type, const uint8_t *x, const uint8_t *y,
                         const purr_entity e, const char *what, say_fn *say)
 {
-    const purr_layout_type *t = &purr_game_layout.types[type];
-    const uint16_t *shapes = purr_shapes_of(&purr_game_embed.shapes, &purr_game_layout, (int32_t)type);
+    const purr_layout_type *t = &packets->types[type];
+    const uint16_t *shapes = purr_shapes_of(&purr_game_embed.shapes, packets, (int32_t)type);
     if (!shapes) return true;
-    const purr_inspect_source sa = {&purr_game_layout, &purr_game_embed.shapes, pa->bytes, pa->size}, sb = {&purr_game_layout, &purr_game_embed.shapes, pb->bytes, pb->size};
+    const purr_inspect_source sa = {packets, &purr_game_embed.shapes, pa->bytes, pa->size}, sb = {packets, &purr_game_embed.shapes, pb->bytes, pb->size};
     bool same = true;
     for (uint32_t f = 0; f < t->field_count; f++) {
-        if (f < 64u && skipped_field[type][f]) continue;
+        if (f < 64u && (skipped_field[type][f] || (far_raw && held_field[type][f]))) continue;
         const purr_embed_shape *held = purr_shape_at(&purr_game_embed.shapes, shapes[f]);
         const uint32_t at = t->fields[f].offset;
         if (!held || purr_inspect_same(&sa, &sb, held, x + at, y + at)) continue;
@@ -550,7 +594,7 @@ static bool same_rows(const seen *a, const purr_packet *pa, const seen *b, const
                 say_fn *say = far ? explaining ? wrong : NULL : how == 2 ? marked_off : wrong;
                 if (row_of[place] == UINT32_MAX) {
                     same = false;
-                    if (say) say(what, a->tick, purr_game_layout.types[part.type].name, back ? "only run again" : "only kept");
+                    if (say) say(what, a->tick, packets->types[part.type].name, back ? "only run again" : "only kept");
                     if (!say) return false;
                 } else if (!back) {
                     same &= same_fields(a, pa, pb, part.type, part.values + (size_t)i * part.stride,
@@ -562,6 +606,42 @@ static bool same_rows(const seen *a, const purr_packet *pa, const seen *b, const
     }
     return same;
 }
+
+#if KEPT_KIND_BAGS
+#include "bags.h"
+
+// Whether what the rows of `x` that `how` has as 1 lead to is the same in the two worlds, and the same places have one object in both
+static void same_objects(const seen *x, const void *wx, const void *wy, const uint8_t *how, const bool vault, const char *what)
+{
+    static telling a, b;
+    a.size = b.size = a.count = b.count = 0;
+    for (uint32_t i = 0; i <= x->count; i++) {
+        const size_t from[2] = {a.size, b.size};
+        purr_entity e = {0};
+        if (i < x->count) {
+            e = purr_packet_entity(x->match.bytes, x->match.size, x->sorted[i].place, NULL);
+            if (how[x->sorted[i].place] != 1) continue;
+            tell_entity(&a, wx, e);
+            tell_entity(&b, wy, e);
+        } else if (vault) {
+            tell_vault(&a, wx);
+            tell_vault(&b, wy);
+        }
+        all.objects += a.size > from[0];
+        if (a.size - from[0] == b.size - from[1] && (a.size == from[0] || !memcmp(a.text + from[0], b.text + from[1], a.size - from[0]))) continue;
+        char more[420];
+        snprintf(more, sizeof more, "of %llu/%llu: %.*s vs %.*s", (unsigned long long)e.birth, (unsigned long long)e.lineage,
+                 a.size - from[0] > 160u ? 160 : (int)(a.size - from[0]), a.text + from[0], b.size - from[1] > 160u ? 160 : (int)(b.size - from[1]), b.text + from[1]);
+        wrong(what, x->tick, i < x->count ? "what something has an object of" : "what the vault has objects of", more);
+        return;
+    }
+}
+#else
+static void same_objects(const seen *x, const void *wx, const void *wy, const uint8_t *how, const bool vault, const char *what)
+{
+    (void)x, (void)wx, (void)wy, (void)how, (void)vault, (void)what;
+}
+#endif
 
 // Where an entity's root is, if anywhere
 static bool root_is(const seen *s, uint32_t place, double at[3])
@@ -958,13 +1038,21 @@ static void compare_singletons(const seen *k, const seen *a, const seen *sure, c
             all.plain++;
             continue;
         }
-        int64_t marks[2] = {0, 0};
-        if (mark_at[x.type] >= 0) {
-            memcpy(&marks[0], x.values + mark_at[x.type], sizeof marks[0]);
-            memcpy(&marks[1], y.values + mark_at[x.type], sizeof marks[1]);
-        }
+        const int64_t marks[2] = {singleton_mark(pk, x.type), singleton_mark(pa, x.type)};
         same_fields(k, pk, pa, x.type, x.values, y.values, (purr_entity){0}, what, crossed || (marks[0] && mark_counts(marks[0], k->tick, k->ahead)) || (marks[1] && mark_counts(marks[1], a->tick, a->ahead)) ? marked_off : wrong);
     }
+}
+
+// Whether the singletons with objects must be the same in the two: nothing crossed, and they aren't marked
+static bool singletons_hold(const seen *k, const seen *a)
+{
+    bool is = !any_crossed(k, a);
+    for (uint32_t t = 0; t < packets->type_count; t++) {
+        if (mark_in[t] < 0) continue;
+        const int64_t marks[2] = {singleton_mark(&k->match, t), singleton_mark(&a->match, t)};
+        is &= !(marks[0] && mark_counts(marks[0], k->tick, k->ahead)) && !(marks[1] && mark_counts(marks[1], a->tick, a->ahead));
+    }
+    return is;
 }
 
 // The confirmed tick all that is far in a predicted world is as of: NULL where there is none in the ring
@@ -1009,9 +1097,10 @@ static const seen *far_of(watched *w, const seen *s, const uint32_t verified, co
         }
 #endif
         if (explaining && !is) wrong("far", s->tick, "other things are far than in the confirmed tick", "");
-        if (is && same_rows(s, &s->match, &sure->has, &sure->has.match, how, true, "far")) {
-            return &sure->has;
-        }
+        far_raw = true;
+        is = is && same_rows(s, &s->match, &sure->has, &sure->has.match, how, true, "far");
+        far_raw = false;
+        if (is) return &sure->has;
     }
     return NULL;
 }
@@ -1203,7 +1292,7 @@ static uint8_t *unlike_in(const seen *x, const void *predicted, const seen *y, c
     purr_packet_part part, other;
     while (purr_packet_next(x->match.bytes, x->match.size, &at, &part)) {
         if (part.kind != PURR_PACKET_COMPONENT || skipped_type[part.type]) continue;
-        const bool owner = !strcmp(purr_game_layout.types[part.type].name, "Owner");
+        const bool owner = !strcmp(packets->types[part.type].name, "Owner");
         memset(row_of, 0xff, y->count * sizeof *row_of);
         if (section_of(&y->match, PURR_PACKET_COMPONENT, part.type, &other)) for (uint32_t i = 0; i < other.count; i++) row_of[other.rows[i]] = i;
         for (uint32_t i = 0; i < part.count; i++) {
@@ -1328,10 +1417,11 @@ static bool check_said(struct run *of, const void *predicted, const void *sure, 
         if (!y->far[j] && place_in(x, purr_packet_entity(y->match.bytes, y->match.size, j, NULL)) == UINT32_MAX) wrong("kept", tick, "an entity only confirmed", "");
     }
     same_rows(x, &x->match, y, &y->match, how, false, "kept");
+    same_objects(x, predicted, sure, how, true, "kept");
     uint32_t at = 0;
     for (purr_packet_part a, b; purr_packet_next(x->match.bytes, x->match.size, &at, &a);) {
         if (a.kind != PURR_PACKET_SINGLETON || !a.count || !of_match[a.type] || !section_of(&y->match, PURR_PACKET_SINGLETON, a.type, &b)) continue;
-        if (!strcmp(purr_game_layout.types[a.type].name, "purr_command_state") || !predicts(predicted, a.type)) continue;
+        if (!strcmp(packets->types[a.type].name, "purr_command_state") || !predicts(predicted, a.type)) continue;
         same_fields(x, &x->match, &y->match, a.type, a.values, b.values, (purr_entity){0}, "kept", wrong);
     }
     return true;
@@ -1573,6 +1663,9 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
     const bool guess = wrongly == DRAWS_GUESS, late = wrongly == DRAWS_LATE && v->previous;
     const void *const current = late ? v->previous : v->current, *const previous = late ? NULL : v->previous;
     local->Looked = (Looked){0};
+#if KEPT_KIND_BAGS
+    local->Held = (Held){0};
+#endif
     purr_views_begin(&views, &devices);
     purr_frame(current, previous, v->alpha, guess || wrongly == DRAWS_FRAME ? NULL : v->verified, v->verified_previous, v->verified_alpha, local, &views);
     seen *const d = &s->drawn[c];
@@ -1598,8 +1691,48 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
             sum += (int64_t)floorf(place[0] * 256.0f) * 4099 + (int64_t)floorf(place[1] * 256.0f);
         }
     }
-    if (rows == local->Looked.rows && sum == local->Looked.sum) return;
     char more[120];
+#if KEPT_KIND_BAGS
+    // What views saw of the objects: of the world each thing is drawn from
+    const purr_world *const now = v->current, *const sure = guess || !v->verified ? now : v->verified;
+    int64_t held = 0;
+    int32_t pairs = 0, carriers = 0;
+    static struct { Bag_object had; bool far, in[2]; Bag_object is[2]; } has[256];
+    for (uint32_t i = 0; i < d->count; i++) {
+        const purr_entity e = purr_packet_entity(p->bytes, p->size, i, NULL);
+        const purr_world *const of = d->far[i] ? sure : now;
+        held += worth_in(of, e);
+        if (!purr_has_Carrier(of, e)) continue;
+        MUST(carriers < 256);
+        has[carriers].had = purr_get_Carrier(of, e).bag;
+        has[carriers].far = d->far[i];
+        for (int n = 0; n < 2; n++) if ((has[carriers].in[n] = purr_has_Carrier(n ? sure : now, e))) has[carriers].is[n] = purr_get_Carrier(n ? sure : now, e).bag;
+        carriers++;
+    }
+    for (int32_t i = 0; i < carriers; i++) {
+        for (int32_t j = 0; j < carriers; j++) {
+            const bool same = has[i].had.id == has[j].had.id;
+            pairs += same;
+            if (i >= j || has[i].far == has[j].far) continue;
+            bool right = false; // One of each world: as either of the two has it
+            for (int n = 0; n < 2; n++) right |= has[i].in[n] && has[j].in[n] && (has[i].is[n].id == has[j].is[n].id) == same;
+            all.pairs++;
+            all.pairs_off += !right;
+        }
+    }
+    const int64_t vault = worth_of_vault(predicts_named(now, "Vault") ? now : sure);
+    const int32_t stock = stock_of(predicts_named(now, "Stock") ? now : sure);
+    if (stock != local->Held.stock) {
+        snprintf(more, sizeof more, "%d and %d", local->Held.stock, stock);
+        wrong("drawn", v->verified_tick, "views saw another stock than the worlds have", more);
+    }
+    if (held != local->Held.sum || vault != local->Held.vault || pairs != local->Held.pairs || carriers != local->Held.seen) {
+        snprintf(more, sizeof more, "%lld %lld, %d pairs of %d and %lld %lld, %d of %d", (long long)local->Held.sum, (long long)local->Held.vault, local->Held.pairs,
+                 local->Held.seen, (long long)held, (long long)vault, pairs, carriers);
+        wrong("drawn", v->verified_tick, "views saw other objects than the worlds have", more);
+    }
+#endif
+    if (rows == local->Looked.rows && sum == local->Looked.sum) return;
     snprintf(more, sizeof more, "%d rows, %lld and %d rows, %lld", local->Looked.rows, (long long)local->Looked.sum, rows, (long long)sum);
     wrong("drawn", v->verified_tick, "views saw otherwise than the packet has it", more);
 }
@@ -1830,10 +1963,12 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         }
         const uint8_t *how = kinds_of(nk, na, NULL, NULL, NULL, sure, vk.current, va.current, k.player, "predicted");
         same_rows(nk, &nk->match, na, &na->match, how, false, "predicted");
+        same_objects(nk, vk.current, va.current, how, singletons_hold(nk, na), "predicted");
         compare_singletons(nk, na, confirmed, vk.current, va.current, any_crossed(nk, na), "predicted");
         if (bk->there && k.predicted_tick - 1u > k.verified_tick) {
             how = kinds_of(bk, ba, NULL, NULL, NULL, sure, vk.previous, va.previous, k.player, "the tick before");
             same_rows(bk, &bk->match, ba, &ba->match, how, false, "the tick before");
+            same_objects(bk, vk.previous, va.previous, how, singletons_hold(bk, ba), "the tick before");
             compare_singletons(bk, ba, confirmed, vk.previous, va.previous, any_crossed(bk, ba), "the tick before");
         }
         // The inputs of who has something near in both
@@ -2241,6 +2376,7 @@ int main(const int argc, char **argv)
         }
     }
     MUST(frames_each > 0 && (KEPT_ALL || (purr_game_api.near_same && purr_game_api.predict_far)));
+    purr_game_embed.schema(NULL, 0);
     learn_types();
     learn_predicted();
     const uint64_t began = purr_time_now_ns();
@@ -2264,6 +2400,8 @@ int main(const int argc, char **argv)
                (unsigned long long)all.waited_seed, all.waited_long, all.waited_lit, (unsigned long long)all.waited_tenth, all.waited_near,
                (unsigned long long)all.waited_half, (unsigned long long)all.waited_unit, all.waited_own);
     }
+    if (all.objects) printf("  %llu times what one has objects of was the same; %llu pairs of one near and one far in views, %llu of them told apart wrongly\n",
+                            (unsigned long long)all.objects, (unsigned long long)all.pairs, (unsigned long long)all.pairs_off);
     if (all.cameras) printf("  %llu cameras of others looked at, %llu later than confirmed, %llu later than run again\n", (unsigned long long)all.cameras,
                             (unsigned long long)all.cameras_early, (unsigned long long)all.cameras_apart);
     if (all.handed) printf("  %llu of another player whose inputs were guessed otherwise\n", (unsigned long long)all.handed);

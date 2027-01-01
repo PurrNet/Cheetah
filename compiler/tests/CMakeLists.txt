@@ -3962,7 +3962,7 @@ foreach(mode IN ITEMS ALL RANGE OWNED)
 endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
-foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks turns)
+foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks turns bags naps)
     set(game "${kind}")
     set(defines)
     if(kind MATCHES "^(looks|turns)$") # The crowd's again, with cameras that move in every input: the match reads none, or how one is turned
@@ -3971,6 +3971,10 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks
         if(kind STREQUAL "turns")
             list(APPEND defines TURNS)
         endif()
+    endif()
+    if(kind STREQUAL "naps") # The bags' again, with tasks that have some
+        set(game bags)
+        set(defines NAPS)
     endif()
     if(kind STREQUAL "shards") # The crowd's again, in a world cut in four
         set(game crowd)
@@ -3996,7 +4000,7 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks
         endif()
         target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
         purr_test_parallel_work(${target} 1u)
-        target_compile_definitions(${target} PRIVATE "KEPT_GAME=\"${kind} ${mode}\""
+        target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"${kind} ${mode}\""
             "KEPT_C=\"${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
             $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
             $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1> $<$<IN_LIST:${kind},looks$<SEMICOLON>turns>:KEPT_LOOKS=1>
@@ -4030,7 +4034,7 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks
         else()
             add_test(NAME ${target}_finds COMMAND ${target} --broken)
         endif()
-        if(kind MATCHES "^(crowd|owners|managers|balls|shards)$") # Run again for their age a few an update, with seeds where that once went wrong
+        if(kind MATCHES "^(crowd|owners|managers|balls|shards|bags)$") # Run again for their age a few an update, with seeds where that once went wrong
             add_test(NAME ${target}_spread COMMAND ${target} --spread --from 90001)
             set_tests_properties(${target}_spread PROPERTIES ENVIRONMENT "PURR_TASKS_CHECK=1") # Each run's worlds park the tasks of what is far by themselves
         endif()

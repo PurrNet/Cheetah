@@ -148,7 +148,7 @@ static int near_plain_bytes(const type t)
         return total == sz && sz < LAYOUT_MOST ? sz : -1;
     }
     case TY_STRUCT: case TY_COMPONENT: {
-        if (!t.decl) return -1;
+        if (!t.decl || t.decl->is_shared) return -1; // (An object's number says nothing of what it holds)
         int sum = 0;
         for (int i = 0; i < t.decl->fields.count; i++) {
             const field *f = &t.decl->fields.items[i];
@@ -240,6 +240,7 @@ static void gen_row_waits(gen *g)
                      "        if (!purr_player_equal(was.%s, is.%s)) return false;\n    }\n",
                   name, name, name, player, player);
     }
+    if (near_objects(g)) sb_put(o, "    if (!purr_near_held(p, q, at, to)) return false;\n");
     sb_put(o, "    edge->last = e;\n    return true;\n}\n\n");
 }
 
@@ -786,8 +787,8 @@ static void gen_near_carry(gen *g, const client_codec *types)
         char a[256], b[256];
         snprintf(a, sizeof a, "p->%s", name);
         snprintf(b, sizeof b, "q->%s", name);
-        gen_near_same_value(g, types, d, a, b, "    ");
-        sb_put(o, "    return true;\n}\n\n");
+        gen_near_same_fields(g, types, d, a, b, "    ", NEAR_VALUES); // (Its objects are the same, or near_same had said no)
+        sb_put(o, "    (void)p; (void)q;\n    return true;\n}\n\n");
     }
     sb_put(o, "static bool purr_game_near_carry(void *later_world, const void *predicted_world, const void *confirmed_world)\n{\n"
               "    purr_world *w = later_world;\n    const purr_world *p = predicted_world, *q = confirmed_world;\n");
@@ -821,8 +822,13 @@ static void gen_near_carry(gen *g, const client_codec *types)
                          "        purr_world_heaps[PURR_IN_VERIFIED] = (purr_heaps *)(uintptr_t)&q->heap;\n"
                          "        %s v = q->%s;\n", name, name);
             gen_confirmed_copy(o, d, "v", "        ");
+            gen_near_keep_objects(o, d, name);
             sb_printf(o, "        purr_assign_%s(&w->%s, v, %s);\n"
                          "        purr_world_heaps[PURR_IN_MATCH] = match;\n        purr_world_heaps[PURR_IN_VERIFIED] = verified;\n", name, name, decl_where(d));
+        } else if (decl_has_shared(d)) {
+            sb_printf(o, "        %s v = q->%s;\n", name, name);
+            gen_near_keep_objects(o, d, name);
+            sb_printf(o, "        w->%s = v;\n", name);
         } else sb_printf(o, "        w->%s = q->%s;\n", name, name);
         sb_put(o, "    }\n");
     }
@@ -887,11 +893,15 @@ static void gen_near_same_prelude(gen *g, const client_codec *types, const bool 
         if (d->is_local || (d->builtin && str_eq_c(d->name, "purr_command_state"))) continue;
         if (d == prog->shard_state && stored_far) sb_put(o, "    if (!purr_near_shard(p, q, player)) return false;\n");
         const bool selected = d != prog->visibility_state && d != prog->time && d != prog->shard_state;
-        if (selected) gen_prediction_singleton_guard(g, d);
         char a[256], b[256];
         snprintf(a, sizeof a, "p->%s", type_cname(d));
         snprintf(b, sizeof b, "q->%s", type_cname(d));
-        gen_near_same_value(g, types, d, a, b, "    ");
+        const bool held = selected && decl_has_shared(d);
+        // Another world's objects can't be handed to the ticks after this one (purr_near_carry), whoever else has them: one
+        // that has others counts though nothing near used it
+        if (held) gen_near_same_fields(g, types, d, a, b, "    ", NEAR_OBJECTS);
+        if (selected) gen_prediction_singleton_guard(g, d);
+        gen_near_same_fields(g, types, d, a, b, "    ", held ? NEAR_VALUES : NEAR_ALL);
         if (selected) sb_put(o, "    }\n");
     }
     sb_put(o, "    if (purr_queue_hash(PURR_HASH_START, &p->commands) != purr_queue_hash(PURR_HASH_START, &q->commands)) return false;\n");
@@ -946,7 +956,7 @@ static void gen_near_same_arches_table(gen *g, const bool stored_far, const bool
         for (int k = 0; k < prog->components.count; k++) {
             if (k == far || !arch_stores(g, a, k)) continue;
             const decl *d = prog->components.items[k];
-            if (!d->is_local && decl_has_text(d)) { arch_has_text = true; break; }
+            if (!d->is_local && decl_needs_own(d)) { arch_has_text = true; break; }
         }
         const bool has_scene = arch_scene_column(g, a);
         any_scene |= has_scene;
@@ -1144,7 +1154,8 @@ static void gen_near_same_arches_table(gen *g, const bool stored_far, const bool
             }
             sb_printf(o, "                    const uint8_t *x[%d], *y[%d];\n", lanes, lanes);
             if (!decl_has_text(d)) {
-                sb_printf(o, "                    bool shared = %s;\n"
+                // (The same number may be of an object that holds something else)
+                sb_printf(o, "                    bool shared = %s%s;\n"
                              "                    for (uint32_t l = 0u; l < %du; l++) {\n"
                              "                        x[l] = purr_table_column(s, cols, c, scol + l);\n"
                              "                        y[l] = purr_table_column(t, cols, c, scol + l);\n"
@@ -1152,7 +1163,7 @@ static void gen_near_same_arches_table(gen *g, const bool stored_far, const bool
                              "                    if (!shared)\n"
                              "                        if (!purr_near_same_rows_%s(p, q, x, y, ent, tags, %s, %s, near_idx, near_n, whole%s)) return false;\n"
                              "                    break;\n                }\n",
-                          sparse ? "here == there" : "true", lanes, type_cname(d),
+                          sparse ? "here == there" : "true", decl_has_shared(d) ? " && purr_near_all_still" : "", lanes, type_cname(d),
                           sparse ? "here" : "NULL", sparse ? "there" : "NULL", edge);
             } else {
                 sb_printf(o, "                    for (uint32_t l = 0u; l < %du; l++) {\n"
@@ -1186,9 +1197,12 @@ static void gen_near_same(gen *g)
     for (int i = 0; i < g->tasks.count; i++) {
         if (task_table_in(g->tasks.items[i].fn, false)) near_types(&types, g->tasks.items[i].frame);
     }
+    near_object_types(g, &types);
     gen_near_values(g, &types);
+    gen_near_same_objects(g, &types);
     gen_near_input_same(g);
-    const bool waits = edge_waits(g);
+    const bool waits = edge_waits(g), objects = near_objects(g);
+    if (waits) gen_near_held(g, &types);
     gen_row_waits(g);
     if (stored_far) gen_same_live(g, &types);
     if (carries_shard(g)) gen_near_shard(g, &types);
@@ -1244,10 +1258,17 @@ static void gen_near_same(gen *g)
         sb_put(o, "    }\n    return true;\n}\n\n");
     }
     if (waits) gen_near_frames(g, &types);
-    sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n");
+    sb_printf(o, "static bool %s(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n",
+              objects ? "purr_near_same_all" : "purr_game_near_same");
     gen_near_same_prelude(g, &types, stored_far, waits);
     gen_near_same_arches_table(g, stored_far, waits);
     sb_put(o, "    return true;\n}\n\n");
+    if (objects) {
+        sb_put(o, "static bool purr_game_near_same(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n"
+                  "    const uint64_t mark = purr_scratch_mark();\n    purr_near_objects_begin(predicted_world, confirmed_world);\n"
+                  "    const bool same = purr_near_same_all(predicted_world, confirmed_world, near, player) && purr_near_same_objects(predicted_world, confirmed_world);\n"
+                  "    purr_scratch_reset(mark);\n    return same;\n}\n\n");
+    }
     gen_near_carry(g, &types);
 }
 
