@@ -4,6 +4,12 @@
 struct Row { int hp; List<int> log; }
 struct Page { List<int> nums; }
 struct Dot { int hp; }
+struct Tile
+{
+    int hp;
+    int half { get { return hp / 2; } set { hp = value * 2; } }
+    mut void Bump(int by) { hp += by; }
+}
 
 singleton Bag
 {
@@ -14,6 +20,7 @@ singleton Bag
     Page second;      // The same page as `first`
     List<Dot> dots;
     Dot? dot;         // Its first one
+    List<Tile> tiles; // Which nothing else has
     Grid2<int> cells;
     List<int> read;   // What the steps that only look saw
     List<int> got;
@@ -22,7 +29,7 @@ singleton Bag
 }
 
 // What the lists have, as the test reads them
-singleton Said { string rows; string read; string got; string dots; string nums; string cells; }
+singleton Said { string rows; string read; string got; string dots; string nums; string cells; string tiles; }
 
 component Unit { Row row; int id; }
 
@@ -67,6 +74,7 @@ system Play(mut Bag bag, query (Unit unit) units)
             bag.got.Add(0);
             bag.first.nums.Add(i);
             bag.dots.Add(Dot { hp = i });
+            bag.tiles.Add(Tile { hp = i });
         }
         bag.cells = Grid2(4, 4);
         bag.cells[3, 3] = 1;
@@ -96,6 +104,13 @@ system Play(mut Bag bag, query (Unit unit) units)
         mut Row made = Make(i);
         made.log.Add(i);
         bag.got[i] += made.hp + made.log[0];
+    }
+    // Changes the one at its place by a property, by a step whose value is used and by a method
+    parallel (var i in bag.tiles)
+    {
+        bag.tiles[i].half = i + bag.ticks;
+        int was = bag.tiles[i].half++;
+        bag.tiles[i].Bump(was);
     }
     // Each row's unit has an object the units share
     parallel (var u in units)
@@ -163,6 +178,8 @@ system Say(Bag bag, mut Said said)
     foreach (var one in bag.second.nums) said.nums += $"{one} ";
     said.cells = "";
     foreach (var at in bag.cells) said.cells += $"{bag.cells[at]} ";
+    said.tiles = "";
+    foreach (var tile in bag.tiles) said.tiles += $"{tile.hp} ";
 }
 
 local singleton Seen

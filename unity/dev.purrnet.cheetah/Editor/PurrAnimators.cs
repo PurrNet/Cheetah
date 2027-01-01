@@ -517,6 +517,7 @@ namespace PurrNet.Cheetah.Editor
         {
             foreach (var b in AnimationUtility.GetCurveBindings(clip))
             {
+                if (b.type == null) continue; // Its script is gone
                 var on = b.type == typeof(GameObject) ? b.propertyName == "m_IsActive"
                     : typeof(MonoBehaviour).IsAssignableFrom(b.type) || b.type.Name.Contains("Collider") || b.type.Name == "CharacterController";
                 var keys = on ? AnimationUtility.GetEditorCurve(clip, b)?.keys : null;

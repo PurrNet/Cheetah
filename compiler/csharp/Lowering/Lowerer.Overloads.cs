@@ -19,10 +19,9 @@ namespace PurrNet.Cheetah.CSharp
             method = method.OriginalDefinition;
             if (method.MethodKind != MethodKind.Ordinary || method.Parameters.Length == 0)
                 return "";
-            var named = method.ContainingType.GetMembers(method.Name);
-            if (named.Length < 2)
+            if (method.ContainingType.GetMembers(method.Name).Length < 2)
                 return "";
-            foreach (var other in named)
+            foreach (var other in MembersByPlace(method.ContainingType).Where(one => one.Name == method.Name))
             {
                 if (SymbolEqualityComparer.Default.Equals(other, method))
                     return "";

@@ -125,7 +125,7 @@ static void animated_text_sets(char *at)
         }
         from = end;
     }
-    if (to) strcpy(to, "\n");
+    if (to && *to) strcpy(to, "\n");
 }
 
 // The text of one, NULL where it isn't text. A clip's places, turns and sizes come first in its file, then its other curves,
