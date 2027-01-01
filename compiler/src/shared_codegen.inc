@@ -960,7 +960,7 @@ static void gen_store_row(sb *o, const decl *d)
               name, name, name, by_param(true), d->shared_index, name, causal_keyed ? ", purr_by" : "", name);
     for (int fi = 0; fi < d->fields.count; fi++) {
         const char *fn = field_cname(&d->fields.items[fi]);
-        if (fi + 1 == d->key_field) sb_printf(o, "    const uint32_t purr_now = (st - %d)->now;\n    *purr_smut_%s_%s(st, (%s){id}) = purr_object_key(purr_by, purr_now);\n", d->shared_index, name, fn, name);
+        if (fi + 1 == d->key_field) sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = purr_object_key(purr_by, st, &purr_objects_desc_%s);\n", name, fn, name, name);
         else sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = init.%s;\n", name, fn, name, fn);
     }
     sb_printf(o, "    return (%s){id};\n}\n\n", name);
@@ -994,12 +994,12 @@ static void gen_store_visit(sb *o, const decl *d, const bool local)
     sb_put(o, "}\n\n");
 }
 
-// The match's clock changed: what its objects made from here on say (purr_store.now)
+// The match's clock changed: what its objects made from here on say (purr_objects_clock)
 static void gen_store_clock(const gen *g, sb *o, const char *pad, const char *w)
 {
     bool keyed = false;
     for (int s = 0; s < g->prog->shared_structs.count; s++) keyed |= g->prog->shared_structs.items[s]->key_field != 0;
-    if (keyed) sb_printf(o, "%s%s->purr_stores[0].now = (uint32_t)%s->purr_identity_clock;\n", pad, w, w);
+    if (keyed) sb_printf(o, "%s%s->purr_stores[0].stores_clock = (uint32_t)%s->purr_identity_clock;\n", pad, w, w);
 }
 
 // The objects system `sys` can have let go of, with nothing that has them any more, go as it ends
@@ -1201,8 +1201,7 @@ static void gen_shared_store_accessors(gen *g)
                     gen_shared_keep(o, ft, "own", place.data, NULL, shared_where(prog, d, NULL, "own"));
                     sb_put(o, "\n");
                 }
-                if (fi + 1 == d->key_field) sb_printf(o, "    const uint32_t purr_now = (st - %d)->now;\n    *purr_smut_%s_%s(st, (%s){id}) = %spurr_object_key(purr_by, purr_now);\n",
-                                                      d->shared_index, name, fn, name, prog->local_objects ? "purr_now == PURR_STORE_FIXED ? (int64_t)PURR_STORE_FIXED : " : "");
+                if (fi + 1 == d->key_field) sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = purr_object_key(purr_by, st, &purr_objects_desc_%s);\n", name, fn, name, name);
                 else sb_printf(o, "    *purr_smut_%s_%s(st, (%s){id}) = init.%s;\n", name, fn, name, fn);
             }
             bool said = false; // Whether it takes anything of `init`
@@ -1684,9 +1683,9 @@ static void gen_constant_objects(gen *g)
     sb_put(o, "}\n\n");
     if (g->prog->local_objects) sb_printf(o, "PURR_HELPER void purr_local_constants_start(purr_local *l)\n{\n    purr_store *const stores = purr_active_stores;\n"
                  "    purr_store beside[%d];\n    purr_stores_beside(beside, NULL, l->purr_stores, purr_objects_descs, %du);\n    purr_stores_use(beside);\n"
-                 "    l->purr_stores[0].now = PURR_STORE_FIXED;\n"
+                 "    l->purr_stores[0].stores_clock = PURR_STORE_FIXED;\n"
                  "    purr_constants_beside();\n"
-                 "    l->purr_stores[0].now = 0u;\n    purr_stores_use(stores);\n}\n\n", stores, stores);
+                 "    l->purr_stores[0].stores_clock = 0u;\n    purr_stores_use(stores);\n}\n\n", stores, stores);
     sb_put(o, "PURR_HELPER void purr_constants_alone(purr_stores_alone *alone)\n{\n    purr_constants_beside();\n");
     if (g->prog->local_objects) sb_printf(o, "    alone->stores[%d] = alone->local[%d];\n}\n\n", s, s);
     else sb_put(o, "    (void)alone;\n}\n\n");

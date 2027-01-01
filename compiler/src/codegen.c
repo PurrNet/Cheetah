@@ -3122,9 +3122,11 @@ static void gen_causal_helpers(gen *g)
     // A client of a match that hides things is told the numbers of the objects it may see, and neighbours' would say how many
     // it isn't told of are between: there each is mixed once more
     const char *const key = objects_keyed(g->prog) ? "purr_causal_mix(by, now)" : "by + now * UINT64_C(0x9E3779B97F4A7C15)";
-    sb_printf(&g->c, "// The number an object is told apart from others by: of what makes it (`by`, which one making alone has), as the clock says `now`\n"
-                     "PURR_HELPER int64_t purr_object_key(const uint64_t by, const uint32_t now)\n{\n"
-                     "    const uint64_t key = %s;\n    return key ? (int64_t)key : 1;\n}\n", key);
+    sb_printf(&g->c, "// The number an object of `st` is told apart from others by: of what makes it (`by`, which one making alone has), and when\n"
+                     "PURR_HELPER int64_t purr_object_key(const uint64_t by, const purr_store *st, const purr_objects_desc *desc)\n{\n"
+                     "    const uint32_t now = purr_objects_clock(st, desc);\n%s"
+                     "    const uint64_t key = %s;\n    return key ? (int64_t)key : 1;\n}\n",
+              g->prog->local_objects ? "    if (now == PURR_STORE_FIXED) return (int64_t)PURR_STORE_FIXED;\n" : "", key);
     sb_put(&g->c,
                   "// ...of one that only this machine has, whose number is told to no one\n"
                   "#define PURR_BY_THIS_MACHINE UINT64_C(1)\n\n");

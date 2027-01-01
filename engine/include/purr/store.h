@@ -105,7 +105,7 @@ typedef struct purr_store {
     uint32_t first_free_chunk; // Lowest chunk with a free slot, or `chunks` when all are full
     uint32_t zct_count;        // How many are in `zct`
     uint32_t collect_at;       // Live objects past which rings are looked for again (store.c). Hashed, packed, delta'd
-    uint32_t now;              // What a key says of when an object was made: the match's clock. The first store's is all of theirs
+    uint32_t stores_clock;     // The match's clock, in a world's first store for all of them (purr_objects_clock). 0 in the others
     uint32_t zct_room;
     purr_page **pages;         // [chunk * total_cols + col]
     purr_page **none;          // [col] What a chunk no object is in has for pages, beside others; NULL until there's one.
@@ -589,6 +589,16 @@ static inline void purr_objects_tell(purr_store *st, const purr_objects_desc *de
     purr_objects_say(st, desc, PURR_STORE_TOLD_USED | (some ? PURR_STORE_TOLD_GONE : 0u));
 }
 PURR_STORE_COLD void purr_stores_untold(uint32_t store);
+
+// What a key says of when an object of the store was made: the match's clock
+PURR_STORE_COLD void purr_stores_two_clocks(uint32_t store);
+static inline uint32_t purr_objects_clock(const purr_store *st, const purr_objects_desc *desc)
+{
+#ifdef PURR_HEAP_CHECKS // Builds that check: no other store than the first was given one
+    if (desc->index && st->stores_clock) purr_stores_two_clocks(desc->index);
+#endif
+    return (st - desc->index)->stores_clock;
+}
 
 // Whether any of a world's `count` stores may have an object that goes
 static inline bool purr_stores_any_gone(const purr_store *stores, const uint32_t count)

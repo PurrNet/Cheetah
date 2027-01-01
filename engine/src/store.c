@@ -616,7 +616,7 @@ purr_store *purr_stores_run_enter(purr_store *stores, const purr_objects_cycle_h
             if (k < desc->data_cols) memcpy(view->wcols[k], st->wcols[k], st->chunks * sizeof *st->wcols[k]);
         }
     }
-    views->now = stores->now;
+    views->stores_clock = stores->stores_clock;
     return views;
 }
 
@@ -934,6 +934,12 @@ void purr_stores_untold(const uint32_t store)
     abort();
 }
 
+void purr_stores_two_clocks(const uint32_t store)
+{
+    fprintf(stderr, "purr: store %u has a clock of its own, and its objects' keys say the first store's (PURR_HEAP_CHECKS)\n", store);
+    abort();
+}
+
 // The first store from `s` on that's one of `which` (NULL: of all `count`), and with `gone` may have an object that goes.
 // UINT32_MAX: none
 static uint32_t next_store(const purr_store *stores, const uint64_t *which, const uint32_t count, uint32_t s, const bool gone)
@@ -1170,7 +1176,7 @@ void purr_objects_copy(purr_store *to, const purr_store *from, const purr_object
     const uint32_t old_chunks = to->chunks;
     const uint32_t new_chunks = from->chunks;
     to->collect_at = from->collect_at;
-    to->now = from->now;
+    to->stores_clock = from->stores_clock;
     to->twice = from->twice;
     const bool used = new_chunks | from->zct_count | from->collect_at;
     purr_objects_say(to, desc, (used ? PURR_STORE_TOLD_USED : 0u) | (from->zct_count ? PURR_STORE_TOLD_GONE : 0u));
@@ -1257,7 +1263,7 @@ void purr_stores_copy(purr_store *to, const purr_store *from, const purr_objects
         if (some && !((const uint8_t *)all[s / 2u / PURR_STORES_TOLD].told)[s / 2u % PURR_STORES_TOLD]) purr_stores_untold(s / 2u);
     }
 #endif
-    to->now = from->now;
+    to->stores_clock = from->stores_clock;
     for (uint32_t s = 0; s < count; s += 8u) {
         const uint32_t of = s / PURR_STORES_TOLD, half = s / 8u % 2u;
         uint64_t some = from[of].told[half] | to[of].told[half];

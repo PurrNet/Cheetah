@@ -1010,7 +1010,7 @@ static void copied_has_none(void *ctx, const uint32_t id, const purr_objects_edg
 static void copied_same(const copied_world *a, const copied_world *b, const purr_objects_desc *const *descs)
 {
     static uint8_t bytes[2][4096];
-    PURR_CHECK(a->stores[0].now == b->stores[0].now);
+    PURR_CHECK(a->stores[0].stores_clock == b->stores[0].stores_clock);
     for (uint32_t s = 0; s < COPIED_TYPES; s++) {
         const purr_store *const of[2] = {&a->stores[s], &b->stores[s]};
         purr_writer w[2] = {{bytes[0], sizeof bytes[0], 0u, false, false}, {bytes[1], sizeof bytes[1], 0u, false, false}};
@@ -1083,7 +1083,7 @@ PURR_TEST(store_a_copy_of_all_goes_by_which_ever_had_an_object)
                 } else if (what < 10u) {
                     purr_stores_reclaim(w->stores, hooks, NULL, COPIED_TYPES, w->stores);
                 } else if (what == 10u) {
-                    w->stores[0].now = turn;
+                    w->stores[0].stores_clock = turn;
                 } else if (what == 11u && k == 0u) {
                     (void)purr_objects_collect_cycles(w->stores, COPIED_TYPES, hooks, w->stores); // (It says when to look again)
                 } else if (what == 12u && k < 3u) { // From bytes, whole or as what changed, or as it started
