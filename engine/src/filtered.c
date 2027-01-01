@@ -67,27 +67,39 @@ const uint8_t *purr_filtered_before(const purr_filtered *const before, const pur
     return out;
 }
 
+static void turned_room(purr_filtered *const f, const uint32_t more)
+{
+    if (f->turned + more <= f->turned_room) return;
+    const uint32_t had = f->turned_room;
+    f->turned_room = f->turned + more > 2u * had ? f->turned + more : 2u * had;
+    f->turned_to = purr_realloc(f->turned_to, (size_t)had * sizeof *f->turned_to, (size_t)f->turned_room * sizeof *f->turned_to);
+}
+
+void purr_filtered_turn(purr_filtered *const f, const purr_entity e)
+{
+    turned_room(f, 1u);
+    f->turned_to[f->turned++] = e;
+}
+
 void purr_filtered_settle(purr_filtered *const f, const purr_entity *const now, const uint8_t *const was, uint8_t *const says,
                           const uint32_t n, const uint32_t hold, const uint32_t ticks)
 {
     const uint8_t yes = (uint8_t)(hold < 1u ? 1u : hold > PURR_FILTERED_MOST ? PURR_FILTERED_MOST : hold);
     const uint8_t gone = (uint8_t)(ticks > yes ? yes : ticks);
-    uint32_t left_out = 0u, turned = 0u;
+    uint32_t left_out = 0u, named = 0u, turned = 0u;
     for (uint32_t i = 0u; i < n; i++) { // No branches: clang runs it in lanes
         const uint8_t w = was[i], s = says[i];
         const uint8_t left = w >= PURR_FILTERED_NEW ? 0u : w > gone ? (uint8_t)(w - gone) : 0u;
         const uint8_t is = s == PURR_FILTERED_NONE ? s : s ? yes : left;
         says[i] = is;
         left_out += is == 0u;
+        named += w == PURR_FILTERED_NONE && s == 1u;
         turned += (w == 0u && is != 0u) | (w >= PURR_FILTERED_NEW && s == 1u);
     }
     f->left_out += left_out;
+    f->named += named;
     if (!turned) return;
-    if (f->turned + turned > f->turned_room) {
-        const uint32_t had = f->turned_room;
-        f->turned_room = f->turned + turned > 2u * f->turned_room ? f->turned + turned : 2u * f->turned_room;
-        f->turned_to = purr_realloc(f->turned_to, (size_t)had * sizeof *f->turned_to, (size_t)f->turned_room * sizeof *f->turned_to);
-    }
+    turned_room(f, turned);
     for (uint32_t i = 0u; i < n; i++) {
         if (says[i] && (!was[i] || (was[i] >= PURR_FILTERED_NEW && says[i] != PURR_FILTERED_NONE))) f->turned_to[f->turned++] = now[i];
     }

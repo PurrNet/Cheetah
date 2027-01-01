@@ -102,3 +102,8 @@ system Bump(mut Unit unit, query (Unit u) others)
 }
 
 view LookUnits(Unit it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+
+#if FILTERS
+// The game's own filters go by what changes all the time (checker.c asks the same, in says_of)
+predict Minds(Unit unit, PlayerID player) { return unit.walked / 30 % 2 == 0; }
+#endif

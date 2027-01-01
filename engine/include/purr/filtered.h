@@ -25,8 +25,9 @@ typedef struct purr_filtered_rows {
 typedef struct purr_filtered {
     uint32_t holders;
     uint32_t left_out;    // Rows that are PURR_FILTERED_NO
+    uint32_t named;       // Rows a filter says yes to that none matched in the world before (and what came under one it says yes to)
     uint32_t turned;      // Entities a filter says yes to now, and didn't in the world before (or that it left out, and that none
-    uint32_t turned_room; // matches any more): what ran without them has to run again
+    uint32_t turned_room; // matches any more), or that went to another parent: what ran without them has to run again
     purr_entity *turned_to;
     uint32_t count;       // The tables some filter matches rows of
     purr_filtered_rows of[];
@@ -49,6 +50,8 @@ const uint8_t *purr_filtered_before(const purr_filtered *before, const purr_enti
 // one it was said in, `ticks` of which have gone by since the world before.
 void purr_filtered_settle(purr_filtered *f, const purr_entity *now, const uint8_t *was, uint8_t *says, uint32_t n, uint32_t hold,
                           uint32_t ticks);
+
+void purr_filtered_turn(purr_filtered *f, purr_entity e); // One more that turned
 
 static inline uint8_t purr_filtered_of(const purr_filtered *f, const uint32_t at, const uint32_t row)
 {

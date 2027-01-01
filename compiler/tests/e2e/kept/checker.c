@@ -1249,11 +1249,27 @@ static void *copied(const void *world)
 // does. Asked of a world by the rules of the game's own file, written here once more
 static int says_of(const seen *s, uint32_t place, const void *world, const purr_player_id me, uint32_t *by)
 {
+    (void)me;
 #if KEPT_FILTERS
     for (int depth = 0; depth < 64 && place < s->count; depth++) {
         if (by) *by = place;
         const purr_entity e = purr_packet_entity(s->match.bytes, s->match.size, place, NULL);
         if (!purr_entity_alive(&((const purr_world *)world)->entities, e)) return -1;
+#if KEPT_KIND_CROWD
+        if (purr_has_Unit(world, e)) return purr_get_Unit(world, e).walked / 30 % 2 == 0;
+#elif KEPT_KIND_CARRIED
+        if (purr_has_Cart(world, e)) return (((const purr_world *)world)->Time.tick / 50 + purr_get_Cart(world, e).number) % 3 != 0;
+        if (purr_has_Label(world, e)) return purr_get_Label(world, e).moved % 2 == 0;
+#elif KEPT_KIND_MANAGERS
+        if (purr_has_Lamp(world, e)) return purr_get_Lamp(world, e).times % 2 == 0;
+        if (purr_has_Leaf(world, e)) return purr_get_Leaf(world, e).at.x > 0.0f;
+#elif KEPT_KIND_BAGS
+        if (purr_has_Carrier(world, e)) return purr_get_Carrier(world, e).done % 2 == 0;
+        if (purr_has_Purse(world, e)) return purr_get_Purse(world, e).given % 3 != 1;
+        if (purr_has_Rack(world, e)) return purr_get_Rack(world, e).until / 8 % 2 == 0;
+#elif KEPT_KIND_BALLS
+        if (purr_has_Ball(world, e)) return purr_get_Ball(world, e).met % 3 != 0;
+#elif KEPT_KIND_HUNTS
         if (purr_has_Mob(world, e) && !purr_has_Lost(world, e)) return purr_player_equal(purr_get_Mob(world, e).target, me);
         if (purr_has_Rocket(world, e)) {
             const Rocket it = purr_get_Rocket(world, e);
@@ -1262,6 +1278,7 @@ static int says_of(const seen *s, uint32_t place, const void *world, const purr_
         }
         if (purr_has_Alarm(world, e)) return purr_player_equal(((const purr_world *)world)->Call.whose, me);
         if (purr_has_Chest(world, e)) return purr_get_Chest(world, e).open;
+#endif
         memcpy(&place, s->match.bytes + PURR_PACKET_HEADER + (size_t)place * PURR_PACKET_ENTITY + 24u, sizeof place);
     }
 #else
@@ -1779,11 +1796,14 @@ static bool no_for(const watched *w, const purr_entity e, const uint32_t verifie
 
 // A yes of the last confirmed tick counts at once, in the ticks `kept` has and in those `again` ran. A no does once it was
 // one for a quarter of a second, or ever since the thing was there, and ticks that are kept go on without it for as long again.
+// Where nothing was far until then all ticks stand by their hash, and it's left out of those predicted from then on. What
+// comes from a neighbour's predicted ticks goes by theirs, which are of another confirmed tick and may be kept
 // What's under something goes with it, which may have said yes until now while the other was under something else
 static void check_says(const watched *w, const seen *s, const uint32_t verified, const bool keeps)
 {
     const sure_tick *const now = &w->ring[verified % RING];
-    const uint32_t hold = (uint32_t)(0.25 / tick_seconds + 1e-6), most = hold + (keeps ? (uint32_t)(STALE_SECONDS / tick_seconds + 1e-6) : 0u);
+    const uint32_t hold = (uint32_t)(0.25 / tick_seconds + 1e-6), ahead = KEPT_OWNED || s->tick < verified ? 0u : s->tick - verified,
+                   stale = (uint32_t)(STALE_SECONDS / tick_seconds + 1e-6), most = hold + (KEPT_SHARDS ? stale + ahead : keeps ? stale : ahead);
     for (uint32_t j = 0; KEPT_FILTERS && j < now->has.count; j++) {
         const purr_entity e = purr_packet_entity(now->has.match.bytes, now->has.match.size, j, NULL);
         const uint32_t i = place_in(s, e);
@@ -1908,7 +1928,8 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
     wrong("drawn", v->verified_tick, "views saw otherwise than the packet has it", more);
 }
 
-// What lay on something that has ended since is drawn as the predicted ticks left it, far or not
+// What lay on something that has ended since is drawn as the predicted ticks left it, far or not, and not at all where it
+// ended with it
 static bool lay_on_ended(const seen *d, const seen *sure, const purr_entity e)
 {
     const uint32_t at = place_in(sure, e);
@@ -1987,7 +2008,7 @@ static void check_drawn(const seen *d, const purr_view_worlds *v, const purr_pla
             if (place_in(d, e) != UINT32_MAX) continue;
             const uint32_t there = n ? place_in(&guess, e) : i;
             const bool made_out = !n && e.birth >= sure.clock && (guess.far[i] || made_far(&guess, &sure, ahead, e));
-            const bool wanted = there == UINT32_MAX ? sure.far[i] != 0 : n ? guess.far[there] != 0 : !guess.far[i] && !made_out;
+            const bool wanted = there == UINT32_MAX ? sure.far[i] != 0 && !lay_on_ended(d, &sure, e) : n ? guess.far[there] != 0 : !guess.far[i] && !made_out;
             char name[64];
             snprintf(name, sizeof name, "entity %llu/%llu", (unsigned long long)e.birth, (unsigned long long)e.lineage);
             if (wanted) wrong(what, d->tick, n ? "a far entity isn't there" : "a near entity isn't there", name);
