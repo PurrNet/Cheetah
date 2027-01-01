@@ -1,0 +1,35 @@
+// Something far puts something near under another near thing. No code that runs for a near row, nor an event's handler,
+// has to do with parents here (predict_parents_test.c).
+
+settings
+{
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+
+component Body { [Position] float2 position; }
+
+component Crane
+{
+    Entity load;
+    Entity onto;
+    int left;
+}
+
+scene Main { }
+
+event(PlayerJoined joined) Setup()
+{
+    var load = Spawn(Body { }, Owner { player = joined.player });
+    var onto = Spawn(Body { position = float2(1, 0) }, Owner { player = joined.player });
+    Spawn(Body { position = float2(100, 0) }, Crane { load = load, onto = onto, left = 2 });
+}
+
+system Lift(mut Crane crane)
+{
+    crane.left -= 1;
+    if (crane.left == 0) crane.load.SetParent(crane.onto, false);
+}

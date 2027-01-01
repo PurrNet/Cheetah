@@ -892,7 +892,8 @@ static void gen_near_same_prelude(gen *g, const client_codec *types, const bool 
         const decl *d = prog->singletons.items[i];
         if (d->is_local || (d->builtin && str_eq_c(d->name, "purr_command_state"))) continue;
         if (d == prog->shard_state && stored_far) sb_put(o, "    if (!purr_near_shard(p, q, player)) return false;\n");
-        const bool selected = d != prog->visibility_state && d != prog->time && d != prog->shard_state;
+        // Parents are of the entities, like what they are made of: what is near may have another though no code near reads it
+        const bool selected = d != prog->visibility_state && d != prog->time && d != prog->shard_state && d != prog->hierarchy[0];
         char a[256], b[256];
         snprintf(a, sizeof a, "p->%s", type_cname(d));
         snprintf(b, sizeof b, "q->%s", type_cname(d));
