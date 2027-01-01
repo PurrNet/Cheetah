@@ -1,0 +1,9 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// center.gd in C#
+public partial class RigCenter : SimulatedIdentity
+{
+    [Export] public int Number;
+    public int Met;
+}

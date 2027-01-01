@@ -599,8 +599,8 @@ static func numbered_level(k: int, path: String) -> String:
 
 
 ## ...and the head of its fill
-static func level_fill(k: int) -> String:
-	return "event(EarlySpawned) FillGodotLevel%d(with GodotLevel%d)" % [k, k]
+static func level_fill(k: int, reaches := false) -> String:
+	return "event(EarlySpawned) FillGodotLevel%d(with GodotLevel%d%s)" % [k, k, ", mut %s reached" % PurrLowerNode.REACHED if reaches else ""]
 
 
 static func _text(said: String) -> String:

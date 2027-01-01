@@ -1,0 +1,31 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// hero.gd in C#: made by code, and finds what the scene has from its root
+public partial class RigHero : SimulatedIdentity
+{
+    public RigCenter Center;
+    public int Number;
+    public Vector3 Mark;
+    public bool Unmarked;
+
+    [On<Events.Spawned>]
+    void Came()
+    {
+        Center = GetTree().CurrentScene.GetNode<RigCenter>("Center");
+        Number = Center.Number;
+        var found = GetTree().CurrentScene.GetNodeOrNull<Node3D>("Spots/Mark");
+        Unmarked = found == null;
+        if (found != null) Mark = found.GlobalPosition;
+    }
+
+    [Simulate]
+    void Step()
+    {
+        if (Center != null)
+        {
+            Center.Met++;
+            Position = Center.Position;
+        }
+    }
+}

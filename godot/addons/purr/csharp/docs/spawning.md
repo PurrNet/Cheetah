@@ -282,6 +282,42 @@ This machine's code finds them too, to show them:
 
 `Match.FindAll<Target>()` in `_Process` or a plain script.
 
+### A node by its path
+
+Simulated code finds a node of its own scene as any script does, with `GetNode<Door>("../Door")` or `GetNode<Door>("%Door")`. The
+node needs no script: a `Marker3D` comes into the match for its place.
+
+```csharp
+public partial class Lever : SimulatedIdentity
+{
+    Door door;
+
+    public override void _Ready() => door = GetNode<Door>("../Door");
+
+    [Simulate]
+    void Pull() => door.Open = Position.DistanceTo(GetNode<Node3D>("%Handle").GlobalPosition) < 1;
+}
+```
+
+A node that code made isn't in the opened scene, so `GetNode<Door>("../Door")` finds nothing from it. Start from the scene's
+root, with `GetTree().CurrentScene`:
+
+```csharp
+public partial class Visitor : SimulatedIdentity   // code makes it
+{
+    public Door Door;
+
+    [On<Events.Spawned>]
+    void Came() => Door = GetTree().CurrentScene.GetNode<Door>("Door");
+}
+```
+
+- **Write the path there.** The build finds the node, so a path worked out as the game runs is an error. To choose one of several,
+  hold them in a field: `[Export] public Door[] Doors;`.
+- **A path that names nothing is an error of the build.** Where only some scenes have the node, use `GetNodeOrNull` and test it.
+- **A path starts from the script's own node or from the scene's root**, not from another node (`Other.GetNode<Door>("Door")`).
+- A `Label` or another node with no place isn't in the match. Use it in `_Process`, a `[View]` method or `View(() => ...)`.
+
 Every simulated object is also an entity of the match, an `Entity`. A field of a simulated class's type
 (`public Target Target;`) names another object, and is `null` once that is gone. Of an `Entity` kept in a field, ask
 `world.Exists(target)`, with a `World world` parameter on the method. An entity is sent events (`target.Send(...)`),

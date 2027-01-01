@@ -580,6 +580,11 @@ func lower_project(plain := {}) -> PurrLower:
 	lower.outside = PurrLower.outside_classes(all.filter(func(s: Dictionary) -> bool: return not ours.has(s.path)))
 	for script in all:
 		texts[script.path] = script.text
+	_from_scene.clear()
+	_met_from_scene.clear()
+	_met_nodes.clear()
+	for script: Dictionary in scripts:
+		_from_scene.merge(PurrLowerNode.asked_in(script.text).scene)
 	var scene := _main_scene(scripts)
 	lower.navigation = _navigation
 	lower.shared_types = shared.types
@@ -599,6 +604,7 @@ func lower_project(plain := {}) -> PurrLower:
 	lower.levels_finder = func() -> Array: return _level_scenes(simulated_in)
 	lower.pedals_finder = _scenes_have_pedals
 	lower.kind_finder = _kind_in_scenes
+	lower.node_finder = func(script: String, path: String, from_scene: bool) -> Array: return _nodes_at(script, path, from_scene, simulated)
 	lower.tile_sets_finder = tile_sets
 	lower.resource_scripts = resource_scripts(all)
 	lower.resource_reader = _resource_class
@@ -1026,10 +1032,21 @@ func _scene_nodes(path: String, simulated: Dictionary):
 		var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
 		var out := []
 		_walk(root, root, simulated, out)
+		_from_root(root, out)
 		_record_unresolved_links(packed, out)
 		_navigation.read(root, path, _world_of)
 		free_instance(root)
 		return out)
+
+
+# Which nodes of a scene the match opens its simulated code may find from its root: in their `from_scene`, the paths
+func _from_root(root: Node, nodes: Array) -> void:
+	for path: String in _from_scene:
+		var its := PurrLowerNode.reach(root, root, path)
+		_met_from_scene.get_or_add(path, []).append(its)
+		for n: Dictionary in nodes:
+			if not its.is_empty() and n.path == its.to:
+				n.get_or_add("from_scene", []).append(path)
 
 
 ## Frees a scene the build instantiated to read, with the nodes its scripts made as their fields' first values
@@ -1239,6 +1256,8 @@ var _navigation := PurrBuildNavigation.new()   # the NavigationRegion3Ds of the 
 
 ## The names of a node's fields that hold nodes of the match, where they aren't a GDScript's: a C# game's build sets it
 var fields_held := Callable()
+## ...and the nodes under a scene's root that its simulated code finds by their paths, [node, what finds it] each
+var nodes_found := Callable()
 
 
 # The nodes that simulated fields of a scene are set to (`@export var muzzle: Marker3D`), with the field that is: the match
@@ -1267,6 +1286,13 @@ func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 				if (to is Node3D or to is Node2D) and not no_script(to) and not pointed.has(to) \
 						and not (to is CollisionShape3D or to is CollisionShape2D or to is CollisionPolygon2D or to is CollisionPolygon3D):
 					pointed[to] = "`%s` of %s" % [name, root.get_path_to(node)]
+	if nodes_found.is_valid():
+		for its: Array in nodes_found.call(root):
+			var to: Node = its[0].get_parent() if its[0] != root and _is_component_node(its[0], simulated) else its[0]
+			if (to is Node3D or to is Node2D) and not no_script(to) and not pointed.has(to) and not (to is CollisionShape3D or to is CollisionShape2D or to is CollisionPolygon2D):
+				pointed[to] = its[1]
+	else:
+		_found_by_path(root, simulated, pointed)
 	for kind: String in PurrGDParser.RAY_NODES:
 		for ray: Node in root.find_children("*", kind, true, false):
 			if not pointed.has(ray) and scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, ray)):
@@ -1279,6 +1305,77 @@ func _pointed_at(root: Node, simulated: Dictionary) -> Dictionary:
 		if not pointed.has(layer) and scripts.any(func(s: Script) -> bool: return PurrLowerRay.may_name(s, layer)):
 			pointed[layer] = ""
 	return pointed
+
+
+var _from_scene := {}       # the paths from the scene's root that the project's simulated scripts have
+var _met_from_scene := {}   # ...each with what the scenes the match opens have there, [PurrLowerNode.reach, ...]
+var _met_nodes := {}        # a script, by its file: {a path: what the scenes with the script have there}
+
+
+# The nodes that simulated scripts name by their paths, which the match has where simulated code is what names them: as "" in
+# `pointed`, for the lowering to leave out the others (PurrLowerRay.settle)
+func _found_by_path(root: Node, simulated: Dictionary, pointed: Dictionary) -> void:
+	var left: Array[Node] = [root]
+	var found := []
+	while not left.is_empty():
+		var node: Node = left.pop_back()
+		left.append_array(node.get_children())
+		var script := node.get_script() as Script
+		if script != null and simulated.has(script.resource_path):
+			found.append_array(PurrLowerNode.reached(root, node).values())
+	for path: String in _from_scene:
+		found.append(PurrLowerNode.reach(root, root, path))
+	for its: Dictionary in found:
+		if its.is_empty() or not its.place:
+			continue
+		var to := root.get_node(NodePath(its.to))
+		if not pointed.has(to) and not no_script(to) and not (to is CollisionShape3D or to is CollisionShape2D or to is CollisionPolygon2D):
+			pointed[to] = ""
+
+
+# What the project's scenes have at a path: from each node with the script, or from the root of each scene the match opens, of
+# those read so far (PurrLower.node_finder)
+func _nodes_at(script: String, path: String, from_scene: bool, simulated: Dictionary) -> Array:
+	if from_scene:
+		return _met_from_scene.get(path, [])
+	if not _met_nodes.has(script):
+		_met_nodes[script] = {}
+		_kind_in_scenes("", "")   # (which reads their texts)
+		for scene: String in _scene_texts:
+			if not _scene_texts[scene].contains("path=\"%s\"" % script):
+				continue
+			var packed := load(scene) as PackedScene
+			if packed != null:
+				EditorThread.run(_meet.bind(packed, script))
+	var met: Array = _met_nodes[script].get(path, [])
+	# A scene placed in another may reach out of its own, which that one's node has
+	return met if met.is_empty() or met.any(func(one: Dictionary) -> bool: return not one.is_empty()) else _in_placed(script, path)
+
+
+func _meet(packed: PackedScene, script: String) -> void:
+	var root := packed.instantiate(PackedScene.GEN_EDIT_STATE_DISABLED)
+	for node: Node in [root] + root.find_children("*", "", true, false):
+		var its := node.get_script() as Script
+		if its == null or its.resource_path != script:
+			continue
+		var reached := PurrLowerNode.reached(root, node)
+		for path: String in reached:
+			_met_nodes[script].get_or_add(path, []).append(reached[path])
+	free_instance(root)
+
+
+# ...in the scenes that have one of those with the script in them
+func _in_placed(script: String, path: String) -> Array:
+	var holders := {}
+	for scene: String in _scene_texts:
+		if _scene_texts[scene].contains("path=\"%s\"" % script):
+			holders[scene] = true
+	for scene: String in _scene_texts:
+		if not holders.has(scene) and holders.keys().any(func(held: String) -> bool: return _scene_texts[scene].contains("path=\"%s\"" % held)):
+			var packed := load(scene) as PackedScene
+			if packed != null:
+				EditorThread.run(_meet.bind(packed, script))
+	return _met_nodes[script].get(path, [])
 
 
 static func _gd_fields_held(script: Script) -> Array:
@@ -1963,6 +2060,11 @@ static func describe(root: Node, node: Node, simulated: Dictionary, pointed := {
 			of_ground[1]["asked"] = true
 	if d.has("tilemap") and pointed.get(node, " ") == "" and not d.tilemap.collides:
 		d.tilemap["asked"] = true
+	if not d.is_empty() and pointed.get(node, " ") == "" and PurrLowerRay.kind_of(d) == "" and d.get("class", "") == "" and not d.has("components") and not d.has("spawner") \
+			and d.get("body", {}).get("type", "") in ["", "Area"]:
+		d["node"] = {"asked": true}
+	if not d.is_empty() and d.get("class", "") != "":
+		d["reach"] = PurrLowerNode.reached(root, node)
 	if not d.is_empty():   # The root of the scene it was placed in, and whether it's one itself (PurrLowerScene.owner)
 		d["owner"] = str(root.get_path_to(node.owner)) if node != root and node.owner != null else ""
 		d["owns"] = node == root or node.scene_file_path != ""
@@ -2121,7 +2223,8 @@ static func _child_components(root: Node, node: Node, simulated: Dictionary) -> 
 		for p in cscript.get_script_property_list():
 			if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 				cfields[p.name] = child.get(p.name)
-		comps.append({"class": PurrSchema.class_of(cscript), "path": str(root.get_path_to(child)), "fields": cfields, "links": links(root, cfields)})
+		comps.append({"class": PurrSchema.class_of(cscript), "path": str(root.get_path_to(child)), "fields": cfields, "links": links(root, cfields),
+			"reach": PurrLowerNode.reached(root, child)})
 	return comps
 
 

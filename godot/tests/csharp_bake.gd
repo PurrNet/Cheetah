@@ -65,6 +65,7 @@ func _initialize() -> void:
 	_tick_rate()
 	_settings_in_code()
 	_baked_ground()
+	_nodes_by_path()
 	_ground_where_others_move()
 	_agents()
 	_obstacles()
@@ -157,6 +158,33 @@ func _baked_ground() -> void:
 	bake._navigation = PurrBuildNavigation.new()
 	root.free()
 	raft.free()
+
+
+# Nodes that code finds by their paths (PurrLowerNode): from the script's own, in its component's fields, and from the scene's
+# root, in GodotReached
+func _nodes_by_path() -> void:
+	var root := Node3D.new()
+	for name: String in ["Lever", "Door", "Mark", "Other"]:
+		var node := Node3D.new()
+		node.name = name
+		root.add_child(node)
+	root.get_node("Lever").set_script(_script("res://Lever.cs", "extends Node3D\n"))
+	var find := func(name: String, path: String, maybe := false) -> Dictionary: return {"name": name, "path": path, "file": "Lever.cs", "line": 5, "type": "Node3D", "maybe": maybe}
+	var lever := {"name": "Lever", "file": "Lever.cs", "requires": [], "fields": [], "found": [find.call("godot_node_0", "../Door"), find.call("godot_node_1", "../Nobody")]}
+	var bake := PurrBuildCSharp.new()
+	PurrBuildCSharp._reached = [{"path": "Mark", "file": "Lever.cs", "line": 6, "type": "Node3D"}]
+	var nodes := []
+	var main := PurrLower.main_scene_path()
+	bake._read_scene(root, {"res://lever.cs": lever}, {"Lever": lever}, [], nodes, [], [])
+	bake._settle(nodes, [], {}, PurrLowerCarried.moves(""), main)
+	bake._navigation = PurrBuildNavigation.new()
+	var purr := bake._emit_scene_purr("component Lever\n{\n    Entity godot_node_0;\n    Entity godot_node_1;\n}\n", nodes, [], [], [], [], "3d")
+	_check("a node found by its path is in the match, and no other", purr.contains("// Door") and purr.contains("// Mark") and not purr.contains("// Other"), purr)
+	_check("...its script's, and the scene's root's", purr.contains("godot_node_0 = node_1") and purr.contains("reached.at_Mark = default;") and purr.contains("reached.at_Mark = node_2;"), purr)
+	bake._link_rays(root, nodes, [], main)
+	_check("...and a path that names none is said", bake.diagnostics.any(func(d: Dictionary) -> bool: return d.code == "PGC0209" and d.line == 5 and "`GetNode(\"../Nobody\")` names no node in" in d.message), str(bake.diagnostics))
+	PurrBuildCSharp._reached = []
+	root.free()
 
 
 # A region stays part of the ground around it, though code moves other nodes, as a GDScript game's does (navigation_cases.gd): it

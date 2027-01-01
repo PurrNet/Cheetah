@@ -1,0 +1,4 @@
+10:2 `get_node` needs its path written there
+11:8 `get_node` finds a node from this script's own node, or from `get_tree().current_scene`
+12:2 starts from the tree's root, which the match doesn't have. Start from the scene's
+13:27 `get_node` needs its path written there

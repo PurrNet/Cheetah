@@ -307,6 +307,8 @@ public partial class Runner : SimulatedCharacterBody3D
 | `body_entered.connect(_hit)` | `#@on(body_entered)` above `_hit`. A signal connected in the editor's Node dock: disconnect it there |
 | `$HitBox.body_entered.connect(...)` | A script that extends `SimulatedArea3D` on `HitBox`, which calls its parent's |
 | `scene.instantiate()` | `scene.instantiate() as Enemy` ([Spawning](spawning.md)) |
+| `$Door`, `get_node("../Door")` | The same ([A node by its path](spawning.md#a-node-by-its-path)) |
+| `get_node("/root/Main/Door")`, or a path from a node that code made to one of the scene | `get_tree().current_scene.get_node("Door")` |
 | `get_tree().get_nodes_in_group("enemies")` | `Simulated.find_all(Enemy)` |
 | `await get_tree().create_timer(1.0).timeout` | The same, in the match's time |
 | A `Timer` node | A field counted down in a tick, or the `await` above |
@@ -345,6 +347,8 @@ public partial class Runner : SimulatedCharacterBody3D
 | `_Input`, `_UnhandledInput` | Read `Input` in a tick. For mouse look, see [Input](input.md) |
 | `BodyEntered += Hit` | A handler of the match's contact events ([Physics](physics.md)) |
 | `scene.Instantiate<Enemy>()` | The same ([Spawning](spawning.md)) |
+| `GetNode<Door>("../Door")` | The same ([A node by its path](spawning.md#a-node-by-its-path)) |
+| `GetNode("/root/Main/Door")`, or a path from a node that code made to one of the scene | `GetTree().CurrentScene.GetNode<Door>("Door")` |
 | `GetTree().GetNodesInGroup("enemies")` | `FindAll<Enemy>()` |
 | `await ToSignal(GetTree().CreateTimer(1), ...)` | The same, in the match's time, in an `async PurrTask` method ([Waiting](coroutines.md)) |
 | A `Timer` node | A field counted down in a tick, or the `await` above |
