@@ -50,7 +50,7 @@
 #define AGED_PAIR AGED "_9100000_" AVATAR "_9000000"
 #define JAB_CLIP JAB "_7400000_" AVATAR "_9000000"
 #define WALK_CLIP WALK "_7400000_" AVATAR "_9000000"
-#define EXPORTED "PURRANIM 4 0123456789abcdef0123456789abcdef\n" // The first line of a pair's .txt
+#define EXPORTED "PURRANIM 5 0123456789abcdef0123456789abcdef\n" // The first line of a pair's .txt
 #define TO(id, guid, type) "{fileID: " #id ", guid: " guid ", type: " #type "}"
 
 // A root GameObject of the scene, `id` its number (its documents id00, id01, ...); its PurrAnimator, and a script
@@ -449,9 +449,21 @@ PURR_TEST(unity_animators_say_what_a_clip_sets_that_does_nothing)
           "or with an event of the clip\n",
           "Assets/Walk.anim: warning: Walk changes the Size of Fist's BoxCollider, which does nothing in the match. Set it in a [Simulate] method or with an event of "
           "the clip\n"}},
-        // None of what is as the clip has it, of what isn't there, and of another script's
+        // What no one sees either: a sprite's swaps, a renderer turned off and a script's that isn't simulated
+        {PLAYS(CURVE("Jab", "SpriteRenderer", "m_Sprite", "0", "1", "Fist") CURVE("Walk", "MeshRenderer", "m_Enabled", "0", "1", "Fist")
+               CURVE("Walk", "Game.Rig", "m_Weight", "0", "1", "Fist") CURVE("Walk", "Game.Rig", "m_Bend", "0", "1", "Fist")),
+         {"Assets/Jab.anim: warning: Jab changes the Sprite of Fist's SpriteRenderer, which a PurrAnimator doesn't play. Play it with one of Unity's own Animators\n",
+          "Assets/Walk.anim: warning: Walk turns Fist's MeshRenderer on and off and changes the Weight and Bend of Fist's Rig, which a PurrAnimator doesn't play. "
+          "Play them with one of Unity's own Animators\n"}},
+        // ...after the match's, in one warning
+        {PLAYS(CURVE("Jab", "SpriteRenderer", "m_Color.a", "0", "1", "Fist") CURVE("Jab", "SpriteRenderer", "m_Enabled", "0", "1", "Fist")
+               CURVE("Jab", "GameObject", "m_IsActive", "0", "1", "Fist")),
+         {"Assets/Jab.anim: warning: Jab turns Fist and 1 more on and off and changes the Color of Fist's SpriteRenderer, which does nothing under a PurrAnimator. "
+          "Do it with an event of the clip\n"}},
+        // None of what is as the clip has it or may be, and of what isn't there
         {PLAYS(CURVE("Jab", "GameObject", "m_IsActive", "0", "0", "Fist") CURVE("Jab", "GameObject", "m_IsActive", "0", "1", "Foot")
-               CURVE("Jab", "Game.Rig", "m_Weight", "0", "1", "Fist") CURVE("Walk", "BoxCollider", "m_Size.x", "1", "1", "Fist")), {NULL}},
+               CURVE("Jab", "Game.Rig", "m_Weight", "1", "1", "Fist") CURVE("Jab", "SphereCollider", "m_Radius", "0", "1", "Fist")
+               CURVE("Walk", "BoxCollider", "m_Size.x", "1", "1", "Fist")), {NULL}},
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         write_export(PAIR, ".txt", cases[i].curves);

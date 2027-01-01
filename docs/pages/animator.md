@@ -68,7 +68,7 @@ physics and not by the bone, and the build says so.
 the build warns you of it.
 
 A 2D character works the same way, with a Generic avatar. The match plays what clips do to Transforms. It doesn't play
-curves that swap sprites.
+other curves, such as those that swap sprites or turn a renderer off, and the build warns you of them.
 
 The match ignores **Write Defaults** turned off, **IK Pass**, a state's behaviours and a clip's
 **Additive Reference Pose**. The build warns you where a controller has one.
@@ -108,8 +108,8 @@ sets `disabled` or an area's `monitoring` does nothing in the match, and the bui
 
 **In 2D**, the steps are the same, and the bones are the nodes your animations move: the `Bone2D`s of a `Skeleton2D`, or
 plain `Node2D`s and `Sprite2D`s for a cutout character. Keep them under the simulated node. Tracks of `position`,
-`rotation` and `scale` play. Others, such as a sprite's frame, don't. A hitbox is an `AnimatableBody2D` with its shape,
-put under the limb. **Apply Root Motion** is for 3D, as Godot's own is.
+`rotation` and `scale` play. Others, such as a sprite's frame, don't, and the build warns you of them. A hitbox is an
+`AnimatableBody2D` with its shape, put under the limb. **Apply Root Motion** is for 3D, as Godot's own is.
 :::
 
 :::web
