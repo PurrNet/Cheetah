@@ -114,6 +114,7 @@ has no minus sign: `-0.001` with two decimals is `0.00`.
 ## Number formats
 
 You write it as in C#: `$"..."`, `string.Format`, `ToString("F2")`, `+` and a `StringBuilder`.
+A method can append to a `StringBuilder` it is given: its caller has the text too, as in C#.
 
 | Format | Writes | Example |
 |---|---|---|

@@ -226,7 +226,7 @@ namespace PurrNet.Cheetah.CSharp
         // A copy of a list, a map, a set or an array, as C# writes one: what a refusal of two places sharing one says
         // to write.
         static string CopyOf(ITypeSymbol type, string of) =>
-            type is IArrayTypeSymbol ? "(" + type.ToDisplayString().Replace("*", "") + ")" + of + ".Clone()" : "new " + type.ToDisplayString().Replace("System.Collections.Generic.", "") + "(" + of + ")";
+            type is IArrayTypeSymbol ? "(" + type.ToDisplayString().Replace("*", "") + ")" + of + ".Clone()" : IsBuilder(type) ? "new StringBuilder(" + of + ".ToString())" : "new " + type.ToDisplayString().Replace("System.Collections.Generic.", "") + "(" + of + ")";
 
         // .NET's own for an array that the simulation has for a list: null for any other call.
         string ArrayCall(InvocationExpressionSyntax call, IMethodSymbol method)
