@@ -81,6 +81,9 @@ interface Put {
     readonly first: boolean;
 }
 
+/** The types whose values share nothing. */
+const PLAIN = ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined | ts.TypeFlags.Void;
+
 /** A line that puts something in a place, and the variables that it puts there whole or in something new, by their names: `{ at: unit }`. */
 interface Putting {
     readonly n: ts.Node;
@@ -339,9 +342,10 @@ export class Sharing {
         return found;
     }
 
-    /** Whether `n` may put an object somewhere, or what has one: a number shares nothing, so nobody asks where it goes. */
+    /** Whether `n` may put an object somewhere, or what has one, as `{ ...c }` has: a number shares nothing, so nobody asks where it goes. */
     private putsAny(n: ts.Node): boolean {
-        return ts.isPropertyDeclaration(n) || values(n).some(value => ts.isSpreadElement(value) || this.classes.isKept(this.typeOf(value)));
+        const isPlain = (type: ts.Type): boolean => type.isUnion() ? type.types.every(isPlain) : (type.flags & PLAIN) !== 0;
+        return ts.isPropertyDeclaration(n) || values(n).some(value => ts.isSpreadElement(value) || !isPlain(this.checker.getTypeAtLocation(value)));
     }
 
     private readonly putting = new Map<ts.Node, readonly Putting[]>();
