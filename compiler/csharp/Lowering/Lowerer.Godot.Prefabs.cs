@@ -1365,6 +1365,7 @@ namespace PurrNet.Cheetah.CSharp
             // The classes that a scene found by its path may have at its root: each that code instantiates one as, "" for any
             if (godotLists.Count > 0)
                 json.Append("  \"lists\": [").Append(string.Join(", ", godotLists.Select(Json))).Append("],\n");
+            json.Append(ReachedKeyed(path)); // (Godot.Found)
             if (godotFinds)
                 json.Append("  \"finds\": [").Append(string.Join(", ", new SortedSet<string>(godotInstantiations.Select(made => made.Asked == null ? "" : Qualified(made.Asked)), StringComparer.Ordinal).Select(Json))).Append("],\n");
             json.Append("  \"loadedAs\": [");

@@ -11,15 +11,17 @@
 import ts from "@typescript/typescript6";
 import { Accessors, decorated, marked, unmarked, type Accessor, type Said } from "./accessors.js";
 import { oneField } from "./again.js";
-import { CUT, cutOf, type Cut } from "./cuts.js";
+import { CUT, cutOf, isCut, type Cut } from "./cuts.js";
 import { writesIn } from "./effects.js";
 import { Forms, goesOn, hides, NAME, type Form } from "./forms.js";
 import { GivenAs } from "./given-as.js";
 import { Gives } from "./gives.js";
+import { changesIn, isMade, pickedBy } from "./kept-first.js";
 import { functionOf, LocalFunctions, madeText, onOneLine, type Lifted } from "./lifted.js";
-import { isApart, isLeft, isLoopStep, loopNamed, loopOf, partsOf } from "./loops.js";
+import { isApart, isLeft, isLoopStep, loopNamed, loopOf, mayBeNone, partsOf } from "./loops.js";
 import { functionIn, isOutside, ModuleFunctions, type Outer } from "./modules.js";
 import { Objects } from "./objects.js";
+import { mapCopied } from "./picks.js";
 import { Overrides } from "./overrides.js";
 import { Rests } from "./rests.js";
 import { WHOLE } from "./whole.js";
@@ -199,6 +201,8 @@ class Rewriter {
     private readonly taken = new Map<ts.ParameterDeclaration, string>();
     /** What the names of a function that is one expression are read as in it: `given1.x` */
     private readonly read = new Map<ts.Symbol, Piece[]>();
+    /** The variable that what a loop goes over is kept in first. */
+    private readonly keptAs = new Map<ts.Expression, string>();
     /** The returns of the `forEach` being written, which only end its turn. */
     private readonly turns = new Set<ts.Node>();
     /** The functions made in a class's methods, which are written after them. */
@@ -281,8 +285,8 @@ class Rewriter {
         if (this.outerAt(node) || node.kind === ts.SyntaxKind.ThisKeyword && this.selfAt(node)) return true;
         if (ts.isParameter(node) ? this.rests?.of(node.parent) === node : (ts.isCallExpression(node) || ts.isNewExpression(node)) && this.rests?.in(node)) return true;
         const is = ts.isVariableDeclaration(node) ? !ts.isIdentifier(node.name) && !!node.initializer && ts.isVariableStatement(node.parent.parent) && this.canRead(node.name)
-            : ts.isForOfStatement(node) ? this.canLoop(node)
-            : ts.isExpressionStatement(node) ? !!this.eachOf(node) || this.canSet(node)
+            : ts.isForOfStatement(node) ? this.canLoop(node) || this.takesObjects(node.expression, loopsBy(node), node.statement)
+            : ts.isExpressionStatement(node) ? !!this.eachOf(node) || this.canSet(node) || !!this.pickIn(node)
             : ts.isVariableStatement(node) ? this.putIn(node).length > 0 || !!this.cutAt(node)
             : ts.isFunctionDeclaration(node) ? !!this.functions?.of(node)
             : ts.isCallExpression(node) ? !!this.functions?.called(node) || !!this.forms.of(node)
@@ -343,13 +347,15 @@ class Rewriter {
 
     /** `node` as it's read, with what is before it, `from` there on. */
     private of(node: ts.Node, from = node.pos): Piece[] {
-        if (!this.changes(node) && !this.read.size && !this.turns.size) return this.own(from, node.end);
+        if (!this.changes(node) && !this.read.size && !this.turns.size && !this.keptAs.size) return this.own(from, node.end);
         return [...this.own(from, node.getStart(this.file)), ...this.bare(node)];
     }
 
     private bare(node: ts.Node): Piece[] {
         if (ts.isIdentifier(node)) return this.changes(node) && this.isOther(node) && !this.isMember(node) ? this.hands(node, this.functions!.handed(node)!) : [...this.identifier(node), ...this.isSure(node) ? this.close(`${ts.isShorthandPropertyAssignment(node.parent) && !this.read.size ? `: ${node.text}` : ""}!`, node) : []];
         if (this.turns.has(node)) return this.turnEnds(node as ts.ReturnStatement);
+        const kept = this.keptAs.get(node as ts.Expression);
+        if (kept) return [...this.put(kept, node), ...this.ends(node.getStart(this.file), node.end)];
         const other = this.changed(node), all = other ?? this.within(node), made = ts.isStatement(node) ? this.made.get(node) : undefined;
         if (other && (ts.isCallExpression(node) || ts.isNewExpression(node) || ts.isBinaryExpression(node) || ts.isObjectLiteralExpression(node))) this.lines.push({ of: node, as: [...all] });
         for (let i = 0; made && i < made.length; i++) all.push(...this.madeMethod(made[i]!)); // (Which may make more)
@@ -364,6 +370,8 @@ class Rewriter {
         const shape = ts.isTypeLiteralNode(node) && this.objects?.typed(node);
         if (shape) return this.put(this.objects!.nameIn(shape, this.file), node);
         if (this.changes(node) && this.isOther(node)) {
+            const pick = ts.isExpressionStatement(node) && this.pickIn(node);
+            if (pick) return this.inVariable(node, pick, () => this.bare(node));
             if (this.isMember(node)) return this.ofMember(node);
             const outer = this.outerAt(node), type = this.typeOfOwn(node);
             if (outer) return this.outer(node, outer);
@@ -377,7 +385,7 @@ class Rewriter {
             if (node.kind === ts.SyntaxKind.ThisKeyword) return this.put(this.selfAt(node)!, node);
             if (ts.isPropertyAccessExpression(node)) return this.hands(node, this.functions!.handed(node)!);
             if (ts.isVariableDeclaration(node)) return this.declared(node);
-            if (ts.isForOfStatement(node)) return this.loop(node);
+            if (ts.isForOfStatement(node)) return this.keptFirst(node, node.expression, loopsBy(node), node.statement, () => this.canLoop(node) ? this.loop(node) : this.within(node));
             if (ts.isParameter(node)) return ts.isIdentifier(node.name) ? [...this.own(node.name.getStart(this.file), node.type!.pos), ...this.of(node.type!)] : this.parameter(node);
             const has = ts.isBinaryExpression(node) ? this.forms.has(node) : null;
             if (has) return this.formed(node as ts.Expression, has);
@@ -478,7 +486,7 @@ class Rewriter {
     private steps(node: ts.ForStatement): Piece[] {
         const { initializer: first, condition: asks, statement: body } = node, steps = partsOf(node.incrementor), last = steps.at(-1), start = node.getStart(this.file);
         const isStepped = !!last && isLoopStep(this.checker, last), before = isStepped ? steps.slice(0, -1) : steps, turns = before.length > 0 && goesOn(body);
-        const isOut = !!first && (turns || !(ts.isVariableDeclarationList(first) && first.declarations.length === 1));
+        const isOut = !!first && (turns || !(ts.isVariableDeclarationList(first) && first.declarations.length === 1) || mayBeNone(this.checker.getTypeAtLocation(first.declarations[0]!.name)));
         const gaps: Piece[] = [], lines = (all: readonly ts.Expression[]): Piece[] => all.flatMap(s => [...this.bare(s), ...this.put("; ", s)]);
         let at = start;
         for (const n of [first, asks, ...steps, body]) {
@@ -952,8 +960,15 @@ class Rewriter {
 
     /** Whether a loop goes over lists, each with what `[a, b]` names in it. */
     private isOfLists(node: ts.ForOfStatement): boolean {
+        if (this.copiesMap(node)) return false;
         const each = this.kindOf(node.expression) === "list" ? this.checker.getIndexTypeOfType(this.typeOf(node.expression), ts.IndexKind.Number) : undefined;
         return !!each && !(each.flags & ts.TypeFlags.Never) && this.isList(each);
+    }
+
+    /** Whether a loop goes over a copy of a Map's pairs: `for (const [id, unit] of [...this.byId])`. */
+    private copiesMap(node: ts.ForOfStatement): boolean {
+        const pairs = mapCopied(node.expression);
+        return pairs?.mode === "entries" && this.kindOf(pairs.target) === "map";
     }
 
     /** `[key, value]`, both or one of them. */
@@ -969,12 +984,48 @@ class Rewriter {
     }
 
     private mapOf(e: ts.Expression): ts.Expression {
-        return ts.isCallExpression(e) && !e.arguments.length && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "entries" ? e.expression.expression : e;
+        const pairs = mapCopied(e);
+        return pairs?.mode === "entries" ? pairs.target : ts.isCallExpression(e) && !e.arguments.length && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "entries" ? e.expression.expression : e;
     }
 
     private kindOf(e: ts.Expression): Each["over"] | null {
         const type = this.typeOf(e), name = type.getSymbol()?.getName() ?? "";
         return this.isList(type) ? "list" : /^(Readonly)?Map$/.test(name) ? "map" : /^(Readonly)?Set$/.test(name) ? "set" : null;
+    }
+
+    /** Whether `list` is objects that a `splice` takes out, each of which a loop may change: `for (const hit of this.hits.splice(0))`. Or new ones that its lines do change, by the variable `by`. */
+    private takesObjects(list: ts.Expression, by: ts.BindingName | undefined, body: ts.Node): boolean {
+        const isNew = !isCut(list) && !!by && isMade(list, call => this.checker.getResolvedSignature(call)?.declaration?.getSourceFile().isDeclarationFile === false);
+        if (!isNew && !isCut(list) || this.kindOf(list) !== "list") return false;
+        const of = this.checker.getIndexTypeOfType(this.typeOf(list), ts.IndexKind.Number);
+        if (!of || !this.isObjects(this.checker.getNonNullableType(of))) return false;
+        return !isNew || this.isPlain(of) && changesIn(body, new Set(namesIn(by!).map(n => this.checker.getSymbolAtLocation(n)!)), this.checker);
+    }
+
+    /** Whether `type` is objects or lists that are the match's as they are, and no entity, which is the same one wherever it is. */
+    private isPlain(type: ts.Type): boolean {
+        const t = this.checker.getNonNullableType(type), by = t.getSymbol()?.valueDeclaration;
+        return t.isUnion() ? t.types.every(one => this.isPlain(one)) : this.isList(t) || !!(t.flags & ts.TypeFlags.Object) && (!by || !ts.isClassLike(by) || this.members.kindOf(by) === "plain");
+    }
+
+    /** The object that the line `node` changes which a list's `sort` or `filter` picks: `[...this.units].sort(byHp)[0]!` */
+    private pickIn(node: ts.ExpressionStatement): ts.Expression | null {
+        const pick = this.pages || this.eachOf(node) ? null : pickedBy(node);
+        return pick && !this.keptAs.has(pick) && this.isPlain(this.checker.getTypeAtLocation(pick)) ? pick : null;
+    }
+
+    /** The loop `node` over `list`, which is in a variable of its own where a `splice` gives it: `{ const given1 = this.hits.splice(0); for (const hit of given1) ... }`. */
+    private keptFirst(node: ts.Node, list: ts.Expression, by: ts.BindingName | undefined, body: ts.Node, loop: () => Piece[]): Piece[] {
+        return this.takesObjects(list, by, body) ? this.inVariable(node, list, loop) : loop();
+    }
+
+    /** ...and any other line `node`, with what it has of `list` in a variable. */
+    private inVariable(node: ts.Node, list: ts.Expression, loop: () => Piece[]): Piece[] {
+        const name = this.name(list), made = [...this.put(`{ const ${name} = `, node), ...this.bare(list), ...this.put("; ", node)];
+        this.keptAs.set(list, name);
+        const all = [...made.map(p => p.own ? p : { ...p, text: p.text.replace(/\n/g, " ") }), ...loop(), ...this.close(" }", node)];
+        this.keptAs.delete(list);
+        return all;
     }
 
     private loop(node: ts.ForOfStatement): Piece[] {
@@ -1027,10 +1078,14 @@ class Rewriter {
         if (!over || !ts.isArrowFunction(f) && !(ts.isFunctionExpression(f) && !f.name && !f.asteriskToken && !asksItself(f.body)) || f.modifiers?.length || maybe && !this.stays(list)) return null;
         const [value, key, more] = f.parameters;
         if (more || f.parameters.some(p => p.dotDotDotToken || p.initializer || p.questionToken) || key && (over === "set" || !ts.isIdentifier(key.name))) return null;
-        if (value && !ts.isIdentifier(value.name) && !this.canRead(value.name)) return null;
+        // ([...this.byId].forEach(([id, unit]) => ...) is a loop over the Map's pairs)
+        const pairs = !key && value && ts.isArrayBindingPattern(value.name) && this.isPair(value.name) ? mapCopied(list) : null, [id, of] = pairs?.mode === "entries" && this.kindOf(pairs.target) === "map" ? (value!.name as ts.ArrayBindingPattern).elements.filter(ts.isBindingElement) : [];
+        const pair = !!id && !!of && ts.isIdentifier(id.name) && (ts.isIdentifier(of.name) || this.canRead(of.name));
+        if (!pair && value && !ts.isIdentifier(value.name) && !this.canRead(value.name)) return null;
         // (`units.forEach(units => ...)`: the loop's own name would be the one it's over)
         const names = f.parameters.flatMap(p => namesIn(p.name)), leaves = this.leavesOf(f.body);
         if (!leaves || this.uses(list, names)) return null;
+        if (pair) return { over: "map", list, maybe, body: f.body, value: of!.name, key: id!.name as ts.Identifier, leaves };
         return { over, list, maybe, body: f.body, value: value?.name, key: key?.name as ts.Identifier | undefined, leaves };
     }
 
@@ -1070,6 +1125,11 @@ class Rewriter {
     }
 
     private each(node: ts.Node, each: Each): Piece[] {
+        const { list, maybe } = each;
+        return maybe ? this.eachLoop(node, each) : this.keptFirst(node, list, each.value, each.body, () => this.eachLoop(node, each));
+    }
+
+    private eachLoop(node: ts.Node, each: Each): Piece[] {
         const { over, list, maybe, body, value, key, leaves } = each;
         if (each.runs) return this.eachRuns(node, each, each.runs);
         const one = this.oneOf(value, body, list), count = this.countOf(over === "list" ? key : undefined, body);
@@ -1506,6 +1566,11 @@ function nameOf(e: ts.BindingElement): string {
 
 function namesIn(pattern: ts.BindingName): ts.Identifier[] {
     return ts.isIdentifier(pattern) ? [pattern] : pattern.elements.flatMap(e => ts.isOmittedExpression(e) ? [] : namesIn(e.name));
+}
+
+/** What a loop names each turn's by. */
+function loopsBy(node: ts.ForOfStatement): ts.BindingName | undefined {
+    return ts.isVariableDeclarationList(node.initializer) ? node.initializer.declarations[0]?.name : undefined;
 }
 
 /** Whether `node` runs something as it's worked out, or changes a variable. */

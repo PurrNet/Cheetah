@@ -272,6 +272,34 @@ try {
         } finally { sim.close(); }
     });
 
+    await test('PixiJS: a match that counts in pixels is drawn as it is, and its camera is the same one', () => {
+        const { game, schema, component, page } = match('pixi-pixels', { pixels: 100 });
+        const stage = new Container(), scene = stage.addChild(new Container());
+        assert.throws(() => PixiSimulation.checkOwnOptions({ scene, pixelsPerUnit: 100 }, game),
+            error => error.code === 'PWB0010' && /The match counts in pixels already\. Remove pixelsPerUnit/.test(error.message));
+        const sim = PixiSimulation.create(game, page, schema, { scene });
+        try {
+            for (const kind of ['Rider', 'Rig', 'Crate']) sim.models(component(kind), () => new Container());
+            sim.frame();
+            const [crate, rider, rig] = ['Crate', 'Rider', 'Rig'].map(kind => sim.modelOf(sim.entities(component(kind))[0]));
+            near([crate.x, crate.y, crate.rotation], [-4, 5, Math.PI / 2], 'the crate, a quarter turn clockwise on the screen');
+            near([rig.x, rig.y, rig.rotation], [10, 0, Math.PI / 2], 'the rig');
+            const at = rider.toGlobal({ x: 0, y: 0 });
+            near([at.x, at.y], [10, 6], 'the rider, turned and scaled by its rig');
+            scene.scale.set(2);
+            scene.rotation = 0.4;
+            scene.position.set(300, 500);
+            sim.frame();
+            const m = sim.cameraToWorld;
+            for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0], [0.5, -0.25]]) {
+                const at = scene.toLocal({ x: (x + 1) / 2 * 1280, y: (1 - y) / 2 * 720 });
+                near([m[0] * x + m[4] * y + m[12], m[1] * x + m[5] * y + m[13]], [at.x, at.y], `clip (${x}, ${y})`);
+            }
+            const middle = scene.toLocal({ x: 640, y: 360 });
+            near([...sim.cameraPlace], [middle.x, middle.y, -10, 0, 0, 1], 'the camera, looking along +z, as y goes down');
+        } finally { sim.close(); }
+    });
+
     await test("a rig saved while the match runs moves the bones it names now", () => {
         const game = { name: 'rig', typesHash: 'rig', runtime: 'purr.js', program: { url: 'game.wasm', sha256: '00' } };
         const list = (name, offset, of) => ({ name, type: 'List', kind: 'list', dim: 1, ref: -1, offset, size: 8, element: of.size, is: listOf(of) });

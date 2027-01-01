@@ -136,6 +136,29 @@ try {
         sim.close();
     });
 
+    await test('a match that counts in pixels is drawn as it is, and its camera is the same one', async () => {
+        const { game, schema, component, page } = match('phaser-pixels', { pixels: 100 }), scene = await newScene();
+        assert.throws(() => Simulation.checkOwnOptions({ scene, pixelsPerUnit: 100 }, game),
+            error => error.code === 'PWB0010' && /The match counts in pixels already\. Remove pixelsPerUnit/.test(error.message));
+        const sim = Simulation.create(game, page, schema, { scene }), camera = scene.cameras.main;
+        sim.models(component('Rider'), () => sprite(scene));
+        sim.models(component('Rig'), () => scene.add.container());
+        sim.models(component('Crate'), () => sprite(scene));
+        camera.setZoom(2).setScroll(300, -200).setRotation(0.4);
+        camera.preRender();
+        sim.frame();
+        const [crate, rider, rig] = ['Crate', 'Rider', 'Rig'].map(kind => sim.modelOf(sim.entities(component(kind))[0]));
+        near([crate.x, crate.y, crate.rotation], [-4, 5, Math.PI / 2], 'the crate, a quarter turn clockwise on the screen');
+        near([rig.x, rig.y, rig.rotation], [10, 0, Math.PI / 2], 'the rig');
+        const placed = rider.getWorldTransformMatrix(), m = sim.cameraToWorld;
+        near([placed.tx, placed.ty], [10, 6], 'the rider, turned and scaled by its rig');
+        for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0], [0.5, -0.25]]) {
+            const at = camera.getWorldPoint((x + 1) / 2 * 1280, (1 - y) / 2 * 720);
+            near([m[0] * x + m[4] * y + m[12], m[1] * x + m[5] * y + m[13]], [at.x, at.y], `clip (${x}, ${y})`);
+        }
+        sim.close();
+    });
+
     await test('the match ends with its scene, and refusals say what to give', async () => {
         const { game, schema, page, component } = match('phaser-end'), scene = await newScene(), other = await newScene();
         const sim = Simulation.create(game, page, schema, { scene, pixelsPerUnit: UNIT });

@@ -12,6 +12,28 @@ You put a `Physics2D.Body` and its colliders on an entity with `defineEntity`, a
 and gravity is `Physics2D.gravity` (`(0, -10)` by default). `@purrnet/three` shows a 2D body at `(x, y, 0)`, turned
 about z, and `@purrnet/pixi` and `@purrnet/phaser` show it in pixels.
 
+## Count in pixels
+
+A game made with Phaser or PixiJS can count as its page does, in pixels with y down. Turn it on for the whole game in
+`vite.config.ts`:
+
+```ts
+plugins: [purr({ pixels: true })],
+```
+
+- **100 pixels are a meter.** Gravity is `(0, 1000)`, and `hitSpeed` and `bounceSpeed` are 100 pixels a second.
+- **Places, speeds and angles are your sprite's.** A speed of `(0, 50)` goes down, and a `spin` above 0 turns clockwise.
+- **Leave `pixelsPerUnit` out** of `Simulation.load`.
+- **A `density` is for a square pixel.** Leave it out, or write `0.0001` where you would write `1` in meters. A joint's forces
+  are 100 times as large as in meters, and its torques 10,000 times.
+- **A tilemap's first row is its top one.** A `ChainCollider` that is ground has its `points` from left to right; in meters they
+  go from right to left.
+- **Distances in settings are pixels too.** Set `Chunks.size` if you use [chunks](chunks.md), like `1600`, and
+  `predictionRange` if you use one, like `4000`.
+- **`Vec3.up` is still `(0, 1, 0)`**, which is down on the page.
+
+`@purrnet/three` and `@purrnet/babylon` show matches in meters only.
+
 ## Bodies and colliders
 
 ```ts

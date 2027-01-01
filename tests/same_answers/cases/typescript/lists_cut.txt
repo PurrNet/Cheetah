@@ -78,7 +78,7 @@ export class It extends Simulated {
         this.say(); }
 }
 
-### CutFirstAsked: refused PTS0002
+### CutFirstAsked
 type ItS = { hp: i32; name: string }; enum ItK { A, B }
 export class It extends Simulated {
     n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
@@ -331,7 +331,7 @@ export class It extends Simulated {
         this.say(); }
 }
 
-### CutHeldAtOnce: refused PTS0002
+### CutHeldAtOnce
 type ItS = { hp: i32; name: string }; enum ItK { A, B }
 export class It extends Simulated {
     n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
@@ -342,7 +342,7 @@ export class It extends Simulated {
         this.say(); }
 }
 
-### CutPushedAtOnce: refused PTS0002
+### CutPushedAtOnce
 type ItS = { hp: i32; name: string }; enum ItK { A, B }
 export class It extends Simulated {
     n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
@@ -353,7 +353,7 @@ export class It extends Simulated {
         this.say(); }
 }
 
-### CutOnePushed: refused PTS0002
+### CutOnePushed
 type ItS = { hp: i32; name: string }; enum ItK { A, B }
 export class It extends Simulated {
     n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
@@ -364,7 +364,7 @@ export class It extends Simulated {
         this.say(); }
 }
 
-### CutLoopedAtOnce: refused PTS0002
+### CutLoopedAtOnce
 type ItS = { hp: i32; name: string }; enum ItK { A, B }
 export class It extends Simulated {
     n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
@@ -375,7 +375,7 @@ export class It extends Simulated {
         this.say(); }
 }
 
-### CutJoinedAtOnce: refused PTS0002
+### CutJoinedAtOnce
 type ItS = { hp: i32; name: string }; enum ItK { A, B }
 export class It extends Simulated {
     n: i32 = 0; out: string[] = []; l: i32[] = [4, 5, 6, 7]; ss: ItS[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }, { hp: 3, name: "c" }]; other: ItS[] = []; held: ItS | null = null; words: string[] = ["x", "y", "z"]; fs: number[] = [0.5, 1.5]; r: It | null = null; ks: ItK[] = [ItK.B, ItK.A]; us: It[] = []; none: i32[] = []; f: number = 1.5;
@@ -689,4 +689,46 @@ export class It extends Simulated {
     @on(Events.Spawned) run() {
         const n = this.l[0]!; const m = this.l[1]!; this.out.push("sum " + (n + m)); this.out.push("sum " + n + m); const t = n * m; this.out.push(`${t}` + n); this.l[0] = n + 1; this.out.push("" + this.l[0] + this.l[40]);
         this.say(); }
+}
+
+### CutDealt
+type ItP = { hp: i32; tags: i32[] };
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4, 5, 6, 7, 8, 9]; hands: i32[][] = [[], []]; n: i32 = 0; r: i32 = 0;
+    next(): i32 { return this.n++; } draw(n: i32): i32[] { return this.deck.splice(0, n); } show(xs: i32[]): string { return xs.join(); }
+    @on(Events.Spawned) run() {
+        for (const hand of this.hands) hand.push(...this.deck.splice(0, 2)); this.out.push(`${this.show(this.hands[0]!)} ${this.show(this.hands[1]!)} ${this.show(this.deck)}`);
+        this.hands[this.next()]!.push(...this.draw(this.next())); this.hands[1] = [0, ...this.deck.splice(-1), ...this.hands[1]!]; this.out.push(`${this.show(this.hands[0]!)} ${this.show(this.hands[1]!)} ${this.show(this.deck)}`);
+        this.hands.push(this.deck.splice(1, 1, 50, 60)); this.out.push(`${this.show(this.hands[2]!)} ${this.show(this.deck)} ${this.show(this.deck.splice(9))}.${this.show(this.deck.splice(0, 0))}.`);
+        this.deck.push(...this.deck.splice(0, 2)); this.out.push(this.show(this.deck)); this.out.push(this.show([...this.deck].sort((a, b) => b - a).splice(0, 3)) + this.show(this.deck));
+        this.r = this.deck.length * 10 + this.deck.splice(0, 1).length + this.deck.length; while (this.deck.splice(0, 2).length > 1) this.r += 100; this.out.push(`${this.r} ${this.deck.length} ${this.deck.splice(0, 1)[0] ?? -1}`);
+    }
+}
+
+### CutObjectsInLine
+type ItP = { hp: i32; tags: i32[] };
+export class It extends Simulated {
+    out: string[] = []; qs: ItP[] = [{ hp: 1, tags: [] }, { hp: 2, tags: [1] }, { hp: 3, tags: [] }, { hp: 4, tags: [] }, { hp: 5, tags: [] }]; ps: ItP[] = []; a: ItP = { hp: 9, tags: [] };
+    say(of: ItP[]): string { return of.map(p => `${p.hp}/${p.tags.length}`).join(); }
+    @on(Events.Spawned) run() {
+        for (const q of this.qs.splice(0, 2)) { q.hp += 10; q.tags.push(7); this.ps.push(q); } this.out.push(`${this.say(this.ps)} ${this.say(this.qs)}`);
+        this.ps.push(...this.qs.splice(1, 1)); this.ps[2]!.hp *= 2; this.a = this.qs.splice(0, 1)[0]!; this.a.tags.push(1, 2); this.out.push(`${this.say(this.ps)} ${this.say(this.qs)} ${this.a.hp}/${this.a.tags.length}`);
+        this.ps.splice(0, 2).forEach((q, i) => { q.hp -= i; this.qs.push(q); }); this.out.push(`${this.say(this.ps)} ${this.say(this.qs)}`);
+        const got: i32 = this.qs.splice(1, 1)[0]?.hp ?? -1, none: i32 = this.qs.splice(7, 1)[0]?.hp ?? -1; let one: i32 = this.qs.filter(q => q.hp > 1)[0]?.hp ?? -1; this.out.push(`${got} ${none} ${one}`);
+        one = this.qs.filter(q => q.hp > 100)[0]?.hp ?? -1; this.out.push(`${one} ${this.qs.length}`);
+    }
+}
+
+### CutNamedBefore: refused PTS0002
+type ItP = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; qs: ItP[] = [{ hp: 1 }, { hp: 2 }]; ps: ItP[] = [];
+    @on(Events.Spawned) run() { const first = this.qs[0]!; this.ps.push(...this.qs.splice(0, 1)); this.ps[0]!.hp = 9; this.out.push(`${first.hp}`); }
+}
+
+### CutPutThenChanged: refused PTS0002
+type ItP = { hp: i32 };
+export class It extends Simulated {
+    out: string[] = []; qs: ItP[] = [{ hp: 1 }, { hp: 2 }]; ps: ItP[] = [];
+    @on(Events.Spawned) run() { for (const q of this.qs.splice(0)) { this.ps.push(q); q.hp += 5; } this.out.push(`${this.ps[0]!.hp}`); }
 }

@@ -276,6 +276,7 @@ static bool write_web_module(const char *dir, const build *b, const char *types_
     sb_printf(&js, ",\n    typesHash: \"%s\",\n", types_hash);
     // What a Consensus room's project knows a build by: @purrnet/vite registers it
     sb_printf(&js, "    simulation: \"%s\",\n    players: %u,\n", b->info.simulation, (unsigned)b->info.max_players);
+    if (b->info.pixels > 0) sb_printf(&js, "    pixels: %.9g,\n", (double)b->info.pixels); // Its y goes down: what a 2D renderer shows it by
     sb_printf(&js, "    runtime: new URL(\"./%s\", import.meta.url).href,\n", runtime_name);
     sb_printf(&js, "    program: Object.freeze({ url: new URL(\"./%s\", import.meta.url).href, size: %zu }),\n", program_name,
               program_size);

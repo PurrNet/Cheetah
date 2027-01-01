@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/paths/center.gd" id="center"]
+[ext_resource type="Script" path="res://tests/paths/maker.gd" id="maker"]
+[ext_resource type="Script" path="res://tests/paths/latch.gd" id="latch"]
+[ext_resource type="PackedScene" path="res://tests/paths/hero.tscn" id="hero"]
+
+[node name="Two" type="Node3D"]
+
+[node name="Center" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
+script = ExtResource("center")
+number = 22
+
+[node name="Latch" type="Node" parent="Center"]
+script = ExtResource("latch")
+
+[node name="Maker" type="Node3D" parent="."]
+script = ExtResource("maker")
+hero = ExtResource("hero")

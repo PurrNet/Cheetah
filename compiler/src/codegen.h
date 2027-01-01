@@ -8,6 +8,7 @@ typedef struct game_info {
     bool assets_affect_match; // Gameplay assets contribute to game identity; edits require a build, not only a new pack
     char simulation[65]; // Generated compatibility identity, as lowercase SHA-256.
     uint32_t max_players; // PURR_GAME_PLAYERS for the Unity player's build, including the default.
+    float pixels; // How many a meter is in a world whose y goes down, a page's pixels (settings: yDown, meter); 0 for another
     bool fetched_assets; // An asset is a URL's: asked about at each build, and not among asset_paths
     // The files and folders its assets name (asset_files.h), for whoever
     // watches them: malloc'd, each path malloc'd, for the caller to free.
@@ -48,7 +49,8 @@ typedef struct codegen_options {
     // With split_plumbing: the game's own code is the plumbing's too, for a build whose .purr nobody steps through, as an
     // engine's and a web page's are (their developers write C#, C++, GDScript or TypeScript). Each of its source files'
     // code is in one of a few files of its own, <name>_plumbing_code1.c on, so that an edit, which moves the lines
-    // after it, compiles that one. Its rows are copied and shared out as a release build's are (codegen.c, for_debugger)
+    // after it, compiles that one. With split_code_parts set, its packages' code is in <name>_plumbing_package1.c on, which
+    // no edit of the game's compiles. Its rows are copied and shared out as a release build's are (codegen.c, for_debugger)
     bool code_optimized;
     bool split_code; // Stable generated C partitions, listed in <name>_parts.txt.
     size_t split_code_min_bytes; // Smaller files stay whole (CLI only; purrc splits explicitly).
@@ -71,6 +73,7 @@ typedef struct codegen_options {
     bool again; // It's that second time
     bool no_objects; // Every one is a plain value, whatever the game's files say: for comparisons
     const struct sharing_options *sharing; // If set, which types' objects are in the store is written there (mentions.h)
+    bool rows_apart;         // Each kind's loops written anew, not taken from one alike (row_kind): for comparisons.
     bool no_cached;          // `cached` functions run every time they're called, remembering nothing: for comparisons.
     bool keep_transforms;    // Every Transform a prefab offers is kept, reached or not (transform_kept.inc): for comparisons.
     bool server; // Preserve the client compatibility identity; emit server build metadata.

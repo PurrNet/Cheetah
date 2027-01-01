@@ -283,6 +283,45 @@ Walk it with a typed `for` (`for t: Target in Simulated.find_all(Target):`), in 
 `size()` counts them and `is_empty()` says there are none. To keep some of them, put them in a typed array
 (`var winners: Array[Target] = []`) inside the loop.
 
+### A node by its path
+
+Simulated code finds a node of its own scene as any script does, with `$Door`, `%Door` or `get_node("../Door")`. The node needs
+no script: a `Marker3D` comes into the match for its place.
+
+```gdscript
+class_name Lever
+extends SimulatedIdentity
+
+@onready var door: Door = $"../Door"
+@onready var handle: Marker3D = %Handle
+
+
+#@simulate
+func _pull(_delta: float) -> void:
+	door.open = position.distance_to(handle.global_position) < 1.0
+```
+
+A node that code made isn't in the opened scene, so `$"../Door"` finds nothing from it. Start from the scene's root, with
+`get_tree().current_scene`:
+
+```gdscript
+class_name Visitor   # code makes it
+extends SimulatedIdentity
+
+var door: Door
+
+
+#@on(spawned)
+func _came() -> void:
+	door = get_tree().current_scene.get_node("Door") as Door
+```
+
+- **Write the path there.** The build finds the node, so a path worked out as the game runs is an error. To choose one of several,
+  hold them in a field: `@onready var doors: Array[Door] = [$Door1, $Door2]`.
+- **A path that names nothing is an error of the build.** Where only some scenes have the node, use `get_node_or_null` and test it.
+- **A path starts from the script's own node or from the scene's root**, not from another node (`other.get_node("Door")`).
+- A `Label` or another node with no place isn't in the match. Use it in `_process` or `Simulated.view(func(): ...)`.
+
 A reference to an object that is gone, or that was never set, names nothing. A read through it gives zeros, a change
 through it does nothing and the match goes on. While you develop, the line logs an error once that names the reference.
 Test it first, and it says nothing:

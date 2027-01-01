@@ -188,7 +188,7 @@ static lay_room *room;
 static uint32_t rooms_opened;
 static lay_seat seats[SEATS_MOST];
 static lay_seat *last_seat; // Of the room this program was in last, or NULL
-// Which region each relay is in, as a balancer last listed them: the ticket of a player who joins names the host alone
+// Which region each relay is in, as a balancer last listed them, for a ticket that names the host alone
 static struct {
     char balancer[256];
     struct { char host[256], region[PURR_REGION_BYTES]; } relays[REGIONS_MOST];
@@ -839,8 +839,10 @@ static void read_grant(lay_room *r, const int32_t status, const char *text)
     }
     memcpy(r->ticket, ticket, sizeof r->ticket);
     snprintf(r->host, sizeof r->host, "%s", host);
-    // Opened where it was asked for, but a match a studio's server made has a region of its own
-    snprintf(r->place, sizeof r->place, "%s", r->create && !r->pass && r->region_count ? r->regions[r->region].name : "");
+    // A busy region has relays that no list names, so the ticket says where its relay is. An older balancer's doesn't: a
+    // room is where it was asked for, but a match a studio's server made has a region of its own
+    if (!rtc_json_string(rtc_json_get(m, "region"), r->place, sizeof r->place) || !header_safe(r->place))
+        snprintf(r->place, sizeof r->place, "%s", r->create && !r->pass && r->region_count ? r->regions[r->region].name : "");
     read_direct(r, m, host);
     connect_relay(r);
 }

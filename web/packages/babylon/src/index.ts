@@ -16,7 +16,7 @@ import type { Scene } from "@babylonjs/core/scene.js";
 import {
     Simulation as Core, type Component, type DefinedEntity, type Entity, type EntityDefinition, type Game, type LoadOptions, type Simulated,
 } from "@purrnet/cheetah";
-import { described, ModelSimulation, PurrError, type PurrPage, type Schema, type Shows } from "@purrnet/cheetah/binding";
+import { described, inMeters, ModelSimulation, PurrError, type PurrPage, type Schema, type Shows } from "@purrnet/cheetah/binding";
 import { ThinInstances } from "./instances.js";
 
 /** Options for `Simulation.load`, with the scene the game's models are in. */
@@ -50,7 +50,8 @@ export class Simulation extends ModelSimulation<TransformNode> {
     static override readonly optionNames: readonly string[] = [...Core.optionNames, "scene"];
 
     /** @internal */
-    static override checkOwnOptions(options: BabylonLoadOptions): void {
+    static override checkOwnOptions(options: BabylonLoadOptions, game?: Game): void {
+        inMeters(game, "Babylon.js");
         const scene = (options as Partial<BabylonLoadOptions>).scene;
         if (!scene || typeof scene !== "object" || !("useRightHandedSystem" in scene)) {
             throw new PurrError("PWB0011", "Simulation.load from @purrnet/babylon needs a scene, " +
