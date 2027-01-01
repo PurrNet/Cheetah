@@ -84,6 +84,10 @@ that turns an Actor turns it all the way while its animation blends in, as in Un
 **A Landscape with a Collision Mip Level above 0** has its ground exactly where Unreal has it. And hit bones keep their size
 where **Skip Scale from Animation** is on, or where the mesh is scaled differently along its axes.
 
+**A constraint's Angular Rotation Offset and Scale Linear Limits** now count, as in Unreal. So do a collision shape's own
+**Collision Enabled** and **Contribute to Mass**. A linear limit with **Soft Constraint** on and no stiffness or damping holds
+nothing. Untick Soft Constraint to keep the limit.
+
 **The build now warns of every setting you changed that does nothing in the match**, such as a component's **Inertia Tensor
 Scale**. Nothing plays differently.
 
