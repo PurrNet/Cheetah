@@ -126,8 +126,8 @@ typedef struct purr_store {
     purr_objects_origin *origins; // In one with an event's objects: what each is a copy of
     uint32_t origin_room;
     struct purr_objects_blank *blank; // ...and what the one beside it has for `wcols`, as it changes none
-    struct purr_objects_runs *runs;      // In what a task of a system in runs is given for the match's: what its runs make and count
-    struct purr_objects_runs *runs_kept; // ...and in the match's own, the memory of that for the next such system
+    struct purr_store_runs *runs;      // In what a task of a system in runs is given for the match's: what its runs make and count
+    struct purr_store_runs *runs_kept; // ...and in the match's own, the memory of that for the next such system
     bool in_runs;                        // ...while one is in them (purr_stores_runs_begin)
 } purr_store;
 
@@ -977,7 +977,8 @@ void purr_stores_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hoo
 // its own, and the first task to make one in a chunk gives it pages for all of them, which the match has once all are done.
 typedef struct purr_objects_part {
     const uint16_t *makes, *counts, *reads; // The stores it makes objects in, those of which it gives objects to places or takes
-                                            // them alone, and every other its code can get to
+                                            // them alone, and the others its code reads or changes. None it doesn't say is
+                                            // looked at: another system can be changing that at the same time
     uint32_t make_count, count_count, read_count;
     uint32_t stores; // The match's
 } purr_objects_part;

@@ -177,6 +177,8 @@ static void gen_object_runs(gen *g, const decl *sys)
     const char *name = decl_cname(sys);
     const int stores = g->prog->shared_structs.count;
     const comp_mask counted = shared_goes_of(sys);
+    // (Of no other: another system can change those at the same time)
+    const comp_mask touched = mask_or(sys->shared_reads, mask_or(sys->shared_writes, sys->shared_rcs));
     sb makes = {0}, counts = {0}, reads = {0}, made = {0};
     int make_count = 0, count_count = 0, read_count = 0, first = -1;
     for (int s = 0; s < stores; s++) {
@@ -185,7 +187,7 @@ static void gen_object_runs(gen *g, const decl *sys)
             sb_printf(&made, "%spurr_stores[%du].zct_count", make_count ? " | " : "", s);
             sb_printf(&makes, "%s%du", make_count++ ? ", " : "", s);
         } else if (mask_has(counted, s)) sb_printf(&counts, "%s%du", count_count++ ? ", " : "", s);
-        else sb_printf(&reads, "%s%du", read_count++ ? ", " : "", s);
+        else if (mask_has(touched, s)) sb_printf(&reads, "%s%du", read_count++ ? ", " : "", s);
     }
     sb_printf(o, "// Its rows in runs on threads, each with places of its own for the objects it makes (purr/store.h)\n"
                  "PURR_HELPER const purr_objects_part *purr_objects_part_%s(void)\n{\n    static const uint16_t makes[] = {%s};\n", name, makes.data);

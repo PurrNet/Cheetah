@@ -356,7 +356,7 @@ typedef struct purr_objects_run {
     uint64_t apart[8]; // (The next run is another thread's)
 } purr_objects_run;
 
-struct purr_objects_runs {
+struct purr_store_runs {
     purr_objects_run run[PURR_HEAP_RUNS];
     const purr_store *match;
     purr_page **pages; // [chunk * total_cols + col] The pages of the chunks where a run made one: the match's own where it could
@@ -367,7 +367,7 @@ struct purr_objects_runs {
     uint32_t lock;
 };
 
-static void runs_free(struct purr_objects_runs *all)
+static void runs_free(struct purr_store_runs *all)
 {
     if (!all) return;
     for (uint32_t r = 0; r < PURR_HEAP_RUNS; r++) free(all->run[r].log);
@@ -419,18 +419,18 @@ static void view_tables(purr_store *view, const purr_objects_desc *desc, const u
     view->room = room;
 }
 
-static void runs_lock(struct purr_objects_runs *all)
+static void runs_lock(struct purr_store_runs *all)
 {
     for (uint32_t spins = 1u; __atomic_exchange_n(&all->lock, 1u, __ATOMIC_ACQUIRE); spins++) if (!(spins % 64u)) purr_yield();
 }
 
-static void runs_unlock(struct purr_objects_runs *all) { __atomic_store_n(&all->lock, 0u, __ATOMIC_RELEASE); }
+static void runs_unlock(struct purr_store_runs *all) { __atomic_store_n(&all->lock, 0u, __ATOMIC_RELEASE); }
 
 // Chunk `c` is one where runs make objects from here on, and this task writes what its own run makes there. The pages it has
 // for them are the match's own where nothing else has those, or copies, or new ones
 static void runs_open(purr_store *view, const purr_objects_desc *desc, const uint32_t c)
 {
-    struct purr_objects_runs *const all = view->runs;
+    struct purr_store_runs *const all = view->runs;
     const purr_store *const match = all->match;
     const uint32_t tc = desc->total_cols;
     if (c >= view->room) view_tables(view, desc, c + 1u);
@@ -561,7 +561,7 @@ void purr_objects_release_slow(purr_store *st, const purr_objects_desc *desc, co
 static void runs_start(purr_store *st)
 {
     if (!st->runs_kept) st->runs_kept = purr_alloc_zeroed(1, sizeof *st->runs_kept);
-    struct purr_objects_runs *const all = st->runs_kept;
+    struct purr_store_runs *const all = st->runs_kept;
     for (uint32_t r = 0; r < PURR_HEAP_RUNS; r++) {
         purr_objects_run *const run = &all->run[r];
         *run = (purr_objects_run){.log = run->log, .log_room = run->log_room};
@@ -581,7 +581,7 @@ void purr_stores_runs_begin(purr_store *stores, const purr_objects_cycle_hooks *
 
 purr_store *purr_stores_run_enter(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part)
 {
-    purr_store *const views = purr_alloc(part->stores * sizeof *views);
+    purr_store *const views = purr_alloc_zeroed(part->stores, sizeof *views); // (Empty, those it has no business with)
     for (uint32_t i = 0; i < part->read_count; i++) {
         purr_store *const view = &views[part->reads[i]];
         *view = stores[part->reads[i]];
@@ -612,7 +612,7 @@ void purr_stores_run_leave(purr_store *views, const purr_objects_part *part)
 {
     for (uint32_t i = 0; i < part->make_count + part->count_count; i++) {
         purr_store *const view = &views[i < part->make_count ? part->makes[i] : part->counts[i - part->make_count]];
-        struct purr_objects_runs *const all = view->runs;
+        struct purr_store_runs *const all = view->runs;
         if (i < part->make_count) {
             runs_lock(all);
             for (uint32_t c = 0; c < view->room; c++) if (view->chunk_free_mask[c]) all->some[c] = 1u;
@@ -709,7 +709,7 @@ void purr_stores_run_row(purr_store *views, const purr_objects_cycle_hooks *hook
 }
 
 // The pages of the chunks where runs made objects that are still there are the match's now
-static void runs_take_in(purr_store *st, const purr_objects_desc *desc, struct purr_objects_runs *all)
+static void runs_take_in(purr_store *st, const purr_objects_desc *desc, struct purr_store_runs *all)
 {
     const uint32_t tc = desc->total_cols;
     uint32_t chunks = st->chunks, top = 0u;
