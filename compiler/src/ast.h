@@ -1214,6 +1214,7 @@ typedef struct decl {
     stmt *extrapolate; // An input's Extrapolate() { ... }, on guessed ticks only
     loc extrapolate_at;
     bool is_view;        // A view: a DECL_SYSTEM that runs once per frame, and reads the world.
+    bool is_filter;      // A filter: a DECL_SYSTEM that says what a client predicts, `predict ChasesMe(...)`. Never scheduled.
     bool is_handler;     // An event handler: a DECL_SYSTEM that runs when its event is sent, `event(Hit hit) Name(...)`.
     struct decl *event;  // A handler's event
     struct decl *forgets; // A local handler of Forgotten: the match component or singleton whose local fields it hears go
@@ -2562,6 +2563,7 @@ typedef struct program {
     VEC(decl *) singletons;
     VEC(decl *) systems;
     VEC(decl *) views;
+    VEC(decl *) filters;  // `predict Name(...)`: which entities a client predicts (predict_far_codegen.inc)
     VEC(decl *) handlers; // Every event handler, in the order they run
     VEC(decl *) events;   // Built-in ones first
     VEC(decl *) command_types; // Commands are event-shaped values, with a separate incoming wire API

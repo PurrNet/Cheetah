@@ -1,0 +1,5 @@
+// expect: a filter can't take its entity as a parameter: use 'this'
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Entity self, Enemy enemy, PlayerID player) { return true; }

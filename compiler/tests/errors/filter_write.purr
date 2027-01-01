@@ -1,0 +1,6 @@
+// expect: 'enemy' is read-only
+// expect: a filter can't change anything
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, PlayerID player) { enemy.hp = 2; return true; }

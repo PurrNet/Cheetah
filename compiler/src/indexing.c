@@ -1526,7 +1526,7 @@ static bool key_still(ictx *c, const decl *component, const field *f)
     // A borrowed query: every system that can call this code
     for (int i = 0; i < c->prog->decls.count; i++) {
         const decl *d = c->prog->decls.items[i];
-        if (d->kind != DECL_SYSTEM || !d->body) continue;
+        if (d->kind != DECL_SYSTEM || d->is_filter || !d->body) continue;
         // One whose queries take the component `previous` alone hands this code the tick's start, which its own
         // writes don't change
         bool before = false, now = false;
@@ -1692,7 +1692,7 @@ static const stmt *unwritten_local(const decl *code, const expr *list)
 // while the code runs (index_codegen.inc, ix_list_world).
 static bool list_kept(const decl *code, const expr *list)
 {
-    if (!code || code->kind != DECL_SYSTEM || code->is_handler || code->is_local || code->extern_system) return false;
+    if (!code || code->kind != DECL_SYSTEM || code->is_handler || code->is_filter || code->is_local || code->extern_system) return false;
     const expr *root = list;
     while (root && root->kind == E_MEMBER && root->object && root->field && !root->property && !root->local_field) root = root->object;
     if (!root || root->kind != E_NAME || root->bind != BIND_PARAM) return false;
@@ -1879,7 +1879,8 @@ void plan_loop_indexes(program *prog)
     call_graph_reset(); // Another program's, or this one's before its code was checked
     for (int i = 0; i < prog->decls.count; i++) {
         const decl *d = prog->decls.items[i];
-        if ((d->kind == DECL_SYSTEM || d->kind == DECL_FUNCTION) && d->body) plan_stmt(prog, d, d->body);
+        // (A filter is asked of the confirmed world, whose rows no index is kept of)
+        if (((d->kind == DECL_SYSTEM && !d->is_filter) || d->kind == DECL_FUNCTION) && d->body) plan_stmt(prog, d, d->body);
         for (int k = 0; k < d->methods.count; k++) {
             const decl *m = d->methods.items[k];
             if (m->body) plan_stmt(prog, m, m->body);

@@ -1,0 +1,6 @@
+// expect: and a filter can only read the match
+// expect: do it in a system: a filter says what this player's machine predicts
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, PlayerID player) { Spawn(Enemy); return true; }
