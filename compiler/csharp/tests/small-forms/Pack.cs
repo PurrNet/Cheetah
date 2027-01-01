@@ -219,6 +219,8 @@ public partial class Pack : SimulatedIdentity
         Handed();
         Renamed();
         Hushed(1);
+        void Each() => needs.ForEach(x => { int low = 0; if (x > 1) low = x; Heard(low); });
+        Each();
     }
 
     partial void Weighed(Slot[] slots, Sack sack, int? most, List<int> all, int now);

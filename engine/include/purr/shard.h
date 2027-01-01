@@ -45,12 +45,14 @@ typedef enum purr_shard_kind {
     // Orchestrator: the regions, as in CONFIG.
     PURR_SHARD_MAP = 2,
     // A shard's ghosts for this one, since the last it sent: u32 count of
-    // trees, each u8 0 and the tree as purr_shard_game.border packs it, or u8 1
-    // and what changed of one this shard holds as a ghost of the sender's: u64
-    // birth, u64 lineage (its root), u64 purr_hash of the tree's bytes as
-    // this shard packs its ghost of it (the base), u32 size, then that many
-    // bytes of runs, each varint bytes the same, varint bytes changed and those
-    // bytes XOR the base's; then u32 count of handles it no longer holds near
+    // trees, each varint 0 and the tree as purr_shard_game.border packs it, or
+    // what changed of one this shard holds as a ghost of the sender's: varint 1
+    // + the size of its runs, varint64 birth, u64 lineage (its root), u64
+    // purr_hash of the tree's bytes as this shard packs its ghost of it (the
+    // base), then the runs, each a varint of bytes the same * 8 + bytes changed
+    // (7: a varint of how many more than 7 follows it) and those bytes XOR the
+    // base's, and what's after the last of them is the same; then u32 count of
+    // handles it no longer holds near
     // here (u64 birth, u64 lineage each), then u8 whether the singletons
     // follow, and if so, them. A base that isn't what the sender sent is asked
     // for whole (STALE).

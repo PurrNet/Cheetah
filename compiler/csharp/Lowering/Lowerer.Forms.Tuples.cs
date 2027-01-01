@@ -234,7 +234,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (IsPlainRead(value) && !Mentions(value, roots))
                     text = Expression(value);
-                else if (Leaves(target).Any(IsRead))
+                else if (Leaves(target).Any(GoesAnywhere))
                 {
                     text = FormLocal(value, "values");
                     before.Add(KeptIn(text, value, Expression(value)));
@@ -266,7 +266,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // Whether what a target is given goes anywhere
-        bool IsRead(TupleTarget target) => target.Place != null || target.Declared != null && NamedAfter(target.Declared, target.At);
+        bool GoesAnywhere(TupleTarget target) => target.Place != null || target.Declared != null && NamedAfter(target.Declared, target.At);
 
         // One target given its value.
         void TupleAssigned(TupleAssign x, int depth)
@@ -292,7 +292,7 @@ namespace PurrNet.Cheetah.CSharp
             var local = target.Declared;
             if (local == null)
                 return;
-            if (!IsRead(target))
+            if (!GoesAnywhere(target))
             {
                 unread();
                 return;

@@ -24,6 +24,16 @@ public partial class Halves : SimulatedIdentity
     partial void Whole() => n += 1;
     partial void Never(int by);
 
+    // (a message quotes what C# runs)
+    [Simulate]
+    void Late()
+    {
+        int near = 1;
+        System.Action act = () => { Never(near); n += near; }; // expect: PCS0580
+        near = 2;
+        act();
+    }
+
     private partial void Add(int by); // expect: PCS0200
     private partial void Add(int by) => n += by;
     private partial void Take(int score); // expect: PCS0200

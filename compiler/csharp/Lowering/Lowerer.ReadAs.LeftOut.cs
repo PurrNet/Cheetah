@@ -53,9 +53,20 @@ namespace PurrNet.Cheetah.CSharp
                 }
 
             var rewrites = new Dictionary<SyntaxTree, List<Rewrite>>();
-            // (the lines after it keep their numbers)
-            void put(SyntaxTree tree, TextSpan span, string text) =>
-                Add(rewrites, tree, new Rewrite(span, text + new string('\n', tree.GetText(reading.Cancel).ToString(span).Count(c => c == '\n'))));
+            // (The lines after it keep their numbers. `#if` and its like stay, with the code they switch off: a call can end in the middle of one)
+            void put(SyntaxTree tree, TextSpan span, string text)
+            {
+                var (left, whole, from) = (new Rewrite(span, text), tree.GetText(reading.Cancel), span.Start);
+                void lines(int to) => left.Write(new string('\n', whole.ToString(TextSpan.FromBounds(from, to)).Count(c => c == '\n')));
+                foreach (var kept in tree.GetRoot(reading.Cancel).DescendantTrivia(span).Where(trivia => trivia.IsDirective || trivia.IsKind(SyntaxKind.DisabledTextTrivia)))
+                {
+                    lines(kept.FullSpan.Start);
+                    left.Copy(kept.FullSpan);
+                    from = kept.FullSpan.End;
+                }
+                lines(span.End);
+                Add(rewrites, tree, left);
+            }
 
             // The names that a call declares and the code around it has too
             string names(SyntaxNode call, SyntaxNode around)
@@ -126,6 +137,9 @@ namespace PurrNet.Cheetah.CSharp
                     }
             return read.Count == 0 ? "" : "/*" + ReadHere + " " + string.Join(" ", read.Select(symbol => symbol.Name).Distinct()) + " */";
         }
+
+        // Code that a message quotes, without that
+        static string WithoutNotes(string code) => code.Contains("/*" + ReadHere) ? Regex.Replace(code, @"/\*" + ReadHere + @" [^*]*\*/ ?", "") : code;
 
         // What a line begins with that says which locals code reads that has no Purr (DIAG_READ, compiler/src/common.h)
         const string SaidRead = "//purr:read ";

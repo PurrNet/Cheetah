@@ -49,6 +49,8 @@ purr_client *purr_shard_client_session(const purr_shard_client *c, uint32_t shar
 // shards it made, the first's included.
 uint32_t purr_shard_client_moves(const purr_shard_client *c);
 uint32_t purr_shard_client_joins(const purr_shard_client *c);
+// Adds the bytes its clients sent and received over networks so far, those of shards it left included.
+void purr_shard_client_add_traffic(const purr_shard_client *c, uint64_t *sent, uint64_t *received);
 // An area to watch, wherever its player is: it follows every shard whose
 // region is within the game's reach of it, as well as those its route names.
 // NULL: only its route's.

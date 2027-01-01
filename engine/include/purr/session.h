@@ -1181,6 +1181,8 @@ void purr_client_update(purr_client *c, double now);
 // bigger than PURR_COMMAND_BYTES goes in chunks (see PURR_COMMAND_LIMIT).
 bool purr_client_send_command(purr_client *c, const uint8_t *data, uint32_t size);
 purr_client_status purr_client_status_of(const purr_client *c);
+// Adds the bytes it sent and received over networks so far, as purr_session_status counts them.
+void purr_client_add_traffic(const purr_client *c, uint64_t *sent, uint64_t *received);
 // What views read: the world as predicted, up to predicted_tick. NULL until connected.
 const void *purr_client_world(const purr_client *c);
 // The world up to verified_tick, which the server confirmed. NULL until connected.

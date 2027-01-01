@@ -565,6 +565,39 @@ public class It
     }
 }
 
+### NoBodyByPlatform
+public class It
+{
+    int count = 1;
+    partial void Seen(int by);
+    void Tell() => Seen(count
+#if STEAM
+        + 1);
+#else
+        );
+#endif
+    void Run()
+    {
+        Seen(count
+#if !STEAM
+            );
+#else
+            + 1); count += 100;
+#endif
+        Seen(
+#if STEAM
+            count); count += 200;
+#elif !STEAM
+            count++);
+#else
+            5); count += 400;
+#endif
+        Tell();
+        count += 1000;
+        Say($"{count}");
+    }
+}
+
 ### NoBodyDiscarded
 public class ItPair : object
 {
