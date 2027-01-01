@@ -3,7 +3,7 @@ src/walker.ts: ported
 +++ src/walker.ts (ported)
 @@ -1,4 +1,4 @@
 -import { Simulated } from "@purrnet/cheetah";
-+import { Simulated, simulate } from "@purrnet/cheetah";
++import { simulate, Simulated } from "@purrnet/cheetah";
  
  /** What the page reads of it is here. */
  export class Place extends Simulated {
