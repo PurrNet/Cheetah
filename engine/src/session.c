@@ -8386,6 +8386,7 @@ struct purr_client {
     bool correction_after_prev_live;
     bool correction_pending;
     bool correction_reset;
+    void *born; // What ticks run again made, for the correction they end in (note_born)
 
     // Its clock: the tick it should have reached is clock_base plus the ticks since clock_start
     double clock_start;
@@ -8632,6 +8633,28 @@ static void free_view_correction_spares(purr_client *c)
     c->correction_spare_count = 0;
 }
 
+// An object another player's late input makes comes into being in a tick that was drawn without it. Where it began is
+// kept as that tick runs again: the worlds of the ticks between may be gone by the time there's a correction
+static void note_born(purr_client *c, const void *world, const uint32_t tick, const uint32_t ticks)
+{
+    if (!c->game->note_born || !c->desc.correct_views || !c->presented || c->correction_reset || tick > c->presented_tick) return;
+    c->game->note_born(world, ticks, &c->born);
+}
+
+static void forget_born(purr_client *c)
+{
+    if (c->born) c->game->note_born(NULL, 0u, &c->born);
+}
+
+static bool anew_runs(const purr_client *c);
+
+// Confirmed ticks can wait for the predicted ones after them to run again (rollback_pace), and those run beside the ones
+// in use take their place later: what they made isn't drawn yet
+static void settle_born(purr_client *c)
+{
+    if (!c->stale_pending && !anew_runs(c)) forget_born(c);
+}
+
 static void discard_view_correction(purr_client *c)
 {
     release_view_world(c, &c->correction_before);
@@ -8647,6 +8670,7 @@ static void discard_view_correction(purr_client *c)
 static void reset_view_correction(purr_client *c)
 {
     discard_view_correction(c);
+    forget_born(c);
     c->presented = false;
     c->correction_pending = c->desc.correct_views != NULL;
     c->correction_reset = true;
@@ -8792,6 +8816,7 @@ static bool view_correction_of(purr_client *c, purr_view_correction *out)
         .alpha = c->presented_alpha,
         .reset = reset,
         .beside = c->beside,
+        .born = reset ? NULL : c->born,
     };
     if (!reset && c->game->predict_far && c->presented_view.valid) {
         const uint32_t shown = (uint32_t)c->presented_view.tick;
@@ -8809,9 +8834,11 @@ static bool view_correction_of(purr_client *c, purr_view_correction *out)
 static void finish_view_correction(purr_client *c)
 {
     purr_view_correction correction;
-    if (!view_correction_of(c, &correction)) return;
-    if (c->desc.correct_views) c->desc.correct_views(c->desc.user, &correction);
-    discard_view_correction(c);
+    if (view_correction_of(c, &correction)) {
+        if (c->desc.correct_views) c->desc.correct_views(c->desc.user, &correction);
+        discard_view_correction(c);
+    }
+    settle_born(c);
 }
 
 // Reconstructed endpoints stay in `c->worlds` until finish_view_correction
@@ -10566,8 +10593,12 @@ static int apply_frame_to(purr_client *c, void *world, const pending_frame *f, c
         purr_read_bytes(&r, whole ? whole >> 1u : JOURNAL_DIGEST);
     }
     if (r.failed || r.at != r.size) return -1;
-    if (record) run_tick(c, world, f->tick);
-    else g->tick(world, c->desc.jobs);
+    if (record) {
+        run_tick(c, world, f->tick);
+        note_born(c, world, f->tick + 1u, 1u);
+    } else {
+        g->tick(world, c->desc.jobs);
+    }
     if (f->edits_size) consensus_apply_edits(c, world, f, record);
     const uint64_t actual = g->client_hash ? g->client_hash(world, purr_player_from_index(c->player))
                                           : hash_of(g, world, c->desc.jobs);
@@ -10936,6 +10967,7 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
     const uint64_t started = c->desc.now_ns ? c->desc.now_ns() : 0u;
     c->ran_ahead++;
     run_tick(c, world, tick);
+    note_born(c, world, tick + 1u, 1u);
     if (tick >= c->far_from && g->predict_born) {
         const bool placed = world == world_at(c, tick + 1u); // Not one that's yet to take that one's place
         const void *const prev = placed && world_kept(c, tick) ? world_at(c, tick) : NULL;
@@ -11615,6 +11647,7 @@ static void load_snapshot(purr_client *c)
         free(destroyed);
         preserve_view_slot(c, tick);
         g->copy_world(world_at(c, tick), world);
+        note_born(c, world, tick, tick - from); // None of these ticks ran here. This is the nearest to where it began there is
         free_world(g, world);
         free(world);
         finish_view_rewrite(c, tick);
@@ -13044,6 +13077,7 @@ void purr_client_destroy(purr_client *c)
     stop_receiving(c);
     free(c->early_chunks);
     discard_view_correction(c);
+    forget_born(c);
     free_view_correction_spares(c);
     purr_hearing_free(&c->hearing);
     purr_event_log_free(&c->start_heard);
@@ -15270,6 +15304,7 @@ static void client_set_game(purr_client *c, const purr_game *game)
     }
     drop_taken(c); // Loaded by the last build's code
     anew_drop(c);  // What its ticks beside recorded too
+    forget_born(c);
     c->desc.game = game;
     c->game = game;
     // What the last build recorded is laid out its own way: the ticks it ran

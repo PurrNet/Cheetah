@@ -1,0 +1,127 @@
+// What another player's late input spawns is first drawn where it began, and catches up with where it is from there
+// (late_spawn_test.c). A press spawns one of each kind. HIDDEN is the same with a match that hides state, RANGE with a
+// prediction range that both players are within.
+
+settings
+{
+    maxPlayers = 2;
+#if RANGE
+    predictionRange = 200;
+#endif
+}
+
+input Controls { bool fire; int noise; }
+
+component Cat { [Position] float3 at; int shots; bool held; int noise; }
+component Ball { [Position] float3 at; [Rotation] quaternion turn; float plain; int born; }  // At 15 units a second
+component Jumps { [Position] float3 at; int ticks; }   // It jumped as it was made
+component Jumped { [Position] float3 at; int ticks; }  // ...in the tick after
+component Stone { int ticks; }                         // Its Transform moves, and a pebble's under it
+component Pebble { int ticks; }
+component Moved { int ticks; }                         // Put under the field after it was made, so its place is another
+
+singleton Field { Entity ground; int tick; }
+#if HIDDEN
+component Lurker { [Position] float3 at; float plain; int ticks; VisibilityGroup group; } // Nobody sees it in its first half second
+#endif
+
+// What a frame drew of the last one there is of each
+local singleton Seen
+{
+    int balls;
+    Entity ball;
+    float3 at;
+    quaternion turn;
+    float plain;
+    float jumps;
+    float jumped;
+    float stone;
+    float pebble;
+    float moved;
+    int lurkers;
+    float lurker;      // How far one that's been revealed is from where it is
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Field field)
+{
+    field.ground = Spawn(Transform { localPosition = float3(100, 0, 0) });
+}
+
+event(PlayerJoined joined) Join()
+{
+    Spawn(Cat { }, Owner { player = joined.player });
+}
+
+event(EarlySpawned) Settle(with Jumps) { this.Snap(); }
+
+system Fire(Controls controls, mut Cat cat, with Owner, Time time)
+{
+    cat.noise += controls.noise;
+    if (controls.fire && !cat.held)
+    {
+        cat.shots++;
+        Spawn(Ball { at = float3(0, 0, 0), turn = quaternion.identity, born = time.tick });
+        Spawn(Jumps { });
+        Spawn(Jumped { });
+        var stone = Spawn(Transform { }, Stone { });
+        var pebble = Spawn(Transform { }, Pebble { });
+        pebble.SetParent(stone);
+        Spawn(Transform { }, Moved { });
+#if HIDDEN
+        var group = Visibility.CreateGroup(Audience.None);
+        Spawn(Lurker { group = group }, Visibility { group = group });
+#endif
+    }
+    cat.held = controls.fire;
+}
+
+system Fly(mut Ball ball)
+{
+    ball.at.x += 0.25;
+    ball.plain += 0.25;
+    ball.turn = quaternion.AxisAngle(float3(0, 1, 0), ball.at.x * 0.1);
+}
+
+system FlyJumps(mut Jumps one) { one.ticks++; one.at.x += 0.25; }
+system FlyJumped(mut Jumped one) { one.ticks++; one.at.x += 0.25; if (one.ticks == 2) this.Snap(); }
+system Roll(mut Transform transform, mut Stone one) { one.ticks++; transform.localPosition.x += 0.25; }
+system Tumble(mut Transform transform, mut Pebble one) { one.ticks++; transform.localPosition.y += 0.05; }
+system Move(mut Transform transform, mut Moved one, Field field)
+{
+    one.ticks++;
+    transform.localPosition.x += 0.25;
+    if (one.ticks == 3) this.SetParent(field.ground);
+}
+
+#if HIDDEN
+system Lurk(mut Lurker one)
+{
+    one.ticks++;
+    one.at.x += 0.25;
+    one.plain += 0.25;
+    if (one.ticks == 30) Visibility.Set(one.group, Audience.All);
+}
+
+view LookLurker(Lurker one, mut Seen seen)
+{
+    seen.lurkers++;
+    if (one.ticks >= 30) seen.lurker = Math.Max(seen.lurker, Math.Abs(one.at.x - one.plain));
+}
+#endif
+
+view Look(Ball ball, mut Seen seen)
+{
+    seen.balls++;
+    seen.ball = this;
+    seen.at = ball.at;
+    seen.turn = ball.turn;
+    seen.plain = ball.plain;
+}
+
+view LookJumps(Jumps one, mut Seen seen) { seen.jumps = one.at.x; }
+view LookJumped(Jumped one, mut Seen seen) { seen.jumped = one.at.x; }
+view LookStone(Transform transform, with Stone, mut Seen seen) { seen.stone = transform.localPosition.x; }
+view LookPebble(Transform transform, with Pebble, mut Seen seen) { seen.pebble = transform.localPosition.y; }
+view LookMoved(Transform transform, with Moved, mut Seen seen) { seen.moved = transform.localPosition.x; }

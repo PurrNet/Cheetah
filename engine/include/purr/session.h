@@ -550,6 +550,10 @@ typedef struct purr_game {
     // and running again from the confirmed one would leave out the same. Then the predicted ticks after it are as new as if
     // they had. NULL: can't say, and they run again for their age.
     bool (*near_whole)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
+    // Keeps in `*born` what `world`'s last `ticks` ticks made of what views ease: over what it kept of the same entities
+    // for one tick, and beside it for more, as those aren't as they began any more. It makes `*born` when there is
+    // something to keep, and lets it go for a NULL world. NULL where nothing is eased.
+    void (*note_born)(const void *world, uint32_t ticks, void **born);
 } purr_game;
 
 // Whether players hear each other's inputs before their ticks run. Only who predicts the others has a use for them.
@@ -686,6 +690,9 @@ typedef struct purr_view_correction {
     const void *verified;
     const void *verified_previous;
     float verified_alpha;
+    // What the ticks run again since then made, as it was at the end of the tick that made it (purr_game.note_born): an
+    // object `before` hasn't got is drawn from there. NULL for none.
+    const void *born;
 } purr_view_correction;
 
 typedef void (*purr_view_correct_fn)(void *user, const purr_view_correction *correction);
