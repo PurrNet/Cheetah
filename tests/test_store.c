@@ -555,7 +555,7 @@ static void cycle_reclaim_all(cycle_ctx *c, const bool rings)
 // ---- A system's runs on threads: rows that make objects, whatever task each is in
 
 static const uint32_t bag_sizes[3] = {4u, 4u, 4u};
-static const purr_objects_desc bag_desc = {.data_cols = 3u, .col_sizes = bag_sizes, .total_cols = 5u, .name = "Bag", .rows = true};
+static const purr_objects_desc bag_desc = {.data_cols = 3u, .col_sizes = bag_sizes, .total_cols = 5u, .name = "Bag", .rows = true, .index = 1u};
 enum { SLOTS, BAGS, BAG_SLOT = 0, BAG_NEXT, BAG_SAYS, MOST_ENTITIES = 700, HAS = 4 };
 
 static uint32_t *bag_at(purr_store *stores, const uint32_t id, const uint32_t col)
@@ -647,19 +647,20 @@ static void runs_one_row(runs_world *w, purr_store *stores, const uint32_t e)
 
 static void runs_no_heap(void *world) { (void)world; }
 
+static const uint64_t runs_rows = 1u << BAGS, runs_later = 1u << SLOTS, runs_all = 1u << BAGS | 1u << SLOTS;
+
 // A tick of it in runs, as `tasks` tasks whose rows take turns. (Of 700 entities' objects enough go for runs of their own)
 static uint32_t runs_tick(runs_world *w, const uint32_t tasks, uint32_t turns)
 {
     purr_store *views[PURR_HEAP_RUNS];
     uint32_t at[PURR_HEAP_RUNS], left = 0u;
-    static const uint16_t rows[] = {BAGS}, later[] = {SLOTS};
     purr_stores_runs_begin(w->stores, runs_hooks, &runs_part);
     for (uint32_t t = 0; t < tasks; t++) {
         views[t] = purr_stores_run_enter(w->stores, runs_hooks, &runs_part);
-        purr_stores_rows(views[t], rows, 1u, later, 1u, true);
         at[t] = 0u;
     }
     left = w->count;
+    purr_stores_rows(&runs_rows, &runs_later);
     const uint32_t was = purr_heap_run_enter(0u);
     while (left) {
         const uint32_t t = rolled(&turns, tasks), from = PURR_HEAP_RUNS * t / tasks, to = PURR_HEAP_RUNS * (t + 1u) / tasks;
@@ -671,13 +672,12 @@ static uint32_t runs_tick(runs_world *w, const uint32_t tasks, uint32_t turns)
         left--;
     }
     purr_heap_run_leave(was);
-    purr_scratch_rows = false;
+    purr_stores_rows(NULL, NULL);
     for (uint32_t t = 0; t < tasks; t++) purr_stores_run_leave(views[t], &runs_part);
     purr_stores_runs_end(w->stores, runs_hooks, &runs_part);
-    static const uint16_t all[] = {SLOTS, BAGS};
     const purr_objects_heaps heaps = {w, runs_no_heap, runs_no_heap};
     const uint32_t gone = w->stores[SLOTS].zct_count + w->stores[BAGS].zct_count;
-    purr_stores_runs_reclaim(w->stores, runs_hooks, &runs_part, &heaps, all, 2u);
+    purr_stores_runs_reclaim(w->stores, runs_hooks, &runs_part, &heaps, &runs_all, 2u);
     PURR_CHECK(!w->stores[SLOTS].in_runs && !w->stores[BAGS].in_runs);
     w->tick++;
     return gone;
@@ -686,14 +686,16 @@ static uint32_t runs_tick(runs_world *w, const uint32_t tasks, uint32_t turns)
 // ...and with too little to do for it
 static void few_tick(runs_world *w)
 {
-    static const uint16_t rows[] = {BAGS}, later[] = {SLOTS};
-    purr_stores_rows(w->stores, rows, 1u, later, 1u, true);
+    static const uint16_t rows[] = {BAGS};
+    purr_stores_rows(&runs_rows, &runs_later);
     for (uint32_t e = 0; e < w->count; e++) {
         runs_one_row(w, w->stores, e);
-        purr_stores_land(w->stores, runs_hooks, rows, 1u, w->stores);
+        if (purr_objects_rows_kept) purr_stores_land(w->stores, runs_hooks, rows, 1u, w->stores);
+        PURR_CHECK(!purr_objects_rows_kept && !w->stores[BAGS].kept_count);
     }
-    purr_stores_rows(w->stores, rows, 1u, later, 1u, false);
-    purr_stores_reclaim(w->stores, runs_hooks, NULL, 2u, w->stores);
+    purr_stores_rows(NULL, NULL);
+    PURR_CHECK(purr_stores_any_gone(w->stores, 2u) == ((w->stores[SLOTS].zct_count | w->stores[BAGS].zct_count) != 0u));
+    purr_stores_reclaim(w->stores, runs_hooks, &runs_all, 2u, w->stores);
     w->tick++;
 }
 
@@ -750,6 +752,7 @@ static void runs_check(const runs_world *w, const runs_world *counted)
         const purr_store *const a = &w->stores[s], *const b = &counted->stores[s];
         const uint32_t counts = runs_hooks[s].desc->data_cols + 1u;
         PURR_CHECK(a->count == b->count && a->live_count == b->live_count && a->twice == b->twice && a->chunks == b->chunks);
+        PURR_CHECK(!a->zct_count && !((const uint8_t *)w->stores[0].gone)[s]); // (All that went is gone)
         PURR_CHECK(a->first_free_chunk == b->first_free_chunk && (a->chunks < 2u || !memcmp(a->chunk_free_mask, b->chunk_free_mask, 2u * (a->chunks - 1u))));
         uint32_t wrong = 0u;
         for (uint32_t id = 1u; id <= a->count; id++) {
@@ -921,6 +924,60 @@ PURR_TEST(store_cycle_collection_rings_and_large_cycle)
     purr_objects_free(&ctx.stores[0], &node_desc);
     purr_objects_free(&ctx.stores[1], &node_desc);
     purr_objects_free(&ctx.stores[2], &slot_desc);
+}
+
+// A ring of one kind has the last of what has a ring of another: with that gone in between, both go in one look
+static const purr_objects_desc inner_desc = {.data_cols = 2u, .col_sizes = node_sizes, .total_cols = 4u, .index = 1u};
+static const purr_objects_desc between_desc = {.data_cols = 2u, .col_sizes = node_sizes, .total_cols = 4u, .index = 2u};
+
+static uint32_t *node_at(purr_store *st, const purr_objects_desc *desc, const uint32_t col, const uint32_t id)
+{
+    return (uint32_t *)(void *)purr_objects_write_at(st, desc, col, 4u, id);
+}
+static void outer_visit(void *ctx, const uint32_t id, const purr_objects_edge_fn edge, void *cc)
+{
+    edge(cc, 0u, *node_at((purr_store *)ctx, &node_desc, 0u, id));
+}
+static void inner_visit(void *ctx, const uint32_t id, const purr_objects_edge_fn edge, void *cc)
+{
+    edge(cc, 1u, *node_at((purr_store *)ctx + 1, &inner_desc, 0u, id));
+}
+static void outer_drop(void *ctx, const uint32_t id)
+{
+    purr_store *const stores = ctx;
+    purr_objects_release(&stores[0], &node_desc, *node_at(&stores[0], &node_desc, 0u, id));
+    purr_objects_release(&stores[2], &between_desc, *node_at(&stores[0], &node_desc, 1u, id));
+}
+static void inner_drop(void *ctx, const uint32_t id)
+{
+    purr_store *const stores = ctx;
+    purr_objects_release(&stores[1], &inner_desc, *node_at(&stores[1], &inner_desc, 0u, id));
+}
+static void between_drop(void *ctx, const uint32_t id)
+{
+    purr_store *const stores = ctx;
+    purr_objects_release(&stores[1], &inner_desc, *node_at(&stores[2], &between_desc, 0u, id));
+}
+
+PURR_TEST(store_rings_of_two_kinds)
+{
+    static const purr_objects_cycle_hooks hooks[3] = {
+        {&node_desc, outer_visit, outer_drop, 0, NULL},
+        {&inner_desc, inner_visit, inner_drop, 1, NULL},
+        {&between_desc, NULL, between_drop, -1, NULL},
+    };
+    purr_store stores[3] = {{0}};
+    const uint32_t outer = purr_objects_alloc_owned(&stores[0], &node_desc), inner = purr_objects_alloc_owned(&stores[1], &inner_desc);
+    const uint32_t between = purr_objects_alloc_owned(&stores[2], &between_desc);
+    *node_at(&stores[0], &node_desc, 0u, outer) = outer; // (Each ring is one that has itself)
+    *node_at(&stores[0], &node_desc, 1u, outer) = between;
+    *node_at(&stores[2], &between_desc, 0u, between) = inner;
+    *node_at(&stores[1], &inner_desc, 0u, inner) = inner;
+    purr_objects_retain(&stores[1], &inner_desc, inner);
+    PURR_CHECK(!purr_stores_any_gone(stores, 3u));
+    PURR_CHECK(purr_objects_collect_cycles(stores, 3u, hooks, stores));
+    PURR_CHECK(!stores[0].live_count && !stores[1].live_count && !stores[2].live_count && !purr_stores_any_gone(stores, 3u));
+    for (uint32_t s = 0; s < 3u; s++) purr_objects_free(&stores[s], hooks[s].desc);
 }
 
 static uint32_t ring_of(cycle_ctx *ctx, const uint32_t n)

@@ -28946,8 +28946,8 @@ static void gen_dispatch_handlers(gen *g, const decl *event, const bool local, s
         }
         sb call = {0}, clear_text = {0};
         if (mask_any(h->row_objects)) {
-            sb_printf(&call, "purr_own_objects_%s(purr_w, true); ", decl_cname(h));
-            sb_printf(&clear_text, "%s purr_own_objects_%s(purr_w, false);", row_objects_land(h), decl_cname(h));
+            sb_printf(&call, "purr_own_objects_%s(true); ", decl_cname(h));
+            sb_printf(&clear_text, "%s purr_own_objects_%s(false);", row_objects_land(h), decl_cname(h));
         }
         sb_printf(&call, "purr_handler_%s(%s, purr_event", decl_cname(h), world);
         sb_printf(o, "    // " STR_FMT "\n", STR_ARG(h->qualified));
@@ -36394,7 +36394,7 @@ static void gen_system_run(gen *g, const decl *sys)
     if (prog->uses_text) {
         sb_printf(o, "    %suint64_t purr_mark = purr_scratch_mark();\n    (void)purr_mark;\n", queries ? "" : "const ");
     }
-    if (row_objects) sb_printf(o, "    purr_own_objects_%s(purr_w, true);\n", name);
+    if (row_objects) sb_printf(o, "    purr_own_objects_%s(true);\n", name);
     if (!sys->per_entity) {
         if (queries && g->row_queries) sb_printf(o, "    %s\n", g->row_queries);
         sb_printf(o, "    %s", call.data);
@@ -36783,7 +36783,7 @@ static void gen_system_run(gen *g, const decl *sys)
     if (queries) sb_put(o, "    purr_scratch_reset(purr_qmark);\n");
     if (fresh_mark) sb_put(o, "    purr_scratch_reset(purr_fresh_mark);\n");
     if (confirmed_mark) sb_put(o, "    purr_scratch_reset(purr_confirmed_mark);\n");
-    if (row_objects) sb_printf(o, "    purr_own_objects_%s(purr_w, false);\n", name);
+    if (row_objects) sb_printf(o, "    purr_own_objects_%s(false);\n", name);
     if (object_runs) {
         sb_printf(o, "    if (purr_runs_on) {\n        purr_stores_use(purr_w->purr_stores);\n        purr_stores_run_leave(purr_views, purr_objects_part_%s());\n"
                      "        if (purr_pieces == 1u) purr_runs_end_%s(purr_w);\n    }\n", name, name);

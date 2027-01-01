@@ -251,6 +251,13 @@ uint8_t *purr_objects_own_page(purr_page **page_slot, uint8_t **rcol_slot, uint8
     return data;
 }
 
+// A world has one for each type of object, and its copy goes through them all: with 256 bytes, what it reads first of each is in
+// one cache line
+_Static_assert(sizeof(void *) != 8u || sizeof(purr_store) == 256u, "a purr_store is whole cache lines");
+
+PURR_THREAD_LOCAL const uint64_t *purr_objects_rows_own, *purr_objects_rows_later;
+PURR_THREAD_LOCAL bool purr_objects_rows_kept;
+
 void purr_objects_zct_push_slow(purr_store *st, const uint32_t slot)
 {
     const uint32_t old_room = st->zct_room;
@@ -512,7 +519,7 @@ uint32_t purr_objects_alloc_run(purr_store *view, const purr_objects_desc *desc,
     if (idx >= view->count) view->count = idx + 1u;
     if (idx >= run->top) run->top = idx + 1u;
     run->live++;
-    purr_objects_zct_push(view, idx);
+    purr_objects_zct_put(view, idx); // (Its row's end looks at each store it makes objects in)
     return idx + 1u;
 }
 
@@ -555,7 +562,7 @@ void purr_objects_release_slow(purr_store *st, const purr_objects_desc *desc, co
     // (One that's gone by then goes as its row ends, or the system: its row may have it still)
     uint32_t *const r = view_count(st, desc, idx);
     if (!(*r & MADE)) run_logs(run_now(st), idx << 1u);
-    else if (*r & COUNTED && !(--*r & COUNTED)) purr_objects_zct_push(st, idx);
+    else if (*r & COUNTED && !(--*r & COUNTED)) purr_objects_zct_put(st, idx);
 }
 
 static void runs_start(purr_store *st)
@@ -706,6 +713,7 @@ void purr_stores_run_row(purr_store *views, const purr_objects_cycle_hooks *hook
         }
         st->zct_count = st->kept_count = 0u;
     }
+    purr_objects_rows_kept = false;
 }
 
 // The pages of the chunks where runs made objects that are still there are the match's now
@@ -908,15 +916,39 @@ void purr_objects_reclaim_slow(purr_store *st, const purr_objects_desc *desc,
         if (!emptied && c + 1u < st->chunks && !((const uint64_t *)(const void *)st->rcols[alive_col][c])[w]) emptied = chunk_has_none(st, desc, c);
     }
     st->zct_count = 0u;
+    purr_objects_tell(st, desc, false);
     if (freed_any) some_gone(st, desc, emptied);
 }
 
-void purr_stores_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hooks, const uint16_t *which, const uint32_t count, void *ctx)
+void purr_stores_untold(const uint32_t store)
+{
+    fprintf(stderr, "purr: store %u has objects that may go, and none of the world's says so (PURR_HEAP_CHECKS)\n", store);
+    abort();
+}
+
+// The first store from `s` on that's one of `which` (NULL: of all `count`), and with `gone` may have an object that goes.
+// UINT32_MAX: none
+static uint32_t next_store(const purr_store *stores, const uint64_t *which, const uint32_t count, uint32_t s, const bool gone)
+{
+    while (s < count) {
+        const uint64_t of = which ? which[s >> 6] >> (s & 63u) : UINT64_MAX;
+        if (!of) s = (s | 63u) + 1u;
+        else if (!(of & 1u)) s += (uint32_t)__builtin_ctzll(of);
+        else {
+            if (!gone) return s;
+            const uint64_t eight = __atomic_load_n(&stores[s / PURR_STORES_TOLD].gone[s / 8u % 2u], __ATOMIC_RELAXED) >> 8u * (s % 8u);
+            if (eight & 1u) return s;
+            s = eight ? s + (uint32_t)__builtin_ctzll(eight) / 8u : (s | 7u) + 1u;
+        }
+    }
+    return UINT32_MAX;
+}
+
+void purr_stores_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hooks, const uint64_t *which, const uint32_t count, void *ctx)
 {
     for (bool again = true; again;) {
         again = false;
-        for (uint32_t i = 0; i < count; i++) {
-            const uint32_t s = which ? which[i] : i;
+        for (uint32_t s = 0; (s = next_store(stores, which, count, s, true)) != UINT32_MAX; s++) {
             if (!stores[s].zct_count) continue;
             again = true;
             purr_objects_reclaim_slow(&stores[s], hooks[s].desc, hooks[s].drop_fields, ctx);
@@ -968,28 +1000,29 @@ static void gone_task(void *context, const uint32_t task)
 }
 
 void purr_stores_runs_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part,
-                              const purr_objects_heaps *heaps, const uint16_t *which, const uint32_t count)
+                              const purr_objects_heaps *heaps, const uint64_t *which, const uint32_t count)
 {
     runs_gone all = {.stores = stores, .hooks = hooks, .part = part, .heaps = heaps};
     for (;;) {
         uint32_t most = 0u, n = 0u;
-        for (uint32_t i = 0; i < count; i++) most += stores[which[i]].zct_count;
+        for (uint32_t s = 0; (s = next_store(stores, which, count, s, true)) != UINT32_MAX; s++) most += stores[s].zct_count;
         if (most < PURR_OBJECTS_GONE_RUNS) break;
         gone_object *const found = purr_alloc((size_t)most * 2u * sizeof *found);
         uint32_t at[PURR_HEAP_RUNS + 1u] = {0};
-        for (uint32_t i = 0; i < count; i++) {
-            purr_store *const st = &stores[which[i]];
-            const purr_objects_desc *const desc = hooks[which[i]].desc;
+        for (uint32_t s = 0; (s = next_store(stores, which, count, s, true)) != UINT32_MAX; s++) {
+            purr_store *const st = &stores[s];
+            const purr_objects_desc *const desc = hooks[s].desc;
             for (uint32_t k = 0; k < st->zct_count; k++) {
                 const uint32_t idx = st->zct[k], c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;
                 if (idx >= st->count || ((const uint32_t *)(const void *)st->rcols[desc->data_cols + 1u][c])[in]
                     || !(((const uint64_t *)(const void *)st->rcols[desc->data_cols][c])[in >> 6] >> (in & 63u) & 1u)) continue;
                 mark_gone(st, desc, idx);
                 for (uint32_t f = 0; f < desc->data_cols; f++) if (!st->wcols[f][c]) (void)purr_objects_own_col(st, desc, f, c);
-                found[n++] = (gone_object){which[i], idx};
+                found[n++] = (gone_object){s, idx};
                 at[place_run(idx) + 1u]++;
             }
             st->zct_count = 0u;
+            purr_objects_tell(st, desc, false);
         }
         for (uint32_t r = 0; r < PURR_HEAP_RUNS; r++) at[r + 1u] += at[r];
         memcpy(all.from, at, sizeof at);
@@ -1001,18 +1034,12 @@ void purr_stores_runs_reclaim(purr_store *stores, const purr_objects_cycle_hooks
         purr_parallel_for(GONE_TASKS, gone_task, &all, (uint64_t)n * PURR_OBJECTS_GONE_COST);
         heaps->join(heaps->world);
         runs_count(stores, hooks, part);
-        for (uint32_t i = 0; i < count; i++) some_gone(&stores[which[i]], hooks[which[i]].desc, true); // (Not before, as they have pages till then)
+        for (uint32_t s = 0; (s = next_store(stores, which, count, s, false)) != UINT32_MAX; s++) { // (Not before, as they have pages till then)
+            some_gone(&stores[s], hooks[s].desc, true);
+        }
         free(found);
     }
     purr_stores_reclaim(stores, hooks, which, count, stores);
-}
-
-void purr_stores_rows(purr_store *stores, const uint16_t *rows, const uint32_t row_count, const uint16_t *later, const uint32_t later_count,
-                      const bool on)
-{
-    for (uint32_t i = 0; i < row_count; i++) stores[rows[i]].rows = on;
-    for (uint32_t i = 0; i < later_count; i++) stores[later[i]].later = on;
-    purr_scratch_rows = on;
 }
 
 void purr_stores_land(purr_store *stores, const purr_objects_cycle_hooks *hooks, const uint16_t *rows, const uint32_t count, void *ctx)
@@ -1035,6 +1062,7 @@ void purr_stores_land(purr_store *stores, const purr_objects_cycle_hooks *hooks,
             st->kept_count = 0u;
         }
     }
+    purr_objects_rows_kept = false;
 }
 
 void purr_stores_apart(purr_store *stores, const purr_objects_desc *const *descs, const purr_objects_lane *lanes, const uint32_t count)
@@ -1119,7 +1147,11 @@ void purr_objects_free(purr_store *st, const purr_objects_desc *desc)
         free(st->blank);
         st->blank = before;
     }
+    if (st->zct_count) purr_objects_tell(st, desc, false);
+    uint64_t gone[PURR_STORES_TOLD / 8u]; // (What it says of other stores goes on)
+    memcpy(gone, st->gone, sizeof gone);
     memset(st, 0, sizeof *st);
+    memcpy(st->gone, gone, sizeof gone);
 }
 
 void purr_objects_copy(purr_store *to, const purr_store *from, const purr_objects_desc *desc)
@@ -1132,6 +1164,7 @@ void purr_objects_copy(purr_store *to, const purr_store *from, const purr_object
     to->now = from->now;
     to->twice = from->twice;
     if (!(old_chunks | new_chunks | from->zct_count)) { // No object in either, as most types' stores are between two ticks
+        if (to->zct_count) purr_objects_tell(to, desc, false);
         to->zct_count = 0u;
         return;
     }
@@ -1200,8 +1233,10 @@ void purr_objects_copy(purr_store *to, const purr_store *from, const purr_object
             to->zct_room = from->zct_count;
         }
         memcpy(to->zct, from->zct, from->zct_count * sizeof *to->zct);
+        if (!to->zct_count) purr_objects_tell(to, desc, true);
         to->zct_count = from->zct_count;
     } else {
+        if (to->zct_count) purr_objects_tell(to, desc, false);
         to->zct_count = 0u;
     }
 }
@@ -1244,7 +1279,7 @@ void purr_objects_unnamed(purr_store *st, const purr_objects_desc *desc)
     for (uint32_t id = 1; id <= st->count; id++) {
         const uint32_t c = (id - 1u) >> PURR_STORE_SHIFT, in = (id - 1u) & PURR_STORE_MASK;
         const uint32_t *counts = (const uint32_t *)(const void *)st->rcols[desc->data_cols + 1u][c];
-        if (purr_objects_is_alive(st, desc, id) && counts[in] == 0u) purr_objects_zct_push(st, id - 1u);
+        if (purr_objects_is_alive(st, desc, id) && counts[in] == 0u) purr_objects_zct_push(st, desc, id - 1u);
     }
 }
 
