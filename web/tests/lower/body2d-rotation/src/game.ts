@@ -1,10 +1,20 @@
 // `this.rotation` of an object with a 2D body is the body's angle as a Quat about z, and a Quat sets the angle: of this
-// object, of another, and of one that may be of any class.
+// object, of another, and of one that may be of any class, which a plain class of the match may be handed.
 import { defineEntity, Events, on, Physics2D, Quat, simulate, Simulated, Vec2, Vec3, type f32 } from "@purrnet/cheetah";
+
+/** A plain class that is handed whom it's in. */
+export class Trail {
+    turn = Quat.identity;
+
+    follow(owner: Simulated) {
+        this.turn = owner.rotation;
+    }
+}
 
 export class CrateState extends Simulated {
     turn = Quat.identity;
     heading: f32 = 0;
+    trail = new Trail();
 
     constructor(heading: f32 = 0) {
         super();
@@ -18,6 +28,7 @@ export class CrateState extends Simulated {
 
     @simulate look() {
         this.turn = this.rotation;
+        this.trail.follow(this);
     }
 
     @simulate spin(body: Physics2D.Body) {

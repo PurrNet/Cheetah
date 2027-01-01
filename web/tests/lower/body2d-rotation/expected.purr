@@ -13,6 +13,7 @@ component CrateState
 {
     quaternion turn = quaternion.identity;
     float heading;
+    Trail trail = Trail { turn = quaternion.identity };
 }
 
 component Magnet
@@ -39,6 +40,7 @@ void CrateState_turnTo(float heading) given (mut CrateState purrSelf, mut Body p
 system CrateState_look(mut CrateState purrSelf, Body purrBody)
 {
     purrSelf.turn = quaternion.AxisAngle(float3(0, 0, 1), purrBody.angle);
+    Trail_follow(purrSelf.trail, this);
 }
 
 [Tick]
@@ -73,6 +75,11 @@ system Magnet_pull(mut Magnet purrSelf, Transform purrTransform, query (with Cra
     }
 }
 
+void Trail_follow(mut Trail purrMe, Entity owner) given (World purrWorld)
+{
+    purrMe.turn = purrReadRotation(purrWorld, owner);
+}
+
 Entity<Crate> Crate_spawn(Entity<Crate> purrMade) given (mut World purrWorld)
 {
     Body purrPlace = purrWorld.Get<Body>(purrMade);
@@ -104,4 +111,10 @@ void purrSetRotation(mut World world, Entity entity, quaternion value)
         return;
     }
     world.Edit<Transform>(entity, at) { at.localRotation = value; }
+}
+
+/// A plain class that is handed whom it's in.
+struct Trail
+{
+    quaternion turn;
 }
