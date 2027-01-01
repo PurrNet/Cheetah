@@ -242,6 +242,11 @@ export class Helpers {
         return undefined;
     }
 
+    /** The method declared as `node`. */
+    methodAt(node: ts.Node): SimMethod | undefined {
+        return this.byNode.get(node);
+    }
+
     /** One of the page's that calls or names the match's: its error is there, and not at its use of the page. */
     private crosses(m: SimMethod): boolean {
         if (this.side(m) !== "mixed" || m.begins) return false;
@@ -314,7 +319,7 @@ export class Helpers {
     }
 
     /** The methods a call of `m` may run: its own, and each that overrides it. */
-    private family(m: SimMethod): readonly SimMethod[] {
+    family(m: SimMethod): readonly SimMethod[] {
         let found = this.families.get(m);
         if (!found) {
             found = m.isStatic || m.kind !== "helper" || m.begins ? [m]
