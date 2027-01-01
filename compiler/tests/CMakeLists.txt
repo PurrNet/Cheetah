@@ -4060,14 +4060,20 @@ foreach(mode IN ITEMS RANGE OWNED) # Kept whoever of what's far is put under who
         add_test(NAME ${target} COMMAND ${target})
     endforeach()
 endforeach()
-foreach(mode IN ITEMS RANGE OWNED) # ...and for as long as what is left out stays as it was
+foreach(mode IN ITEMS RANGE OWNED) # ...for as long as what is left out stays as it was, and most of them where it never does
     string(TOLOWER "${mode}" mode_name)
-    set(target purrc_e2e_predict_whole_${mode_name})
-    purr_add_game(${target} SOURCES e2e/predict_whole.purr NAME game DEFINES ${mode}
-        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_whole_test.c)
-    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-    target_compile_definitions(${target} PRIVATE ${mode})
-    add_test(NAME ${target} COMMAND ${target})
+    foreach(left IN ITEMS whole crowd)
+        set(target purrc_e2e_predict_${left}_${mode_name})
+        set(defines ${mode})
+        if(left STREQUAL "crowd")
+            list(APPEND defines CROWD)
+        endif()
+        purr_add_game(${target} SOURCES e2e/predict_whole.purr NAME game DEFINES ${defines}
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_whole_test.c)
+        target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${target} PRIVATE ${defines})
+        add_test(NAME ${target} COMMAND ${target})
+    endforeach()
 endforeach()
 foreach(mode IN ITEMS RANGE OWNED) # ...and whatever its tasks do, where the others go on as predicted, one after another
     string(TOLOWER "${mode}" mode_name)

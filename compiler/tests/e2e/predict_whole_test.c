@@ -38,7 +38,7 @@ static played play(match *m, const uint32_t frames)
     return (played){is.verified_tick - was.verified_tick, is.near_kept - was.near_kept, is.again_ticks - was.again_ticks};
 }
 
-PURR_TEST(nothing_left_out_is_never_too_old)
+static match join(void)
 {
     match m = {.net = purr_loopback_create(37)};
     purr_loopback_set_conditions(m.net, (purr_net_conditions){.latency = 0.05f});
@@ -49,6 +49,29 @@ PURR_TEST(nothing_left_out_is_never_too_old)
     m.client = purr_client_create(&cd, m.now);
     speed = 0.01f;
     (void)play(&m, 240u);
+    return m;
+}
+
+static void leave(match *m)
+{
+    purr_client_destroy(m->client);
+    purr_server_destroy(m->server);
+    purr_loopback_destroy(m->net);
+}
+
+#ifdef CROWD
+PURR_TEST(a_busy_crowd_left_out_has_few_ticks_run_again)
+{
+    match m = join();
+    const played did = play(&m, 300u);
+    PURR_CHECK(did.confirmed > 290u && did.kept * 10u > did.confirmed * 9u); // All but one in a quarter of a second
+    PURR_CHECK(did.again < did.confirmed * 6u / 10u);
+    leave(&m);
+}
+#else
+PURR_TEST(nothing_left_out_is_never_too_old)
+{
+    match m = join();
     played did = play(&m, 300u); // A player alone
     PURR_CHECK(did.confirmed > 290u && did.kept == did.confirmed && did.again == 0u);
     if (!owned) { // Something near doesn't change that, until it's at the edge, where what differs could wait, and past it
@@ -66,9 +89,7 @@ PURR_TEST(nothing_left_out_is_never_too_old)
     did = play(&m, 300u);
     PURR_CHECK(did.confirmed > 290u && did.kept * 10u > did.confirmed * 8u);
     PURR_CHECK(did.again > did.confirmed / 4u && did.again < did.confirmed);
-    purr_client_destroy(m.client);
-    purr_server_destroy(m.server);
-    purr_loopback_destroy(m.net);
+    leave(&m);
 }
 
 static purr_world start;
@@ -130,3 +151,4 @@ PURR_TEST(what_is_left_out_is_as_confirmed)
     PURR_CHECK(kept((Orders){.moved = 5, .by = 0.05f}, 0.0f) == (owned ? 1 : 0));
     purr_world_free(&start);
 }
+#endif

@@ -1,4 +1,5 @@
-// A game whose predicted ticks may leave something out, while they leave out nothing that lives (predict_whole_test.c)
+// A game whose predicted ticks may leave something out, while they leave out nothing that lives, or a crowd that's never at
+// rest (CROWD; predict_whole_test.c)
 settings
 {
 #if OWNED
@@ -47,3 +48,42 @@ system Obey(with Main, mut Orders orders, query (Body b) bodies, mut World world
         foreach (var to in bodies) if (to.b.number == orders.under) row.entity.SetParent(to.entity, false);
     }
 }
+
+#if CROWD
+// Far from everyone, one in each tick begins something and waits in it, puts a thing on itself or down, and makes another
+// that has one on it
+component Crow { [Position] float2 position; int phase; int done; Entity gun; }
+component Gun { [Position] float2 position; }
+component Cub { [Position] float2 position; int left; }
+
+event(EarlySpawned) Fill(with Main)
+{
+    for (var i = 0; i < 30; i++)
+    {
+        var gun = Spawn(Gun { position = float2(500, i) });
+        Spawn(Crow { position = float2(500, i), phase = i, gun = gun });
+    }
+}
+
+async void Chore(mut Crow crow)
+{
+    await Wait.Ticks(50);
+    crow.done += 1;
+}
+
+system Work(mut Crow crow)
+{
+    crow.phase += 1;
+    if (crow.phase % 30 != 0) return;
+    Chore(crow);
+    crow.gun.SetParent(crow.phase % 60 == 0 ? this : default, false);
+    var cub = Spawn(Cub { position = crow.position, left = 20 });
+    Spawn(Cub { left = 20 }).SetParent(cub, false);
+}
+
+system Grow(mut Cub cub)
+{
+    cub.left -= 1;
+    if (cub.left <= 0) this.Destroy();
+}
+#endif
