@@ -831,6 +831,94 @@ PURR_TEST(shards_a_player_joins_a_dedicated_sharded_world)
     purr_loopback_destroy(net);
 }
 
+// The loopback as a network whose bytes count, in and out
+static purr_transport wired;
+static uint64_t wired_out, wired_in, wired_sends, wired_receives;
+
+static void wired_send(void *self, purr_address to, const void *data, const uint32_t size)
+{
+    (void)self;
+    to.kind = PURR_ADDRESS_LOOPBACK;
+    wired_out += size;
+    wired_sends++;
+    wired.send(wired.self, to, data, size);
+}
+
+static uint32_t wired_receive(void *self, purr_address *from, void *data, const uint32_t capacity)
+{
+    (void)self;
+    const uint32_t size = wired.receive(wired.self, from, data, capacity);
+    from->kind = PURR_ADDRESS_IPV4;
+    wired_in += size;
+    wired_receives += size > 0;
+    return size;
+}
+
+static void wired_close(void *self)
+{
+    (void)self;
+    wired.close(wired.self);
+}
+
+// What a session says it sent and received is of every shard it follows, and of those it followed before
+PURR_TEST(shards_a_players_traffic_counts_every_shard)
+{
+    now = 0;
+    walk_until = 0;
+    net = purr_loopback_create(5);
+    wired = purr_loopback_endpoint(net, 2u);
+    wired_out = wired_in = wired_sends = wired_receives = 0;
+    purr_hosting *host = purr_hosting_create(&(purr_hosting_desc){.game = &purr_game_api, .transport = purr_loopback_endpoint(net, 1u),
+                                                                  .entropy = entropy, .allow_anonymous_join = true}, now);
+    PURR_REQUIRE(host != NULL);
+    shards = purr_shards_create(&(purr_shards_desc){.game = &purr_game_api, .tick_rate = 60, .world = {{-40, -10, 0}, {40, 10, 0}},
+                                                    .split = {2, 1, 1}, .host_start = purr_shards_hosting_start,
+                                                    .host_stop = purr_shards_hosting_stop, .user = host}, now);
+    PURR_REQUIRE(shards != NULL);
+    purr_address server = purr_loopback_address(1u);
+    server.kind = PURR_ADDRESS_IPV4;
+    purr_hosting_client_desc front = {.transport = {.send = wired_send, .receive = wired_receive, .close = wired_close}, .server = server, .nonce = 77};
+    memcpy(front.simulation, purr_game_api.simulation, 32);
+    purr_hosting_client *admission = purr_hosting_client_create(&front, now);
+    purr_session *s = purr_session_create(&(purr_session_desc){.game = &purr_game_api, .tick_rate = 60, .sample = sample});
+    PURR_REQUIRE(admission != NULL && s != NULL);
+    bool joined = false;
+    uint64_t sent = 0, received = 0;
+    for (int step = 0; step < 2400; step++) {
+        now += 1.0 / 120.0;
+        if (step == 480) walk_until = now + 4.0; // To the right, where it's at home from then on
+        // Watching the left from there, and then no longer
+        if (step == 1200) purr_session_watch(s, &(purr_shard_box){{-35, -5, 0}, {-25, 5, 0}});
+        if (step == 1800) purr_session_watch(s, NULL);
+        purr_loopback_set_time(net, now);
+        purr_hosting_update(host, now);
+        purr_shards_update(shards, now);
+        purr_hosting_client_update(admission, now);
+        if (!joined && purr_hosting_client_result(admission) == PURR_HOSTING_ACCEPTED) {
+            purr_session_join(s, purr_hosting_client_transport(admission), purr_hosting_client_address(admission), now);
+            joined = true;
+        }
+        purr_session_update(s, now);
+        const purr_session_status status = purr_session_status_of(s);
+        PURR_CHECK(status.sent_bytes >= sent && status.received_bytes >= received); // It only ever grows
+        sent = status.sent_bytes;
+        received = status.received_bytes;
+        if (step == 1700) PURR_CHECK(purr_server_player_count(purr_shards_server(shards, 1)) == 1);
+    }
+    PURR_CHECK(joined);
+    // Every byte but hosting's: 24 in front of each datagram, and the few datagrams that let it in
+    const uint64_t out = wired_out - 24u * wired_sends, in = wired_in - 24u * wired_receives;
+    PURR_CHECK(sent <= out && out - sent < 1000u);
+    PURR_CHECK(received <= in && in - received < 1000u);
+    purr_session_leave(s);
+    PURR_CHECK(purr_session_status_of(s).received_bytes >= received); // ...and is kept after it
+    purr_session_destroy(s);
+    purr_hosting_client_destroy(admission);
+    purr_shards_destroy(shards);
+    purr_hosting_destroy(host);
+    purr_loopback_destroy(net);
+}
+
 // What a recorder is told of a sharded match (purr_session_recorder): its home's world of each tick, and beside it each
 // other shard's of that tick, or its latest before it, whichever machine stood still and for how long
 typedef struct beside_told {
