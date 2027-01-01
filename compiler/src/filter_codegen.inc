@@ -80,18 +80,50 @@ static void gen_filter_ask(gen *g, const decl *f)
               has_scenes(prog, false) ? ", (purr_entity){0}" : "");
 }
 
-// The filters' code reads a world with its heap and stores in use, whatever the thread was on
+// Whether a filter makes lists, maps or objects of its own
+static bool filters_make(const gen *g)
+{
+    if (!g->prog->uses_shared) return false;
+    for (int i = 0; i < g->prog->filters.count; i++) {
+        const decl *const f = g->prog->filters.items[i];
+        if (mask_any(f->shared_allocs) || mask_any(f->shared_writes) || mask_any(f->shared_rcs) || f->heap_owners.count) return true;
+    }
+    return false;
+}
+
+// What filters make is in the stores and the heap of the world they're asked of, so that's a copy of it, to throw away: of
+// those alone, and the rest of it is the world's own, which they only read
+static void gen_filters_apart(gen *g)
+{
+    if (!filters_make(g)) return;
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    sb_put(o, "static purr_world *purr_filters_apart(const purr_world *w)\n{\n"
+              "    purr_world *const asked = purr_scratch_memory(sizeof *asked);\n    memcpy(asked, w, sizeof *asked);\n"
+              "    memset(asked->purr_stores, 0, sizeof asked->purr_stores);\n");
+    if (prog->uses_heap) sb_put(o, "    memset(&asked->heap, 0, sizeof asked->heap);\n    purr_heaps_copy(&asked->heap, &w->heap);\n");
+    sb_printf(o, "    for (uint32_t i = 0u; i < %du; i++) purr_objects_copy(&asked->purr_stores[i], &w->purr_stores[i], purr_objects_descs[i]);\n"
+                 "    return asked;\n}\n\n"
+                 "static void purr_filters_apart_free(purr_world *asked)\n{\n"
+                 "    for (uint32_t i = 0u; i < %du; i++) purr_objects_free(&asked->purr_stores[i], purr_objects_descs[i]);\n%s}\n\n",
+              prog->shared_structs.count, prog->shared_structs.count, prog->uses_heap ? "    purr_heaps_free(&asked->heap);\n" : "");
+}
+
+// The filters' code reads a world, `asked`, with its heap and stores in use, whatever the thread was on
 static void gen_filter_reads(gen *g, const char *pad, const bool begin)
 {
     const program *prog = g->prog;
     sb *o = &g->c;
     if (begin) {
         sb_printf(o, "%sconst uint64_t mark = purr_scratch_mark();\n", pad);
+        if (filters_make(g)) sb_printf(o, "%spurr_world *const asked = purr_filters_apart(w);\n", pad);
+        else sb_printf(o, "%sconst purr_world *const asked = w;\n", pad);
         if (prog->uses_heap) sb_printf(o, "%spurr_heaps *kept[PURR_WORLD_HEAPS];\n%spurr_text_keep(kept);\n"
-                                          "%spurr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n", pad, pad, pad);
-        if (prog->uses_shared) sb_printf(o, "%spurr_store *const stores = purr_active_stores;\n%spurr_stores_use((purr_store *)(uintptr_t)w->purr_stores);\n", pad, pad);
+                                          "%spurr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&asked->heap;\n", pad, pad, pad);
+        if (prog->uses_shared) sb_printf(o, "%spurr_store *const stores = purr_active_stores;\n%spurr_stores_use((purr_store *)(uintptr_t)asked->purr_stores);\n", pad, pad);
         return;
     }
+    if (filters_make(g)) sb_printf(o, "%spurr_filters_apart_free(asked);\n", pad);
     if (prog->uses_shared) sb_printf(o, "%spurr_stores_use(stores);\n", pad);
     if (prog->uses_heap) sb_printf(o, "%spurr_text_put_back(kept);\n", pad);
     sb_printf(o, "%spurr_scratch_reset(mark);\n", pad);
@@ -118,6 +150,7 @@ static void gen_filter_asks(gen *g)
     if (!prog->archetypes.count) sb_put(o, "UINT16_MAX");
     sb_put(o, "};\n\n");
     for (int i = 0; i < prog->filters.count; i++) gen_filter_ask(g, prog->filters.items[i]);
+    gen_filters_apart(g);
     sb_put(o, "PURR_HELPER bool purr_filters_match(const purr_world *w, const purr_location at)\n{\n    return ");
     for (int i = 0; i < prog->filters.count; i++) sb_printf(o, "%spurr_matches_%s(w, at)", i ? "\n        || " : "", decl_cname(prog->filters.items[i]));
     sb_put(o, ";\n}\n\n"
@@ -129,7 +162,7 @@ static void gen_filter_asks(gen *g)
     sb_put(o, "    return says;\n}\n\n"
               "static __attribute__((noinline)) int purr_filters_ask(const purr_world *w, const purr_entity e, const purr_location at, const purr_player_id player)\n{\n");
     gen_filter_reads(g, "    ", true);
-    sb_put(o, "    const int says = purr_filters_ask_at(w, e, at, player);\n");
+    sb_put(o, "    const int says = purr_filters_ask_at(asked, e, at, player);\n");
     gen_filter_reads(g, "    ", false);
     sb_put(o, "    return says;\n}\n\n"
               "PURR_HELPER int purr_filters_kept(const purr_world *w, const purr_location at)\n{\n"
@@ -199,9 +232,10 @@ static void gen_filters_kept(gen *g)
               "            const purr_entity *const ent = purr_table_column(t, cols, c, 0u);\n"
               "            uint8_t *const says = room + ((size_t)c << cols->shift);\n"
               "            for (uint32_t i = 0u; i < n; i++) {\n"
-              "                const int is = purr_row_gone(&ent[i]) ? -1 : purr_filters_ask_at(w, ent[i], (purr_location){a, (c << cols->shift) + i}, player);\n"
-              "                says[i] = is < 0 ? (uint8_t)PURR_FILTERED_NONE : (uint8_t)is;\n            }\n"
-              "            const uint64_t at = purr_scratch_mark();\n"
+              "                const int is = purr_row_gone(&ent[i]) ? -1 : purr_filters_ask_at(asked, ent[i], (purr_location){a, (c << cols->shift) + i}, player);\n"
+              "                says[i] = is < 0 ? (uint8_t)PURR_FILTERED_NONE : (uint8_t)is;\n            }\n");
+    if (filters_make(g)) sb_put(o, "            purr_reclaim_all_stores(asked); // What they made goes as it's done with\n");
+    sb_put(o, "            const uint64_t at = purr_scratch_mark();\n"
               "            uint8_t *const own = purr_scratch_memory(n);\n"
               "            const uint8_t *was = purr_filtered_before(b ? b->purr_filtered : NULL, b ? &b->entities : NULL, b ? purr_arch_table_c(b, a) : NULL, cols, k, c, ent, n,\n"
               "                                                      purr_filtered_at, own);\n"

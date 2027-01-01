@@ -200,6 +200,7 @@ static void walk_expr(pctx *c, const expr *e)
             return;
         }
     }
+    // (A filter's own objects go with what it was asked on: filter_objects.inc says which it changes)
     const char *outside = outside_type(e->type);
     if (c->filter && (e->type.kind == TY_WORLD || e->type.kind == TY_QUERY || e->type.kind == TY_RESIDENT)) outside = NULL;
     if (outside && !(c->looks && e->type.kind == TY_WORLD) && !(c->rows && e->type.kind == TY_QUERY && e->kind == E_NAME)) {
@@ -212,7 +213,7 @@ static void walk_expr(pctx *c, const expr *e)
     }
     switch (e->kind) {
     case E_DEFAULT:
-        if (makes_objects(e->type)) impure(c, e->at, "creates an object");
+        if (!c->filter && makes_objects(e->type)) impure(c, e->at, "creates an object");
         return;
     case E_INT: case E_FLOAT: case E_BOOL: case E_STRING: case E_NULL: case E_HAS: case E_THIS:
         return;
@@ -271,7 +272,7 @@ static void walk_expr(pctx *c, const expr *e)
         walk_expr(c, e->rhs);
         return;
     case E_DEFAULTED:
-        if (makes_objects(e->type)) impure(c, e->at, "creates an object where there's no value");
+        if (!c->filter && makes_objects(e->type)) impure(c, e->at, "creates an object where there's no value");
         walk_expr(c, e->lhs);
         return;
     case E_COALESCE: case E_TRY: case E_IS:
@@ -292,15 +293,15 @@ static void walk_expr(pctx *c, const expr *e)
         return;
     case E_INTERP:
     case E_LIST:
-        if (e->sized && makes_objects(e->type.decl->fields.items[0].type)) impure(c, e->at, "creates an object");
+        if (!c->filter && e->sized && makes_objects(e->type.decl->fields.items[0].type)) impure(c, e->at, "creates an object");
         for (int i = 0; i < e->args.count; i++) walk_expr(c, e->args.items[i]);
         return;
     case E_LITERAL:
-        if (e->type.kind == TY_STRUCT && e->type.decl && e->type.decl->is_shared) {
+        if (!c->filter && e->type.kind == TY_STRUCT && e->type.decl && e->type.decl->is_shared) {
             impure(c, e->at, "creates a shared struct");
             return;
         }
-        if (makes_objects(e->type)) {
+        if (!c->filter && makes_objects(e->type)) {
             impure(c, e->at, "creates an object");
             return;
         }
@@ -681,8 +682,17 @@ static void check_filter_code(pctx *c)
     if (d->world_sets) impure(c, d->at, "changes the World");
     if (d->world_local) impure(c, d->at, "reads this machine's own state");
     if (d->loads_scenes || d->preparation_reads) impure(c, d->at, "loads scenes");
-    if (mask_any(d->shared_writes) || mask_any(d->shared_allocs)) impure(c, d->at, "changes an object");
 }
+
+static void say_filter_error(const decl *f, const decl *of, const loc at, const char *why)
+{
+    if (of == f) diag_error_rule(at, "filter '" STR_FMT "' %s, and a filter can only read the match", STR_ARG(f->name), why);
+    else diag_error_rule(at, "filter '" STR_FMT "' calls '" STR_FMT "', which %s, and a filter can only read the match", STR_ARG(f->name),
+                         STR_ARG(of->name), why);
+    diag_note("do it in a system: a filter says what this player's machine predicts");
+}
+
+#include "filter_objects.inc"
 
 void check_filters(const program *prog)
 {
@@ -690,6 +700,7 @@ void check_filters(const program *prog)
         decl *const f = prog->filters.items[i];
         pctx c = {.prog = prog, .filter = true};
         calls(&c, f, f->at);
+        bool said = false;
         for (int k = 0; k < c.calls.count; k++) {
             decl *const to = c.calls.items[k].to;
             decl copy = *to;
@@ -701,12 +712,16 @@ void check_filters(const program *prog)
             // (C says with `mut` what it changes, and a filter has nothing it could hand it there)
             else if (!to->is_extern) impure(&c, c.calls.items[k].at, "calls the engine");
             if (copy.pure) continue;
-            if (to == f) diag_error_rule(copy.impure_at, "filter '" STR_FMT "' %s, and a filter can only read the match", STR_ARG(f->name), copy.impure_why);
-            else diag_error_rule(copy.impure_at, "filter '" STR_FMT "' calls '" STR_FMT "', which %s, and a filter can only read the match",
-                                 STR_ARG(f->name), STR_ARG(to->name), copy.impure_why);
-            diag_note("do it in a system: a filter says what this player's machine predicts");
+            say_filter_error(f, to, copy.impure_at, copy.impure_why);
+            said = true;
             break;
         }
+        if (said) continue;
+        VEC(const decl *) code = {0};
+        for (int k = 0; k < c.calls.count; k++) if (c.calls.items[k].to == f || has_code(c.calls.items[k].to)) vec_push(code, c.calls.items[k].to);
+        loc at = f->at;
+        const decl *const changes = changes_match_object(code.items, code.count, &at);
+        if (changes) say_filter_error(f, changes, at, "can change an object the match has");
     }
 }
 
