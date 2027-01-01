@@ -1,0 +1,539 @@
+### AliasAppend
+var a: Array[PackedInt32Array] = [PackedInt32Array([0]), PackedInt32Array([9])]
+var b: Array[PackedInt32Array] = []
+func turn() -> int:
+	b.reverse()
+	return 0
+func go() -> void:
+	b = a
+	a[0].append(turn())
+	print("AliasAppend ", a[0], " ", a[1])
+
+### AliasIndex
+var a: Array[PackedInt32Array] = [PackedInt32Array([0]), PackedInt32Array([9])]
+var b: Array[PackedInt32Array] = []
+func turn() -> int:
+	b.reverse()
+	return 0
+func go() -> void:
+	b = a
+	a[0][turn()] += 5
+	print("AliasIndex ", a[0], " ", a[1])
+
+### AliasHas
+var a: Array[PackedInt32Array] = [PackedInt32Array([0]), PackedInt32Array([9])]
+var b: Array[PackedInt32Array] = []
+func turn() -> int:
+	b.reverse()
+	return 0
+func go() -> void:
+	b = a
+	var value := a[0].has(turn())
+	print("AliasHas ", a[0], " ", a[1], " ", value)
+
+### AliasFind
+var a: Array[PackedInt32Array] = [PackedInt32Array([0]), PackedInt32Array([9])]
+var b: Array[PackedInt32Array] = []
+func turn() -> int:
+	b.reverse()
+	return 0
+func go() -> void:
+	b = a
+	var value := a[0].find(turn())
+	print("AliasFind ", a[0], " ", a[1], " ", value)
+
+### AliasTake
+var a: Array[PackedInt32Array] = [PackedInt32Array([0]), PackedInt32Array([9])]
+var b: Array[PackedInt32Array] = []
+func turn() -> int:
+	b.reverse()
+	return 0
+func go() -> void:
+	b = a
+	a[0].remove_at(turn())
+	print("AliasTake ", a[0], " ", a[1])
+
+### AliasDataOn
+class Box:
+	var n := 1
+	var xs: Array[int] = [1]
+	func set_n(v: int) -> void:
+		n = v
+	func read(v: int) -> int:
+		return n + v
+var a: Array[Box] = [Box.new(), Box.new()]
+var b: Array[Box] = []
+func turn() -> int:
+	b.reverse()
+	return 0
+func go() -> void:
+	a[1].n = 9
+	b = a
+	a[0].set_n(turn())
+	print("AliasDataOn ", a[0].n, " ", a[0].xs, " ", a[1].n, " ", a[1].xs)
+
+### AliasDataGet
+class Box:
+	var n := 1
+	var xs: Array[int] = [1]
+	func set_n(v: int) -> void:
+		n = v
+	func read(v: int) -> int:
+		return n + v
+var a: Array[Box] = [Box.new(), Box.new()]
+var b: Array[Box] = []
+func turn() -> int:
+	b.reverse()
+	return 0
+func go() -> void:
+	a[1].n = 9
+	b = a
+	var value := a[0].read(turn())
+	print("AliasDataGet ", a[0].n, " ", a[0].xs, " ", a[1].n, " ", a[1].xs, " ", value)
+
+### AliasDataCall
+class Box:
+	var n := 1
+	var xs: Array[int] = [1]
+	func set_n(v: int) -> void:
+		n = v
+	func read(v: int) -> int:
+		return n + v
+var a: Array[Box] = [Box.new(), Box.new()]
+var b: Array[Box] = []
+func turn() -> int:
+	b.reverse()
+	return 0
+func go() -> void:
+	a[1].n = 9
+	b = a
+	a[0].xs.append(turn())
+	print("AliasDataCall ", a[0].n, " ", a[0].xs, " ", a[1].n, " ", a[1].xs)
+
+### AliasDataIndex
+class Box:
+	var n := 1
+	var xs: Array[int] = [1]
+	func set_n(v: int) -> void:
+		n = v
+	func read(v: int) -> int:
+		return n + v
+var a: Array[Box] = [Box.new(), Box.new()]
+var b: Array[Box] = []
+func turn() -> int:
+	b.reverse()
+	return 0
+func go() -> void:
+	a[1].n = 9
+	b = a
+	a[0].xs[turn()] += 5
+	print("AliasDataIndex ", a[0].n, " ", a[0].xs, " ", a[1].n, " ", a[1].xs)
+
+### AloneIdxChangeAdd
+class Box:
+	var n := 1
+	var xs: Array[int] = [1]
+var a: Array[Box] = [Box.new(), Box.new()]
+var b: Array[Box] = []
+func swap_alias() -> int:
+	b.reverse()
+	return 2
+func read(x: Box, y: int) -> int:
+	return x.n + y
+func go() -> void:
+	a[1].n = 9
+	a[1].xs[0] = 9
+	b = a
+	var old := a[0]
+	a[0].xs[swap_alias()-2] += 3
+	print("AloneIdxChangeAdd ", old.n, " ", old.xs, " ", a[0].n, " ", a[0].xs)
+
+### AloneAppend
+class Box:
+	var n := 1
+	var xs: Array[int] = [1]
+var a: Array[Box] = [Box.new(), Box.new()]
+var b: Array[Box] = []
+func swap_alias() -> int:
+	b.reverse()
+	return 2
+func read(x: Box, y: int) -> int:
+	return x.n + y
+func go() -> void:
+	a[1].n = 9
+	a[1].xs[0] = 9
+	b = a
+	var old := a[0]
+	a[0].xs.append(swap_alias())
+	print("AloneAppend ", old.n, " ", old.xs, " ", a[0].n, " ", a[0].xs)
+
+### AloneInsert
+class Box:
+	var n := 1
+	var xs: Array[int] = [1]
+var a: Array[Box] = [Box.new(), Box.new()]
+var b: Array[Box] = []
+func swap_alias() -> int:
+	b.reverse()
+	return 2
+func read(x: Box, y: int) -> int:
+	return x.n + y
+func go() -> void:
+	a[1].n = 9
+	a[1].xs[0] = 9
+	b = a
+	var old := a[0]
+	a[0].xs.insert(0, swap_alias())
+	print("AloneInsert ", old.n, " ", old.xs, " ", a[0].n, " ", a[0].xs)
+
+### AloneAppendCurrent
+class Box:
+	var n := 1
+	var xs: Array[int] = [1]
+var a: Array[Box] = [Box.new(), Box.new()]
+var b: Array[Box] = []
+func swap_alias() -> int:
+	b.reverse()
+	return 2
+func read(x: Box, y: int) -> int:
+	return x.n + y
+func go() -> void:
+	a[1].n = 9
+	a[1].xs[0] = 9
+	b = a
+	var old := a[0]
+	a[0].xs.append(a[0].n + swap_alias())
+	print("AloneAppendCurrent ", old.n, " ", old.xs, " ", a[0].n, " ", a[0].xs)
+
+### BindMatchList
+class Box:
+	var n := 0
+	var xs: Array[int] = [1]
+var rows: Array[Box] = [Box.new(), Box.new()]
+var m: Dictionary[int, Box] = {}
+func go() -> void:
+	m[1] = rows[0]
+	match rows:
+		[var x, ..]:
+			x.n = 7
+	print("BindMatchList ", rows[0].n, " ", m[1].n, " ", m[1].xs.size())
+
+### DeepListNew
+var a: Array[int] = [1]
+var n := 0
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var c := a.duplicate(decide())
+	print("DeepListNew ", n, " ", a.size(), " ", c.size())
+
+### DeepListDrop
+var a: Array[int] = [1]
+var n := 0
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	a.duplicate(decide())
+	print("DeepListDrop ", n, " ", a.size())
+
+### DeepListSize
+var a: Array[int] = [1]
+var n := 0
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var r := a.duplicate(decide()).size()
+	print("DeepListSize ", n, " ", a.size(), " ", r)
+
+### DeepMapNew
+var a: Dictionary[int,int] = {1:1}
+var n := 0
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var c := a.duplicate(decide())
+	print("DeepMapNew ", n, " ", a.size(), " ", c.size())
+
+### DeepMapDrop
+var a: Dictionary[int,int] = {1:1}
+var n := 0
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	a.duplicate(decide())
+	print("DeepMapDrop ", n, " ", a.size())
+
+### DeepMapSize
+var a: Dictionary[int,int] = {1:1}
+var n := 0
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var r := a.duplicate(decide()).size()
+	print("DeepMapSize ", n, " ", a.size(), " ", r)
+
+### DeepBoxNew
+class Box:
+	var n := 0
+var a: Array[Box] = [Box.new()]
+var n := 0
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var c := a.duplicate(decide())
+	print("DeepBoxNew ", n, " ", a.size(), " ", c.size())
+
+### DeepBoxDrop
+class Box:
+	var n := 0
+var a: Array[Box] = [Box.new()]
+var n := 0
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	a.duplicate(decide())
+	print("DeepBoxDrop ", n, " ", a.size())
+
+### DeepBoxSize
+class Box:
+	var n := 0
+var a: Array[Box] = [Box.new()]
+var n := 0
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var r := a.duplicate(decide()).size()
+	print("DeepBoxSize ", n, " ", a.size(), " ", r)
+
+### FixSignalInit: differs, collections.md
+signal raised(xs: Array[int])
+var a: Array[int] = [1]
+#@on(raised)
+func grow(xs: Array[int]) -> void:
+	xs.append(2)
+func _ready() -> void:
+	if not raised.is_connected(grow):
+		raised.connect(grow)
+func go() -> void:
+	raised.emit(a)
+	print("FixSignalInit ", a.size())
+
+### MutateInsertLast
+var a: Array[int] = [1,2,3]
+var b: Array[int] = []
+func bump() -> int:
+	b.append(4)
+	return 0
+func pop() -> int:
+	return b.pop_back()
+func go() -> void:
+	b = a
+	a.insert(-1,b.pop_front())
+	print("MutateInsertLast ", a, " ", b)
+
+### MutateAssign
+var a: Array[int] = [1,2,3]
+var b: Array[int] = []
+func bump() -> int:
+	b.append(4)
+	return 0
+func pop() -> int:
+	return b.pop_back()
+func go() -> void:
+	b = a
+	a[-1] = pop()
+	print("MutateAssign ", a, " ", b)
+
+### MutateCompound
+var a: Array[int] = [1,2,3]
+var b: Array[int] = []
+func bump() -> int:
+	b.append(4)
+	return 0
+func pop() -> int:
+	return b.pop_back()
+func go() -> void:
+	b = a
+	a[-1] += pop()
+	print("MutateCompound ", a, " ", b)
+
+### MutateNeg
+var a: Array[int] = [1,2,3]
+var b: Array[int] = []
+func bump() -> int:
+	b.append(4)
+	return 0
+func pop() -> int:
+	return b.pop_back()
+func go() -> void:
+	b = a
+	a[-1] += bump()+1
+	print("MutateNeg ", a, " ", b)
+
+### MutatePrint
+var a: Array[int] = [1,2,3]
+var b: Array[int] = []
+func bump() -> int:
+	b.append(4)
+	return 0
+func pop() -> int:
+	return b.pop_back()
+func go() -> void:
+	b = a
+	print("MutatePrint ", a, " ", pop())
+	print("MutatePrint ", a, " ", b)
+
+### MutateText
+var a: Array[int] = [1,2,3]
+var b: Array[int] = []
+func bump() -> int:
+	b.append(4)
+	return 0
+func pop() -> int:
+	return b.pop_back()
+func go() -> void:
+	b = a
+	var r = str(a, pop())
+	print("MutateText ", a, " ", b, " ", r)
+
+### MutateFieldLeft
+var a: Array[int] = [1,2,3]
+var b: Array[int] = []
+func bump() -> int:
+	b.append(4)
+	return 0
+func pop() -> int:
+	return b.pop_back()
+func go() -> void:
+	b = a
+	var r = a + [pop()]
+	print("MutateFieldLeft ", a, " ", b, " ", r)
+
+### PlacesA
+class Box:
+	var xs: Array[int] = [1]
+	func take(a: Array[int]) -> void:
+		a.append(7)
+	func more(a: Array[int], b: int, c: int) -> void:
+		a.append(b + c)
+var rows: Array[Box] = [Box.new(), Box.new()]
+var pos := 0
+func next() -> int:
+	pos = 1
+	return 2
+func pick() -> Box:
+	pos = 1
+	return rows[pos]
+func change(a: Array[int], b: int, c: int) -> void:
+	a.append(b + c)
+func read(a: Array[int], b: int, c: int) -> void:
+	rows[1].xs.append(a[0] + b + c)
+func go() -> void:
+	rows[1].xs[0] = 4
+	pick().take(rows[pos].xs)
+	print("PlacesA ", rows[0].xs, " ", rows[1].xs, " ", pos)
+
+### PlacesB
+class Box:
+	var xs: Array[int] = [1]
+	func take(a: Array[int]) -> void:
+		a.append(7)
+	func more(a: Array[int], b: int, c: int) -> void:
+		a.append(b + c)
+var rows: Array[Box] = [Box.new(), Box.new()]
+var pos := 0
+func next() -> int:
+	pos = 1
+	return 2
+func pick() -> Box:
+	pos = 1
+	return rows[pos]
+func change(a: Array[int], b: int, c: int) -> void:
+	a.append(b + c)
+func read(a: Array[int], b: int, c: int) -> void:
+	rows[1].xs.append(a[0] + b + c)
+func go() -> void:
+	rows[1].xs[0] = 4
+	pick().more(rows[pos].xs, pos, next())
+	print("PlacesB ", rows[0].xs, " ", rows[1].xs, " ", pos)
+
+### PlacesC
+class Box:
+	var xs: Array[int] = [1]
+	func take(a: Array[int]) -> void:
+		a.append(7)
+	func more(a: Array[int], b: int, c: int) -> void:
+		a.append(b + c)
+var rows: Array[Box] = [Box.new(), Box.new()]
+var pos := 0
+func next() -> int:
+	pos = 1
+	return 2
+func pick() -> Box:
+	pos = 1
+	return rows[pos]
+func change(a: Array[int], b: int, c: int) -> void:
+	a.append(b + c)
+func read(a: Array[int], b: int, c: int) -> void:
+	rows[1].xs.append(a[0] + b + c)
+func go() -> void:
+	rows[1].xs[0] = 4
+	change(rows[pos].xs, pos, next())
+	print("PlacesC ", rows[0].xs, " ", rows[1].xs, " ", pos)
+
+### PlacesF
+class Box:
+	var xs: Array[int] = [1]
+	func take(a: Array[int]) -> void:
+		a.append(7)
+	func more(a: Array[int], b: int, c: int) -> void:
+		a.append(b + c)
+var rows: Array[Box] = [Box.new(), Box.new()]
+var pos := 0
+func next() -> int:
+	pos = 1
+	return 2
+func pick() -> Box:
+	pos = 1
+	return rows[pos]
+func change(a: Array[int], b: int, c: int) -> void:
+	a.append(b + c)
+func read(a: Array[int], b: int, c: int) -> void:
+	rows[1].xs.append(a[0] + b + c)
+func go() -> void:
+	rows[1].xs[0] = 4
+	rows[pos].more(rows[pos].xs, pos, next())
+	print("PlacesF ", rows[0].xs, " ", rows[1].xs, " ", pos)
+
+### PlacesN
+class Box:
+	var xs: Array[int] = [1]
+	func take(a: Array[int]) -> void:
+		a.append(7)
+	func more(a: Array[int], b: int, c: int) -> void:
+		a.append(b + c)
+var rows: Array[Box] = [Box.new(), Box.new()]
+var pos := 0
+func next() -> int:
+	pos = 1
+	return 2
+func pick() -> Box:
+	pos = 1
+	return rows[pos]
+func change(a: Array[int], b: int, c: int) -> void:
+	a.append(b + c)
+func read(a: Array[int], b: int, c: int) -> void:
+	rows[1].xs.append(a[0] + b + c)
+func go() -> void:
+	rows[1].xs[0] = 4
+	pick().more(rows[pos].xs, rows[pos].xs[0], pos)
+	print("PlacesN ", rows[0].xs, " ", rows[1].xs, " ", pos)

@@ -869,6 +869,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (has2D) text += ", Box2D.Body";
                 if (types.Select(GodotRigidClass).FirstOrDefault(GodotAsksRigid) is string rigid) text += ", " + GodotRigid(rigid);
                 if (types.Any(IsGodotCar)) text += ", Vehicles.Vehicle";
+                if (godotHasBelts && types.Any(t => t != null && GodotBodyKind(t) is "Static3D" or "Kinematic3D" or "Static2D" or "Kinematic2D"))
+                    text += ", " + GodotBeltComponent(has2D);
                 if (hasChar3D) text += ", Godot.Character3D";
                 if (hasChar2D) text += ", Godot.Character2D";
                 if (keptAngles.Count > 0 && types.FirstOrDefault(t => IsIdentity(t) && Lineage((INamedTypeSymbol)t).Any(of => keptAngles.Contains(Qualified(of)))) is ITypeSymbol turned)

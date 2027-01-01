@@ -294,7 +294,7 @@ static void gen_skinned_adapters(gen *g)
         sb_printf(o, "    purr_list_resize(&result.value.vertices, (int32_t)view.vertices, sizeof(%s), PURR_IN_SCRATCH);\n"
                      "    purr_list_resize(&result.value.indices, (int32_t)view.indices, sizeof(int32_t), PURR_IN_SCRATCH);\n"
                      "    const %s defaults = ", type_cname(vertex), type_cname(vertex));
-        gen_value(g, o, vertex, NULL, 0);
+        gen_local_value(g, o, vertex);
         sb_put(o, ";\n    for (uint32_t i = 0; i < view.vertices; i++) {\n        purr_skinned_vertex_data from;\n"
                   "        (void)purr_skinned_data_vertex(&view, i, &from);\n");
         sb_printf(o, "        %s *to = purr_list_at_mut(result.value.vertices, (int32_t)i, sizeof *to);\n        *to = defaults;\n", type_cname(vertex));

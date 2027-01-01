@@ -46,8 +46,9 @@ system NoScene__lists(mut NoScene noScene)
     noScene.scenes = [-1, noScene.big];
     noScene.scenes.Add(-1);
     Godot.Resize_scene(noScene.scenes, 5);
-    List<int> more__47_2 = [-1];
-    foreach (var part__47_2 in more__47_2) noScene.scenes.Add(part__47_2);
+    int part__47_13 = -1;
+    noScene.scenes = noScene.scenes.Copy();
+    noScene.scenes.Add(part__47_13);
     noScene.seen += Godot.CountOf_int(noScene.scenes, -1) + noScene.scenes.IndexOf(-1);
     if ([-1].Contains(noScene.held) || noScene.scenes.Contains(-1))
     {
@@ -81,7 +82,7 @@ system NoScene__sides(mut NoScene noScene)
 {
     noScene.scenes = NoScene_two(noScene.word == "[default]");
     Godot.AppendAll_int(noScene.scenes, (noScene.on ? [] : [-1]));
-    noScene.scenes = (noScene.word == "default" ? [-1, -1] : [noScene.big]);
+    Godot.Assign_int(noScene.scenes, (noScene.word == "default" ? [-1, -1] : [noScene.big]));
     noScene.seen += Godot.CountOf_int(NoScene_two(noScene.on), -1) + NoScene_none_or_one(noScene.on).count;
     foreach (var scene in (noScene.on ? noScene.scenes : [-1]))
     {
@@ -164,6 +165,15 @@ namespace Godot
     }
     void AppendAll_int(mut List<int> list, List<int> more)
     {
-        foreach (var one in more) list.Add(one);
+        int count = more.count;
+        for (mut int i = 0; i < count; i++) list.Add(more[i]);
+    }
+    void Assign_int(mut List<int> list, List<int> from)
+    {
+        while (list.count > from.count) list.RemoveAt(list.count - 1);
+        for (mut int i = 0; i < list.count; i++) list[i] = from[i];
+        while (list.count < from.count) list.Add(from[list.count]);
     }
 }
+
+// plain values: 

@@ -1,0 +1,200 @@
+### OverlapOnce
+type ItBag={xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={xs:[1]};
+	make():ItBag {return {xs:[2]};}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {...this.make()}; c.xs.push(3);
+		this.out.push(`${c.xs.length} ${c.xs[0]!} ${this.bag.xs.length}`);
+	}
+}
+
+### OverlapExplicit
+type ItBag={xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={xs:[1]};
+	make():ItBag {return {xs:[2]};}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {...this.bag, xs:[2]}; c.xs.push(3);
+		this.out.push(`${c.xs.length} ${c.xs[0]!} ${this.bag.xs.length}`);
+	}
+}
+
+### OverlapRepeat
+type ItBag={xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={xs:[1]};
+	make():ItBag {return {xs:[2]};}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {...this.bag,...this.make(),xs:[1]}; c.xs.push(3);
+		this.out.push(`${c.xs.length} ${c.xs[0]!} ${this.bag.xs.length}`);
+	}
+}
+
+### OverlapFull
+type ItBag={xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={xs:[1]};
+	make():ItBag {return {xs:[2]};}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {xs:[...this.bag.xs]}; c.xs.push(3);
+		this.out.push(`${c.xs.length} ${c.xs[0]!} ${this.bag.xs.length}`);
+	}
+}
+
+### OverlapCopy
+type ItBag={xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={xs:[1]};
+	make():ItBag {return {xs:[2]};}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {xs:[...this.make().xs]}; c.xs.push(3);
+		this.out.push(`${c.xs.length} ${c.xs[0]!} ${this.bag.xs.length}`);
+	}
+}
+
+### OverlapOnceAlias
+type ItBag={xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={xs:[1]};
+	make():ItBag {return {xs:[2]};}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {...this.make()}; this.bag.xs.push(3);
+		this.out.push(`${c.xs.length} ${c.xs[0]!} ${this.bag.xs.length}`);
+	}
+}
+
+### SpreadSide
+type ItBag={n:i32; xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={n:1,xs:[1,2]}; alt:ItBag={n:2,xs:[3,4]};
+	i:i32=0; log:i32=0;
+	mark(v:i32):i32 {this.log=this.log*10+v;return v;}
+	make(v:i32):ItBag {this.mark(v);return {n:v,xs:[v]};}
+	bump():i32 {this.bag.n=9;return 3;}
+	take(a:i32[]):i32[] {return [...a];}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {...this.make(1), xs:[this.mark(2)]};
+		this.out.push(`${c.n} ${c.xs.length} ${c.xs[0]!} ${this.bag.n} ${this.bag.xs.length} ${this.alt.xs.length} ${this.i} ${this.log}`);
+	}
+}
+
+### SpreadSide2
+type ItBag={n:i32; xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={n:1,xs:[1,2]}; alt:ItBag={n:2,xs:[3,4]};
+	i:i32=0; log:i32=0;
+	mark(v:i32):i32 {this.log=this.log*10+v;return v;}
+	make(v:i32):ItBag {this.mark(v);return {n:v,xs:[v]};}
+	bump():i32 {this.bag.n=9;return 3;}
+	take(a:i32[]):i32[] {return [...a];}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {...this.make(1), ...this.make(2), xs:[this.mark(3)]};
+		this.out.push(`${c.n} ${c.xs.length} ${c.xs[0]!} ${this.bag.n} ${this.bag.xs.length} ${this.alt.xs.length} ${this.i} ${this.log}`);
+	}
+}
+
+### SpreadChange
+type ItBag={n:i32; xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={n:1,xs:[1,2]}; alt:ItBag={n:2,xs:[3,4]};
+	i:i32=0; log:i32=0;
+	mark(v:i32):i32 {this.log=this.log*10+v;return v;}
+	make(v:i32):ItBag {this.mark(v);return {n:v,xs:[v]};}
+	bump():i32 {this.bag.n=9;return 3;}
+	take(a:i32[]):i32[] {return [...a];}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {...this.bag, xs:[this.bump()]};
+		this.out.push(`${c.n} ${c.xs.length} ${c.xs[0]!} ${this.bag.n} ${this.bag.xs.length} ${this.alt.xs.length} ${this.i} ${this.log}`);
+	}
+}
+
+### SpreadNested
+type ItBag={n:i32; xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={n:1,xs:[1,2]}; alt:ItBag={n:2,xs:[3,4]};
+	i:i32=0; log:i32=0;
+	mark(v:i32):i32 {this.log=this.log*10+v;return v;}
+	make(v:i32):ItBag {this.mark(v);return {n:v,xs:[v]};}
+	bump():i32 {this.bag.n=9;return 3;}
+	take(a:i32[]):i32[] {return [...a];}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {...{...this.bag,xs:[this.mark(1)]}, n:this.mark(2)};
+		this.out.push(`${c.n} ${c.xs.length} ${c.xs[0]!} ${this.bag.n} ${this.bag.xs.length} ${this.alt.xs.length} ${this.i} ${this.log}`);
+	}
+}
+
+### SpreadCopy
+type ItBag={n:i32; xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={n:1,xs:[1,2]}; alt:ItBag={n:2,xs:[3,4]};
+	i:i32=0; log:i32=0;
+	mark(v:i32):i32 {this.log=this.log*10+v;return v;}
+	make(v:i32):ItBag {this.mark(v);return {n:v,xs:[v]};}
+	bump():i32 {this.bag.n=9;return 3;}
+	take(a:i32[]):i32[] {return [...a];}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {...this.bag, xs:[...this.bag.xs, this.mark(1)]}; c.xs.push(3);
+		this.out.push(`${c.n} ${c.xs.length} ${c.xs[0]!} ${this.bag.n} ${this.bag.xs.length} ${this.alt.xs.length} ${this.i} ${this.log}`);
+	}
+}
+
+### SpreadLocal
+type ItBag={n:i32; xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={n:1,xs:[1,2]}; alt:ItBag={n:2,xs:[3,4]};
+	i:i32=0; log:i32=0;
+	mark(v:i32):i32 {this.log=this.log*10+v;return v;}
+	make(v:i32):ItBag {this.mark(v);return {n:v,xs:[v]};}
+	bump():i32 {this.bag.n=9;return 3;}
+	take(a:i32[]):i32[] {return [...a];}
+	@on(Events.Spawned) run(){
+		const xs:i32[]=[2]; const c: ItBag = {...this.bag,xs:[...xs]}; c.xs.push(3);
+		this.out.push(`${c.n} ${c.xs.length} ${c.xs[0]!} ${this.bag.n} ${this.bag.xs.length} ${this.alt.xs.length} ${this.i} ${this.log}`);
+	}
+}
+
+### SpreadSpreadFirst
+type ItBag={n:i32; xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={n:1,xs:[1,2]}; alt:ItBag={n:2,xs:[3,4]};
+	i:i32=0; log:i32=0;
+	mark(v:i32):i32 {this.log=this.log*10+v;return v;}
+	make(v:i32):ItBag {this.mark(v);return {n:v,xs:[v]};}
+	bump():i32 {this.bag.n=9;return 3;}
+	take(a:i32[]):i32[] {return [...a];}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {...this.bag, xs:this.take(this.bag.xs)}; c.xs.push(3);
+		this.out.push(`${c.n} ${c.xs.length} ${c.xs[0]!} ${this.bag.n} ${this.bag.xs.length} ${this.alt.xs.length} ${this.i} ${this.log}`);
+	}
+}
+
+### SpreadSpreadIndex
+type ItBag={n:i32; xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={n:1,xs:[1,2]}; alt:ItBag={n:2,xs:[3,4]};
+	i:i32=0; log:i32=0;
+	mark(v:i32):i32 {this.log=this.log*10+v;return v;}
+	make(v:i32):ItBag {this.mark(v);return {n:v,xs:[v]};}
+	bump():i32 {this.bag.n=9;return 3;}
+	take(a:i32[]):i32[] {return [...a];}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {...this.bag, xs:[this.bag.xs[this.i++]!,this.i++]};
+		this.out.push(`${c.n} ${c.xs.length} ${c.xs[0]!} ${this.bag.n} ${this.bag.xs.length} ${this.alt.xs.length} ${this.i} ${this.log}`);
+	}
+}
+
+### SpreadSpreadLiteral
+type ItBag={n:i32; xs:i32[]};
+export class It extends Simulated {
+	out: string[]=[]; bag:ItBag={n:1,xs:[1,2]}; alt:ItBag={n:2,xs:[3,4]};
+	i:i32=0; log:i32=0;
+	mark(v:i32):i32 {this.log=this.log*10+v;return v;}
+	make(v:i32):ItBag {this.mark(v);return {n:v,xs:[v]};}
+	bump():i32 {this.bag.n=9;return 3;}
+	take(a:i32[]):i32[] {return [...a];}
+	@on(Events.Spawned) run(){
+		const c: ItBag = {n:this.bag.n,xs:[...this.bag.xs]}; c.xs.push(3);
+		this.out.push(`${c.n} ${c.xs.length} ${c.xs[0]!} ${this.bag.n} ${this.bag.xs.length} ${this.alt.xs.length} ${this.i} ${this.log}`);
+	}
+}

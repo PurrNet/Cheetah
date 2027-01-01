@@ -1,0 +1,140 @@
+// When the object a line writes to is found: before what's on the right runs, and before the arguments, as in C#. What
+// runs puts another in its place, so the one found first is the one 'was' still has
+
+struct Slot
+{
+    int hp; List<int> mods; string name;
+    mut void Hit(int by) { hp -= by; }
+}
+component Hero { Slot a; Slot was; List<Slot> slots; List<Slot> were; Map<int, Slot> by; int at; }
+singleton Saw
+{
+    int put; int put_was; int added; int added_was; int item; int item_was; int grown; int grown_was; int hit; int hit_was;
+    int row; int row_was; int given; int given_was; int list; int list_was; int key; int key_was; int deep; int both; int stepped;
+    int referred; int referred_item; int referred_was; int referred_moved; string referred_name; int referred_whole;
+    string named; string named_was; string named_row;
+}
+
+void Begin(mut Hero hero)
+{
+    hero.a = Slot { hp = 100, mods = [1, 2, 3], name = "n" };
+    hero.was = hero.a;
+    hero.slots = [Slot { hp = 10 }, Slot { hp = 20 }];
+    hero.were = hero.slots;
+    hero.by = [0: Slot { hp = 30, mods = [1] }];
+    hero.at = 0;
+}
+int Replace(mut Hero hero, int gives)
+{
+    hero.a = Slot { hp = 1, mods = [7, 7, 7, 7] };
+    return gives;
+}
+int Next(mut Hero hero)
+{
+    hero.slots = [Slot { hp = 1 }, Slot { hp = 2 }];
+    hero.at += 1;
+    return hero.at - 1;
+}
+Slot Made(mut Hero hero)
+{
+    hero.slots = [Slot { hp = 3 }];
+    return Slot { hp = 4 };
+}
+
+// By another name of the place, which has what the arguments beside it made of it
+int Sum(purr_ref int by, int more) { return by + more; }
+int Whole(purr_ref List<int> of, int more) { return of.count * 100 + of[0] + more; }
+string Tell(purr_ref string name, int more) { return name + more; }
+int Grow(mut Hero hero) { hero.a.hp += 5; hero.a.mods[0] = 40; hero.a.name += "!"; return 1; }
+int Many(mut Hero hero)
+{
+    for (int i = 0; i < 300; i++) hero.slots.Add(Slot { hp = i });
+    hero.a.hp = 7;
+    return 1000;
+}
+
+event(Spawned) Play(mut Hero hero, mut Saw saw)
+{
+    Begin(hero);
+    hero.a.hp = Replace(hero, 9);
+    saw.put = hero.a.hp;
+    saw.put_was = hero.was.hp;
+
+    Begin(hero);
+    hero.a.hp += Replace(hero, 9);
+    saw.added = hero.a.hp;
+    saw.added_was = hero.was.hp;
+
+    Begin(hero);
+    hero.a.name += "" + Replace(hero, 9);
+    saw.named = hero.a.name;
+    saw.named_was = hero.was.name;
+    hero.slots[0].name += "x" + Next(hero) + hero.a.hp;
+    saw.named_row = hero.were[0].name + "," + hero.slots[0].name;
+
+    Begin(hero);
+    hero.a.mods[Replace(hero, 1)] = 50;
+    saw.item = hero.a.mods[1];
+    saw.item_was = hero.was.mods[1];
+
+    Begin(hero);
+    hero.a.mods.Add(Replace(hero, 5));
+    saw.grown = hero.a.mods.count;
+    saw.grown_was = hero.was.mods.count;
+
+    Begin(hero);
+    hero.a.Hit(Replace(hero, 40));
+    saw.hit = hero.a.hp;
+    saw.hit_was = hero.was.hp;
+
+    Begin(hero);
+    hero.slots[Next(hero)].hp = Replace(hero, 6);
+    saw.row = hero.slots[0].hp;
+    saw.row_was = hero.were[0].hp;
+
+    Begin(hero);
+    hero.a.hp = hero.by.TryGet(0, out hero.a) ? 5 : 6;
+    saw.given = hero.a.hp;
+    saw.given_was = hero.was.hp;
+
+    Begin(hero);
+    hero.slots[0] = Made(hero);
+    saw.list = hero.slots[0].hp;
+    saw.list_was = hero.were[0].hp;
+
+    Begin(hero);
+    hero.was = hero.by[0];
+    hero.by[0].mods[0] = hero.by.Remove(0) ? 8 : 9;
+    saw.key = hero.by.count;
+    saw.key_was = hero.was.mods[0];
+
+    // Further in, and with more than one in a line
+    Begin(hero);
+    hero.slots[hero.at].mods = [1, 2];
+    hero.slots[hero.at].mods[Next(hero)] = Next(hero);
+    saw.deep = hero.were[0].mods[0] * 10 + hero.at;
+    Begin(hero);
+    hero.a.hp = Replace(hero, 1) + hero.a.hp * 10 + hero.was.hp;
+    saw.both = hero.was.hp;
+    Begin(hero);
+    hero.a.mods[hero.at] = hero.a.mods[Replace(hero, 2)] + hero.a.mods.count;
+    saw.stepped = hero.was.mods[0];
+
+    Begin(hero);
+    saw.referred = Sum(hero.a.hp, Grow(hero));
+    Begin(hero);
+    saw.referred_item = Sum(hero.a.mods[0], Grow(hero));
+    Begin(hero);
+    saw.referred_was = Sum(hero.a.hp, Replace(hero, 3));
+    Begin(hero);
+    saw.referred_moved = Sum(hero.a.hp, Many(hero));
+    Begin(hero);
+    saw.referred_name = Tell(hero.a.name, Grow(hero));
+    Begin(hero);
+    saw.referred_whole = Whole(hero.a.mods, Grow(hero));
+}
+
+event(EarlySpawned) Setup(with Main) { Spawn(Hero { }); }
+
+scene Main { }
+// plain values:

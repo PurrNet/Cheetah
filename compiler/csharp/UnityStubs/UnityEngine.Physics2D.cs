@@ -1,5 +1,5 @@
 // Written by `purr-cs --physics2d-stand-in` from the UnityEngine.Physics2DModule.dll and UnityEngine.CoreModule.dll of
-// Unity 6000.0.85f2, 6000.6.3f1, 7000.0.0a22, and not by hand (compiler/csharp/Cli/PhysicsStandIn.cs): Rigidbody2D, ForceMode2D, RigidbodyType2D, RigidbodyConstraints2D, RigidbodyInterpolation2D, RigidbodySleepMode2D, CollisionDetectionMode2D, PhysicsMaterial2D, Collider2D, ContactFilter2D, RaycastHit2D, ContactPoint2D, ColliderDistance2D, Collision2D, Physics2D, CapsuleDirection2D, BoxCollider2D, Effector2D, PlatformEffector2D
+// Unity 6000.0.85f2, 6000.6.3f1, 7000.0.0a22, and not by hand (compiler/csharp/Cli/PhysicsStandIn.cs): Rigidbody2D, ForceMode2D, RigidbodyType2D, RigidbodyConstraints2D, RigidbodyInterpolation2D, RigidbodySleepMode2D, CollisionDetectionMode2D, PhysicsMaterial2D, PhysicsMaterialCombine2D, Collider2D, ContactFilter2D, RaycastHit2D, ContactPoint2D, ColliderDistance2D, Collision2D, Physics2D, CapsuleDirection2D, BoxCollider2D, Effector2D, PlatformEffector2D
 // as those Unitys declare them, every public member any of them has but what one marks obsolete as an error, only
 // its signature. The coverage test (`purr-cs --tests`, unity-physics2d-coverage) goes through every member of
 // Rigidbody2D, Physics2D, RaycastHit2D, Collider2D, Collision2D, ContactPoint2D, ContactFilter2D: each lowers to Purr or is refused with its reason. Written again from a newer Unity, that
@@ -16,12 +16,10 @@
 //   Collider2D.Overlap(ContactFilter2D, Allocator)
 //   Collider2D.Overlap(Vector2, float, ContactFilter2D, Allocator)
 //   Collider2D.Raycast(Vector2, ContactFilter2D, float, Allocator)
-//   Collider2D.bounceCombine
 //   Collider2D.bounds
 //   Collider2D.composite
 //   Collider2D.compositeOperation
 //   Collider2D.errorState
-//   Collider2D.frictionCombine
 //   Physics2D.BoxCast(Vector2, Vector2, float, Vector2, ContactFilter2D, float, Allocator)
 //   Physics2D.CapsuleCast(Vector2, Vector2, CapsuleDirection2D, float, Vector2, ContactFilter2D, float, Allocator)
 //   Physics2D.CircleCast(Vector2, float, Vector2, ContactFilter2D, float, Allocator)
@@ -43,9 +41,6 @@
 //   Physics2D.defaultPhysicsScene
 //   Physics2D.jobOptions
 //   Physics2D.simulationMode
-//   PhysicsMaterial2D.GetCombinedValues(float, float, PhysicsMaterialCombine2D, PhysicsMaterialCombine2D)
-//   PhysicsMaterial2D.bounceCombine
-//   PhysicsMaterial2D.frictionCombine
 //   Rigidbody2D.Cast(Vector2, ContactFilter2D, float, Allocator)
 //   Rigidbody2D.Cast(Vector2, float, Vector2, ContactFilter2D, float, Allocator)
 //   Rigidbody2D.GetAttachedColliders(bool, Allocator)
@@ -220,8 +215,20 @@ namespace UnityEngine
     {
         public PhysicsMaterial2D() { }
         public PhysicsMaterial2D(string name) { }
+        public static float GetCombinedValues(float valueA, float valueB, PhysicsMaterialCombine2D materialCombineA, PhysicsMaterialCombine2D materialCombineB) => default;
+        public PhysicsMaterialCombine2D bounceCombine { get => default; set { } }
         public float bounciness { get => default; set { } }
         public float friction { get => default; set { } }
+        public PhysicsMaterialCombine2D frictionCombine { get => default; set { } }
+    }
+
+    public enum PhysicsMaterialCombine2D
+    {
+        Average = 0,
+        Mean = 1,
+        Multiply = 2,
+        Minimum = 3,
+        Maximum = 4,
     }
 
     public partial class Collider2D : Behaviour
@@ -277,6 +284,7 @@ namespace UnityEngine
         public int Raycast(Vector2 direction, RaycastHit2D[] results, float distance, int layerMask, float minDepth) => default;
         public int Raycast(Vector2 direction, RaycastHit2D[] results, float distance, int layerMask, float minDepth, float maxDepth) => default;
         public Rigidbody2D attachedRigidbody { get => default; }
+        public PhysicsMaterialCombine2D bounceCombine { get => default; }
         public float bounciness { get => default; }
         public LayerMask callbackLayers { get => default; set { } }
         public bool compositeCapable { get => default; }
@@ -289,6 +297,7 @@ namespace UnityEngine
         public LayerMask forceReceiveLayers { get => default; set { } }
         public LayerMask forceSendLayers { get => default; set { } }
         public float friction { get => default; }
+        public PhysicsMaterialCombine2D frictionCombine { get => default; }
         public LayerMask includeLayers { get => default; set { } }
         public bool isTrigger { get => default; set { } }
         public int layerOverridePriority { get => default; set { } }

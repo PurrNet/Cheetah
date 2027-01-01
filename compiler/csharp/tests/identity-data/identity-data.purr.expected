@@ -29,11 +29,7 @@ system Inventory_Update(mut Inventory inventory)
         slot.Take(1);
         inventory.slots[inventory.index] = slot;
     }
-    {
-        mut var slot = inventory.slots[inventory.index];
-        Inventory_Refill(slot, 5);
-        inventory.slots[inventory.index] = slot;
-    }
+    Inventory_Refill(inventory.slots[inventory.index], 5);
     mut var taken2 = inventory.slots[inventory.index];
     bool ok = taken2.TryTake(1);
     inventory.slots[inventory.index] = taken2;
@@ -108,11 +104,7 @@ system Only_Named(mut Only only)
 system Only_Handed(mut Only only)
 {
     if (only.slots.count == 0) return;
-    {
-        mut var first = only.slots[0];
-        Inventory_Refill(first, 1);
-        only.slots[0] = first;
-    }
+    Inventory_Refill(only.slots[0], 1);
 }
 
 [Tick]
@@ -127,11 +119,7 @@ system Only_Pocketed(mut Only only)
 system Only_Passed(mut Only only)
 {
     if (only.slots.count == 0) return;
-    {
-        mut var first = only.slots[0];
-        Only_Pass(first);
-        only.slots[0] = first;
-    }
+    Only_Pass(only.slots[0]);
 }
 
 [Tick]
@@ -194,19 +182,11 @@ system Porter_Update(mut Porter porter, mut World world)
     }
     world.Edit<Inventory>(porter.target, target)
     {
-        {
-            mut var taken = target.slots[0];
-            Inventory_Refill(taken, 3);
-            target.slots[0] = taken;
-        }
+        Inventory_Refill(target.slots[0], 3);
     }
     world.Edit<Inventory>(porter.target, target)
     {
-        {
-            mut var last = target.slots[target.slots.count - 1];
-            Inventory_Refill(last, 2);
-            target.slots[target.slots.count - 1] = last;
-        }
+        Inventory_Refill(target.slots[target.slots.count - 1], 2);
     }
 }
 

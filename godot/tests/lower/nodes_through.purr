@@ -64,14 +64,10 @@ system NodesThrough__parts(mut NodesThrough nodesThrough, mut World world)
     {
         edited.bag.Remove(3);
     }
-    mut List<int> out__38_14_0 = world.Get<NodesThrough>(nodesThrough.target).bag;
-    mut int gave__38_18 = Godot.PopBack_int(out__38_14_0);
-    world.Edit<NodesThrough>(nodesThrough.target, edited) { edited.bag = out__38_14_0; }
-    nodesThrough.hp = gave__38_18;
-    mut List<int> out__39_12_0 = world.Get<NodesThrough>(nodesThrough.target).bag;
-    mut int gave__39_16 = Godot.PopFront_int(out__39_12_0);
-    world.Edit<NodesThrough>(nodesThrough.target, edited) { edited.bag = out__39_12_0; }
-    if (gave__39_16 > 3)
+    mut List<int> at__38_14 = world.Get<NodesThrough>(nodesThrough.target).bag;
+    nodesThrough.hp = Godot.PopBack_int(at__38_14);
+    mut List<int> at__39_12 = world.Get<NodesThrough>(nodesThrough.target).bag;
+    if (Godot.PopFront_int(at__39_12) > 3)
     {
         nodesThrough.bag.Add(world.Get<NodesThrough>(nodesThrough.target).bag[0]);
     }
@@ -179,3 +175,5 @@ namespace Godot
         return first;
     }
 }
+
+// plain values: 

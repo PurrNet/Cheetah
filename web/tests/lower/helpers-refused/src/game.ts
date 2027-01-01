@@ -97,3 +97,15 @@ export class Walker extends Simulated {
 }
 
 export const onHeal = heal;
+
+// `...more` is a list here, so what calls a method as it's written can't give it one
+export class Crier extends Simulated {
+    n: i32 = 0;
+    @command say(...words: string[]) { this.n = words.length; } // expect: PTS0002 includes: say can't take ...words. Give it a list.
+    pair(...at: [i32, i32]) { this.n = at.length; } // expect: PTS0002 includes: pair can't take ...at. Give it a list.
+    each(...all: i32[]) { this.n = all.length; } // expect: PTS0002 includes: each can't take ...all. Give it a list.
+    @simulate tick() { this.pair(1, 2); this.each(1, 2); }
+}
+export class Louder extends Crier {
+    each(first: i32, ...all: i32[]) { this.n = first + all.length; } // expect: PTS0002 includes: each can't take ...all. Give it a list.
+}

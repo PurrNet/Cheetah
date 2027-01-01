@@ -33,7 +33,7 @@ void ABP_Door_C_Look(int At, mut int Left, mut string Says) given (ABP_Door_C se
     return;
 }
 
-int ABP_Door_C_Price(string Coin)
+int ABP_Door_C_Price(purr_ref string Coin)
 {
     return ((Coin.ToLower() == "gold") ? 2 : 9);
 }
@@ -122,9 +122,9 @@ void IBPI_Use_C_Use_any_none(Entity By, int Times) { }
 
 void IBPI_Use_C_Use_any(Entity By, int Times) given (Entity purrTarget) = ABP_Gate_C: ABP_Gate_C_Use, ABP_Door_C: ABP_Door_C_Use, IBPI_Use_C_Use_any_none;
 
-int IBPI_Use_C_Price_any_none(string Coin) { return 0; }
+int IBPI_Use_C_Price_any_none(purr_ref string Coin) { return 0; }
 
-int IBPI_Use_C_Price_any(string Coin) given (Entity purrTarget) = ABP_Door_C: ABP_Door_C_Price, IBPI_Use_C_Price_any_none;
+int IBPI_Use_C_Price_any(purr_ref string Coin) given (Entity purrTarget) = ABP_Door_C: ABP_Door_C_Price, IBPI_Use_C_Price_any_none;
 
 void IBPI_Use_C_Look_any_none(int At, mut int Left, mut string Says) { }
 

@@ -324,6 +324,7 @@ typedef struct project {
     bool layer_matrix_2d;       // ...or Physics 2D's ("layerMatrix2D"): UnityEngine.LayerMatrix2D
     uint32_t layer_rows_2d[UNITY_LAYERS]; // Physics 2D's Layer Collision Matrix (physics2d_layer_rows), once read...
     bool layer_rows_2d_read;    // ...which it is
+    struct default_material { bool read; int64_t id; char guid[33]; } default_materials[2]; // physics_default_material
     bool layers_set;            // Its C# sets an object's layer ("layersSet"): UnityEngine.LayerColliders
     bool physics_steps;         // ...or names the physics steps, `[After(Stages.Physics)]` ("physicsSteps"): layer_steps
     bool source_named;          // ...or asks which entity is a shown object ("namesSource"): UnityEngine.Source, where no

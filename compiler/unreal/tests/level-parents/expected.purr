@@ -61,6 +61,15 @@ event(EarlySpawned) UnrealLifeSpanStarts(mut UnrealLifeSpan life, Time time)
     if (life.due == 0) UnrealLast(life, life.seconds, time.ticks, time);
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
+{
+    if (body.type != Box3D.BodyType.Dynamic || body.asleep) return false;
+    return world.LocalToWorld(e).c3.z < bounds.killZ;
+}
+
 // A wheel as large as its Actor's scale makes it, from the one it was sized by
 void UnrealSizeWheel(mut Box3D.Wheel wheel, mut UPurrWheelComponent its, float3 now)
 {
@@ -122,7 +131,7 @@ system AShelfCart_Go(AShelfCart self, mut UnrealLifeSpan self_UnrealLifeSpan, Tr
     }
 }
 
-void AShelfBook_Say(string When) given (AShelfBook self, Entity purrMe, Transform purrPlace, World purrWorld)
+void AShelfBook_Say(purr_ref string When) given (AShelfBook self, Entity purrMe, Transform purrPlace, World purrWorld)
 {
     float3 At = purrPlace.position;
     float3 On = PlainParents.AtOn(PlainParents.Of(purrWorld, purrMe), purrPlace.localPosition);
@@ -277,6 +286,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.hitSpeed = 100;
     Box3D.SetSpinLimit(physics, 62.831852);
     physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -485,7 +496,15 @@ double UnrealTimerTicks(float seconds, float dt)
 [After(Box3D.PhysicsStages.Step)]
 system UnrealLifeSpans(UnrealLifeSpan life, Time time, mut World world)
 {
-    if (life.due <= 0 || life.due > time.ticks + 0.001) return;
+    if (!(life.due > 0 && life.due <= time.ticks + 0.001)) return;
+    PlainParents.LetStand(world, this, world.LocalToWorld(this).c3.xyz, UnrealTurnOf(world, this, world.Get<Transform>(this)), UnrealScaleIn(world, this));
+    this.DestroyAlone<ASimulatedActor>();
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, mut World world, with ASimulatedActor)
+{
+    if (!(UnrealFell(world, this, body, at, bounds))) return;
     PlainParents.LetStand(world, this, world.LocalToWorld(this).c3.xyz, UnrealTurnOf(world, this, world.Get<Transform>(this)), UnrealScaleIn(world, this));
     this.DestroyAlone<ASimulatedActor>();
 }

@@ -1,0 +1,66 @@
+// A split world's servers keep objects of their own ([Native]): a view that runs for each entity runs for those of the other
+// shards' worlds a frame draws too, and reads that world's objects there
+settings
+{
+    shards = true;
+    reach = 8;
+}
+
+struct Part
+{
+    float x;
+    int steps;
+}
+
+singleton Bag
+{
+    [Native] List<Part> parts;
+    [Native] Part lead;
+}
+
+component Spot
+{
+    [Position] float2 position;
+}
+
+local singleton Seen
+{
+    int spots;
+    float lead;
+    float list;
+    float sure;
+    int steps;
+}
+
+scene Main;
+
+event(EarlySpawned) Setup(with Main, mut Bag bag)
+{
+    Part first = Part { };
+    bag.parts.Add(first);
+    bag.lead = first;
+    Spawn(Spot { });
+}
+
+[Tick]
+system Move(Bag bag)
+{
+    mut Part lead = bag.lead;
+    lead.x += 4;
+    lead.steps += 1;
+}
+
+view Each(Spot spot, Bag bag, mut Seen seen)
+{
+    seen.spots += 1;
+    seen.lead += bag.lead.x + spot.position.x;
+    seen.list += bag.parts[0].x;
+    seen.steps += bag.lead.steps;
+}
+
+view Sure(Spot spot, verified Bag bag, mut Seen seen)
+{
+    seen.sure += bag.lead.x + spot.position.x;
+}
+
+// plain values:

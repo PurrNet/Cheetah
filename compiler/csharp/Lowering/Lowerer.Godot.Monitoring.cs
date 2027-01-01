@@ -1,5 +1,5 @@
 // An Area's `Monitoring` in the match, as a Godot .NET game's simulated C# reads and sets it: `Monitoring = false;`,
-// `Trap.SetDeferred(Area3D.PropertyName.Monitoring, true);`. While it's off nothing comes into the Area, and what was in it
+// `Trap.Monitoring |= on;`, `Trap.SetDeferred(Area3D.PropertyName.Monitoring, true);`. While it's off nothing comes into the Area, and what was in it
 // leaves, as in Godot. GDScript's do the same (godot/addons/purr/build/purr_lower_monitoring.gd): packages/godot/filters.purr
 // has the rule. The scene's own is written by the bake.
 
@@ -39,27 +39,26 @@ namespace PurrNet.Cheetah.CSharp
             if (code == null || !IsGodotMonitoring(symbol))
                 return null;
             if (IsWritten(m))
-                return RefuseAt(m, "PCS0515", $"Set `{m}` whole, on a line of its own: `{m} = false;`.");
+                return RefuseAt(m, "PCS0515", $"Set `{m}` on a line of its own: `{m} = false;`.");
             var receiver = ReceiverOf(m);
-            if (SelfEntity(receiver, code))
-                return "!layers.deaf";
-            return IsGodotEntityValue(receiver) ? "Godot.Monitoring(" + TheWorld(m) + ", " + EntityText(receiver) + ")" : null;
+            return SelfEntity(receiver, code) || IsGodotEntityValue(receiver) ? GodotMonitoringOf(m, receiver) : null;
         }
+
+        string GodotMonitoringOf(SyntaxNode at, ExpressionSyntax receiver) =>
+            SelfEntity(receiver, code) ? "!layers.deaf" : "Godot.Monitoring(" + TheWorld(at) + ", " + EntityText(receiver) + ")";
 
         // `Trap.Monitoring = on;` and `Trap.SetDeferred("monitoring", on);`, a statement of its own: the match's step is after
         // the code either way. False for any other line, and for a node the match has nothing of
         bool GodotMonitoringWritten(ExpressionSyntax e, SyntaxNode at, int depth)
         {
             ExpressionSyntax receiver, value;
+            string joined = null;
             if (e is AssignmentExpressionSyntax set && IsGodotMonitoring(model.GetSymbolInfo(Strip(set.Left)).Symbol))
             {
                 receiver = Strip(set.Left) is MemberAccessExpressionSyntax m ? m.Expression : null;
                 value = set.Right;
-                if (!set.IsKind(SyntaxKind.SimpleAssignmentExpression))
-                {
-                    Line(depth, RefuseAt(set, "PCS0515", $"Set `{set.Left}` whole: `{set.Left} = false;`.") + ";");
-                    return true;
-                }
+                if (!set.IsKind(SyntaxKind.SimpleAssignmentExpression)) // (a bool's are `|=`, `&=` and `^=`)
+                    joined = set.OperatorToken.Text.TrimEnd('=');
             }
             else if (e is InvocationExpressionSyntax call && IsGodotMonitoringDeferred(call, model.GetSymbolInfo(call).Symbol as IMethodSymbol, model))
             {
@@ -72,6 +71,8 @@ namespace PurrNet.Cheetah.CSharp
             if (!self && !IsGodotEntityValue(receiver))
                 return false;
             string on = Expression(value);
+            if (joined != null)
+                on = GodotMonitoringOf(e, receiver) + " " + joined + " (" + on + ")";
             From(at);
             if (self)
             {

@@ -22,8 +22,6 @@ PCS0015 `Fill` changes this list, so store it in a local first: `var made = new 
 PCS0015 `xs.CopyTo` changes this array, so store it in a local first: `var made = new int[4];`
 
 # A list in an element handed to a method that changes it: taken out, handed, put back; a struct's copy, put back
-PCS0015 `Fill` can't change `slots[0].items` in place, because it's inside another collection. Change a copy and put it back: `var slot = slots[0]; Fill(slot.items); slots[0] = slot;`
-PCS0015 `Fill` can't change `byKey[2]` in place, because it's inside another collection. Change a copy and put it back: `var list = new List<int>(byKey[2]); Fill(list); byKey[2] = list;`
 PCS0401 `slot` is a copy of `slots[1]`, so this changes only the copy's `items`. Write it back on the next line: `slots[1] = slot;`
 
 # A starting value that would put two together
@@ -43,7 +41,7 @@ PCS0551 `IntersectWith` takes a HashSet, List or array stored in a field or loca
 PCS0551 `return` can't leave a `ForEach` lambda from inside an inner loop. Use `foreach`, and leave the inner loop with a `bool` and `break`.
 
 # A list a dictionary's TryGetValue hands out, changed after: why its place can't be named for it, and what to write
-PCS0400 `mine` is a copy, so changes to it are lost (line 145 changes `n`, which the key uses). Use `byKey[n]` directly: `if (!byKey.ContainsKey(n)) byKey[n] = new List<int>();`
+PCS0400 `mine` is a copy, so changes to it are lost (line 144 changes `n`, which the key uses). Use `byKey[n]` directly: `if (!byKey.ContainsKey(n)) byKey[n] = new List<int>();`
 PCS0400 `made` is a copy, so changes to it are lost (the new list isn't stored with `byKey[n + 1] = made;` in the same block). Use `byKey[n + 1]` directly: `if (!byKey.ContainsKey(n + 1)) byKey[n + 1] = new List<int>();`
 
 # Where C# throws and the simulation goes on, by the language's rule

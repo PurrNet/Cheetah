@@ -304,7 +304,7 @@ export class It extends Simulated {
     }
 }
 
-### LocalFnNoneAsked: refused PTS0002
+### LocalFnNoneAsked
 type ItLocalFnNoneAskedStat = { hp: i32; name: string };
 export class It extends Simulated {
     out: string[] = []; list: i32[] = [1, 2]; stat: ItLocalFnNoneAskedStat = { hp: 5, name: "a" }; n: i32 = 1; words: string[] = ["a", ""]; map: boolean[] = [true, false];
@@ -315,7 +315,7 @@ export class It extends Simulated {
     }
 }
 
-### LocalFnNoneKept: refused PTS0002
+### LocalFnNoneKept
 type ItLocalFnNoneKeptStat = { hp: i32; name: string };
 export class It extends Simulated {
     out: string[] = []; list: i32[] = [1, 2]; stat: ItLocalFnNoneKeptStat = { hp: 5, name: "a" }; n: i32 = 1; words: string[] = ["a", ""]; map: boolean[] = [true, false];

@@ -30,7 +30,7 @@ namespace PurrNet.Cheetah.CSharp
         void LoopsOverCopies(SyntaxNode body)
         {
             foreach (var loop in body.Under<CommonForEachStatementSyntax>())
-                foreach (var begin in BegunWith(loop.Expression).Where(begin => !IsHeldFirst(begin, loop)))
+                foreach (var begin in LoopStarts(loop.Expression).Where(begin => !IsHeldFirst(begin, loop)))
                 {
                     var parts = Chain(begin).ToList();
                     var from = parts[parts.Count - 1];
@@ -46,20 +46,6 @@ namespace PurrNet.Cheetah.CSharp
                         : kept.Count == 1 && parts.Count == 1 && ReceiverOf(from) == null && ModelOf(kept[0]).GetSymbolInfo(kept[0]).Symbol is IFieldSymbol ? $"Loop over `{kept[0]}` itself." : "Make it after the loop."));
                     break;
                 }
-        }
-
-        // What a loop goes over that C# reads once, as it starts: the one it or its query begins with (`foes` of `foes.Where(...)`,
-        // `byId` of `byId.Values`), and those joined to it (`more` of `foes.Concat(more)`)
-        IEnumerable<ExpressionSyntax> BegunWith(ExpressionSyntax e)
-        {
-            ExpressionSyntax start(ExpressionSyntax of) => LoopStart(of) is var place && place is QueryExpressionSyntax query ? start(query.FromClause.Expression) : place;
-            yield return start(e);
-            foreach (var part in e.DescendantNodesAndSelf(at => !(at is LambdaExpressionSyntax)))
-                if (part is JoinClauseSyntax join)
-                    yield return start(join.InExpression);
-                else if (part is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax } call && model.GetSymbolInfo(call).Symbol is IMethodSymbol { ReducedFrom: { } } method && IsLinq(method))
-                    foreach (var argument in call.ArgumentList.Arguments.Where(argument => IsShared(model.GetTypeInfo(argument.Expression).Type)))
-                        yield return start(argument.Expression);
         }
 
         // Whether C# too has all of a loop's items before its first round: `Doors().ToList()`, `Doors().OrderBy(...)`

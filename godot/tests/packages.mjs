@@ -31,8 +31,16 @@ writeFileSync(expected, JSON.stringify(site.expected));
 // The sign-in is kept here, not in this user's own PurrNet folder
 const env = { PURRNET_API: site.api, PURRNET_CONFIG: join(project, "config"), PURRNET_EXPECTED: expected };
 async function godot(what, seconds, ...args) {
-    const { why, out, seconds: took } = await run(values.godot, ["--headless", "--path", project, ...args], { what, seconds, env });
+    const start = () => run(values.godot, ["--headless", "--path", project, ...args], { what, seconds, env });
+    let { why, signal, out, seconds: took } = await start();
     console.log(`--- ${why ?? what} (${took.toFixed(1)} s)\n${out}`);
+    // Godot 4.7.2's own editor now and then aborts at the end of an import, asked for before it's made. That one is
+    // started once more. Anything else that ends it is a failure
+    if (what === "import" && signal === "SIGABRT" && /Parameter "singleton" is null\.\s+at: is_cmdline_mode \(editor\/editor_node\.cpp/.test(out)) {
+        console.log("--- Godot's editor aborted in its own is_cmdline_mode, so the import starts once more");
+        ({ why, out, seconds: took } = await start());
+        console.log(`--- ${why ?? what} (${took.toFixed(1)} s)\n${out}`);
+    }
     return !why && !out.includes("SCRIPT ERROR"); // A script that errs goes on, and Godot's exit code doesn't say it
 }
 let ok = await godot("import", 600, "--import") && await godot("packages", 120, "--script", "res://tests/packages.gd");

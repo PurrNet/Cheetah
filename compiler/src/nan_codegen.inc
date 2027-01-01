@@ -37,6 +37,7 @@ static void float_runs_of(float_runs *runs, const type t, const int64_t at)
         return;
     }
     case TY_STRUCT: case TY_COMPONENT: case TY_SINGLETON: case TY_EVENT: {
+        if (t.decl->is_shared) return; // (A number: what it has is in its store)
         int64_t place = at;
         for (int i = 0; i < t.decl->fields.count; i++) {
             const type f = t.decl->fields.items[i].type;

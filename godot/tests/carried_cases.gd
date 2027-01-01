@@ -178,8 +178,8 @@ func _grows() -> void:
 	root.get_node("Pivot").set("shape", wall.get_node("Ball"))
 	_case("...and grows with it, each of its shapes", _lower(root, [s]), [
 		"GodotCarried, Box3D.FollowsScale { scale = float3(1.0, 1.0, 1.0) }",
-		"Spawn(Box3D.Part { of = body_1 }, Box3D.Box { size = float3(1.0, 1.0, 1.0) }, Box3D.FollowsScale { scale = float3(1.0, 1.0, 1.0), of = body_1 }",
-		"Spawn(Box3D.Part { of = body_1 }, Box3D.Sphere { radius = 0.5 }, Box3D.FollowsScale { scale = float3(1.0, 1.0, 1.0), of = body_1 }"])
+		"Spawn(Box3D.Part { of = body_1 }, Box3D.Box { size = float3(1.0, 1.0, 1.0), friction = 1.0 }, Box3D.FollowsScale { scale = float3(1.0, 1.0, 1.0), of = body_1 }",
+		"Spawn(Box3D.Part { of = body_1 }, Box3D.Sphere { radius = 0.5, friction = 1.0 }, Box3D.FollowsScale { scale = float3(1.0, 1.0, 1.0), of = body_1 }"])
 
 
 func _by_a_field() -> void:

@@ -80,3 +80,5 @@ namespace Godot
         world.Edit<Transform>(e, t) { PlainParents.GodotPutTurn(world, e, t, v); }
     }
 }
+
+// plain values: 

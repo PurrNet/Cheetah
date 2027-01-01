@@ -23,6 +23,7 @@ func _of(friction: float, bounce := 0.0, rough := false, absorbent := false) -> 
 func cases() -> void:
 	_falls()
 	_slides()
+	_pairs()
 	_pushes()
 	_settings()
 	_together()
@@ -88,6 +89,30 @@ func _slides() -> void:
 			scenario("damped_%d_%s" % [damp, mode[0]], 2.0, "A body goes and turns with no gravity, its Linear and Angular Damp %d, Damp Mode %s." % [damp, (mode[0] as String).capitalize()], {"place": {"within": 10.0}, "turn": {"within": 4.0}})
 			watch(_rigid("Body", box(BOX), Vector2.ZERO, {"gravity_scale": 0.0, "linear_velocity": Vector2(400, 100), "angular_velocity": 2.0,
 				"linear_damp": damp, "angular_damp": damp, "linear_damp_mode": mode[1], "angular_damp_mode": mode[1]}), "place turn")
+
+
+# Every pair of a body's settings and its floor's: no PhysicsMaterial, one, and one that's Rough (or Absorbent)
+func _pairs() -> void:
+	for its: String in ["none", "plain", "rough"]:
+		for floors: String in ["none", "plain", "rough"]:
+			scenario("slides_%s_on_%s" % [its, floors], 2.0, "A box thrown along the floor at 500 px/s: its material %s (Friction 0.6) and the floor's %s (0.3)." % [its, floors], {"place": {"within": 15.0}, "turn": {"within": 4.0, "ticks": 4}})
+			var under := ground()
+			if floors != "none":
+				under.physics_material_override = _of(0.3, 0.0, floors == "rough")
+			var box_ := _rigid("Box", box(Vector2(100, 40)), Vector2(0, -20), {"linear_velocity": Vector2(500, 0)})
+			if its != "none":
+				box_.physics_material_override = _of(0.6, 0.0, its == "rough")
+			watch(box_, "place turn")
+	for its: String in ["none", "plain", "absorbent"]:
+		for floors: String in ["none", "plain", "absorbent"]:
+			scenario("bounces_%s_on_%s" % [its, floors], 3.0, "A ball falls 200 px onto a floor: its material %s (Bounce 0.7) and the floor's %s (0.2)." % [its, floors], {"place": {"within": 12.0, "ticks": 3}})
+			var under := ground()
+			if floors != "none":
+				under.physics_material_override = _of(1, 0.2, false, floors == "absorbent")
+			var ball_ := _rigid("Ball", ball(25), Vector2(0, -225))
+			if its != "none":
+				ball_.physics_material_override = _of(1, 0.7, false, its == "absorbent")
+			watch(ball_, "place")
 
 
 # How a script pushes a body: by what, where from its middle, and how much for those that turn it
@@ -160,6 +185,28 @@ func _together() -> void:
 	scenario("on_a_conveyor", 2.0, "A crate lies on a StaticBody2D with a Constant Linear Velocity.", {"place": {"within": 10.0, "ticks": 2}})
 	ground().constant_linear_velocity = Vector2(100, 0)
 	watch(_rigid("Crate", box(BOX), Vector2(0, -25)), "place")
+	scenario("slides_onto_a_conveyor", 2.5, "A crate slides from a floor onto a belt that goes back.", {"place": {"within": 10.0, "ticks": 2}})
+	ground()
+	body(StaticBody2D.new(), "Belt", box(Vector2(2000, 30)), Vector2(1100, 14)).constant_linear_velocity = Vector2(-200, 0)
+	watch(_rigid("Crate", box(BOX), Vector2(40, -26), {"linear_velocity": Vector2(500, 0), "physics_material_override": _of(0.3, 0)}), "place")
+	scenario("on_a_slanted_conveyor", 2.0, "A crate on a ramp of 15 degrees whose belt goes up it.", {"place": {"within": 10.0, "ticks": 2}})
+	ramp(Vector2(-1000, 0), 15.0).constant_linear_velocity = Vector2(150, 0).rotated(deg_to_rad(-15.0))
+	watch(_rigid("Crate", box(BOX), Vector2(-500, -tan(deg_to_rad(15.0)) * 500.0 - 25.0 / cos(deg_to_rad(15.0)) - 1.0), {}, -15.0), "place")
+	scenario("falls_on_a_belt_that_goes_up", 0.9, "A crate falls on a StaticBody2D whose Constant Linear Velocity is up.", {"place": {"within": 10.0, "ticks": 2}})
+	ground().constant_linear_velocity = Vector2(0, -400)
+	watch(_rigid("Crate", box(BOX), Vector2(0, -75)), "place")
+	scenario("on_a_belt_that_starts", 4.0, "A crate that has come to rest lies on a belt that starts after 1.7 s, and stops after 3.", {"place": {"within": 10.0, "ticks": 2}})
+	script(body(AnimatableBody2D.new(), "Belt", box(Vector2(1200, 30)), Vector2(0, 15)), "belt", {"run": Vector2(100, 0), "on_at": 100, "off_at": 180})
+	watch(_rigid("Crate", box(BOX), Vector2(0, -25)), "place")
+	scenario("on_a_belt_that_starts_awake", 3.0, "...and one whose Can Sleep is off.", {"place": {"within": 10.0, "ticks": 2}})
+	script(body(AnimatableBody2D.new(), "Belt", box(Vector2(1200, 30)), Vector2(0, 15)), "belt", {"run": Vector2(100, 0), "on_at": 100, "off_at": 150})
+	watch(_rigid("Crate", box(BOX), Vector2(0, -25), {"can_sleep": false}), "place")
+	scenario("on_a_belt_that_moves", 2.0, "A crate on a belt that goes along itself, the other way.", {"place": {"within": 10.0, "ticks": 2}})
+	script(body(AnimatableBody2D.new(), "Belt", box(Vector2(1200, 30)), Vector2(0, 15)), "belt", {"run": Vector2(100, 0), "way": Vector2(-50, 0)})
+	watch(_rigid("Crate", box(BOX), Vector2(0, -25)), "place")
+	scenario("on_a_turning_belt", 2.0, "A crate on a StaticBody2D with a Constant Angular Velocity.", {"place": {"within": 10.0, "ticks": 2}, "turn": {"within": 6.0, "ticks": 2}})
+	ground().constant_angular_velocity = 0.5
+	watch(_rigid("Crate", box(BOX), Vector2(0, -25)), "place turn")
 	scenario("counts_touches", 1.4, "A ball that bounces counts what it touches by body_entered (Contact Monitor on).", {"count": {"ticks": 4}})
 	ground()
 	watch(script(_rigid("Ball", ball(25), Vector2(0, -200), {"contact_monitor": true, "max_contacts_reported": 4, "physics_material_override": _of(1, 0.6)}), "crate"), "touched")

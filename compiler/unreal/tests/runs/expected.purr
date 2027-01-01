@@ -92,7 +92,7 @@ event(FBell B) AMark_Ring(mut AMark self)
     self.Heard = $"{self.Heard} bell {B.Rung}";
 }
 
-void AMark_Nudge(float3 By) given (mut AMark self, mut Transform purrPlace)
+void AMark_Nudge(purr_ref float3 By) given (mut AMark self, mut Transform purrPlace)
 {
     purrPlace.position = purrPlace.localPosition + By;
     self.Poked++;
@@ -263,13 +263,13 @@ command(FAim Where, int After) ACounter_Aim(PlayerID Sender, mut ACounter self)
 command(List<FAim> All) ACounter_AimAll(PlayerID Sender, mut ACounter self)
 {
     self.Aimed = All.count * 1000;
-    foreach (var One in All)
+    foreach (purr_ref var One in All)
     {
         self.Aimed += One.Power * 10 + (One.bHard ? 1 : 0) + ((One.Step == EStep.Last) ? 100 : 0);
     }
 }
 
-void ACounter_Say(string What, float3 V)
+void ACounter_Say(purr_ref string What, purr_ref float3 V)
 {
     Debug.Log($"{What} {double(V.x):F2} {double(V.y):F2} {double(V.z):F2}");
 }

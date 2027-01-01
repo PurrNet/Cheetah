@@ -1543,8 +1543,8 @@ void B2_WIDE( b2PrepareContacts_Wide )( b2SolverBlock block, b2StepContext* cont
 					contactLanes[laneIndex] = c;
 
 					// index base-1
-					cw->indexA[laneIndex] = b2DecodeAwakeIndex( c->encodedBodySimA ) + 1;
-					cw->indexB[laneIndex] = b2DecodeAwakeIndex( c->encodedBodySimB ) + 1;
+					cw->indexA[laneIndex] = b2ContactState( context, c->contactId, 0, b2DecodeAwakeIndex( c->encodedBodySimA ) ) + 1;
+					cw->indexB[laneIndex] = b2ContactState( context, c->contactId, 1, b2DecodeAwakeIndex( c->encodedBodySimB ) ) + 1;
 					hitEvents |= ( c->simFlags & b2_simEnableHitEvent );
 
 #if B2_ENABLE_VALIDATION

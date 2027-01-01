@@ -1455,7 +1455,19 @@ void purr_heaps_pack(const purr_heaps *hs, purr_writer *w)
     }
 }
 
-bool purr_heaps_unpack(purr_heaps *hs, purr_reader *r)
+// The one of `others` with that id, made if it isn't there
+static purr_heaps *other_heaps(purr_heaps_other **others, uint32_t *count, const uint32_t id)
+{
+    for (uint32_t i = 0; i < *count; i++) {
+        if ((*others)[i].id == id) return &(*others)[i].heaps;
+    }
+    *others = purr_realloc(*others, *count * sizeof **others, (*count + 1u) * sizeof **others);
+    purr_heaps_other *o = &(*others)[(*count)++];
+    *o = (purr_heaps_other){id, {0}};
+    return &o->heaps;
+}
+
+static bool unpack_heaps(purr_heaps *hs, purr_reader *r, purr_heaps_other **others, uint32_t *others_count)
 {
     if (!purr_heap_unpack(purr_heaps_of(hs, 0u), r)) return false;
     const uint32_t count = purr_read_u32(r);
@@ -1469,16 +1481,28 @@ bool purr_heaps_unpack(purr_heaps *hs, purr_reader *r)
             break;
         }
         // An owner this build of the game hasn't (the world is another build's,
-        // carried over): no field is left to say where its blocks are
+        // carried over): no field is left to say where its blocks are. (Or its
+        // objects are plain values now, made of those: purr/carry.h asks.)
         const uint32_t slot = purr_heap_slots[id];
-        if (id && (!slot || purr_heap_ids[slot] != id)) continue;
-        purr_heap *heap = purr_heaps_of(hs, name);
+        const bool other = id && (!slot || purr_heap_ids[slot] != id);
+        if (other && !others) continue;
+        purr_heap *heap = other ? purr_heaps_of(other_heaps(others, others_count, id), name - id) : purr_heaps_of(hs, name);
         purr_reader part = {bytes, size, 0, false};
         if (!blank(heap) || !purr_heap_unpack(heap, &part) || part.at != size) r->failed = true;
     }
     purr_heap *all = slot_heap(hs, 0);
     for (uint32_t slot = 0; all && slot < purr_heap_count; slot++) mark_pending(&all[slot]);
     return !r->failed;
+}
+
+bool purr_heaps_unpack(purr_heaps *hs, purr_reader *r)
+{
+    return unpack_heaps(hs, r, NULL, NULL);
+}
+
+bool purr_heaps_unpack_others(purr_heaps *hs, purr_reader *r, purr_heaps_other **others, uint32_t *count)
+{
+    return unpack_heaps(hs, r, others, count);
 }
 
 // In a delta: the first heap, then how many of the others aren't their
@@ -1734,6 +1758,14 @@ bool purr_intake_take_in(purr_intake *in, const purr_heap *h, const uint32_t num
     }
     set_mark(marks, offset);
     in->named++;
+    if (in->keeps) {
+        if (in->names_count == in->names_room) {
+            const uint32_t room = in->names_room ? in->names_room * 2u : 64u;
+            in->names = purr_realloc(in->names, in->names_room * sizeof *in->names, room * sizeof *in->names);
+            in->names_room = room;
+        }
+        in->names[in->names_count++] = (purr_intake_name){offset, number};
+    }
     *out = (purr_intake_block){
         .b = b,
         .heap = h,
@@ -1743,6 +1775,16 @@ bool purr_intake_take_in(purr_intake *in, const purr_heap *h, const uint32_t num
         .room = ((uint64_t)16 << size_class) - sizeof(purr_block),
     };
     return true;
+}
+
+void purr_intake_forget(purr_intake *in, const uint32_t kept)
+{
+    for (uint32_t i = kept; i < in->names_count; i++) {
+        const purr_intake_name n = in->names[i];
+        in->marks[n.number][n.offset >> 10] &= ~(UINT64_C(1) << (n.offset >> 4 & 63u));
+    }
+    in->named -= in->names_count - kept;
+    in->names_count = kept;
 }
 
 bool purr_intake_take(purr_intake *in, const purr_handle at, const uint32_t where, purr_intake_block *out)
@@ -1911,6 +1953,9 @@ bool purr_intake_end(purr_intake *in, purr_intake_counts *counts)
     }
     free(in->marks);
     free(in->leases);
+    free(in->names);
+    in->names = NULL;
+    in->names_count = in->names_room = 0;
     in->marks = in->leases = NULL;
     in->numbers = 0;
     if (!in->ok) {

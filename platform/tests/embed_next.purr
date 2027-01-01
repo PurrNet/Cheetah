@@ -1,0 +1,52 @@
+// One match right after another: platform/tests/embed_next.c looks at what this machine kept of the first one's objects
+settings { tickRate = 60; maxPlayers = 2; }
+
+shared struct Unit { int hp; }
+
+singleton State { int tick; Unit? boss; }
+
+local singleton Ui
+{
+    Unit? kept;
+    Map<Unit, int> scores;
+}
+
+local singleton Seen // What the last frame with a match found
+{
+    int frames;
+    int tick;
+    int hp;
+    int score;
+    bool same;
+}
+
+scene Main { }
+
+event(EarlySpawned) Begin(with Main, mut State state) { state.boss = Unit { hp = 7 }; }
+
+system Count(mut State state) { state.tick += 1; }
+
+view Show(State state, mut Ui ui, mut Seen seen)
+{
+    seen.frames += 1;
+    seen.tick = state.tick;
+    seen.same = false;
+    seen.score = 0;
+    if (state.boss is Unit boss)
+    {
+        if (ui.kept == null)
+        {
+            ui.kept = boss;
+            ui.scores[boss] = 5;
+        }
+        seen.same = ui.kept! == boss;
+        if (ui.scores.TryGet(boss, out var score)) seen.score = score;
+    }
+    if (ui.kept is Unit unit) seen.hp = unit.hp;
+}
+
+// ...and its own code starts the next match, where the program beside it didn't
+view Again(State state)
+{
+    if (state.tick == 40) Session.Start();
+}

@@ -772,6 +772,22 @@ namespace PurrNet.Cheetah.CSharp
                 // the next element (Forms' `loopReturns`)
                 string item = ChainName(parameter.Name, call, own: true);
                 renamed[parameter] = item;
+                // .NET goes on over the list it began with, as a `foreach` does (Lowerer.Collections.cs, `LoopOverOld`)
+                var place = Strip(((MemberAccessExpressionSyntax)call.Expression).Expression);
+                bool held = GivenAnother(place, DataEvents(lambda), ofIdentity: true).Count > 0;
+                if (held)
+                {
+                    if (IsShared(parameter.Type) || IsDataClass(parameter.Type as INamedTypeSymbol))
+                    {
+                        RefuseAt(lambda, "PCS0550", $"The lambda in `ForEach` can change the list it goes through. Use a loop: `foreach (var {parameter.Name} in {Short(place)}) {{ ... }}`");
+                        return true;
+                    }
+                    string list = ChainName(parameter.Name + "Items", call);
+                    Line(depth, "{");
+                    depth++;
+                    Line(depth, TypeName(model.GetTypeInfo(place).Type, place) + " " + list + " = " + on + ";");
+                    on = list;
+                }
                 Line(depth, "foreach (var " + item + " in " + on + ")");
                 Line(depth, "{");
                 if (lambda.Body is BlockSyntax block)
@@ -792,6 +808,8 @@ namespace PurrNet.Cheetah.CSharp
                     ExpressionStatement((ExpressionSyntax)lambda.Body, depth + 1);
                 }
                 Line(depth, "}");
+                if (held)
+                    Line(depth - 1, "}");
                 return true;
             }
             if (IsCollection(owner, "List") && method.Name == "Reverse" && args.Count == 2)
@@ -950,53 +968,48 @@ namespace PurrNet.Cheetah.CSharp
             var row = ParameterOf(lambda, model);
             string from = args.Count >= 2 ? ", from: " + Expression(args[0].Expression) : "", count = args.Count == 3 ? ", count: " + Expression(args[1].Expression) : "";
             string one = renamed[row] = ChainName(row.Name, call, own: true);
-            return on + "." + name + "(" + one + from + count + ") { return " + Expression(LambdaBody(lambda)) + "; }";
+            string kept = CopyReadAs(((MemberAccessExpressionSyntax)call.Expression).Expression, new[] { LambdaBody(lambda) }) ? ChainName("copy", call) : null; // (Lowerer.Linq.Changing.cs)
+            string found = (kept ?? on) + "." + name + "(" + one + from + count + ") { return " + Expression(LambdaBody(lambda)) + "; }";
+            if (kept == null)
+                return found;
+            string at = ChainName("at", call);
+            return ValueOf(new List<string> { "var " + kept + " = " + (on.EndsWith(".Copy()", StringComparison.Ordinal) ? on : Copied(on)) + ";", "var " + at + " = " + found + ";" }, at);
         }
 
         // ---- A loop's count, a TryAdd, as a value ----
 
         // `int gone = set.RemoveWhere(x => ...);`, `if (set.RemoveWhere(...) > 0)`, `return set.RemoveWhere(...)`: the
-        // loop is written before the line, as a chain's is (Lowerer.Linq.cs, `ahead`), and the line reads how many it
-        // took out. Only where the call is the first thing the line works out (FirstOnLine).
+        // loop where the call stands, and how many it took out.
         string RemovedCount(InvocationExpressionSyntax call, IMethodSymbol method)
         {
             var receiver = ((MemberAccessExpressionSyntax)call.Expression).Expression;
             // A statement of its own that is none of CollectionStatement's (another entity's list): 3c's words
             if (call.Parent is ExpressionStatementSyntax)
                 return LoopRefused(call, method);
-            if (!FirstOnLine(call, receiver) || !IsPlace(receiver) || !Calm(receiver))
-                return RefuseAt(call, "PCS0551", $"`{method.Name}` must come first in its line, on a {CollectionKind(method.ContainingType)} in a field or local. Write `int gone = {Short(call)};` on the line before, then use `gone`.");
+            if (!IsPlace(receiver) || !Calm(receiver))
+                return RefuseAt(call, "PCS0551", $"`{method.Name}` needs a {CollectionKind(method.ContainingType)} in a field or local. Store it in one on the line before.");
             string on = Expression(receiver), before = ChainName("before", call);
-            if (aheadMade.Contains(call))
-                return before + " - " + on + ".count";
-            aheadMade.Add(call);
             var lines = LinesOf(() =>
             {
                 Line(0, "var " + before + " = " + on + ".count;");
                 CollectionStatement(call, 0);
             });
-            ahead.AddRange(lines);
-            return before + " - " + on + ".count";
+            return ValueOf(lines, before + " - " + on + ".count");
         }
 
-        // `bool added = map.TryAdd(key, value);`, `if (!seen.TryAdd(id, at)) continue;`: whether the key was new,
-        // worked out before the line, where the value is put in.
+        // `bool added = map.TryAdd(key, value);`, `if (!seen.TryAdd(id, at)) continue;`: whether the key was new, worked
+        // out where the call stands, which puts the value in.
         string AddedValue(InvocationExpressionSyntax call)
         {
             var receiver = ((MemberAccessExpressionSyntax)call.Expression).Expression;
-            if (!FirstOnLine(call, receiver) || !IsPlace(receiver) || !Calm(receiver))
-                return RefuseAt(call, "PCS0551", "`TryAdd` must come first in its line, on a dictionary in a field or local. Write `bool added = map.TryAdd(key, value);` on the line before, then use `added`.");
-            string added = ChainName("added", call);
-            if (aheadMade.Contains(call))
-                return added;
-            aheadMade.Add(call);
-            string on = Expression(receiver);
+            if (!IsPlace(receiver) || !Calm(receiver))
+                return RefuseAt(call, "PCS0551", "`TryAdd` needs a dictionary in a field or local. Store it in one on the line before.");
+            string added = ChainName("added", call), on = Expression(receiver);
             var lines = new List<string>();
             var (key, value) = KeptToAdd(call, lines.Add);
             lines.Add("bool " + added + " = !" + on + ".Has(" + key + ");");
             lines.Add("if (" + added + ") " + on + "[" + key + "] = " + value + ";");
-            ahead.AddRange(lines);
-            return added;
+            return ValueOf(lines, added);
         }
 
         // The key and the value of a `TryAdd`, each worked out once and in C#'s order, whether or not the key is new
@@ -1015,7 +1028,7 @@ namespace PurrNet.Cheetah.CSharp
             return (first, Kept(value, "value", Calm(value)));
         }
 
-        // The lines `write` writes, as text at no depth: what goes before a line (`ahead`).
+        // The lines `write` writes, as text at no depth.
         List<string> LinesOf(Action write)
         {
             var outer = capture;
@@ -1031,29 +1044,6 @@ namespace PurrNet.Cheetah.CSharp
                 capture = outer;
             }
             return lines.Select(line => new string(' ', 4 * line.Depth) + line.Text).ToList();
-        }
-
-        // Whether `call` is the first thing its line works out, and runs whenever the line does: nothing before it on
-        // the line calls anything or names what it changes, and no `&&`, `||`, `?:`, `??` or `?.` decides whether it
-        // runs. What it does, written before the line, then happens where C# does it.
-        bool FirstOnLine(InvocationExpressionSyntax call, ExpressionSyntax receiver)
-        {
-            if (ahead == null || aheadIn == null || call.Ancestors().TakeWhile(a => a != aheadIn).Any(a => a is AnonymousFunctionExpressionSyntax))
-                return false;
-            var guards = Guards(call, aheadIn);
-            if (guards == null || guards.Count > 0)
-                return false;
-            var changed = model.GetSymbolInfo(receiver is MemberAccessExpressionSyntax field ? field.Name : receiver).Symbol;
-            foreach (var node in aheadIn.DescendantNodesAndSelf())
-            {
-                if (node.Span.End > call.SpanStart)
-                    continue;
-                if (node is InvocationExpressionSyntax || node is BaseObjectCreationExpressionSyntax)
-                    return false;
-                if (node is SimpleNameSyntax name && Same(model.GetSymbolInfo(name).Symbol, changed))
-                    return false;
-            }
-            return true;
         }
 
         // ---- A local that is one of two places ----
@@ -1256,9 +1246,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // A collection handed to a method that changes it, where the call's argument names no place (`Fill(new
-        // List<int>())`): the method changes the caller's variable, and there is none. Or where the place is in an
-        // element of a list or a dictionary's value (`Fill(byKey[1])`, `Fill(slots[0].items)`), which the simulation
-        // changes by taking it out and putting it back, as purrc says of a `mut` argument.
+        // List<int>())`): the method changes the caller's variable, and there is none.
         void CollectionArguments(SyntaxNode body)
         {
             SpreadArguments(body); // (Lowerer.Params.cs)
@@ -1279,14 +1267,6 @@ namespace PurrNet.Cheetah.CSharp
                     RefuseAt(argument, "PCS0536", $"`{Short(call.Expression)}` changes the `{lost.Name}` objects it's given, and `{Short(handed)}` makes copies of them in simulated code. Pass the stored list, or change each here: `foreach (var item in {Short(handed is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "ToList" or "ToArray" } } } listed } ? listed.Expression : handed)}) ...`.");
                 else if (!IsPlace(handed))
                     RefuseAt(argument, "PCS0015", $"`{Short(call.Expression)}` changes this {CollectionKind(type)}, so store it in a local first: `var made = {Short(argument.Expression)};`");
-                // (Not taken out for the developer: the list is copied twice. Of an element by
-                // a name for it too: `foreach (var squad in squads) HealAll(squad.units);`)
-                // (Two lists of the class's objects can't be kept, so no copy to put back)
-                else if (IsInElement(handed) && DataIn(type).Any())
-                    RefuseAt(argument, "PCS0015", $"`{Short(call.Expression)}` can't change `{handed}` in place, because it's inside another collection. Loop over it here: `foreach (var item in {handed}) ...`"
-                        + (handed is MemberAccessExpressionSyntax held && IsDataClass(model.GetTypeInfo(held.Expression).Type) ? $", or pass `{held.Expression}` to `{Short(call.Expression)}`, and change its `{held.Name}` there." : "."));
-                else if (IsInElement(handed))
-                    RefuseAt(argument, "PCS0015", $"`{Short(call.Expression)}` can't change `{handed}` in place, because it's inside another collection. Change a copy and put it back: {PutBack(call, argument, handed, InElement(handed), type)}");
             }
         }
 
@@ -1354,64 +1334,6 @@ namespace PurrNet.Cheetah.CSharp
             {
                 model = saved;
             }
-        }
-
-        // Whether a place is in an element of a collection, by the element or by a name for it: `squads[0].units`,
-        // `squad.units` of a loop's squad, or of one a search found.
-        bool IsInElement(ExpressionSyntax place)
-        {
-            for (int guard = 0; guard < 16; guard++)
-            {
-                if (InElement(place) != null)
-                    return true;
-                if (!(model.GetSymbolInfo(Chain(place).Last()).Symbol is ILocalSymbol local) || !IsDataClass(local.Type) && !IsShared(local.Type))
-                    return false;
-                if (local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is ForEachStatementSyntax || FoundList(local, model) != null)
-                    return true;
-                if (!(NamesPlace(local) is ExpressionSyntax named))
-                    return false;
-                place = named;
-            }
-            return false;
-        }
-
-        // The element a place is in, nearest the place: `byKey[1]` of itself, `slots[0]` of `slots[0].items`.
-        static ElementAccessExpressionSyntax InElement(ExpressionSyntax place)
-        {
-            for (var e = place; e != null;)
-            {
-                switch (e)
-                {
-                    case ElementAccessExpressionSyntax element:
-                        return element;
-                    case MemberAccessExpressionSyntax member:
-                        e = Strip(member.Expression);
-                        break;
-                    default:
-                        return null;
-                }
-            }
-            return null;
-        }
-
-        // What to write for a collection in an element handed to a method that changes it: the copy, the call handed
-        // the copy, and the copy put back where it was.
-        string PutBack(InvocationExpressionSyntax call, ArgumentSyntax argument, ExpressionSyntax handed, ElementAccessExpressionSyntax element, ITypeSymbol type)
-        {
-            string Handing(string local)
-            {
-                int from = argument.SpanStart - call.SpanStart;
-                return call.ToString().Substring(0, from) + local + call.ToString().Substring(from + argument.Span.Length) + ";";
-            }
-            // A field of a struct the element is: the struct taken out, its field handed, and the struct put back
-            if (handed is MemberAccessExpressionSyntax field && field.Expression == element && model.GetTypeInfo(element).Type is ITypeSymbol whole && whole.TypeKind == TypeKind.Struct)
-            {
-                string taken = whole.Name.Length > 0 ? char.ToLowerInvariant(whole.Name[0]) + whole.Name.Substring(1) : "taken";
-                return $"`var {taken} = {element}; {Handing(taken + "." + field.Name.Identifier.ValueText)} {element} = {taken};`";
-            }
-            // The element itself (a dictionary's value, a list in a list), copied, since a local given it names it
-            string local = handed is MemberAccessExpressionSyntax named ? named.Name.Identifier.ValueText : CollectionKind(type);
-            return $"`var {local} = {CopyOf(type, handed.ToString())}; {Handing(local)} {handed} = {local};`";
         }
 
         // A struct copied out of a place (`var s = slots[0];`) whose list is handed to a method that changes it: C#

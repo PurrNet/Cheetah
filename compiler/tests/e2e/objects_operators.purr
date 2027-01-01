@@ -1,0 +1,135 @@
+// A class's own operators, in the language of a game whose objects have more than one name: they're handed the objects and
+// give one, as its static methods do. What gives one of the two it was handed gives that very object.
+
+struct Item { int hp; }
+
+struct Money
+{
+    int cents;
+    Item? from;
+    List<int> parts = [1];
+
+    Money operator +(Money a, Money b) { return Money { cents = a.cents + b.cents, from = a.from }; }
+    Money operator |(Money a, Money b) // The greater of the two, itself
+    {
+        if (a.cents >= b.cents) return a;
+        return b;
+    }
+    Money operator -(Money a) { return Money { cents = -a.cents, from = a.from, parts = a.parts }; }
+    Money operator *(Money a, int times) { return Money { cents = a.cents * times }; }
+    Money operator *(int times, Money a) { return a * times; } // Either order
+    Bag operator &(Money a, Money b) { return Bag { first = a, all = [a, b] }; } // Has them both from now on
+    bool operator ==(Money a, Money b) { return a.cents == b.cents; }
+    bool operator !=(Money a, Money b) { return !(a == b); }
+    bool operator <(Money a, Money b) { return a.cents < b.cents; }
+    bool operator >(Money a, Money b) { return a.cents > b.cents; }
+    bool operator !(Money a) { return a.cents == 0; }
+}
+
+struct Bag { Money first; List<Money> all; }
+
+struct Rate // A struct of the language too, which takes an object
+{
+    int percent;
+    Money operator *(Rate r, Money m) { return Money { cents = m.cents * r.percent / 100, from = m.from }; }
+    Item? operator /(Money m, Rate r) { return m.from; }
+}
+
+struct Fee
+{
+    int cents;
+    Fee operator *(Fee a, int times) { return Fee { cents = a.cents * times }; }
+    Fee operator *(int times, Fee a) { return a * times; }
+}
+
+const Fee FEE = Fee { cents = 3 } * 4; // What the build works out
+const int CENTS = (5 * Fee { cents = 2 }).cents;
+
+component Wallet
+{
+    Money mine;
+    Money best;
+    Money sum;
+    Money? maybe;
+    Bag bag;
+    Money made = 3 * Money { cents = 7 };
+    Fee fee = Fee { };
+    int step;
+}
+
+singleton Seen
+{
+    int first; int second; int third; int same; int inner; int listed; int parts; int item; int lent; int fee; int made;
+    bool equal; bool unequal; bool less; bool none; bool nothing;
+}
+
+Money Greater(Money a, Money b) { return a | b; }
+
+int Whole(Wallet w) { return (w.mine + w.best).cents + (-w.sum).cents; }
+
+[Tick]
+system Go(mut Wallet w, mut Seen seen)
+{
+    w.step += 1;
+    if (w.step == 1)
+    {
+        w.mine = Money { cents = 10, from = Item { hp = 5 } };
+        w.best = Money { cents = 4 };
+        w.sum = w.mine + w.best;
+        w.mine.from!.hp = 6; // The sum's too
+        seen.first = w.sum.cents * 100 + (w.sum.from!.hp);
+        return;
+    }
+    if (w.step == 2)
+    {
+        var was = w.sum;
+        w.sum += w.mine; // Another object: `was` is as it was
+        w.sum.cents += 1;
+        seen.second = was.cents * 100 + w.sum.cents;
+        w.best = w.mine | w.best; // `mine` itself
+        w.best.cents += 100;
+        seen.third = w.mine.cents;
+        seen.equal = w.mine == w.best && !(w.sum == w.best);
+        seen.unequal = w.mine != w.sum;
+        seen.less = w.sum < w.mine && !(w.sum > w.mine);
+        return;
+    }
+    if (w.step == 3)
+    {
+        w.bag = w.sum & w.mine;
+        w.bag.first.cents = 7;
+        w.bag.all[1].cents = 8;
+        seen.same = w.sum.cents * 10 + w.mine.cents;
+        mut var other = -w.mine;
+        other.parts.Add(2);
+        seen.parts = w.mine.parts.count * 100 + w.best.parts.count * 10 + w.sum.parts.count;
+        mut var greater = Greater(w.sum, w.mine);
+        greater.cents += 1;
+        seen.inner = w.sum.cents * 10 + w.best.cents;
+        seen.listed = w.bag.all[0].cents * 10 + w.bag.all[1].cents;
+        return;
+    }
+    if (w.step == 4)
+    {
+        var half = Rate { percent = 50 };
+        var lent = half * w.mine;
+        mut var item = (w.mine / half)!;
+        item.hp += 1;
+        seen.item = lent.from!.hp;
+        seen.lent = lent.cents;
+        w.maybe = w.mine * 0;
+        if (w.maybe is Money m) seen.none = !m;
+        seen.nothing = !w.mine;
+        w.fee = FEE;
+        w.fee.cents += 1; // The constant's too: it's the same object
+        w.fee = 1 * w.fee;
+        w.fee.cents = 0;
+        seen.fee = (FEE.cents - 1) * 100 + CENTS;
+        seen.made = w.made.cents + Whole(w);
+    }
+}
+
+event(EarlySpawned) Setup(with Main) { Spawn(Wallet { }); }
+
+scene Main;
+// plain values: Rate

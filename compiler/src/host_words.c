@@ -318,6 +318,24 @@ static const char *const texts[HW_COUNT][COLUMNS] = {
         [DIAG_HOST_WEB] = "length",
         [DIAG_HOST_UNREAL] = "Num()",
     },
+    [HW_COPY_LIST] = {
+        [HOST_ANY] = "make a new one with the same values",
+        [DIAG_HOST_PURR] = "copy it with '.Copy()'",
+        [DIAG_HOST_GODOT] = "copy it with '.duplicate()'",
+    },
+    [HW_COPY_OBJECT] = {
+        [HOST_ANY] = "make a new one with the same values",
+        [DIAG_HOST_PURR] = "copy it with '.Copy()'",
+    },
+    [HW_HAND_LIST] = {
+        [HOST_ANY] = "Hand it a new one there, with the same values",
+        [DIAG_HOST_PURR] = "Hand it a copy there, with '.Copy()'",
+        [DIAG_HOST_GODOT] = "Hand it a copy there, with '.duplicate()'",
+    },
+    [HW_HAND_OBJECT] = {
+        [HOST_ANY] = "Hand it a new one there, with the same values",
+        [DIAG_HOST_PURR] = "Hand it a copy there, with '.Copy()'",
+    },
 };
 
 // A core type in a host's words, by its Purr name with its namespace

@@ -73,3 +73,5 @@ void VisSetComp_Receipt_Aud(mut World world, Entity e, Audience val)
         e.PatchVisibility<Receipt>(v);
     }
 }
+
+// plain values: 

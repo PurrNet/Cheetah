@@ -73,6 +73,16 @@ static place place_of(const expr *e)
     return p;
 }
 
+// Whether a place is in an object, which other names can be the same one's
+static bool in_object(const expr *e)
+{
+    for (; e; e = e->kind == E_MEMBER || e->kind == E_INDEX ? e->object : NULL) {
+        if (e->stored) return true;
+        if (e->kind == E_MEMBER && e->object && e->object->type.kind == TY_STRUCT && e->object->type.decl && e->object->type.decl->is_shared) return true;
+    }
+    return false;
+}
+
 // Whether the entity reads what's written at `p`: that field of any such component, since two names can be one entity's
 static bool entity_reads(const expr *e, const place *p)
 {
@@ -101,7 +111,7 @@ static bool entity_stays(const expr *e)
     case E_NAME:
         return e->bind == BIND_PARAM || e->bind == BIND_LOCAL || e->bind == BIND_CONST;
     case E_MEMBER:
-        return e->swizzle_len <= 0 && entity_stays(e->object);
+        return e->swizzle_len <= 0 && !in_object(e) && entity_stays(e->object);
     case E_INDEX:
         return entity_stays(e->object) && entity_stays(e->lhs);
     case E_CALL: // Entity<Health>(e): the same entity
@@ -116,6 +126,10 @@ static bool entity_stays(const expr *e)
 static void writes(look *k, const expr *target)
 {
     if (!k->entity || !target) return;
+    if (in_object(target)) {
+        k->apart = true;
+        return;
+    }
     const place p = place_of(target);
     // Beside a component's or a singleton's, only a local that holds a plain value: a list can have another name
     if (!p.of && (!p.root || p.root->kind != E_NAME || p.root->bind != BIND_LOCAL || !plain_value(p.root->type))) k->apart = true;
@@ -130,7 +144,8 @@ static bool plain_callee(const decl *m)
 {
     return m && m->body && !m->is_extern && !m->reaches_extern && !m->calls_c && !m->is_async && !m->starts_tasks && !m->asks_tasks
         && !m->is_virtual && !m->is_override && !m->replaced_by && !m->is_worker && !m->acts[0] && !m->acts[1] && !m->spawns && !m->rolls
-        && !m->view_context && !m->takes_action && m->world_uses.count == 0;
+        && !m->view_context && !m->takes_action && m->world_uses.count == 0
+        && !mask_any(m->shared_writes) && !mask_any(m->shared_allocs) && !mask_any(m->shared_rcs);
 }
 
 static void look_expr(look *k, expr *e);
@@ -228,7 +243,7 @@ static void look_expr(look *k, expr *e)
     look_expr(k, e->rhs);
     look_expr(k, e->cond);
     for (int i = 0; i < e->args.count; i++) look_expr(k, e->args.items[i]);
-    for (int i = 0; i < e->written.count; i++) look_expr(k, e->written.items[i]);
+    for (int i = 0; i < e->written.count; i++) if (!written_in_args(e, i)) look_expr(k, e->written.items[i]);
     for (int i = 0; i < e->inits.count; i++) look_expr(k, e->inits.items[i].value);
 }
 

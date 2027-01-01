@@ -1,0 +1,58 @@
+// Objects that two places of the match have, taken over by a new build of the game: objects_carried_test.c
+
+struct Token { }
+
+struct Pack
+{
+    int gold = 3;
+    string name = "none";
+    List<int> scores;
+    Token mark;
+}
+
+component Unit
+{
+    int number;
+    Pack pack;
+}
+
+singleton Board
+{
+    Pack first;
+    Pack second;
+    Token a;
+    Token b;
+    List<Token> tokens;
+    List<int> scores;
+    int ticks;
+    int seen;
+    int tokensSeen;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    board.a = Token { };
+    board.b = board.a;
+    board.first = Pack { gold = 40, name = "first", scores = [7], mark = board.a };
+    board.second = board.first;
+    board.scores = board.first.scores;
+    for (int i = 0; i < 70; i++) board.tokens.Add(i % 2 == 0 ? board.a : Token { });
+    Spawn(Unit { number = 1, pack = board.first });
+    Spawn(Unit { number = 2 });
+}
+
+[Tick]
+system Step(mut Board board, mut Unit unit)
+{
+    if (unit.number == 1) board.ticks++;
+    unit.pack.gold += unit.number;
+    unit.pack.scores.Add(board.ticks);
+    if (unit.number != 1) return;
+    board.tokens.RemoveAt(board.tokens.count - 1);
+    board.tokens.Insert(0, Token { });
+    board.seen = board.second.gold * 1000 + board.scores.count;
+    board.tokensSeen = board.tokens.count;
+}
+// plain values:

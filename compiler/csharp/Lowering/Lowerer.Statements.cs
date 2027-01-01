@@ -82,9 +82,6 @@ namespace PurrNet.Cheetah.CSharp
             // and put back (Lowerer.Data.Changed.cs)
             if (DataStatement(s, depth))
                 return;
-            // `Add(ref row[i], 5);` (Lowerer.Arrays.Lent.cs)
-            if (LentStatement(s, depth))
-                return;
             if (code != null && IdentityStatement(s, depth))
                 return;
             // A value that may be missing, kept as it is: Purr makes its `T?` with statements (Lowerer.Maybe.cs)
@@ -113,9 +110,6 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth, read);
                     if (declared != null)
                         Line(depth, declared + ";");
-                    break;
-                // `if (ready && items.Any(...))`: the chain's loop under the test before it (Lowerer.Linq.cs)
-                case IfStatementSyntax i when ChainIf(i, depth):
                     break;
                 case IfStatementSyntax i:
                     var tested = new List<string>();
@@ -173,7 +167,7 @@ namespace PurrNet.Cheetah.CSharp
                 case ForEachStatementSyntax fe when LoopOverOld(fe, depth):
                     break;
                 // A loop over a chain is the chain's own loop (Lowerer.Linq.cs)
-                case ForEachStatementSyntax fe when ChainOf(fe.Expression, model) is LinqChain chain && ChainLooped(chain):
+                case ForEachStatementSyntax fe when !dataTaken.ContainsKey(Strip(fe.Expression)) && ChainOf(fe.Expression, model) is LinqChain chain && ChainLooped(chain):
                     ChainForeach(fe, chain, depth);
                     break;
                 // `foreach (Transform child in transform)`: the entity's children, in the hierarchy's order (Identity.Children)
@@ -190,6 +184,8 @@ namespace PurrNet.Cheetah.CSharp
                     break;
                 case ForEachStatementSyntax fe when code != null && RegistryOf(fe.Expression, model) != null:
                     Found(fe, false, false, depth);
+                    break;
+                case ForEachStatementSyntax fe when NamedLoop(fe, depth): // (Lowerer.Sharing.cs)
                     break;
                 case ForEachStatementSyntax fe:
                     var source = fe.Expression;
@@ -264,8 +260,8 @@ namespace PurrNet.Cheetah.CSharp
                         Line(depth, read);
                     Line(depth, returned);
                     break;
-                case BreakStatementSyntax _:
-                    Line(depth, "break;");
+                case BreakStatementSyntax exit:
+                    Line(depth, LeavesSpread(exit) ? OwnBreak : "break;"); // (Lowerer.Linq.Many.cs)
                     break;
                 case ContinueStatementSyntax _:
                     Line(depth, "continue;");
@@ -358,8 +354,8 @@ namespace PurrNet.Cheetah.CSharp
                     return declared == null ? null : declared + ";";
                 case ReturnStatementSyntax r:
                     return r.Expression == null ? "return;" : WithAhead(r.Expression, before, () => Return(r.Expression));
-                case BreakStatementSyntax _:
-                    return "break;";
+                case BreakStatementSyntax exit:
+                    return LeavesSpread(exit) ? null : "break;";
                 case ContinueStatementSyntax _:
                     return "continue;";
                 // A coroutine's wait that is one line: `if (done) yield break;`, `while (busy) yield return null;`
@@ -436,7 +432,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // A name for the list a foreach makes and reads: the loop's variable's, with `Items`
-        string LoopLocal(ForEachStatementSyntax fe) => FreshName(fe, fe.Identifier.ValueText + "Items");
+        string LoopLocal(CommonForEachStatementSyntax fe) => FreshName(fe, (fe is ForEachStatementSyntax one ? one.Identifier.ValueText : LoopNames(fe).FirstOrDefault()?.Name ?? "loop") + "Items");
 
         void Switch(SwitchStatementSyntax sw, int depth)
         {
@@ -606,7 +602,7 @@ namespace PurrNet.Cheetah.CSharp
             }
 
             // `var items = bag.items;` in C# is bag's own list: Purr names bag.items wherever items is read.
-            if (allowMut && v.Initializer != null && IsShared(type) && IsLastingPlace(v.Initializer.Value))
+            if (!SayCopies && allowMut && v.Initializer != null && IsShared(type) && IsLastingPlace(v.Initializer.Value))
             {
                 if (Reassigned(local))
                 {
@@ -639,7 +635,7 @@ namespace PurrNet.Cheetah.CSharp
                 return SaysNoType(v.Initializer.Value) ? TypedAndLeft(v.Initializer.Value, v.Identifier.ValueText) : "_ = " + Expression(v.Initializer.Value);
             }
             // `var pick = c ? xs : ys;` changed after: one of two lists in C# (Lowerer.Collections.Methods.cs)
-            if (ChosenCollection(v.Initializer?.Value, local, v))
+            if (!SayCopies && ChosenCollection(v.Initializer?.Value, local, v))
                 return null;
             CopyChanged(v, local);
             if (type is INamedTypeSymbol func && func.ContainingNamespace?.ToDisplayString() == "System" && (func.Name == "Func" || func.Name == "Action") && IsMatchCode() && CodeOfPlace(local) == null)
@@ -864,6 +860,8 @@ namespace PurrNet.Cheetah.CSharp
                     Report(args[0], "PCS0121", "`Sort` needs a lambda with two parameters: `items.Sort((a, b) => a.x.CompareTo(b.x))`.");
                     return true;
                 }
+                if (!ComparisonAllowed(lambda.Body, "Sort")) // (Lowerer.Linq.Changing.cs)
+                    return true;
                 Line(depth, Expression(receiver) + ".Sort(" + lambda.ParameterList.Parameters[0].Identifier.ValueText + ", " + lambda.ParameterList.Parameters[1].Identifier.ValueText + ")");
                 Line(depth, "{");
                 bool saved = sortComparison;

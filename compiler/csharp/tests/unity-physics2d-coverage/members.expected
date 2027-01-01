@@ -1,7 +1,7 @@
 # PurrRigidbody2D: 111 of 141 mapped, 30 refused with their reasons
 # Physics2D: 86 of 261 mapped, 175 refused with their reasons
 # RaycastHit2D: 12 of 14 mapped, 2 refused with their reasons
-# Collider2D: 43 of 82 mapped, 39 refused with their reasons
+# Collider2D: 45 of 84 mapped, 39 refused with their reasons
 # BoxCollider2D: 4 of 7 mapped, 3 refused with their reasons
 # CircleCollider2D: 2 of 3 mapped, 1 refused with their reasons
 # CapsuleCollider2D: 4 of 5 mapped, 1 refused with their reasons
@@ -473,6 +473,7 @@ Collider2D.Raycast(Vector2, RaycastHit2D[], float, int): mapped
 Collider2D.Raycast(Vector2, RaycastHit2D[], float, int, float): refused: PCS0533: `Collider2D.Raycast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
 Collider2D.Raycast(Vector2, RaycastHit2D[], float, int, float, float): refused: PCS0533: `Collider2D.Raycast` can't filter by depth in simulated code. Remove `minDepth` and `maxDepth`.
 Collider2D.attachedRigidbody: refused: PCS0533: `found.attachedRigidbody` isn't simulated. Use `found.GetComponentInParent<PurrRigidbody2D>()`.
+Collider2D.bounceCombine: mapped
 Collider2D.bounciness: mapped
 Collider2D.callbackLayers: refused: PCS0533: `Collider2D.callbackLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
 Collider2D.callbackLayers =: refused: PCS0533: `Collider2D.callbackLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
@@ -491,6 +492,7 @@ Collider2D.forceReceiveLayers =: refused: PCS0533: `Collider2D.forceReceiveLayer
 Collider2D.forceSendLayers: refused: PCS0533: `Collider2D.forceSendLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
 Collider2D.forceSendLayers =: refused: PCS0533: `Collider2D.forceSendLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
 Collider2D.friction: mapped
+Collider2D.frictionCombine: mapped
 Collider2D.includeLayers: refused: PCS0533: `Collider2D.includeLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
 Collider2D.includeLayers =: refused: PCS0533: `Collider2D.includeLayers` isn't supported in simulated physics. Set the object's layer, and choose what it hits in Project Settings > Physics 2D > Layer Collision Matrix.
 Collider2D.isTrigger: mapped
@@ -508,8 +510,8 @@ Collider2D.usedByComposite =: refused: PCS0533: `Collider2D.usedByComposite` isn
 Collider2D.usedByEffector: refused: PCS0533: `Collider2D.usedByEffector` isn't supported in simulated code yet.
 Collider2D.usedByEffector =: refused: PCS0533: `Collider2D.usedByEffector` isn't supported in simulated code yet.
 new Collider2D(): refused: PCS0533: `new Collider2D()` isn't supported in simulated code. Add the collider to the object in the Inspector.
-BoxCollider2D.autoTiling: refused: PCS0510: `box.autoTiling` isn't part of the match, so `P498` can't read it. Keep the value in a field of your class and read that.
-BoxCollider2D.autoTiling =: refused: PCS0510: `box.autoTiling` isn't part of the match, so `P499` can't set it. To change only Unity's own collider, wrap the line: `View(() => GetComponent<BoxCollider2D>().autoTiling = b);`, or move it to a [View] method.
+BoxCollider2D.autoTiling: refused: PCS0510: `box.autoTiling` isn't part of the match, so `P500` can't read it. Keep the value in a field of your class and read that.
+BoxCollider2D.autoTiling =: refused: PCS0510: `box.autoTiling` isn't part of the match, so `P501` can't set it. To change only Unity's own collider, wrap the line: `View(() => GetComponent<BoxCollider2D>().autoTiling = b);`, or move it to a [View] method.
 BoxCollider2D.edgeRadius: mapped
 BoxCollider2D.edgeRadius =: mapped
 BoxCollider2D.size: mapped
@@ -527,22 +529,22 @@ PolygonCollider2D.GetPath(int): refused: PCS0510: `PolygonCollider2D.GetPath` is
 PolygonCollider2D.GetTotalPointCount(): refused: PCS0510: `PolygonCollider2D.GetTotalPointCount` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 PolygonCollider2D.SetPath(int, List<Vector2>): refused: PCS0510: `PolygonCollider2D.SetPath` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 PolygonCollider2D.SetPath(int, Vector2[]): refused: PCS0510: `PolygonCollider2D.SetPath` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
-PolygonCollider2D.autoTiling: refused: PCS0510: `polygon.autoTiling` isn't part of the match, so `P517` can't read it. Keep the value in a field of your class and read that.
-PolygonCollider2D.autoTiling =: refused: PCS0510: `polygon.autoTiling` isn't part of the match, so `P518` can't set it. To change only Unity's own collider, wrap the line: `View(() => GetComponent<PolygonCollider2D>().autoTiling = b);`, or move it to a [View] method.
-PolygonCollider2D.pathCount: refused: PCS0510: `polygon.pathCount` isn't part of the match, so `P519` can't read it. Keep the value in a field of your class and read that.
-PolygonCollider2D.pathCount =: refused: PCS0510: `polygon.pathCount` isn't part of the match, so `P520` can't set it. To change only Unity's own collider, wrap the line: `View(() => GetComponent<PolygonCollider2D>().pathCount = i);`, or move it to a [View] method.
-PolygonCollider2D.points: refused: PCS0510: `polygon.points` isn't part of the match, so `P521` can't read it. Keep the value in a field of your class and read that.
-PolygonCollider2D.points =: refused: PCS0510: `polygon.points` isn't part of the match, so `P522` can't set it. To change only Unity's own collider, wrap the line: `View(() => GetComponent<PolygonCollider2D>().points = (Vector2[])null);`, or move it to a [View] method.
+PolygonCollider2D.autoTiling: refused: PCS0510: `polygon.autoTiling` isn't part of the match, so `P519` can't read it. Keep the value in a field of your class and read that.
+PolygonCollider2D.autoTiling =: refused: PCS0510: `polygon.autoTiling` isn't part of the match, so `P520` can't set it. To change only Unity's own collider, wrap the line: `View(() => GetComponent<PolygonCollider2D>().autoTiling = b);`, or move it to a [View] method.
+PolygonCollider2D.pathCount: refused: PCS0510: `polygon.pathCount` isn't part of the match, so `P521` can't read it. Keep the value in a field of your class and read that.
+PolygonCollider2D.pathCount =: refused: PCS0510: `polygon.pathCount` isn't part of the match, so `P522` can't set it. To change only Unity's own collider, wrap the line: `View(() => GetComponent<PolygonCollider2D>().pathCount = i);`, or move it to a [View] method.
+PolygonCollider2D.points: refused: PCS0510: `polygon.points` isn't part of the match, so `P523` can't read it. Keep the value in a field of your class and read that.
+PolygonCollider2D.points =: refused: PCS0510: `polygon.points` isn't part of the match, so `P524` can't set it. To change only Unity's own collider, wrap the line: `View(() => GetComponent<PolygonCollider2D>().points = (Vector2[])null);`, or move it to a [View] method.
 new PolygonCollider2D(): refused: PCS0533: `new PolygonCollider2D()` isn't supported in simulated code. Add the collider to the object in the Inspector.
 EdgeCollider2D.GetPoints(List<Vector2>): refused: PCS0510: `EdgeCollider2D.GetPoints` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 EdgeCollider2D.Reset(): refused: PCS0510: `EdgeCollider2D.Reset` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
 EdgeCollider2D.SetPoints(List<Vector2>): refused: PCS0510: `EdgeCollider2D.SetPoints` is a Unity API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
-EdgeCollider2D.edgeCount: refused: PCS0510: `edge.edgeCount` isn't part of the match, so `P527` can't read it. Keep the value in a field of your class and read that.
-EdgeCollider2D.edgeRadius: refused: PCS0510: `edge.edgeRadius` isn't part of the match, so `P528` can't read it. Keep the value in a field of your class and read that.
-EdgeCollider2D.edgeRadius =: refused: PCS0510: `edge.edgeRadius` isn't part of the match, so `P529` can't set it. To change only Unity's own collider, wrap the line: `View(() => GetComponent<EdgeCollider2D>().edgeRadius = f);`, or move it to a [View] method.
-EdgeCollider2D.pointCount: refused: PCS0510: `edge.pointCount` isn't part of the match, so `P530` can't read it. Keep the value in a field of your class and read that.
-EdgeCollider2D.points: refused: PCS0510: `edge.points` isn't part of the match, so `P531` can't read it. Keep the value in a field of your class and read that.
-EdgeCollider2D.points =: refused: PCS0510: `edge.points` isn't part of the match, so `P532` can't set it. To change only Unity's own collider, wrap the line: `View(() => GetComponent<EdgeCollider2D>().points = (Vector2[])null);`, or move it to a [View] method.
+EdgeCollider2D.edgeCount: refused: PCS0510: `edge.edgeCount` isn't part of the match, so `P529` can't read it. Keep the value in a field of your class and read that.
+EdgeCollider2D.edgeRadius: refused: PCS0510: `edge.edgeRadius` isn't part of the match, so `P530` can't read it. Keep the value in a field of your class and read that.
+EdgeCollider2D.edgeRadius =: refused: PCS0510: `edge.edgeRadius` isn't part of the match, so `P531` can't set it. To change only Unity's own collider, wrap the line: `View(() => GetComponent<EdgeCollider2D>().edgeRadius = f);`, or move it to a [View] method.
+EdgeCollider2D.pointCount: refused: PCS0510: `edge.pointCount` isn't part of the match, so `P532` can't read it. Keep the value in a field of your class and read that.
+EdgeCollider2D.points: refused: PCS0510: `edge.points` isn't part of the match, so `P533` can't read it. Keep the value in a field of your class and read that.
+EdgeCollider2D.points =: refused: PCS0510: `edge.points` isn't part of the match, so `P534` can't set it. To change only Unity's own collider, wrap the line: `View(() => GetComponent<EdgeCollider2D>().points = (Vector2[])null);`, or move it to a [View] method.
 new EdgeCollider2D(): refused: PCS0533: `new EdgeCollider2D()` isn't supported in simulated code. Add the collider to the object in the Inspector.
 Collision2D.GetContact(int): mapped
 Collision2D.GetContacts(ContactPoint2D[]): refused: PCS0533: `Collision2D.GetContacts` isn't supported in simulated code. Use `collision.contacts`, or `collision.GetContact(i)` up to `collision.contactCount`.

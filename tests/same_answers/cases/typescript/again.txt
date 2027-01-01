@@ -1,0 +1,582 @@
+A field that a class above has and a class says again, `hp: i32 = 3` in a Rat that is an Enemy: one field, which has the start of each class in turn, the class above's constructor in between.
+
+### AgainOwn
+abstract class ItFoe extends Simulated { hp: i32 = 1; armor = 1; first: i32 = 0; items: i32[] = [1]; abstract speed: i32; constructor(n: i32 = 0) { super(); this.first = this.hp + this.peek() + n; } peek(): i32 { return this.hp; } all() { return `${this.hp} ${this.armor} ${this.first} ${this.items.join("-")} ${this.speed}`; } hurt(by: i32) { this.hp -= by; this.items.push(by); } }
+class ItRat extends ItFoe { hp: i32 = 3; speed: i32 = 9; own: i32 = this.hp + 1; }
+class ItKing extends ItRat { hp = 20; items: i32[] = [4, 5]; armor = this.hp + this.speed; constructor(more: i32) { super(more); this.hp += more; } }
+class ItBase extends Simulated { hp: i32 = 1; name = "base"; target: ItBase | null = null; tell() { return `${this.hp} ${this.name}`; } }
+class ItLow extends ItBase { hp: i32 = 5; k: i32 = 2; bite() { this.k += 1; return this.k; } }
+class ItMid extends ItBase { declare hp: i32; name = "mid"; declare target: ItLow | null; go() { return this.target ? this.target.bite() + this.target.k : -1; } }
+class ItOdd extends ItBase { n: i32 = this.step(); hp: i32 = this.step() * 10; m: i32 = this.step(); step() { this.hp += 1; return this.hp; } }
+class ItGiven extends ItBase { constructor(public hp: i32, public name: string = "given") { super(); } }
+export class It extends ItBase {
+    hp: i32 = 3; n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        this.out.push(this.tell()); this.hp += 2; this.out.push(this.tell());
+    }
+}
+
+### AgainMade
+abstract class ItFoe extends Simulated { hp: i32 = 1; armor = 1; first: i32 = 0; items: i32[] = [1]; abstract speed: i32; constructor(n: i32 = 0) { super(); this.first = this.hp + this.peek() + n; } peek(): i32 { return this.hp; } all() { return `${this.hp} ${this.armor} ${this.first} ${this.items.join("-")} ${this.speed}`; } hurt(by: i32) { this.hp -= by; this.items.push(by); } }
+class ItRat extends ItFoe { hp: i32 = 3; speed: i32 = 9; own: i32 = this.hp + 1; }
+class ItKing extends ItRat { hp = 20; items: i32[] = [4, 5]; armor = this.hp + this.speed; constructor(more: i32) { super(more); this.hp += more; } }
+class ItBase extends Simulated { hp: i32 = 1; name = "base"; target: ItBase | null = null; tell() { return `${this.hp} ${this.name}`; } }
+class ItLow extends ItBase { hp: i32 = 5; k: i32 = 2; bite() { this.k += 1; return this.k; } }
+class ItMid extends ItBase { declare hp: i32; name = "mid"; declare target: ItLow | null; go() { return this.target ? this.target.bite() + this.target.k : -1; } }
+class ItOdd extends ItBase { n: i32 = this.step(); hp: i32 = this.step() * 10; m: i32 = this.step(); step() { this.hp += 1; return this.hp; } }
+class ItGiven extends ItBase { constructor(public hp: i32, public name: string = "given") { super(); } }
+export class It extends ItBase {
+    hp: i32 = 3; n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItRat(); this.out.push(r.all()); r.hurt(2); this.out.push(`${r.all()} ${r.own}`);
+    }
+}
+
+### AgainMadeWith
+abstract class ItFoe extends Simulated { hp: i32 = 1; armor = 1; first: i32 = 0; items: i32[] = [1]; abstract speed: i32; constructor(n: i32 = 0) { super(); this.first = this.hp + this.peek() + n; } peek(): i32 { return this.hp; } all() { return `${this.hp} ${this.armor} ${this.first} ${this.items.join("-")} ${this.speed}`; } hurt(by: i32) { this.hp -= by; this.items.push(by); } }
+class ItRat extends ItFoe { hp: i32 = 3; speed: i32 = 9; own: i32 = this.hp + 1; }
+class ItKing extends ItRat { hp = 20; items: i32[] = [4, 5]; armor = this.hp + this.speed; constructor(more: i32) { super(more); this.hp += more; } }
+class ItBase extends Simulated { hp: i32 = 1; name = "base"; target: ItBase | null = null; tell() { return `${this.hp} ${this.name}`; } }
+class ItLow extends ItBase { hp: i32 = 5; k: i32 = 2; bite() { this.k += 1; return this.k; } }
+class ItMid extends ItBase { declare hp: i32; name = "mid"; declare target: ItLow | null; go() { return this.target ? this.target.bite() + this.target.k : -1; } }
+class ItOdd extends ItBase { n: i32 = this.step(); hp: i32 = this.step() * 10; m: i32 = this.step(); step() { this.hp += 1; return this.hp; } }
+class ItGiven extends ItBase { constructor(public hp: i32, public name: string = "given") { super(); } }
+export class It extends ItBase {
+    hp: i32 = 3; n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItRat(4); this.out.push(r.all()); const e: ItFoe = r; e.hurt(1); this.out.push(`${e.hp} ${r.hp} ${e.all()}`);
+    }
+}
+
+### AgainThrice
+abstract class ItFoe extends Simulated { hp: i32 = 1; armor = 1; first: i32 = 0; items: i32[] = [1]; abstract speed: i32; constructor(n: i32 = 0) { super(); this.first = this.hp + this.peek() + n; } peek(): i32 { return this.hp; } all() { return `${this.hp} ${this.armor} ${this.first} ${this.items.join("-")} ${this.speed}`; } hurt(by: i32) { this.hp -= by; this.items.push(by); } }
+class ItRat extends ItFoe { hp: i32 = 3; speed: i32 = 9; own: i32 = this.hp + 1; }
+class ItKing extends ItRat { hp = 20; items: i32[] = [4, 5]; armor = this.hp + this.speed; constructor(more: i32) { super(more); this.hp += more; } }
+class ItBase extends Simulated { hp: i32 = 1; name = "base"; target: ItBase | null = null; tell() { return `${this.hp} ${this.name}`; } }
+class ItLow extends ItBase { hp: i32 = 5; k: i32 = 2; bite() { this.k += 1; return this.k; } }
+class ItMid extends ItBase { declare hp: i32; name = "mid"; declare target: ItLow | null; go() { return this.target ? this.target.bite() + this.target.k : -1; } }
+class ItOdd extends ItBase { n: i32 = this.step(); hp: i32 = this.step() * 10; m: i32 = this.step(); step() { this.hp += 1; return this.hp; } }
+class ItGiven extends ItBase { constructor(public hp: i32, public name: string = "given") { super(); } }
+export class It extends ItBase {
+    hp: i32 = 3; n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItKing(4); this.out.push(r.all()); r.hurt(2); this.out.push(`${r.all()} ${r.own}`);
+    }
+}
+
+### AgainSpawned
+abstract class ItFoe extends Simulated { hp: i32 = 1; armor = 1; first: i32 = 0; items: i32[] = [1]; abstract speed: i32; constructor(n: i32 = 0) { super(); this.first = this.hp + this.peek() + n; } peek(): i32 { return this.hp; } all() { return `${this.hp} ${this.armor} ${this.first} ${this.items.join("-")} ${this.speed}`; } hurt(by: i32) { this.hp -= by; this.items.push(by); } }
+class ItRat extends ItFoe { hp: i32 = 3; speed: i32 = 9; own: i32 = this.hp + 1; }
+class ItKing extends ItRat { hp = 20; items: i32[] = [4, 5]; armor = this.hp + this.speed; constructor(more: i32) { super(more); this.hp += more; } }
+class ItBase extends Simulated { hp: i32 = 1; name = "base"; target: ItBase | null = null; tell() { return `${this.hp} ${this.name}`; } }
+class ItLow extends ItBase { hp: i32 = 5; k: i32 = 2; bite() { this.k += 1; return this.k; } }
+class ItMid extends ItBase { declare hp: i32; name = "mid"; declare target: ItLow | null; go() { return this.target ? this.target.bite() + this.target.k : -1; } }
+class ItOdd extends ItBase { n: i32 = this.step(); hp: i32 = this.step() * 10; m: i32 = this.step(); step() { this.hp += 1; return this.hp; } }
+class ItGiven extends ItBase { constructor(public hp: i32, public name: string = "given") { super(); } }
+export class It extends ItBase {
+    hp: i32 = 3; n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = ItRat.spawn({ hp: 50 }); this.out.push(`${r.all()} ${r.own}`);
+    }
+}
+
+### AgainSpawnedPlainly
+abstract class ItFoe extends Simulated { hp: i32 = 1; armor = 1; first: i32 = 0; items: i32[] = [1]; abstract speed: i32; constructor(n: i32 = 0) { super(); this.first = this.hp + this.peek() + n; } peek(): i32 { return this.hp; } all() { return `${this.hp} ${this.armor} ${this.first} ${this.items.join("-")} ${this.speed}`; } hurt(by: i32) { this.hp -= by; this.items.push(by); } }
+class ItRat extends ItFoe { hp: i32 = 3; speed: i32 = 9; own: i32 = this.hp + 1; }
+class ItKing extends ItRat { hp = 20; items: i32[] = [4, 5]; armor = this.hp + this.speed; constructor(more: i32) { super(more); this.hp += more; } }
+class ItBase extends Simulated { hp: i32 = 1; name = "base"; target: ItBase | null = null; tell() { return `${this.hp} ${this.name}`; } }
+class ItLow extends ItBase { hp: i32 = 5; k: i32 = 2; bite() { this.k += 1; return this.k; } }
+class ItMid extends ItBase { declare hp: i32; name = "mid"; declare target: ItLow | null; go() { return this.target ? this.target.bite() + this.target.k : -1; } }
+class ItOdd extends ItBase { n: i32 = this.step(); hp: i32 = this.step() * 10; m: i32 = this.step(); step() { this.hp += 1; return this.hp; } }
+class ItGiven extends ItBase { constructor(public hp: i32, public name: string = "given") { super(); } }
+export class It extends ItBase {
+    hp: i32 = 3; n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = ItLow.spawn({ hp: 50 }); this.out.push(r.tell()); const q = ItLow.spawn(); this.out.push(q.tell());
+    }
+}
+
+### AgainOtherGiven
+abstract class ItFoe extends Simulated { hp: i32 = 1; armor = 1; first: i32 = 0; items: i32[] = [1]; abstract speed: i32; constructor(n: i32 = 0) { super(); this.first = this.hp + this.peek() + n; } peek(): i32 { return this.hp; } all() { return `${this.hp} ${this.armor} ${this.first} ${this.items.join("-")} ${this.speed}`; } hurt(by: i32) { this.hp -= by; this.items.push(by); } }
+class ItRat extends ItFoe { hp: i32 = 3; speed: i32 = 9; own: i32 = this.hp + 1; }
+class ItKing extends ItRat { hp = 20; items: i32[] = [4, 5]; armor = this.hp + this.speed; constructor(more: i32) { super(more); this.hp += more; } }
+class ItBase extends Simulated { hp: i32 = 1; name = "base"; target: ItBase | null = null; tell() { return `${this.hp} ${this.name}`; } }
+class ItLow extends ItBase { hp: i32 = 5; k: i32 = 2; bite() { this.k += 1; return this.k; } }
+class ItMid extends ItBase { declare hp: i32; name = "mid"; declare target: ItLow | null; go() { return this.target ? this.target.bite() + this.target.k : -1; } }
+class ItOdd extends ItBase { n: i32 = this.step(); hp: i32 = this.step() * 10; m: i32 = this.step(); step() { this.hp += 1; return this.hp; } }
+class ItGiven extends ItBase { constructor(public hp: i32, public name: string = "given") { super(); } }
+export class It extends ItBase {
+    hp: i32 = 3; n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = ItLow.spawn({ name: "x" }); this.out.push(r.tell());
+    }
+}
+
+### AgainDeclared
+abstract class ItFoe extends Simulated { hp: i32 = 1; armor = 1; first: i32 = 0; items: i32[] = [1]; abstract speed: i32; constructor(n: i32 = 0) { super(); this.first = this.hp + this.peek() + n; } peek(): i32 { return this.hp; } all() { return `${this.hp} ${this.armor} ${this.first} ${this.items.join("-")} ${this.speed}`; } hurt(by: i32) { this.hp -= by; this.items.push(by); } }
+class ItRat extends ItFoe { hp: i32 = 3; speed: i32 = 9; own: i32 = this.hp + 1; }
+class ItKing extends ItRat { hp = 20; items: i32[] = [4, 5]; armor = this.hp + this.speed; constructor(more: i32) { super(more); this.hp += more; } }
+class ItBase extends Simulated { hp: i32 = 1; name = "base"; target: ItBase | null = null; tell() { return `${this.hp} ${this.name}`; } }
+class ItLow extends ItBase { hp: i32 = 5; k: i32 = 2; bite() { this.k += 1; return this.k; } }
+class ItMid extends ItBase { declare hp: i32; name = "mid"; declare target: ItLow | null; go() { return this.target ? this.target.bite() + this.target.k : -1; } }
+class ItOdd extends ItBase { n: i32 = this.step(); hp: i32 = this.step() * 10; m: i32 = this.step(); step() { this.hp += 1; return this.hp; } }
+class ItGiven extends ItBase { constructor(public hp: i32, public name: string = "given") { super(); } }
+export class It extends ItBase {
+    hp: i32 = 3; n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = ItMid.spawn({ hp: 7 }); this.out.push(r.tell()); const q = new ItMid(); this.out.push(q.tell());
+    }
+}
+
+### AgainNarrower
+abstract class ItFoe extends Simulated { hp: i32 = 1; armor = 1; first: i32 = 0; items: i32[] = [1]; abstract speed: i32; constructor(n: i32 = 0) { super(); this.first = this.hp + this.peek() + n; } peek(): i32 { return this.hp; } all() { return `${this.hp} ${this.armor} ${this.first} ${this.items.join("-")} ${this.speed}`; } hurt(by: i32) { this.hp -= by; this.items.push(by); } }
+class ItRat extends ItFoe { hp: i32 = 3; speed: i32 = 9; own: i32 = this.hp + 1; }
+class ItKing extends ItRat { hp = 20; items: i32[] = [4, 5]; armor = this.hp + this.speed; constructor(more: i32) { super(more); this.hp += more; } }
+class ItBase extends Simulated { hp: i32 = 1; name = "base"; target: ItBase | null = null; tell() { return `${this.hp} ${this.name}`; } }
+class ItLow extends ItBase { hp: i32 = 5; k: i32 = 2; bite() { this.k += 1; return this.k; } }
+class ItMid extends ItBase { declare hp: i32; name = "mid"; declare target: ItLow | null; go() { return this.target ? this.target.bite() + this.target.k : -1; } }
+class ItOdd extends ItBase { n: i32 = this.step(); hp: i32 = this.step() * 10; m: i32 = this.step(); step() { this.hp += 1; return this.hp; } }
+class ItGiven extends ItBase { constructor(public hp: i32, public name: string = "given") { super(); } }
+export class It extends ItBase {
+    hp: i32 = 3; n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItMid(); const l = new ItLow(); r.target = l; this.out.push(`${r.go()} ${l.k} ${r.target!.k}`); const b: ItBase = r; this.out.push(`${b.target!.hp}`);
+    }
+}
+
+### AgainWorkedOut
+abstract class ItFoe extends Simulated { hp: i32 = 1; armor = 1; first: i32 = 0; items: i32[] = [1]; abstract speed: i32; constructor(n: i32 = 0) { super(); this.first = this.hp + this.peek() + n; } peek(): i32 { return this.hp; } all() { return `${this.hp} ${this.armor} ${this.first} ${this.items.join("-")} ${this.speed}`; } hurt(by: i32) { this.hp -= by; this.items.push(by); } }
+class ItRat extends ItFoe { hp: i32 = 3; speed: i32 = 9; own: i32 = this.hp + 1; }
+class ItKing extends ItRat { hp = 20; items: i32[] = [4, 5]; armor = this.hp + this.speed; constructor(more: i32) { super(more); this.hp += more; } }
+class ItBase extends Simulated { hp: i32 = 1; name = "base"; target: ItBase | null = null; tell() { return `${this.hp} ${this.name}`; } }
+class ItLow extends ItBase { hp: i32 = 5; k: i32 = 2; bite() { this.k += 1; return this.k; } }
+class ItMid extends ItBase { declare hp: i32; name = "mid"; declare target: ItLow | null; go() { return this.target ? this.target.bite() + this.target.k : -1; } }
+class ItOdd extends ItBase { n: i32 = this.step(); hp: i32 = this.step() * 10; m: i32 = this.step(); step() { this.hp += 1; return this.hp; } }
+class ItGiven extends ItBase { constructor(public hp: i32, public name: string = "given") { super(); } }
+export class It extends ItBase {
+    hp: i32 = 3; n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItOdd(); this.out.push(`${r.n} ${r.hp} ${r.m}`);
+    }
+}
+
+### AgainByParameter
+abstract class ItFoe extends Simulated { hp: i32 = 1; armor = 1; first: i32 = 0; items: i32[] = [1]; abstract speed: i32; constructor(n: i32 = 0) { super(); this.first = this.hp + this.peek() + n; } peek(): i32 { return this.hp; } all() { return `${this.hp} ${this.armor} ${this.first} ${this.items.join("-")} ${this.speed}`; } hurt(by: i32) { this.hp -= by; this.items.push(by); } }
+class ItRat extends ItFoe { hp: i32 = 3; speed: i32 = 9; own: i32 = this.hp + 1; }
+class ItKing extends ItRat { hp = 20; items: i32[] = [4, 5]; armor = this.hp + this.speed; constructor(more: i32) { super(more); this.hp += more; } }
+class ItBase extends Simulated { hp: i32 = 1; name = "base"; target: ItBase | null = null; tell() { return `${this.hp} ${this.name}`; } }
+class ItLow extends ItBase { hp: i32 = 5; k: i32 = 2; bite() { this.k += 1; return this.k; } }
+class ItMid extends ItBase { declare hp: i32; name = "mid"; declare target: ItLow | null; go() { return this.target ? this.target.bite() + this.target.k : -1; } }
+class ItOdd extends ItBase { n: i32 = this.step(); hp: i32 = this.step() * 10; m: i32 = this.step(); step() { this.hp += 1; return this.hp; } }
+class ItGiven extends ItBase { constructor(public hp: i32, public name: string = "given") { super(); } }
+export class It extends ItBase {
+    hp: i32 = 3; n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItGiven(6); this.out.push(r.tell());
+    }
+}
+
+### AgainInPlain
+class ItSoul { a: i32 = 1; b: i32 = 2; l: i32[] = [1]; seen: i32 = 0; constructor() { this.seen = this.a + this.sum(); } sum() { return this.a * 10 + this.b; } add() { this.l.push(7); return this.l.length; } }
+class ItWolf extends ItSoul { a: i32 = 5; l: i32[] = [3, 4]; override sum() { return this.a * 100 + this.b; } grow() { this.a += 1; this.l.push(9); return this.a; } }
+class ItCub extends ItWolf { a = 8; b = 4; constructor() { super(); this.seen += this.a; } }
+class ItBare { a: i32 = 1; b: i32 = 2; sum() { return this.a * 10 + this.b; } }
+class ItBareLow extends ItBare { a = 6; c = 1; grow() { this.a += 1; return this.a; } }
+class ItKeep { constructor(public a: i32, public n: i32 = 2) { } both() { return this.a * 10 + this.n; } }
+class ItKeepLow extends ItKeep { a = 7; constructor(x: i32) { super(x); } }
+class ItKeepMore extends ItKeep { constructor(public a: i32, public n: i32) { super(a + 1, n + 1); this.a += 1; } }
+class ItHeld { on: ItBare = new ItBare(); tell() { return this.on.a; } }
+class ItHeldLow extends ItHeld { declare on: ItBareLow; constructor() { super(); this.on = new ItBareLow(); } more() { return this.on.grow(); } }
+class ItHeldVal extends ItHeld { on: ItBareLow = new ItBareLow(); more() { return this.on.grow(); } }
+class ItHeldNew extends ItHeld { on = new ItBareLow(); more() { return this.on.grow(); } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const w = new ItWolf(); this.out.push(`${w.a} ${w.b} ${w.seen} ${w.sum()}`); const s: ItSoul = w; this.out.push(`${s.sum()} ${s.a}`);
+    }
+}
+
+### AgainListInPlain
+class ItSoul { a: i32 = 1; b: i32 = 2; l: i32[] = [1]; seen: i32 = 0; constructor() { this.seen = this.a + this.sum(); } sum() { return this.a * 10 + this.b; } add() { this.l.push(7); return this.l.length; } }
+class ItWolf extends ItSoul { a: i32 = 5; l: i32[] = [3, 4]; override sum() { return this.a * 100 + this.b; } grow() { this.a += 1; this.l.push(9); return this.a; } }
+class ItCub extends ItWolf { a = 8; b = 4; constructor() { super(); this.seen += this.a; } }
+class ItBare { a: i32 = 1; b: i32 = 2; sum() { return this.a * 10 + this.b; } }
+class ItBareLow extends ItBare { a = 6; c = 1; grow() { this.a += 1; return this.a; } }
+class ItKeep { constructor(public a: i32, public n: i32 = 2) { } both() { return this.a * 10 + this.n; } }
+class ItKeepLow extends ItKeep { a = 7; constructor(x: i32) { super(x); } }
+class ItKeepMore extends ItKeep { constructor(public a: i32, public n: i32) { super(a + 1, n + 1); this.a += 1; } }
+class ItHeld { on: ItBare = new ItBare(); tell() { return this.on.a; } }
+class ItHeldLow extends ItHeld { declare on: ItBareLow; constructor() { super(); this.on = new ItBareLow(); } more() { return this.on.grow(); } }
+class ItHeldVal extends ItHeld { on: ItBareLow = new ItBareLow(); more() { return this.on.grow(); } }
+class ItHeldNew extends ItHeld { on = new ItBareLow(); more() { return this.on.grow(); } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const w = new ItWolf(); this.out.push(`${w.add()} ${w.l.length} ${w.grow()} ${w.l.join()} ${w.a}`);
+    }
+}
+
+### AgainThriceInPlain
+class ItSoul { a: i32 = 1; b: i32 = 2; l: i32[] = [1]; seen: i32 = 0; constructor() { this.seen = this.a + this.sum(); } sum() { return this.a * 10 + this.b; } add() { this.l.push(7); return this.l.length; } }
+class ItWolf extends ItSoul { a: i32 = 5; l: i32[] = [3, 4]; override sum() { return this.a * 100 + this.b; } grow() { this.a += 1; this.l.push(9); return this.a; } }
+class ItCub extends ItWolf { a = 8; b = 4; constructor() { super(); this.seen += this.a; } }
+class ItBare { a: i32 = 1; b: i32 = 2; sum() { return this.a * 10 + this.b; } }
+class ItBareLow extends ItBare { a = 6; c = 1; grow() { this.a += 1; return this.a; } }
+class ItKeep { constructor(public a: i32, public n: i32 = 2) { } both() { return this.a * 10 + this.n; } }
+class ItKeepLow extends ItKeep { a = 7; constructor(x: i32) { super(x); } }
+class ItKeepMore extends ItKeep { constructor(public a: i32, public n: i32) { super(a + 1, n + 1); this.a += 1; } }
+class ItHeld { on: ItBare = new ItBare(); tell() { return this.on.a; } }
+class ItHeldLow extends ItHeld { declare on: ItBareLow; constructor() { super(); this.on = new ItBareLow(); } more() { return this.on.grow(); } }
+class ItHeldVal extends ItHeld { on: ItBareLow = new ItBareLow(); more() { return this.on.grow(); } }
+class ItHeldNew extends ItHeld { on = new ItBareLow(); more() { return this.on.grow(); } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const w = new ItCub(); this.out.push(`${w.a} ${w.b} ${w.seen} ${w.sum()} ${w.grow()} ${w.a}`);
+    }
+}
+
+### AgainWithNoMaker
+class ItSoul { a: i32 = 1; b: i32 = 2; l: i32[] = [1]; seen: i32 = 0; constructor() { this.seen = this.a + this.sum(); } sum() { return this.a * 10 + this.b; } add() { this.l.push(7); return this.l.length; } }
+class ItWolf extends ItSoul { a: i32 = 5; l: i32[] = [3, 4]; override sum() { return this.a * 100 + this.b; } grow() { this.a += 1; this.l.push(9); return this.a; } }
+class ItCub extends ItWolf { a = 8; b = 4; constructor() { super(); this.seen += this.a; } }
+class ItBare { a: i32 = 1; b: i32 = 2; sum() { return this.a * 10 + this.b; } }
+class ItBareLow extends ItBare { a = 6; c = 1; grow() { this.a += 1; return this.a; } }
+class ItKeep { constructor(public a: i32, public n: i32 = 2) { } both() { return this.a * 10 + this.n; } }
+class ItKeepLow extends ItKeep { a = 7; constructor(x: i32) { super(x); } }
+class ItKeepMore extends ItKeep { constructor(public a: i32, public n: i32) { super(a + 1, n + 1); this.a += 1; } }
+class ItHeld { on: ItBare = new ItBare(); tell() { return this.on.a; } }
+class ItHeldLow extends ItHeld { declare on: ItBareLow; constructor() { super(); this.on = new ItBareLow(); } more() { return this.on.grow(); } }
+class ItHeldVal extends ItHeld { on: ItBareLow = new ItBareLow(); more() { return this.on.grow(); } }
+class ItHeldNew extends ItHeld { on = new ItBareLow(); more() { return this.on.grow(); } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const w = new ItBareLow(); this.out.push(`${w.a} ${w.b} ${w.c} ${w.sum()}`); const s: ItBare = w; this.out.push(`${s.a}`);
+    }
+}
+
+### AgainAfterKept
+class ItSoul { a: i32 = 1; b: i32 = 2; l: i32[] = [1]; seen: i32 = 0; constructor() { this.seen = this.a + this.sum(); } sum() { return this.a * 10 + this.b; } add() { this.l.push(7); return this.l.length; } }
+class ItWolf extends ItSoul { a: i32 = 5; l: i32[] = [3, 4]; override sum() { return this.a * 100 + this.b; } grow() { this.a += 1; this.l.push(9); return this.a; } }
+class ItCub extends ItWolf { a = 8; b = 4; constructor() { super(); this.seen += this.a; } }
+class ItBare { a: i32 = 1; b: i32 = 2; sum() { return this.a * 10 + this.b; } }
+class ItBareLow extends ItBare { a = 6; c = 1; grow() { this.a += 1; return this.a; } }
+class ItKeep { constructor(public a: i32, public n: i32 = 2) { } both() { return this.a * 10 + this.n; } }
+class ItKeepLow extends ItKeep { a = 7; constructor(x: i32) { super(x); } }
+class ItKeepMore extends ItKeep { constructor(public a: i32, public n: i32) { super(a + 1, n + 1); this.a += 1; } }
+class ItHeld { on: ItBare = new ItBare(); tell() { return this.on.a; } }
+class ItHeldLow extends ItHeld { declare on: ItBareLow; constructor() { super(); this.on = new ItBareLow(); } more() { return this.on.grow(); } }
+class ItHeldVal extends ItHeld { on: ItBareLow = new ItBareLow(); more() { return this.on.grow(); } }
+class ItHeldNew extends ItHeld { on = new ItBareLow(); more() { return this.on.grow(); } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const w = new ItKeepLow(3); this.out.push(`${w.a} ${w.n} ${w.both()}`);
+    }
+}
+
+### AgainKeptTwice
+class ItSoul { a: i32 = 1; b: i32 = 2; l: i32[] = [1]; seen: i32 = 0; constructor() { this.seen = this.a + this.sum(); } sum() { return this.a * 10 + this.b; } add() { this.l.push(7); return this.l.length; } }
+class ItWolf extends ItSoul { a: i32 = 5; l: i32[] = [3, 4]; override sum() { return this.a * 100 + this.b; } grow() { this.a += 1; this.l.push(9); return this.a; } }
+class ItCub extends ItWolf { a = 8; b = 4; constructor() { super(); this.seen += this.a; } }
+class ItBare { a: i32 = 1; b: i32 = 2; sum() { return this.a * 10 + this.b; } }
+class ItBareLow extends ItBare { a = 6; c = 1; grow() { this.a += 1; return this.a; } }
+class ItKeep { constructor(public a: i32, public n: i32 = 2) { } both() { return this.a * 10 + this.n; } }
+class ItKeepLow extends ItKeep { a = 7; constructor(x: i32) { super(x); } }
+class ItKeepMore extends ItKeep { constructor(public a: i32, public n: i32) { super(a + 1, n + 1); this.a += 1; } }
+class ItHeld { on: ItBare = new ItBare(); tell() { return this.on.a; } }
+class ItHeldLow extends ItHeld { declare on: ItBareLow; constructor() { super(); this.on = new ItBareLow(); } more() { return this.on.grow(); } }
+class ItHeldVal extends ItHeld { on: ItBareLow = new ItBareLow(); more() { return this.on.grow(); } }
+class ItHeldNew extends ItHeld { on = new ItBareLow(); more() { return this.on.grow(); } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const w = new ItKeepMore(3, 4); this.out.push(`${w.a} ${w.n} ${w.both()}`);
+    }
+}
+
+### AgainHeld
+class ItSoul { a: i32 = 1; b: i32 = 2; l: i32[] = [1]; seen: i32 = 0; constructor() { this.seen = this.a + this.sum(); } sum() { return this.a * 10 + this.b; } add() { this.l.push(7); return this.l.length; } }
+class ItWolf extends ItSoul { a: i32 = 5; l: i32[] = [3, 4]; override sum() { return this.a * 100 + this.b; } grow() { this.a += 1; this.l.push(9); return this.a; } }
+class ItCub extends ItWolf { a = 8; b = 4; constructor() { super(); this.seen += this.a; } }
+class ItBare { a: i32 = 1; b: i32 = 2; sum() { return this.a * 10 + this.b; } }
+class ItBareLow extends ItBare { a = 6; c = 1; grow() { this.a += 1; return this.a; } }
+class ItKeep { constructor(public a: i32, public n: i32 = 2) { } both() { return this.a * 10 + this.n; } }
+class ItKeepLow extends ItKeep { a = 7; constructor(x: i32) { super(x); } }
+class ItKeepMore extends ItKeep { constructor(public a: i32, public n: i32) { super(a + 1, n + 1); this.a += 1; } }
+class ItHeld { on: ItBare = new ItBare(); tell() { return this.on.a; } }
+class ItHeldLow extends ItHeld { declare on: ItBareLow; constructor() { super(); this.on = new ItBareLow(); } more() { return this.on.grow(); } }
+class ItHeldVal extends ItHeld { on: ItBareLow = new ItBareLow(); more() { return this.on.grow(); } }
+class ItHeldNew extends ItHeld { on = new ItBareLow(); more() { return this.on.grow(); } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const w = new ItHeldVal(); this.out.push(`${w.tell()} ${w.more()} ${w.tell()} ${w.on.a}`);
+    }
+}
+
+### AgainDeclaredHeld
+class ItSoul { a: i32 = 1; b: i32 = 2; l: i32[] = [1]; seen: i32 = 0; constructor() { this.seen = this.a + this.sum(); } sum() { return this.a * 10 + this.b; } add() { this.l.push(7); return this.l.length; } }
+class ItWolf extends ItSoul { a: i32 = 5; l: i32[] = [3, 4]; override sum() { return this.a * 100 + this.b; } grow() { this.a += 1; this.l.push(9); return this.a; } }
+class ItCub extends ItWolf { a = 8; b = 4; constructor() { super(); this.seen += this.a; } }
+class ItBare { a: i32 = 1; b: i32 = 2; sum() { return this.a * 10 + this.b; } }
+class ItBareLow extends ItBare { a = 6; c = 1; grow() { this.a += 1; return this.a; } }
+class ItKeep { constructor(public a: i32, public n: i32 = 2) { } both() { return this.a * 10 + this.n; } }
+class ItKeepLow extends ItKeep { a = 7; constructor(x: i32) { super(x); } }
+class ItKeepMore extends ItKeep { constructor(public a: i32, public n: i32) { super(a + 1, n + 1); this.a += 1; } }
+class ItHeld { on: ItBare = new ItBare(); tell() { return this.on.a; } }
+class ItHeldLow extends ItHeld { declare on: ItBareLow; constructor() { super(); this.on = new ItBareLow(); } more() { return this.on.grow(); } }
+class ItHeldVal extends ItHeld { on: ItBareLow = new ItBareLow(); more() { return this.on.grow(); } }
+class ItHeldNew extends ItHeld { on = new ItBareLow(); more() { return this.on.grow(); } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const w = new ItHeldLow(); this.out.push(`${w.tell()} ${w.more()} ${w.tell()} ${w.on.a}`);
+    }
+}
+
+### AgainHeldNoType
+class ItSoul { a: i32 = 1; b: i32 = 2; l: i32[] = [1]; seen: i32 = 0; constructor() { this.seen = this.a + this.sum(); } sum() { return this.a * 10 + this.b; } add() { this.l.push(7); return this.l.length; } }
+class ItWolf extends ItSoul { a: i32 = 5; l: i32[] = [3, 4]; override sum() { return this.a * 100 + this.b; } grow() { this.a += 1; this.l.push(9); return this.a; } }
+class ItCub extends ItWolf { a = 8; b = 4; constructor() { super(); this.seen += this.a; } }
+class ItBare { a: i32 = 1; b: i32 = 2; sum() { return this.a * 10 + this.b; } }
+class ItBareLow extends ItBare { a = 6; c = 1; grow() { this.a += 1; return this.a; } }
+class ItKeep { constructor(public a: i32, public n: i32 = 2) { } both() { return this.a * 10 + this.n; } }
+class ItKeepLow extends ItKeep { a = 7; constructor(x: i32) { super(x); } }
+class ItKeepMore extends ItKeep { constructor(public a: i32, public n: i32) { super(a + 1, n + 1); this.a += 1; } }
+class ItHeld { on: ItBare = new ItBare(); tell() { return this.on.a; } }
+class ItHeldLow extends ItHeld { declare on: ItBareLow; constructor() { super(); this.on = new ItBareLow(); } more() { return this.on.grow(); } }
+class ItHeldVal extends ItHeld { on: ItBareLow = new ItBareLow(); more() { return this.on.grow(); } }
+class ItHeldNew extends ItHeld { on = new ItBareLow(); more() { return this.on.grow(); } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const w = new ItHeldNew(); this.out.push(`${w.tell()} ${w.more()} ${w.tell()} ${w.on.a}`);
+    }
+}
+
+### AgainNumbers
+type ItStats = { hp: i32; speed: number };
+class ItBase extends Simulated { stats = { hp: 3, speed: 1.5 }; typed: ItStats = { hp: 1, speed: 2 }; items = [1]; names = ["a"]; byKey = new Map<string, i32>(); seen = new Set<i32>(); mode: "walk" | "run" = "walk"; open = false; at = new Vec3(1, 2, 3); best?: i32; low: i32 | null = null; readonly max: i32 = 4; tell() { return `${this.stats.hp} ${this.stats.speed} ${this.typed.hp} ${this.items.join()} ${this.names.join()} ${this.byKey.size} ${this.seen.size} ${this.mode} ${this.open} ${this.at.x} ${this.best === undefined} ${this.low === null} ${this.max}`; } }
+class ItLow extends ItBase { stats = { hp: 7, speed: 2.5 }; typed = { hp: 9, speed: 4 }; items = [4, 5]; names: string[] = []; }
+class ItMid extends ItBase { mode: "walk" | "run" = "run"; open = true; at = new Vec3(9, 9, 9); best?: i32 = 5; low: i32 | null = 2; readonly max: i32 = 8; more() { return this.best! / 2 + this.max / 4; } }
+class ItTwo extends ItMid { best?: i32 = undefined; low = null; stats = { ...this.typed }; max = this.stats.hp + 1; items = this.names.length ? [7] : [8]; seen = new Set([1, 2]); }
+class ItCount extends Simulated { hp = 10; power = 1.5; hit() { this.hp -= this.power; return this.hp; } half() { return this.hp / 4; } }
+class ItCountLow extends ItCount { hp = 7; power = 2; }
+class ItBag extends Simulated { items: i32[] = [1]; kept: i32[] = []; keep() { this.kept = [...this.items]; } push(n: i32) { this.items.push(n); } }
+class ItBagLow extends ItBag { items: i32[] = [5]; put(n: i32) { this.items.push(n); this.push(n + 1); return `${this.items.join()} ${this.kept.join()}`; } }
+export class It extends ItCount {
+    hp = 3; out: string[] = [];
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.hp} ${this.hit()} ${this.half()}`);
+    }
+}
+
+### AgainNumbersMade
+type ItStats = { hp: i32; speed: number };
+class ItBase extends Simulated { stats = { hp: 3, speed: 1.5 }; typed: ItStats = { hp: 1, speed: 2 }; items = [1]; names = ["a"]; byKey = new Map<string, i32>(); seen = new Set<i32>(); mode: "walk" | "run" = "walk"; open = false; at = new Vec3(1, 2, 3); best?: i32; low: i32 | null = null; readonly max: i32 = 4; tell() { return `${this.stats.hp} ${this.stats.speed} ${this.typed.hp} ${this.items.join()} ${this.names.join()} ${this.byKey.size} ${this.seen.size} ${this.mode} ${this.open} ${this.at.x} ${this.best === undefined} ${this.low === null} ${this.max}`; } }
+class ItLow extends ItBase { stats = { hp: 7, speed: 2.5 }; typed = { hp: 9, speed: 4 }; items = [4, 5]; names: string[] = []; }
+class ItMid extends ItBase { mode: "walk" | "run" = "run"; open = true; at = new Vec3(9, 9, 9); best?: i32 = 5; low: i32 | null = 2; readonly max: i32 = 8; more() { return this.best! / 2 + this.max / 4; } }
+class ItTwo extends ItMid { best?: i32 = undefined; low = null; stats = { ...this.typed }; max = this.stats.hp + 1; items = this.names.length ? [7] : [8]; seen = new Set([1, 2]); }
+class ItCount extends Simulated { hp = 10; power = 1.5; hit() { this.hp -= this.power; return this.hp; } half() { return this.hp / 4; } }
+class ItCountLow extends ItCount { hp = 7; power = 2; }
+class ItBag extends Simulated { items: i32[] = [1]; kept: i32[] = []; keep() { this.kept = [...this.items]; } push(n: i32) { this.items.push(n); } }
+class ItBagLow extends ItBag { items: i32[] = [5]; put(n: i32) { this.items.push(n); this.push(n + 1); return `${this.items.join()} ${this.kept.join()}`; } }
+export class It extends ItCount {
+    hp = 3; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItCountLow(); this.out.push(`${r.hp} ${r.hit()} ${r.half()} ${r.power}`); const b = new ItCount(); this.out.push(`${b.hp} ${b.hit()}`);
+    }
+}
+
+### AgainOfEveryType
+type ItStats = { hp: i32; speed: number };
+class ItBase extends Simulated { stats = { hp: 3, speed: 1.5 }; typed: ItStats = { hp: 1, speed: 2 }; items = [1]; names = ["a"]; byKey = new Map<string, i32>(); seen = new Set<i32>(); mode: "walk" | "run" = "walk"; open = false; at = new Vec3(1, 2, 3); best?: i32; low: i32 | null = null; readonly max: i32 = 4; tell() { return `${this.stats.hp} ${this.stats.speed} ${this.typed.hp} ${this.items.join()} ${this.names.join()} ${this.byKey.size} ${this.seen.size} ${this.mode} ${this.open} ${this.at.x} ${this.best === undefined} ${this.low === null} ${this.max}`; } }
+class ItLow extends ItBase { stats = { hp: 7, speed: 2.5 }; typed = { hp: 9, speed: 4 }; items = [4, 5]; names: string[] = []; }
+class ItMid extends ItBase { mode: "walk" | "run" = "run"; open = true; at = new Vec3(9, 9, 9); best?: i32 = 5; low: i32 | null = 2; readonly max: i32 = 8; more() { return this.best! / 2 + this.max / 4; } }
+class ItTwo extends ItMid { best?: i32 = undefined; low = null; stats = { ...this.typed }; max = this.stats.hp + 1; items = this.names.length ? [7] : [8]; seen = new Set([1, 2]); }
+class ItCount extends Simulated { hp = 10; power = 1.5; hit() { this.hp -= this.power; return this.hp; } half() { return this.hp / 4; } }
+class ItCountLow extends ItCount { hp = 7; power = 2; }
+class ItBag extends Simulated { items: i32[] = [1]; kept: i32[] = []; keep() { this.kept = [...this.items]; } push(n: i32) { this.items.push(n); } }
+class ItBagLow extends ItBag { items: i32[] = [5]; put(n: i32) { this.items.push(n); this.push(n + 1); return `${this.items.join()} ${this.kept.join()}`; } }
+export class It extends ItCount {
+    hp = 3; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItMid(); this.out.push(r.tell()); this.out.push(`${r.more()}`);
+    }
+}
+
+### AgainOfNone
+type ItStats = { hp: i32; speed: number };
+class ItBase extends Simulated { stats = { hp: 3, speed: 1.5 }; typed: ItStats = { hp: 1, speed: 2 }; items = [1]; names = ["a"]; byKey = new Map<string, i32>(); seen = new Set<i32>(); mode: "walk" | "run" = "walk"; open = false; at = new Vec3(1, 2, 3); best?: i32; low: i32 | null = null; readonly max: i32 = 4; tell() { return `${this.stats.hp} ${this.stats.speed} ${this.typed.hp} ${this.items.join()} ${this.names.join()} ${this.byKey.size} ${this.seen.size} ${this.mode} ${this.open} ${this.at.x} ${this.best === undefined} ${this.low === null} ${this.max}`; } }
+class ItLow extends ItBase { stats = { hp: 7, speed: 2.5 }; typed = { hp: 9, speed: 4 }; items = [4, 5]; names: string[] = []; }
+class ItMid extends ItBase { mode: "walk" | "run" = "run"; open = true; at = new Vec3(9, 9, 9); best?: i32 = 5; low: i32 | null = 2; readonly max: i32 = 8; more() { return this.best! / 2 + this.max / 4; } }
+class ItTwo extends ItMid { best?: i32 = undefined; low = null; stats = { ...this.typed }; max = this.stats.hp + 1; items = this.names.length ? [7] : [8]; seen = new Set([1, 2]); }
+class ItCount extends Simulated { hp = 10; power = 1.5; hit() { this.hp -= this.power; return this.hp; } half() { return this.hp / 4; } }
+class ItCountLow extends ItCount { hp = 7; power = 2; }
+class ItBag extends Simulated { items: i32[] = [1]; kept: i32[] = []; keep() { this.kept = [...this.items]; } push(n: i32) { this.items.push(n); } }
+class ItBagLow extends ItBag { items: i32[] = [5]; put(n: i32) { this.items.push(n); this.push(n + 1); return `${this.items.join()} ${this.kept.join()}`; } }
+export class It extends ItCount {
+    hp = 3; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItTwo(); this.out.push(r.tell()); r.stats.hp += 1; this.out.push(`${r.stats.hp} ${r.typed.hp}`);
+    }
+}
+
+### AgainListsKept
+type ItStats = { hp: i32; speed: number };
+class ItBase extends Simulated { stats = { hp: 3, speed: 1.5 }; typed: ItStats = { hp: 1, speed: 2 }; items = [1]; names = ["a"]; byKey = new Map<string, i32>(); seen = new Set<i32>(); mode: "walk" | "run" = "walk"; open = false; at = new Vec3(1, 2, 3); best?: i32; low: i32 | null = null; readonly max: i32 = 4; tell() { return `${this.stats.hp} ${this.stats.speed} ${this.typed.hp} ${this.items.join()} ${this.names.join()} ${this.byKey.size} ${this.seen.size} ${this.mode} ${this.open} ${this.at.x} ${this.best === undefined} ${this.low === null} ${this.max}`; } }
+class ItLow extends ItBase { stats = { hp: 7, speed: 2.5 }; typed = { hp: 9, speed: 4 }; items = [4, 5]; names: string[] = []; }
+class ItMid extends ItBase { mode: "walk" | "run" = "run"; open = true; at = new Vec3(9, 9, 9); best?: i32 = 5; low: i32 | null = 2; readonly max: i32 = 8; more() { return this.best! / 2 + this.max / 4; } }
+class ItTwo extends ItMid { best?: i32 = undefined; low = null; stats = { ...this.typed }; max = this.stats.hp + 1; items = this.names.length ? [7] : [8]; seen = new Set([1, 2]); }
+class ItCount extends Simulated { hp = 10; power = 1.5; hit() { this.hp -= this.power; return this.hp; } half() { return this.hp / 4; } }
+class ItCountLow extends ItCount { hp = 7; power = 2; }
+class ItBag extends Simulated { items: i32[] = [1]; kept: i32[] = []; keep() { this.kept = [...this.items]; } push(n: i32) { this.items.push(n); } }
+class ItBagLow extends ItBag { items: i32[] = [5]; put(n: i32) { this.items.push(n); this.push(n + 1); return `${this.items.join()} ${this.kept.join()}`; } }
+export class It extends ItCount {
+    hp = 3; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItBagLow(); r.keep(); this.out.push(r.put(7)); r.keep(); this.out.push(r.put(1));
+    }
+}
+
+### AgainObjects
+type ItStats = { hp: i32; speed: number };
+class ItBase extends Simulated { stats = { hp: 3, speed: 1.5 }; typed: ItStats = { hp: 1, speed: 2 }; items = [1]; names = ["a"]; tell() { return `${this.stats.hp} ${this.stats.speed} ${this.typed.hp} ${this.items.join()} ${this.names.join()}`; } }
+class ItLow extends ItBase { stats = { hp: 7, speed: 2.5 }; typed = { hp: 9, speed: 4 }; items = [4, 5]; names: string[] = []; up() { this.stats.hp += 1; return this.stats.hp; } }
+class ItPlain { stats = { hp: 3, speed: 1.5 }; items = [1]; tell() { return `${this.stats.hp} ${this.items.join()}`; } }
+class ItPlainLow extends ItPlain { stats = { hp: 7, speed: 2.5 }; items = [4, 5]; up() { this.stats.hp += 1; return this.stats.hp; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItLow(); this.out.push(r.tell()); this.out.push(`${r.up()} ${r.tell()}`); const b = new ItBase(); this.out.push(b.tell());
+    }
+}
+
+### AgainObjectsInPlain
+type ItStats = { hp: i32; speed: number };
+class ItBase extends Simulated { stats = { hp: 3, speed: 1.5 }; typed: ItStats = { hp: 1, speed: 2 }; items = [1]; names = ["a"]; tell() { return `${this.stats.hp} ${this.stats.speed} ${this.typed.hp} ${this.items.join()} ${this.names.join()}`; } }
+class ItLow extends ItBase { stats = { hp: 7, speed: 2.5 }; typed = { hp: 9, speed: 4 }; items = [4, 5]; names: string[] = []; up() { this.stats.hp += 1; return this.stats.hp; } }
+class ItPlain { stats = { hp: 3, speed: 1.5 }; items = [1]; tell() { return `${this.stats.hp} ${this.items.join()}`; } }
+class ItPlainLow extends ItPlain { stats = { hp: 7, speed: 2.5 }; items = [4, 5]; up() { this.stats.hp += 1; return this.stats.hp; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItPlainLow(); this.out.push(r.tell()); this.out.push(`${r.up()} ${r.tell()}`); const b = new ItPlain(); this.out.push(b.tell());
+    }
+}
+
+### AgainOrder
+type ItS = { hp: i32; by: i32 };
+class ItBase extends Simulated { s: ItS = { hp: 1, by: 2 }; mine: ItS = { hp: 5, by: 6 }; l: i32[] = [1]; other: i32[] = []; hold() { this.mine = this.s; } keep() { this.other = this.l; } }
+class ItLow extends ItBase { s: ItS = { hp: 9, by: 8 }; l: i32[] = [2]; k: i32 = 0; up() { this.s.hp += 1; } add() { this.l.push(3); } }
+class ItSame extends ItBase { k: i32 = 0; up() { this.s.hp += 1; } add() { this.l.push(3); } }
+class ItOrder extends Simulated { n: i32 = 0; a: i32 = this.next(); b: i32 = this.next() * 10; log = ""; next() { this.n += 1; return this.n; } constructor(by: i32 = 0) { super(); this.log = `${this.a} ${this.b} ${this.n} ${by}`; } }
+class ItOrderLow extends ItOrder { b: i32 = this.next() * 100; c: i32 = this.next(); a: i32 = this.next() * 1000; constructor(readonly by: i32) { super(by + 1); this.b += by; } }
+class ItOver extends ItOrder { override next() { this.n += 5; return this.n; } a: i32 = this.b; }
+abstract class ItAbs extends Simulated { abstract hp: i32; abstract name: string; list: i32[] = []; tell() { return `${this.name}${this.hp}`; } }
+class ItAbsA extends ItAbs { hp: i32 = 4; name = "a"; }
+class ItAbsB extends ItAbs { constructor(public hp: i32, public name: string) { super(); } }
+class ItAbsC extends ItAbsA { name = "c"; tell() { return `${super.tell()}!`; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; all: ItAbs[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItOrder(); this.out.push(`${r.a} ${r.b} ${r.n} ${r.log}`);
+    }
+}
+
+### AgainOrderUnder
+type ItS = { hp: i32; by: i32 };
+class ItBase extends Simulated { s: ItS = { hp: 1, by: 2 }; mine: ItS = { hp: 5, by: 6 }; l: i32[] = [1]; other: i32[] = []; hold() { this.mine = this.s; } keep() { this.other = this.l; } }
+class ItLow extends ItBase { s: ItS = { hp: 9, by: 8 }; l: i32[] = [2]; k: i32 = 0; up() { this.s.hp += 1; } add() { this.l.push(3); } }
+class ItSame extends ItBase { k: i32 = 0; up() { this.s.hp += 1; } add() { this.l.push(3); } }
+class ItOrder extends Simulated { n: i32 = 0; a: i32 = this.next(); b: i32 = this.next() * 10; log = ""; next() { this.n += 1; return this.n; } constructor(by: i32 = 0) { super(); this.log = `${this.a} ${this.b} ${this.n} ${by}`; } }
+class ItOrderLow extends ItOrder { b: i32 = this.next() * 100; c: i32 = this.next(); a: i32 = this.next() * 1000; constructor(readonly by: i32) { super(by + 1); this.b += by; } }
+class ItOver extends ItOrder { override next() { this.n += 5; return this.n; } a: i32 = this.b; }
+abstract class ItAbs extends Simulated { abstract hp: i32; abstract name: string; list: i32[] = []; tell() { return `${this.name}${this.hp}`; } }
+class ItAbsA extends ItAbs { hp: i32 = 4; name = "a"; }
+class ItAbsB extends ItAbs { constructor(public hp: i32, public name: string) { super(); } }
+class ItAbsC extends ItAbsA { name = "c"; tell() { return `${super.tell()}!`; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; all: ItAbs[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItOrderLow(3); this.out.push(`${r.a} ${r.b} ${r.c} ${r.n} ${r.log} ${r.by}`);
+    }
+}
+
+### AgainOverridden
+type ItS = { hp: i32; by: i32 };
+class ItBase extends Simulated { s: ItS = { hp: 1, by: 2 }; mine: ItS = { hp: 5, by: 6 }; l: i32[] = [1]; other: i32[] = []; hold() { this.mine = this.s; } keep() { this.other = this.l; } }
+class ItLow extends ItBase { s: ItS = { hp: 9, by: 8 }; l: i32[] = [2]; k: i32 = 0; up() { this.s.hp += 1; } add() { this.l.push(3); } }
+class ItSame extends ItBase { k: i32 = 0; up() { this.s.hp += 1; } add() { this.l.push(3); } }
+class ItOrder extends Simulated { n: i32 = 0; a: i32 = this.next(); b: i32 = this.next() * 10; log = ""; next() { this.n += 1; return this.n; } constructor(by: i32 = 0) { super(); this.log = `${this.a} ${this.b} ${this.n} ${by}`; } }
+class ItOrderLow extends ItOrder { b: i32 = this.next() * 100; c: i32 = this.next(); a: i32 = this.next() * 1000; constructor(readonly by: i32) { super(by + 1); this.b += by; } }
+class ItOver extends ItOrder { override next() { this.n += 5; return this.n; } a: i32 = this.b; }
+abstract class ItAbs extends Simulated { abstract hp: i32; abstract name: string; list: i32[] = []; tell() { return `${this.name}${this.hp}`; } }
+class ItAbsA extends ItAbs { hp: i32 = 4; name = "a"; }
+class ItAbsB extends ItAbs { constructor(public hp: i32, public name: string) { super(); } }
+class ItAbsC extends ItAbsA { name = "c"; tell() { return `${super.tell()}!`; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; all: ItAbs[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItOver(); this.out.push(`${r.a} ${r.b} ${r.n} ${r.log}`);
+    }
+}
+
+### AgainAbstract
+type ItS = { hp: i32; by: i32 };
+class ItBase extends Simulated { s: ItS = { hp: 1, by: 2 }; mine: ItS = { hp: 5, by: 6 }; l: i32[] = [1]; other: i32[] = []; hold() { this.mine = this.s; } keep() { this.other = this.l; } }
+class ItLow extends ItBase { s: ItS = { hp: 9, by: 8 }; l: i32[] = [2]; k: i32 = 0; up() { this.s.hp += 1; } add() { this.l.push(3); } }
+class ItSame extends ItBase { k: i32 = 0; up() { this.s.hp += 1; } add() { this.l.push(3); } }
+class ItOrder extends Simulated { n: i32 = 0; a: i32 = this.next(); b: i32 = this.next() * 10; log = ""; next() { this.n += 1; return this.n; } constructor(by: i32 = 0) { super(); this.log = `${this.a} ${this.b} ${this.n} ${by}`; } }
+class ItOrderLow extends ItOrder { b: i32 = this.next() * 100; c: i32 = this.next(); a: i32 = this.next() * 1000; constructor(readonly by: i32) { super(by + 1); this.b += by; } }
+class ItOver extends ItOrder { override next() { this.n += 5; return this.n; } a: i32 = this.b; }
+abstract class ItAbs extends Simulated { abstract hp: i32; abstract name: string; list: i32[] = []; tell() { return `${this.name}${this.hp}`; } }
+class ItAbsA extends ItAbs { hp: i32 = 4; name = "a"; }
+class ItAbsB extends ItAbs { constructor(public hp: i32, public name: string) { super(); } }
+class ItAbsC extends ItAbsA { name = "c"; tell() { return `${super.tell()}!`; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; all: ItAbs[] = [];
+    @on(Events.Spawned) run() {
+        this.all.push(new ItAbsA()); this.all.push(new ItAbsB(7, "b")); this.all.push(new ItAbsC()); this.out.push(this.all.map(a => a.tell()).join()); for (const a of this.all) a.hp += 1; this.out.push(this.all.map(a => a.hp).join());
+    }
+}
+
+### AgainObjectShared: refused PTS0002
+type ItS = { hp: i32; by: i32 };
+class ItBase extends Simulated { s: ItS = { hp: 1, by: 2 }; mine: ItS = { hp: 5, by: 6 }; l: i32[] = [1]; other: i32[] = []; hold() { this.mine = this.s; } keep() { this.other = this.l; } }
+class ItLow extends ItBase { s: ItS = { hp: 9, by: 8 }; l: i32[] = [2]; k: i32 = 0; up() { this.s.hp += 1; } add() { this.l.push(3); } }
+class ItSame extends ItBase { k: i32 = 0; up() { this.s.hp += 1; } add() { this.l.push(3); } }
+class ItOrder extends Simulated { n: i32 = 0; a: i32 = this.next(); b: i32 = this.next() * 10; log = ""; next() { this.n += 1; return this.n; } constructor(by: i32 = 0) { super(); this.log = `${this.a} ${this.b} ${this.n} ${by}`; } }
+class ItOrderLow extends ItOrder { b: i32 = this.next() * 100; c: i32 = this.next(); a: i32 = this.next() * 1000; constructor(readonly by: i32) { super(by + 1); this.b += by; } }
+class ItOver extends ItOrder { override next() { this.n += 5; return this.n; } a: i32 = this.b; }
+abstract class ItAbs extends Simulated { abstract hp: i32; abstract name: string; list: i32[] = []; tell() { return `${this.name}${this.hp}`; } }
+class ItAbsA extends ItAbs { hp: i32 = 4; name = "a"; }
+class ItAbsB extends ItAbs { constructor(public hp: i32, public name: string) { super(); } }
+class ItAbsC extends ItAbsA { name = "c"; tell() { return `${super.tell()}!`; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; all: ItAbs[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItLow(); r.hold(); r.up(); this.out.push(`${r.mine.hp} ${r.s.hp} ${r.other.length} ${r.l.length}`);
+    }
+}
+
+### AgainListShared: refused PTS0002
+type ItS = { hp: i32; by: i32 };
+class ItBase extends Simulated { s: ItS = { hp: 1, by: 2 }; mine: ItS = { hp: 5, by: 6 }; l: i32[] = [1]; other: i32[] = []; hold() { this.mine = this.s; } keep() { this.other = this.l; } }
+class ItLow extends ItBase { s: ItS = { hp: 9, by: 8 }; l: i32[] = [2]; k: i32 = 0; up() { this.s.hp += 1; } add() { this.l.push(3); } }
+class ItSame extends ItBase { k: i32 = 0; up() { this.s.hp += 1; } add() { this.l.push(3); } }
+class ItOrder extends Simulated { n: i32 = 0; a: i32 = this.next(); b: i32 = this.next() * 10; log = ""; next() { this.n += 1; return this.n; } constructor(by: i32 = 0) { super(); this.log = `${this.a} ${this.b} ${this.n} ${by}`; } }
+class ItOrderLow extends ItOrder { b: i32 = this.next() * 100; c: i32 = this.next(); a: i32 = this.next() * 1000; constructor(readonly by: i32) { super(by + 1); this.b += by; } }
+class ItOver extends ItOrder { override next() { this.n += 5; return this.n; } a: i32 = this.b; }
+abstract class ItAbs extends Simulated { abstract hp: i32; abstract name: string; list: i32[] = []; tell() { return `${this.name}${this.hp}`; } }
+class ItAbsA extends ItAbs { hp: i32 = 4; name = "a"; }
+class ItAbsB extends ItAbs { constructor(public hp: i32, public name: string) { super(); } }
+class ItAbsC extends ItAbsA { name = "c"; tell() { return `${super.tell()}!`; } }
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; all: ItAbs[] = [];
+    @on(Events.Spawned) run() {
+        const r = new ItLow(); r.keep(); r.add(); this.out.push(`${r.mine.hp} ${r.s.hp} ${r.other.length} ${r.l.length}`);
+    }
+}

@@ -4526,6 +4526,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Locals"), [&] { CheckLocals(Match, World); } },
 		{ TEXT("Outputs"), [&] { CheckOutputs(Match, World); } },
 		{ TEXT("References"), [&] { CheckReferences(Match, World); } },
+		{ TEXT("TwoNames"), [&] { CheckTwoNames(Match, World); } },
 		{ TEXT("ViewCalls"), [&] { CheckViewCalls(Match, World); } },
 		{ TEXT("NativeEvents"), [&] { CheckNativeEvents(Match, World); } },
 		{ TEXT("Parts"), [&] { CheckParts(Match, World); } },
@@ -4573,6 +4574,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Shortcuts"), [&] { CheckShortcuts(Match, World); } },
 		{ TEXT("Packets"), [&] { CheckPackets(Match, World); } },
 		{ TEXT("Killed"), [&] { CheckKilled(World); } },
+		{ TEXT("Glides"), [&] { CheckGlides(Match, World); } },
 	};
 	TArray<FString> Names;
 	Only.ParseIntoArray(Names, TEXT(","));

@@ -141,8 +141,14 @@ func texts(_delta: float) -> void:
 #@simulate
 func ways(_delta: float) -> void:
 	Navigation.find_path(Vector3.UP * bump(1), Vector3.UP * bump(2), pick(3).corners, bump(4))
+	Navigation.find_path(Vector3.ZERO, Vector3.ONE, way(), 1)
 	turn = Quaternion(Basis.looking_at(Vector3.UP * bump(1), Vector3.RIGHT * bump(2), bump(3) > 2))
 	turn = Quaternion(Basis.looking_at(Vector3.FORWARD, Vector3.UP, true))
+
+
+func way() -> Array[Vector3]:
+	bump(5)
+	return corners
 
 
 # A line that leaves what Godot's method gives still does what it's given

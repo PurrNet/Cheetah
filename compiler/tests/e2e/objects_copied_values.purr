@@ -1,0 +1,136 @@
+// Purr's own code: each '=', local, argument, value given back and loop variable here is a copy of the whole thing, and a
+// place is the one it names as the write is made, whatever language its type is of (objects_copied.purr)
+
+int ReadBeside(Hero hero, mut Hero other) { other.a.mods.Add(1); return hero.a.mods.count; }
+Slot Same(Slot slot) { return slot; }
+int ReadAfter(Slot slot, mut Hero hero) { hero.a.hp = 40; hero.a.mods.Add(1); return slot.hp * 10 + slot.mods.count; }
+int Replace(mut Hero hero) { hero.a = Slot { hp = 1, mods = [1, 2, 3] }; return 9; }
+List<Slot> Twice(Slot slot) { return [slot, slot]; }
+bool Find(Hero hero, out Slot slot) { slot = hero.a; return true; }
+
+Hero Fresh() { return Hero { a = Slot { hp = 1, mods = [1] }, b = Slot { hp = 2, mods = [2, 2] }, by = [0: Slot { hp = 3, mods = [3] }], path = [1, 2, 3] }; }
+
+event(EarlySpawned) Copies(with Main, mut Saw saw, mut Store store)
+{
+    mut var hero = Fresh();
+    hero.b = hero.a;
+    hero.a.hp = 5;
+    hero.a.mods.Add(6);
+    saw.assigned = hero.b.hp;
+    saw.inner = hero.b.mods.count;
+
+    // Two names the other language gave one thing stay so, until one is given another
+    Share(hero);
+    hero.a.hp = 7;
+    saw.shared = hero.b.hp;
+    hero.a = hero.b;
+    hero.a.hp = 8;
+    saw.apart = hero.b.hp;
+
+    mut var mine = Slot { hp = 11, mods = [1] };
+    Put(hero, mine);
+    mine.hp = 99;
+    mine.mods.Add(1);
+    saw.handed = hero.a.hp * 10 + hero.a.mods.count;
+    saw.one = Bump(hero.a) == hero.b.hp ? 1 : 0;
+    mut var got = Held(hero);
+    got.hp = 50;
+    got.mods.Clear();
+    saw.given = hero.a.hp * 10 + hero.a.mods.count;
+
+    hero = Fresh();
+    var was = hero;
+    hero.a.mods.Add(4);
+    hero.path.Add(4);
+    saw.whole = was.a.mods.count * 10 + was.path.count;
+    store.best = hero.a;
+    var stored = store;
+    store.best.hp = 77;
+    saw.single = stored.best.hp;
+    Send(Hurt { by = hero.a });
+    hero.a.hp = 90;
+}
+
+// A loop's variable with its type written, a map's pairs, a component that's spawned, and what a task gives
+event(EarlySpawned) Forms(with Main, mut Saw saw)
+{
+    mut var hero = Fresh();
+    hero.pack.slots = [Slot { hp = 1 }, Slot { hp = 2 }];
+    foreach (Slot slot in hero.pack.slots) { hero.pack.slots[0].hp = 9; hero.pack.slots[1].hp = 9; saw.typed = saw.typed * 10 + slot.hp; }
+    foreach (var pair in hero.by) { hero.by[0].mods.Add(3); saw.pairs = pair.key * 100 + pair.value.hp * 10 + pair.value.mods.count; }
+    hero.pack.slots[1].hp = 3;
+    hero.pack.slots.Sort(a, b) { return Cost(a) < Cost(b); }
+    saw.sorted = hero.pack.slots[0].hp;
+    Spawn(hero);
+    hero.a.hp = 70;
+}
+
+async Slot MakeSlot(Slot from) { await Wait.Ticks(1); return from; }
+
+event(Spawned) Go(mut Hero hero, mut Saw saw)
+{
+    hero.a.mods.Add(1);
+    saw.spawned = hero.a.hp * 10 + hero.a.mods.count;
+    hero.making = MakeSlot(hero.a);
+    hero.a.hp = 80;
+    Wait(hero.a);
+}
+
+async void Wait(Slot slot) given (mut Hero hero, mut Saw saw)
+{
+    mut var made = await MakeSlot(slot);
+    made.hp += 1;
+    saw.waited = made.hp * 100 + slot.hp;
+    mut var other = await MakeLater(slot);
+    other.hp += 2;
+    saw.kept = other.hp * 100 + slot.hp;
+}
+
+// What was sent is what it was then, and one thing in the two places the other language gave it
+[Tick]
+system Later(mut Store store, mut Saw saw)
+{
+    store.best.hp += 1;
+    saw.sent = store.kept.hp;
+}
+
+event(EarlySpawned) Places(with Main, mut Saw saw)
+{
+    mut var hero = Fresh();
+    saw.param = ReadAfter(hero.a, hero);
+
+    hero = Fresh();
+    hero.pack.slots = [hero.a, hero.a];
+    hero.pack.slots[0].hp = 30;
+    saw.listed = hero.pack.slots[1].hp * 10 + hero.a.hp;
+    foreach (var slot in hero.pack.slots) { hero.pack.slots[0].hp = 60; hero.pack.slots[1].hp = 60; saw.rows = saw.rows * 100 + slot.hp; }
+    if (Find(hero, out var found)) { hero.a.hp = 12; saw.out_was = found.hp; }
+    hero.found = hero.a;
+    if (hero.found is Slot now) { hero.a.hp = 13; hero.found = Slot { hp = 14 }; saw.is_was = now.hp; }
+    mut var picked = saw.rows > 0 ? hero.a : hero.b;
+    picked.hp = 0;
+    saw.chosen = hero.a.hp;
+
+    // A key that isn't there is added, and one that is has its own
+    hero.by[4].hp = 6;
+    hero.by[4].mods.Add(1);
+    saw.added = hero.by[4].hp * 10 + hero.by[4].mods.count;
+    saw.missing = hero.by.count;
+    if (hero.by.TryGet(0, out var three)) { hero.by[0].hp = 33; saw.got = three.hp; }
+
+    hero.lines[3].Put(1);
+    hero.lines[3].Put(2);
+    saw.lines = hero.lines[3].items.count * 100 + hero.lines[3].Head() * 10 + hero.lines.count + hero.lines[8].Head();
+
+    // The place is the one there once the line's calls have run
+    hero.a.hp = Replace(hero);
+    saw.late = hero.a.hp;
+    hero.a.mods[0] = Replace(hero);
+    saw.late_list = hero.a.mods[0] * 10 + hero.a.mods.count;
+
+    // ...and a loop goes through the list its place has each round
+    hero.pack.slots = [Slot { hp = 1 }, Slot { hp = 2 }, Slot { hp = 3 }];
+    foreach (var slot in hero.pack.slots) { hero.pack.slots = Twice(slot); saw.rounds++; }
+    hero.a.mods = [1, 2, 3];
+    foreach (int mod in hero.a.mods) { hero.a = Slot { mods = [4, 5] }; saw.spelled = saw.spelled * 10 + mod; }
+}

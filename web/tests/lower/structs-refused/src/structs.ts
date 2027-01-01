@@ -72,7 +72,7 @@ export class Uses extends Simulated {
         const long = { x: 1, y: 2, z: 3 } as Cell; // expect: PTS0002
         const from: Cell = { x: 1, y: 2 };
         const more: Cell = { ...from, ...this.piece }; // expect: PTS0002 includes: this.piece.y may be missing. Write y: this.piece.y ?? ... after it.
-        const far: Cell = { ...this.position, x: 1 }; // expect: PTS0002 includes: Can't spread a Vec3 here. Write each field as field: value.
+        const far: Cell = { ...this.position, x: 1 }; // expect: PTS0002 includes: The match can't spread a Vec3 here. Write each field as field: value.
         const fraction: Cell = { x: 0.5, y: 0 }; // expect: PTS0005
         const text = `${from}`; // expect: PTS0002
     }

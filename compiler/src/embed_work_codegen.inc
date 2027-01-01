@@ -94,7 +94,7 @@ static void gen_embed_work_types(gen *g, const layout_decls *types)
             for (int k = 0; k < fn->params.count; k++) {
                 sb member = {0};
                 sb_printf(&member, "a%d", k);
-                embed_work_field(o, types, of.data, member.data, fn->params.items[k].name, embed_work_type(fn->params.items[k].type));
+                embed_work_field(o, types, of.data, member.data, fn->params.items[k].outside_name.len ? fn->params.items[k].outside_name : fn->params.items[k].name, embed_work_type(fn->params.items[k].type));
             }
             sb_put(o, "};\n\n");
         }

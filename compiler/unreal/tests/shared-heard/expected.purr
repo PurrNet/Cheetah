@@ -23,7 +23,7 @@ component ABoxer
     int Sore = 0;
 }
 
-int FKnuckles_Op_of(FKnuckles self, int Hands)
+int FKnuckles_Op_of(purr_ref FKnuckles self, int Hands)
 {
     return Hands * self.Each;
 }

@@ -24,6 +24,7 @@ static bool wait_type_tells(const type t, const int depth)
 {
     if (t.kind == TY_RESIDENT || t.kind == TY_LOCAL_ENTITY || t.kind == TY_ACTION || t.kind == TY_WORLD || t.kind == TY_QUERY || depth > 16) return false;
     if (!t.decl || t.kind == TY_ENUM || t.kind == TY_ENTITY) return true;
+    if (t.decl->is_shared) return false; // Where the object is among the match's own
     if (t.decl->task_handle) return !t.decl->task_local;
     if (depth && (t.kind == TY_OPTIONAL || t.kind == TY_FAILABLE)) return false;
     if (t.decl->array_of && !wait_type_tells((type){TY_RECORD, t.decl->array_of}, depth + 1)) return false;
@@ -274,6 +275,8 @@ static void gen_client_ended(gen *g)
     if (!handles_told(g)) return;
     sb *o = &g->c;
     const char *slot = task_slot_name(g, false);
+    bool any = false;
+    for (int i = 0; i < g->tasks.count; i++) any |= task_waits(g->tasks.items[i].fn) && result_told(g, g->tasks.items[i].fn);
     sb_printf(o, "// A handle's slot, where its task completed; or NULL\n"
                  "PURR_HELPER const %s *purr_client_completed(const purr_world *w, const int64_t handle)\n{\n"
                  "    const %s *v = purr_task_match_read(w, handle, 0);\n"
@@ -281,7 +284,7 @@ static void gen_client_ended(gen *g)
     // Who may be told: whoever sees the handle, and what the value it gave was worked out from. What a player's own
     // machine has, it may have
     sb_printf(o, "PURR_HELPER bool purr_client_completed_told(const purr_world *w, const %s *v, const purr_player_id recipient, uint32_t *kind)\n{\n"
-                 "    (void)w;\n    (void)recipient;\n    switch (v->code) {\n", slot);
+                 "    (void)w;\n    (void)recipient;\n%s    switch (v->code) {\n", slot, any ? "" : "    (void)kind;\n");
     for (int i = 0; i < g->tasks.count; i++) {
         const decl *fn = g->tasks.items[i].fn;
         if (!task_waits(fn) || !result_told(g, fn)) continue;
@@ -338,8 +341,9 @@ static void gen_client_ended(gen *g)
                  "    }\n    return known;\n}\n\n", slot);
     sb_put(o, "// Read into a player's world, once the waits it came with are there\n"
               "static bool purr_client_take_ended(purr_world *w, purr_reader *in)\n{\n"
-              "    uint64_t most = SIZE_MAX, *const budget = &most;\n    (void)budget;\n"
-              "    const uint32_t count = purr_read_varint(in);\n"
+              "    uint64_t most = SIZE_MAX, *const budget = &most;\n    (void)budget;\n");
+    if (!any) sb_put(o, "    (void)w;\n");
+    sb_put(o, "    const uint32_t count = purr_read_varint(in);\n"
               "    if (in->failed || count > (in->size - in->at) / 9u) return false;\n"
               "    for (uint32_t i = 0; i < count; i++) {\n"
               "        const int64_t handle = (int64_t)purr_read_u64(in);\n        const uint32_t kind = purr_read_varint(in);\n"
@@ -380,18 +384,25 @@ static void gen_client_waits(gen *g)
     const int first = codec->count;
     for (int i = 0; i < g->tasks.count; i++) {
         const task_info *ti = &g->tasks.items[i];
-        if (task_waits(ti->fn) && result_told(g, ti->fn) && ti->fn->result.kind != TY_VOID) wait_slot_codecs(codec, ti->fn->result);
+        if (task_waits(ti->fn) && result_told(g, ti->fn) && ti->fn->result.kind != TY_VOID) {
+            refuse_waiting(ti->fn, ti->fn->result);
+            wait_slot_codecs(codec, ti->fn->result);
+        }
         if (task_is_completion(ti->fn) || !wait_frame_told(g, ti)) continue;
         if (ti->fn->rolls) client_codec_type(codec, (type){TY_STRUCT, prog->random});
         for (int k = 0; k < ti->points.count; k++) {
             kept_slots needs = {0};
             comp_mask own;
             if (!wait_point_told(g, ti, k, &needs, &own)) continue;
-            for (int n = 0; n < needs.count; n++) wait_slot_codecs(codec, needs.items[n].type);
+            for (int n = 0; n < needs.count; n++) {
+                refuse_waiting(ti->fn, needs.items[n].type);
+                wait_slot_codecs(codec, needs.items[n].type);
+            }
         }
     }
     sb_put(o, "// ---------------------------------------------------------------------------\n"
               "// The waits a player is told\n\n#include \"purr/client_waits.h\"\n\n");
+    gen_client_grid_order(o, codec, first);
     for (int i = first; i < codec->count; i++) {
         const char *ct = elem_ctype(codec->items[i]);
         sb_printf(o, "PURR_HELPER void purr_client_put%d(purr_writer *, const %s *, uint32_t);\n", i, ct);

@@ -1,15 +1,17 @@
-MyAnimatableBody3D: 11 members, 108 cases
+MyAnimatableBody3D: 13 members, 168 cases
   CollisionLayer: 6
   CollisionMask: 6
-  GlobalPosition: 14
-  GlobalRotation: 14
-  GlobalRotationDegrees: 14
-  Position: 14
+  ConstantAngularVelocity: 18
+  ConstantLinearVelocity: 18
+  GlobalPosition: 18
+  GlobalRotation: 18
+  GlobalRotationDegrees: 18
+  Position: 18
   ProcessMode: 4
   Quaternion: 4
   Rewind: 4
-  Rotation: 14
-  RotationDegrees: 14
+  Rotation: 18
+  RotationDegrees: 18
   AxisLockAngularX left out: PCS0510: `PhysicsBody3D.AxisLockAngularX` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   AxisLockAngularY left out: PCS0510: `PhysicsBody3D.AxisLockAngularY` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   AxisLockAngularZ left out: PCS0510: `PhysicsBody3D.AxisLockAngularZ` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
@@ -101,18 +103,20 @@ MyRigidBody3D: 13 members, 168 cases
   Mass left out: PCS0510: `RigidBody3D.Mass` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
-MyStaticBody3D: 11 members, 108 cases
+MyStaticBody3D: 13 members, 168 cases
   CollisionLayer: 6
   CollisionMask: 6
-  GlobalPosition: 14
-  GlobalRotation: 14
-  GlobalRotationDegrees: 14
-  Position: 14
+  ConstantAngularVelocity: 18
+  ConstantLinearVelocity: 18
+  GlobalPosition: 18
+  GlobalRotation: 18
+  GlobalRotationDegrees: 18
+  Position: 18
   ProcessMode: 4
   Quaternion: 4
   Rewind: 4
-  Rotation: 14
-  RotationDegrees: 14
+  Rotation: 18
+  RotationDegrees: 18
   AxisLockAngularX left out: PCS0510: `PhysicsBody3D.AxisLockAngularX` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   AxisLockAngularY left out: PCS0510: `PhysicsBody3D.AxisLockAngularY` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   AxisLockAngularZ left out: PCS0510: `PhysicsBody3D.AxisLockAngularZ` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
@@ -273,17 +277,19 @@ RayCast3D: 15 members, 184 cases
   HitBackFaces left out: PGC0013: `HitBackFaces` of a RayCast isn't part of the match. Simulated code can call `ForceRaycastUpdate()`, `IsColliding()`, `GetCollisionPoint()`, `GetCollisionNormal()` and `GetCollider()`, and set `Enabled`, `TargetPosition`, `CollisionMask`, `ExcludeParent`, `CollideWithAreas`, `CollideWithBodies` and `HitFromInside`.
   Scale left out: PCS0510: `Node3D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `Node3D.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
-MyAnimatableBody2D: 10 members, 76 cases
+MyAnimatableBody2D: 12 members, 109 cases
   CollisionLayer: 6
   CollisionMask: 6
-  GlobalPosition: 6
-  GlobalRotation: 11
-  GlobalRotationDegrees: 11
-  Position: 6
+  ConstantAngularVelocity: 13
+  ConstantLinearVelocity: 8
+  GlobalPosition: 8
+  GlobalRotation: 13
+  GlobalRotationDegrees: 13
+  Position: 8
   ProcessMode: 4
   Rewind: 4
-  Rotation: 11
-  RotationDegrees: 11
+  Rotation: 13
+  RotationDegrees: 13
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
@@ -352,17 +358,19 @@ MyRigidBody2D: 12 members, 109 cases
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
-MyStaticBody2D: 10 members, 76 cases
+MyStaticBody2D: 12 members, 109 cases
   CollisionLayer: 6
   CollisionMask: 6
-  GlobalPosition: 6
-  GlobalRotation: 11
-  GlobalRotationDegrees: 11
-  Position: 6
+  ConstantAngularVelocity: 13
+  ConstantLinearVelocity: 8
+  GlobalPosition: 8
+  GlobalRotation: 13
+  GlobalRotationDegrees: 13
+  Position: 8
   ProcessMode: 4
   Rewind: 4
-  Rotation: 11
-  RotationDegrees: 11
+  Rotation: 13
+  RotationDegrees: 13
   Scale left out: PCS0510: `Node2D.Scale` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   Visible left out: PCS0510: `CanvasItem.Visible` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.
   ZIndex left out: PCS0510: `CanvasItem.ZIndex` is a Godot API and isn't available in simulated code. Use it in a [View] method, an [On<T>, Local] method, or `View(() => ...)`.

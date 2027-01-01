@@ -501,6 +501,7 @@ namespace PurrNet.Cheetah.CSharp
                 text.Append(AnglesNamed(text.ToString())); // The component a node's angles are kept in, where no other line names it (Godot.Angles)
             if (LinesIn(text) > own)
                 sources[own + 1] = null;
+            text.Append(PlainValues()); // (Lowerer.Sharing.cs)
             return Unmarked(text.ToString()).Replace("\r\n", "\n");
         }
 
@@ -681,13 +682,17 @@ namespace PurrNet.Cheetah.CSharp
                 capture.Add(new Captured { Depth = depth, Text = text, Here = here });
                 return;
             }
-            if (here != null)
+            // (a line with a value of several of its own, ValueOf, is one until here: a block that is one call is told by it)
+            foreach (var part in text.Split('\n'))
             {
-                if (!lineSources.TryGetValue(space, out var list))
-                    lineSources[space] = list = new List<KeyValuePair<int, Location>>();
-                list.Add(new KeyValuePair<int, Location>(LinesIn(output), here));
+                if (here != null)
+                {
+                    if (!lineSources.TryGetValue(space, out var list))
+                        lineSources[space] = list = new List<KeyValuePair<int, Location>>();
+                    list.Add(new KeyValuePair<int, Location>(LinesIn(output), here));
+                }
+                output.Append(' ', depth * 4).Append(part).Append('\n');
             }
-            output.Append(' ', depth * 4).Append(text).Append('\n');
         }
 
         // Text already written, written otherwise: the lines after it move with the C# each came from

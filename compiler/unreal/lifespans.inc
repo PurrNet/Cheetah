@@ -48,20 +48,26 @@ static bool says_life_span(lowering *l, const loc at, const str n)
     return true;
 }
 
-// The classes whose LifeSpanExpired is their own get a system that calls it
-static void find_life_spans(lowering *l)
+// The classes that override `name`, which Unreal calls, get a system `by` that calls theirs
+static void find_own_endings(lowering *l, const char *name, const char *by, const int ends)
 {
     static const tok none = {.kind = T_EOF};
-    for (int i = 0; l->lives && i < l->prog.decls.count; i++) {
+    for (int i = 0; i < l->prog.decls.count; i++) {
         decl *d = l->prog.decls.items[i];
-        const method *own = d->simulated && !d->component ? cpp_method(d, str_from("LifeSpanExpired")) : NULL;
-        if (!own || d->expires || (d->parent && method_of(d->parent, str_from("LifeSpanExpired")))) continue;
-        d->expires = l->grew = true;
+        const method *own = d->simulated && !d->component ? cpp_method(d, str_from(name)) : NULL;
+        bool *const found = ends == ENDS_LIFE ? &d->expires : &d->falls;
+        if (!own || *found || (d->parent && method_of(d->parent, str_from(name)))) continue;
+        *found = l->grew = true;
         method *calls = NEW(method);
-        *calls = (method){.name = str_from("purrLifeSpan"), .at = own->at, .owner = d, .returns = &t_void, .mark = M_SIMULATE, .mark_at = own->at, .from = &none,
-            .parsed = true, .reached = true, .ends = true};
+        *calls = (method){.name = str_from(by), .at = own->at, .owner = d, .returns = &t_void, .mark = M_SIMULATE, .mark_at = own->at, .from = &none,
+            .parsed = true, .reached = true, .ends = ends};
         vec_push(d->methods, calls);
     }
+}
+
+static void find_life_spans(lowering *l)
+{
+    if (l->lives) find_own_endings(l, "LifeSpanExpired", "purrLifeSpan", ENDS_LIFE);
 }
 
 // Nearly every Actor has nothing due in a tick. Such a line, first in a system and of nothing but fields, is tested for
@@ -76,12 +82,14 @@ static void put_timers_guard(lowering *l, const method *m)
     }
 }
 
-static void put_life_span_body(lowering *l, const method *m)
+static void put_own_ending(lowering *l, const method *m)
 {
-    const char *it = life_span_of(l, m->owner, NULL, true).s;
-    put(l, m->at, "%s.due = 0;", it);
-    put(l, m->at, "%s.seconds = 0;", it);
-    expr f = {.kind = E_NAME, .at = m->at, .name = str_from("LifeSpanExpired")}, call = {.kind = E_CALL, .at = m->at, .a = &f};
+    if (m->ends == ENDS_LIFE) {
+        const char *it = life_span_of(l, m->owner, NULL, true).s;
+        put(l, m->at, "%s.due = 0;", it);
+        put(l, m->at, "%s.seconds = 0;", it);
+    }
+    expr f = {.kind = E_NAME, .at = m->at, .name = str_from(m->ends == ENDS_LIFE ? "LifeSpanExpired" : "FellOutOfWorld")}, call = {.kind = E_CALL, .at = m->at, .a = &f};
     lower_expr_stmt(l, &call);
 }
 
@@ -117,21 +125,36 @@ static void put_life_spans(lowering *l)
     put(l, (loc){0}, "");
 }
 
+// The Actors a system that ends them all leaves to their own classes' systems
+static const char *without_own(const lowering *l, const int ends)
+{
+    sb but = {0};
+    for (int i = 0; i < l->prog.decls.count; i++) {
+        const decl *d = l->prog.decls.items[i];
+        if (ends == ENDS_LIFE ? d->expires : d->falls) sb_printf(&but, ", without " STR_FMT, STR_ARG(d->name));
+    }
+    return but.len ? but.data : "";
+}
+
+// ...and its line, as put_destroy. It has a `mut World world` where what's attached to it is let stand
+static void put_end_where(lowering *l, const char *when)
+{
+    if (!l->attaches || !l->level_parents) {
+        put(l, (loc){0}, "    if (%s) %s;", when, l->attaches ? "this.DestroyAlone<ASimulatedActor>()" : "this.Destroy()");
+        return;
+    }
+    put(l, (loc){0}, "    if (!(%s)) return;", when);
+    put(l, (loc){0}, "    PlainParents.LetStand(world, this, world.LocalToWorld(this).c3.xyz, UnrealTurnOf(world, this, world.Get<Transform>(this)), UnrealScaleIn(world, this));");
+    put(l, (loc){0}, "    this.DestroyAlone<ASimulatedActor>();");
+}
+
 static void put_life_spans_end(lowering *l)
 {
     if (!l->lives) return;
-    sb but = {0};
-    for (int i = 0; i < l->prog.decls.count; i++)
-        if (l->prog.decls.items[i]->expires) sb_printf(&but, ", without " STR_FMT, STR_ARG(l->prog.decls.items[i]->name));
     if (l->sets_lives) put_timers_order(l); // One set again in the tick it would end in lasts
-    const bool lets = l->attaches && l->level_parents; // As put_destroy
-    put(l, (loc){0}, "system UnrealLifeSpans(UnrealLifeSpan life, Time time%s%s)", lets ? ", mut World world" : "", but.len ? but.data : "");
+    put(l, (loc){0}, "system UnrealLifeSpans(UnrealLifeSpan life, Time time%s%s)", l->attaches && l->level_parents ? ", mut World world" : "", without_own(l, ENDS_LIFE));
     put(l, (loc){0}, "{");
-    if (lets) {
-        put(l, (loc){0}, "    if (life.due <= 0 || life.due > time.ticks + 0.001) return;");
-        put(l, (loc){0}, "    PlainParents.LetStand(world, this, world.LocalToWorld(this).c3.xyz, UnrealTurnOf(world, this, world.Get<Transform>(this)), UnrealScaleIn(world, this));");
-        put(l, (loc){0}, "    this.DestroyAlone<ASimulatedActor>();");
-    } else put(l, (loc){0}, "    if (life.due > 0 && life.due <= time.ticks + 0.001) %s;", l->attaches ? "this.DestroyAlone<ASimulatedActor>()" : "this.Destroy()");
+    put_end_where(l, "life.due > 0 && life.due <= time.ticks + 0.001");
     put(l, (loc){0}, "}");
     put(l, (loc){0}, "");
 }

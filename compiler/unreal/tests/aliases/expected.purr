@@ -26,7 +26,7 @@ void FPurse_Take(mut FPurse self, mut int From)
     self.Seen = self.Gold;
 }
 
-void FPurse_Look(mut FPurse self, mut int Out)
+void FPurse_Look(purr_ref FPurse self, mut int Out)
 {
     Out = 9;
     Debug.Log($"look {self.Gold}");
@@ -37,35 +37,36 @@ void ATwins_Hurt() given (mut ATwins self)
     self.Hp -= 3;
 }
 
-void ATwins_Sees(mut int Out) given (mut ATwins self)
+void ATwins_Sees(mut int Out) given (ATwins self)
 {
     Out = 5;
     Debug.Log($"sees {self.Hp}");
 }
 
-void ATwins_Heal(int By) given (mut ATwins self)
+void ATwins_Heal(purr_ref int By) given (mut ATwins self)
 {
     self.Hp += By;
 }
 
 event(Spawned) ATwins_Begin(mut ATwins self)
 {
-    int Kept = self.Hp;
+    purr_ref int Kept = self.Hp;
     Debug.Log($"kept {Kept}");
+    purr_ref int Now = self.Hp;
     ATwins_Hurt();
-    Debug.Log($"now {self.Hp}");
+    Debug.Log($"now {Now}");
     self.Ages.Add(1);
     self.Ages.Add(2);
-    for (mut int purrAt1 = 0; purrAt1 < self.Ages.count; purrAt1++)
+    foreach (purr_ref var Age in self.Ages)
     {
         self.Ages[1] = 7;
-        Debug.Log($"age {self.Ages[purrAt1]}");
+        Debug.Log($"age {Age}");
     }
     self.Scores[1] = 1;
-    foreach (var purrPair2 in self.Scores)
+    foreach (purr_ref var purrPair1 in self.Scores)
     {
-        self.Scores[purrPair2.key] = 8;
-        Debug.Log($"score {self.Scores[purrPair2.key]}");
+        self.Scores[purrPair1.key] = 8;
+        Debug.Log($"score {purrPair1.value}");
     }
     ATwins_Sees(self.Hp);
     ATwins_Heal(self.Hp);

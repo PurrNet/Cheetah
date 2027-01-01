@@ -1,0 +1,37 @@
+// ...with places of this machine's for each kind of object, which can have the match's: each object says when it was made
+local singleton Watch
+{
+    List<int> numbers;
+    List<string> names;
+    List<Row> rows;
+    List<List<int>> nested;
+    Map<int, int> points;
+    Map<string, Row> named;
+    Map<int, Mode> modes;
+    Set<int> marks;
+    Set<string> words;
+    int[4] four;
+    Row[2] pair;
+    Row row;
+    Pack pack;
+    Map<int, List<int>> lists;
+}
+
+view Look(mut Watch watch, Board board)
+{
+    watch.numbers = board.numbers;
+    watch.names = board.names;
+    watch.rows = board.rows;
+    watch.nested = board.nested;
+    watch.points = board.points;
+    watch.named = board.named;
+    watch.modes = board.modes;
+    watch.marks = board.marks;
+    watch.words = board.words;
+    watch.four = board.four;
+    watch.pair = board.pair;
+    watch.row = board.rows[0];
+    watch.pack = board.pack;
+    watch.lists = board.pack.lists;
+}
+// plain values:

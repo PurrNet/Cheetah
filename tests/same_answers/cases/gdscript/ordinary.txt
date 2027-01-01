@@ -33,7 +33,7 @@ func go() -> void:
 	chest[0].count += 1
 	print("move_to_chest ", bag.size(), " ", chest[0].count)
 
-### equip_from_bag: refused PGD0124
+### equip_from_bag
 class Sword:
 	var id := 1
 	var wear := 9
@@ -55,7 +55,7 @@ func go() -> void:
 	hand[0].cost -= 1
 	print("draw_card ", deck.size(), " ", hand[0].cost)
 
-### kept_target: refused PGD0124
+### kept_target
 class Foe:
 	var hp := 5
 var foes: Array[Foe] = [Foe.new(), Foe.new()]
@@ -80,7 +80,7 @@ func go() -> void:
 	buffs = buffs.filter(func(b): return b.left > 0)
 	print("buffs_tick ", buffs.size(), " ", buffs[0].left)
 
-### active_quests: refused PGD0124
+### active_quests
 class Quest:
 	var done := false
 	var steps := 0
@@ -126,7 +126,7 @@ func go() -> void:
 	print("leaderboard ", top[0].who)
 	scores[0].points += 9
 
-### buy_from_shop: refused PGD0124
+### buy_from_shop
 class Offer:
 	var id := 7
 	var stock := 3
@@ -138,7 +138,7 @@ func go() -> void:
 	o.stock -= 1
 	print("buy_from_shop ", shop[0].stock, " ", cart.size())
 
-### turn_order: refused PGD0124
+### turn_order
 class Fighter:
 	var speed := 1
 	var hp := 9
@@ -151,7 +151,7 @@ func go() -> void:
 	order[0].hp -= 3
 	print("turn_order ", units[1].hp)
 
-### current_wave: refused PGD0124
+### current_wave
 class Wave:
 	var left := 5
 var waves: Array[Wave] = [Wave.new(), Wave.new()]
@@ -161,7 +161,7 @@ func go() -> void:
 	current.left -= 1
 	print("current_wave ", current.left)
 
-### list_and_map: refused PGD0124
+### list_and_map
 class Item:
 	var id := 3
 	var count := 1
@@ -183,7 +183,7 @@ func go() -> void:
 	hand.append(5)
 	print("last_hand ", last.size(), " ", hand.size())
 
-### same_thing: refused PGD0126
+### same_thing
 class Slot:
 	var item := 1
 var bag: Array[Slot] = [Slot.new(), Slot.new()]
