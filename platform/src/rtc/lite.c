@@ -42,6 +42,8 @@
 #define SILENCE 10000.0
 #define PING_EVERY 1000.0
 #define PINGS 4
+#define ACK_WAIT 15.0 // The longest an ack waits for something to go with
+#define ACK_MANY 8 // As many packets to ack don't wait: the other side may have no room to send more
 #define RELIABLE_ORDERED 2 // The channel: delivery's kind, of channel 0
 
 #define REPAIR_HEADER (HEADER + 8 + 2 + 2)
@@ -129,7 +131,9 @@ struct rtc_lite {
     // What comes in
     got_packet got[WINDOW_MOST];
     int expects, acks_from; // The next to be heard, and where the acks' window begins
-    bool must_ack;
+    bool must_ack, ack_now;
+    int to_ack; // Packets since the last ack
+    double ack_due;
     uint8_t acks[HEADER + (WINDOW_MOST - 1) / 8 + 2];
     size_t acks_size;
 
@@ -424,10 +428,22 @@ static void send_pending(rtc_lite *l, sent_packet *p, const double now, const bo
     p->data[2] &= 0x7fu;
 }
 
+// A game hears a tick and says an input as often, so an ack goes with the next packet: one of its own for every tick would
+// double what a relay has to hear. It goes at once if a packet is missing or came twice, and always long before the other
+// side would send the packet again, 25 ms and twice the round trip after it did.
+static bool ack_goes(rtc_lite *l, const double now)
+{
+    if (!l->must_ack) return false;
+    if (!l->ack_due) l->ack_due = now + (5 + l->rtt < ACK_WAIT ? 5 + l->rtt : ACK_WAIT);
+    return l->ack_now || l->merged_count || l->queue_size || l->to_ack >= ACK_MANY || now >= l->ack_due;
+}
+
 static void send_channel(rtc_lite *l, const double now)
 {
-    if (l->must_ack) {
-        l->must_ack = false;
+    if (ack_goes(l, now)) {
+        l->must_ack = l->ack_now = false;
+        l->to_ack = 0;
+        l->ack_due = 0;
         send_packet(l, l->acks, l->acks_size);
     }
     while (l->queue_size && after(l->next, l->first) < l->window) {
@@ -632,6 +648,8 @@ static bool hear_data(rtc_lite *l, const uint8_t *m, const size_t size)
         }
     }
     l->must_ack = true;
+    l->to_ack++;
+    l->ack_now |= s != l->expects || numbered & RESENT;
     if (acked(l->acks, slot)) return false;
     l->acks[HEADER + slot / 8] |= (uint8_t)(1u << slot % 8);
     if (numbered & RESENT) l->acks[l->acks_size - 1]++;
