@@ -101,7 +101,7 @@ typedef struct purr_store {
     uint32_t first_free_chunk; // Lowest chunk with a free slot, or `chunks` when all are full
     uint32_t zct_count;        // How many are in `zct`
     uint32_t collect_at;       // Live objects past which rings are looked for again (store.c). Hashed, packed, delta'd
-    uint32_t now;              // What a key says of when an object was made: the match's clock
+    uint32_t now;              // What a key says of when an object was made: the match's clock. The first store's is all of theirs
     uint32_t zct_room;
     purr_page **pages;         // [chunk * total_cols + col]
     purr_page **none;          // [col] What a chunk no object is in has for pages, beside others; NULL until there's one.

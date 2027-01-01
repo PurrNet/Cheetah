@@ -605,7 +605,7 @@ purr_store *purr_stores_run_enter(purr_store *stores, const purr_objects_cycle_h
         const uint32_t tc = desc->total_cols;
         purr_store *const view = &views[s];
         *view = (purr_store){.count = st->count, .chunks = st->chunks, .last_room = PURR_STORE_CHUNK, .first_free_chunk = UINT32_MAX,
-                           .now = st->now, .runs = st->runs_kept};
+                           .runs = st->runs_kept};
         view->rcols = purr_alloc((size_t)tc * 2u * sizeof *view->rcols);
         view->wcols = view->rcols + tc;
         view_tables(view, desc, st->chunks);
@@ -615,6 +615,7 @@ purr_store *purr_stores_run_enter(purr_store *stores, const purr_objects_cycle_h
             if (k < desc->data_cols) memcpy(view->wcols[k], st->wcols[k], st->chunks * sizeof *st->wcols[k]);
         }
     }
+    views->now = stores->now;
     return views;
 }
 
