@@ -288,7 +288,7 @@ namespace Yard.EditorTests
             var jab = Clip("Jab", false, 0.5f, "Hips/Hand", new Vector3(0.5f, 0, 0), new Vector3(1, 0, 0));
             AnimationUtility.SetAnimationEvents(jab, new[] { new AnimationEvent { time = 0.25f, functionName = "HitboxOn", floatParameter = 0.25f, intParameter = 3, stringParameter = "Hand" } });
             // Jab turns a hitbox on for its middle too, and sizes it, makes a body heavier, a lamp brighter and swaps a sprite
-            AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.DiscreteCurve("Hips/Hand/Hitbox", typeof(GameObject), "m_IsActive"), Steps(0, 1, 0));
+            AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("Hips/Hand/Hitbox", typeof(GameObject), "m_IsActive"), Steps(0, 1, 0));
             AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("Hips/Hand/Hitbox", typeof(BoxCollider), "m_Size.x"), Steps(1, 2.5f, 1));
             AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("", typeof(PurrRigidbody), "m_Mass"), Steps(3, 3, 3));
             AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("", typeof(Light), "m_Intensity"), Steps(0, 1, 0));
@@ -387,24 +387,26 @@ namespace Yard.EditorTests
             Has("  \"bones\": [\n    { \"name\": \"Hips\", \"parent\": -1, \"position\": [0, 1, 0], \"rotation\": [0, 0, 0, 1], \"scale\": [1, 1, 1], \"mirror\": -1, \"mirrorFix\": [0, 0, 0, 1] },\n" +
                 $"    {{ \"name\": \"Hips/Hand\", \"parent\": 0, \"position\": [0.5, 0, 0], \"rotation\": [0, 0, {PurrAnimators.Num(turned.z)}, {PurrAnimators.Num(turned.w)}], \"scale\": [1, 1, 1], \"mirror\": -1, \"mirrorFix\": [0, 0, 0, 1] }}\n  ],\n");
             Has("  \"human\": []\n}\n");
-            StringAssert.StartsWith("PURRANIM 5 ", beside[0]);
+            StringAssert.StartsWith("PURRANIM 6 ", beside[0]);
             StringAssert.StartsWith("clips ", beside[1]);
             Assert.AreEqual($"in {Folder}/Fighter.controller", beside[2]);
-            // What Jab sets that isn't a pose, each with the least and the most of its keys, and nothing of the controller's
+            // What Jab sets that isn't a pose, each with the least and the most of its keys and whether it swaps things, and
+            // nothing of the controller's
+            var jabName = Guid(jab, out var jabId) + "_" + PurrAnimators.Id(jabId) + "_" + avatarGuid + "_" + PurrAnimators.Id(avatarId);
             CollectionAssert.AreEquivalent(new[]
             {
-                $"curve\tJab\t{Folder}/Jab.anim\tGameObject\tm_IsActive\t0\t1\tHips/Hand/Hitbox",
-                $"curve\tJab\t{Folder}/Jab.anim\tBoxCollider\tm_Size.x\t1\t2.5\tHips/Hand/Hitbox",
-                $"curve\tJab\t{Folder}/Jab.anim\tPurrRigidbody\tm_Mass\t3\t3\t",
-                $"curve\tJab\t{Folder}/Jab.anim\tLight\tm_Intensity\t0\t1\t",
-                $"curve\tJab\t{Folder}/Jab.anim\tSpriteRenderer\tm_Sprite\t0\t1\tHips",
+                $"curve\tJab\t{Folder}/Jab.anim\tGameObject\tm_IsActive\t0\t1\tHips/Hand/Hitbox\t{jabName}\t0",
+                $"curve\tJab\t{Folder}/Jab.anim\tBoxCollider\tm_Size.x\t1\t2.5\tHips/Hand/Hitbox\t{jabName}\t0",
+                $"curve\tJab\t{Folder}/Jab.anim\tPurrRigidbody\tm_Mass\t3\t3\t\t{jabName}\t0",
+                $"curve\tJab\t{Folder}/Jab.anim\tLight\tm_Intensity\t0\t1\t\t{jabName}\t0",
+                $"curve\tJab\t{Folder}/Jab.anim\tSpriteRenderer\tm_Sprite\t0\t1\tHips\t{jabName}\t1",
             }, beside.Skip(3));
             Assert.AreEqual(4, beside[1].Split(' ').Length, "three clips: " + beside[1]);
 
             // Idle: 61 samples, the hand's alone a track, its y at each; looping, not rooted
             var idleSaid = File.ReadAllText(Path.Combine(folder, idleName + ".json"));
             Debug.Log("[measured] a clip's export:\n" + idleSaid);
-            Assert.AreEqual($"{{ \"name\": \"C_{idleName}\", \"called\": \"Idle\", \"file\": \"animators/{idleName}.clip\", \"length\": 1, \"loop\": true, " +
+            Assert.AreEqual($"{{ \"name\": \"C_{idleName}\", \"called\": \"{Guid(idle, out _)}_{PurrAnimators.Id(idleId)}\", \"file\": \"animators/{idleName}.clip\", \"length\": 1, \"loop\": true, " +
                 "\"frames\": 61, \"tracks\": 1, \"trackOf\": [-1, 0], \"rooted\": false, \"events\": [] }\n", idleSaid);
             var bytes = File.ReadAllBytes(Path.Combine(folder, idleName + ".clip"));
             Assert.AreEqual("PURRCLIP", Encoding.ASCII.GetString(bytes, 0, 8));
@@ -420,7 +422,6 @@ namespace Yard.EditorTests
             Assert.AreEqual(Quaternion.Euler(0, 0, 90).z, Sample(30, 5), 1e-6f, "its rotation is its rest's");
 
             // Jab: its event, by its Function
-            var jabName = Guid(jab, out var jabId) + "_" + PurrAnimators.Id(jabId) + "_" + avatarGuid + "_" + PurrAnimators.Id(avatarId);
             var jabSaid = File.ReadAllText(Path.Combine(folder, jabName + ".json"));
             StringAssert.Contains("\"length\": 0.5, \"loop\": false, \"frames\": 31, \"tracks\": 1, ", jabSaid);
             StringAssert.Contains("\"events\": [{ \"time\": 0.25, \"function\": \"HitboxOn\", \"float\": 0.25, \"int\": 3, \"string\": \"Hand\" }] }", jabSaid);

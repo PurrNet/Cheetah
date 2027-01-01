@@ -128,6 +128,7 @@ var _animators := preload("res://addons/purr/runtime/animator_shown.gd").new(sel
 var _agents := preload("res://addons/purr/runtime/agent_shown.gd").new(self)
 var _tiles := preload("res://addons/purr/runtime/tiles_shown.gd").new(self)
 var _resources := preload("res://addons/purr/runtime/resources_shown.gd").new(self)
+var _looks := preload("res://addons/purr/runtime/animator_looks.gd").new(self)
 ## The packets of Session.send_packet and Session.subscribe, GDScript's and C#'s
 var _packets := preload("res://addons/purr/runtime/purr_packets.gd").new(self)
 var _guest_frame_us := -1
@@ -801,6 +802,7 @@ func _find_nodes(folder: String, changing_level := false) -> void:
 	_load_screen(data.get("screen", {}))
 	_tiles.next_build(data)
 	_resources.next_build(data.get("rows", {}))
+	_looks.next_build(data.get("looks", {}))
 	_lose_csharp_types()   # (which has the last build's Resources)
 	_load_actions(data.get("actions", {}))
 	_collect_watched_classes()
@@ -2085,6 +2087,7 @@ func _unbind_slot(s: int, outlived := {}) -> void:
 	_slot_rig.erase(s)
 	_slot_bone_map.erase(s)
 	_slot_bone_names.erase(s)
+	_looks.left(s)
 	var gone_comps = _slot_comp_nodes[s]
 	_slot_components[s] = null
 	_slot_comp_nodes[s] = null
@@ -2720,6 +2723,7 @@ func _apply_step(step: Array) -> void:
 		if not rest.is_empty():
 			_write_changes(rest)
 	_tiles.frame()
+	_looks.frame(step[30] if step.size() > 30 else null)
 
 	var singleton_changes = step[20] if step.size() > 20 else null
 	if singleton_changes != null:
@@ -3336,6 +3340,7 @@ func _apply_animator_poses(poses: Array) -> void:
 		var raw = _slot_node[s]
 		if raw == null or not is_instance_valid(raw) or not (raw is Node):
 			continue
+		_looks.came(s, raw as Node)
 		if raw is Node2D:
 			_pose_2d(s, raw as Node2D, bnames, floats)
 			continue
@@ -3361,6 +3366,8 @@ func _apply_animator_poses(poses: Array) -> void:
 				bmap[bi] = skel.find_bone(str(bnames[bi])) if bi < bnames.size() else -1
 			_slot_bone_map[s] = bmap
 			_slot_bone_names[s] = bnames
+		if _shown_here and simulation._pose_skeleton(skel, bmap, floats):
+			continue
 		for bi in bcount:
 			var si := bmap[bi] if bi < bmap.size() else -1
 			if si < 0:

@@ -743,10 +743,10 @@ func _node_slot(slot: int) -> int:
 	return -1 if _held.get(slot, true) else slot
 
 
-# As the extension's (its m_view_step says what each of the 30 is): what changed since the last one
+# As the extension's (its m_view_step says what each of the 31 is): what changed since the last one
 func view_step() -> Array:
 	var out: Array = []
-	out.resize(30)
+	out.resize(31)
 	out[0] = _running and not _failed
 	_asked = null
 	_asked_ids.clear()
@@ -817,6 +817,7 @@ func view_step() -> Array:
 	var fields: Array = []
 	var statics: Array = []
 	var poses: Array = []
+	var clips := PackedByteArray()
 	var removed: Array = []
 	for k in step.decode_u32(44):
 		var read := _reads[step.decode_u32(at)]
@@ -852,7 +853,7 @@ func view_step() -> Array:
 					out[28] = kept.to_float32_array()
 			POSE:
 				for i in count:
-					_pose(step, values + i * stride, read[2], pkt, step.decode_u32(slots_at + i * 4), poses)
+					_pose(step, values + i * stride, read[2], pkt, step.decode_u32(slots_at + i * 4), poses, clips)
 			FIELDS, STATICS:
 				for i in count:
 					var into := fields if read[0] == FIELDS else statics
@@ -899,18 +900,23 @@ func view_step() -> Array:
 	for slot in leaving:
 		_held.erase(slot)
 
-	for said: Array in [[8, gone], [9, spawned], [16, owners], [17, fields], [18, heard], [20, statics], [21, poses], [22, parents], [29, removed]]:
+	for said: Array in [[8, gone], [9, spawned], [16, owners], [17, fields], [18, heard], [20, statics], [21, poses], [22, parents], [29, removed], [30, clips]]:
 		if not said[1].is_empty():
 			out[said[0]] = said[1]
 	return out
 
 
 # An animated entity's bones by name, and each one's track (Animator.Animated's own fields). The names are one Array for
-# all that its controller moves, as the extension gives them
-func _pose(step: PackedByteArray, at: int, fields: Array, pkt: PurrPacket, slot: int, poses: Array) -> void:
+# all that its controller moves, as the extension gives them. And the clips it shows, as its emit_anim_clips
+func _pose(step: PackedByteArray, at: int, fields: Array, pkt: PurrPacket, slot: int, poses: Array, clips: PackedByteArray) -> void:
 	var of := {}
 	for f: Dictionary in fields:
 		of[f.name] = f
+	if of.has_all(["shownHash", "shownClips"]) and step.decode_s32(at + int(of.shownHash.offset)) != 0:
+		var shown := pkt._entry(step.decode_u32(at + int(of.shownClips.offset)))
+		var row := PackedInt32Array([slot, step.decode_s32(at + int(of.shownHash.offset)), shown.size() / 20])
+		clips.append_array(row.to_byte_array())
+		clips.append_array(shown)
 	if not of.has_all(["pose", "boneNames", "shownController"]):
 		return
 	var tracks := pkt._entry(step.decode_u32(at + int(of.pose.offset)))
@@ -965,6 +971,12 @@ func _match_fixed() -> String:
 
 func _change_field(_birth: int, _lineage: int, _type: int, _field: String, _value: Array) -> String:
 	return _match_fixed()
+
+
+# Whether an animated entity is on no screen (animator_looks.gd), which is in this page's own state
+func _unseen(birth: int, lineage: int, type: int, offset: int, unseen: bool) -> void:
+	_ask("local_field", "%d, %d, %d, %d, %d, %d, %s" % [type, offset, birth & 0xFFFFFFFF, birth >> 32 & 0xFFFFFFFF, lineage & 0xFFFFFFFF, lineage >> 32 & 0xFFFFFFFF,
+			_bytes(PackedByteArray([int(unseen)]))])
 
 
 # The request's number, 0 for one that does nothing

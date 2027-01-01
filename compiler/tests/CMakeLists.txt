@@ -3279,6 +3279,8 @@ purr_e2e_test(objects_own)     # This machine's own objects: its state, componen
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_kept_loops) # ...and one the match has no more is said where a loop reads it, and nowhere else
 purr_e2e_test(objects_loop_writes) # ...and what one changes in an object is what it reads after that, whoever has a copy of the world
+purr_e2e_test(objects_made_by_kind) # ...and systems that make objects in runs, over kinds of entity of which some have objects and some don't
+purr_test_object_runs(purrc_e2e_objects_made_by_kind 1u)
 purr_e2e_test(objects_back)    # ...of which one that goes is found again once it's back
 purr_e2e_test(objects_back_hidden) # ...also where the match hid it for a while
 purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its worlds have no heap
@@ -3690,6 +3692,11 @@ add_test(NAME purrc_many_kinds_codegen
         "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/e2e/many_kinds.purr"
         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purr/many_kinds_predict"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/many_kinds_codegen.cmake")
+# ...and a loop taken from a kind alike is the one that kind's own would be
+add_test(NAME purrc_rows_alike
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DPROGRAMS=${CMAKE_CURRENT_SOURCE_DIR}/e2e"
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purr/rows_alike"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/rows_alike.cmake")
 purr_e2e_test(previous NO_TEST) # `previous` query bindings: the tick's start whatever ran since, on threads one thread's world, no part of the world
 # ...and the same game with every loop gone through plainly (NO_LOOP_INDEXES), which prints the same tick by tick.
 # Both are run by purrc_previous_same alone, which fails where either fails its own checks

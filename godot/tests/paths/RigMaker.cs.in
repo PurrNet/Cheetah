@@ -1,0 +1,19 @@
+using Godot;
+using PurrNet.Cheetah;
+
+// maker.gd in C#: has a hero made in each scene, and goes on to the second
+public partial class RigMaker : SimulatedIdentity
+{
+    [Export] public PackedScene Hero;
+    public int Ticks;
+    public bool Alone;
+
+    [Simulate]
+    void Step()
+    {
+        Ticks++;
+        if (Ticks == 5) GetParent().AddChild(Hero.Instantiate<RigHero>());
+        Alone = GetNodeOrNull<RigLever>("../Lever") == null;
+        if (Ticks == 90 && !Alone) GetTree().ChangeSceneToFile("res://tests/paths/two.tscn");
+    }
+}

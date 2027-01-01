@@ -711,7 +711,7 @@ namespace PurrNet.Cheetah.CSharp
         StaticsRecord RecordOf(INamedTypeSymbol owner)
         {
             if (!statics.TryGetValue(owner, out var record))
-                statics[owner] = record = new StaticsRecord { Owner = owner, Name = IsScaleKey(owner) ? ScaleName : IsScenesKey(owner) ? ScenesNamed : owner.Name + "Statics" };
+                statics[owner] = record = new StaticsRecord { Owner = owner, Name = IsScaleKey(owner) ? ScaleName : IsScenesKey(owner) ? ScenesNamed : IsReachedKey(owner) ? ReachedNamed : owner.Name + "Statics" };
             return record;
         }
 
@@ -790,6 +790,8 @@ namespace PurrNet.Cheetah.CSharp
                 return ScaleSingleton;
             if (IsScenesKey(owner)) // ...and the match's scenes, where the code reads them (Identity.Scenes)
                 return ScenesType;
+            if (IsReachedKey(owner)) // ...and the nodes it finds from the scene's root (Godot.Found)
+                return ReachedNamed;
             string of = SpaceOf(owner), name = RecordOf(owner).Name;
             return of.Length == 0 || of == space ? name : of + "." + name;
         }

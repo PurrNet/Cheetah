@@ -1,0 +1,48 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/paths/lever.gd" id="lever"]
+[ext_resource type="Script" path="res://tests/paths/door.gd" id="door"]
+[ext_resource type="Script" path="res://tests/paths/latch.gd" id="latch"]
+[ext_resource type="Script" path="res://tests/paths/center.gd" id="center"]
+[ext_resource type="Script" path="res://tests/paths/maker.gd" id="maker"]
+[ext_resource type="PackedScene" path="res://tests/paths/hero.tscn" id="hero"]
+
+[node name="Rig" type="Node3D"]
+
+[node name="Lever" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+script = ExtResource("lever")
+
+[node name="Under" type="Node3D" parent="Lever"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+
+[node name="Tip" type="Marker3D" parent="Lever/Under"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+
+[node name="Shown" type="MeshInstance3D" parent="Lever"]
+visible = false
+
+[node name="Door" type="Node3D" parent="."]
+script = ExtResource("door")
+
+[node name="Latch" type="Node" parent="Door"]
+script = ExtResource("latch")
+
+[node name="Spot" type="Marker3D" parent="."]
+unique_name_in_owner = true
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2, 3)
+
+[node name="Center" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 0)
+script = ExtResource("center")
+number = 11
+
+[node name="Spots" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5, 0)
+
+[node name="Mark" type="Marker3D" parent="Spots"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 0)
+
+[node name="Maker" type="Node3D" parent="."]
+script = ExtResource("maker")
+hero = ExtResource("hero")

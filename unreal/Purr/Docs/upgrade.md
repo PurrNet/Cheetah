@@ -59,6 +59,8 @@ decided by what two players do in the same tick.
 
 **An object under one that isn't simulated** now has its local place on that one, as in your engine, not the world's: take out what your code did to make up for it.
 
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
 **Two Physical Materials** now mix as their **Combine Modes** say, as in Unreal. That's the average of the two unless you set
 it, so bodies slide a little differently, and a ball bounces less off a floor of the default material. Set the ball's
 Restitution Combine Mode to **Max** for the bounce it had. A match saved or recorded before the update goes on by the old rule.

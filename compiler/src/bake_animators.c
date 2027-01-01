@@ -290,6 +290,7 @@ static const field state_fields[] = {
     {.key = "waits", .kind = FLAG},
     {.key = "way", .kind = CHOICE, .of = "Animator.Way Straight None Nearest Forwards"},
     {.key = "startsFrom", .kind = NUMBER, .fallback = -1},
+    {.key = "leaves", .kind = OWN},
 };
 
 static const field layer_fields[] = {
@@ -361,7 +362,7 @@ static const field bone_fields[] = {
 };
 
 #define CONTROLLER_KEYS "name called at parameters machines layers states motions eases bones human boneHashes goesOn startsInDefault " \
-                        "groups tellsClips stacked forward rigPosition rigRotation rigScale"
+                        "groups tellsClips lookSets mixesLooks stacked forward rigPosition rigRotation rigScale"
 #define CLIP_KEYS "name called file length loop frames tracks trackOf rooted events"
 
 // ---------------------------------------------------------------------------
@@ -462,6 +463,16 @@ bake_controller *bake_controller_read(baker *b, const graph_json *is, const bool
         for (int k = 0; k < c->clips.count && !had; k++) had = str_eq(c->clips.items[k], clip);
         if (!had) vec_push(c->clips, clip);
     }
+    const graph_json *looks = bake_list(b, is, "lookSets");
+    for (int i = 0; looks && i < looks->count; i++) {
+        const graph_json *one = looks->items[i];
+        bake_known(b, one, "a clip's looks", "clip set swaps");
+        const bake_look look = {bake_text(b, one, "clip", ""), place_of(one, "set", -1), bake_flag(b, one, "swaps", false)};
+        if (look.set < 0) bake_fault(b, one, "'set' must be a number from 0");
+        vec_push(c->looks, look);
+    }
+    c->tells = bake_flag(b, is, "tellsClips", false);
+    c->mixes = bake_flag(b, is, "mixesLooks", false);
     const graph_json *eases = graph_json_get(is, "eases");
     for (int i = 0; i < c->counts[BAKE_EASES]; i++) {
         double points[EASE_POINTS];
@@ -649,6 +660,58 @@ static void write_layer(baker *b, const bake_controller *c, controller_rows *r, 
     row_end(out);
 }
 
+// Whether a motion always sets one of the sets of the looks: a tree does where all of its clips do
+static bool sets_look(const bake_controller *c, const int motion, const int set, const int depth)
+{
+    if (motion < 0 || motion >= c->counts[BAKE_MOTIONS] || depth > 16) return false;
+    const graph_json *is = graph_json_get(c->is, "motions")->items[motion], *children = graph_json_get(is, "children"), *clip = graph_json_get(is, "clip");
+    if (clip && clip->kind == GJ_STRING && clip->text.len) {
+        for (int i = 0; i < c->looks.count; i++) {
+            if (c->looks.items[i].set == set && str_eq(c->looks.items[i].clip, clip->text)) return true;
+        }
+        return false;
+    }
+    for (int i = 0; children && i < children->count; i++) {
+        if (!sets_look(c, place_of(children->items[i], "motion", -1), set, depth + 1)) return false;
+    }
+    return children && children->count;
+}
+
+static int look_sets(const bake_controller *c)
+{
+    int sets = 0;
+    for (int i = 0; i < c->looks.count; i++) {
+        if (c->looks.items[i].set >= sets) sets = c->looks.items[i].set + 1;
+    }
+    return sets;
+}
+
+static bool state_leaves(const graph_json *state)
+{
+    const graph_json *leaves = graph_json_get(state, "leaves");
+    return leaves && leaves->kind == GJ_BOOL && leaves->boolean;
+}
+
+bool bake_controller_leaves(const bake_controller *c)
+{
+    const int sets = look_sets(c);
+    const graph_json *layers = graph_json_get(c->is, "layers"), *states = graph_json_get(c->is, "states");
+    for (int i = 0; sets && i < c->counts[BAKE_LAYERS]; i++) {
+        const int synced = place_of(layers->items[i], "synced", -1);
+        const graph_json *motions = synced >= 0 ? graph_json_get(layers->items[i], "motions") : NULL;
+        const int machine = synced >= 0 && synced < c->layer_machines.count ? c->layer_machines.items[synced] : c->layer_machines.items[i];
+        for (int k = 0; k < c->counts[BAKE_STATES]; k++) {
+            if (c->roots.items[k] != machine || !state_leaves(states->items[k])) continue;
+            const graph_json *own = motions && k < motions->count ? motions->items[k] : graph_json_get(states->items[k], "motion");
+            const int motion = own && whole_number(own) ? (int)own->number : -1;
+            for (int set = 0; set < sets; set++) {
+                if (!sets_look(c, motion, set, 0)) return true;
+            }
+        }
+    }
+    return false;
+}
+
 // `    key = [ ... ]` of the row being written: nothing for an empty list, the package's default
 static void put_list(sb *out, const char *key, const rows *list)
 {
@@ -690,6 +753,7 @@ void bake_controller_write(baker *b, const bake_controller *c)
         row_end(t);
     }
     VEC(str) tags = {0};
+    const bool leaves = bake_controller_leaves(c);
     for (int i = 0; i < c->counts[BAKE_STATES]; i++) {
         const graph_json *one = graph_json_get(is, "states")->items[i];
         sb *t = row(&r.states, "Animator.State");
@@ -699,6 +763,10 @@ void bake_controller_write(baker *b, const bake_controller *c)
         int_field(t, "hash", bake_name_hash(c->states.items[i], c->folds), 0);
         int_field(t, "pathHash", bake_name_hash(c->paths.items[i], c->folds), 0);
         if (tag.len) int_field(t, "tagHash", bake_name_hash(tag, c->folds), 0);
+        if (leaves && state_leaves(one)) {
+            field_name(t, "leaves");
+            sb_put(t, "true");
+        }
         row_end(t);
         vec_push(tags, tag);
     }
@@ -764,7 +832,27 @@ void bake_controller_write(baker *b, const bake_controller *c)
         }
         sb_put(out, "],\n");
     }
-    if (bake_flag(b, is, "tellsClips", false)) sb_put(out, "    tellsClips = true,\n");
+    if (c->tells) {
+        sb_put(out, "    tellsClips = true,\n    hash = ");
+        bake_put_int(out, bake_name_hash(c->name, false));
+        sb_put(out, ",\n");
+    }
+    if (leaves) {
+        rows looks = {0};
+        for (int i = 0; i < c->looks.count; i++) {
+            const bake_look *look = &c->looks.items[i];
+            sb *t = row(&looks, "Animator.LookSet");
+            sb_printf(t, " clip = Animator.Clip." STR_FMT, STR_ARG(look->clip));
+            int_field(t, "set", look->set, 0);
+            if (look->swaps) {
+                field_name(t, "swaps");
+                sb_put(t, "true");
+            }
+            row_end(t);
+        }
+        put_list(out, "looks", &looks);
+        sb_printf(out, "    lookSets = %d,\n%s", look_sets(c), c->mixes ? "    mixesLooks = true,\n" : "");
+    }
     if (bake_flag(b, is, "stacked", false)) sb_put(out, "    stacked = true,\n");
     put_vector(b, is, "forward", "float3", 3, out);
     const bool placed = put_vector(b, is, "rigPosition", "float3", 3, out);

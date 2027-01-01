@@ -409,7 +409,8 @@ sim.models(Ship, ship => {                               // once for each ship, 
   match's too. The node needs no script: a `Marker3D`, a `Node3D` or an `Area3D` comes into the match because the field is
   set to it, for its place (`@export var muzzle: Marker3D`, then `muzzle.global_position`). It goes with the simulated node
   or body it's under, and one that code moves is shown there. For a camera, a label or anything else this machine shows,
-  start the field's name with `_`. Simulated code that names a field starting with `_` is refused (PGD0074).
+  start the field's name with `_`. Simulated code that names a field starting with `_` is refused (PGD0074). A node can be
+  named by its path too, `@onready var door: Door = $"../Door"` ([A node by its path](spawning.md#a-node-by-its-path)).
 - **One on a bone goes with the animation** where the match plays it, by a {{purr-animator}}
   ([Where a bone is](animator.md#where-a-bone-is)). What any other `AnimationPlayer` moves can't be such a node, and the
   build says so (PGD0106).
