@@ -808,16 +808,34 @@ static void gen_embed_rows(gen *g, const int c, const char *body, const int from
                          "                const uint32_t written = purr_embed_transform_rows(purr_whole_chunk ? NULL : purr_ent, purr_r0, purr_r1, purr_lane, purr_was, alpha,\n"
                          "                    purr_place, rows + k, values + (size_t)k * sizeof(%s));\n"
                          "                k += written;\n                purr_place += written;\n                continue;\n            }\n", type_cname(d));
+            if (far) {
+                sb_printf(o, "            if (purr_part.far_all && purr_r1 <= purr_far_n && purr_r1 <= purr_far_bn && (!purr_part.corrects || (!out->eased && !out->eased_most))) {\n"
+                             "                const uint32_t written = purr_embed_transform_rows(purr_whole_chunk ? NULL : purr_ent, purr_r0, purr_r1, purr_far_lane, purr_far_was, purr_far_valpha,\n"
+                             "                    purr_place, rows + k, values + (size_t)k * sizeof(%s));\n"
+                             "                k += written;\n                purr_place += written;\n                continue;\n            }\n", type_cname(d));
+            }
         }
-        const bool gather4 = fills && !sparse && !blends && !far && kept == EMBED_KEEPS
+        const bool gather4 = fills && !sparse && !blends && kept == EMBED_KEEPS
                              && !d->is_local && !embed_has_fix(d)
                              && comp_width(d) == 4 && lanes >= 4 && lanes * 4 == decl_layout(d).size;
         if (gather4) {
-            sb_printf(o, "            if (purr_whole_chunk%s) {\n"
-                         "                const uint32_t purr_cnt = purr_r1 - purr_r0;\n"
-                         "                purr_packet_gather_rows4(purr_lane, purr_r0, purr_cnt, %du, purr_place, rows + k, values + (size_t)k * sizeof(%s));\n"
-                         "                k += purr_cnt;\n                purr_place += purr_cnt;\n                continue;\n            }\n",
-                      g->prog->visibility_state ? " && !purr_any_hidden" : "", (unsigned)lanes, type_cname(d));
+            if (!far) {
+                sb_printf(o, "            if (purr_whole_chunk%s) {\n"
+                             "                const uint32_t purr_cnt = purr_r1 - purr_r0;\n"
+                             "                purr_packet_gather_rows4(purr_lane, purr_r0, purr_cnt, %du, purr_place, rows + k, values + (size_t)k * sizeof(%s));\n"
+                             "                k += purr_cnt;\n                purr_place += purr_cnt;\n                continue;\n            }\n",
+                          g->prog->visibility_state ? " && !purr_any_hidden" : "", (unsigned)lanes, type_cname(d));
+            } else {
+                sb_printf(o, "            if (purr_whole_chunk%s && (!purr_fars || purr_part.far_none || (purr_part.far_all && purr_r1 <= purr_far_n))) {\n"
+                             "                const uint32_t purr_cnt = purr_r1 - purr_r0;\n"
+                             "                purr_packet_gather_rows4(purr_fars && purr_part.far_all ? purr_far_lane : purr_lane, purr_r0, purr_cnt, %du, purr_place, rows + k, values + (size_t)k * sizeof(%s));\n"
+                             "                k += purr_cnt;\n                purr_place += purr_cnt;\n                continue;\n            }\n",
+                          g->prog->visibility_state ? " && !purr_any_hidden" : "", (unsigned)lanes, type_cname(d));
+            }
+        }
+        if (far) {
+            sb_printf(o, "            const bool purr_all_far = %s;\n            (void)purr_all_far;\n",
+                      kept != EMBED_KEEPS_NONE ? "purr_part.far_all" : "false");
         }
         sb_put(o, "        for (uint32_t purr_r = purr_r0; purr_r < purr_r1; purr_r++) {\n");
         if (sparse) { // Where every row is an entity of the packet, straight to the next that has one
@@ -848,11 +866,11 @@ static void gen_embed_rows(gen *g, const int c, const char *body, const int from
         } else {
             sb_put(o, "#define PURR_EMBED_WAS NULL, 0u, 0u, 0u\n#define PURR_EMBED_SAME(slot) false\n#define PURR_EMBED_BEFORE PURR_EMBED_ROW\n");
         }
-        if (far) sb_put(o, "#define PURR_EMBED_FAR (purr_fars && purr_fars[purr_r])\n");
+        if (far) sb_put(o, "#define PURR_EMBED_FAR (purr_fars && (purr_all_far || purr_fars[purr_r]))\n");
         // PURR_EMBED_FAR_SAME: the entity is in this row of both confirmed worlds too (purr_packet.far_page_same). A
         // sparse component it may have there or not, so that one is always looked up
         if (far && !sparse) {
-            sb_put(o, "#define PURR_EMBED_FAR_SAME(slot) (purr_r < purr_far_n && (slot) != UINT32_MAX && ((slot) >> PURR_ENTITY_PAGE_SHIFT) < out->far_page_count && out->far_page_same[(slot) >> PURR_ENTITY_PAGE_SHIFT])\n");
+            sb_put(o, "#define PURR_EMBED_FAR_SAME(slot) (purr_r < purr_far_n && (out->far_all_same || ((slot) != UINT32_MAX && ((slot) >> PURR_ENTITY_PAGE_SHIFT) < out->far_page_count && out->far_page_same[(slot) >> PURR_ENTITY_PAGE_SHIFT])))\n");
         }
         sb_put(o, body);
         if (far) sb_put(o, "#undef PURR_EMBED_FAR\n");
@@ -1072,25 +1090,30 @@ static void gen_embed_component_functions(gen *g, const char *fn, const bool mat
         sb_printf(&filled, "%s_c%d_r", fn, c);
         sb_printf(&part_filled, "%s_c%d_p", fn, c);
         if (kept) {
-            sb_printf(&body, "            %s value = PURR_EMBED_ROW;\n", name);
             // What this machine doesn't predict is the confirmed world's, as compiled views draw it (gen_far_drawn)
             const bool far = far_drawn(g, d);
             const bool far_blends = far && decl_blends(d);
-            if (far && !sharded(g) && !comp_sparse(g, c)) {
-                sb_printf(&body, "            if (PURR_EMBED_FAR && PURR_EMBED_FAR_SAME(PURR_EMBED_SLOT)) {\n"
-                                 "                value = purr_lanes_%s(purr_far_lane, purr_r);\n", name);
-                if (far_blends) {
-                    sb_printf(&body, "                if (purr_r < purr_far_bn) {\n"
-                                     "                    const %s far_before = purr_lanes_%s(purr_far_was, purr_r);\n"
-                                     "                    %s(&value, &far_before, purr_far_valpha%s);\n                }\n",
-                              name, name, view_blender(d), blend_reads_heap(d) ? ", purr_far_vprev, purr_far_verified" : "");
+            if (!far) {
+                sb_printf(&body, "            %s value = PURR_EMBED_ROW;\n", name);
+            } else {
+                sb_printf(&body, "            %s value;\n", name);
+                if (!sharded(g) && !comp_sparse(g, c)) {
+                    sb_printf(&body, "            if (PURR_EMBED_FAR && PURR_EMBED_FAR_SAME(PURR_EMBED_SLOT)) {\n"
+                                     "                value = purr_lanes_%s(purr_far_lane, purr_r);\n", name);
+                    if (far_blends) {
+                        sb_printf(&body, "                if (purr_r < purr_far_bn) {\n"
+                                         "                    const %s far_before = purr_lanes_%s(purr_far_was, purr_r);\n"
+                                         "                    %s(&value, &far_before, purr_far_valpha%s);\n                }\n",
+                                  name, name, view_blender(d), blend_reads_heap(d) ? ", purr_far_vprev, purr_far_verified" : "");
+                    }
+                    gen_confirmed_copy(&body, d, "value", "                ");
+                    sb_put(&body, "            } else ");
+                } else {
+                    sb_put(&body, "            ");
                 }
-                gen_confirmed_copy(&body, d, "value", "                ");
-                sb_put(&body, "            } else ");
-            } else if (far) {
-                sb_put(&body, "            ");
+                sb_printf(&body, "if (!(PURR_EMBED_FAR && purr_far_value_%s(w, e, &value))) {\n"
+                                 "                value = PURR_EMBED_ROW;\n", name);
             }
-            if (far) sb_printf(&body, "%sPURR_EMBED_FAR && purr_far_value_%s(w, e, &value)%s\n", far_blends ? "if (!(" : "(void)(", name, far_blends ? ")) {" : ");");
             if (!d->is_local && decl_blends(d) && !sharded(g)) {
                 // Its value a tick ago (purr_prev_<component>), by the slot the entity's row was written with: where
                 // the tick before has the same entity in the same slot, which it nearly always has, nothing is
@@ -1125,7 +1148,7 @@ static void gen_embed_component_functions(gen *g, const char *fn, const bool mat
                 if (blend_reads_heap(d)) sb_printf(&body, "            purr_blend_owned_%s(&value, before, alpha, previous, w);\n", name);
                 else sb_printf(&body, "            purr_blend_%s(&value, before, alpha);\n", name);
             }
-            if (far_blends) sb_put(&body, "            }\n");
+            if (far) sb_put(&body, "            }\n");
             // [Position] and [Rotation] fields as views see them: a correction eased out, not a jump (a dev build's
             // inspector shows the match's own values)
             if (corrects) {

@@ -149,6 +149,7 @@ typedef struct purr_packet {
     float far_alpha;
     uint64_t far_entities; // The entities of both worlds, as a number (purr_packet_far); 0: can't be named
     bool far_same;         // ...and whether each entity is in the same row of both
+    bool far_all_same;     // ...and every slot page matches across drawn, confirmed and confirmed-previous
     // Which pages of the drawn world's slots are the very pages both confirmed worlds have: an entity of such a page is
     // in the same row of all three, and what's written of it is read there (as slot_page_same says of a tick ago)
     uint8_t *far_page_same;
@@ -350,6 +351,8 @@ typedef struct purr_packet_rows {
     uint32_t shift, count;
     uint32_t from, to; // The rows to write now (purr_packet_rows_run)
     bool paired;       // ...each its row's value blended with the same row of the tick before
+    bool far_none;     // ...no row of this chunk is drawn from the confirmed worlds
+    bool far_all;      // ...every row of this chunk is drawn from the confirmed worlds at the same row
 } purr_packet_rows;
 void purr_packet_rows_due(purr_packet *p, purr_packet_rows *r);
 // Before any component's rows, in a packet with a `far_world`: the entities of the world drawn, of that one and of the
