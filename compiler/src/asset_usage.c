@@ -762,6 +762,11 @@ bool program_simulation_digests(const program *prog, uint8_t out[32], const bool
     uint32_t rewind;
     memcpy(&rewind, &prog->max_rewind, sizeof rewind);
     number(&w, rewind);
+    // Which way the world's axes go and how long a meter is: with another, one match would be shown two ways
+    uint32_t meter;
+    memcpy(&meter, &prog->meter, sizeof meter);
+    number(&w, meter);
+    number(&w, (uint32_t)prog->z_up | (uint32_t)prog->right_handed << 1 | (uint32_t)prog->y_down << 2);
     number(&w, prog->host_migration);
     number(&w, prog->owners_alone);
     number(&w, prog->delay_prediction);

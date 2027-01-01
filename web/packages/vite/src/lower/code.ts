@@ -45,6 +45,7 @@ import { instead, madeIn, notInMatch } from "./page-types.js";
 import { emptyUntilMade, makerOf, makersOf, setsPose, writerOf, writtenOf } from "./making.js";
 import { CARVING_OPTIONS, OBSTACLE_SIZES, OBSTACLE_SUPPORT } from "./obstacles.js";
 import { bare } from "./changes.js";
+import { pixelsDefaults } from "./pixels.js";
 import { EACH, givesOne, isNothing, mapCopied, orNothing, partsOf, pickedBy, pickOf, REORDERS, sourcesOf, type Part, type Picks } from "./picks.js";
 import { isReplaced, returnsOf, written, type Halved, type Sharing } from "./sharing.js";
 import type { Dispatch, Picked, Tree, Variant } from "./tree.js";
@@ -527,6 +528,8 @@ export interface Context {
     readonly tree: Tree;
     readonly helpers: Helpers;
     readonly sharing: Sharing;
+    /** The match counts in the page's pixels (pixels.ts). */
+    readonly pixels: boolean;
     /** Each `View(...)` call of a class's, numbered in the order they're written. */
     readonly shownIndex: ReadonlyMap<ts.CallExpression, number>;
     /** The functions of SUPPORT the game's code calls, which the writer adds once. */
@@ -8900,6 +8903,7 @@ export class Code {
                 else if (f.target === "filter") filterFields.push(`${f.purr} = ${rendered}`);
                 else settingsFields.push(`${f.purr} = ${rendered}`);
             }
+            if (this.ctx.pixels && bodySlot.dim === 2) pixelsDefaults("Body", bodyFields);
             parts.push(bodyFields.length ? `${PACKAGE}Body { ${bodyFields.join(", ")} }` : `${PACKAGE}Body`);
             if (filterFields.length) parts.push(`${PACKAGE}CollisionFilter { ${filterFields.join(", ")} }`);
             else if (this.classes.usesLayers) parts.push(`${PACKAGE}CollisionFilter`);
@@ -9085,6 +9089,7 @@ export class Code {
         const { columns, rows, tileSize, offset, solid, extraFields } = this.tilemapGrid(slot);
         const its = `Purr_${ent.name}_${slot.key}`, name = `purrPart_PurrTiles_${ent.name}_${slot.key}`;
         const fields = [...extraFields.filter(f => !f.startsWith("off =")), "off = shape.off"];
+        if (this.ctx.pixels) pixelsDefaults("Pieces", fields);
         this.customSupport.set(name, [
             ...tilemapRows(its, columns, rows, tileSize, solid, floatText),
             "",
@@ -9119,6 +9124,7 @@ export class Code {
             if (!f || f.read) throw this.refuse("PTS0002", expr, `Physics${dim}D.${tsName} has no option ${k}`);
             if (f.target === "self") fields.push(`${f.purr} = ${this.renderPhysicsField(expr, f)}`);
         }
+        if (this.ctx.pixels && dim === 2) pixelsDefaults(purrName, fields);
         return PACKAGE + (fields.length ? `${purrName} { ${fields.join(", ")} }` : purrName);
     }
 
@@ -9191,6 +9197,7 @@ export class Code {
                 `offset = float2(${floatText(ox)}, ${floatText(oy)})`,
                 ...extraFields,
             ];
+            if (this.ctx.pixels) pixelsDefaults("Box", fields);
             return `${PACKAGE}Box { ${fields.join(", ")} }`;
         });
         return { boxes, chains };
@@ -9543,6 +9550,7 @@ export class Code {
         if (opts.has("hertz") && "enableSpring" in spec.fields && !opts.has("enableSpring")) {
             specificFields.push("enableSpring = true");
         }
+        if (this.ctx.pixels && dim === 2) pixelsDefaults(spec.purr, specificFields);
         const specific = specificFields.length ? `${PACKAGE}${spec.purr} { ${specificFields.join(", ")} }` : PACKAGE + spec.purr;
         const measured = measuredFields.length ? `, Measured { ${measuredFields.join(", ")} }` : "";
         return { code: `Spawn(${PACKAGE}Joint { ${jointFields.join(", ")} }, ${specific}${measured})`, type: { k: "entity", of: null } };

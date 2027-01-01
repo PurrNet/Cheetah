@@ -71,6 +71,13 @@ export class PurrError extends Error implements PurrFailure {
     }
 }
 
+/** For a renderer that draws in 3D: throws for a match that counts in pixels (`purr({ pixels: true })`), which is a 2D renderer's. */
+export function inMeters(game: { readonly pixels?: number } | undefined, renderer: string): void {
+    if (game?.pixels) {
+        throw new PurrError("PWB0011", `The match counts in pixels, which ${renderer} can't show. Remove \`pixels\` from purr() in your Vite config.`);
+    }
+}
+
 /** A value as a message names it: its kind and, for a short one, itself. */
 export function described(value: unknown): string {
     if (value === null) return "null";

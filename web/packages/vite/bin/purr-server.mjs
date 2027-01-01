@@ -9,7 +9,7 @@ Usage:
   purr-server build [options]
   purr-server run [options]
 
-Build and run read title, tickRate, maxPlayers, timeout, maxRewind, prediction,
+Build and run read title, pixels, tickRate, maxPlayers, timeout, maxRewind, prediction,
 predictionRange, earlyInputs, hostMigration, propagateOwnership and authenticator from purr(...) in vite.config.
 Explicit options override them.
 

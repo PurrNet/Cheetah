@@ -213,6 +213,8 @@ export class Classes {
     usesAnimator = false;
     /** Which of PurrNavMeshAgent, PurrNavMeshObstacle and PurrNavMeshLink the game has anywhere. */
     readonly usesNav = new Set<NavKind>();
+    /** Where the first of them is. */
+    navOrigin: ts.Node | null = null;
     /** Whether the game's code sets an obstacle's `carving`, and each setting of one that has a hole, of one that's told of none, by what it does. */
     setsCarving = false;
     readonly carvingAsks = new Map<ts.Node, string>();
@@ -354,6 +356,11 @@ export class Classes {
             }
             names.set(ent.name, { file: ent.file.fileName, kind: "defineEntity" });
         }
+    }
+
+    private useNav(nav: NavKind, at: ts.Node): void {
+        this.usesNav.add(nav);
+        this.navOrigin ??= at;
     }
 
     /** Records that the game uses Physics3D or Physics2D; refuses mixing both in one game. */
@@ -1612,7 +1619,7 @@ export class Classes {
                             continue;
                         }
                         if (args.length === 1 && !this.optionsOf(args[0]!, own!, options)) continue;
-                        this.usesNav.add(nav);
+                        this.useNav(nav, val);
                         slots.push({ key, kind: nav, options, node: prop });
                         continue;
                     }
@@ -2663,7 +2670,7 @@ export class Classes {
             const own = ownName(this.checker, symbol), named = ownEnumNamed(own), nav = navNamed(own);
             if (named) return named;
             if (nav) {
-                this.usesNav.add(nav);
+                this.useNav(nav, node);
                 return NAV[nav];
             }
             switch (own) {

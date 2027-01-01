@@ -1,0 +1,221 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "pixels2d";
+    yDown = true;
+    meter = 100;
+}
+
+scene Main { }
+
+// The match counts in pixels, y down: a meter is 100 of them. Said before each step, as a machine that joins from a
+// snapshot never had the start below
+[Before(PhysicsStages.Step)]
+system purrPixels()
+{
+    UseLengthUnits(100.0);
+}
+
+event(EarlySpawned) purrPixels_start(with Main, mut Physics purrPhysics)
+{
+    purrPhysics.gravity = float2(0.0, 1000.0);
+    purrPhysics.contactSpeed = 300.0;
+    purrPhysics.bounceSpeed = 100.0;
+    purrPhysics.hitSpeed = 100.0;
+}
+
+input Aim
+{
+    float3 at;
+
+    Sample(Devices given1, PurrPageCamera purrPage)
+    {
+        var mouse = given1.mouse;
+        at = purrScreenToWorld(purrPage, mouse.position, 10.0);
+    }
+}
+
+component Crate
+{
+    float fell;
+}
+
+component Ship
+{
+}
+
+component Level
+{
+}
+
+/// Level's statics: one value of each for the match
+singleton LevelStatics
+{
+    float under;
+}
+
+component CrateBody { }
+
+component Small { }
+
+component Ball { }
+
+component Pill { }
+
+component Wedge { }
+
+component Wall { }
+
+component ShipBody { }
+
+component Ground { }
+
+/// A TilemapCollider the code names: its cells are the Tiles.Tilemap beside it
+component PurrTiles { bool off; int columns; int rows; }
+
+data Tiles.Tile PurrSolid { collider = Tiles.TileCollider.Cell }
+
+[Stage(PhysicsStages.Step, 0)]
+system PurrTilesSwitch(PurrTiles tiles, Pieces pieces, mut World world)
+{
+    if (pieces.off == tiles.off) return;
+    world.Edit<Pieces>(this, its)
+    {
+        its.off = tiles.off;
+    }
+}
+
+bool PurrIsSolid(Tiles.Tilemap map, int column, int row)
+{
+    return Tiles.HasTile(map, int3(column, row, 0));
+}
+
+void PurrSetSolid(mut World world, Entity<PurrTiles> tiles, int column, int row, bool solid)
+{
+    if (!world.TryGet<PurrTiles>(tiles, out var its) || column < 0 || row < 0 || column >= its.columns || row >= its.rows) return;
+    world.Edit<Tiles.Tilemap>(tiles, map)
+    {
+        Tiles.SetTile(map, int3(column, row, 0), solid ? Tiles.Tile.PurrSolid : default);
+    }
+}
+
+/// The tiles of an entity: a TilemapCollider that is a part of it, on an entity of its own
+component PurrTiles_tiles { Entity<PurrTiles> of; }
+
+[Tick]
+system Crate_drop(mut Crate purrSelf, Body body)
+{
+    purrSelf.fell = body.position.y;
+}
+
+event(EarlySpawned) Level_open(with Main, mut Physics purrPhysics, mut World purrWorld)
+{
+    Entity<CrateBody> a = Spawn(CrateBody, Crate, Body { position = float2(100.0, 20.0), sleepSpeed = 5.0 }, Box { size = float2(100.0, 100.0), density = 0.0001 });
+    Entity<Small> b = Spawn(Small, Crate, Body { position = float2(200.0, 20.0), sleepSpeed = 0.0 }, Box { size = float2(32.0, 48.0), density = 0.001 });
+    Spawn(Ball, Body { position = float2(300.0, 20.0), type = BodyType.Dynamic, sleepSpeed = 5.0 }, Circle { radius = 50.0, density = 0.0001 });
+    Spawn(Pill, Body { position = float2(400.0, 20.0), sleepSpeed = 5.0 }, Capsule { radius = 12.0, a = float2(0.0, -50.0), b = float2(0.0, 50.0), density = 0.0001 });
+    purrAttachParts_Wedge(Spawn(Wedge, Body { position = float2(500.0, 20.0), sleepSpeed = 5.0 }, Polygon { points = [float2(0.0, 0.0), float2(40.0, 0.0), float2(40.0, -40.0)], density = 0.0001 }));
+    Spawn(Wall, Body { position = float2(600.0, 200.0), type = BodyType.Static, sleepSpeed = 5.0 }, Segment { a = float2(-50.0, 0.0), b = float2(50.0, 0.0) });
+    purrAttachParts_ShipBody(Spawn(ShipBody, Ship, Body { position = float2(700.0, 20.0), sleepSpeed = 5.0 }, Box { size = float2(16.0, 32.0), offset = float2(8.0, 16.0), density = 0.0001 }));
+    PurrSetSolid(purrWorld, purrWorld.Get<PurrTiles_tiles>(purrAttachParts_Ground(Spawn(Ground, Body { position = float2(0.0, 300.0), type = BodyType.Static, sleepSpeed = 5.0 }, PurrTiles_tiles { of = purrPart_PurrTiles_Ground_tiles(PurrTiles { }, out var purrPart1) }), purrPart1)).of, 1, 0, true);
+    Spawn(Joint { a = a, b = b }, DistanceJoint { length = 100.0 });
+    Spawn(Joint { a = a, b = b }, DistanceJoint { length = 90.0, hertz = 2.0, enableSpring = true });
+    Spawn(Joint { a = a, b = b }, RevoluteJoint { enableMotor = true, motorSpeed = 2.0, maxMotorTorque = 5000.0 });
+    purrPhysics.gravity = float2(0.0, 600.0);
+}
+
+[Tick]
+system Level_look(Physics purrPhysics, mut LevelStatics purrLevelStatics)
+{
+    List<Entity> near = purrOverlapCircle2D(purrPhysics, Circle { radius = 40.0, density = 0.0001 }, float2(100.0, 20.0), 0.0, false, QueryFilter { category = -1 });
+    purrLevelStatics.under = near.count;
+}
+
+Entity<Wedge> purrAttachParts_Wedge(Entity<Wedge> owner)
+{
+    Spawn(Part { of = owner }, Polygon { points = [float2(40.0, 0.0), float2(80.0, 0.0), float2(40.0, -40.0)], density = 0.0001 });
+    return owner;
+}
+
+Entity<ShipBody> purrAttachParts_ShipBody(Entity<ShipBody> owner)
+{
+    Spawn(Part { of = owner }, Box { size = float2(16.0, 16.0), offset = float2(24.0, 24.0), density = 0.0001 }, PieceOf { collider = owner });
+    return owner;
+}
+
+Entity<Ground> purrAttachParts_Ground(Entity<Ground> owner, Entity<PurrTiles> tiles)
+{
+    tiles.Add(Part { of = owner });
+    return owner;
+}
+
+/// The camera the page draws with: clip space to the world by columns, where it is, the way it looks, the screen's size
+local singleton PurrPageCamera
+{
+    float4 toWorld0;
+    float4 toWorld1;
+    float4 toWorld2;
+    float4 toWorld3;
+    float3 position;
+    float3 forward;
+    float2 screen;
+}
+
+List<Entity> purrOverlapCircle2D(Physics physics, Circle shape, float2 at, float angle, bool includeSensors, QueryFilter filter)
+{
+    if (physics.Overlap(shape, at, angle, out var found, includeSensors, filter)) return found;
+    return [];
+}
+
+struct PurrRay { float3 origin; float3 direction; }
+float3 purrClipToWorld(PurrPageCamera camera, float2 screenPoint, float z)
+{
+    float2 size = Math.Max(camera.screen, float2(1.0, 1.0));
+    float4 clip = float4(screenPoint.x / size.x * 2.0 - 1.0, screenPoint.y / size.y * 2.0 - 1.0, z, 1.0);
+    float4 world = Math.Mul(float4x4(camera.toWorld0, camera.toWorld1, camera.toWorld2, camera.toWorld3), clip);
+    if (world.w == 0.0) return float3(world.x, world.y, world.z);
+    return float3(world.x, world.y, world.z) / world.w;
+}
+PurrRay purrPointerRay(PurrPageCamera camera, float2 screenPoint)
+{
+    float3 near = purrClipToWorld(camera, screenPoint, -1.0);
+    float3 far = purrClipToWorld(camera, screenPoint, 1.0);
+    return PurrRay { origin = near, direction = Math.Normalize(far - near) };
+}
+float3 purrScreenToWorld(PurrPageCamera camera, float2 screenPoint, float depth)
+{
+    PurrRay ray = purrPointerRay(camera, screenPoint);
+    float along = Math.Dot(ray.direction, camera.forward);
+    if (along == 0.0) return ray.origin;
+    return ray.origin + ray.direction * ((depth - Math.Dot(ray.origin - camera.position, camera.forward)) / along);
+}
+float3? purrRayAtHeight(PurrRay ray, float height)
+{
+    if (ray.direction.y == 0.0) return null;
+    float along = (height - ray.origin.y) / ray.direction.y;
+    if (along < 0.0) return null;
+    return ray.origin + ray.direction * along;
+}
+
+data Tiles.Layout Purr_Ground_tiles
+{
+    stepX = float2(16.0, 0.0), stepY = float2(0.0, 16.0), outline = [float2(0.0, 0.0), float2(16.0, 0.0), float2(16.0, 16.0), float2(0.0, 16.0)],
+    lattice = true, anchor = float2(8.0, 8.0), middle = float3(8.0, 8.0, 0.0), size = float3(16.0, 16.0, 0.0)
+}
+
+data Tiles.Cells Purr_Ground_tiles
+{
+    chunks = [],
+    kinds = [Tiles.CellKind { tile = Tiles.Tile.PurrSolid }],
+    cells = []
+}
+
+Entity<PurrTiles> purrPart_PurrTiles_Ground_tiles(PurrTiles shape, out Entity<PurrTiles> part)
+{
+    part = Spawn(Part, PurrTiles { off = shape.off, columns = 8, rows = 2 },
+        Tiles.Tilemap { layout = Tiles.Layout.Purr_Ground_tiles, baked = Tiles.Cells.Purr_Ground_tiles, most = int3(8, 2, 1) }, Pieces { off = shape.off, density = 0.0001 },
+        Tiles.TileColliders { all = [Tiles.TileSource { move = float2(0.0, 0.0) }], join = Tiles.TileJoin.Solid });
+    return part;
+}
