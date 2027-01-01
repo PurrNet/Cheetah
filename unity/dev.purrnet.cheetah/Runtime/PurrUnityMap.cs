@@ -152,6 +152,28 @@ namespace PurrNet.Cheetah.Unity
 
         public Cells[] tilemaps = Array.Empty<Cells>(); // In their rows' order, from 1
 
+        // What a PurrAnimator's clips change that the match doesn't have, which each machine plays itself (PurrLooks): its
+        // controller, and each thing they change, in parts where a state leaves those its own clips don't have as they were
+        // (compiler/cli/unity_clip_sets.inc)
+        [Serializable]
+        public sealed class Looks
+        {
+            public int hash; // The controller's, as the match has it
+            public string controller, avatar;
+            public long controllerFile, avatarFile;
+            public bool mixed;
+            public Curve[] curves = Array.Empty<Curve>();
+        }
+
+        [Serializable]
+        public struct Curve
+        {
+            public string path, type, property;
+            public int set;
+        }
+
+        public Looks[] looks = Array.Empty<Looks>();
+
         // The time its file had as this was read from it. None (`default`) for a map that is no file's: a player's
         // own, and what stands in for one that could not be read, which is so stale wherever there is a file.
         [NonSerialized] public DateTime written;
@@ -188,6 +210,7 @@ namespace PurrNet.Cheetah.Unity
                 map.assets ??= Array.Empty<Asset>();
                 map.data ??= Array.Empty<Data>();
                 map.tilemaps ??= Array.Empty<Cells>();
+                map.looks ??= Array.Empty<Looks>();
                 map.written = written;
                 return map;
             }
@@ -214,6 +237,7 @@ namespace PurrNet.Cheetah.Unity
             map.assets ??= Array.Empty<Asset>();
             map.data ??= Array.Empty<Data>();
             map.tilemaps ??= Array.Empty<Cells>();
+            map.looks ??= Array.Empty<Looks>();
             return map;
         }
 

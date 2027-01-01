@@ -305,6 +305,9 @@ namespace PurrNet.Cheetah.Unity
         // Each frame, once the frame's entities' GameObjects are where they are: the bones of each object with a
         // PurrAnimator set to the pose this machine worked out of what the match plays (PurrAnimatorsShown)
         internal static Action<PurrRunner> AnimatorsPlaced;
+        // ...and once those made or turned on this frame are awake, their bones too and everyone's sprites, colours and lights
+        internal static Action<PurrRunner> AnimatorsAwake;
+        internal static bool ShowsUnseen; // Those are shown where nothing is on a screen too (tests have none)
         // ...and each PurrWheelCollider's Wheel Mesh where the match's wheel is (PurrWheelsShown)
         internal static Action<PurrRunner> WheelsPlaced;
         // Each frame, once every [View] and the frame's other plain C# views ran (ViewsShown): where what they asked of
@@ -2637,6 +2640,7 @@ namespace PurrNet.Cheetah.Unity
             // A scene's objects whose entities never came, off, once a frame has shown the scene
             if (read && scenesToSettle.Count > 0) SettleShown();
             showActive.End();
+            AnimatorsAwake?.Invoke(this);
             showLive.Begin();
             Live(count);
             LiveSingletons(read);
