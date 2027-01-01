@@ -18,6 +18,7 @@ typedef struct arrival {
     uint32_t size;
     uint8_t *data;
     bool there; // The shard it left still says so
+    bool sent;  // Its server has sent it here: no guess any more
 } arrival;
 
 // The last confirmed ghost gives the relative clock. Reports can cross a machine boundary or skip a tick.
@@ -156,11 +157,13 @@ static void arrivals_give(purr_client *c, const uint32_t from, const uint32_t nu
                           const uint32_t size, bool late)
 {
     struct arrivals *a = c->arrivals;
+    const bool sent = late;
     for (uint32_t i = 0; i < a->count; i++) {
         arrival *is = &a->items[i];
         if (is->from != from || is->number != number) continue;
         if (is->tick == tick && is->size == size && memcmp(is->data, data, size) == 0) {
             is->there = true;
+            is->sent = sent;
             return;
         }
         arrivals_change(a, is->tick);
@@ -184,7 +187,7 @@ static void arrivals_give(purr_client *c, const uint32_t from, const uint32_t nu
     }
     uint8_t *copy = purr_alloc(size);
     memcpy(copy, data, size);
-    a->items[at] = (arrival){from, number, tick, size, copy, true};
+    a->items[at] = (arrival){from, number, tick, size, copy, true, sent};
     arrivals_change(a, tick);
 }
 
@@ -337,16 +340,36 @@ static void arrivals_from(purr_client *const *clients, const uint32_t count, con
     free(bytes);
 }
 
+// Whether a shard's server sent message `number` to shard `to`, by the confirmed tick that sent it. False where that one isn't
+// kept any more: nobody can tell then
+static bool arrivals_went(const purr_client *from, const uint32_t number, const uint32_t to)
+{
+    const struct arrivals *a = from->arrivals;
+    uint32_t tick = from->verified;
+    while (tick > a->sent_from && from->ahead - tick + 1u < a->sent_room && a->sent[(tick - 1u) % a->sent_room] >= number) tick--;
+    if (tick < first_kept(from) || !world_kept(from, tick)) return false;
+    uint32_t size = 0;
+    uint8_t *bytes = from->game->shards->outbox(world_at(from, tick), &size);
+    purr_reader r = {bytes, size, 0, false};
+    purr_shard_outgoing m = {0};
+    while (bytes && purr_shard_next_outgoing(&r, &m) && m.number != number) m = (purr_shard_outgoing){0};
+    free(bytes);
+    return m.number == number && m.route == PURR_SHARD_TO_SHARD && m.target == to;
+}
+
 // What it was given is as it is now: true where ticks it had predicted ran again
 static bool arrivals_settle(purr_client *const *clients, const uint32_t count, const uint32_t to)
 {
     purr_client *c = clients[to];
     struct arrivals *a = c->arrivals;
     for (uint32_t i = 0; i < a->count;) {
-        const arrival *is = &a->items[i];
-        // The shard it left forgets it once this one's server has it, which its own frames say a little later
+        arrival *is = &a->items[i];
+        // The shard it left forgets it once this one's server has it, which its own frames say a little later. A message of
+        // that number can have gone to another shard than was guessed, and this one never hears of it
         const purr_client *from = is->from < count ? clients[is->from] : NULL;
-        if (is->there || (arrivals_told(from) && is->number <= from->arrivals->taken)) {
+        if (is->there || (arrivals_told(from) && is->number <= from->arrivals->taken
+                          && (is->sent || arrivals_went(from, is->number, to)))) {
+            is->sent |= !is->there;
             i++;
             continue;
         }
