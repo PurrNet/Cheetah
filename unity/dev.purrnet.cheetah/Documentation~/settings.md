@@ -130,6 +130,8 @@ react to you right away, however far it is, and one that chases somebody else do
 Say so on the object itself, with a method that gets a player and answers whether that player's game should predict it:
 
 ```csharp
+using PurrNet;
+
 public class Enemy : SimulatedIdentity
 {
     public PlayerID target;
@@ -152,6 +154,8 @@ It can read the player's camera too. This turret is predicted for the players wh
 40 meters away:
 
 ```csharp
+using PurrNet;
+
 public class Turret : SimulatedIdentity
 {
     [ShouldPredict]
