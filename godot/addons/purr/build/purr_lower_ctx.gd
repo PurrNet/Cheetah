@@ -8226,6 +8226,11 @@ func _script_by(cls: String, scripts: Dictionary) -> String:
 	return id
 
 
+# Whether the script has a signal, a function or a property with a getter called `id`
+func _has_own(id: String) -> bool:
+	return not info.is_empty() and (lower.declaring(info.name, "signals", id) != "" or lower.has_property(info.name, id) or not lower._find_func_any(info.name, id).is_empty())
+
+
 func _is_sim_member(id: String) -> bool:
 	if info.is_empty():
 		return false
@@ -8505,8 +8510,9 @@ func _view_call(e: Dictionary, verified: bool) -> Array:
 		if shown == "" and is_upper:   # Godot's own, `PROCESS_MODE_DISABLED`
 			var native := PurrLowerHarmless.native(info.get("base", ""))
 			shown = native if ClassDB.class_exists(native) and (ClassDB.class_has_integer_constant(native, id) or ClassDB.class_has_enum(native, id)) else ""
-		if shown != "" or (not is_upper and not id in _VIEW_GLOBALS) or lower.declaring(info.get("name", ""), "signals", id) != "":
-			# Node property, `_` local field or constant (e.g. `is_owner`, `visible`, `_sprite`, `_SPARKS`)
+		if shown != "" or not is_upper and not id in _VIEW_GLOBALS or _has_own(id):
+			# Node property, `_` local field or constant (e.g. `is_owner`, `visible`, `_sprite`, `_SPARKS`). The script's own `round`
+			# comes before Godot's where it isn't called
 			replacements.append({"start": t.pos - body_start, "end": t.end - body_start, "text": (shown if shown != "" else "_self") + "." + id})
 		i += 1
 	var self_expr := "default" if is_global_sys else me()

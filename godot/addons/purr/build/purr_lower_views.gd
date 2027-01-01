@@ -43,14 +43,25 @@ func _read_lambda(open: int) -> void:
 	# It ends where what it's written in goes on. So it does with its line, or if it has lines of its own, at one further out
 	var col := 0
 	i += 1
+	var first := i
 	while i < _toks.size() and not _is_op(i, _CLOSE) and (not _is_op(i, [","]) or is_pattern(i)):
 		if _begins.has(i):
 			if col == 0 and _is_op(i - 1, [":"]):
 				col = _toks[i].col
-			if col == 0 or _toks[i].col < col:
+			if (col == 0 or _toks[i].col < col) and not _is_else(i, first):
 				break
 		i = _closing(i) + 1
 	_lambdas.append([open, i, names])
+
+
+# Whether the line beginning at `i` is the `else:` of an `if` on a lambda's own line, `var f := func(n): if n > 2: a()`, which is
+# written under that line. `first`: the index of what's first in the lambda
+func _is_else(i: int, first: int) -> bool:
+	if not _toks[i].text in ["elif", "else"] or _begins.has(first) or not range(first, i).any(func(k: int) -> bool: return _toks[k].text == "if" and _is_op(k - 1, [":", ";"])):
+		return false
+	while first > 0 and not _is_statement(first):
+		first -= 1
+	return _toks[i].col == _toks[first].col
 
 
 func _is_op(i: int, ops: Array) -> bool:
@@ -160,7 +171,7 @@ func is_type(i: int) -> bool:
 ## The script's own enum at `i`: [what the view has for it, the index after it]. That's a member's number, `int` for the type, and
 ## a dictionary for anything else (`Mood.keys()`)
 func enum_at(i: int, members: Dictionary) -> Array:
-	if _is_op(i + 1, ["."]) and members.has(_toks[i + 2].text):
+	if _is_op(i + 1, ["."]) and i + 2 < _toks.size() and members.has(_toks[i + 2].text):
 		return [str(members[_toks[i + 2].text]), i + 3]
 	if is_type(i):
 		return ["int", i + 1]
@@ -204,7 +215,7 @@ func untyped(lost: Dictionary) -> Array:
 			var name: String = _toks[i + 1].text
 			var loses := false
 			if _toks[i].text == "for":
-				loses = _toks[i + 2].text == "in" and _loses(i + 3, lost, names)
+				loses = i + 2 < _toks.size() and _toks[i + 2].text == "in" and _loses(i + 3, lost, names)
 			elif _match_of(i) >= 0:   # `var n:`, all of what the `match` is of
 				loses = _loses(_match_of(i) + 1, lost, names)
 			else:   # `[var n, _]:`, a part of it

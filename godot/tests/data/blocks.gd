@@ -14,6 +14,8 @@ var mood := Mood.REST
 var ticks := 0
 var _got := {}   # by block
 var _wide := 2.5
+var round: int:
+	get: return hp * 2
 
 
 class _Bit:
@@ -83,7 +85,9 @@ func _step(delta: float) -> void:
 		var add := func(hp: int, more: int) -> int:
 			var sum := hp + more
 			return sum
-		_got.lambdas = [[1, 2].map(func(n): return n * hp), add.call(20, 1), hp]
+		var size := func(hp): if hp > 2: return hp
+		else: return -hp
+		_got.lambdas = [[1, 2].map(func(n): return n * hp), add.call(20, 1), size.call(9), size.call(1), hp]
 	)
 	Simulated.view(func():
 		var all := []
@@ -107,7 +111,7 @@ func _step(delta: float) -> void:
 		kept.erase(3)
 		_got.most = [_most(kept, seen), tags.size()]
 	)
-	Simulated.view(func(): _got.loud = [snappedf(db_to_linear(linear_to_db(0.25)), 0.01), log(1.0)])
+	Simulated.view(func(): _got.loud = [snappedf(db_to_linear(linear_to_db(0.25)), 0.01), log(1.0), [1.0].map(log), str(round)])
 	Simulated.view(func():
 		process_mode = PROCESS_MODE_ALWAYS
 		_got.says = ["""two

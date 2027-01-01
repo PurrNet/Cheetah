@@ -132,8 +132,8 @@ var strict := 0   # the frames since warnings are errors
 
 
 # What blocks.gd's view blocks get
-const BLOCKS := {"nodes": ["3 left", false, false], "values": [2, 3, 0.5, 7.5, 0.5, 4, 0.25], "mood": "CHASE, was REST", "bound": 6, "lambdas": [[3, 6], 21, 3],
-	"parameters": [[-3, 1, 2], [8, -8], [9, 3, 6]], "size": 5, "most": [4, 2], "loud": [0.25, 0.0], "says": ["two\n\tlines", ["3", "1", "2"], &"root", Node.PROCESS_MODE_ALWAYS], "tween": Vector3.UP}
+const BLOCKS := {"nodes": ["3 left", false, false], "values": [2, 3, 0.5, 7.5, 0.5, 4, 0.25], "mood": "CHASE, was REST", "bound": 6, "lambdas": [[3, 6], 21, 9, -1, 3],
+	"parameters": [[-3, 1, 2], [8, -8], [9, 3, 6]], "size": 5, "most": [4, 2], "loud": [0.25, 0.0, ["not what `log(1.0)` calls"], "6"], "says": ["two\n\tlines", ["3", "1", "2"], &"root", Node.PROCESS_MODE_ALWAYS], "tween": Vector3.UP}
 
 
 # Whether a view still shows beside one that can't be compiled. The game has none of its own after it
