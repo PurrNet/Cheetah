@@ -4404,12 +4404,19 @@ foreach(name IN LISTS kept_kinds)
         endif()
     endforeach()
 endforeach()
-foreach(filters IN ITEMS "" _filters) # ...and things under others in a world cut in four, where a neighbour's are read from its own memory
+foreach(cut IN ITEMS range filters_range filters_owned) # ...and things under others in a world cut in four, where a neighbour's are read from its own memory
     if(NOT kept_kinds)
         break()
     endif()
-    set(target purrc_kept_ticks_carried_shards${filters}_range)
-    set(defines RANGE SHARDS)
+    set(target purrc_kept_ticks_carried_shards_${cut})
+    string(REGEX MATCH "filters" filters "${cut}")
+    string(REGEX MATCH "owned" owned "${cut}")
+    set(defines SHARDS)
+    if(owned)
+        list(APPEND defines OWNED)
+    else()
+        list(APPEND defines RANGE)
+    endif()
     if(filters)
         list(APPEND defines FILTERS)
     endif()
@@ -4421,8 +4428,8 @@ foreach(filters IN ITEMS "" _filters) # ...and things under others in a world cu
     if(PURR_WEB)
         set(kept_c "purr/${target}/game.c")
     endif()
-    target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"carried${filters} RANGE in shards\"" "KEPT_C=\"${kept_c}\""
-        KEPT_KIND_CARRIED=1 KEPT_SHARDS=1 KEPT_SEEDS=1 $<$<BOOL:${filters}>:KEPT_FILTERS=1>)
+    target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"carried ${cut} in shards\"" "KEPT_C=\"${kept_c}\""
+        KEPT_KIND_CARRIED=1 KEPT_SHARDS=1 KEPT_SEEDS=1 $<$<BOOL:${filters}>:KEPT_FILTERS=1> $<$<BOOL:${owned}>:KEPT_OWNED=1>)
     if(PURR_PLATFORM)
         target_link_libraries(${target} PRIVATE purr_platform)
         target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
@@ -4430,8 +4437,9 @@ foreach(filters IN ITEMS "" _filters) # ...and things under others in a world cu
     add_test(NAME ${target} COMMAND ${target} --seeds 5 --frames 300)
     if(filters)
         # What a filter said of something holds for the run where a neighbour's ticks hand it over: as the first predicted
-        # tick runs, where it was gone for some ticks, and where the neighbour's client has it otherwise
-        foreach(seed 970002 970005 970020)
+        # tick runs, where it was gone for some ticks, where the neighbour's client has it otherwise, where that one heard of
+        # a yes first, and (7100215) where it stood still in the neighbour's ticks, left out of them
+        foreach(seed 970002 970005 970020 7100132 7100215)
             add_test(NAME ${target}_handed_${seed} COMMAND ${target} --seed ${seed} --frames 300)
         endforeach()
     else()

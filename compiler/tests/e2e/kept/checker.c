@@ -794,6 +794,27 @@ static bool far_beside(const purr_entity e)
     }
     return false;
 }
+
+// The predicted world of the client whose shard has it as its own, in the one compared
+static const purr_world *own_beside(const purr_entity e, const int n)
+{
+    for (uint32_t shard = 0; beside[n] && shard < purr_shard_client_room(beside[n]); shard++) {
+        const purr_client *const c = purr_shard_client_session(beside[n], shard);
+        const purr_world *const world = c ? purr_client_view(c).current : NULL;
+        if (world && purr_entity_alive(&world->entities, e) && !purr_has_purr_ghost(world, e)) return world;
+    }
+    return NULL;
+}
+
+// Whether that one predicts it. What this one is given of it then goes by that one's answer, whose confirmed tick may be a
+// later one, or hear of a change before the other shards do
+static bool near_beside(const purr_entity e, const int n)
+{
+    const purr_world *const world = own_beside(e, n);
+    return world && !purr_has_purr_far(world, e);
+}
+#else
+static bool near_beside(const purr_entity e, const int n) { (void)e, (void)n; return false; }
 #endif
 
 // Whether an entity is far in one of the two and near in the other
@@ -1249,7 +1270,10 @@ static const seen *far_of(watched *w, const seen *s, const uint32_t verified, co
                 ? place_in(s, purr_packet_entity(sure->has.match.bytes, sure->has.match.size, j, NULL)) : 0u;
             bool gone = i == UINT32_MAX; // Far, and gone from the predicted world
 #if KEPT_SHARDS
-            gone = gone && !(sure->has.marked[j] & MARK_GHOST); // (A neighbour's went where that one's ticks have it)
+            // (A neighbour's went where that one's ticks have it. So did one that an earlier run gave a neighbour, whose ticks
+            // go on from there: it is that one's until they run again)
+            gone = gone && !(sure->has.marked[j] & MARK_GHOST)
+                && !own_beside(purr_packet_entity(sure->has.match.bytes, sure->has.match.size, j, NULL), s == &w->now[1]);
 #endif
             if (gone) is = false;
         }
@@ -1965,7 +1989,7 @@ static void check_says(const watched *w, const seen *s, const void *world, const
             continue;
         }
         all.no++;
-        if (!s->far[i] && no_for(w, e, verified, most) && no_for(w, by, verified, most)) wrong("filters", s->tick, keeps ? "a no for long, and in the ticks kept" : "a no for long, and in the ticks run again", "");
+        if (!s->far[i] && no_for(w, e, verified, most) && no_for(w, by, verified, most) && !((s->marked[i] & MARK_GHOST) && near_beside(e, !keeps))) wrong("filters", s->tick, keeps ? "a no for long, and in the ticks kept" : "a no for long, and in the ticks run again", "");
         all.no_near += !s->far[i];
     }
 }
