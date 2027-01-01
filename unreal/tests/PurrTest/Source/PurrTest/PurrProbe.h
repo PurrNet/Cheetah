@@ -15,6 +15,7 @@ public:
 	FString Setup;                          // What the object is in, for the log
 	TMap<const UClass*, UObject*> Another;  // For a setting that names an object of the class. None where it isn't here
 	const UClass* From = nullptr;           // Only the settings of this class and those that derive from it, where another setup has the rest
+	const UClass* But = nullptr;            // ...or all but those
 
 	/** What the build says of the level as it is. */
 	FString Said() const { return Ask().Said; }

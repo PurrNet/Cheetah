@@ -13,6 +13,7 @@
 #include "Curves/CurveFloat.h"
 #include "Engine/World.h"
 #include "PhysicsEngine/PhysicsAsset.h"
+#include "PhysicsEngine/SkeletalBodySetup.h"
 #include "PurrAnimDrawing.h"
 #include "PurrAnimatorTest.h"
 #include "PurrIgnored.h"
@@ -346,6 +347,11 @@ void CheckAnimSettings(UWorld* World)
 	};
 	Smooths(*FString::Printf(TEXT("PerBoneBlendMode=BlendProfile PerBoneBlendProfile=\"(BlendProfile=%s,TargetWeightInterpolationSpeedPerSec=3)\""), *Profile->GetPathName()), TEXT("PerBoneBlendMode=ManualPerBoneOverride PerBoneBlendProfile=\"(BlendProfile=None,TargetWeightInterpolationSpeedPerSec=0)\""));
 	Smooths(TEXT("ManualPerBoneOverrides=\"((BoneReference=(BoneName=spine_02),InterpolationSpeedPerSec=6))\""), TEXT("ManualPerBoneOverrides=\"()\""));
+	// A hit bone's own, which does something where an animation moves it
+	Strider->Mesh->SetPhysicsAsset(Boned);
+	const FString Grows = Probe.Told();
+	Boned->SkeletalBodySetups[0]->bSkipScaleFromAnimation = true;
+	Check(Probe.Told() != Grows && Probe.Said().IsEmpty(), TEXT("a hit bone that skips its animation's scale keeps its size in the match"));
 	Strider->Destroy();
 	Probe.Judge(FPurrIgnored::All(), 100);
 }

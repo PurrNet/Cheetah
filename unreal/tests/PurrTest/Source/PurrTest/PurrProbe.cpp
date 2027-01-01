@@ -305,7 +305,7 @@ void FPurrProbe::In(FProperty* Member, const UStruct* Is, void* Container, const
 		FProperty* Its = *It;
 		const FString Category = Its->HasMetaData(TEXT("Category")) ? Its->GetMetaData(TEXT("Category")) : Above;
 		const bool bNotifies = Its->GetFName() == TEXT("Notifies"); // Which have Details of their own
-		if ((bSends && Its->GetFName() != TEXT("NotifyName")) || (!Member && From && !Its->GetOwnerClass()->IsChildOf(From)))
+		if ((bSends && Its->GetFName() != TEXT("NotifyName")) || (!Member && From && !Its->GetOwnerClass()->IsChildOf(From)) || (!Member && But && Its->GetOwnerClass()->IsChildOf(But)))
 		{
 			continue;
 		}

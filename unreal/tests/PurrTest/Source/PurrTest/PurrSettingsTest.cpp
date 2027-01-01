@@ -2,22 +2,29 @@
 
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "Landscape.h"
+#include "LandscapeHeightfieldCollisionComponent.h"
+#include "LandscapeLayerInfoObject.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "PhysicsEngine/BodySetup.h"
+#include "PhysicsEngine/PhysicsAsset.h"
 #include "PhysicsEngine/PhysicsConstraintActor.h"
 #include "PhysicsEngine/PhysicsConstraintComponent.h"
+#include "PhysicsEngine/SkeletalBodySetup.h"
 #include "PurrAnimDrawing.h"
 #include "PurrBody.h"
 #include "PurrCharacterMovement.h"
 #include "PurrIgnored.h"
 #include "PurrProbe.h"
 #include "PurrTestCheck.h"
+#include "PurrWheel.h"
 #include "Simulated.h"
 #include "runs/Counter.h"
 
@@ -68,8 +75,30 @@ namespace
 		TEXT("BodySetup.CollisionTraceFlag=CTF_UseSimpleAndComplex"), TEXT("BodySetup.CollisionTraceFlag=CTF_UseSimpleAsComplex"),
 		// With the project's own planes, which this one has none of
 		TEXT("PurrBodyComponent.Plane=None"),
+		// A Landscape's looks, and what it's built with
+		TEXT("Landscape.bGrassEnabled"), TEXT("LandscapeProxy.*Nanite*"), TEXT("LandscapeProxy.StreamingDistanceMultiplier"), TEXT("LandscapeProxy.LandscapeMaterial"), TEXT("LandscapeProxy.LandscapeHoleMaterial"),
+		TEXT("LandscapeProxy.*BoundsExtension"), TEXT("LandscapeProxy.LightmassSettings.*"), TEXT("LandscapeProxy.GrassTypesOverrides"), TEXT("LandscapeProxy.bUseDynamicMaterialInstance"), TEXT("LandscapeProxy.MaxPaintedLayersPerComponent"),
+		TEXT("LandscapeProxy.bStrip*WhenCooked*"), TEXT("LandscapeLayerInfoObject.Hardness"), TEXT("LandscapeLayerInfoObject.SplineFalloff*"), TEXT("LandscapeLayerInfoObject.LayerUsageDebugColor"), TEXT("LandscapeLayerInfoObject.Blend*"),
+		// ...which layer is the ground's, where its material is said to do nothing
+		TEXT("LandscapeLayerInfoObject.MinimumCollisionRelevanceWeight"),
+		// ...what Unreal's own collision is made with, which is the match's ground
+		TEXT("LandscapeProxy.bBakeMaterialPositionOffsetIntoCollision"),
+		// ...and what Unreal's own ground doesn't read of its body either
+		TEXT("LandscapeProxy.BodyInstance.bUseCCD"), TEXT("LandscapeProxy.BodyInstance.bUseMACD"), TEXT("LandscapeProxy.BodyInstance.bIgnoreAnalyticCollisions"), TEXT("LandscapeProxy.BodyInstance.bNotifyRigidBodyCollision"),
+		TEXT("LandscapeProxy.BodyInstance.bSmoothEdgeCollisions"), TEXT("LandscapeProxy.BodyInstance.PhysMaterialOverride"), TEXT("LandscapeProxy.bGenerateOverlapEvents"),
+		TEXT("LandscapeProxy.BodyInstance.CollisionProfileName"), TEXT("LandscapeProxy.BodyInstance.CollisionResponses*"),
+		// How instances look, and what no transform of theirs has
+		TEXT("InstancedStaticMeshComponent.Instance*Distance*"), TEXT("InstancedStaticMeshComponent.InstancingRandomSeed"), TEXT("InstancedStaticMeshComponent.NumCustomDataFloats"), TEXT("InstancedStaticMeshComponent.bUseGpuLodSelection"),
+		TEXT("InstancedStaticMeshComponent.PerInstanceSMData.Transform.?Plane.W"),
+		// For a mesh that an animation moves, which PurrAnimSettingsTest.cpp has
+		TEXT("SkeletalBodySetup.bSkipScaleFromAnimation"),
+		// For a Physical Animation Component, which a game's code adds
+		TEXT("SkeletalBodySetup.CurrentPhysicalAnimationProfile.*"),
+		// A wheel's trace asks what stops it, which overlapping doesn't. A project can name 18 channels of its own
+		TEXT("PurrWheelComponent.WheelTraceCollisionResponses.*=ECR_Overlap"), TEXT("PurrWheelComponent.WheelTraceCollisionResponses.GameTraceChannel19"),
+		TEXT("PurrWheelComponent.WheelTraceCollisionResponses.GameTraceChannel2?"), TEXT("PurrWheelComponent.WheelTraceCollisionResponses.GameTraceChannel3?"), TEXT("PurrWheelComponent.WheelTraceCollisionResponses.GameTraceChannel4?"), TEXT("PurrWheelComponent.WheelTraceCollisionResponses.GameTraceChannel50"),
 		// The NavMesh's, which PurrNavigationTest.cpp holds to Unreal's own
-		TEXT("ActorComponent.bCanEverAffectNavigation"), TEXT("PrimitiveComponent.bFillCollisionUnderneathForNavmesh"), TEXT("PrimitiveComponent.bRasterizeAsFilledConvexVolume"), TEXT("ShapeComponent.AreaClassOverride"),
+		TEXT("ActorComponent.bCanEverAffectNavigation"), TEXT("LandscapeProxy.bUsedForNavigation"), TEXT("LandscapeProxy.bFillCollisionUnderLandscapeForNavmesh"), TEXT("LandscapeProxy.NavigationGeometryGatheringMode"), TEXT("PrimitiveComponent.bFillCollisionUnderneathForNavmesh"), TEXT("PrimitiveComponent.bRasterizeAsFilledConvexVolume"), TEXT("ShapeComponent.AreaClassOverride"),
 		TEXT("ShapeComponent.bDynamicObstacle"), TEXT("ShapeComponent.bUseSystemDefaultObstacleAreaClass"),
 	};
 
@@ -225,6 +254,57 @@ void CheckSettings(UWorld* World)
 			}
 		}
 		Probe.Each(Its);
+	}
+	{
+		AActor* Enemy = Actor(TEXT("hit bones"));
+		USkeletalMeshComponent* Skin = Put<USkeletalMeshComponent>(Enemy, TEXT("PhysicsActor"));
+		UPhysicsAsset* Bones = DuplicateObject<UPhysicsAsset>(Body()->GetPhysicsAsset(), Package(TEXT("SettingsBones")), TEXT("SettingsBones"));
+		Bones->SetFlags(RF_Public | RF_Standalone);
+		Skin->SetSkeletalMeshAsset(Body());
+		Skin->SetPhysicsAsset(Bones);
+		Another(FVector(0, 0, 400));
+		Walker();
+		Probe.But = USkinnedMeshComponent::StaticClass(); // (PurrAnimSettingsTest.cpp has those)
+		Probe.Each(Skin);
+		Probe.But = nullptr;
+		Probe.Each(Bones->SkeletalBodySetups[0]);
+	}
+	{
+		UInstancedStaticMeshComponent* Many = Put<UInstancedStaticMeshComponent>(Actor(TEXT("instances"), AActor::StaticClass()), TEXT("BlockAll"));
+		Many->SetStaticMesh(Cube(CTF_UseDefault));
+		Many->AddInstance(FTransform(FVector(0, 300, 0)));
+		Many->AddInstance(FTransform(FVector(0, 900, 0)));
+		Another(FVector(0, 0, 400));
+		Walker();
+		Probe.Each(Many);
+	}
+	{
+		ALandscape* Land = CastChecked<ALandscape>(Actor(TEXT("a Landscape"), ALandscape::StaticClass()));
+		constexpr int32 Side = 8;
+		TArray<uint16> Heights;
+		for (int32 i = 0; i < Side * Side; i++) Heights.Add(32768 + 64 * (i % 5));
+		ULandscapeLayerInfoObject* Mud = NewObject<ULandscapeLayerInfoObject>(Package(TEXT("SettingsMud")), TEXT("SettingsMud"), RF_Public | RF_Standalone);
+		*FindFProperty<FNameProperty>(ULandscapeLayerInfoObject::StaticClass(), TEXT("LayerName"))->ContainerPtrToValuePtr<FName>(Mud) = TEXT("Mud");
+		FLandscapeImportLayerInfo Painted(TEXT("Mud"));
+		Painted.LayerInfo = Mud;
+		Painted.LayerData.Init(255, Side * Side);
+		TMap<FGuid, TArray<uint16>> HeightsOf;
+		HeightsOf.Add(FGuid(), Heights);
+		TMap<FGuid, TArray<FLandscapeImportLayerInfo>> LayersOf;
+		LayersOf.Add(FGuid(), { Painted });
+		Land->Import(FGuid::NewGuid(), 0, 0, Side - 1, Side - 1, 1, Side - 1, HeightsOf, nullptr, LayersOf, ELandscapeImportAlphamapType::Additive, TArrayView<const FLandscapeLayer>());
+		Another(FVector(0, 0, 400));
+		Walker();
+		TInlineComponentArray<ULandscapeHeightfieldCollisionComponent*> Grounds(Land);
+		Check(Grounds.Num() == 1 && Grounds[0]->ComponentLayerInfos.Contains(Mud), TEXT("the Landscape is painted with a layer"));
+		Probe.Each(Mud);
+		Probe.Each(Land);
+	}
+	{
+		AActor* Car = Actor(TEXT("a wheel"));
+		Put<UBoxComponent>(Car, TEXT("PhysicsActor"));
+		Put<UPurrBodyComponent>(Car);
+		Probe.Each(Put<UPurrWheelComponent>(Car));
 	}
 	{
 		// A trigger that hears nothing, and hit bones that none hears, are only worth a word where code of the match listens
