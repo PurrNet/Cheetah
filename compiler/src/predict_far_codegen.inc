@@ -217,6 +217,7 @@ static void gen_row_waits(gen *g)
               "    if (!edge->made) {\n        edge->made = true;\n"
               "        edge->predicted = purr_far_bounds_of(p, edge->player);\n        edge->confirmed = purr_far_bounds_of(q, edge->player);\n    }\n"
               "    if (!purr_at_edge(p, e, &edge->predicted) || !purr_at_edge(q, e, &edge->confirmed)) return false;\n");
+    if (filters_on(g)) sb_put(o, "    if (purr_filters_say(q, e, &edge->confirmed) >= 0) return false; // The edge isn't what has it predicted\n");
     sb_printf(o, "    double x[3] = {0}, y[3] = {0};\n    purr_far_where(p, e, x);\n    purr_far_where(q, e, y);\n"
                  "    if (!((x[0] - y[0]) * (x[0] - y[0]) + (x[1] - y[1]) * (x[1] - y[1]) + (x[2] - y[2]) * (x[2] - y[2]) <= %.17g)) return false;\n",
               prog->predict_range / WAITS_WITHIN * (prog->predict_range / WAITS_WITHIN));
@@ -352,9 +353,10 @@ static void gen_same_live(gen *g, const client_codec *types)
                      "                t = at != UINT32_MAX ? purr_entity_slot_of(&q->entities, at) : NULL;\n"
                      "            }\n"
                      "            %s of;\n"
-                     "            if (t && purr_load_%s_at(q, (purr_location){t->archetype, t->row}, &of) && purr_player_equal(of.%s, player)) return false;\n"
+                     "            if (t && purr_load_%s_at(q, (purr_location){t->archetype, t->row}, &of) && purr_player_equal(of.%s, player)%s) return false;\n"
                      "        }\n",
-                  type_cname(owner), type_cname(owner), type_cname(owner), field_cname(&owner->fields.items[0]));
+                  type_cname(owner), type_cname(owner), type_cname(owner), field_cname(&owner->fields.items[0]),
+                  filters_on(g) ? " && !purr_filters_leave(q, s->entity, player)" : "");
     }
     sb_put(o, "        return true;\n    }\n"
               "    uint32_t at = i;\n"
@@ -558,7 +560,7 @@ static void gen_same_live(gen *g, const client_codec *types)
                      "                        const uint32_t row = (c << cols->shift) + r;\n"
                      "                        %s of;\n"
                      "                        if (tags && tags[r]) {\n"
-                     "                            if (purr_load_%s_at(q, (purr_location){a, row}, &of) && purr_player_equal(of.%s, player)) return false;\n"
+                     "                            if (purr_load_%s_at(q, (purr_location){a, row}, &of) && purr_player_equal(of.%s, player)%s) return false;\n"
                      "                        } else if (near && purr_load_%s_at(p, (purr_location){a, row}, &of)) {\n"
                      "                            const int32_t who = purr_player_index(of.%s);\n"
                      "                            if (who >= 0 && !purr_players_has(near, (uint32_t)who)) return false;\n"
@@ -569,7 +571,7 @@ static void gen_same_live(gen *g, const client_codec *types)
                      "            const bool need_near_owner = ocol != UINT16_MAX && near != NULL && same_ent && owner_shared && n > 64u;\n",
                   owner_sparse ? "                owner_shared = s->pages[base + ocol - 1u] == t->pages[base + ocol - 1u];\n" : "",
                   owner_lanes, type_cname(owner), type_cname(owner), field_cname(&owner->fields.items[0]),
-                  type_cname(owner), field_cname(&owner->fields.items[0]));
+                  filters_on(g) ? " && !purr_filters_leave(q, ent[r], player)" : "", type_cname(owner), field_cname(&owner->fields.items[0]));
     } else {
         sb_put(o, "            const bool need_near_owner = false;\n");
     }
@@ -681,8 +683,9 @@ static void gen_same_live(gen *g, const client_codec *types)
               "        if (purr_has_purr_far_at(p, (purr_location){a, s->row})) {\n");
     if (owned) {
         sb_printf(o, "            %s of;\n"
-                     "            if (at != UINT32_MAX && purr_load_%s_at(q, (purr_location){t->archetype, t->row}, &of) && purr_player_equal(of.%s, player)) return false;\n",
-                  type_cname(owner), type_cname(owner), field_cname(&owner->fields.items[0]));
+                     "            if (at != UINT32_MAX && purr_load_%s_at(q, (purr_location){t->archetype, t->row}, &of) && purr_player_equal(of.%s, player)%s) return false;\n",
+                  type_cname(owner), type_cname(owner), field_cname(&owner->fields.items[0]),
+                  filters_on(g) ? " && !purr_filters_leave(q, s->entity, player)" : "");
     }
     sb_put(o, "            continue;\n        }\n"
               "        if (at == UINT32_MAX || t->archetype != a || t->snaps != s->snaps) return false;\n");
@@ -881,6 +884,7 @@ static void gen_near_same_prelude(gen *g, const client_codec *types, const bool 
     sb_put(o, "    (void)near; (void)player;\n"
               "    const purr_world *p = predicted_world, *q = confirmed_world;\n");
     if (waits) sb_put(o, "    purr_far_edge edge = {.p = p, .q = q, .player = player};\n    (void)edge;\n");
+    if (filters_on(g)) sb_put(o, "    if (purr_filters_turned(p, q, player)) return false;\n");
     if (prog->input) { // What a player with nothing near presses changes nothing near
         sb_put(o, "    for (uint32_t i = 0; i <= PURR_SERVER_INPUT; i++) {\n"
                   "        if (near && i < PURR_GAME_PLAYERS && !purr_players_has(near, i)) continue;\n"
@@ -1231,11 +1235,11 @@ static void gen_near_same(gen *g)
                          "        if (purr_row_gone(&ent[i])) continue;\n"
                          "        if (tags && tags[i]) {\n            if (there && !there[i]) continue;\n"
                          "            %s v;\n            purr_gather_%s(&v, y, i);\n"
-                         "            if (purr_player_equal(v.%s, player)) return false;\n            continue;\n        }\n"
+                         "            if (purr_player_equal(v.%s, player)%s) return false;\n            continue;\n        }\n"
                          "        if (here) {\n            if (here[i] != there[i]) return false;\n            if (!here[i]) continue;\n        }\n"
                          "        %s u, v;\n        purr_gather_%s(&u, x, i);\n        purr_gather_%s(&v, y, i);\n",
                       type_cname(d), type_cname(d), type_cname(d), field_cname(&d->fields.items[0]),
-                      type_cname(d), type_cname(d), type_cname(d));
+                      filters_on(g) ? " && !purr_filters_leave(q, ent[i], player)" : "", type_cname(d), type_cname(d), type_cname(d));
             gen_near_same_value(g, &types, d, "u", "v", "        ");
             sb_printf(o, "        const int32_t who = purr_player_index(u.%s);\n"
                          "        if (near && who >= 0 && !purr_players_has(near, (uint32_t)who)) return false;\n"
@@ -1401,6 +1405,13 @@ static void gen_own_box(gen *g)
                  "    for (uint32_t k = 0; k < 3u; k++) {\n        lo[k] -= range;\n        hi[k] += range;\n    }\n", prog->predict_range);
 }
 
+// `tagged`: the world is a predicted one, whose tags are the filters' answers; `known`: ...and the last confirmed one
+static void gen_far_bounds_type(gen *g)
+{
+    sb_printf(&g->c, "typedef struct purr_far_bounds { purr_player_id player; double lo[3], hi[3]; uint64_t since; bool placed;%s } purr_far_bounds;\n",
+              filters_on(g) ? " bool tagged; const purr_world *known;" : "");
+}
+
 #include "filter_codegen.inc"
 
 // What purr_predict_row asks: the filters, and where none has an answer who an entity is owned by, itself or what it's
@@ -1420,8 +1431,9 @@ static void gen_far_asks(gen *g)
                   prog->uses_heap ? "    purr_world_heaps[PURR_IN_MATCH] = match;\n" : "");
     }
     if (prog->filters.count) {
+        if (filters_on(g)) gen_far_bounds_type(g);
         gen_filter_bodies(g);
-        gen_filter_asks(g);
+        if (filters_on(g)) gen_filter_asks(g);
     }
     if (prog->owned_prediction) {
         sb_put(o, "PURR_HELPER bool purr_predict_owned(const purr_world *w, purr_entity e, purr_player_id player)\n{\n"
@@ -1462,7 +1474,7 @@ static void gen_far_asks(gen *g)
 // purr_predict_row per row. They compute the exact same answer as purr_predict_row, which a filter answers in its own way.
 static bool far_can_fast_chunk(const gen *g)
 {
-    return !g->prog->filters.count;
+    return !filters_on(g);
 }
 
 // The same test for an individual entity, including one only the confirmed
@@ -1471,9 +1483,9 @@ static void gen_far_bounds(gen *g)
 {
     const program *p = g->prog;
     sb *o = &g->c;
-    sb_put(o, "typedef struct purr_far_bounds { purr_player_id player; double lo[3], hi[3]; uint64_t since; bool placed; } purr_far_bounds;\n"
-              "PURR_HELPER purr_far_bounds purr_far_bounds_of(const purr_world *w, purr_player_id player)\n{\n"
-              "    purr_far_bounds box = {.player = player};\n    (void)w;\n");
+    if (!filters_on(g)) gen_far_bounds_type(g);
+    sb_printf(o, "PURR_HELPER purr_far_bounds purr_far_bounds_of(const purr_world *w, purr_player_id player)\n{\n"
+                 "    purr_far_bounds box = {.player = player%s};\n    (void)w;\n", filters_on(g) ? ", .tagged = w->purr_predicting" : "");
     if (p->predict_range > 0.0) {
         gen_own_box(g);
         sb_put(o, "    memcpy(box.lo, lo, sizeof lo);\n    memcpy(box.hi, hi, sizeof hi);\n    box.placed = owned != 0;\n");
@@ -1481,11 +1493,30 @@ static void gen_far_bounds(gen *g)
     sb_put(o, "    return box;\n}\n\n"
               "PURR_HELPER purr_far_bounds purr_far_ahead_of(const purr_world *w, const purr_world *q, purr_player_id player)\n{\n"
               "    purr_far_bounds box = purr_far_bounds_of(w, player);\n"
-              "    box.since = q->purr_identity_clock;\n    return box;\n}\n\n"
-              "// The prediction set, for row walks and individual lookups alike.\n"
+              "    box.since = q->purr_identity_clock;\n");
+    if (filters_on(g)) sb_put(o, "    box.tagged = true;\n");
+    sb_put(o, "    return box;\n}\n\n");
+    const bool nowhere = filters_on(g) && p->predict_range > 0.0 && p->hierarchy[0];
+    if (nowhere) { // Without a filter these kinds have no tag at all
+        sb_printf(o, "// What has no position of its own is never out of range, wherever what it's under is\n"
+                     "static const bool purr_far_has_place[%d] = {", p->archetypes.count ? p->archetypes.count : 1);
+        for (int a = 0; a < p->archetypes.count; a++) {
+            int unused = 0;
+            sb_printf(o, "%s%d", a ? ", " : "", !arch_local(g, a) && far_source(g, a, &unused) != FAR_NOWHERE);
+        }
+        sb_printf(o, "%s};\n\n", p->archetypes.count ? "" : "0");
+    }
+    sb_put(o, "// The prediction set, for row walks and individual lookups alike.\n"
               "PURR_HELPER bool purr_predict_row(const purr_world *w, purr_entity e, const purr_far_bounds *box, const double *at)\n{\n");
-    if (p->filters.count) sb_put(o, "    const int says = purr_filters_say(w, e, box->player);\n    if (says >= 0) return says != 0;\n");
-    if (p->owned_prediction) sb_put(o, "    (void)at;\n    return purr_predict_owned(w, e, box->player);\n");
+    if (filters_on(g)) sb_put(o, "    const int says = purr_filters_say(w, e, box);\n    if (says >= 0) return says != 0;\n");
+    if (nowhere) sb_put(o, "    const purr_location here = purr_entity_location(&w->entities, e);\n"
+                           "    if (here.archetype < PURR_ARCHETYPE_COUNT && !purr_far_has_place[here.archetype]) return true;\n");
+    if (p->owned_prediction) {
+        if (filters_on(g)) sb_put(o, "    // Looked at again in the middle of a run, one leaves it only for no longer being the player's: a filter had it predicted\n"
+                                     "    if (box->known && !purr_has_purr_far(w, e) && purr_entity_alive(&box->known->entities, e)\n"
+                                     "        && !purr_predict_owned(box->known, e, box->player)) return true;\n");
+        sb_put(o, "    (void)at;\n    return purr_predict_owned(w, e, box->player);\n");
+    }
     else sb_put(o, "    if (!box->placed || !at) return true;\n"
                    "    // Test a birth at its first position. Once admitted, it has no confirmed row to replace it yet.\n"
                    "    if (box->since && e.birth >= box->since && e.birth + 1u < w->purr_identity_clock && !purr_has_purr_far(w, e)) return true;\n"
@@ -2000,20 +2031,52 @@ static void gen_predict_far(gen *g)
         gen_predict_far_body(g, true);
         sb_put(o, "    return any;\n}\n\n"
                   "static bool purr_game_predict_far(void *world, const purr_player_id player, purr_player_set *near)\n{\n"
-                  "    purr_world *w = world;\n"
-                  "    const purr_far_bounds box = purr_far_bounds_of(w, player);\n"
+                  "    purr_world *w = world;\n");
+        if (filters_on(g) && prog->predict_range <= 0.0 && !globals) {
+            sb_put(o, "    if (w->purr_filtered && !w->purr_filtered->left_out) { // No filter says no, and the rest is predicted\n"
+                      "        purr_filtered_share(&w->purr_filtered, NULL);\n        w->purr_predicting = true;\n        return false;\n    }\n");
+        }
+        sb_put(o, "    const purr_far_bounds box = purr_far_bounds_of(w, player);\n"
                   "    const bool any = purr_predict_far_run(w, &box, player, near);\n");
+        if (filters_on(g)) sb_put(o, "    purr_filtered_share(&w->purr_filtered, NULL); // Its tags say it from here on\n");
         if (globals) sb_put(o, "    (void)any;\n    return true; // Work can be excluded even without a far entity.\n}\n\n");
         else sb_put(o, "    return any;\n}\n\n");
         sb_put(o, "static bool purr_game_predict_ahead(void *world, const void *confirmed, purr_player_id player, purr_player_set *near)\n{\n"
-                  "    purr_world *w = world;\n    const purr_world *q = confirmed;\n"
-                  "    if (w->entities.key_clock < q->purr_identity_clock) return purr_game_predict_far(w, player, near);\n"
+                  "    purr_world *w = world;\n    const purr_world *q = confirmed;\n");
+        if (filters_on(g)) { // As below, by what the filters said of the confirmed world
+            if (prog->predict_range <= 0.0 && !sharded(g) && !globals) {
+                sb_put(o, "    if (!(q->purr_filtered && q->purr_filtered->left_out) && w->entities.key_clock + 1u < w->purr_identity_clock) {\n"
+                          "        w->purr_predicting = true; // Nothing was born, and no filter says no\n        return false;\n    }\n");
+            }
+            sb_put(o, "    purr_far_bounds box = purr_far_bounds_of(w, player);\n    box.tagged = true;\n    box.known = q;\n");
+            if (prog->predict_range > 0.0) {
+                sb_put(o, "    const bool born = w->entities.key_clock >= q->purr_identity_clock;\n"
+                          "    if (born && w->purr_identity_clock > q->purr_identity_clock + 1u) box.since = q->purr_identity_clock;\n"
+                          "    return purr_predict_far_run(w, &box, player, near) || born");
+                sb_put(o, globals ? " || true;\n}\n\n" : ";\n}\n\n");
+            } else sb_put(o, globals ? "    (void)purr_predict_far_run(w, &box, player, near);\n    return true;\n}\n\n"
+                                     : "    return purr_predict_far_run(w, &box, player, near);\n}\n\n");
+        } else sb_put(o, "    if (w->entities.key_clock < q->purr_identity_clock) return purr_game_predict_far(w, player, near);\n"
                   "    // Fix the set at the first pending birth even if nothing else is far. Its next tick may leave range.\n"
                   "    if (w->purr_identity_clock <= q->purr_identity_clock + 1u) {\n"
                   "        purr_game_predict_far(w, player, near);\n        return true;\n    }\n"
                   "    const purr_far_bounds box = purr_far_ahead_of(w, q, player);\n"
                   "    (void)purr_predict_far_run(w, &box, player, near);\n"
                   "    return true;\n}\n\n");
+    } else if (filters_on(g)) { // Prediction.Owned
+        sb_put(o, "PURR_HELPER void purr_predict_far_run(purr_world *w, const purr_far_bounds *box, const purr_player_id player, purr_player_set *near)\n{\n"
+                  "    bool any = false;\n    (void)w; (void)box; (void)player;\n");
+        gen_predict_far_body(g, true);
+        sb_put(o, "    (void)any;\n}\n\n"
+                  "static bool purr_game_predict_far(void *world, const purr_player_id player, purr_player_set *near)\n{\n"
+                  "    purr_world *w = world;\n    const purr_far_bounds box = purr_far_bounds_of(w, player);\n"
+                  "    purr_predict_far_run(w, &box, player, near);\n"
+                  "    purr_filtered_share(&w->purr_filtered, NULL); // Its tags say it from here on\n"
+                  "    return true; // Work can be excluded even without a far entity.\n}\n\n"
+                  "static bool purr_game_predict_ahead(void *world, const void *confirmed, purr_player_id player, purr_player_set *near)\n{\n"
+                  "    purr_world *w = world;\n    purr_far_bounds box = purr_far_bounds_of(w, player);\n"
+                  "    box.tagged = true;\n    box.known = confirmed;\n"
+                  "    purr_predict_far_run(w, &box, player, near);\n    return true;\n}\n\n");
     } else {
         sb_put(o, "static bool purr_game_predict_far(void *world, const purr_player_id player, purr_player_set *near)\n{\n"
                   "    purr_world *w = world;\n    bool any = false;\n    (void)w;\n    (void)player;\n");
@@ -2083,6 +2146,7 @@ static void gen_predict_far(gen *g)
         }
         sb_put(o, "    return true;\n}\n\n");
     }
+    gen_filters_kept(g);
     gen_near_same(g);
 }
 
