@@ -29,14 +29,32 @@ static bool reads(const int which, const int tick, const float center, const flo
 PURR_TEST(box3d_where_a_kinematic_bodys_weight_is)
 {
     purr_world_init(&w, 1.0f / 60.0f);
-    purr_world_tick(&w); // No body has stepped before the first
-    for (int tick = 2; tick <= TICKS; tick++) {
+    for (int tick = 1; tick <= TICKS; tick++) { // The first before any step: what it was made with
         purr_world_tick(&w);
         const bool held = tick >= 3 && tick < 8;
         PURR_CHECK(reads(0, tick, 0, 1, 0, 20));
         PURR_CHECK(reads(1, tick, 1, 1, held ? 0 : 20, 20));
         PURR_CHECK(reads(2, tick, 0.25f, 0.25f, held ? 0 : 20, 20));
         PURR_CHECK(reads(3, tick, 0, 1, 0, 5));
+    }
+    purr_world_free(&w);
+}
+
+// A body says what it weighs, and about what, as it's made, before Box3D has it: as Box3D says it once it does
+PURR_TEST(box3d_a_body_weighs_as_its_made)
+{
+    static const char *const names[] = {"boxed", "round", "hulled", "sensed", "silent", "filtered", "bare", "moves"};
+    purr_world_init(&w, 1.0f / 60.0f);
+    for (int i = 0; i < 4; i++) purr_world_tick(&w);
+    PURR_REQUIRE(purr_list_count(w.Weights.made) == 8);
+    for (int i = 0; i < 8; i++) {
+        const Early its = purr_get_Early(&w, *(const purr_entity *)purr_list_at(w.Weights.made, i, sizeof(purr_entity)));
+        const bool right = fabsf(its.mass - its.laterMass) <= 1e-5f * its.laterMass && (its.mass > 0) == (i != 6)
+                           && fabsf(its.center.x - its.laterCenter.x) < 1e-5f && fabsf(its.center.y - its.laterCenter.y) < 1e-5f
+                           && fabsf(its.center.z - its.laterCenter.z) < 1e-5f;
+        printf("    %s: %g kg at %g %g %g as it's made, %g kg at %g %g %g after\n", names[i], (double)its.mass, (double)its.center.x, (double)its.center.y, (double)its.center.z,
+               (double)its.laterMass, (double)its.laterCenter.x, (double)its.laterCenter.y, (double)its.laterCenter.z);
+        PURR_CHECK(right && its.asked > 1);
     }
     purr_world_free(&w);
 }

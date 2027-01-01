@@ -1498,6 +1498,141 @@ PURR_TEST(animator_a_layer_that_is_hidden_waits_and_one_that_ticks_does_not)
     purr_world_free(&w);
 }
 
+// ---------------------------------------------------------------- what else Unreal's players have
+
+enum { AGAIN, TIME };
+
+static void hear(purr_world *w, int parameter, float value)
+{
+    w->HearProbe.set = parameter;
+    w->HearProbe.value = value;
+    purr_world_tick(w);
+}
+
+// How many of a layer's clips are shown so much, and so many ticks in
+static int shown(const purr_world *w, int layer, float weight, int in)
+{
+    int found = 0;
+    for (int32_t i = 0; i < purr_list_count(w->HearProbe.shows); i++) {
+        const Seen *s = purr_list_at(w->HearProbe.shows, i, sizeof *s);
+        found += s->layer == layer && near(s->weight, weight) && near(s->time, (float)in / 16);
+    }
+    return found;
+}
+
+// How often a layer fired an event in the last tick
+static int heard(const purr_world *w, int layer, int kind)
+{
+    int found = 0;
+    for (int32_t i = 0; i < purr_list_count(w->HearProbe.fired); i++)
+        found += *(const int32_t *)purr_list_at(w->HearProbe.fired, i, sizeof(int32_t)) == layer * 100 + kind;
+    return found;
+}
+
+PURR_TEST(animator_a_state_is_entered_again_from_itself)
+{
+    static purr_world w;
+    init(&w);
+    ticks(&w, 5);
+    PURR_CHECK(shown(&w, 0, 1, 6) == 1 && shown(&w, 1, 1, 6) == 1);
+    // One begins again, over what it was, and the other just goes on
+    hear(&w, AGAIN, 1);
+    PURR_CHECK(shown(&w, 0, 0.75f, 6) == 1 && shown(&w, 0, 0.25f, 1) == 1 && shown(&w, 1, 1, 7) == 1);
+    PURR_CHECK(heard(&w, 0, 41) == 0 && heard(&w, 1, 42) == 0);
+    ticks(&w, 1);
+    PURR_CHECK(shown(&w, 0, 0.5f, 6) == 1 && shown(&w, 0, 0.5f, 2) == 1 && shown(&w, 1, 1, 8) == 1);
+    PURR_CHECK(heard(&w, 0, 41) == 0 && heard(&w, 1, 42) == 1);
+    ticks(&w, 2);
+    PURR_CHECK(shown(&w, 0, 1, 4) == 1 && shown(&w, 1, 1, 10) == 1 && w.HearProbe.under == 0);
+    // Again before that's done, each that was left is there still
+    ticks(&w, 2);
+    hear(&w, AGAIN, 1);
+    hear(&w, AGAIN, 1);
+    PURR_CHECK(shown(&w, 0, 0.375f, 6) == 1 && shown(&w, 0, 0.375f, 1) == 1 && shown(&w, 0, 0.25f, 1) == 1);
+    PURR_CHECK(heard(&w, 0, 41) == 0);
+    ticks(&w, 3);
+    PURR_CHECK(shown(&w, 0, 1, 4) == 1 && w.HearProbe.under == 0);
+    // Taken in every tick, it's over and over at its start, and what it was is gone
+    w.HearProbe.hold = true;
+    int most = 0;
+    for (int i = 0; i < 100; i++) {
+        purr_world_tick(&w);
+        if (w.HearProbe.under > most) most = w.HearProbe.under;
+    }
+    printf("    %d under it at most\n", most);
+    PURR_CHECK(most < 40);
+    w.HearProbe.hold = false;
+    ticks(&w, 5);
+    PURR_CHECK(w.HearProbe.under == 0 && shown(&w, 0, 1, 6) == 1);
+    purr_world_free(&w);
+}
+
+PURR_TEST(animator_a_time_thats_put_passes_nothing)
+{
+    static purr_world w;
+    init(&w);
+    hear(&w, TIME, 0.25f);
+    hear(&w, TIME, 0.75f);
+    PURR_CHECK(heard(&w, 2, 42) == 0 && heard(&w, 3, 42) == 1);
+    PURR_CHECK(shown(&w, 2, 1, 12) == 1 && shown(&w, 3, 1, 12) == 1);
+    purr_world_free(&w);
+}
+
+PURR_TEST(animator_a_time_goes_round_a_loop)
+{
+    enum { MOVED = 3, NEAREST = 11, FORWARDS, FROM };
+    static purr_world w;
+    init(&w);
+    PURR_CHECK(heard(&w, FORWARDS, 42) == 0 && heard(&w, FROM, 42) == 1);
+    hear(&w, TIME, 0.25f);
+    hear(&w, TIME, 0.875f); // Over its event at a half, or back over its start
+    PURR_CHECK(heard(&w, MOVED, 42) == 1 && heard(&w, NEAREST, 42) == 0 && heard(&w, FORWARDS, 42) == 1);
+    hear(&w, TIME, 0.25f); // Past its end
+    PURR_CHECK(heard(&w, MOVED, 42) == 0 && heard(&w, NEAREST, 42) == 0 && heard(&w, FORWARDS, 42) == 0);
+    hear(&w, TIME, 0.125f); // All the way round, or back
+    PURR_CHECK(heard(&w, NEAREST, 42) == 0 && heard(&w, FORWARDS, 42) == 1);
+    hear(&w, TIME, 0.5f);
+    PURR_CHECK(heard(&w, NEAREST, 42) == 1 && heard(&w, FORWARDS, 42) == 1);
+    hear(&w, TIME, 1.5f); // It stops at its end, which isn't its start
+    for (int layer = MOVED; layer <= FROM; layer += layer == MOVED ? 8 : 1) PURR_CHECK(shown(&w, layer, 1, 16) == 1);
+    hear(&w, TIME, -1);
+    for (int layer = MOVED; layer <= FROM; layer += layer == MOVED ? 8 : 1) PURR_CHECK(shown(&w, layer, 1, 0) == 1);
+    purr_world_free(&w);
+}
+
+PURR_TEST(animator_what_turns_in_a_blend_turns_whole)
+{
+    static purr_world w;
+    init(&w);
+    ticks(&w, 6);
+    const SpinProbe *p = &w.SpinProbe;
+    PURR_CHECK(!near(p->whole.position.x, 0) && !near(p->whole.rotation.value.y, 0));
+    PURR_CHECK(near(p->moved.x * 8, p->whole.position.x) && near(p->moved.z * 8, p->whole.position.z)); // A quarter's half
+    PURR_CHECK(near(p->turned.value.y, p->whole.rotation.value.y) && near(p->turned.value.w, p->whole.rotation.value.w));
+    // A layer that shows half is heard from a half on, and one that shows less isn't
+    ticks(&w, 4);
+    PURR_CHECK(p->heard == 1);
+    w.SpinProbe.over = 0.25f;
+    ticks(&w, 16);
+    PURR_CHECK(p->heard == 1);
+    purr_world_free(&w);
+}
+
+PURR_TEST(animator_which_of_a_blends_clips_are_heard)
+{
+    static purr_world w;
+    init(&w);
+    ticks(&w, 6);
+    PURR_CHECK(!heard(&w, 4, 42) && !heard(&w, 5, 42));
+    ticks(&w, 1);
+    PURR_CHECK(heard(&w, 4, 41) == 0 && heard(&w, 4, 42) == 1); // Chime shows a quarter, and is heard from a half on
+    PURR_CHECK(heard(&w, 5, 41) == 1 && heard(&w, 5, 42) == 1); // ...by how much the blend shows
+    PURR_CHECK(heard(&w, 6, 41) == 0 && heard(&w, 6, 42) == 1);
+    PURR_CHECK(heard(&w, 7, 41) == 0 && heard(&w, 7, 42) == 0);
+    PURR_CHECK(heard(&w, 8, 41) == 1 && heard(&w, 9, 41) == 0 && heard(&w, 10, 42) == 1); // Of a group, the leader and who says so
+    purr_world_free(&w);
+}
+
 PURR_TEST(animator_ik_of_what_faces_another_way)
 {
     static purr_world w;

@@ -521,7 +521,7 @@ entity run when the match crosses that time. An event can also carry a `float`, 
 :::unreal
 Add a **New Notify** to an animation and name it as one of your events, without the `F`: `SwingHit` for `FSwingHit`. The `ON(SwingHit)`
 methods on that Actor run when the match crosses it. A notify of a class with fields hands them to the event's fields of the same
-names, and a notify state sends the event as it starts.
+names. A notify state can't be an event of the match: put a notify where it starts.
 
 A class of notify with nothing to say to the match, such as **Play Sound**, runs on this machine, as Unreal has it.
 :::
