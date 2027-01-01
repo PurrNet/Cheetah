@@ -1,0 +1,42 @@
+// A row's local fields, held while a loop inside it makes those of the rows after
+component Unit { int id; local int met; local int turns; }
+
+singleton Calls { bool now; }
+
+local singleton Seen { int wrong; int heard; int heardWrong; bool listens; }
+
+event Call { }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { for (int i = 0; i < 40; i++) Spawn(Unit { id = i }); }
+
+system Ring(Calls calls) { if (calls.now) Send(Call); }
+
+void Meet(query (mut Unit unit) all) { foreach (var one in all) one.unit.met++; }
+
+view Turns(mut Seen seen, query (mut Unit unit) all)
+{
+    if (seen.listens) return;
+    foreach (var outer in all) {
+        outer.unit.turns = 1;
+        foreach (var inner in all) inner.unit.met++;
+        outer.unit.turns++;
+        Meet(all);
+        outer.unit.turns++;
+    }
+    foreach (var one in all) if (one.unit.turns != 3 || one.unit.met != 80) seen.wrong++;
+}
+
+local event(Call) Heard(mut Seen seen, query (mut Unit unit) all)
+{
+    foreach (var outer in all) {
+        outer.unit.turns = 1;
+        Meet(all);
+        outer.unit.turns++;
+    }
+    foreach (var one in all) {
+        seen.heard++;
+        if (one.unit.turns != 2 || one.unit.met != 40) seen.heardWrong++;
+    }
+}

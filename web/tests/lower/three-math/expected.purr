@@ -1,0 +1,106 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "three-math";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Car
+{
+    float speed;
+    int lane = 1;
+    float wheel = 0.08726646259971647;
+}
+
+event(EarlySpawned) Car_start(with Main)
+{
+    Spawn(Car, Transform);
+}
+
+[Tick]
+system Car_drive(mut Car purrSelf)
+{
+    purrSelf.speed = purrThreeDamp(purrSelf.speed, 10.0, 3.0, 1.0 / 60.0);
+    purrSelf.lane = purrThreeClampWhole(purrSelf.lane + 1, 0, 2);
+    purrSelf.wheel = purrThreeClamp(purrThreeLerp(purrSelf.wheel, 0.5235987755982988, car_eased(0.25)), -0.5235987755982988, 0.5235987755982988) + 0.017453292519943295;
+    purrSelf.lane = purrThreeEuclideanModuloWhole(purrSelf.lane - 3, 3);
+    Send(PurrShown_Car_0 { self = this, line = 0, a0 = purrSelf.wheel });
+}
+
+[Tick]
+system Car_other(mut Car purrSelf)
+{
+    purrSelf.speed += purrThreeRadToDeg(purrThreeMapLinear(purrSelf.speed, 0.0, 1.0, 2.0, 3.0)) + purrThreePingpong(purrSelf.speed, 1.0) + purrThreeInverseLerp(1.0, 2.0, purrSelf.speed);
+}
+
+float car_eased(float t)
+{
+    return purrThreeSmoothstep(t, 0.0, 1.0);
+}
+
+/// Car's View(() => ...) in drive: sent at its line, heard by the page
+[Shown]
+event PurrShown_Car_0
+{
+    Entity self;
+    int line;
+    float a0;
+}
+
+float purrThreeClamp(float value, float min, float max)
+{
+    return Math.Max(min, Math.Min(max, value));
+}
+
+int purrThreeClampWhole(int value, int min, int max)
+{
+    return Math.Max(min, Math.Min(max, value));
+}
+
+float purrThreeDamp(float x, float y, float lambda, float dt)
+{
+    float t = 1.0 - Math.Exp(-lambda * dt);
+    return (1.0 - t) * x + t * y;
+}
+
+int purrThreeEuclideanModuloWhole(int n, int m)
+{
+    return (n % m + m) % m;
+}
+
+float purrThreeInverseLerp(float x, float y, float value)
+{
+    return x != y ? (value - x) / (y - x) : 0.0;
+}
+
+float purrThreeLerp(float x, float y, float t)
+{
+    return (1.0 - t) * x + t * y;
+}
+
+float purrThreeMapLinear(float x, float a1, float a2, float b1, float b2)
+{
+    return b1 + (x - a1) * (b2 - b1) / (a2 - a1);
+}
+
+float purrThreePingpong(float x, float length)
+{
+    float twice = length * 2.0;
+    return length - Math.Abs((x % twice + twice) % twice - length);
+}
+
+float purrThreeRadToDeg(float radians)
+{
+    return radians * 57.29577951308232;
+}
+
+float purrThreeSmoothstep(float x, float min, float max)
+{
+    if (x <= min) return 0.0;
+    if (x >= max) return 1.0;
+    float t = (x - min) / (max - min);
+    return t * t * (3.0 - 2.0 * t);
+}

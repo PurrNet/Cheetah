@@ -58,6 +58,7 @@
 #include "PurrCamerasTest.h"
 #include "PurrDrawing.h"
 #include "PurrGraphForms.h"
+#include "PurrGround.h"
 #include "PurrCharacterMovement.h"
 #include "PurrMatch.h"
 #include "PurrNodes.h"
@@ -117,6 +118,7 @@
 #include "Misc/FileHelper.h"
 #include "PurrTouch.h"
 #include "Landscape.h"
+#include "LandscapeHeightfieldCollisionComponent.h"
 #include "LandscapeProxy.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "PhysicsEngine/PhysicsConstraintActor.h"
@@ -2263,6 +2265,61 @@ static void CheckLand(UPurrMatch* Match, UWorld* World)
 	High->Destroy();
 	Low->Destroy();
 	Lost->Destroy();
+	// However coarse its collision is, the match's ground is what Unreal's own bodies meet: each of its heights, and each hole
+	for (const int32 Mip : { 0, 1, 2 })
+	{
+		Land->CollisionMipLevel = Mip;
+		Land->RecreateCollisionComponents();
+		TArray<FPurrGroundPart> Parts;
+		Land->ForEachComponent<ULandscapeHeightfieldCollisionComponent>(false, [&Parts](const ULandscapeHeightfieldCollisionComponent* Of)
+		{
+			FString Said;
+			FPurrGroundPart One;
+			if (FPurrGroundPart::Read(Of, FString(), One, Said)) Parts.Add(MoveTemp(One));
+		});
+		TArray<const FPurrGroundPart*> All;
+		for (const FPurrGroundPart& One : Parts) All.Add(&One);
+		const TArray<FPurrGround> Grounds = FPurrGround::Of(All);
+		const bool bOne = Parts.Num() == 4 && Grounds.Num() == 1;
+		Check(bOne, *FString::Printf(TEXT("a Landscape of collision mip %d is one field"), Mip));
+		if (!bOne) continue;
+		const FPurrGround& Its = Grounds[0];
+		const uint32* const Sizes = reinterpret_cast<const uint32*>(Its.Data.GetData() + 12);
+		const float* const Steps = reinterpret_cast<const float*>(Sizes + 3);
+		const int32 Columns = Sizes[0], Rows = Sizes[1];
+		const float* const Tops = Steps + 3;
+		const uint8* const Holed = Sizes[2] ? reinterpret_cast<const uint8*>(Tops + Columns * Rows) : nullptr;
+		const auto Meets = [&](double X, double Z, double& At)
+		{
+			const FVector On = Its.Place.TransformPosition(FVector(X * Steps[0], 0, Z * Steps[2]));
+			FHitResult Hit;
+			const bool bMet = World->LineTraceSingleByChannel(Hit, On + FVector(0, 0, 2000), On - FVector(0, 0, 2000), ECC_WorldDynamic);
+			At = Hit.ImpactPoint.Z - Its.Place.GetLocation().Z;
+			return bMet;
+		};
+		int32 Seen = 0, Gaps = 0, Wrong = 0;
+		double Furthest = 0;
+		for (int32 Z = 0; Z < Rows - 1; Z++)
+		{
+			for (int32 X = 0; X < Columns - 1; X++)
+			{
+				double At = 0;
+				const bool bHole = Holed && Holed[X + Z * (Columns - 1)];
+				Gaps += bHole;
+				Wrong += Meets(X + 0.5, Z + 0.5, At) == bHole;
+				// A height of a quad beside a hole may be met or not
+				const bool bBeside = Holed && (bHole || (X && Holed[X - 1 + Z * (Columns - 1)]) || (Z && Holed[X + (Z - 1) * (Columns - 1)]) || (X && Z && Holed[X - 1 + (Z - 1) * (Columns - 1)]));
+				if (X && Z && !bBeside)
+				{
+					const bool bMet = Meets(X, Z, At);
+					Seen++;
+					Furthest = FMath::Max(Furthest, bMet ? FMath::Abs(At - Tops[X + Z * Columns]) : 10000.0);
+				}
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("PURR_TEST      mip %d: %d by %d, %d heights at most %f off, %d holes, %d quads wrong"), Mip, Columns, Rows, Seen, Furthest, Gaps, Wrong);
+		Check(Seen > 500 && Gaps > 0 && !Wrong && Furthest < 0.5, TEXT("and where Unreal's own bodies meet it"));
+	}
 	Land->Destroy();
 }
 
@@ -4575,6 +4632,8 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Packets"), [&] { CheckPackets(Match, World); } },
 		{ TEXT("Killed"), [&] { CheckKilled(World); } },
 		{ TEXT("Glides"), [&] { CheckGlides(Match, World); } },
+		{ TEXT("Settings"), [&] { CheckSettings(World); } },
+		{ TEXT("AnimSettings"), [&] { CheckAnimSettings(World); } },
 	};
 	TArray<FString> Names;
 	Only.ParseIntoArray(Names, TEXT(","));

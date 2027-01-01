@@ -2232,7 +2232,7 @@ static type map_of(program *prog, const type keyed, const type held, const bool 
         vec_push(d->fields, v);
         decl *entry = NEW(decl);
         entry->kind = DECL_STRUCT;
-        entry->builtin = true;
+        entry->builtin = entry->map_entry = true;
         sb entry_name = {0};
         sb_printf(&entry_name, "Entry<%s, %s>", type_name(key), type_name(value));
         entry->name = (str){entry_name.data, (int)entry_name.len};
@@ -14038,6 +14038,7 @@ static type check_sort(checker *c, expr *e, const type list)
     return T_VOID_;
 }
 
+static void given_take_outs(expr *e, stmt *all);
 #include "list_blocks.inc"
 #include "objects_values.inc"
 #include "objects_inputs.inc"
@@ -19066,6 +19067,9 @@ static void check_stmt(checker *c, stmt *s)
             element = (type){TY_RECORD, list.decl->array_of};
         } else if (list.kind == TY_ARRAY) { // Its elements, each a copy
             element = array_element(list);
+            // foreach (var x in rows[i]): read where the row is (element paths)
+            if (s->value->kind == E_INDEX && s->value->object->type.decl && builds(c->prog)
+                && (s->value->object->type.kind == TY_LIST || s->value->object->type.kind == TY_MAP)) s->value->object->type.decl->paths = true;
         } else if (list.kind == TY_STRING) { // Its characters, in order, of the text as the loop found it
             element = T_CHAR_;
         } else if (list.kind != TY_ERROR) {
@@ -21478,20 +21482,19 @@ static void check_enum(checker *c, decl *d)
     d->numbered = 2;
 }
 
-// Puts `d` in prog->structs after the structs it contains. A struct can't
-// contain itself, even through others: it would be infinitely big. `index`
-// tracks the visit: 0 not yet, 1 on the way down, 2 done.
-static void order_struct(program *prog, decl *d)
+static void order_held(program *prog, decl *d, const decl *of) // What `of`, `d` or a map's entry it has, contains
 {
-    if (d->index == 2) return;
-    d->index = 1;
-    for (int i = 0; i < d->fields.count; i++) {
-        field *f = &d->fields.items[i];
+    for (int i = 0; i < of->fields.count; i++) {
+        field *f = &of->fields.items[i];
         type contained = f->type;
         while (contained.kind == TY_ARRAY) contained = array_element(contained);
         if (contained.kind != TY_STRUCT) continue;
         decl *const inner = contained.decl;
         if (inner->is_shared) continue; // Reference handle, not inline value
+        if (inner->map_entry) { // (One a lambda took from the foreach around it: the maps' own, which come after the structs)
+            order_held(prog, d, inner);
+            continue;
+        }
         if (inner->index == 1) {
             if (inner == d) {
                 diag_error_rule(f->type_at, "struct '" STR_FMT "' can't contain itself", STR_ARG(d->name));
@@ -21505,6 +21508,16 @@ static void order_struct(program *prog, decl *d)
         }
         order_struct(prog, inner);
     }
+}
+
+// Puts `d` in prog->structs after the structs it contains. A struct can't
+// contain itself, even through others: it would be infinitely big. `index`
+// tracks the visit: 0 not yet, 1 on the way down, 2 done.
+static void order_struct(program *prog, decl *d)
+{
+    if (d->index == 2) return;
+    d->index = 1;
+    order_held(prog, d, d);
     d->index = 2;
     vec_push(prog->structs, d);
 }
@@ -27310,6 +27323,7 @@ static void check_made_attribute(const program *prog, decl *d, const attribute *
 }
 
 static void check_tick_attribute(checker *c, decl *d, attribute *attr);
+static bool names_ticks(const decl *d, qname *q, bool before);
 static void check_step_attribute(checker *c, decl *d, attribute *attr, bool before);
 
 // [Before(X)] and [After(X)] order declarations or whole enum phases.
@@ -27574,6 +27588,7 @@ static void check_attributes(checker *c)
                 decl *target = lookup(c->prog, home, q->text, NAME_SYSTEM, &other);
                 if (!target) {
                     if (resolve_order_member(c, d, q, false)) continue;
+                    if (names_ticks(d, q, before)) continue;
                     diag_error_purr(q->name_at, "unknown %s '" STR_FMT "'", kind, STR_ARG(q->text));
                     suggestion s = suggest_start(q->text);
                     for (int j = 0; j < c->prog->decls.count; j++) {
@@ -27623,7 +27638,7 @@ static bool has_phase_order(const decl *d)
     for (int a = 0; a < d->attributes.count; a++) {
         const attribute *attr = &d->attributes.items[a];
         for (int k = 0; k < attr->args.count; k++) {
-            if (attr->args.items[k].enum_member) return true;
+            if (attr->args.items[k].enum_member || attr->args.items[k].ticks) return true;
         }
     }
     return false;
@@ -27634,7 +27649,7 @@ typedef struct order_node {
 } order_node;
 
 typedef struct order_phase {
-    const decl *enumeration;
+    const decl *enumeration; // NULL: the ticks (ticks_begin)
     const decl *event; // Handlers of different events have independent phases.
     int first;        // Two boundary nodes per member, in declaration order.
 } order_phase;
@@ -27674,10 +27689,28 @@ static int phase_begin(order_graph *g, const decl *enumeration, const enum_membe
     return first + 2 * index;
 }
 
+// ...and of every [Tick] system, which an order names as 'Tick': its two boundary nodes, and no order of their own
+static int ticks_begin(order_graph *g)
+{
+    for (int i = 0; i < g->phases.count; i++) if (!g->phases.items[i].enumeration) return g->phases.items[i].first;
+    const order_phase phase = {NULL, NULL, g->nodes.count};
+    const order_node node = {0};
+    vec_push(g->phases, phase);
+    vec_push(g->nodes, node);
+    vec_push(g->nodes, node);
+    order_edge(g, phase.first, phase.first + 1);
+    return phase.first;
+}
+
 // What a declaration's Stage, Before and After say of the phases, and where place_ticks put it: `node` is its own
 static void phase_edges(order_graph *g, const decl *d, const int node)
 {
     const decl *event = d->is_handler ? d->event : NULL;
+    if (d->tick) {
+        const int begin = ticks_begin(g);
+        order_edge(g, begin, node);
+        order_edge(g, node, begin + 1);
+    }
     if (d->order_enum) {
         const int begin = phase_begin(g, d->order_enum, d->order_member, event);
         order_edge(g, begin, node);
@@ -27689,8 +27722,8 @@ static void phase_edges(order_graph *g, const decl *d, const int node)
         if (!before && !str_eq_c(attr->name, "After")) continue;
         for (int k = 0; k < attr->args.count; k++) {
             const qname *q = &attr->args.items[k];
-            if (!q->enum_member) continue;
-            const int begin = phase_begin(g, q->decl, q->enum_member, event);
+            if (!q->enum_member && !q->ticks) continue;
+            const int begin = q->ticks ? ticks_begin(g) : phase_begin(g, q->decl, q->enum_member, event);
             order_edge(g, before ? node : begin + 1, before ? begin : node);
         }
     }

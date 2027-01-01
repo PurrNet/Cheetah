@@ -1,6 +1,7 @@
 // What the editor writes of these (PurrBuild.cpp, PurrBodies.cpp): each constraint of an Actor's is an entity under it, whose
 // static body of its own is the world, for an end that is none. A door, a lift and a head whose class has them hold
-// themselves, each spawned by code; a crane whose constraints hold nothing until its code says; and the crate it picks up
+// themselves, each spawned by code; a crane whose constraints hold nothing until its code says; and the crate it picks up. The lift's rail is half as large as its
+// Actor, and so as long, and the head's neck has an Angular Rotation Offset of 10 degrees round
 prefab Class_AHatch
 {
     ASimulatedActor; ACargo; AHatch { Hinge = PurrConstraint0 };
@@ -11,13 +12,13 @@ prefab Class_AElevator
 {
     ASimulatedActor; ACargo; AElevator { Rail = PurrConstraint0 };
     Box3D.Body; Box3D.Target; Box3D.Box { size = float3(100, 100, 20), density = 0.001 }; Transform;
-    entity PurrConstraint0 { Box3D.Body { type = Box3D.BodyType.Static }; UPhysicsConstraintComponent { Which = 1, Slerps = true, Turns = int3(2, 2, 2), First = this.root, Holds = true }; }
+    entity PurrConstraint0 { Box3D.Body { type = Box3D.BodyType.Static }; UPhysicsConstraintComponent { Which = 1, Slerps = true, Turns = int3(2, 2, 2), Grows = float3(0.5, 0.5, 0.5), First = this.root, Holds = true }; }
 }
 prefab Class_AGazer
 {
     ASimulatedActor; ACargo; AGazer { Neck = PurrConstraint0 };
     Box3D.Body; Box3D.Target; Box3D.Box { size = float3(30, 30, 30), density = 0.001 }; Transform;
-    entity PurrConstraint0 { Box3D.Body { type = Box3D.BodyType.Static }; UPhysicsConstraintComponent { Which = 1, Slerps = true, First = this.root, Holds = true }; }
+    entity PurrConstraint0 { Box3D.Body { type = Box3D.BodyType.Static }; UPhysicsConstraintComponent { Which = 1, Slerps = true, Tilt = quaternion(0, 0, 0.0871557427, 0.9961946981), First = this.root, Holds = true }; }
 }
 prefab Class_ASash
 {

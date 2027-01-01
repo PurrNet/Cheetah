@@ -50,4 +50,13 @@ void Hurt(mut Stats stats, int by) { stats.hp -= by; }
 }
 
 [Tick] [After(NamedOfAnother)] system OnlyReads(mut Unit unit) { unit.id = unit.kit.stats.hp; }
+
+// A function that's handed the component itself, as a method of a class is: what counts is what its code does
+void Wear(mut Unit unit, int by) { unit.kit.marks.Add(by); unit.kit.stats.hp -= by; unit.id += 1; }
+void Take(mut Unit unit) { unit.spare = unit.kit; }
+void TakeWorn(mut Unit unit) { Wear(unit, 1); Take(unit); }
+
+[Tick] [After(OnlyReads)] system ByFunction(mut Unit unit) { Wear(unit, 2); }
+
+[Tick] [After(ByFunction)] system SwapsByFunction(mut Unit unit) { TakeWorn(unit); }
 // plain values:

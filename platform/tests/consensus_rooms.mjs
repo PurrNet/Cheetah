@@ -493,13 +493,9 @@ test('a build is registered by a program that can, the match going on until then
         'register', 'in', 'leave']);
     const [, build] = await a.line(/^register (\w{64}) for 64, solo 1/);
     await a.line(/^did gone/); // Said to be registered, and it isn't: refused, not asked for over and over
-    lay.registered.push(build);
-    const second = lay.asked.length;
-    await a.line(/^did open$/);
-    lay.registered.length = 0;
-    await within((async () => { while (!lay.asked.slice(second).some(x => x.path === '/consensus/allocate')) await new Promise(r => setTimeout(r, 2)); })(), 20, 'asking again');
-    lay.registered.push(build);
+    lay.refused = () => lay.registered.push(build); // The second time it is, by when the page asks again
     await a.done();
+    check(lay.asked.filter(x => x.path === '/consensus/allocate').length === 4, 'refused twice, then refused and let in');
 });
 
 // ---- A match a studio's server made: each player joins with a pass of their own, and has the seat it says ----

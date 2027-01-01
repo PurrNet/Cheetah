@@ -19,11 +19,12 @@ import { Paces, takes } from "./pace.js";
 import { renamed } from "./rename.js";
 import { simulate, ticksOf, type Note } from "./ticks.js";
 import { isSupers, Units } from "./units.js";
+import { Views, wrap, type View } from "./views.js";
 
 export interface PortChange {
     /** In the script as it would be. */
     readonly line: number;
-    readonly step: "simulated" | "tick" | "fix";
+    readonly step: "simulated" | "tick" | "view" | "fix";
     readonly what: string;
     readonly why: string;
 }
@@ -66,6 +67,7 @@ export class PortError extends Error {}
 const ASKS = /requestAnimationFrame|setInterval|setTimeout|setAnimationLoop/;
 const ROUNDS = 40; // More than any script needs: each fixes something, or the port is done
 const TRIES = 8; // Declarations tried one by one where they don't compile together
+const AGAIN = 6; // Ports without the Views that the front end takes none of, until all that are left are right
 
 interface Fixed {
     readonly file: string;
@@ -111,42 +113,73 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
         : { path: at(made.file.fileName), line: lineAt(made.file, made.node.name!.getStart(made.file)), name: made.name, why } as never);
 
     const imports = sources.flatMap(f => f.statements.filter(ts.isImportDeclaration).slice(0, 1)), singles = imports.filter(i => i.moduleSpecifier.getText().startsWith("'")).length;
-    const edits = new Map<ts.SourceFile, Edits>(), editsOf = (file: ts.SourceFile) => edits.get(file) ?? edits.set(file, new Edits(file, file.text, singles * 2 > imports.length ? "'" : '"')).get(file)!;
-    const units = new Units(checker, calls), made = ported.filter(line => {
+    const units = new Units(checker, calls), isWhole = (file: ts.SourceFile) => !broken.has(file) && textOf(file) !== null, made = ported.filter(line => {
         const bad = line.all.find(one => broken.has(one.file));
         if (bad) sayBroken(bad.file);
         return !bad && line.all.every(one => textOf(one.file) !== null);
-    }), done = made.map(line => ({ line, ...simulate(line, units, calls, loops, editsOf, checker) }));
-    const before = new Map<string, string>(), why = new Map<string, string>(), names: Note[] = [];
-    for (const { from, to, places } of renamed(program, checker, sources, calls, [...made, ...already].flatMap(line => line.all.map(one => one.node)))) {
-        if (places.some(p => broken.has(p.at.getSourceFile()) || textOf(p.at.getSourceFile()) === null)) continue;
-        for (const { at, by } of places) {
+    });
+    const places = renamed(program, checker, sources, calls, [...made, ...already].flatMap(line => line.all.map(one => one.node))).filter(r => r.places.every(p => isWhole(p.at.getSourceFile())));
+    const errors = new Map<ts.SourceFile, readonly string[]>(), errorsOf = (file: ts.SourceFile) => errors.get(file) ?? errors.set(file, program.getSemanticDiagnostics(file).filter(d => d.category === ts.DiagnosticCategory.Error)
+        .map(d => `${file.fileName}|${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`)).get(file)!;
+    const say = () => frontend.lower({ title: "Game" }).problems;
+    /** The port with no View for the lines of `plain`, and with each `if` of `whole` in one, what it asks too. */
+    const write = (plain: ReadonlySet<ts.Node>, whole: ReadonlySet<ts.Node>) => {
+        const edits = new Map<ts.SourceFile, Edits>(), editsOf = (file: ts.SourceFile) => edits.get(file) ?? edits.set(file, new Edits(file, file.text, singles * 2 > imports.length ? "'" : '"')).get(file)!;
+        const done = made.map(line => ({ line, ...simulate(line, units, calls, loops, editsOf, checker) }));
+        const before = new Map<string, string>(), why = new Map<string, string>(), names: Note[] = [], views: { readonly view: View; readonly file: ts.SourceFile; readonly what: string }[] = [];
+        for (const { from, to, places: all } of places) for (const { at, by } of all) {
             const file = at.getSourceFile(), start = at.getStart(file);
             editsOf(file).put(start, at.end, by);
             names.push({ file, at: start, message: `${from} to ${to}` });
             if (!picked.has(file.fileName)) why.set(file.fileName, `it uses ${from}, which is ${to} now`);
         }
-    }
-    for (const [file, own] of edits) {
-        if (!own.any) continue;
-        before.set(file.fileName, file.text);
-        frontend.instead.set(file.fileName, own.done());
-    }
-    for (const line of made) for (const { file } of line.all) {
-        if (!picked.has(file.fileName)) why.set(file.fileName, `it's in one line of classes with ${line.all.find(one => picked.has(one.file.fileName))!.name}`);
-    }
+        const drawn = new Views(checker, calls, new Set<ts.Node>([...done.flatMap(({ line, names }) => line.ticks.filter(m => names.has(m.name.getText()))), ...already.flatMap(line => line.all.flatMap(one => one.node.members.filter(isRun)))]),
+            new Set([...made, ...already].flatMap(line => line.all.filter(one => isWhole(one.file)).map(one => one.node))), plain, whole).plan();
+        for (const view of drawn.views) {
+            const file = view.lines[0]!.getSourceFile();
+            views.push({ view, file, what: wrap(view, editsOf(file)) });
+        }
+        frontend.instead.clear();
+        for (const [file, own] of edits) {
+            if (!own.any) continue;
+            before.set(file.fileName, file.text);
+            frontend.instead.set(file.fileName, own.done());
+        }
+        for (const line of made) for (const { file } of line.all) {
+            if (!picked.has(file.fileName)) why.set(file.fileName, `it's in one line of classes with ${line.all.find(one => picked.has(one.file.fileName))!.name}`);
+        }
 
-    // What the front end says of them, and its own fixes
-    const known = new Set(sources.filter(f => before.has(f.fileName)).flatMap(f => program.getSemanticDiagnostics(f)).filter(d => d.category === ts.DiagnosticCategory.Error)
-        .map(d => `${d.file!.fileName}|${ts.flattenDiagnosticMessageText(d.messageText, "\n")}`));
-    const fixes: Fixed[] = [];
-    const say = () => frontend.lower({ title: "Game" }).problems;
-    let problems = made.length || already.length ? say() : [];
-    for (let round = 0; round < ROUNDS; round++) {
-        const next = fix(problems, before, frontend.instead, fixes) ? say() : declare(frontend, problems, before, fixes);
-        if (!next) break;
-        problems = next;
+        // What the front end says of them, and its own fixes
+        const known = new Set(sources.filter(f => before.has(f.fileName)).flatMap(errorsOf)), fixes: Fixed[] = [];
+        let problems = made.length || already.length ? say() : [];
+        for (let round = 0; round < ROUNDS; round++) {
+            const next = fix(problems, before, frontend.instead, fixes) ? say() : declare(frontend, problems, before, fixes);
+            if (!next) break;
+            problems = next;
+        }
+        return { edits, done, before, why, names, views, kept: drawn.left, known, fixes, problems };
+    };
+    const plain = new Set<ts.Node>(), whole = new Set<ts.Node>();
+    let wrote = write(plain, whole);
+    for (let again = 0; again <= AGAIN; again++) {
+        const wrong = wrote.views.flatMap(({ view, file }) => {
+            // (With TypeScript's errors of before too: the same lines are taken by a second run)
+            const own = wrote.edits.get(file)!, within = (from: number, to: number) => wrote.problems.filter(p => p.file === file.fileName && p.line >= from && p.line <= to);
+            const said = within(own.line(view.lines[0]!.getStart(file) - 1), own.line(view.lines.at(-1)!.end));
+            if (!said.length) return [];
+            const lines = view.lines.filter(l => within(own.line(l.getStart(file)), own.line(l.end - 1)).length);
+            return [{ lines: lines.length ? lines : view.lines, isTypes: said.every(p => p.code === "PTS0010") }];
+        });
+        if (!wrong.length) break;
+        for (const { lines, isTypes } of again === AGAIN ? wrote.views.map(one => ({ lines: one.view.lines, isTypes: false })) : wrong) {
+            // (What an `if` says may be missing is there only in the same function: the View has the whole of it)
+            const first = lines[0]!, asks = ts.isBlock(first.parent) ? first.parent.parent : first.parent;
+            if (isTypes && ts.isIfStatement(asks) && !whole.has(asks)) whole.add(asks);
+            else for (const line of lines) plain.add(line);
+        }
+        wrote = write(plain, whole);
     }
+    const { edits, done, before, why, names, views, fixes, problems, known } = wrote;
     for (const [name, text] of frontend.instead) {
         const wrong = (ts.createSourceFile(name, text, ts.ScriptTarget.Latest, false) as unknown as { parseDiagnostics: readonly unknown[] }).parseDiagnostics;
         if (wrong.length) throw new PortError(`the porter broke ${at(name)}, so nothing is written. Please report it, with that script.`);
@@ -157,6 +190,7 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
         path: at(name), ...disk(textOf(byName.get(name)!)!, frontend.instead.get(name)!), ...why.has(name) ? { broughtIn: why.get(name)! } : {},
         changes: [...done.flatMap(one => one.changes).filter(c => c.file.fileName === name).map(c => ({ line: lineNow(c.file, c.at), step: c.step, what: c.what, why: c.why })),
             ...[...new Map(names.filter(n => n.file.fileName === name).sort((x, y) => y.at - x.at).map(n => [n.message, n])).values()].map(n => ({ line: lineNow(n.file, n.at), step: "fix" as const, what: n.message, why: "Simulated has one already" })),
+            ...views.filter(v => v.file.fileName === name).map(({ view, file, what }) => ({ line: lineNow(file, view.lines[0]!.getStart(file) - 1), step: "view" as const, what, why: view.always ? "It runs every tick. A @view method shows it every frame." : "It only draws." })),
             ...fixes.filter(f => f.file === name).map(f => ({ line: f.at, step: "fix" as const, what: f.what, why: "" }))].sort((x, y) => x.line - y.line),
     }));
     const notes = (all: readonly Note[]) => gathered(all.map(n => ({ path: at(n.file.fileName), lines: [lineNow(n.file, n.at)], code: "", message: n.message })));
@@ -167,7 +201,7 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     const inputs = new Inputs(checker, calls), devices = devicesOf([...made, ...already, ...kept.filter(k => k.isMatchs).map(k => lines.find(line => line.all.includes(k.made))!)], inputs);
     const frames = framesOf([...done.map(({ line, names }) => ({ line, names })), ...already.map(line => ({ line, names: ticksOf(line, calls, loops) }))], calls, loops), isFrames = new Set(frames.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}`));
     const handed = handedOf([...done.map(({ line, names }) => ({ line, names })), ...already.map(line => ({ line, names: ticksOf(line, calls, loops) }))], checker, sources);
-    left.push(...notes(asked), ...notes(page), ...notes(devices.map(d => d.note)), ...notes(frames), ...notes(handed));
+    left.push(...notes(asked), ...notes(wrote.kept), ...notes(page), ...notes(devices.map(d => d.note)), ...notes(frames), ...notes(handed));
     for (const { by } of devices) {
         const i = by ? stays.findIndex(s => s.path === at(by.getSourceFile().fileName) && s.name === by.name?.text) : -1;
         if (i >= 0) stays.splice(i, 1); // (Which has to be something else)
@@ -176,13 +210,14 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     const isDevices = (p: Problem) => devices.some(({ note, name, type, by, cls }) => by && p.file === by.getSourceFile().fileName && p.line >= lineAt(by.getSourceFile(), by.getStart()) && p.line <= lineAt(by.getSourceFile(), by.end)
         || p.file === note.file.fileName && (p.line === lineNow(note.file, note.at) && (p.message.includes(`take ${name}`) || p.message.startsWith(`${type} isn't supported`) || type.startsWith("{") && p.message.startsWith("The match can't have this type."))
             || p.line >= lineNow(note.file, cls.getStart()) && p.line <= lineNow(note.file, cls.end) && new RegExp(`(?:\\b(?:use|set|hold|read) ${name}\\b|^${name} (?:belongs to the page|is this machine's|changes while the game runs))`).test(p.message)));
-    const isCalls = new Set(page.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}`));
+    const isKept = new Set(wrote.kept.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}`)), isCalls = new Set(page.map(n => `${n.file.fileName}|${lineNow(n.file, n.at)}`));
     const typescript: PortLeft[] = [], ofOurs = new Set([...made, ...already].flatMap(line => line.all.map(one => one.file.fileName)));
     for (const p of problems) {
         const said = { path: at(p.file), lines: [p.line], code: p.code, message: p.message };
         if (!ofOurs.has(p.file) && !before.has(p.file) && made.length === 0) continue;
         if (p.code === "PTS0004" && asked.some(n => n.file.fileName === p.file && lineNow(n.file, n.at) === p.line && p.message.startsWith(`@simulate can't take ${n.name}:`))) continue; // (Said in the porter's words)
         if (isDevices(p)) continue;
+        if (isKept.has(`${p.file}|${p.line}`) && /@view|View\(/.test(p.message)) continue; // (Which a View would be wrong for)
         if (isFrames.has(`${p.file}|${p.line}`) && (p.code === "PTS0001" || ASKS.test(p.message))) continue; // (A type that no field of the match has, and how to ask for frames)
         if (isCalls.has(`${p.file}|${p.line}`) && (p.code === "PTS0007" || ASKS.test(p.message))) continue;
         if (p.code !== "PTS0010" && frames.some(({ loop, file }) => loop && p.file === file.fileName && p.line >= lineNow(file, loop.getStart(file)) && p.line <= lineNow(file, loop.end))) continue; // (All of it is the page's)
@@ -191,6 +226,11 @@ export function port(root: string, chosen: ReadonlyMap<string, "named" | "found"
     }
     const steps = gathered(done.flatMap(one => one.steps).map(n => ({ path: at(n.file.fileName), lines: [lineNow(n.file, n.at)], code: "", message: "These lines run once a tick now. Check their speed." })));
     return { root, files, stays, check: steps, left: gathered(left), typescript: gathered(typescript) };
+}
+
+/** Whether the match runs `m` of a class that is simulated already: marked, and not as the page's. */
+function isRun(m: ts.ClassElement): boolean {
+    return ts.isMethodDeclaration(m) && !!ts.getDecorators(m)?.length && !ts.getDecorators(m)!.some(d => /^@(?:view|viewCall|local)\b/.test(d.getText()));
 }
 
 /** What is written, with the mark that some editors start a file with where it had one: TypeScript reads it without. */

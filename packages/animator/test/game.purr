@@ -832,6 +832,93 @@ data Controller Going
     goesOn = true
 }
 
+component Hearer { }
+
+data Clip ChimeClip { length = 1, loop = true, hash = 84, events = [ClipEvent { time = 0.5, kind = 41, least = 0.5 }] }
+data Clip BellClip { length = 1, loop = true, hash = 85, events = [ClipEvent { time = 0.5, kind = 42, follows = true }] }
+
+// What else Unreal's players have. Anew and Onward are entered again from themselves, the first from its start. Put's time
+// is put where it is, and Moved's goes there. Then a quarter of Chime, which is heard from a half on, and three of Bell, in a
+// blend that tells each, all, the one shown most and none. The next two are in a group, Bell's the follower. The last three
+// are put at a time as Moved's is: by the nearer way round, always forwards, and that from a quarter as it's entered
+data Controller Hearing
+{
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Float }, Parameter { kind = ParameterKind.Float, value = 0.75 }],
+    parameterNames = ["Again", "Time", "Blend"],
+    layers = [
+        Layer { machine = 0, steps = 3 }, Layer { machine = 1 }, Layer { machine = 2 }, Layer { machine = 3 }, Layer { machine = 4 }, Layer { machine = 5 },
+        Layer { machine = 6 }, Layer { machine = 7 }, Layer { machine = 8 }, Layer { machine = 9 }, Layer { machine = 10 }, Layer { machine = 11 },
+        Layer { machine = 12 }, Layer { machine = 13 }
+    ],
+    machines = [
+        Machine { defaultState = 0 }, Machine { defaultState = 1 }, Machine { defaultState = 2 }, Machine { defaultState = 3 }, Machine { defaultState = 4 },
+        Machine { defaultState = 5 }, Machine { defaultState = 6 }, Machine { defaultState = 7 }, Machine { defaultState = 8 }, Machine { defaultState = 9 },
+        Machine { defaultState = 10 }, Machine { defaultState = 11 }, Machine { defaultState = 12 }, Machine { defaultState = 13 }
+    ],
+    states = [
+        State { motion = 0, transitions = 1, startsOver = true }, State { machine = 1, motion = 1, firstTransition = 1, transitions = 1 },
+        State { machine = 2, motion = 1, timeParameter = 1, way = Way.None }, State { machine = 3, motion = 1, timeParameter = 1 },
+        State { machine = 4, motion = 3 }, State { machine = 5, motion = 4 }, State { machine = 6, motion = 5 }, State { machine = 7, motion = 6 },
+        State { machine = 8, motion = 0, group = 0 }, State { machine = 9, motion = 0, group = 0, leads = Leads.Never },
+        State { machine = 10, motion = 1, group = 0, leads = Leads.Never },
+        State { machine = 11, motion = 1, timeParameter = 1, way = Way.Nearest }, State { machine = 12, motion = 1, timeParameter = 1, way = Way.Forwards },
+        State { machine = 13, motion = 1, timeParameter = 1, way = Way.Forwards, startsFrom = 0.25 }
+    ],
+    transitions = [
+        Transition { destination = 0, conditions = 1, duration = 0.25, takes = Takes.Whole, again = true },
+        Transition { destination = 1, conditions = 1, duration = 0.25, again = true }
+    ],
+    conditions = [Condition { mode = ConditionMode.If }],
+    motions = [
+        MotionNode { clip = Clip.ChimeClip }, MotionNode { clip = Clip.BellClip }, MotionNode { clip = Clip.IdleClip },
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 2, children = 2 },
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 2, children = 2, tells = Tells.All },
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 2, children = 2, tells = Tells.Most },
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 2, children = 2, tells = Tells.None }
+    ],
+    children = [Child { motion = 0 }, Child { motion = 1, position = float2(1, 0) }],
+    goesOn = true,
+    groups = 1
+}
+
+component Spinner { }
+
+// A quarter of Turn, which moves and turns, in a blend with Idle, and Chime over that by a parameter
+data Controller Spinning
+{
+    parameters = [Parameter { kind = ParameterKind.Float, value = 0.25 }, Parameter { kind = ParameterKind.Float, value = 0.5 }],
+    parameterNames = ["Turn", "Over"],
+    layers = [Layer { machine = 0 }, Layer { machine = 1, weightParameter = 1 }],
+    machines = [Machine { defaultState = 0 }, Machine { defaultState = 1 }],
+    states = [State { motion = 2 }, State { machine = 1, motion = 3 }],
+    motions = [
+        MotionNode { clip = Clip.IdleClip }, MotionNode { clip = Clip.TurnClip },
+        MotionNode { kind = MotionKind.Blend1D, parameterX = 0, children = 2 }, MotionNode { clip = Clip.ChimeClip }
+    ],
+    children = [Child { motion = 0 }, Child { motion = 1, position = float2(1, 0) }],
+    goesOn = true,
+    stacked = true
+}
+
+singleton SpinProbe
+{
+    float over = 0.5;
+    float3 moved;
+    quaternion turned;
+    BonePose whole; // as Turn alone does
+    int heard;
+}
+
+singleton HearProbe
+{
+    int set = -1;
+    float value;
+    bool hold; // Again is set each tick
+    List<Seen> shows;
+    List<int> fired; // in the last tick, a layer's hundreds and the event's kind
+    int under;
+}
+
 struct Seen
 {
     int layer;
@@ -1032,6 +1119,8 @@ event(EarlySpawned) Setup(with Main)
     Spawn(Strider, Animated { controller = Controller.Strides });
     Spawn(Gaiter, Animated { controller = Controller.Gaits });
     Spawn(Goer, Animated { controller = Controller.Going });
+    Spawn(Hearer, Animated { controller = Controller.Hearing });
+    Spawn(Spinner, Animated { controller = Controller.Spinning });
     Spawn(Starter, Animated { controller = Controller.Starts });
     Spawn(Starter, Animated { controller = Controller.StartsInDefault });
 }
@@ -1104,8 +1193,45 @@ system DriveGoer(mut GoProbe p, mut Animated a, with Goer)
 [After(AnimatorStages.Step)]
 system WatchGoer(mut GoProbe p, Animated a, with Goer)
 {
-    p.shows.Clear();
     p.under = a.under.count;
+    See(a, p.shows);
+}
+
+[Before(AnimatorStages.Step)]
+system DriveHearer(mut HearProbe p, mut Animated a, with Hearer)
+{
+    SetValue(a, 0, p.set == 0 || p.hold ? 1 : 0);
+    if (p.set > 0) SetValue(a, p.set, p.value);
+    p.set = -1;
+}
+
+[Before(AnimatorStages.Step)]
+system DriveSpinner(SpinProbe p, mut Animated a, with Spinner) { SetValue(a, 1, p.over); }
+
+[After(AnimatorStages.Step)]
+system WatchSpinner(mut SpinProbe p, Animated a, with Spinner)
+{
+    p.moved = a.rootPosition;
+    p.turned = a.rootRotation;
+    mut var played = Playing { };
+    LayerLeaves(a.controller, a, 0, played);
+    foreach (var leaf in played.leaves) if (leaf.clip == Clip.TurnClip) p.whole = RootDelta(leaf.clip, leaf.last, leaf.time, false);
+    foreach (var e in a.fired) if (e.kind == 41) p.heard++;
+}
+
+[After(AnimatorStages.Step)]
+system WatchHearer(mut HearProbe p, Animated a, with Hearer)
+{
+    p.under = a.under.count;
+    See(a, p.shows);
+    p.fired.Clear();
+    foreach (var e in a.fired) p.fired.Add(e.layer * 100 + e.kind);
+}
+
+// The clips each layer plays, by the first of its motions that's each
+void See(Animated a, mut List<Seen> shows)
+{
+    shows.Clear();
     mut var played = Playing { };
     for (var i = 0; i < a.layers.count; i++)
     {
@@ -1113,8 +1239,8 @@ system WatchGoer(mut GoProbe p, Animated a, with Goer)
         foreach (var leaf in played.leaves)
         {
             mut int state = -1;
-            for (var m = 0; m < a.controller.motions.count; m++) if (a.controller.motions[m].clip == leaf.clip) state = m;
-            p.shows.Add(Seen { layer = i, state = state, weight = leaf.weight, time = leaf.time });
+            for (var m = a.controller.motions.count - 1; m >= 0; m--) if (a.controller.motions[m].clip == leaf.clip) state = m;
+            shows.Add(Seen { layer = i, state = state, weight = leaf.weight, time = leaf.time });
         }
     }
 }

@@ -5,6 +5,7 @@ type Slot = { id: i32; weight: number; name: string };
 export class Unit extends Simulated {
     hp: i32 = 10;
     heal() { this.hp += 1; }
+    pop() { this.hp = 0; }
 }
 
 export class Squad extends Simulated {
@@ -26,6 +27,10 @@ export class Squad extends Simulated {
 
     @simulate tick() {
         const limit: i32 = 3;
+
+        // (A unit's own, by a name that lists have one by too)
+        for (const u of this.units) u.pop();
+        this.units.forEach(u => u.pop());
 
         // Whether some, or every one, of them; how many, with no list made to count them
         this.any = this.scores.some(s => s > limit) && this.scores.every(s => s >= 0);

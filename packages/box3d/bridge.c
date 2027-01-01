@@ -254,6 +254,9 @@ enum { WEIGHED_MASS = 1, WEIGHED_CENTER = 2 };
 // its speeds say how fast it went there, as every engine's do, and Box3D's own body is still, so that it goes nowhere
 // by itself in the next step. They're Box3D's only once the body is let go, which it then goes on at.
 enum { SENT = 4 };
+// ...and that what its shapes weigh is in it before its first step, for the code that asks then (box3d.purr, WeighEarly):
+// in its step speeds, which are nothing until a step was taken
+enum { WEIGHED_EARLY = 8 };
 
 _Static_assert(offsetof(body, settings_applied) == WEIGHT + 1 && offsetof(body, automatic_center_of_mass) == WEIGHT + 2
                    && offsetof(body, weighed) == WEIGHT + 3 && offsetof(body, mass) == WEIGHT + 4
@@ -1314,6 +1317,10 @@ static bool sync_body(body *b)
 {
     const world *w = active;
     if (b->step_sleep_time < 0) b->step_sleep_time = 0; // First attachment starts its sleep clock
+    if (b->weighed & WEIGHED_EARLY) {
+        b->weighed &= (uint8_t)~WEIGHED_EARLY;
+        b->step_velocity = b->step_angular_velocity = (purr_float3){0, 0, 0};
+    }
     const body was = *b;
     uint16_t did = 0; // What was done, a bit each
     b3BodyId id;
@@ -4105,6 +4112,7 @@ scene_bounds b3t_capsule_bounds(const capsule *shape, const purr_quaternion rota
 #include "sweep.inc"
 
 #include "shapes.inc"
+#include "early.inc"
 #include "mixing.inc"
 #include "pairs.inc"
 

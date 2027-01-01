@@ -157,6 +157,7 @@ typedef struct purr_made_run {
     purr_queue_place last; // The Spawn found last, which the next look starts from
     purr_queue_place noted; // How far its changes are noted, once `notes` is there
     struct purr_made_notes *notes;
+    uint64_t looks; // How many looks made objects of their own, in it and in the runs inside it
 } purr_made_run;
 
 extern PURR_THREAD_LOCAL purr_made_run *purr_made_now;
@@ -164,7 +165,7 @@ extern PURR_THREAD_LOCAL purr_made_run *purr_made_now;
 static inline purr_made_run purr_made_begin(purr_made_run *run, const void *world, const purr_queue *queue)
 {
     const purr_queue_place from = purr_queue_end(queue);
-    *run = (purr_made_run){purr_made_now, world, queue, from, from, from, NULL};
+    *run = (purr_made_run){purr_made_now, world, queue, from, from, from, NULL, 0u};
     purr_made_now = run;
     return *run;
 }

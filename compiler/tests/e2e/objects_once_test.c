@@ -10,14 +10,14 @@ PURR_TEST(objects_found_once_are_the_ones_each_turn_has)
 {
     static purr_world w, was, again;
     purr_world_init(&w, 1.0f);
-    const char *const want = "31 25 208003 311 25 0 2010201 35240 1505 6002 104 0 3 6660175 104 1294 30 888 598113 595263 ";
-    for (int t = 0; t < 41; t++) {
+    const char *const want = "31 25 208003 311 25 0 2010201 35240 1505 6002 104 0 3 6660175 104 1294 30 888 598113 595263 2468 13570246 ";
+    for (int t = 0; t < 45; t++) {
         purr_world_copy(&was, &w); // The pages of a world that's kept are copied before they're written
         const uint64_t before = purr_world_hash(&was);
         purr_world_tick(&w);
         PURR_CHECK(w.Match.total == 15600);
         const purr_str said = purr_text_view(w.Match.said);
-        if (t == 40 && !purr_str_eq(said, purr_str_from_cstr(want))) {
+        if (t == 44 && !purr_str_eq(said, purr_str_from_cstr(want))) {
             printf("    said   %.*s\n    wanted %s\n", (int)said.bytes, said.ptr, want);
             PURR_CHECK(false);
         }

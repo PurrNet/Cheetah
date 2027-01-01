@@ -5,10 +5,11 @@
 
 struct Row { int hp; int sum; List<int> log; }
 struct Bag { Row row; List<Row> rows; List<int> nums; }
+struct Slot { Row row; int by; } // A plain value that has an object
 
 component Unit { Row row; Row same; Bag bag; int id; }
 
-singleton Match { int ticks; List<Row> rows; List<Row> many; string said; int total; Row a; Row b; Bag bag; }
+singleton Match { int ticks; List<Row> rows; List<Row> many; string said; int total; Row a; Row b; Bag bag; List<Slot> slots; }
 
 scene Main { }
 
@@ -271,6 +272,36 @@ int Beside(List<Row> rows, mut Bag bag)
     return seen; // 848 and 40
 }
 
+void Four(mut Match match) { for (int i = 1; i <= 4; i++) match.slots.Add(Slot { row = Row { hp = i }, by = i }); }
+
+// A loop by its elements' own names, as C++'s `for (auto& one : slots)` is: where each is, is the loop's
+int ByName(mut Match match)
+{
+    Four(match);
+    mut int seen = 0;
+    foreach (purr_ref var one in match.slots)
+    {
+        one.row.hp += one.by;
+        seen = seen * 10 + one.row.hp;
+    }
+    return seen; // 2, 4, 6 and 8
+}
+
+// ...in another loop
+int ByNames(mut Match match)
+{
+    mut int seen = 0;
+    for (int i = 0; i < 2; i++)
+    {
+        foreach (purr_ref var one in match.slots)
+        {
+            one.row.hp -= 1;
+            seen = seen * 10 + one.row.hp;
+        }
+    }
+    return seen; // 1, 3, 5, 7, then 0, 2, 4, 6
+}
+
 // The even ticks make everything ready, and the odd ones have one case each
 void Ready(mut Match match)
 {
@@ -315,6 +346,8 @@ system Play(mut Match match)
         case 18: Say(match, Beside(match.rows, match.bag)); break;
         case 19: Say(match, Adds(match.a)); break;
         case 20: Say(match, AddsBy(match.a, match.rows[3])); break;
+        case 21: Say(match, ByName(match)); break;
+        case 22: Say(match, ByNames(match)); break;
         default: break;
     }
 }
@@ -349,4 +382,4 @@ system Total(mut Match match, query (Unit unit) units)
     match.total = 0;
     foreach (var row in units) for (int i = 0; i < 2; i++) match.total += row.unit.bag.row.sum + row.unit.row.hp; // 2 * 10 * (0 + ... + 39)
 }
-// plain values:
+// plain values: Slot
