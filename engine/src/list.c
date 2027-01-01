@@ -393,7 +393,13 @@ void *purr_list_cache_add(purr_list_cache *c, purr_list *l, const uint32_t size,
 {
     void *at = purr_list_add(l, size, where); // Its block's page and its chunk's are the heap's own from here on
     *c = (purr_list_cache){0};
-    purr_heap *heap = at && purr_handle_where(l->at) != PURR_IN_SCRATCH ? purr_heap_of(purr_handle_where(l->at)) : NULL;
+    if (!at) return NULL;
+    if (purr_handle_where(l->at) == PURR_IN_SCRATCH) { // (What's past its count isn't zero there: purr_list_cached_add)
+        const purr_block *b = purr_block_at(l->at);
+        *c = (purr_list_cache){l->at, purr_scratch_moves, &purr_scratch_moves, NULL, b, 0, b->b, (const uint8_t *)(b + 1), true, true};
+        return at;
+    }
+    purr_heap *heap = purr_heap_of(purr_handle_where(l->at));
     if (!heap) return at;
     const uint32_t moves = __atomic_load_n(&heap->moves, __ATOMIC_RELAXED); // After: a page just copied counts
     const purr_block *b = purr_heap_block(heap, OFFSET(l->at));
@@ -749,8 +755,9 @@ void purr_list_sort(purr_list *l, const uint32_t size, bool (*before)(const void
     char *flat = sort_begin(l, size, &copied);
     const uint64_t mark = purr_scratch_mark();
     char *temp = purr_scratch_memory((size_t)n * size);
+    const uint64_t called = purr_scratch_mark();
     merge_sort(flat, temp, n, size, before, ctx);
-    purr_scratch_reset(mark);
+    purr_scratch_reset_called(mark, called);
     purr_list_unflatten(*l, flat, size, true, copied);
 }
 
@@ -807,6 +814,7 @@ void purr_list_sort_keyed(purr_list *l, const uint32_t size, bool (*key)(const v
     const uint64_t mark = purr_scratch_mark();
     char *temp = purr_scratch_memory(elements + (size_t)n * 2u * sizeof(sort_key));
     sort_key *keys = (sort_key *)(void *)(temp + elements);
+    const uint64_t called = purr_scratch_mark();
     bool ordered = true, sorted = true;
     for (uint32_t i = 0; i < n && ordered; i++) {
         ordered = key(ctx, flat + (size_t)i * size, &keys[i].key);
@@ -828,7 +836,7 @@ void purr_list_sort_keyed(purr_list *l, const uint32_t size, bool (*key)(const v
             i = end;
         }
     }
-    purr_scratch_reset(mark);
+    purr_scratch_reset_called(mark, called);
     purr_list_unflatten(*l, flat, size, true, copied);
 }
 
@@ -903,6 +911,7 @@ void purr_list_sort_text(purr_list *l, const uint32_t size, void (*key)(const vo
     char *temp = purr_scratch_memory((size_t)n * size);
     purr_str *texts = purr_scratch_memory((size_t)n * sizeof *texts);
     sort_key *keys = purr_scratch_memory((size_t)n * 2u * sizeof *keys);
+    const uint64_t called = purr_scratch_mark();
     for (uint32_t i = 0; i < n; i++) {
         key(ctx, flat + (size_t)i * size, &texts[i]);
         keys[i].from = i;
@@ -917,7 +926,7 @@ void purr_list_sort_text(purr_list *l, const uint32_t size, void (*key)(const vo
         if (end - i > 1) merge_sort(flat + (size_t)i * size, temp, end - i, size, before, ctx);
         i = end;
     }
-    purr_scratch_reset(mark);
+    purr_scratch_reset_called(mark, called);
     purr_list_unflatten(*l, flat, size, true, copied);
 }
 

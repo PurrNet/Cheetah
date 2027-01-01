@@ -203,6 +203,15 @@ void purr_objects_zct_push_slow(purr_store *st, const uint32_t slot)
     st->zct[st->zct_count++] = slot;
 }
 
+void purr_objects_keep_slow(purr_store *st, const uint32_t slot)
+{
+    const uint32_t old_room = st->kept_room;
+    const uint32_t room = old_room ? old_room * 2u : 64u;
+    st->kept = purr_realloc(st->kept, old_room * sizeof *st->kept, room * sizeof *st->kept);
+    st->kept_room = room;
+    st->kept[st->kept_count++] = slot;
+}
+
 // Room for `new_cap` objects in the store's only chunk, in pages of that size: every column's address changes
 static void grow_first(purr_store *st, const purr_objects_desc *desc, const uint32_t new_cap)
 {
@@ -339,7 +348,8 @@ void purr_objects_reclaim_slow(purr_store *st, const purr_objects_desc *desc,
         const uint32_t c = slot >> PURR_STORE_SHIFT;
         const uint32_t in = slot & PURR_STORE_MASK;
         const uint32_t rc = ((const uint32_t *)(const void *)st->rcols[rc_col][c])[in];
-        if (rc != 0u) continue;
+        const bool fresh = rc == PURR_STORE_FRESH; // Its row's own to its end: it has nothing to let go of
+        if (rc != 0u && !fresh) continue;
         const uint64_t *rbits = (const uint64_t *)(const void *)st->rcols[alive_col][c];
         const uint32_t w = in >> 6;
         const uint64_t bit = UINT64_C(1) << (in & 63u);
@@ -355,7 +365,8 @@ void purr_objects_reclaim_slow(purr_store *st, const purr_objects_desc *desc,
         if (c < st->first_free_chunk) st->first_free_chunk = c;
         freed_any = true;
 
-        if (drop_fields) drop_fields(ctx, slot + 1u);
+        if (fresh) ((uint32_t *)(void *)st->wcols[rc_col][c])[in] = 0u; // (Written as it was made, so this store's own)
+        else if (drop_fields) drop_fields(ctx, slot + 1u);
 
         // Zero data lanes so freed slots stay canonical for hash/pack/delta.
         for (uint32_t k = 0; k < desc->data_cols; k++) {
@@ -379,6 +390,37 @@ void purr_stores_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hoo
             if (!stores[s].zct_count) continue;
             again = true;
             purr_objects_reclaim_slow(&stores[s], hooks[s].desc, hooks[s].drop_fields, ctx);
+        }
+    }
+}
+
+
+void purr_stores_rows(purr_store *stores, const uint16_t *rows, const uint32_t row_count, const uint16_t *later, const uint32_t later_count,
+                      const bool on)
+{
+    for (uint32_t i = 0; i < row_count; i++) stores[rows[i]].rows = on;
+    for (uint32_t i = 0; i < later_count; i++) stores[later[i]].later = on;
+    purr_scratch_rows = on;
+}
+
+void purr_stores_land(purr_store *stores, const purr_objects_cycle_hooks *hooks, const uint16_t *rows, const uint32_t count, void *ctx)
+{
+    for (bool again = true; again;) {
+        again = false;
+        for (uint32_t i = 0; i < count; i++) {
+            purr_store *const st = &stores[rows[i]];
+            const purr_objects_cycle_hooks *const h = &hooks[rows[i]];
+            // (Taking one in can have others kept, of its own type too)
+            for (uint32_t k = 0; k < st->kept_count; k++) {
+                const uint32_t idx = st->kept[k], c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;
+                uint32_t *const r = &((uint32_t *)(void *)st->wcols[h->desc->data_cols + 1u][c])[in];
+                if (*r <= PURR_STORE_FRESH) continue; // Taken in already, or let go of again
+                *r &= ~PURR_STORE_FRESH;
+                if (*r > 1u) st->twice++;
+                h->land_fields(ctx, idx + 1u);
+                again = true;
+            }
+            st->kept_count = 0u;
         }
     }
 }
@@ -452,6 +494,7 @@ void purr_objects_free(purr_store *st, const purr_objects_desc *desc)
     free(st->chunk_free_mask);
     free(st->has_free);
     free(st->zct);
+    free(st->kept);
     free(st->was);
     free(st->lent);
     free(st->origins);

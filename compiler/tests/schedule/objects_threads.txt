@@ -1,4 +1,4 @@
-objects_threads: 9 systems each tick, 9 stages deep; none can run at the same time.
+objects_threads: 11 systems each tick, 11 stages deep; none can run at the same time.
 A system starts once everything it runs after is done.
 
 stage 1  OwnOnly  (per entity)
@@ -80,6 +80,34 @@ stage 9  OnlyReads  (per entity)
          after NamedFromSingleton: it reads Unit.id, which this writes; it writes Stats, which this reads (and through Adds)
          after Adds: it reads Unit.id, which this writes; it writes Stats, which this reads (and through NamedOfAnother)
          after NamedOfAnother: it reads Unit.id, which this writes; it writes Stats, which this reads
+         alongside nothing
+
+stage 10 ByFunction  (per entity)
+         writes Unit
+         after OwnOnly: both change the text, lists or grids of List<int>; both write Stats and List<int>; it reads Unit.id, which this writes (and through Makes)
+         after Makes: both change the text, lists or grids of List<int>; both write Stats and List<int>; it writes Unit.kit and Kit, which this reads (and through Swaps)
+         after Swaps: both change the text, lists or grids of List<int>; both write Stats and List<int>; it writes Kit, which this reads (and through FromSingleton)
+         after FromSingleton: both write Stats; it reads Unit.id, which this writes (and through OfAnother)
+         after OfAnother: both write Stats; it reads Unit.id, which this writes (and through NamedFromSingleton)
+         after NamedFromSingleton: both write Stats; it reads Unit.id, which this writes (and through Adds)
+         after Adds: both write Stats; it reads Unit.id, which this writes (and through NamedOfAnother)
+         after NamedOfAnother: both write Stats; it reads Unit.id, which this writes (and through OnlyReads)
+         after OnlyReads: both write Unit.id; it reads Stats, which this writes
+         alongside nothing
+
+stage 11 SwapsByFunction  (per entity)
+         writes Unit
+         on one thread: it changes which places have an object of Kit (objects_threads.purr:61)
+         after OwnOnly: both change the text, lists or grids of List<int>; both write Stats and List<int>; it reads Unit.id and Kit, which this writes (and through Makes)
+         after Makes: both change the text, lists or grids of List<int>; both write Stats, List<int> and Kit; it writes Unit.kit, which this reads (and through Swaps)
+         after Swaps: both change the text, lists or grids of List<int>; both write Unit.spare, Stats, List<int> and Kit (and through FromSingleton)
+         after FromSingleton: both write Stats; it reads Unit.id, which this writes (and through OfAnother)
+         after OfAnother: both write Stats; it reads Unit.spare (and 1 more of its fields) and Kit, which this writes (and through NamedFromSingleton)
+         after NamedFromSingleton: both write Stats; it reads Unit.id, which this writes (and through Adds)
+         after Adds: both write Stats; it reads Unit.id, which this writes (and through NamedOfAnother)
+         after NamedOfAnother: both write Stats; it reads Unit.id, Unit.spare (and 1 more of its fields) and Kit, which this writes (and through OnlyReads)
+         after OnlyReads: both write Unit.id; it reads Stats and Kit, which this writes (and through ByFunction)
+         after ByFunction: both change the text, lists or grids of List<int>; both write Unit.id, Stats and List<int>; it reads Kit, which this writes
          alongside nothing
 
 Event handlers, at the end of the tick, as their events are sent:

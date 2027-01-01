@@ -32,6 +32,7 @@
 PURR_THREAD_LOCAL char **purr_scratch_slots;
 PURR_THREAD_LOCAL char *purr_pack_memory; // Set by purr_pack_use (pack_load.c)
 PURR_THREAD_LOCAL uint64_t purr_scratch_top;   // The top of the stack: an offset (purr/text.h)
+PURR_THREAD_LOCAL bool purr_scratch_rows;
 PURR_THREAD_LOCAL uint32_t purr_scratch_moves; // Resets to a mark so far (purr/text.h)
 typedef struct scratch_piece {
     uint64_t start; // Its first offset: a slot's start
@@ -85,9 +86,25 @@ static void map_piece(scratch_state *const st, const scratch_piece *p, const boo
     }
 }
 
+#ifdef PURR_SCRATCH_CHECKS
+// What was made since `mark` is another's from here on, or no memory at all: nothing may say that it read it still
+static void overwrite_scratch(const uint64_t mark)
+{
+    for (uint32_t i = 0; i < local_scratch.piece_count; i++) {
+        const scratch_piece *p = &local_scratch.pieces[i];
+        const uint64_t from = mark > p->start ? mark - p->start : 0u, made = purr_scratch_top > p->start ? purr_scratch_top - p->start : 0u;
+        const uint64_t end = made < p->slots << PURR_SCRATCH_SHIFT ? made : p->slots << PURR_SCRATCH_SHIFT;
+        if (from < end) memset(p->memory + from, 0xA5, (size_t)(end - from));
+    }
+}
+#endif
+
 void purr_scratch_reset_to(const uint64_t mark)
 {
     if (mark >= purr_scratch_top) return;
+#ifdef PURR_SCRATCH_CHECKS
+    overwrite_scratch(mark);
+#endif
     purr_scratch_top = mark;
     purr_scratch_moves++; // Where a scratch list was may be another's, or no memory: a cache of one is out of date
     scratch_state *const st = &local_scratch;

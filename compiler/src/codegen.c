@@ -1075,6 +1075,10 @@ static void gen_objects_twice(gen *g, const decl *sys);
 static void gen_objects_lanes(gen *g, const decl *sys, bool done);
 static void gen_shared_assign(gen *g, sb *o, const stmt *s, expr *left, const expr *sm);
 static bool shared_can_free_now(const decl *code, const stmt *s, const decl *d);
+static bool rows_own_met(const gen *g, const decl *d);
+static void settle_row_objects(gen *g, program *prog);
+static void gen_row_objects(gen *g, const decl *sys);
+static const char *row_objects_land(const decl *sys);
 static bool shared_cg_expr_equal(const expr *a, const expr *b);
 static void gen_shared_gather_types(gen *g, const decl *sys);
 static bool gen_shared_gather_stmt(gen *g, const stmt *s);
@@ -2022,11 +2026,16 @@ static const char *decl_where(const decl *d)
 }
 
 // Where an object of the shared type `d` keeps its text and lists: as a component does, or with this machine's own where it's
-// one of those, by `id`, C of its handle
-static const char *shared_where(const program *prog, const decl *d, const char *id)
+// one of those, by `id`, C of its handle. Or in the scratch area while it's its row's own: `st` is C of its store, or NULL
+// where none can be
+static const char *shared_where(const program *prog, const decl *d, const char *st, const char *id)
 {
-    if (!prog->local_objects) return decl_where(d);
+    if (!prog->local_objects && !(st && d->starts_rows)) return decl_where(d);
     sb b = {0};
+    if (st && d->starts_rows) {
+        sb_printf(&b, "purr_swhere_%s(%s, %s)", type_cname(d), st, id);
+        return b.data;
+    }
     if (d->heap_id) sb_printf(&b, "((%s) & PURR_STORE_LOCAL ? PURR_IN_LOCAL : %s)", id, decl_where(d));
     else sb_printf(&b, "purr_objects_where(%s)", id);
     return b.data;
@@ -4916,7 +4925,8 @@ static void gen_value(gen *g, sb *o, const decl *d, const field_init *inits, con
         if (data) {
             sb_printf(o, "(purr_shared_data_%s){", type_cname(d));
         } else {
-            sb_printf(o, "purr_snew_%s%s(", owned ? "owned_" : "", type_cname(d));
+            // (What `purr_of` has is another's too: in the scratch area two would change one list)
+            sb_printf(o, "purr_snew_%s%s(", owned ? "owned_" : !whole && rows_own_met(g, d) ? "row_" : "", type_cname(d));
             gen_store_ptr(g, o, d->shared_index);
             sb_printf(o, ", (purr_shared_data_%s){", type_cname(d));
         }
@@ -5370,13 +5380,15 @@ static bool task_grid_local(const gen *g, const expr *e)
 static const char *object_where(gen *g, const expr *e)
 {
     const decl *const d = e->kind == E_NAME ? g->routine->owner : e->object->type.decl;
-    sb b = {0};
-    if (g->prog->local_objects) {
+    sb b = {0}, st = {0};
+    const bool rows = rows_own_met(g, d);
+    if (rows) gen_store_ptr(g, &st, d->shared_index);
+    if (g->prog->local_objects || rows) {
         sb_put(&b, "(");
         gen_shared_handle_of(g, &b, e);
         sb_put(&b, ").id");
     }
-    return shared_where(g->prog, d, b.data);
+    return shared_where(g->prog, d, st.data, b.data);
 }
 
 // Where a place's memory is, as C, for its text and lists (see purr/text.h):
@@ -28733,6 +28745,9 @@ static void gen_dispatch_each_entity(const gen *g, const decl *event, const decl
     sb_printf(o, "            purr_dispatch_to_%s(purr_w, purr_each[purr_k], purr_at, purr_event%s);\n        }\n    }\n", decl_cname(h), mark);
 }
 
+// Whether handler `h` may leave something in the scratch area, or in what the heap frees as it's done
+static bool handler_text(const decl *h) { return touches_text(h) || mask_any(h->row_objects); }
+
 // Puts a handler's cases, `o`'s text from `begin` on, in a function of its own, which goes into `apart`, and calls it
 // where they were. It's named after the handler, so an edit elsewhere leaves it in its part.
 static void put_handler_apart(const gen *g, const decl *event, const decl *h, const bool local, sb *o, const size_t begin, sb *apart)
@@ -28742,7 +28757,7 @@ static void put_handler_apart(const gen *g, const decl *event, const decl *h, co
     if (!runs || (!h->each && (!cuts_functions(g) || o->len - begin < DISPATCH_APART))) return;
     const char *p = world_prefix(local);
     const char *w = local ? "purr_l" : "purr_w";
-    const bool marked = g->prog->uses_text && touches_text(h);
+    const bool marked = g->prog->uses_text && handler_text(h);
     // An [Each] one's loop has it in it where it's short: read alone, 10,000 entities take 25 us and not 33
     const bool within = h->each && o->len - begin < DISPATCH_APART;
     sb_printf(apart, "// " STR_FMT ", for the entity it's sent to, where it is\n"
@@ -28794,15 +28809,18 @@ static void gen_dispatch_handlers(gen *g, const decl *event, const bool local, s
             skipped = i;
             sb_printf(o, "    if (purr_waits) goto purr_joined_%d; // It waits on the border\n", i);
         }
-        sb call = {0};
+        sb call = {0}, clear_text = {0};
+        if (mask_any(h->row_objects)) {
+            sb_printf(&call, "purr_own_objects_%s(purr_w, true); ", decl_cname(h));
+            sb_printf(&clear_text, "%s purr_own_objects_%s(purr_w, false);", row_objects_land(h), decl_cname(h));
+        }
         sb_printf(&call, "purr_handler_%s(%s, purr_event", decl_cname(h), world);
         sb_printf(o, "    // " STR_FMT "\n", STR_ARG(h->qualified));
         if (event->inspect_set && !local) { // A dev build's inspector's change (purr/inspect.h): its body is ours
             sb_put(o, "    (void)purr_sender; // Any player of a dev build may\n    purr_inspect_apply(purr_w, purr_target, purr_event);\n");
             continue;
         }
-        sb clear_text = {0};
-        const bool its_text = touches_text(h);
+        const bool its_text = handler_text(h);
         if (prog->uses_text && its_text) sb_put(&clear_text, " purr_scratch_reset(purr_mark);");
         if (world_heap(prog, local) && its_text) sb_printf(&clear_text, " purr_heaps_flush(&%s->heap);", world);
         const char *clear = clear_text.data ? clear_text.data : "";
@@ -28917,7 +28935,7 @@ static void gen_dispatcher(gen *g, const decl *event, const bool local)
     const char *world = local ? "purr_l" : "purr_w";
     bool text = false; // A handler of it makes text or changes the heap
     for (int i = 0; i < event->handlers.count; i++) {
-        if (event->handlers.items[i]->is_local == local) text |= touches_text(event->handlers.items[i]);
+        if (event->handlers.items[i]->is_local == local) text |= handler_text(event->handlers.items[i]);
     }
     const char *mark = prog->uses_text && text ? "    const uint64_t purr_mark = purr_scratch_mark();\n    (void)purr_mark;\n" : "";
     const bool split = !local && event_runs(prog, event);
@@ -35877,7 +35895,13 @@ static void gen_system_run(gen *g, const decl *sys)
     // Text the code made goes once it's done: after each entity. Released heap
     // blocks only come from systems that change text.
     sb clear_text = {0};
-    const bool text = view || touches_text(sys);
+    const bool row_objects = !view && mask_any(sys->row_objects);
+    const bool text = view || row_objects || touches_text(sys);
+    // (What's kept of the row's own objects is taken in while the scratch area has it still)
+    if (row_objects) {
+        gen_row_objects(g, sys);
+        sb_put(&clear_text, row_objects_land(sys));
+    }
     if (prog->uses_text && text) sb_put(&clear_text, " purr_scratch_reset(purr_mark);");
     if (world_heap(prog, view) && text && view) sb_put(&clear_text, " purr_heaps_flush(&purr_l->heap);");
     // A system's blocks go back to the heaps of the owners it changes, which
@@ -36209,6 +36233,7 @@ static void gen_system_run(gen *g, const decl *sys)
     if (prog->uses_text) {
         sb_printf(o, "    %suint64_t purr_mark = purr_scratch_mark();\n    (void)purr_mark;\n", queries ? "" : "const ");
     }
+    if (row_objects) sb_printf(o, "    purr_own_objects_%s(purr_w, true);\n", name);
     if (!sys->per_entity) {
         if (queries && g->row_queries) sb_printf(o, "    %s\n", g->row_queries);
         sb_printf(o, "    %s", call.data);
@@ -36590,6 +36615,7 @@ static void gen_system_run(gen *g, const decl *sys)
     if (queries) sb_put(o, "    purr_scratch_reset(purr_qmark);\n");
     if (fresh_mark) sb_put(o, "    purr_scratch_reset(purr_fresh_mark);\n");
     if (confirmed_mark) sb_put(o, "    purr_scratch_reset(purr_confirmed_mark);\n");
+    if (row_objects) sb_printf(o, "    purr_own_objects_%s(purr_w, false);\n", name);
     if (!view && (mask_any(sys->shared_allocs) || mask_any(sys->shared_rcs))) {
         if (ordered && sys->gathers_shared_alloc) gen_objects_go(g, sys, "    if (purr_pieces == 1u) ");
         else if (!ordered && !split) gen_objects_go(g, sys, "    ");
@@ -43631,6 +43657,7 @@ bool codegen(program *prog, const codegen_options *opts)
     }
     sites_now = SITES_MATCH;
     select_indirect_params(prog);
+    settle_row_objects(&g, prog);
     find_held_rows(&g);
     collect_borrows(&g);
     VEC(mesh_identity) identities = {0};
@@ -43858,7 +43885,9 @@ bool codegen(program *prog, const codegen_options *opts)
     }
     for (int i = 0; i < prog->views.count; i++) gen_system_body(&g, prog->views.items[i]);
     for (int i = 0; i < prog->handlers.count; i++) {
-        if (!prog->handlers.items[i]->is_async) gen_system_body(&g, prog->handlers.items[i]); // Those are tasks
+        if (prog->handlers.items[i]->is_async) continue; // Those are tasks
+        gen_system_body(&g, prog->handlers.items[i]);
+        gen_row_objects(&g, prog->handlers.items[i]);
     }
     diag_step("routines and bodies");
     gen_plain_types(&g);
