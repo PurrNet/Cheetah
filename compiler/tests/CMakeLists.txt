@@ -3285,6 +3285,7 @@ if(PURR_PLATFORM)
     target_link_libraries(purrc_e2e_objects_threads PRIVATE purr_platform)
     target_compile_definitions(purrc_e2e_objects_threads PRIVATE PURR_OBJECTS_THREADS=1)
 endif()
+purr_e2e_test(objects_put) # An object put in place of an element, of a variable's list or the match's
 # A view's loop on threads, which reads fields that have another object than the tick before
 purr_e2e_test(objects_glide_threads)
 purr_test_parallel_work(purrc_e2e_objects_glide_threads 100000u)
