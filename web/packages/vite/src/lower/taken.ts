@@ -1,5 +1,7 @@
 // A simulated class's own member with the name of one that every simulated class has: `alive = true`, `destroy() { ... }`. TypeScript
 // says a page of it where the types differ, and nothing where they're the same, though a call would then run the match's own.
+// A method that the match calls by its mark, `@simulate send() { ... }`, is one only where TypeScript objects, and where a line calls it
+// (isMarked, at the call).
 
 import ts from "@typescript/typescript6";
 import { ownName } from "./classes.js";
@@ -14,9 +16,13 @@ export class Taken {
     /** Where each is, and the name of each class with one. */
     private readonly members = new Set<number>();
     private readonly classes = new Set<number>();
+    /** Where TypeScript says that one isn't what the class above has. */
+    private readonly at: ReadonlySet<number>;
 
-    constructor(checker: ts.TypeChecker, file: ts.SourceFile) {
+    /** `errors`: TypeScript's own of the file. */
+    constructor(checker: ts.TypeChecker, file: ts.SourceFile, errors: readonly ts.Diagnostic[]) {
         const problems: Problem[] = [];
+        this.at = new Set(errors.flatMap(e => e.start !== undefined && (AT_MEMBER.has(e.code) || AT_CLASS.has(e.code)) ? [e.start] : []));
         const visit = (node: ts.Node): void => {
             if (ts.isClassDeclaration(node)) problems.push(...this.of(checker, node));
             ts.forEachChild(node, visit);
@@ -35,7 +41,7 @@ export class Taken {
         if (!of) return [];
         return all.flatMap(({ name, isStatic }) => {
             const has = isStatic ? of.statics : of.members;
-            if (!has.has(name.text)) return [];
+            if (!has.has(name.text) || isMarked(name.parent) && !this.at.has(name.getStart()) && !this.at.has((cls.name ?? cls).getStart())) return [];
             this.members.add(name.getStart());
             this.classes.add((cls.name ?? cls).getStart());
             // (A getter and its setter are one, and so is what a class of the game's above it has: said there)
@@ -45,6 +51,9 @@ export class Taken {
         });
     }
 }
+
+/** Whether `node` is a method with a mark, which the match calls. */
+export const isMarked = (node: ts.Node | undefined): node is ts.MethodDeclaration => !!node && ts.isMethodDeclaration(node) && !!ts.getDecorators(node)?.length;
 
 /** What a member of `cls` is refused with whose name `Simulated` has. */
 export const takenSaid = (name: string, cls: string | undefined): string =>

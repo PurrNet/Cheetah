@@ -336,12 +336,12 @@ export class Frontend {
         const problems: Problem[] = [...classes.problems];
         // TypeScript's own errors in a file with simulated classes or defined entities: the lowering reads what TypeScript worked out
         const typeScripts = new Set<Problem>(), errors = this.errors.in(own), addTypeScriptErrors = ({ fileName }: ts.SourceFile) => {
-            const file = own.getSourceFile(fileName)!, taken = new Taken(ownChecker, file);
+            const file = own.getSourceFile(fileName)!, all = errors(file), taken = new Taken(ownChecker, file, all);
             for (const problem of taken.problems) {
                 typeScripts.add(problem);
                 problems.push(problem);
             }
-            for (const d of errors(file)) {
+            for (const d of all) {
                 if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined || !d.file || taken.says(d)) continue;
                 const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
                 // Where the lowering said what to write, its word is the one said

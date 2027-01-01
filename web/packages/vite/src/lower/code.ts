@@ -31,6 +31,7 @@ import { pairsOf } from "./filled.js";
 import { givenToAt, isConcat } from "./forms.js";
 import { setsField, setsOwnField, VALUES, writes, writesIn, WRITES_SUPPORT } from "./effects.js";
 import { isAsked, isKept, TRUTH_SUPPORT } from "./truth.js";
+import { isMarked, takenSaid } from "./taken.js";
 import { handedType, handsOf, leastGiven, neededBelow, type Hand } from "./params.js";
 import { objects } from "../shared.js";
 import {
@@ -7039,6 +7040,10 @@ export class Code {
         if (ts.isPropertyAccessExpression(callee)) {
             const name = callee.name.text;
             const object = skipOuter(callee.expression);
+            if (SIMULATEDS.has(name)) {
+                const own = this.checker.getSymbolAtLocation(callee.name)?.valueDeclaration; // `@simulate send()`, called by its name too
+                if (isMarked(own) && ts.isClassLike(own.parent)) throw this.refuse("PTS0006", callee.name, takenSaid(name, own.parent.name?.text));
+            }
             if (ts.isIdentifier(object) && object.text === "Math" && !this.find("Math")) return this.math(name, node, want?.k === "int" ? INT : undefined);
             if (ts.isIdentifier(object) && object.text === "Object" && !this.find("Object") && ["keys", "values", "entries"].includes(name)) return this.namesOf(node, name);
             const own = ts.isIdentifier(object) ? ownName(this.checker, this.checker.getSymbolAtLocation(object)) : undefined;
@@ -11008,6 +11013,9 @@ function declared(from: ts.Node, end: ts.Node, to: string): Pick<Problem, "decla
     const file = from.getSourceFile(), start = from.getStart(file), { line, character } = file.getLineAndCharacterOfPosition(start);
     return file.isDeclarationFile ? {} : { declare: { file: file.fileName, line: line + 1, column: character + 1, from: file.text.slice(start, end.end), to } };
 }
+
+/** The methods that each simulated object has, which a call by their names runs. */
+const SIMULATEDS = new Set(["destroy", "snap", "send", "setParent", "giveOwnership", "removeOwnership"]);
 
 /** What to write for a list JavaScript's Array would make: `new Array(4)`, `Array(4).fill(0)`, `Array.from(...)`. */
 function noArray(written: string): string {

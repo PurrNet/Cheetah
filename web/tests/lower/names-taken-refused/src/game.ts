@@ -35,3 +35,22 @@ export class Car extends Simulated {
     part = new Part();
     @simulate update() { const alive = this.part.alive; if (alive) this.part.destroy(); }
 }
+
+// A tick is called by its mark, whatever its name: it's one only where a line calls it by that name, or where TypeScript objects
+export class Post extends Simulated {
+    n: i32 = 0;
+    @simulate send() { this.n++; }
+}
+export class Mine extends Simulated {
+    n: i32 = 0;
+    @simulate destroy() { this.n++; }
+    @simulate update() {
+        if (this.n > 3) this.destroy(); // expect: PTS0006 includes: Simulated has a destroy already. Rename Mine's.
+        for (const mine of Mine.findAll()) if (mine.n > 9) mine.destroy(); // expect: PTS0006 includes: Simulated has a destroy already. Rename Mine's.
+        for (const post of Post.findAll()) if (post.n > 9) post.destroy();
+    }
+}
+export class Bell extends Simulated {
+    n: i32 = 0;
+    @simulate snap(rock: Rock) { this.n += rock.hp; } // expect: PTS0006 includes: Simulated has a snap already. Rename Bell's.
+}
