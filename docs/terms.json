@@ -146,6 +146,9 @@
     "web": "method marked `@viewCall`",
     "unreal": "method marked `VIEW_CALL()`"
   },
+  "should-predict": {
+    "unreal": "`SHOULD_PREDICT()` method"
+  },
   "view-call-verified": {
     "unity": "`[ViewCall, Verified]`",
     "godot": "`#@view_call @verified`",
