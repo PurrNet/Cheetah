@@ -644,3 +644,44 @@ public class It
         Say($"{new ItPrice(5)} {byKey[1].Count} {byKey[1][1]}");
     }
 }
+
+### ForEachLocalShadows
+public class It
+{
+    void Run()
+    {
+        var rows = new List<int> { 3, 4 };
+        int kept = 10;
+        rows.ForEach(of => { var kept = of + 1; kept++; Say($"{kept}"); });
+        Say($"{kept}");
+    }
+}
+
+### ForEachLocalBefore
+public class It
+{
+    void Run()
+    {
+        var rows = new List<int> { 3, 4 };
+        rows.ForEach(of => { int late = of * 2; if (late > 6) { var (a, b) = (late, 1); Say($"{a + b}"); } Say($"{late}"); });
+        int late = 5, a = 1;
+        Say($"{late} {a}");
+    }
+}
+
+### ForEachShadowsMore
+public class It
+{
+    List<int> rows = new List<int> { 3, 4 };
+    int total;
+    void Each(int one, List<int> all)
+    {
+        foreach (var turn in all)
+            rows.ForEach(r => { foreach (var one in all) { total += one * r; } if (r is int turn && turn > 3) total += turn; for (int k = 0; k < 2; k++) { int x = k; total += x; } });
+        int x = one; int k = 7;
+        Say($"{total} {x} {k} {one}");
+        rows.ForEach(r => { int x = r; all.ForEach(y => { int one = x + y; int k = one; total += one + k; }); });
+        Say($"{total} {x} {k} {one}");
+    }
+    void Run() { Each(5, new List<int> { 1, 2 }); System.Action<int> add = n => { int total2 = n; total += total2; }; int total2 = 1; add(2); Say($"{total} {total2}"); }
+}
