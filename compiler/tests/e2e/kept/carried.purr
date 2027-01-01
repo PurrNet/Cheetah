@@ -1,25 +1,111 @@
 // Carts that drive about with boxes on them, each box with a label on it, which the match moves from one cart to another
 // and heroes take and put down: who is under whom is as predicted for what a client predicts, and for everything else as
-// the last confirmed tick left it, however long ago the predicted ticks began (checker.c compares each one's parent)
+// the last confirmed tick left it, however long ago the predicted ticks began (checker.c compares each one's parent, and
+// whether what views find by their parents and by their children is the same). With BROODS the carts come from nests, with all
+// that's on them, and end with it, and a hand that is itself far away moves boxes about, which changes nothing but who is
+// under whom; and heroes go by what is under the carts beside them, in its order
 
-component Cart { [Position] float2 at; float2 way; int number; [Native] long tainted; }
+component Cart { [Position] float2 at; float2 way; int number; int left; [Native] long tainted; }
 component Box { [Position] float2 at; int moved; [Native] long tainted; [Native] long touched; } // Its place is its cart's: `at` is on it
 component Label { [Position] float2 at; int moved; [Native] long tainted; [Native] long touched; }
 
+void Come(float2 at, float2 way, int number, int left, mut World world)
+{
+    var cart = Spawn(Cart { at = at, way = way, number = number, left = left });
+    for (var k = 0; k < number % 4; k++)
+    {
+        var box = Spawn(Box { at = float2(k, 0) });
+        box.SetParent(cart, false);
+        if (k % 2 == 0) Spawn(Label { at = float2(0, 1) }).SetParent(box, false);
+    }
+}
+
+#if BROODS
 event(EarlySpawned) Fill(with Main)
 {
     mut var random = Random(Random.NextInt(1000000));
-    for (var i = 0; i < 14; i++)
+    for (var i = 0; i < 12; i++) Spawn(Nest { at = Anywhere(random, 34), until = 1 + random.NextInt(60) });
+    Spawn(Hand { at = float2(500, 500) });
+}
+#else
+event(EarlySpawned) Fill(with Main, mut World world)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    for (var i = 0; i < 14; i++) Come(Anywhere(random, 34), Anywhere(random, 0.1), i, 0, world);
+}
+#endif
+
+#if BROODS
+component Nest { [Position] float2 at; int until; int came; }
+component Hand { [Position] float2 at; }
+
+[After(Drive), Before(Roll)]
+system Hatch(mut Nest nest, mut World world)
+{
+    nest.until -= 1;
+    if (nest.until > 0) return;
+    nest.until = 60 + Random.NextInt(100);
+    nest.came += 1;
+    Come(nest.at, float2(Random.NextFloat() - 0.5, Random.NextFloat() - 0.5) * 0.2, 1 + Random.NextInt(3), 60 + Random.NextInt(160), world);
+}
+
+// Puts one box on another cart, or down, or on its own again, where it's the first then
+[After(Roll)]
+system Move(with Hand, query (with Box) boxes, query (with Cart) carts, World world)
+{
+    if (Random.NextInt(2) != 0) return;
+    mut var has = 0;
+    foreach (var row in boxes) has += 1;
+    mut var box = Random.NextInt(Math.Max(has, 1));
+    has = 0;
+    foreach (var to in carts) has += 1;
+    mut var cart = Random.NextInt(has + 20);
+    foreach (var row in boxes)
     {
-        var cart = Spawn(Cart { at = Anywhere(random, 34), way = Anywhere(random, 0.1), number = i });
-        for (var k = 0; k < i % 4; k++)
+        box -= 1;
+        if (box != -1) continue;
+        var on = world.Parent(row.entity);
+        if (cart >= has)
         {
-            var box = Spawn(Box { at = float2(k, 0) });
-            box.SetParent(cart, false);
-            if (k % 2 == 0) Spawn(Label { at = float2(0, 1) }).SetParent(box, false);
+            row.entity.SetParent(default, false);
+            if (cart % 3 != 0) row.entity.SetParent(on, false);
+        }
+        foreach (var to in carts)
+        {
+            if (cart == 0) row.entity.SetParent(to.entity, false);
+            cart -= 1;
         }
     }
 }
+
+[After(Move)]
+system Age(mut Cart cart)
+{
+    cart.left -= 1;
+    if (cart.left <= 0) this.Destroy();
+}
+
+[After(Age)]
+system Fade(mut Box box, World world)
+{
+    if (world.Parent(this) != default) return;
+    box.moved += 1;
+    if (box.moved > 120) this.Destroy();
+}
+
+// What is under the carts beside a hero, in its order. Only now and then: between, nothing but the links tells that they differ
+[After(Fade)]
+system Weigh(mut Hero hero, query (Cart c) carts, World world, Time time)
+{
+    if (time.tick % 16 != 0) return;
+    foreach (var row in carts)
+    {
+        if (Math.LengthSq(row.c.at - hero.at) > 16) continue;
+        for (mut var box = world.FirstChild(row.entity); box != default; box = world.NextSibling(box))
+            hero.hits = hero.hits * 3 + 1 + world.ChildCount(box) + int(world.Get<Box>(box).at.x);
+    }
+}
+#endif
 
 // Whether it is under a hero, who may be the player: what the match does to it in a predicted tick is predicted, and where
 // that takes it from the hero it needn't be as confirmed
@@ -50,13 +136,18 @@ system Roll(mut Cart cart)
     if (Math.Abs(cart.at.y) > 38) cart.way.y = -cart.way.y;
 }
 
-// The match's own work: now and then a box goes to another cart, or down, and a label to another box
+#if !BROODS
+// The match's own work: now and then a box goes to another cart, or down, and a label to another box. It's the n-th of all
+// there are, and in a sharded world a neighbour's come and go (`tainted`)
 [After(Roll)]
 system Load(mut Box box, query (with Cart) carts, World world, Time time)
 {
     if (Random.NextInt(80) != 0) return;
     mut var left = Random.NextInt(18);
     box.moved += 1;
+#if SHARDS
+    box.tainted = time.tick + 1;
+#endif
     if (Carried(world, this)) box.touched = time.tick + 1;
     if (left > 13) this.SetParent(default, false);
     foreach (var row in carts)
@@ -72,6 +163,9 @@ system Stick(mut Label label, query (with Box) boxes, World world, Time time)
     if (Random.NextInt(100) != 0) return;
     mut var left = Random.NextInt(24);
     label.moved += 1;
+#if SHARDS
+    label.tainted = time.tick + 1;
+#endif
     if (Carried(world, this)) label.touched = time.tick + 1;
     foreach (var row in boxes)
     {
@@ -80,8 +174,14 @@ system Stick(mut Label label, query (with Box) boxes, World world, Time time)
     }
 }
 
+#endif
+
 // A hero takes a box from a cart beside it, and puts down the one it has
+#if BROODS
+[After(Weigh)]
+#else
 [After(Stick)]
+#endif
 system Take(Controls input, mut Hero hero, with Owner, query (with Box) boxes, mut World world, Time time)
 {
     if (hero.cooling > 0) { hero.cooling -= 1; return; }
@@ -107,9 +207,36 @@ system Take(Controls input, mut Hero hero, with Owner, query (with Box) boxes, m
     world.Edit<Box>(best, box) { box.tainted = Math.Max(box.tainted, hero.tainted); box.touched = time.tick + 1; }
 }
 
+// What views saw of who is under whom, both ways
+local singleton Seen { int under; int listed; int wrong; }
+
+void Look(World world, Entity e, mut Seen seen)
+{
+    var parent = world.Parent(e);
+    if (parent != default) seen.under += 1;
+    mut var steps = 0;
+    for (mut var up = parent; up != default && steps < 300; up = world.Parent(up)) steps += 1;
+    for (mut var child = world.FirstChild(e); child != default && steps < 300; child = world.NextSibling(child))
+    {
+        steps += 1;
+        seen.listed += 1;
+        if (world.Parent(child) != e) seen.wrong += 1;
+    }
+    if (steps >= 300) seen.wrong += 1; // A ring
+}
+
+view LookUnderHeroes(with Hero, World world, mut Seen seen) { Look(world, this, seen); }
+view LookUnderCarts(with Cart, World world, mut Seen seen) { Look(world, this, seen); }
+view LookUnderBoxes(with Box, World world, mut Seen seen) { Look(world, this, seen); }
+view LookUnderLabels(with Label, World world, mut Seen seen) { Look(world, this, seen); }
+
 view LookCarts(Cart it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
 view LookBoxes(Box it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
 view LookLabels(Label it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+#if BROODS
+view LookNests(Nest it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+view LookHands(Hand it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+#endif
 
 #if FILTERS
 // The game's own filters go by what changes all the time (checker.c asks the same, in says_of)

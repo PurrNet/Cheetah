@@ -556,6 +556,10 @@ typedef struct purr_game {
     void (*ask_filters)(void *confirmed, const void *before, purr_player_id player, uint32_t hold, uint32_t ticks);
     void (*share_filters)(void *copy, const void *confirmed);
     bool (*filters_turned)(const void *predicted, const void *confirmed, purr_player_id player);
+    // Whether the confirmed world is just the predicted one: what that left out is the same too, nothing waits at the edge,
+    // and running again from the confirmed one would leave out the same. Then the predicted ticks after it are as new as if
+    // they had. NULL: can't say, and they run again for their age.
+    bool (*near_whole)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
 } purr_game;
 
 // Whether players hear each other's inputs before their ticks run. Only who predicts the others has a use for them.

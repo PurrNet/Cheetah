@@ -1,0 +1,57 @@
+// Predicted ticks are kept whoever of what isn't predicted is put under whom, and run again where that's of something
+// that is predicted (predict_kept_links_test.c)
+settings
+{
+    maxPlayers = 4;
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 25;
+#endif
+}
+
+component Hero { int under; }
+component Thing { [Position] float2 at; int id; }
+
+enum What { Nothing, Put, Destroy }
+struct Order { What what; int of; int under; }
+
+// What the test has the next tick do, in this order
+singleton Orders { Order[2] all; }
+singleton Things { Entity[20] all; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Things things)
+{
+    things.all[0] = Spawn(Thing { id = 0 }, Hero { }, Owner { player = PlayerID(0) });
+    things.all[1] = Spawn(Thing { at = float2(500, 0), id = 1 }, Hero { }, Owner { player = PlayerID(1) });
+    for (var i = 2; i < 10; i++) // The first player's
+    {
+        things.all[i] = Spawn(Thing { at = float2(i, 1), id = i });
+        things.all[i].SetParent(things.all[0], false);
+    }
+    for (var i = 10; i < 18; i++) things.all[i] = Spawn(Thing { at = float2(500 + i, 1), id = i });
+    things.all[18] = Spawn(Thing { id = 18 }, Owner { player = PlayerID(1) }); // Another player's on the first one's
+    things.all[18].SetParent(things.all[9], false);
+    things.all[11].SetParent(things.all[10], false);
+#if OWNED
+    things.all[19] = Spawn(Thing { id = 19 }, Owner { player = PlayerID(0) }); // ...and the first one's on something far
+    things.all[19].SetParent(things.all[10], false);
+#endif
+}
+
+system Apply(mut Orders orders, Things things)
+{
+    for (var i = 0; i < 2; i++)
+    {
+        var order = orders.all[i];
+        if (order.what == What.Put) things.all[order.of].SetParent(order.under < 0 ? default : things.all[order.under], false);
+        if (order.what == What.Destroy) things.all[order.of].Destroy();
+    }
+    orders = default;
+}
+
+#if WALKS
+system Count(mut Hero hero, World world) { hero.under = world.ChildCount(this); }
+#endif
