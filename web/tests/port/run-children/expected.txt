@@ -1,0 +1,236 @@
+src/things.ts: ported
+--- src/things.ts
++++ src/things.ts (ported)
+@@ -1,34 +1,81 @@
++import { Match, simulate, Simulated, Vec3 } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ 
+ /** The classType of its group. */
+-export class Bomb extends Phaser.GameObjects.Image {
++export class Bomb extends Simulated {
++  sprite: Phaser.GameObjects.Image | null = null;
++  texture: string;
+   private age = 0;
+ 
+-  update(_time: number, delta: number): void {
++  constructor(x: number, y: number, texture: string) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.texture = texture;
++  }
++
++  @simulate update(): void {
++    const delta = Match.deltaTime * 1000;
+     this.age += delta / 1000;
+     if (this.age > 5) this.destroy();
+   }
+ }
+ 
++/** Makes what shows a Bomb. */
++export function bombSprite(scene: Phaser.Scene, bomb: Bomb) {
++  bomb.sprite = scene.add.image(0, 0, bomb.texture);
++  return bomb.sprite;
++}
++
+ /** Put in its group, whose settings have a name. */
+-export class Shell extends Phaser.GameObjects.Image {
++export class Shell extends Simulated {
++  sprite: Phaser.GameObjects.Image | null = null;
++  texture: string;
+   private until = 0;
+ 
+-  update(time: number, delta: number): void {
++  constructor(x: number, y: number, texture: string) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.texture = texture;
++  }
++
++  @simulate update(): void {
++    const time = Match.time * 1000;
++    const delta = Match.deltaTime * 1000;
+     if (!this.until) this.until = time + 500;
+-    this.y -= delta * 0.2;
++    this.position = this.position.sub(new Vec3(0, delta * 0.2, 0));
+     if (time > this.until) this.destroy();
+   }
+ }
+ 
++/** Makes what shows a Shell. */
++export function shellSprite(scene: Phaser.Scene, shell: Shell) {
++  shell.sprite = scene.add.image(0, 0, shell.texture);
++  return shell.sprite;
++}
++
+ /** Its update is the one of the class above it. */
+-export class Drop extends Phaser.GameObjects.Image {
++export class Drop extends Simulated {
++  sprite: Phaser.GameObjects.Image | null = null;
++  texture: string;
+   protected speed = 0.1;
+ 
+-  update(_time: number, delta: number): void {
+-    this.y += delta * this.speed;
++  constructor(x: number, y: number, texture: string) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.texture = texture;
+   }
++
++  @simulate update(): void {
++    const delta = Match.deltaTime * 1000;
++    this.position = this.position.add(new Vec3(0, delta * this.speed, 0));
++  }
+ }
++
++/** Makes what shows a Drop. */
++export function dropSprite(scene: Phaser.Scene, drop: Drop) {
++  drop.sprite = scene.add.image(0, 0, drop.texture);
++  return drop.sprite;
++}
+ export class Hail extends Drop {
+   protected speed = 0.3;
+ }
+@@ -39,29 +86,92 @@
+     super(scene, { classType: Spark, runChildUpdate: true });
+   }
+ }
+-export class Spark extends Phaser.GameObjects.Image {
+-  update(_time: number, delta: number): void {
+-    this.x += delta * 0.5;
++export class Spark extends Simulated {
++  sprite: Phaser.GameObjects.Image | null = null;
++  texture: string;
++
++  constructor(x: number, y: number, texture: string) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.texture = texture;
+   }
++
++  @simulate update(): void {
++    const delta = Match.deltaTime * 1000;
++    this.position = this.position.add(new Vec3(delta * 0.5, 0, 0));
++  }
+ }
+ 
++/** Makes what shows a Spark. */
++export function sparkSprite(scene: Phaser.Scene, spark: Spark) {
++  spark.sprite = scene.add.image(0, 0, spark.texture);
++  return spark.sprite;
++}
++
+ /** Its group is told later. */
+-export class Leaf extends Phaser.GameObjects.Image {
+-  update(_time: number, delta: number): void {
+-    this.x += delta * 0.05;
++export class Leaf extends Simulated {
++  sprite: Phaser.GameObjects.Image | null = null;
++  texture: string;
++
++  constructor(x: number, y: number, texture: string) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.texture = texture;
+   }
++
++  @simulate update(): void {
++    const delta = Match.deltaTime * 1000;
++    this.position = this.position.add(new Vec3(delta * 0.05, 0, 0));
++  }
+ }
+ 
++/** Makes what shows a Leaf. */
++export function leafSprite(scene: Phaser.Scene, leaf: Leaf) {
++  leaf.sprite = scene.add.image(0, 0, leaf.texture);
++  return leaf.sprite;
++}
++
+ /** The scene hands it seconds, beside its group's milliseconds. */
+-export class Comet extends Phaser.GameObjects.Image {
+-  update(_time: number, delta: number): void {
+-    this.x += delta * 50;
++export class Comet extends Simulated {
++  sprite: Phaser.GameObjects.Image | null = null;
++  texture: string;
++
++  constructor(x: number, y: number, texture: string) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.texture = texture;
+   }
++
++  @simulate update(): void {
++    const delta = Match.deltaTime;
++    this.position = this.position.add(new Vec3(delta * 50, 0, 0));
++  }
+ }
+ 
++/** Makes what shows a Comet. */
++export function cometSprite(scene: Phaser.Scene, comet: Comet) {
++  comet.sprite = scene.add.image(0, 0, comet.texture);
++  return comet.sprite;
++}
++
+ /** Its group calls nothing. */
+-export class Stone extends Phaser.GameObjects.Image {
+-  update(_time: number, delta: number): void {
+-    this.x += delta * 50;
++export class Stone extends Simulated {
++  sprite: Phaser.GameObjects.Image | null = null;
++  texture: string;
++
++  constructor(x: number, y: number, texture: string) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.texture = texture;
+   }
++
++  @simulate update(delta: number): void {
++    this.position = this.position.add(new Vec3(delta * 50, 0, 0));
++  }
++}
++
++/** Makes what shows a Stone. */
++export function stoneSprite(scene: Phaser.Scene, stone: Stone) {
++  stone.sprite = scene.add.image(0, 0, stone.texture);
++  return stone.sprite;
+ }
+
+Done:
+  src/things.ts:5: split: Bomb: its picture is in sprite, which bombSprite makes
+  src/things.ts:16: tick: update: delta was in milliseconds
+  src/things.ts:30: split: Shell: its picture is in sprite, which shellSprite makes
+  src/things.ts:41: tick: update: time was in milliseconds, delta was in milliseconds
+  src/things.ts:57: split: Drop: its picture is in sprite, which dropSprite makes
+  src/things.ts:68: tick: update: delta was in milliseconds
+  src/things.ts:89: split: Spark: its picture is in sprite, which sparkSprite makes
+  src/things.ts:99: tick: update: delta was in milliseconds
+  src/things.ts:112: split: Leaf: its picture is in sprite, which leafSprite makes
+  src/things.ts:122: tick: update: delta was in milliseconds
+  src/things.ts:135: split: Comet: its picture is in sprite, which cometSprite makes
+  src/things.ts:145: tick: update: delta was in seconds
+  src/things.ts:158: split: Stone: its picture is in sprite, which stoneSprite makes
+  src/things.ts:168: tick: update
+
+Stays as it is:
+  src/scene.ts:6: Level is a Phaser Scene, so it stays the page's.
+
+Left for you (14 things):
+  src/scene.ts:16: The page can't make a Shell. Make it in a @simulate, @on or @command method.
+  src/scene.ts:17: The page can't make a Hail. Make it in a @simulate, @on or @command method.
+  src/scene.ts:20: The page can't make a Leaf. Make it in a @simulate, @on or @command method.
+  src/scene.ts:22: The page can't make a Comet. Make it in a @simulate, @on or @command method.
+  src/scene.ts:23: Comet isn't a Phaser object any more. Use its sprite or its position.
+  src/scene.ts:28: The match calls Comet.update each tick. Take this call out.
+  src/things.ts:5: The page shows no Bomb yet. Add sim.models(Bomb, bomb => bombSprite(this, bomb)) to its scene.
+  src/things.ts:30: The page shows no Shell yet. Add sim.models(Shell, shell => shellSprite(this, shell)) to its scene.
+  src/things.ts:57: The page shows no Drop yet. Add sim.models(Drop, drop => dropSprite(this, drop)) to its scene.
+  src/things.ts:89: The page shows no Spark yet. Add sim.models(Spark, spark => sparkSprite(this, spark)) to its scene.
+  src/things.ts:112: The page shows no Leaf yet. Add sim.models(Leaf, leaf => leafSprite(this, leaf)) to its scene.
+  src/things.ts:135: The page shows no Comet yet. Add sim.models(Comet, comet => cometSprite(this, comet)) to its scene.
+  src/things.ts:158: The page shows no Stone yet. Add sim.models(Stone, stone => stoneSprite(this, stone)) to its scene.
+  src/things.ts:168: Nothing says if delta is in seconds or milliseconds. Take it out, and write const delta = Match.deltaTime; for seconds.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)
