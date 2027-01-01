@@ -10510,6 +10510,14 @@ func _gd_src(e: Dictionary) -> String:
 			return "%s.%s" % [_gd_src(e.obj), e.name]
 		"index":
 			return "%s[%s]" % [_gd_src(e.obj), _gd_src(e.index)]
+		"data_some":
+			return _gd_src(e.e)
+		"data_get":
+			return "%s.get(%s)" % [_gd_src(e.obj), _gd_src(e.index)]
+		"data_raw":
+			return _gd_src(_kept[e.text]) if _kept.has(e.text) else "it"
+		"lambda":
+			return "func(...)"
 		"call":
 			var args := PackedStringArray()
 			for a in e.args:

@@ -12,7 +12,9 @@ var age := 0
 
 #@should_predict
 func _goes_after(player: int) -> bool:
-	return target == player
+	var after: Array[int] = []   # (its own, which it may change)
+	after.append(target)
+	return player in after
 
 
 #@on(Simulated.player_joined)

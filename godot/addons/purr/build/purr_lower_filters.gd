@@ -19,6 +19,7 @@ const DELAY := 1   # of PurrLower.PREDICTIONS
 var any := false           # whether the game has one: only then is what its functions do kept (note)
 var asked: Array = []      # each as `note` has it, with what it calls: {name, cls, file, line, sites, does}
 var names := {}            # what each is in Purr: the script's function, "Chaser._chases_me"
+var _gives := {}           # ...and whose what it gives is (PurrLowerWhose)
 var _noted := {}           # "<Class>.<function>" of each other function: what it does that none may (note)
 
 
@@ -181,7 +182,7 @@ func emit_static(lower: RefCounted, sys: Dictionary, f: Dictionary) -> void:
 
 func _name(lower: RefCounted, cls: String, fn: String) -> String:
 	var name := "%s_%s" % [cls, lower._unused_name(fn + "_asked")]
-	names[name] = "%s.%s" % [cls, fn]
+	names[name] = "%s.%s (%s)" % [cls, fn, MARK] if lower._classes.has(cls) else "%s.%s" % [cls, fn]   # (one that calls the script's)
 	return name
 
 
@@ -205,12 +206,14 @@ func _does(lower: RefCounted, ctx: RefCounted, f: Dictionary) -> Dictionary:
 	if ctx.firsts.has("changes"):
 		var s := _statement(ctx, f.body, ctx.firsts.changes.line)
 		found.append({"says": "changes `%s`" % ctx._gd_src(s.target) if s.get("k", "") == "assign" else "changes the match", "line": ctx.firsts.changes.line, "col": ctx.firsts.changes.col, "by": 1})
-	var shared: Dictionary = PurrLowerEffects.shared_locals(ctx, f.body)
+	var whose := PurrLowerWhose.new(ctx, f.body, _gives)
 	for pair: Array in ctx._all_stmts(f.body):
 		var s: Dictionary = pair[0]
-		if s.k == "assign" and s.target.k != "name" and shared.has(lower._place_root(s.target)):
-			found.append({"says": "changes `%s`" % ctx._gd_src(s.target), "line": s.line, "col": s.get("col", 1), "by": 1})
-	var e: Dictionary = ctx.effects.first_act(ctx, f.body)
+		if s.k == "assign" and s.target.k != "name" and whose.has(s.target):
+			found.append({"says": "changes `%s`" % ctx._gd_src(s.target), "line": s.line, "col": s.get("col", 1), "by": 4})
+	for call: Dictionary in PurrLowerEffects._calls(f.body, func(one: Dictionary) -> bool: return not whose.handed(one).is_empty()):
+		found.append({"says": "hands `%s` to `%s`, which changes it" % [ctx._gd_src(whose.handed(call)), PurrLowerWhose.name_of(call)], "line": call.line, "col": call.col, "by": 0})
+	var e: Dictionary = ctx.effects.first_act(ctx, f.body, whose)
 	if not e.is_empty():
 		found.append({"says": "calls `%s`" % ctx._gd_src(e.callee), "line": e.line, "col": e.col, "by": 0})
 	if ctx.firsts.has("of_players"):

@@ -11,8 +11,6 @@ extends RefCounted
 # refuses in the game's (PGD0029), so no text is taken for one
 const OPEN := "\u0002"
 const CLOSE := "\u0003"
-# Types a variable has its own copy of, by how their names begin; of any other it has the one everything else has
-const COPIED := ["Vector", "Quaternion", "Basis", "Transform", "Color", "Rect2", "AABB", "Plane"]
 
 var on := false    # a function's body is being written
 var wrote := 0     # lines that the calls inside the one being lowered needed ahead of theirs
@@ -105,39 +103,17 @@ func acts(ctx: PurrLowerCtx, e: Dictionary) -> bool:
 	return _does[place] if _does.has(place) else not PurrLowerHarmless.has(ctx, e)
 
 
-## The first call in `stmts`, which are lowered, that does something to more than the function's own locals: {} for none. What
-## a function of the game's does is that one's to say, but for a view call, which shows something
-func first_act(ctx: PurrLowerCtx, stmts: Array) -> Dictionary:
-	var shared := shared_locals(ctx, stmts)
-	var found := _calls(stmts, func(e: Dictionary) -> bool: return _does.get(place_of(e), false) and _reaches(ctx, e, shared))
+## The first call in `stmts`, which are lowered, that does something to more than what the function made (`whose`): {} for none.
+## What a function of the game's does is that one's to say, but for a view call, which shows something
+func first_act(ctx: PurrLowerCtx, stmts: Array, whose: PurrLowerWhose) -> Dictionary:
+	var found := _calls(stmts, func(e: Dictionary) -> bool: return _does.get(place_of(e), false) and _reaches(ctx, e, whose))
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.line < b.line or a.line == b.line and a.col < b.col)
 	return {} if found.is_empty() else found[0]
 
 
-## The locals of `stmts`, which are lowered, that are a list, a map or an object the match has: `var all := squad.members`
-static func shared_locals(ctx: PurrLowerCtx, stmts: Array) -> Dictionary:
-	var out := {}
-	for pair: Array in PurrLowerCtx._all_stmts(stmts):
-		var s: Dictionary = pair[0]
-		var name: String = s.name if s.k in ["var", "for"] else s.target.id if s.k == "assign" and s.target.k == "name" else ""
-		var from = s.get("iter") if s.k == "for" else s.get("value")
-		if name == "" or not from is Dictionary or not ctx.locals.has(name) or COPIED.any(func(type: String) -> bool: return ctx.locals[name].begins_with(type)):
-			continue
-		var given := [from]
-		while not given.is_empty():
-			var e := PurrLowerLists.written(given.pop_back())
-			if e.k == "ternary":
-				given.append_array([e.a, e.b])
-			elif e.k in ["name", "attr", "index"]:
-				var base := PurrLower._place_base(e)
-				if base.k == "name" and (not ctx.locals.has(base.id) or out.has(base.id)):
-					out[name] = true
-	return out
-
-
-func _reaches(ctx: PurrLowerCtx, e: Dictionary, shared: Dictionary) -> bool:
+func _reaches(ctx: PurrLowerCtx, e: Dictionary, whose: PurrLowerWhose) -> bool:
 	var c: Dictionary = e.callee
-	var name: String = c.id if c.k == "name" else c.get("name", "")
+	var name := PurrLowerWhose.name_of(e)
 	if name == "super":
 		return false
 	if ctx.lower.has_function(name):
@@ -146,7 +122,9 @@ func _reaches(ctx: PurrLowerCtx, e: Dictionary, shared: Dictionary) -> bool:
 		return true
 	var base := PurrLower._place_base(c.obj)
 	if base.k == "name" and ctx.locals.has(base.id):
-		return shared.has(base.id) or ctx.locals[base.id].begins_with("Entity") or ctx.locals[base.id].begins_with("Signal:")
+		return ctx.locals[base.id].begins_with("Signal:") or whose.of(c.obj) & PurrLowerWhose.ITSELF != 0
+	if base.k == "call" and (PurrLowerWhose.name_of(base) in PurrLowerWhose.NEW_LISTS or ctx.lower.has_function(PurrLowerWhose.name_of(base))):
+		return whose.of(c.obj) & PurrLowerWhose.ITSELF != 0
 	return not base.k in ["array", "dictionary", "str"]
 
 
