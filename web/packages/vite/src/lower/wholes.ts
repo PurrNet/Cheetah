@@ -8,6 +8,7 @@ import { bare } from "./changes.js";
 import { ownName, type Classes } from "./classes.js";
 import { zeroOf, type SupportLines } from "./code.js";
 import { Constants } from "./constants.js";
+import { pairsIn, pairsOf } from "./filled.js";
 import { isAll, listed } from "./literals.js";
 import { FLOAT, INT, purrType, sameType, type Problem, type PType, type SimStruct } from "./model.js";
 import { type Constant } from "./outside.js";
@@ -20,6 +21,8 @@ export interface Whole {
     /** The function that gives one element, of a list that is no constant of Purr's, and the one that gives an element of that. */
     readonly each?: string;
     readonly cell?: string;
+    /** The functions that say what a key of a Map has, and whether it's there. */
+    readonly keyed?: { readonly get: string; readonly has: string };
     /** ...how many it has. */
     readonly count?: number;
     /** What it needs beside the systems, by name. */
@@ -86,6 +89,7 @@ export class Wholes {
         if (at === bare(e) || !isWritten(at)) return null;
         if (want?.k === "maybe") want = want.of;
         const declared = this.declared(e);
+        if (want?.k === "map" && ts.isNewExpression(at) && !at.typeArguments) return this.whole(e, at, want) ?? (declared && this.whole(e, at, declared));
         return (declared && this.whole(e, at, declared)) ?? (want && this.whole(e, at, want)) ?? this.typed(e, at);
     }
 
@@ -126,8 +130,10 @@ export class Wholes {
     }
 
     private annotated(constant: Constant): PType | null {
-        const type = this.typeNode(constant);
-        return type ? this.written(type) : this.classes.outside.root(constant.start) ? this.declared(constant.start) : null;
+        const type = this.typeNode(constant), made = type ? null : this.classes.containerQuietly(bare(constant.start));
+        // (One that nothing changes has whole numbers where all of its are)
+        if (made?.k === "map" && made.value.k === "float" && !(bare(constant.start) as ts.NewExpression).typeArguments && pairsOf(bare(constant.start) as ts.NewExpression)?.every(([, v]) => Number.isInteger(this.classes.outside.value(v)))) return { ...made, value: INT };
+        return made ?? (type ? this.written(type) : this.classes.outside.root(constant.start) ? this.declared(constant.start) : null);
     }
 
     /** The type written for a constant: `const STEPS: i32[] = ...`, `... satisfies i32[]`. */
@@ -177,6 +183,14 @@ export class Wholes {
         const name = this.nameOf(e, at), lines = new Map<string, SupportLines>(), said = bare(e).getText();
         const add = (name: string, ...text: string[]) => { lines.set(name, Object.assign(text, { is: { named: said, at } })); };
         const { items } = this.classes.outside, own = type.k === "list" && ts.isArrayLiteralExpression(at) ? items.call(this.classes.outside, at) : undefined;
+        const pairs = type.k === "map" && ts.isNewExpression(at) ? this.pairs(at, type) : null;
+        if (pairs && type.k === "map") { // `PRICES.get(item)`: without the Map, which would be made for each
+            const get = `${name}_get`, has = `${name}_has`, key = `${purrType(type.key)} k`;
+            add(name, `${purrType(type)} ${name}()`, "{", `    return ${code};`, "}");
+            add(get, `${purrType(type.value)}? ${get}(${key})`, "{", ...[...pairs].map(([k, v]) => `    if (k == ${k}) return ${v};`), "    return null;", "}");
+            add(has, `bool ${has}(${key}) { return ${[...pairs.keys()].map(k => `k == ${k}`).join(" || ")}; }`);
+            return { type, code: `${name}()`, count: pairs.size, keyed: { get, has }, lines };
+        }
         if (type.k !== "list" || !own) {
             add(name, `${purrType(type)} ${name}()`, "{", `    return ${code};`, "}");
             return { type, code: `${name}()`, lines };
@@ -199,6 +213,13 @@ export class Wholes {
         pick(type.of, each, "int i", v => v);
         if (row) pick(row, cell, "int i, int j", v => `${v}[j]`);
         return { type, code: `${name}()`, each, count: own.length, ...(row ? { cell } : {}), lines };
+    }
+
+    /** What the constant Map `at` has for each key, the last for one written twice. Null for an empty one and a copy. */
+    private pairs(at: ts.NewExpression, { key, value }: PType & { k: "map" }): ReadonlyMap<string, string> | null {
+        const { outside } = this.classes, [given] = at.arguments ?? [], list = given && outside.literal(given), items = list && ts.isArrayLiteralExpression(list) ? outside.items(list) : undefined;
+        const pairs = items?.length ? pairsIn(items, e => outside.literal(e)) : null, codes = pairs?.map(([k, v]) => [this.constant(k, key), this.constant(v, value)] as const);
+        return codes?.every((c): c is readonly [string, string] => c[0] !== null && c[1] !== null) ? new Map(codes) : null;
     }
 
     /** Each field of `struct` that the constant `e` has: `...RULES`. Null where it's no constant, or one of its fields is none. */

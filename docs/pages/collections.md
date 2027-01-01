@@ -443,7 +443,8 @@ an array, passed to your own functions or changed for another (`PGD0127`).
 :::web
 `T[]`, `Map<K, V>` and `Set<T>`, each with its element type written: `i32[]`, `new Map<PlayerID, i32>()`,
 `new Set<i32>()`. A list that a method makes needs no type, as what is put in it says it: `const best = [0, 0]`,
-`const free = []; free.push(cell);`. `readonly i32[]`, `ReadonlyMap` and `ReadonlySet` are the same to the
+`const free = []; free.push(cell);`. Nor does a map or a set that starts with something: `new Map([["sword", 10], ["bow", 5]])`,
+`new Set(["a", "b"])`. Write `new Map<string, i32>([["sword", 10]])` where its numbers go into `i32`s. `readonly i32[]`, `ReadonlyMap` and `ReadonlySet` are the same to the
 match. An untyped `new Map()` or `new Set()` and `any[]` are refused (`PTS0001`).
 
 A list can hold lists: `grid: i32[][] = LEVEL.map(row => [...row])`, `Array.from({ length: 8 }, () => [0, 0, 0])`. Change
@@ -458,8 +459,8 @@ add a field to them while you play. With a named type it keeps its items.
 | Collection | What works |
 |---|---|
 | `T[]` | `length`, `[i]`, `at(-1)`, `push`, `pop`, `shift`, `unshift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `splice(i, n, ...)` of several, `const [card] = deck.splice(i, 1);` and `const cut = deck.splice(i, 3);`, `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `reverse`, `fill`, `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `slice(from, to)`, `join(", ")`, `flat()`, `flatMap`, `[...items]`, `[...items, 3, ...more]`, `for...of` |
-| `Map<K, V>` | `size`, `get(k) ?? d`, `set`, `has`, `delete`, `clear`, `new Map(m)`, `for (const [k, v] of map)`, `keys()` and `values()` in a `for...of`, `[...map.keys()]` and `[...map.values()]` |
-| `Set<T>` | `size`, `add`, `has`, `delete`, `clear`, `new Set(s)`, `new Set(items)`, `for...of`, `[...set]` |
+| `Map<K, V>` | `size`, `get(k) ?? d`, `set`, `has`, `delete`, `clear`, `new Map([["a", 1]])`, `new Map(m)`, `for (const [k, v] of map)`, `keys()` and `values()` in a `for...of`, `[...map.keys()]` and `[...map.values()]` |
+| `Set<T>` | `size`, `add`, `has`, `delete`, `clear`, `new Set([1, 2])`, `new Set(s)`, `new Set(items)`, `for...of`, `[...set]` |
 
 A map's and a set's keys are `i32`, `string`, `PlayerID` or a simulated object; a `number` key is refused (`PTS0001`,
 naming `i32`). A list holds numbers, booleans, strings, `Vec2`s, `Vec3`s, `Quat`s, players, simulated objects, your own

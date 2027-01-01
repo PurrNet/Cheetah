@@ -84,7 +84,7 @@ export class Uses extends Simulated {
 
 // What a list and a Map start with is written another way
 export class Filled extends Simulated {
-    first: Map<string, i32> = new Map([["a", 1]]); // expect: PTS0002 includes: Add entries with .set(k, v).
+    first: Map<string, i32> = new Map(["a", "b"].map(k => [k, 1])); // expect: PTS0002 includes: takes pairs like [["a", 1]], or another Map. Add the rest with set.
     second: i32[] = new Array(3); // expect: PTS0002 includes: new Array doesn't work here. Push each item to [] in a loop.
     third: i32[] = Array(3).concat([0]); // expect: PTS0002 includes: Array(...) doesn't work here. Push each item to [] in a loop.
     fourth: i32[] = [];

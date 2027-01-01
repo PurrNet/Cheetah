@@ -6,6 +6,7 @@ import ts from "@typescript/typescript6";
 import { isWorked } from "./again.js";
 import type { Classes } from "./classes.js";
 import { takenBy } from "./cuts.js";
+import { pairsOf } from "./filled.js";
 import { runsAfter } from "./flow.js";
 import { inside, onlyAsked, type Helpers } from "./helpers.js";
 import type { Had } from "./having.js";
@@ -158,7 +159,8 @@ export class Sharing {
                 : ts.isShorthandPropertyAssignment(p) ? under(p.name.text, this.shared(p.name)) : []);
         }
         if (ts.isNewExpression(e)) {
-            const [of] = e.arguments ?? [];
+            const [of] = e.arguments ?? [], pairs = pairsOf(e);
+            if (pairs) return pairs.flatMap(([, value]) => under("[]", this.shared(value)));
             return of && ts.isIdentifier(e.expression) && ["Map", "Set"].includes(e.expression.text) ? this.kept(of, e) : [];
         }
         if (ts.isIdentifier(e)) return this.variable(e);

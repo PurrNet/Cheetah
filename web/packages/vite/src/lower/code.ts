@@ -26,6 +26,7 @@ import { eitherShown } from "./shown.js";
 import { handedOn } from "./handed.js";
 import { does, doIt, isCalmRead, isRead, runsAsRead } from "./accessors.js";
 import { goesNoFurther, isShort, lineOf } from "./rewritten.js";
+import { pairsOf } from "./filled.js";
 import { givenToAt, isConcat } from "./forms.js";
 import { setsField, setsOwnField, VALUES, writes, writesIn, WRITES_SUPPORT } from "./effects.js";
 import { isAsked, isKept, TRUTH_SUPPORT } from "./truth.js";
@@ -212,6 +213,8 @@ interface Value {
     readonly each?: (at: string) => Pick<Value, "code" | "each">;
     /** ...how many it has. */
     readonly count?: string;
+    /** The functions that say what a key of a constant Map has, and whether it's there. */
+    readonly keyed?: { readonly get: string; readonly has: string };
     /** A loop's row, whose fields are read from the row. */
     readonly row?: QueryRow;
     /** For a physics component accessed via an entity handle (`c.body`), the owning entity's Purr code. */
@@ -5400,12 +5403,12 @@ export class Code {
         case "has": {
             const [keyExpr] = this.args(node, 1);
             const key = this.coerce(this.expression(keyExpr!, type.key), type.key, keyExpr!);
-            return { code: `${map.code}.Has(${key})`, type: BOOL };
+            return { code: map.keyed ? `${map.keyed.has}(${key})` : `${map.code}.Has(${key})`, type: BOOL };
         }
         case "get": {
             const [keyExpr] = this.args(node, 1);
             const key = this.coerce(this.expression(keyExpr!, type.key), type.key, keyExpr!);
-            return { code: `${map.code}.Get(${key})`, type: type.value, optional: true };
+            return { code: map.keyed ? `${map.keyed.get}(${key})` : `${map.code}.Get(${key})`, type: type.value, optional: true };
         }
         case "delete": {
             const target = this.target(place);
@@ -6062,7 +6065,8 @@ export class Code {
         if (whole) {
             outside.use(node);
             for (const [name, lines] of whole.lines) this.customSupport.set(name, lines);
-            const { code, type, each, cell, count } = whole;
+            const { code, type, each, cell, count, keyed } = whole;
+            if (keyed) return { code, type, count: `${count}`, keyed };
             return { code, type, ...(type.k === "list" && this.isWholeConstant(node, type) ? { rounded: true } : {}), ...(each ? { count: `${count}`, each: i => ({ code: `${each}(${i})`, ...(cell ? { each: j => ({ code: `${cell}(${i}, ${j})` }) } : {}) }) } : {}) };
         }
         const why = !this.worker && wholes.cannot(node);
@@ -7964,12 +7968,16 @@ export class Code {
         if (ts.isIdentifier(node.expression) && !this.find(node.expression.text)) {
             if (node.expression.text === "Map") {
                 const args = this.args(node, [0, 1]);
-                const fromAst = this.classes.containerFromInit(node, node, false);
+                const fromAst = want?.k === "map" && !node.typeArguments ? undefined : this.classes.containerFromInit(node, node, false);
                 if (fromAst === null) throw new Refused();
+                const pairs = pairsOf(node), filled = fromAst ?? want;
+                if (pairs && filled?.k === "map") {
+                    return { code: pairs.length ? `[${pairs.map(([key, value]) => `${keyText(this.stored(key, filled.key))}: ${this.stored(value, filled.value)}`).join(", ")}]` : "default", type: filled };
+                }
                 if (args.length === 1) {
-                    const copied = ts.isArrayLiteralExpression(skipOuter(args[0]!)) ? null : this.expression(args[0]!, fromAst ?? want);
+                    const copied = !this.isMap(args[0]!) ? null : this.expression(args[0]!, fromAst ?? want);
                     if (copied?.type.k !== "map") {
-                        throw this.refuse("PTS0002", args[0]!, "new Map(...) can only copy another Map. Add entries with .set(k, v).");
+                        throw this.refuse("PTS0002", args[0]!, "new Map(...) takes pairs like [[\"a\", 1]], or another Map. Add the rest with set.");
                     }
                     if (fromAst && !sameType(fromAst, copied.type)) {
                         throw this.refuse("PTS0001", args[0]!, `Expected ${spoken(fromAst)}, got ${spoken(copied.type)}`);
@@ -7984,7 +7992,7 @@ export class Code {
             }
             if (node.expression.text === "Set") {
                 const args = this.args(node, [0, 1]);
-                const fromAst = this.classes.containerFromInit(node, node, false);
+                const fromAst = want?.k === "set" && !node.typeArguments ? undefined : this.classes.containerFromInit(node, node, false);
                 if (fromAst === null) throw new Refused();
                 const type = fromAst?.k === "set" ? fromAst : want?.k === "set" ? want : null;
                 if (args.length === 1) {
@@ -10298,8 +10306,11 @@ export class Code {
             return this.beside(node, leftValue, text as Operator, rightValue, type, BOOL);
         }
         if (isBitwise(op)) {
-            const bwLeft = left.whole !== undefined ? this.expression(node.left, INT) : leftValue;
-            const bwRight = right.whole !== undefined ? this.expression(node.right, INT) : rightValue;
+            const isCut = /^(?:\||>>)$/.test(text) && ts.isNumericLiteral(skipOuter(node.right)) && this.constNumber(node.right) === 0; // `x | 0`
+            const whole = (value: Value, e: ts.Expression, cut: boolean) => value.whole !== undefined ? this.expression(e, INT) : value.type.k === "float" && (cut || isRoundedBy(e)) ? this.cut(value, e) : value;
+            const bwLeft = whole(left.whole !== undefined ? left : leftValue, node.left, isCut);
+            if (isCut && leftValue.type.k === "float" && bwLeft.type.k === "int") return bwLeft;
+            const bwRight = whole(right.whole !== undefined ? right : rightValue, node.right, false);
             if (bwLeft.type.k !== "int" || bwRight.type.k !== "int") {
                 throw this.refuse("PTS0002", node, `${text} needs whole numbers. Declare them as i32, like hp: i32.`);
             }
@@ -10322,6 +10333,14 @@ export class Code {
             ...(type.k === "float" && wholeResult ? { rounded: true } : {}),
             ...(type.k === "int" && text === "-" ? { less: this.beside(node, leftValue, "<", rightValue, type, BOOL).code } : {}),
         };
+    }
+
+    /** `value`, a fraction that `|`, `>>` or `~` takes: whole, and round to the other end past 32 bits, as in JavaScript. */
+    private cut(value: Value, e: ts.Expression): Value {
+        const { ratio } = value = this.present(value, e);
+        if (ratio) return { code: `${ratio.over} / ${ratio.under}`, type: INT, strength: STRENGTH["/"], number: true }; // (As Math.trunc of two i32s: an f32 would lose some of them)
+        this.support.add("purrCut");
+        return { code: `purrCut(${value.code})`, type: INT, number: true };
     }
 
     /** `left op right` of two numbers worked in `as`. */
@@ -10460,7 +10479,11 @@ export class Code {
         }
         if (node.operator === ts.SyntaxKind.PlusToken) return this.numeric(node.operand, want);
         if (node.operator === ts.SyntaxKind.TildeToken) {
-            const value = counted(this.expression(node.operand, INT));
+            const twice = skipOuter(node.operand); // `~~x`
+            const cut = ts.isPrefixUnaryExpression(twice) && twice.operator === ts.SyntaxKind.TildeToken ? counted(this.expression(twice.operand, INT)) : null;
+            if (cut?.type.k === "float") return this.cut(cut, (twice as ts.PrefixUnaryExpression).operand);
+            let value = counted(this.expression(node.operand, INT));
+            if (value.type.k === "float" && isRoundedBy(node.operand)) value = this.cut(value, node.operand);
             if (value.type.k !== "int") throw this.refuse("PTS0002", node, "~ needs a whole number. Declare it as i32.");
             return { code: `~${held(this.present(value, node.operand), STRENGTH["!"])}`, type: INT, strength: STRENGTH["!"] };
         }
@@ -11018,6 +11041,8 @@ export const SUPPORT: Readonly<Record<string, readonly string[]>> = {
     purrIs: ["bool purrIs<T>(T? a, T b) { return a != null && a! == b; }"],
     purrWhole: ["int? purrWhole<T>(T? x) { return x == null ? null : int(x!); }"],
     purrFloat: ["float? purrFloat(int? x) { return x == null ? null : float(x!); }"],
+    // `x | 0`
+    purrCut: ["int purrCut(float x) { return Math.Abs(x) < 2147483648.0 ? int(x) : int(long(x % 4294967296.0)); }"],
     // A number in a condition: 0 is false, and so is NaN, which is equal to nothing
     purrTrue: ["bool purrTrue(float x) { return x != 0.0 && x == x; }"],
     ...WRITES_SUPPORT,
@@ -11623,6 +11648,17 @@ function endsInJump(statements: ts.NodeArray<ts.Statement>): boolean {
 /** "Hero.ts:12" */
 function fileLine(node: ts.Node): string {
     return `${node.getSourceFile().fileName.replace(/^.*[\\/]/, "")}:${lineOf(node)}`;
+}
+
+/** Whether `e` is `Math.floor(...)` or another that gives a whole number. */
+function isRoundedBy(e: ts.Expression): boolean {
+    const at = skipOuter(e);
+    return ts.isCallExpression(at) && /^Math\.(?:floor|ceil|round|trunc)$/.test(at.expression.getText());
+}
+
+/** `code`, a key before the `:` of a Map's literal, which a `?:` in it would end. */
+function keyText(code: string): string {
+    return /^(?:-?[\w.]+|"(?:[^"\\]|\\.)*")$/.test(code) ? code : `(${code})`;
 }
 
 /** `[]`, which says nothing of what it holds. */

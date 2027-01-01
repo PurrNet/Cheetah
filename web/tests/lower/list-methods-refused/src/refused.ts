@@ -17,7 +17,7 @@ export class Squad extends Simulated {
         const a = this.scores.filter(isBig); // expect: PTS0002 includes: Write filter's function where it's given: filter(x => isBig(x))
         const b = this.scores.some(this.big); // expect: PTS0002 includes: some(x => this.big(x))
         const d = this.scores.map((s, i, all) => all.length); // expect: PTS0002 includes: Name the list itself instead
-        const e = this.scores.map(s => new Map([[s, s]])); // expect: PTS0002
+        const e = this.scores.map(s => new Map([[s, s]])); // expect: PTS0001 includes: A Map key can't be a number
         const f = this.slots.map(s => s); // expect: PTS0002 includes: Say the copy with { ...s }
 
         // The list's own struct: read or changed where it is, or a copy written as one
