@@ -527,13 +527,14 @@ static uint64_t rows_far(const purr_packet *p, const purr_packet_rows *r, const 
     purr_page *const *const now = &r->now->pages[r->chunk * r->columns->count];
     part->fars = rows_drawn_far(r, all_far);
     if (!part->fars) return had && had->fars ? UINT64_MAX : 0u;
-    part->tags = p->far_entities ? page_from_hashed(p->far_entities, now[r->far_column], r->count) : 0u;
+    const bool far_blended = r->blends && r->far_before && p->far_alpha < 1.0f;
+    part->tags = p->far_entities ? purr_packet_from(page_from_hashed(p->far_entities, now[r->far_column], r->count), far_blended) : 0u;
     const uint64_t entities = page_from(1u, now[0]);
     part->far_now = far_lanes(r, r->far_now, entities);
-    part->far_before = r->far_before ? far_lanes(r, r->far_before, entities) : part->far_now;
+    part->far_before = far_blended ? far_lanes(r, r->far_before, entities) : part->far_now;
     const bool named = part->far_now && part->far_before;
     const bool same_tags = had && part->tags && had->tags == part->tags && named;
-    if (!r->blends && same_tags && had->far_now == part->far_now) return 0u;
+    if (!far_blended && same_tags && had->far_now == part->far_now) return 0u;
     if (!named) part->far_changed = UINT64_MAX;
     else if (part->far_now == part->far_before) part->far_changed = 0;
     else if (had && had->far_now == part->far_now && had->far_before == part->far_before) part->far_changed = had->far_changed;
@@ -542,9 +543,9 @@ static uint64_t rows_far(const purr_packet *p, const purr_packet_rows *r, const 
         part->far_changed = rows_changed(r->far_now->pages + at, r->far_before->pages + at, &r->columns->sizes[r->column], r->lanes, r->count,
                                          r->shift);
     }
-    if (!same_tags || (r->blends && !p->far_all_same)) return UINT64_MAX;
+    if (!same_tags || (far_blended && !p->far_all_same)) return UINT64_MAX;
     const uint64_t others = had->far_now == part->far_now ? 0u : had->far_now == part->far_before ? part->far_changed : UINT64_MAX;
-    return part->fars & (others | (r->blends ? part->far_changed | had->far_changed : 0u));
+    return part->fars & (others | (far_blended ? part->far_changed | had->far_changed : 0u));
 }
 
 void purr_packet_eased(purr_packet *p, const purr_attached *corrections, const purr_columns *columns, const purr_entities *t)

@@ -725,7 +725,8 @@ PURR_TEST(embed_packet_far_tags_hashed_lazily_keep_unchanged_chunks)
 
     purr_packet p = {0};
     uint32_t *rows = NULL;
-    // Frame 1: hashes purr_far lazily and writes the chunk.
+    // Frame 1: hashes purr_far lazily and writes the chunk (far_alpha = 0.5f, blended).
+    p.far_alpha = 0.5f;
     purr_packet_begin_kept(&p, 1u);
     purr_packet_slots_same(&p, &ent, &ent);
     purr_packet_far(&p, &ent, &ent, &ent);
@@ -738,7 +739,7 @@ PURR_TEST(embed_packet_far_tags_hashed_lazily_keep_unchanged_chunks)
     PURR_CHECK(r.due == UINT64_MAX && r.far_all);
     purr_packet_section_said(&p);
 
-    // Frame 2: same far tags and same confirmed chunk -> skipped (due == 0, section_same stays true).
+    // Frame 2: same far tags and same confirmed chunk, still blended -> skipped (due == 0, section_same stays true).
     const uint64_t h1 = purr_packet_columns_from_hashed(1u, &pred, &cols, 2u, 1u);
     PURR_CHECK(h1 != 0u);
     purr_packet_begin_kept(&p, 1u);
@@ -749,6 +750,30 @@ PURR_TEST(embed_packet_far_tags_hashed_lazily_keep_unchanged_chunks)
     r.values = values;
     purr_packet_rows_due(&p, &r);
     PURR_CHECK(p.section_same && r.due == 0u && r.far_all);
+    purr_packet_section_said(&p);
+
+    // Frame 2b: switching far_alpha to 1.0f (unblended) and back to 0.5f (blended) must rewrite even when
+    // far_now == far_before, because blending normalizes quaternions.
+    p.far_alpha = 1.0f;
+    purr_packet_begin_kept(&p, 1u);
+    purr_packet_slots_same(&p, &ent, &ent);
+    purr_packet_far(&p, &ent, &ent, &ent);
+    values = purr_packet_section(&p, PURR_PACKET_COMPONENT, 1u, 32u, sizeof(float), &rows);
+    r.rows = rows;
+    r.values = values;
+    purr_packet_rows_due(&p, &r);
+    PURR_CHECK(!p.section_same && r.due == UINT64_MAX && r.far_all);
+    purr_packet_section_said(&p);
+
+    p.far_alpha = 0.5f;
+    purr_packet_begin_kept(&p, 1u);
+    purr_packet_slots_same(&p, &ent, &ent);
+    purr_packet_far(&p, &ent, &ent, &ent);
+    values = purr_packet_section(&p, PURR_PACKET_COMPONENT, 1u, 32u, sizeof(float), &rows);
+    r.rows = rows;
+    r.values = values;
+    purr_packet_rows_due(&p, &r);
+    PURR_CHECK(!p.section_same && r.due == UINT64_MAX && r.far_all);
     purr_packet_section_said(&p);
 
     // Frame 3: flipping one tag byte dirties the purr_far page -> detected immediately (due != 0, hash changes).
