@@ -3334,15 +3334,13 @@ export class Code {
 
     /** ...where what `object` is in is a parameter's, or a list whose objects another has too. `name`: what of it is changed, where the line says. */
     private ownRoot(node: ts.Node, object: ts.Expression, struct: SimStruct | undefined, name = "a field"): void {
-        const root = this.rootLocal(object), of = articled(struct?.said ?? "list");
+        const root = this.rootLocal(object);
         if (!root) return;
-        const { local, at } = root, itself = at === skipOuter(object);
+        const { local, at } = root;
         if (local.given && ["struct", "list", "map", "set"].includes(valueOf(local.type).k)) {
-            throw this.refuse("PTS0002", node, struct?.plain ? `${object.getText()} is a copy the match made of ${of}, so what this changes would be lost. ` +
-                `Change the ${struct.said} where the match keeps it, by a method of its own: this.list[at].change(1).`
-                : itself && struct ? `${object.getText()} is a copy the match made of ${of}, so changing it changes nothing where it came from. ` +
-                    `Copy it to a variable and change that: const mine = { ...${object.getText()} }; mine.${name} = ...;`
-                : `${at.getText()} is a copy the match made, so changing ${object.getText()} changes nothing where it came from. Change it where the match keeps it.`);
+            const way = node.getStart() === at.getStart() ? node.getText().slice(at.text.length) : "", called = ts.isCallExpression(node.parent) && node.parent.expression === node;
+            throw this.refuse("PTS0002", node, `${at.text} is a copy here, so this change would be lost. ` +
+                `Change it where it's kept, like this.${valueOf(local.type).k === "struct" ? "items[i]" : at.text}${way}${called ? "(...)" : ""}.`);
         }
         if (local.shares) {
             if (local.had) throw this.refuse("PTS0002", node, local.had);

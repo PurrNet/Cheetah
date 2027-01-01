@@ -6,6 +6,9 @@ let isBig = (n: number) => n > 5;
 const PRIZES: [string, i32][] = [["coin", 1], ["gem", 5]];
 
 export class Squad extends Simulated {
+    lighten(slot: Slot, by: number): void {
+        slot.weight -= by; // expect: PTS0002 includes: slot is a copy here, so this change would be lost. Change it where it's kept, like this.items[i].weight.
+    }
     scores: i32[] = [];
     slots: Slot[] = [];
     seen: Set<i32> = new Set<i32>();
@@ -61,7 +64,8 @@ export class Squad extends Simulated {
         const first = this.slots.find(s => s.id === 1);
         if (first) first.weight = 2;
         this.slots.find(s => s.id === 1)!.weight = 2;
-        this.best = this.slots.find(s => s.id === 1)!; // expect: PTS0002 includes: this.best gets a copy of this.slots.find(s=>s.id===1) here, where TypeScript has one Slot in both, and refused.ts:34 changes it
+        this.lighten(this.slots[0]!, 1);
+        this.best = this.slots.find(s => s.id === 1)!; // expect: PTS0002 includes: this.best gets a copy of this.slots.find(s=>s.id===1) here, where TypeScript has one Slot in both, and refused.ts:37 changes it
         this.best = this.slots.reduce((x, y) => x.weight > y.weight ? x : y); // expect: PTS0002 includes: the list's own
         const light = this.slots.filter(s => s.weight < 1);
         light[0]!.weight = 1; // expect: PTS0002 includes: this.slots's own Slot in TypeScript and a copy in the match
