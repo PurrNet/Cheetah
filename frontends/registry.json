@@ -661,6 +661,10 @@
           "status": "done",
           "tests": ["web/tests/lower.mjs", "web/tests/typescript.mjs"]
         },
+        "should-predict": {
+          "status": "done",
+          "tests": ["web/tests/lower.mjs", "web/tests/camera.mjs"]
+        },
         "native-functions": {
           "status": "done",
           "tests": ["web/tests/typescript.mjs"]
