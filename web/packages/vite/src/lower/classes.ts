@@ -3229,11 +3229,11 @@ export class Classes {
         const page = kind === "view" || kind === "local";
         const beforeParams = this.problems.length;
         if (kind === "helper") this.signatureFrom = beforeParams;
-        const params: SimParam[] = [];
+        const params: SimParam[] = [], refused: ts.ParameterDeclaration[] = [];
         let sender: SimParam | null = null;
         const seenComps = new Set<string>();
         const loosens = ["helper", "command", "worker", "viewCall"].includes(kind);
-        node.parameters.forEach((p, i) => {
+        const take = (p: ts.ParameterDeclaration, i: number): void => {
             if (!ts.isIdentifier(p.name)) {
                 this.problems.push(problemAt("PTS0002", p.name, "Destructured parameters aren't supported. Use a plain name."));
                 return;
@@ -3436,9 +3436,10 @@ export class Classes {
             if (kind === "simulate" || kind === "on" || kind === "sample") {
                 const evtLabel = eventOf ? event : eventPhysics ? `Physics${eventPhysics}D.${event}` : `Events.${event}`;
                 this.problems.push(problemAt("PTS0004", p, kind === "simulate"
-                    ? `@simulate can't take ${p.name.text}: ${spoken(type)}. Use a component or player input, or remove the parameter.`
+                    ? `@simulate can't take ${p.name.text}: ${spoken(type)}. ` + (type.k === "list" && type.of.k === "entity" && type.of.of ? `Loop over ${type.of.of.name}.findAll() instead.` : "Use a component or player input, or remove the parameter.")
                     : kind === "on" ? `@on can't take ${p.name.text}: ${spoken(type)}. Use e: ${evtLabel} first or pass a component.`
                     : "sample can only take devices: Devices"));
+                params.push({ name: p.name.text, node: p, type }); // (What the method does with it can be said all the same)
                 return;
             }
             if (kind === "command") {
@@ -3472,9 +3473,26 @@ export class Classes {
             }
             const param = loosens ? this.mayLeaveOut(p, p.name, type) : { name: p.name.text, node: p, type };
             if (param) params.push(param);
+        };
+        node.parameters.forEach((p, i) => {
+            const before = this.problems.length;
+            take(p, i);
+            if (this.problems.length !== before) refused.push(p);
         });
         this.wheelsAsked(cls, isStatic, name, params);
-        if (this.problems.length !== beforeParams) return;
+        if (this.problems.length !== beforeParams) {
+            // Its body is read all the same: what has to change there too is better said now than after the parameter is right
+            if (refused.length && (kind === "simulate" || kind === "on" || kind === "command" || kind === "helper")) {
+                const type = node.type && this.typeQuietly(node.type), signature = node.type ? undefined : this.checker.getSignatureFromDeclaration(node);
+                const gives = type ?? (!node.type && signature && this.checker.getReturnTypeOfSignature(signature).flags & ts.TypeFlags.Void ? VOID : null);
+                if (gives) cls.methods.push({
+                    name, node, owner: cls, kind, isStatic, event, eventOf, ...(eventPhysics ? { eventPhysics } : {}), ...(eventChunk ? { eventChunk: true } : {}),
+                    ...(changedField ? { changedField } : {}), verified, withOwnership, isAsync, params, refused, sender, returns: gives, doc: docOf(node),
+                    purr: this.functionOf(cls, node, name, isStatic), after: [], before: [], isAbstract,
+                });
+            }
+            return;
+        }
         const hasCompParams = params.some(p => p.component !== undefined);
         if (kind === "simulate" && isStatic && params.some(p => p.type.k === "input") && !hasCompParams) {
             this.problems.push(problemAt("PTS0004", node.name,

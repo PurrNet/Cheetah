@@ -659,6 +659,7 @@ static struct {
     bool switches_3d, switches_2d; // Turned off or on, or made a trigger or solid ("switchesEveryCollider", "...2D")
     bool apart_3d, apart_2d;       // ...or asked what one of an object's several is ("collidersApart", "collidersApart2D")
     bool shapes_2d;                // A 2D one's offset or material set ("shapesEveryCollider2D")
+    bool mixes_2d;                 // ...any's material, an object's own too, which says how it mixes ("givesMaterials2D")
     bool sizes_3d, sizes_2d;       // A box's, a sphere's or a capsule's own size set or read ("sizesEveryCollider", "...2D")
     bool platforms_2d;             // A PlatformEffector2D turned, or its offset read ("turnsEveryPlatform2D")
     bool marked;                   // The text has UnityColliderPart, the mark of an object's further ones ("namesColliderParts")
@@ -716,7 +717,7 @@ static void read_layers(project *p, const json *facts)
         bool *kept;
     } colliders[] = {{"switchesEveryCollider", &every_collider.switches_3d}, {"switchesEveryCollider2D", &every_collider.switches_2d},
                      {"collidersApart", &every_collider.apart_3d}, {"collidersApart2D", &every_collider.apart_2d},
-                     {"shapesEveryCollider2D", &every_collider.shapes_2d}, {"turnsEveryPlatform2D", &every_collider.platforms_2d},
+                     {"shapesEveryCollider2D", &every_collider.shapes_2d}, {"givesMaterials2D", &every_collider.mixes_2d}, {"turnsEveryPlatform2D", &every_collider.platforms_2d},
                      {"namesColliderParts", &every_collider.marked}, {"namesCollider2DKinds", &every_collider.kinds_2d},
                      {"sizesEveryCollider", &every_collider.sizes_3d}, {"sizesEveryCollider2D", &every_collider.sizes_2d}};
     for (size_t i = 0; i < sizeof colliders / sizeof colliders[0]; i++) {

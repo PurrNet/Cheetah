@@ -2369,15 +2369,16 @@ typedef struct through_use {
 
 // An Add or Remove, and whose entity it changes: the system (or handler, or
 // view) it runs for, through `this`; the entity a Spawn or Scene.Load made in
-// the same code, through a local that isn't mut; or, with neither, any
-// entity of its world (one read from a field or a parameter). The archetypes
-// derive from the ones each site can reach.
+// the same code, through a local that isn't mut; one of a query's rows; or,
+// with none of these, any entity of its world (one read from a field or a
+// parameter). The archetypes derive from the ones each site can reach.
 typedef struct change_site {
     comp_mask comps;
     const struct decl *from;
     const struct expr *spawn;
     bool local;
     const struct decl *of; // With neither: the entity is an Entity<of>'s, so one of those that can hold `of`
+    const struct param *row; // ...or a row's of this query, so one of those its filters admit (changes_reached.inc)
     const struct expr *entity; // The entity as the code writes it, in the text of `code`: with neither, what a function's
     const struct decl *code;   // calls hand it is followed once all the code is checked (changes_reached.inc)
 } change_site;
@@ -2394,6 +2395,7 @@ typedef struct parent_site {
     bool local;
     loc at;
     const struct decl *child_of, *parent_of; // As change_site.of
+    const struct param *child_row, *parent_row; // ...and .row
     const struct expr *child, *parent;       // ...and as its entity and its code
     const struct decl *code;
 } parent_site;

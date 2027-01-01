@@ -237,6 +237,111 @@ system LoadIs(Transform place, mut Load load) { load.at = place.position; }
 [Tick]
 system CargoIs(Transform place, mut Cargo cargo) { cargo.at = place.position; }
 
+// ---------------------------------------------------------------- a query's rows, by what the query asks
+
+component OfRows { }     component MarkedRows { }
+component OfAway { }     component MarkedAway { }
+component OfShed { }     component MarkedShed { }
+component OfSteps { }    component StepOne { } component StepTwo { } component StepThree { }
+component OfCoated { }   component Coated { }
+component OfPassed { }   component MarkedPassed { }
+component OfSaid { }     component MarkedSaid { }
+component OfBoth { }     component Left { }    component Right { }
+component OfChild { }    component OfParent { }
+component OfSpot { }     component MarkedSpot { }
+[Sparse] component Spot { }
+
+// As it is, by a local, and through two functions
+[Tick]
+system Rows(query (with OfRows, without MarkedRows) each) { foreach (var row in each) row.entity.Add(MarkedRows); }
+[Tick]
+system Aways(query (with OfAway, without MarkedAway) each)
+{
+    foreach (var row in each)
+    {
+        var it = row.entity;
+        HandAway(it);
+    }
+}
+void HandAway(Entity e) { MarkAway(e); }
+void MarkAway(Entity e) { e.Add(MarkedAway); }
+
+// What the query asked for is gone before the tick's end, by a system before the loop and by one after it
+[Tick]
+system ShedsFirst(with OfShed, with Extra) { this.Remove(OfShed); }
+[Tick]
+system Sheds(query (with OfShed) each) { foreach (var row in each) row.entity.Add(MarkedShed); }
+[Tick]
+system ShedsLast(with OfShed, without Extra) { this.Remove(OfShed); }
+
+// Each query asks for what the one before it gave, and the last for none of the first
+[Tick]
+system StepsOne(query (with OfSteps, without StepOne) each) { foreach (var row in each) row.entity.Add(StepOne); }
+[Tick]
+system StepsTwo(query (with StepOne, without StepTwo) each)
+{
+    foreach (var row in each)
+    {
+        row.entity.Add(StepTwo);
+        row.entity.Remove(OfSteps);
+    }
+}
+[Tick]
+system StepsThree(query (with StepTwo, without StepThree, without OfSteps) each) { foreach (var row in each) row.entity.Add(StepThree); }
+
+// Taken off where the query is without what another gives back
+[Tick]
+system Uncoats(query (with OfCoated, with Coated) each) { foreach (var row in each) row.entity.Remove(Coated); }
+
+// The query of a function, and an Entity<T> of a row's
+void MarkPassed(query (with OfPassed, without MarkedPassed) each) { foreach (var row in each) row.entity.Add(MarkedPassed); }
+[Tick]
+system Passes(query (with OfPassed, without MarkedPassed) each) { MarkPassed(each); }
+void MarkSaid(Entity<OfSaid> e) { e.Add(MarkedSaid); }
+[Tick]
+system Says(query (with OfSaid, without MarkedSaid) each) { foreach (var row in each) MarkSaid(Entity<OfSaid>(row.entity)); }
+
+// Two queries of one kind, each with its own, in one tick
+[Tick]
+system Lefts(query (with OfBoth, without Left) each) { foreach (var row in each) row.entity.Add(Left); }
+[Tick]
+system Rights(query (with OfBoth, without Right) each) { foreach (var row in each) row.entity.Add(Right); }
+
+// By a [Sparse] one, which is no kind of its own
+[Tick]
+system Spots(query (with Spot, without MarkedSpot) each) { foreach (var row in each) row.entity.Add(MarkedSpot); }
+
+// One row under another's
+[Tick]
+system Nests(query (with OfChild) children, query (with OfParent) parents)
+{
+    foreach (var child in children)
+    {
+        foreach (var parent in parents) Put(child.entity, parent.entity);
+    }
+}
+component Nested { float3 at; }
+[Tick]
+system NestedIs(Transform place, mut Nested nested) { nested.at = place.position; }
+
+event(EarlySpawned) Rowed(with Main)
+{
+    Spawn(OfRows);
+    Spawn(OfRows, Extra);
+    Spawn(OfAway);
+    Spawn(OfShed);
+    Spawn(OfShed, Extra);
+    Spawn(OfSteps);
+    Spawn(OfCoated, Coated);
+    Spawn(OfPassed);
+    Spawn(OfSaid);
+    Spawn(OfBoth);
+    Spawn(OfSpot, Spot);
+    Spawn(OfSpot);
+    Spawn(OfParent, Transform { localPosition = float3(7, 0, 0) });
+    Spawn(OfChild, Nested, Transform { localPosition = float3(1, 0, 0) });
+}
+
 event(EarlySpawned) More(with Main)
 {
     Spawn(OfThis);

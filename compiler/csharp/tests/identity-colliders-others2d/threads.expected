@@ -62,4 +62,4 @@ Box2D.Tell (once, in C)
 Box2D.TurnOff (per entity): on one thread: it changes the singleton Box2D.Physics
 Box2D.TurnOn (once)
 Box2D.Weigh (per entity): on one thread: it changes the singleton Box2D.Physics
-Keeper2D_Keep (per entity): on one thread: it edits Box2D.CollisionFilter through its World, on any entity, and it looks at components it has just added
+Keeper2D_Keep (per entity): on one thread: it edits Box2D.CollisionFilter through its World, on any entity, and Box2D.Polygon holds text, lists or grids

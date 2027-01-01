@@ -956,7 +956,8 @@ namespace PurrNet.Cheetah.CSharp
                 // ---- Springs ----
                 case "UnityJointDriveSet": return Use(name, """
                     // The package's drive beside a joint, set: now where it has one, as purr unity gives each joint whose
-                    // spring or drive the code reaches, and at the end of the tick where it hasn't
+                    // spring or drive the code reaches, and at the end of the tick where it hasn't. A joint's alone: what code
+                    // adds to an entity of any kind doubles the kinds there are
                     void UnityJointDriveSet(mut World world, Entity joint, Box3D.JointDrive drive)
                     {
                         if (world.Has<Box3D.JointDrive>(joint))
@@ -964,7 +965,7 @@ namespace PurrNet.Cheetah.CSharp
                             world.Set<Box3D.JointDrive>(joint, drive);
                             return;
                         }
-                        joint.Add(drive);
+                        Entity<Box3D.Joint>(joint).Add(drive);
                     }
 
                     // A stiffness, a damper or a most force as the drive takes one: none below 0 or for a number that isn't

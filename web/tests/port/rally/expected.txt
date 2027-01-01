@@ -1,0 +1,121 @@
+src/car.ts: ported
+--- src/car.ts
++++ src/car.ts (ported)
+@@ -1,7 +1,8 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
+ import * as THREE from "three";
+ import type { Keys } from "./keys";
+ 
+-export class Car {
++export class Car extends Simulated {
+     readonly mesh = new THREE.Group();
+     readonly velocity = new THREE.Vector3();
+     speed = 0;
+@@ -10,6 +11,7 @@
+     private stunned = 0;
+ 
+     constructor(scene: THREE.Scene, private keys: Keys) {
++        super();
+         const body = new THREE.Mesh(new THREE.BoxGeometry(1, 0.5, 2), new THREE.MeshStandardMaterial({ color: "#f6b73c" }));
+         body.position.y = 0.5;
+         this.mesh.add(body);
+@@ -16,7 +18,8 @@
+         scene.add(this.mesh);
+     }
+ 
+-    update(delta: number) {
++    @simulate update() {
++        const delta = Match.deltaTime;
+         if (this.stunned > 0) {
+             this.stunned -= delta;
+         } else {
+src/coin.ts: ported
+--- src/coin.ts
++++ src/coin.ts (ported)
+@@ -1,7 +1,8 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
+ import * as THREE from "three";
+ import type { Car } from "./car";
+ 
+-export class Coin {
++export class Coin extends Simulated {
+     readonly mesh: THREE.Mesh;
+     taken = false;
+     private age = 0;
+@@ -8,12 +9,14 @@
+     private wait = 0;
+ 
+     constructor(scene: THREE.Scene, public x: number, public z: number) {
++        super();
+         this.mesh = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.1), new THREE.MeshStandardMaterial({ color: "#ffe066" }));
+         this.mesh.position.set(x, 1, z);
+         scene.add(this.mesh);
+     }
+ 
+-    update(delta: number, car: Car) {
++    @simulate update(car: Car) {
++        const delta = Match.deltaTime;
+         this.age += delta;
+         this.mesh.rotation.y = this.age * 3;
+         this.mesh.position.y = 1 + Math.sin(this.age * 2) * 0.2;
+src/ghost.ts: ported
+--- src/ghost.ts
++++ src/ghost.ts (ported)
+@@ -1,18 +1,21 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
+ import * as THREE from "three";
+ import type { Car } from "./car";
+ 
+-export class Ghost {
++export class Ghost extends Simulated {
+     readonly mesh: THREE.Mesh;
+     private direction = new THREE.Vector3();
+     private rest = 0;
+ 
+     constructor(scene: THREE.Scene, x: number, z: number, private car: Car) {
++        super();
+         this.mesh = new THREE.Mesh(new THREE.SphereGeometry(0.6), new THREE.MeshStandardMaterial({ color: "#c8e0ff" }));
+         this.mesh.position.set(x, 0.6, z);
+         scene.add(this.mesh);
+     }
+ 
+-    update(delta: number) {
++    @simulate update() {
++        const delta = Match.deltaTime;
+         if (this.rest > 0) {
+             this.rest -= delta;
+             return;
+
+Done:
+  src/car.ts:5: simulated: Car
+  src/car.ts:21: tick: update: delta was in seconds
+  src/coin.ts:5: simulated: Coin
+  src/coin.ts:18: tick: update: delta was in seconds
+  src/ghost.ts:5: simulated: Ghost
+  src/ghost.ts:17: tick: update: delta was in seconds
+
+Left for you (21 things):
+  src/car.ts:7: PTS0001: Vector3 isn't supported in simulated code. Use f32, i32, boolean, string, Vec2, Vec3, Quat, PlayerID, an entity reference (Runner | null), a list, Map or Set.
+  src/car.ts:13: Keys reads this machine's keyboard. Make it a class that extends Input.
+  src/car.ts:13: PTS0001: A constructor can't take scene, it's this machine's. Use it in sim.models(Car, ...).
+  src/car.ts:15: PTS0003: A constructor can't use THREE. Use it in a @view.
+  src/car.ts:33,34,35,36: PTS0002: update can't use mesh, it's this machine's. Use it in a @view.
+  src/coin.ts:11: PTS0001: A constructor can't take scene, it's this machine's. Use it in sim.models(Coin, ...).
+  src/coin.ts:13: PTS0003: A constructor can't set mesh, it's this machine's. Set it in sim.models(Coin, ...).
+  src/coin.ts:14: PTS0003: A constructor can't use mesh, it's this machine's. Use it in sim.models(Coin, ...).
+  src/coin.ts:18: The match hands update no Car. Loop over Car.findAll() instead.
+  src/coin.ts:21,22,27,31,32,36: PTS0002: update can't use mesh, it's this machine's. Use it in a @view.
+  src/ghost.ts:7: PTS0001: Vector3 isn't supported in simulated code. Use f32, i32, boolean, string, Vec2, Vec3, Quat, PlayerID, an entity reference (Runner | null), a list, Map or Set.
+  src/ghost.ts:10: PTS0001: A constructor can't take scene, it's this machine's. Use it in sim.models(Ghost, ...).
+  src/ghost.ts:12: PTS0003: A constructor can't set mesh, it's this machine's. Set it in sim.models(Ghost, ...).
+  src/ghost.ts:13: PTS0003: A constructor can't use mesh, it's this machine's. Use it in sim.models(Ghost, ...).
+  src/ghost.ts:31,32: PTS0002: update can't use mesh, it's this machine's. Use it in a @view.
+  src/main.ts:17: The page can't make a Car. Make it in a @simulate, @on or @command method.
+  src/main.ts:18: The page can't make a Coin. Make it in a @simulate, @on or @command method.
+  src/main.ts:19: The page can't make a Ghost. Make it in a @simulate, @on or @command method.
+  src/main.ts:24: The match calls Car.update each tick. Take this call out.
+  src/main.ts:25: The match calls Coin.update each tick. Take this call out.
+  src/main.ts:26: The match calls Ghost.update each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

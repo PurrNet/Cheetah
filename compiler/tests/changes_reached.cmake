@@ -1,7 +1,9 @@
 # The kinds of entity a game has go by what its code can do, and not by what a package it names could: an Add in a
 # function nobody calls makes none, and one in a function that a system calls with its own entity makes that entity's
 # (compiler/src/changes_reached.inc). Navigation's SetGround and SetObstacle are such functions: each doubled the
-# kinds of every game that asks for a way. compiler/tests/e2e/changes_reached.purr plays the rest.
+# kinds of every game that asks for a way. One on a query's rows makes the kinds the query asks for, and no others': a
+# loop that gives its trees something gave it to the units, the rock and the scene as well.
+# compiler/tests/e2e/changes_reached.purr plays the rest.
 #
 # cmake -DPURRC=<purrc> -DPACKAGES=<packages> -DOUT=<a folder> -P changes_reached.cmake
 set(game [=[
@@ -29,7 +31,12 @@ set(sets [=[
 [Tick]
 system Blocks(with Tree, without Navigation.Obstacle) { Navigation.SetObstacle(this, Navigation.Obstacle { radius = 1 }); }
 ]=])
-foreach(kind IN ITEMS plain asks sets)
+set(rows [=[
+component Cut { }
+[Tick]
+system Cuts(query (with Tree, without Cut) trees) { foreach (var tree in trees) tree.entity.Add(Cut); }
+]=])
+foreach(kind IN ITEMS plain asks sets rows)
     file(MAKE_DIRECTORY "${OUT}/${kind}")
     file(WRITE "${OUT}/${kind}.purr" "${game}${${kind}}")
     execute_process(COMMAND "${PURRC}" "${OUT}/${kind}.purr" --packages "${PACKAGES}" -o "${OUT}/${kind}" --name game
@@ -51,6 +58,9 @@ if(NOT asks_kinds EQUAL plain_kinds)
         "entity, and ${plain_kinds} without Navigation: a function nobody calls made the rest")
 endif()
 math(EXPR with_one "${plain_kinds} + 1")
+if(NOT rows_kinds EQUAL with_one)
+    message(FATAL_ERROR "a game that cuts the trees a query finds has ${rows_kinds} kinds of entity, not one more than ${plain_kinds}")
+endif()
 if(NOT sets_kinds EQUAL with_one)
     message(FATAL_ERROR "a game that gives its trees an obstacle has ${sets_kinds} kinds of entity, not one more than ${plain_kinds}")
 endif()

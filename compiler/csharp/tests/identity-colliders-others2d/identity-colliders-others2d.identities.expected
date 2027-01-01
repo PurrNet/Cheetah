@@ -45,4 +45,5 @@
   "switchesEveryCollider2D": true,
   "turnsEveryPlatform2D": true,
   "namesColliderParts": true,
-  "namesCollider2DKinds": true }
+  "namesCollider2DKinds": true,
+  "givesMaterials2D": true }

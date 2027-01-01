@@ -31,6 +31,7 @@ import { pairsOf } from "./filled.js";
 import { givenToAt, isConcat } from "./forms.js";
 import { setsField, setsOwnField, VALUES, writes, writesIn, WRITES_SUPPORT } from "./effects.js";
 import { isAsked, isKept, TRUTH_SUPPORT } from "./truth.js";
+import { isMarked, takenSaid } from "./taken.js";
 import { handedType, handsOf, leastGiven, neededBelow, type Hand } from "./params.js";
 import { objects } from "../shared.js";
 import {
@@ -124,6 +125,14 @@ export class Needs {
         const mut = (access: Access) => access === 2 ? "mut " : "";
         return [
             ...componentsOf(this, owner).map(([c, access]) => `${mut(access)}${c.name} ${componentName(c, owner)}`),
+            ...this.place(),
+        ];
+    }
+
+    /** Where that entity is, and what of its body the code reads: a static tick's too, by the components it takes. */
+    place(): string[] {
+        const mut = (access: Access) => access === 2 ? "mut " : "";
+        return [
             ...this.transform ? [`${mut(this.transform)}Transform purrTransform`] : [],
             ...this.body ? [`${mut(this.body)}${PACKAGE}Body purrBody`] : [],
             ...this.capsule ? [`${mut(this.capsule)}${PACKAGE}Capsule purrCapsule`] : [],
@@ -746,6 +755,7 @@ export class Code {
         }
         let ok = true;
         if (begins?.refused) for (const p of begins.written!.parameters) if (!this.method.params.some(own => own.node === p)) this.leaveOut(p.name);
+        for (const p of this.method.refused ?? []) if (!this.method.params.some(own => own.node === p)) this.leaveOut(p.name);
         const below = this.hands && neededBelow(this.tree, this.method);
         if (below) {
             ok = false;
@@ -919,6 +929,7 @@ export class Code {
 
     /** What a call hands `method`: each value it gives, and none for each it leaves out. `bodies`: those it may run. */
     private handedTo(method: SimMethod, hands: readonly Hand[], node: ts.CallExpression | ts.NewExpression, bodies: readonly ts.Node[]): string[] {
+        if (method.refused) throw new Refused(); // Said where it's declared
         const given = this.args(node, [leastGiven(method.params), method.params.length]);
         return hands.map(({ type }, i) => given[i] ? this.handed(given[i], type, bodies, i) : zeroOf(type));
     }
@@ -929,10 +940,45 @@ export class Code {
         this.line = { node, indent };
         for (const { name, scope } of this.takings.get(node) ?? []) this.takeOut(name, scope);
         if (this.method.isAsync && !this.worker) this.readFirst(node, indent);
-        this.told(node, () => this.statementOf(node, indent));
+        try {
+            this.told(node, () => this.statementOf(node, indent));
+        } catch (e) {
+            if (e instanceof Refused) this.underRefused(node, indent);
+            throw e;
+        }
         if (this.worker) this.alone(node);
         const back = this.stepsBack.get(node);
         if (back) this.out.line(indent, `${back}--;`, null);
+    }
+
+    /** Lowers statements of one block. What is refused in one is said, and then what is in the next ones. */
+    private each(statements: readonly ts.Statement[], indent: number): void {
+        let refused: Refused | null = null;
+        for (const statement of statements) {
+            try {
+                this.statement(statement, indent);
+            } catch (e) {
+                if (!(e instanceof Refused)) throw e;
+                refused ??= e;
+            }
+        }
+        if (refused) throw refused;
+    }
+
+    /** What is refused in the branches of `node` and in its loop, whose own line was refused before they were come to. */
+    private underRefused(node: ts.Statement, indent: number): void {
+        const under = ts.isIfStatement(node) ? [node.thenStatement, ...node.elseStatement ? [node.elseStatement] : []]
+            : ts.isForStatement(node) || ts.isForOfStatement(node) || ts.isWhileStatement(node) ? [node.statement]
+            : ts.isSwitchStatement(node) ? node.caseBlock.clauses.flatMap(c => [...c.statements]) : [];
+        if (under.some(s => this.reached.has(s) || ts.isBlock(s) && s.statements.some(own => this.reached.has(own)))) return;
+        if ((ts.isForStatement(node) || ts.isForOfStatement(node)) && node.initializer && ts.isVariableDeclarationList(node.initializer)) {
+            for (const d of node.initializer.declarations) this.leaveOut(d.name);
+        }
+        try {
+            this.scoped(() => this.each(under, indent + 1));
+        } catch (e) {
+            if (!(e instanceof Refused)) throw e;
+        }
     }
 
     /**
@@ -1095,7 +1141,7 @@ export class Code {
     private statementOf(node: ts.Statement, indent: number): void {
         if (ts.isBlock(node)) {
             this.out.line(indent, "{", node);
-            this.scoped(() => { for (const s of node.statements) this.statement(s, indent + 1); });
+            this.scoped(() => this.each(node.statements, indent + 1));
             this.out.line(indent, "}", null);
             return;
         }
@@ -1268,7 +1314,7 @@ export class Code {
             }
             if (!clause.statements.length) return; // A label of the next clause's code
             const names = this.scopes[this.scopes.length - 1]!, before = new Map(names);
-            clause.statements.forEach(s => this.statement(s, indent + 2));
+            this.each(clause.statements, indent + 2);
             for (const [name, { taken }] of names) { // Its own in this clause alone (takeOut)
                 if (taken && before.has(name)) names.set(name, before.get(name)!);
                 else if (taken) names.delete(name);
@@ -1636,7 +1682,7 @@ export class Code {
                         purr: `${row}.entity`, type: { k: "defined", of: definedEnt },
                     });
                     if (ts.isBlock(node.statement)) {
-                        for (const s of node.statement.statements) this.statement(s, indent + 1);
+                        this.each(node.statement.statements, indent + 1);
                     } else this.statement(node.statement, indent + 1);
                 });
             } finally {
@@ -1684,13 +1730,14 @@ export class Code {
                 this.out.line(indent, "{", null);
                 if (turn) this.out.line(indent + 1, `if (${turn}++ >= ${upTo}) break;`, node);
                 if (ts.isBlock(node.statement)) {
-                    for (const s of node.statement.statements) this.statement(s, indent + 1);
+                    this.each(node.statement.statements, indent + 1);
                 } else this.statement(node.statement, indent + 1);
                 this.out.line(indent, "}", null);
             });
             return;
         }
         if (!cls) {
+            this.expression(iterated); // (Where something else is wrong with it, that is said)
             throw this.refuse("PTS0002", iterated, "for ... of only works on a list, Map, Set or Runner.findAll()");
         }
         if (!ts.isVariableDeclarationList(node.initializer) || node.initializer.declarations.length !== 1
@@ -1710,7 +1757,7 @@ export class Code {
                     purr: `${row}.entity`, type: { k: "entity", of: cls }, row: binding,
                 });
                 if (ts.isBlock(node.statement)) {
-                    for (const s of node.statement.statements) this.statement(s, indent + 1);
+                    this.each(node.statement.statements, indent + 1);
                 } else this.statement(node.statement, indent + 1);
             });
         } finally {
@@ -1779,7 +1826,7 @@ export class Code {
             this.out.line(indent, "{", null);
             this.out.line(indent + 1, `mut ${purrType(of)} ${purr} = ${from}[purrAt${n}];`, name);
             if (ts.isBlock(node.statement)) {
-                for (const s of node.statement.statements) this.statement(s, indent + 1);
+                this.each(node.statement.statements, indent + 1);
             } else this.statement(node.statement, indent + 1);
             this.out.line(indent, "}", null);
         });
@@ -1836,7 +1883,7 @@ export class Code {
             }
             this.out.line(indent, "{", null);
             this.out.line(indent + 1, `${purrType(type)} ${this.declare(name.text, type, name, whole, true)} = ${code};`, node);
-            for (const s of ts.isBlock(node.statement) ? node.statement.statements : [node.statement]) this.statement(s, indent + 1);
+            this.each(ts.isBlock(node.statement) ? node.statement.statements : [node.statement], indent + 1);
             this.out.line(indent, "}", null);
         });
     }
@@ -1888,7 +1935,7 @@ export class Code {
                 this.out.line(indent, `foreach (var ${raw} in ${value.code})`, node);
                 this.out.line(indent, "{", null);
                 if (ts.isBlock(node.statement)) {
-                    for (const s of node.statement.statements) this.statement(s, indent + 1);
+                    this.each(node.statement.statements, indent + 1);
                 } else this.statement(node.statement, indent + 1);
                 this.out.line(indent, "}", null);
             });
@@ -1930,7 +1977,7 @@ export class Code {
                     this.scopes[this.scopes.length - 1]!.set(vId.text, own || { purr: `${entry}.value`, type: valType, given: true });
                 }
                 if (ts.isBlock(node.statement)) {
-                    for (const s of node.statement.statements) this.statement(s, indent + 1);
+                    this.each(node.statement.statements, indent + 1);
                 } else this.statement(node.statement, indent + 1);
             });
             this.out.line(indent, "}", null);
@@ -1954,7 +2001,7 @@ export class Code {
                 this.scopes[this.scopes.length - 1]!.set(declName.text, own ?? { purr: itemCode, type: itemType, given: true });
             }
             if (ts.isBlock(node.statement)) {
-                for (const s of node.statement.statements) this.statement(s, indent + 1);
+                this.each(node.statement.statements, indent + 1);
             } else this.statement(node.statement, indent + 1);
         });
         this.out.line(indent, "}", null);
@@ -2955,7 +3002,7 @@ export class Code {
                 if (local.componentParam.kind === "simulated" && local.type.k === "entity" && local.type.of) {
                     const cls = local.type.of;
                     if (name === "position" || name === "rotation") {
-                        return this.selfPoseTarget(name, node);
+                        return this.selfPoseTarget(name, node, this.method.isStatic ? cls : this.owner);
                     }
                     const { field, owner } = this.instanceField(cls, name, node);
                     if (owner === cls) {
@@ -3578,15 +3625,15 @@ export class Code {
     }
 
     /** Pose target (`this.position` / `this.rotation`) on the current entity: Body when 3D physics-backed, else Transform. */
-    private selfPoseTarget(name: "position" | "rotation", node: ts.Node): Target {
+    private selfPoseTarget(name: "position" | "rotation", node: ts.Node, of = this.owner): Target {
         const type = name === "position" ? VEC3 : QUAT;
-        if (!this.bodyParamName && this.classes.bodyOnSome(this.owner)) return this.eitherPose(name, this.self(), node, this.owner);
-        if (this.classes.bodyDimFor(this.owner) === 2) throw this.body2dPose(node, "Set");
+        if (!this.bodyParamName && this.classes.bodyOnSome(of)) return this.eitherPose(name, this.self(), node, of);
+        if (this.classes.bodyDimFor(of) === 2) throw this.body2dPose(node, "Set");
         if (this.bodyParamName && this.classes.physics === 3) {
             this.needs.param(this.bodyParamName, 2);
             return { kind: "plain", code: `${this.purrName(this.bodyParamName)}.${name}`, type };
         }
-        if (this.classes.bodyDimFor(this.owner) === 3) {
+        if (this.classes.bodyDimFor(of) === 3) {
             this.needs.body = 2;
             return { kind: "plain", code: `purrBody.${name}`, type };
         }
@@ -3596,10 +3643,10 @@ export class Code {
     }
 
     /** Pose read (`this.position` / `this.rotation`) on the current entity: Body when physics-backed, else Transform. */
-    private selfPoseRead(name: "position" | "rotation", node: ts.Node): Value {
+    private selfPoseRead(name: "position" | "rotation", node: ts.Node, of = this.owner): Value {
         const type = name === "position" ? VEC3 : QUAT;
-        if (!this.bodyParamName && this.classes.bodyOnSome(this.owner)) return this.eitherPoseRead(name, this.self(), node, this.owner);
-        if (this.classes.bodyDimFor(this.owner) === 2) {
+        if (!this.bodyParamName && this.classes.bodyOnSome(of)) return this.eitherPoseRead(name, this.self(), node, of);
+        if (this.classes.bodyDimFor(of) === 2) {
             if (name === "rotation") throw this.body2dPose(node, "Read");
             let body = "purrBody";
             if (this.bodyParamName) {
@@ -3612,7 +3659,7 @@ export class Code {
             this.needs.param(this.bodyParamName, 1);
             return { code: `${this.purrName(this.bodyParamName)}.${name}`, type };
         }
-        if (this.classes.bodyDimFor(this.owner) === 3) {
+        if (this.classes.bodyDimFor(of) === 3) {
             this.needs.body = Math.max(this.needs.body, 1) as Access;
             return { code: `purrBody.${name}`, type };
         }
@@ -5185,7 +5232,7 @@ export class Code {
             this.block = { gives };
             this.out = inner;
             try {
-                if (ts.isBlock(f.body)) for (const s of f.body.statements) this.statement(s, 0);
+                if (ts.isBlock(f.body)) this.each(f.body.statements, 0);
                 else inner.line(0, `return ${gives(f.body)};`, f.body);
             } finally {
                 this.block = outer;
@@ -6325,7 +6372,7 @@ export class Code {
                 }
                 if (local.componentParam.kind === "simulated" && local.type.k === "entity" && local.type.of) {
                     const cls = local.type.of;
-                    if (name === "position" || name === "rotation") return this.selfPoseRead(name, node);
+                    if (name === "position" || name === "rotation") return this.selfPoseRead(name, node, this.method.isStatic ? cls : this.owner);
                     if (name === "owner") {
                         this.needs.world = Math.max(this.needs.world, 1) as Access;
                         return { code: `purrWorld.Get<Owner>(${this.self()}).player`, type: PLAYER };
@@ -6993,6 +7040,10 @@ export class Code {
         if (ts.isPropertyAccessExpression(callee)) {
             const name = callee.name.text;
             const object = skipOuter(callee.expression);
+            if (SIMULATEDS.has(name)) {
+                const own = this.checker.getSymbolAtLocation(callee.name)?.valueDeclaration; // `@simulate send()`, called by its name too
+                if (isMarked(own) && ts.isClassLike(own.parent)) throw this.refuse("PTS0006", callee.name, takenSaid(name, own.parent.name?.text));
+            }
             if (ts.isIdentifier(object) && object.text === "Math" && !this.find("Math")) return this.math(name, node, want?.k === "int" ? INT : undefined);
             if (ts.isIdentifier(object) && object.text === "Object" && !this.find("Object") && ["keys", "values", "entries"].includes(name)) return this.namesOf(node, name);
             const own = ts.isIdentifier(object) ? ownName(this.checker, this.checker.getSymbolAtLocation(object)) : undefined;
@@ -10302,31 +10353,40 @@ export class Code {
     private neverNone(node: ts.Expression, type: PType, asked: "null" | "undefined", equal: string): Refused {
         const name = node.getText();
         if (type.k === "player" && asked === "null") return this.refuse("PTS0002", node, `${name} is ${spoken(type)}, which is never null in simulated code. Use ${name} ${equal} noPlayer.`);
-        return this.refuse("PTS0002", node, this.unsetSaid(node, type) ?? (type.k === "player" ? `${name} is noPlayer when empty, never undefined. Use ${equal} noPlayer.`
-            : `${name} is never ${asked}. Remove the check.`));
+        return this.refuseUnset(node, type, type.k === "player" ? `${name} is noPlayer when empty, never undefined. Use ${equal} noPlayer.` : `${name} is never ${asked}. Remove the check.`);
     }
 
     /** ...with `node ?? other` and `node ??= other`. */
     private neverOther(node: ts.Expression, type: PType, operator: "??" | "??=" | "||" | "?."): Refused {
-        return this.refuse("PTS0002", node, this.unsetSaid(node, type) ?? (type.k === "player" ? `${node.getText()} is noPlayer when empty, never undefined. Check === noPlayer instead of ${operator}.`
-            : `${operator} doesn't work on ${spoken(type)}. Use an if.`));
+        return this.refuseUnset(node, type, type.k === "player" ? `${node.getText()} is noPlayer when empty, never undefined. Check === noPlayer instead of ${operator}.` : `${operator} doesn't work on ${spoken(type)}. Use an if.`);
+    }
+
+    /** ...in the words of its declaration where that is what's wrong, or with `else_`. */
+    private refuseUnset(node: ts.Expression, type: PType, else_: string): Refused {
+        const unset = this.unsetSaid(node, type), from = this.problems.length, refused = this.refuse("PTS0002", node, unset?.said ?? else_), last = this.problems[from];
+        if (last && unset?.declare) this.problems[from] = { ...last, declare: unset.declare };
+        return refused;
     }
 
     /** What is wrong with asking whether `node` has a value where it's declared as one that has, and nothing gives it one: `hp!: i32`. */
-    private unsetSaid(node: ts.Expression, type: PType): string | null {
+    private unsetSaid(node: ts.Expression, type: PType): { readonly said: string; readonly declare?: Problem["declare"] } | null {
         const made = unsetAt(this.checker, this.classes.options, node), unsaid = made ? null : this.unsaid(node, type);
         if (!made) return unsaid;
         const name = made.name.getText(), as = made.type?.getText() ?? this.checker.typeToString(this.checker.getTypeAtLocation(made));
-        return `${node.getText()} is ${startOf(type)} until it's set, never undefined. Write ${ts.isPropertyDeclaration(made) ? `${name}?: ${as}` : `${name}: ${as} | undefined`}.`;
+        const to = ts.isPropertyDeclaration(made) ? `${name}?: ${as}` : `${name}: ${as} | undefined`;
+        return { said: `${node.getText()} is ${startOf(type)} until it's set, never undefined. Write ${to}.`, ...made.type ? declared(made.name, made.type, to) : {} };
     }
 
     /** ...where a line gives it what may be missing, and its type doesn't say so: `const name: string = this.names[i]!`. */
-    private unsaid(node: ts.Expression, type: PType): string | null {
+    private unsaid(node: ts.Expression, type: PType): { readonly said: string; readonly declare?: Problem["declare"] } | null {
         const none = alwaysThere(this.checker, this.classes.options, node, type) && this.classes.nones.unsaid(node), at = skipOuter(node);
         if (!none) return null;
         const made = ts.isCallExpression(at) ? this.checker.getResolvedSignature(at)?.declaration : this.checker.getSymbolAtLocation(ts.isPropertyAccessExpression(at) ? at.name : at)?.valueDeclaration;
-        const as = (made as ts.VariableDeclaration | undefined)?.type?.getText() ?? this.checker.typeToString(this.checker.getTypeAtLocation(node));
-        return `${node.getText()} can't be ${none} by its type. Declare it ${as} | ${none}.`;
+        const given = (made as ts.VariableDeclaration | undefined)?.type, as = given?.getText() ?? this.checker.typeToString(this.checker.getTypeAtLocation(node));
+        const said = `${node.getText()} can't be ${none} by its type. Declare it ${as} | ${none}.`;
+        if (given) return { said, ...declared(given, given, `${ts.isFunctionTypeNode(given) ? `(${as})` : as} | ${none}`) };
+        // (`const first = this.names[0]!`. What a loop or a pattern names takes no type)
+        return { said, ...made && ts.isVariableDeclaration(made) && ts.isIdentifier(made.name) && ts.isVariableStatement(made.parent.parent) ? declared(made.name, made.name, `${made.name.text}: ${as} | ${none}`) : {} };
     }
 
     /** `left op right` of two values: arithmetic, a comparison, text joined. */
@@ -10947,6 +11007,15 @@ export class Code {
     }
 }
 
+
+/** `to` for what is written from `from` to the end of `end`, as what a declaration has to be (Problem.declare). */
+function declared(from: ts.Node, end: ts.Node, to: string): Pick<Problem, "declare"> {
+    const file = from.getSourceFile(), start = from.getStart(file), { line, character } = file.getLineAndCharacterOfPosition(start);
+    return file.isDeclarationFile ? {} : { declare: { file: file.fileName, line: line + 1, column: character + 1, from: file.text.slice(start, end.end), to } };
+}
+
+/** The methods that each simulated object has, which a call by their names runs. */
+const SIMULATEDS = new Set(["destroy", "snap", "send", "setParent", "giveOwnership", "removeOwnership"]);
 
 /** What to write for a list JavaScript's Array would make: `new Array(4)`, `Array(4).fill(0)`, `Array.from(...)`. */
 function noArray(written: string): string {

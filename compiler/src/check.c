@@ -25272,6 +25272,14 @@ static bool through_admits(const program *prog, const decl *of, const comp_mask 
     return !of || mask_has(prog->sparse_mask, of->index) || mask_has(mask, of->index);
 }
 
+// ...and whether one of `row`'s, a query's, can be: each is of an archetype its filters admit as the loop comes to it.
+// What changes it from then on, in the same tick or over a task's waits, is a site that reaches that archetype or one
+// it leads to, and what an archetype could still have done is the next one's as well (expand_archetypes)
+static bool row_admits(const program *prog, const param *row, const comp_mask mask)
+{
+    return !row || (mask_subset(solid(prog, row->query_need_mask), mask) && !mask_intersects(mask, solid(prog, row->query_without_mask)));
+}
+
 // The components the sites that reach archetype `mask` add, or remove.
 // Sparse components in a site's filters don't tell it apart from the
 // archetype (its entities may or may not have them), so they're not asked.
@@ -25283,7 +25291,7 @@ static comp_mask reaching(const program *prog, const change_sites *sites, const 
         if (s->local != local) continue;
         if (s->spawn && !mask_eq(mask, solid(prog, s->spawn->spawn_mask))) continue;
         if (s->from && !filters_admit(prog, s->from, mask, NULL)) continue;
-        if (!through_admits(prog, s->of, mask)) continue;
+        if (!through_admits(prog, s->of, mask) || !row_admits(prog, s->row, mask)) continue;
         all = mask_or(all, s->comps);
     }
     return all;
@@ -25454,7 +25462,7 @@ static void derive_archetypes(const checker *c)
         next->sparse_fallback = true;
     }
     diag_error_rule((loc){1, 1, 0}, "the game can create more than %d different component combinations", MAX_ARCHETYPES);
-    diag_note("adding or removing components on an Entity from a field, a list or a query multiplies them: use 'this', or an "
+    diag_note("adding or removing components on an Entity from a field or a list multiplies them: use 'this', a query's row or an "
               "entity the code has just spawned, there or in a function it's passed to");
     diag_note("or mark components that are often added and removed '[Sparse]'");
 }
@@ -25492,7 +25500,7 @@ static bool bits_meet(const arch_bits *a, const arch_bits *b)
 // The archetypes one side of a parent_site can be in, when it's given the parent and from then on: those its
 // entity is in as the code says it (as `reaching` asks of an Add's), and every one `to` says they move to
 static arch_bits site_side(const program *prog, const arch_bits *to, const decl *from, const expr *spawn, const decl *of,
-                           const bool local)
+                           const param *row, const bool local)
 {
     arch_bits all = {{0}};
     for (int a = 0; a < prog->archetypes.count; a++) {
@@ -25501,6 +25509,7 @@ static arch_bits site_side(const program *prog, const arch_bits *to, const decl 
         if (spawn && !mask_eq(mask, solid(prog, spawn->spawn_mask))) continue;
         if (from && !filters_admit(prog, from, mask, NULL)) continue;
         if (!through_admits(prog, of, mask)) continue; // An Entity<T>'s: an archetype that holds T
+        if (!row_admits(prog, row, mask)) continue;    // A query's row's: one the query asks for
         bits_or(&all, &to[a]);
     }
     return all;
@@ -25662,7 +25671,8 @@ bool takes_owner(const program *prog, const comp_mask mask)
 
 static bool same_site(const change_site *a, const change_site *b)
 {
-    return a->local == b->local && a->from == b->from && a->of == b->of && mask_eq(a->comps, b->comps) && !a->spawn == !b->spawn
+    return a->local == b->local && a->from == b->from && a->of == b->of && a->row == b->row
+        && mask_eq(a->comps, b->comps) && !a->spawn == !b->spawn
         && (!a->spawn || mask_eq(a->spawn->spawn_mask, b->spawn->spawn_mask));
 }
 
@@ -25705,8 +25715,8 @@ static void derive_owned(const checker *c)
         }
         for (int s = 0; s < sites; s++) {
             const parent_site *site = &prog->parent_sites.items[s];
-            children[s] = site_side(prog, to, site->child_from, site->child_spawn, site->child_of, site->local);
-            parents[s] = site_side(prog, to, site->parent_from, site->parent_spawn, site->parent_of, site->local);
+            children[s] = site_side(prog, to, site->child_from, site->child_spawn, site->child_of, site->child_row, site->local);
+            parents[s] = site_side(prog, to, site->parent_from, site->parent_spawn, site->parent_of, site->parent_row, site->local);
         }
         bool fresh = false;
         for (bool again = true; again;) {
@@ -25719,7 +25729,8 @@ static void derive_owned(const checker *c)
                 bool takes = false;
                 for (int a = 0; a < n && !takes; a++) takes = bits_has(&children[s], a) && takes_owner(prog, mask_or(prog->archetypes.items[a], prog->possible.items[a]));
                 if (!takes) continue;
-                const change_site change = {.comps = bit(prog->owner), .from = site->child_from, .spawn = site->child_spawn, .of = site->child_of};
+                const change_site change = {.comps = bit(prog->owner), .from = site->child_from, .spawn = site->child_spawn, .of = site->child_of,
+                                            .row = site->child_row};
                 if (given) fresh |= add_site(&prog->adds, change);
                 if (taken) fresh |= add_site(&prog->removes, change);
             }
@@ -25771,8 +25782,8 @@ static void derive_under(program *prog)
     arch_bits *children = arena_alloc(sizeof(arch_bits) * ((size_t)sites + 1u)), *parents = arena_alloc(sizeof(arch_bits) * ((size_t)sites + 1u));
     for (int s = 0; s < sites; s++) {
         const parent_site *site = &prog->parent_sites.items[s];
-        children[s] = site_side(prog, to, site->child_from, site->child_spawn, site->child_of, site->local);
-        parents[s] = site_side(prog, to, site->parent_from, site->parent_spawn, site->parent_of, site->local);
+        children[s] = site_side(prog, to, site->child_from, site->child_spawn, site->child_of, site->child_row, site->local);
+        parents[s] = site_side(prog, to, site->parent_from, site->parent_spawn, site->parent_of, site->parent_row, site->local);
     }
     for (bool again = true; again;) {
         again = false;
