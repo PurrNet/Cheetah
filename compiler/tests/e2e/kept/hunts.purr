@@ -1,0 +1,221 @@
+// Mobs that go after one player or another, rockets after a mob, and more: a client predicts of them what the game's own
+// filters say (`predict`), which turns all the time. Heroes, and mobs no filter matches, go by the setting, and with PLAIN
+// that's everything. checker.c asks the same of each thing by itself (says_of), by the rules written there.
+
+component Mob
+{
+    [Position] float2 at;
+    PlayerID target;
+    int mind;   // How it changes its mind: now and then, every few ticks, or when a hero calls it
+    int until;
+    bool lost;
+    float health;
+    int walked;
+    int bumps;
+    [Native] long tainted;
+}
+
+component Rocket { [Position] float2 at; PlayerID shooter; Entity prey; int left; [Native] long tainted; }
+component Part { int turned; [Native] long tainted; } // Under a mob, and at times it goes to another
+component Lost { }                                    // Its mob goes by the setting
+component Alarm { int rang; }                         // No position
+component Chest { int opened; int until; bool open; } // A player's own, left out while it's shut
+
+singleton Call { PlayerID whose; int until; }
+
+predict GoesForMe(Mob mob, PlayerID player, without Lost) { return mob.target == player; }
+
+// Two for one thing, and the second reads another entity
+predict Mine(Rocket rocket, PlayerID player) { return rocket.shooter == player; }
+predict AtMine(Rocket rocket, World world, PlayerID player)
+{
+    return world.Exists(rocket.prey) && world.Get<Mob>(rocket.prey).target == player;
+}
+
+predict Called(Call call, PlayerID player, with Alarm) { return call.whose == player; }
+predict Opened(Chest chest, PlayerID player) { return chest.open; }
+
+event(EarlySpawned) Fill(with Main)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    var count = 5 + random.NextInt(24);
+    for (var i = 0; i < count; i++)
+    {
+        var mob = Spawn(Mob { at = Anywhere(random, 30), target = PlayerID(random.NextInt(4)), mind = random.NextInt(4), until = random.NextInt(60), health = 30 });
+        if (i % 3 == 0) Spawn(Part).SetParent(mob, false);
+    }
+    for (var i = 0; i < 3; i++) Spawn(Alarm);
+}
+
+event(PlayerJoined joined) Bring() { Spawn(Chest, Owner { player = joined.player }); }
+
+[Before(Drive)]
+system Mark(mut Hero hero, query (Mob m, with Far) mobs, query (Hero h, with Far) heroes, query (Mob m) all, query (Hero h) others, Time time)
+{
+    foreach (var row in mobs) if (Within(row.m.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
+    foreach (var row in heroes) if (Within(row.h.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
+    foreach (var row in all) if (row.m.tainted != 0 && Within(row.m.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
+    foreach (var row in others) if (row.h.tainted != 0 && Within(row.h.at, hero.at, 1.5)) hero.tainted = time.tick + 1;
+}
+
+// A mob hears a hero 6 away, and bumps into other mobs
+[After(Mark), Before(Drive)]
+system MarkMobs(mut Mob mob, query (Hero h, with Far) heroes, query (Mob m, with Far) mobs, query (Hero h) others, query (Mob m) all, Time time)
+{
+    foreach (var row in heroes) if (Within(row.h.at, mob.at, 6)) mob.tainted = time.tick + 1;
+    foreach (var row in others) if (row.h.tainted != 0 && Within(row.h.at, mob.at, 6)) mob.tainted = time.tick + 1;
+    foreach (var row in mobs) if (Within(row.m.at, mob.at, 1)) mob.tainted = time.tick + 1;
+    foreach (var row in all) if (row.m.tainted != 0 && Within(row.m.at, mob.at, 1)) mob.tainted = time.tick + 1;
+}
+
+[After(MarkMobs), Before(Drive)]
+system MarkRockets(mut Rocket rocket, query (Mob m, with Far) mobs, query (Mob m) all, Time time)
+{
+    foreach (var row in mobs) if (row.entity == rocket.prey || Within(row.m.at, rocket.at, 8)) rocket.tainted = time.tick + 1;
+    foreach (var row in all) if (row.m.tainted != 0 && (row.entity == rocket.prey || Within(row.m.at, rocket.at, 8))) rocket.tainted = time.tick + 1;
+}
+
+// A rocket far away may hit one, or may not have
+[After(MarkRockets), Before(Drive)]
+system MarkHit(mut Mob mob, query (Rocket r, with Far) rockets, query (Rocket r) all, Time time)
+{
+    foreach (var row in rockets) if (Within(row.r.at, mob.at, 1)) mob.tainted = time.tick + 1;
+    foreach (var row in all) if (row.r.tainted != 0 && Within(row.r.at, mob.at, 1)) mob.tainted = time.tick + 1;
+}
+
+[After(Drive)]
+system Fire(Controls input, mut Hero hero, Owner owner)
+{
+    hero.hits = input.act ? 1 : 0; // It calls
+    if (hero.cooling > 0) { hero.cooling -= 1; return; }
+    if (!input.fire) return;
+    hero.cooling = 15;
+    Spawn(Rocket { tainted = hero.tainted, at = hero.at, shooter = owner.player, left = 100 });
+}
+
+[After(Fire)]
+system Home(mut Rocket rocket, World world, query (Mob mob) mobs)
+{
+    rocket.left -= 1;
+    if (!world.Exists(rocket.prey))
+    {
+        mut var best = 64.0;
+        foreach (var row in mobs)
+        {
+            var near = Math.LengthSq(row.mob.at - rocket.at);
+            if (near < best) { best = near; rocket.prey = row.entity; }
+        }
+    }
+    else
+    {
+        var way = world.Get<Mob>(rocket.prey).at - rocket.at;
+        var far = Math.Length(way);
+        if (far > 0.01) rocket.at += way / far * Math.Min(far, 0.15);
+    }
+    if (rocket.left <= 0) this.Destroy();
+}
+
+[After(Home)]
+system Hit(mut Mob mob, query (Rocket rocket) rockets)
+{
+    foreach (var row in rockets) if (Math.LengthSq(row.rocket.at - mob.at) < 0.25) mob.health -= 1;
+    if (mob.health <= 0) this.Destroy();
+}
+
+// Who one goes after: a hero who calls has those within 6 that listen come, which a guess of their input has wrong
+[After(Hit)]
+system Choose(mut Mob mob, query (Hero h, Owner o) heroes)
+{
+    if (mob.mind != 3) return;
+    foreach (var row in heroes)
+    {
+        if (row.h.hits == 0 || Math.LengthSq(row.h.at - mob.at) > 36) continue;
+        mob.target = row.o.player;
+        mob.until = 60;
+    }
+}
+
+[After(Choose)]
+system Mind(mut Mob mob)
+{
+    mob.until -= 1;
+    if (mob.until > 0) return;
+    mob.until = mob.mind == 0 ? 1 + Random.NextInt(6) : mob.mind == 1 ? 1 + Random.NextInt(25) : 20 + Random.NextInt(100);
+    mob.target = PlayerID(Random.NextInt(4));
+    if (Random.NextInt(6) != 0) return;
+    mob.lost = !mob.lost;
+    if (mob.lost) this.Add(Lost);
+    else this.Remove(Lost);
+}
+
+// It goes after its target wherever that is
+[After(Mind)]
+system MarkChase(mut Mob mob, query (Owner o, with Hero, with Far) heroes, query (Hero h, Owner o) others, Time time)
+{
+    foreach (var row in heroes) if (row.o.player == mob.target) mob.tainted = time.tick + 1;
+    foreach (var row in others) if (row.h.tainted != 0 && row.o.player == mob.target) mob.tainted = time.tick + 1;
+}
+
+[After(MarkChase)]
+system Chase(mut Mob mob, query (Hero h, Owner o) heroes)
+{
+    foreach (var row in heroes)
+    {
+        if (row.o.player != mob.target) continue;
+        var way = row.h.at - mob.at;
+        var far = Math.Length(way);
+        if (far > 1) mob.at += way / far * 0.06;
+        mob.walked += 1;
+    }
+}
+
+[After(Chase)]
+system Bump(mut Mob mob, query (Mob m) others)
+{
+    foreach (var row in others)
+    {
+        var way = mob.at - row.m.at;
+        var near = Math.LengthSq(way);
+        if (near > 1 || near < 0.0001) continue;
+        mob.at += way * 0.05;
+        mob.bumps += 1;
+    }
+}
+
+[After(Bump)]
+system Pass(mut Part part, query (Mob mob) mobs, query (with Mob, with Far) far, Time time)
+{
+    part.turned += 1;
+    if (part.turned % 45 != 0) return;
+    foreach (var row in far) part.tainted = time.tick + 1; // Chosen among all there are
+    foreach (var row in mobs) if (row.mob.tainted != 0) part.tainted = time.tick + 1;
+    mut var left = Random.NextInt(8);
+    foreach (var row in mobs)
+    {
+        if (left == 0) this.SetParent(row.entity, false);
+        left -= 1;
+    }
+}
+
+system Cry(mut Call call)
+{
+    call.until -= 1;
+    if (call.until > 0) return;
+    call.until = 3 + Random.NextInt(50);
+    call.whose = PlayerID(Random.NextInt(4));
+}
+
+[After(Cry)]
+system Ring(mut Alarm alarm) { alarm.rang += 1; }
+
+system Open(mut Chest chest)
+{
+    chest.opened += 1;
+    chest.until -= 1;
+    if (chest.until > 0) return;
+    chest.open = !chest.open;
+    chest.until = 1 + Random.NextInt(chest.open ? 40 : 30);
+}
+
+view LookMobs(Mob it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+view LookRockets(Rocket it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
