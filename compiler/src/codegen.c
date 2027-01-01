@@ -16622,12 +16622,13 @@ static void gen_show_part(gen *g, sb *o, const type t, const char *v)
 }
 
 // The i-th value type text might show: the program's, its maps' entries,
-// then the engine's skinned values (Bone, Pose...), which aren't its decls.
+// then the engine's skinned values (Bone, Pose...) and Task, which aren't its decls.
 static const decl *shown_decl(const program *prog, const int i)
 {
     if (i < prog->decls.count) return prog->decls.items[i];
     if (i < prog->decls.count + prog->maps.count) return prog->maps.items[i - prog->decls.count]->entry;
-    return prog->skinned_types.items[i - prog->decls.count - prog->maps.count];
+    const int rest = i - prog->decls.count - prog->maps.count;
+    return rest < prog->skinned_types.count ? prog->skinned_types.items[rest] : prog->task_handles.items[rest - prog->skinned_types.count];
 }
 
 // Text for what text shows by what's in it (decl.shown): values with fields
@@ -16639,7 +16640,7 @@ static void gen_show_helpers(gen *g)
     const program *prog = g->prog;
     sb *o = &g->c;
     bool any = false, rings = false;
-    const int shown_count = prog->decls.count + prog->maps.count + prog->skinned_types.count;
+    const int shown_count = prog->decls.count + prog->maps.count + prog->skinned_types.count + prog->task_handles.count;
     for (int i = 0; i < shown_count; i++) { // Value types, then the maps' entries and the engine's skinned values
         const decl *d = shown_decl(prog, i);
         if (!d || !d->shown) continue;
