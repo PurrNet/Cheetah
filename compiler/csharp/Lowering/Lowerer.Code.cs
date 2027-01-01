@@ -882,7 +882,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (target.Parent is ArgumentSyntax arg && (arg.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) || arg.RefKindKeyword.IsKind(SyntaxKind.OutKeyword))
                         && IsKeptBody(p.Type) && HeldOf(target, code) is Held held && (held.Kind == Hold.Own || held.Kind == Hold.Lookup))
                         continue;
-                    if (SayCopies || CopiedParameter(p, body))
+                    if (SaysNames(p.Type) || CopiedParameter(p, body))
                     {
                         if (!copiedParameters.Any(known => Same(known, p)))
                             copiedParameters.Add(p);
