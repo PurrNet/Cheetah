@@ -11407,6 +11407,7 @@ static const expr *foreach_place(gen *g, const expr *e)
         sb_printf(&g->c, "%s = ", const_decl(e->object->type, whose));
         gen_expr(g, &g->c, e->object);
         sb_put(&g->c, ";\n");
+        line(g, &g->c, "(void)%s;", whose); // (What goes through it can go by the address found before a loop: once_at)
         task_declare(g, whose, e->object->type);
         path->object = NEW(expr);
         *path->object = *e->object;
