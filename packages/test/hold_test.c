@@ -204,6 +204,35 @@ TEST(a_held_body_that_wakes_is_between_what_touches_it)
     B(DestroyWorld)(world);
 }
 
+// Near bodies that leave a held one at once, as one that's put elsewhere does, or slowly: it stays asleep where it is.
+TEST(a_held_body_sleeps_on_when_near_ones_leave_it)
+{
+    const B(WorldId) world = world_new();
+    const B(BodyId) far[1] = {ball(world, 0, 0, 0)};
+    const B(BodyId) near[2] = {ball(world, -1.3f, 0, 1), ball(world, 1.3f, 0, -1)};
+    steps(world, 1);
+    B(World_HoldBodies)(world, far, 1);
+    PURR_CHECK(B(World_GetAwakeBodyCount)(world) == 2);
+    for (int i = 0; i < 30; i++) {
+        B(Body_SetLinearVelocity)(near[0], VEC(1, 0));
+        B(Body_SetLinearVelocity)(near[1], VEC(-1, 0));
+        steps(world, 1);
+    }
+    PURR_CHECK(x_of(near[0]) > -1.02f && x_of(near[1]) < 1.02f); // Both touch it
+#if HOLD_2D
+    b2Body_SetTransform(near[0], (b2Pos){0, 20}, b2MakeRot(0));
+    b2Body_SetTransform(near[1], (b2Pos){1.05f, 0}, b2MakeRot(0));
+#else
+    b3Body_SetTransform(near[0], (b3Pos){0, 20, 0}, b3Quat_identity);
+    b3Body_SetTransform(near[1], (b3Pos){1.05f, 0, 0}, b3Quat_identity);
+#endif
+    B(Body_SetLinearVelocity)(near[1], VEC(1, 0));
+    steps(world, 1);
+    PURR_CHECK(!B(Body_IsAwake)(far[0]) && x_of(far[0]) == 0.0f);
+    PURR_CHECK(B(World_IsHolding)(world));
+    B(DestroyWorld)(world);
+}
+
 // The world as a client that let go of it makes it again from the match's image, which has the held bodies asleep
 static void image_again(const B(WorldId) world)
 {

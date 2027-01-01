@@ -188,7 +188,7 @@ static void b2DestroyContactsBetweenBodies( b2World* world, b2Body* bodyA, b2Bod
 		if ( contact->edges[otherEdgeIndex].bodyId == otherBodyId )
 		{
 			// Careful, this removes the contact from the current doubly linked list
-			b2DestroyContact( world, contact );
+			b2DestroyContact( world, contact, true );
 		}
 	}
 

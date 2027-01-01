@@ -179,7 +179,7 @@ static void b2DestroyBodyContacts( b2World* world, b2Body* body )
 
 		b2Contact* contact = b2Array_Get( world->contacts, contactId );
 		edgeKey = contact->edges[edgeIndex].nextKey;
-		b2DestroyContact( world, contact );
+		b2DestroyContact( world, contact, true );
 	}
 
 	b2ValidateSolverSets( world );
