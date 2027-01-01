@@ -39,6 +39,11 @@ void Unit_heal() given (mut Unit purrSelf)
     purrSelf.hp += 1;
 }
 
+void Unit_pop() given (mut Unit purrSelf)
+{
+    purrSelf.hp = 0;
+}
+
 event(EarlySpawned) Squad_start(with Main)
 {
     Spawn(Squad, Transform);
@@ -53,6 +58,14 @@ bool Squad_living(Entity<Unit> unit) given (World purrWorld)
 system Squad_tick(mut Squad purrSelf, World purrWorld)
 {
     int limit = 3;
+    foreach (var u in purrSelf.units)
+    {
+        Unit_pop() at u;
+    }
+    foreach (var u in purrSelf.units)
+    {
+        Unit_pop() at u;
+    }
     purrSelf.any = purrSelf.scores.Any(s) { return s > limit; } && purrSelf.scores.All(s) { return s >= 0; };
     if (!purrSelf.units.Any(u) { return Squad_living(u); })
     {
