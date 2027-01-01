@@ -1666,6 +1666,11 @@ PURR_TEST(a_checkpoint_loads_into_a_build_of_another_layout)
                    && memcmp(checkpoint_loaded, same ? old.bytes : expected, checkpoint_loaded_size) == 0);
         free(world);
     }
+    // One of another version is none this build reads, as what it says of a world can be laid out otherwise
+    memcpy(copy, saved, size);
+    copy[4]--;
+    PURR_CHECK(!purr_checkpoint_unpack(copy, size, "arena", &old_layout, &saving, false, &world, &player, &loaded));
+    PURR_CHECK(!world && strcmp(loaded.carried.failed, "arena was saved by another version of purr") == 0);
     free(copy);
     free(saved);
     free(expected);

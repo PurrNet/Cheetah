@@ -27,6 +27,10 @@
 // Free-slot allocation always takes the lowest free slot (from `alive` via
 // per-chunk word masks and a chunk bitmap), so slot placement is 100%
 // deterministic from `alive` alone with no free-list order to serialize.
+// Where a system's runs on several threads make objects, each run has places of
+// its own, and takes the lowest of those (below, A system's runs on threads).
+// Some chunks in between have no object then: they all have the store's empty
+// pages (`none`), which are written to as any shared page is.
 //
 // Deferred reclamation (DRC): newly allocated slots and slots whose refcount
 // reaches 0 are recorded in `zct` and only reclaimed in `purr_objects_reclaim`
@@ -46,8 +50,10 @@
 
 #if defined(__GNUC__) || defined(__clang__)
 #define PURR_STORE_COLD __attribute__((noinline, cold))
+#define PURR_STORE_AWAY __attribute__((noinline)) // (Cold ones are made small, not quick)
 #else
 #define PURR_STORE_COLD
+#define PURR_STORE_AWAY
 #endif
 
 typedef struct purr_objects_desc {
@@ -90,6 +96,7 @@ typedef struct purr_store {
     uint32_t twice;            // ...and of those that more than one place has, by their counts
     uint32_t first_free_chunk; // Lowest chunk with a free slot, or `chunks` when all are full
     purr_page **pages;         // [chunk * total_cols + col]
+    purr_page **none;          // [col] What a chunk no object is in has for pages, beside others; NULL until there's one
     uint8_t ***rcols;          // [col][chunk] -> purr_page_data(page), always valid for reading
     uint8_t ***wcols;          // [col][chunk] -> purr_page_data(page) when owned & dirty (refs==1), else NULL
     uint8_t **rslab;           // Backing array for rcols (total_cols * room)
@@ -107,7 +114,7 @@ typedef struct purr_store {
     uint32_t collect_at;       // Live objects past which rings are looked for again (store.c). Hashed, packed, delta'd
     uint32_t now;              // What a key says of when an object was made: the match's clock
     purr_page ***was;          // [col][chunk] The pages a system's tasks on several threads write copies of (purr_stores_apart)
-    uint32_t was_room;
+    uint32_t was_room, was_chunks;
     struct purr_store *local;  // In what this machine's own code is given for the match's (purr_stores_beside): its own store
     const struct purr_store *heard; // ...and the one with the objects of the events being delivered
     const purr_objects_desc *between; // ...and in what's read between two frames, the type: some it keeps may be gone since the last
@@ -118,6 +125,9 @@ typedef struct purr_store {
     purr_objects_origin *origins; // In one with an event's objects: what each is a copy of
     uint32_t origin_room;
     struct purr_objects_blank *blank; // ...and what the one beside it has for `wcols`, as it changes none
+    struct purr_objects_runs *runs;      // In what a task of a system in runs is given for the match's: what its runs make and count
+    struct purr_objects_runs *runs_kept; // ...and in the match's own, the memory of that for the next such system
+    bool in_runs;                        // ...while one is in them (purr_stores_runs_begin)
 } purr_store;
 
 // Thread-local active world's stores array, for generated own/release/list helpers that don't take `purr_world *`.
@@ -623,6 +633,14 @@ static inline bool purr_objects_fresh(const purr_store *st, const purr_objects_d
     return (((const uint32_t *)(const void *)st->rcols[desc->data_cols + 1u][idx >> PURR_STORE_SHIFT])[idx & PURR_STORE_MASK] & PURR_STORE_FRESH) != 0u;
 }
 
+// (The rest of the functions below, where the page of counts isn't this store's to write: it's shared, or this is what a
+// task of a system in runs has, whose runs keep what they change of objects that were there for later. `count`: a new one's)
+PURR_STORE_AWAY void purr_objects_retain_slow(purr_store *st, const purr_objects_desc *desc, uint32_t idx);
+PURR_STORE_AWAY void purr_objects_release_slow(purr_store *st, const purr_objects_desc *desc, uint32_t idx, bool now);
+PURR_STORE_COLD void purr_objects_count_slow(purr_store *st, const purr_objects_desc *desc, uint32_t idx, uint32_t count);
+// A new object in what such a task has, with that count
+PURR_STORE_AWAY uint32_t purr_objects_alloc_run(purr_store *view, const purr_objects_desc *desc, uint32_t count);
+
 // Fast inline refcount retain/release/assign. (One that's still its row's own isn't in `twice` until it's the match's.)
 static inline void purr_objects_retain(purr_store *st, const purr_objects_desc *desc, const uint32_t id)
 {
@@ -630,8 +648,11 @@ static inline void purr_objects_retain(purr_store *st, const purr_objects_desc *
     if (__builtin_expect(idx >= st->count, 0)) return;
     const uint32_t c = idx >> PURR_STORE_SHIFT;
     const uint32_t rc_col = desc->data_cols + 1u;
-    uint8_t *base = st->wcols[rc_col][c];
-    if (__builtin_expect(!base, 0)) base = purr_objects_own_col(st, desc, rc_col, c);
+    uint8_t *const base = st->wcols[rc_col][c];
+    if (__builtin_expect(!base, 0)) {
+        purr_objects_retain_slow(st, desc, idx);
+        return;
+    }
     const uint32_t had = ((uint32_t *)(void *)base)[idx & PURR_STORE_MASK]++;
     if (had == 1u) st->twice++;
     else if (desc->rows && had == PURR_STORE_FRESH) purr_objects_keep(st, idx);
@@ -643,8 +664,11 @@ static inline void purr_objects_release(purr_store *st, const purr_objects_desc 
     if (__builtin_expect(idx >= st->count, 0)) return;
     const uint32_t c = idx >> PURR_STORE_SHIFT;
     const uint32_t rc_col = desc->data_cols + 1u;
-    uint8_t *base = st->wcols[rc_col][c];
-    if (__builtin_expect(!base, 0)) base = purr_objects_own_col(st, desc, rc_col, c);
+    uint8_t *const base = st->wcols[rc_col][c];
+    if (__builtin_expect(!base, 0)) {
+        purr_objects_release_slow(st, desc, idx, false);
+        return;
+    }
     uint32_t *r = &((uint32_t *)(void *)base)[idx & PURR_STORE_MASK];
     if (desc->rows && *r == PURR_STORE_FRESH) return;
     if (*r == 2u) st->twice--;
@@ -684,8 +708,11 @@ static inline void purr_objects_release_now(purr_store *st, const purr_objects_d
     if (__builtin_expect(idx >= st->count, 0)) return;
     const uint32_t c = idx >> PURR_STORE_SHIFT;
     const uint32_t rc_col = desc->data_cols + 1u;
-    uint8_t *base = st->wcols[rc_col][c];
-    if (__builtin_expect(!base, 0)) base = purr_objects_own_col(st, desc, rc_col, c);
+    uint8_t *const base = st->wcols[rc_col][c];
+    if (__builtin_expect(!base, 0)) {
+        purr_objects_release_slow(st, desc, idx, true);
+        return;
+    }
     uint32_t *r = &((uint32_t *)(void *)base)[idx & PURR_STORE_MASK];
     if (*r == 2u) st->twice--;
     if (__builtin_expect(*r > 0u && --(*r) == 0u, 0)) {
@@ -778,11 +805,12 @@ static inline uint32_t purr_objects_alloc(purr_store *st, const purr_objects_des
 // scratch area, and counts for nothing.
 static inline uint32_t purr_objects_alloc_row(purr_store *st, const purr_objects_desc *desc)
 {
+    if (__builtin_expect(st->runs != NULL, 0)) return purr_objects_alloc_run(st, desc, PURR_STORE_FRESH);
     const uint32_t id = purr_objects_alloc_raw(st, desc, true), idx = id - 1u;
     const uint32_t c = idx >> PURR_STORE_SHIFT, rc_col = desc->data_cols + 1u;
-    uint8_t *base = st->wcols[rc_col][c];
-    if (__builtin_expect(!base, 0)) base = purr_objects_own_col(st, desc, rc_col, c);
-    ((uint32_t *)(void *)base)[idx & PURR_STORE_MASK] = PURR_STORE_FRESH;
+    uint8_t *const base = st->wcols[rc_col][c];
+    if (__builtin_expect(!base, 0)) purr_objects_count_slow(st, desc, idx, PURR_STORE_FRESH);
+    else ((uint32_t *)(void *)base)[idx & PURR_STORE_MASK] = PURR_STORE_FRESH;
     return id;
 }
 
@@ -792,9 +820,9 @@ static inline uint32_t purr_objects_alloc_owned(purr_store *st, const purr_objec
     const uint32_t idx = id - 1u;
     const uint32_t c = idx >> PURR_STORE_SHIFT;
     const uint32_t rc_col = desc->data_cols + 1u;
-    uint8_t *base = st->wcols[rc_col][c];
-    if (__builtin_expect(!base, 0)) base = purr_objects_own_col(st, desc, rc_col, c);
-    ((uint32_t *)(void *)base)[idx & PURR_STORE_MASK] = 1u;
+    uint8_t *const base = st->wcols[rc_col][c];
+    if (__builtin_expect(!base, 0)) purr_objects_count_slow(st, desc, idx, 1u);
+    else ((uint32_t *)(void *)base)[idx & PURR_STORE_MASK] = 1u;
     return id;
 }
 
@@ -925,6 +953,66 @@ void purr_stores_land(purr_store *stores, const purr_objects_cycle_hooks *hooks,
 // had, which is in them too. A system does it as it ends, for the ones it can have let go of: others can be running on
 // other threads, with their own.
 void purr_stores_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hooks, const uint16_t *which, uint32_t count, void *ctx);
+
+// ---- A system's runs on threads
+//
+// A per-entity system that makes objects, or changes which places have one, can go through its entities on several threads
+// too, where no row reads what another changes (purrc's objects_alone.inc). A number an object gets is part of the match, and
+// so are its count and the order in which objects nothing has any more go. So such a system goes in PURR_HEAP_RUNS runs, as
+// one that changes text and lists does (purr/heap.h, A heap in runs), which are the same however many threads there are:
+//
+// - a run has places of its own in a store: 32 side by side in each of the first 16 chunks, then every 32nd chunk whole. It
+//   gives an object the lowest of them that's free. So numbers depend on the run's own rows and the match, no two runs write
+//   the same bytes, and the store of a small match stays in one chunk. All runs' objects are at most this many places from
+//   the first: 16 chunks, and one in 32 more for each 1,024 objects of the run that has the most. Chunks in between that no
+//   run reached take no memory (purr_store.none);
+// - what a row makes and nothing has by its end is gone then, and its place free for the next row of the run;
+// - an object that was there as the system began stays to its end, whatever a row lets go of: another run may have read it
+//   from a place this system doesn't change, and have given it to one more. Each run keeps what its rows give to places and
+//   take from them of such objects, and once all are done, their counts are changed by that, in the runs' order, and those
+//   nothing has any more go.
+//
+// A task has the match's stores as it sees them (purr_stores_run_enter): the tables of those its system makes objects in are
+// its own, and the first task to make one in a chunk gives it pages for all of them, which the match has once all are done.
+typedef struct purr_objects_part {
+    const uint16_t *makes, *counts, *reads; // The stores it makes objects in, those of which it gives objects to places or takes
+                                            // them alone, and every other its code can get to
+    uint32_t make_count, count_count, read_count;
+    uint32_t stores; // The match's
+} purr_objects_part;
+
+// How much its rows have to do for a system to go in runs (in purrc's units: its rows, times what it reckons one costs), for
+// what that takes beside them. With less it goes through them in their order on one thread, and each object has the lowest
+// free place of all. What decides is the match alone.
+#ifndef PURR_OBJECT_RUNS_WORK
+#define PURR_OBJECT_RUNS_WORK 100000u
+#endif
+
+// What a system in runs changes of the match's heaps: each of them, for the run the thread is on, and all runs together
+// (purr_heap_flush, purr_heap_runs_join).
+typedef struct purr_objects_heaps {
+    void *world;
+    void (*flush)(void *world), (*join)(void *world);
+} purr_objects_heaps;
+
+// From so many objects on that go at the end of such a system, what they had goes in runs too, on threads: each object's in
+// the run its place is one of. (A test's few go that way too, with their cost, as purrc reckons work, more than it is)
+#ifndef PURR_OBJECTS_GONE_RUNS
+#define PURR_OBJECTS_GONE_RUNS 512u
+#define PURR_OBJECTS_GONE_COST 130u
+#endif
+
+// Before the system's tasks, on one thread; and after them, when what its runs made is the match's.
+void purr_stores_runs_begin(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part);
+void purr_stores_runs_end(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part);
+// ...and then those of the stores `which` that nothing has any more go, with what only they had (purr_stores_reclaim).
+void purr_stores_runs_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part,
+                              const purr_objects_heaps *heaps, const uint16_t *which, uint32_t count);
+// The stores as one of its tasks has them, to use from here on (purr_stores_use), and to let go of at its end.
+purr_store *purr_stores_run_enter(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part);
+void purr_stores_run_leave(purr_store *views, const purr_objects_part *part);
+// At the end of each row, before its scratch memory goes, on the run its thread is on (purr_heap_run_enter).
+void purr_stores_run_row(purr_store *views, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part);
 
 bool purr_objects_collect_cycles(purr_store *stores, uint32_t store_count,
                                const purr_objects_cycle_hooks *hooks, void *ctx);

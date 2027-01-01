@@ -23,7 +23,7 @@
 #endif
 
 #define MAGIC 0x4B444954u // "TIDK"
-#define VERSION 1u
+#define VERSION 2u // 2: a store's objects alone (purr_objects_pack)
 
 // The file: this, then the layout (purr_layout_pack) and the world's bytes (purr_game.pack_world), each from an
 // 8-byte boundary
