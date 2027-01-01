@@ -46,6 +46,9 @@ private:
 		int32 Group = INDEX_NONE; // Its sync group
 		FPurrAnimGraph::ELeads Leads = FPurrAnimGraph::ELeads::ByWeight;
 		bool bJoinsLate = false;
+		FPurrAnimGraph::EWay Way = FPurrAnimGraph::EWay::Straight; // ...to an evaluator's time
+		double StartsFrom = -1;
+		bool bWaits = false; // ...and where that time was as it was left, once it was
 	};
 	// The sync markers sequences are matched by, in a loop's order, and how far through the round each is. A round is as many
 	// Turns of the loop with the most markers as it takes until all of them are at their first again together
@@ -92,6 +95,7 @@ private:
 	FClauses Holds(FValue A, FValue B, FPurrAnimGraph::EMode Mode, const UEdGraphNode* At);
 	FClauses RuleIn(const UEdGraph* Graph);
 	FClauses And(const FClauses& A, const FClauses& B, const UEdGraphNode* At);
+	bool Unasked(const UAnimStateNodeBase* State) const;
 	FValue Measured(const UEdGraphNode* Getter);
 	int32 Ease(EAlphaBlendOption By, const UCurveFloat* Custom);
 

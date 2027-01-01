@@ -338,6 +338,16 @@ Checks** to let things fall on.
 has it off by default, so hit bones that came into a trigger before no longer do until you turn it on. The build warns of a
 trigger and of hit bones that nothing is told of.
 
+**Which notifies the match hears** is now what the animation says, as in Unreal:
+
+- Of a blend space, those of the animation that shows most. Set its **Notify Trigger Mode** to **All Animations** to hear
+  the others.
+- Of an evaluator, none while its **Teleport to Explicit Time** is on, as it is by default. Turn it off to hear those on the way.
+- A notify's **Trigger Weight Threshold** and **Trigger on Follower** count.
+
+**A transition from a state to itself** is taken where its **Allow Inertialization for Self Transitions** is on. And root motion
+that turns an Actor turns it all the way while its animation blends in, as in Unreal.
+
 **The build now warns of every setting you changed that does nothing in the match**, such as a component's **Inertia Tensor
 Scale**. Nothing plays differently.
 :::

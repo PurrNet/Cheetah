@@ -44,6 +44,7 @@ public:
 		Ticks++;
 		Animator->SetFloat(TEXT("Speed"), Ticks < 20 ? 0.0f : Ticks < 70 ? 150.0f : Ticks < 120 ? 300.0f : Ticks < 126 ? 0.0f : Ticks < 150 ? 220.0f : 0.0f);
 		Animator->SetFloat(TEXT("Lean"), Ticks < 40 ? 0.0f : Ticks < 100 ? 0.5f : 1.0f);
+		Animator->SetFloat(TEXT("Along"), (Ticks % 90) / 100.0f); // To 0.89 and back to 0
 		Animator->SetInteger(TEXT("Stance"), Ticks < 30 ? 0 : Ticks < 80 ? 1 : Ticks < 130 ? 2 : 0);
 		Animator->SetBool(TEXT("Strike"), Ticks == 50 || (Ticks >= 90 && Ticks < 95));
 		if (bTurns) AddActorWorldRotation(FRotator(0, 2, 0));

@@ -454,6 +454,8 @@ TArray<FPurrAnimBake::FEvent> FPurrAnimBake::EventsOf(const FPurrAnimGraph::FCli
 		FEvent& New = Out.AddDefaulted_GetRef();
 		New.Time = FMath::Clamp(At, 0.0, Length);
 		New.Name = Name.ToString();
+		New.Least = One.TriggerWeightThreshold > ZERO_ANIMWEIGHT_THRESH ? One.TriggerWeightThreshold : 0;
+		New.bFollows = One.bTriggerOnFollower;
 		double Int = 0;
 		const auto Give = [&](const UStruct* From, const void* Value)
 		{
@@ -506,6 +508,8 @@ FString FPurrAnimBake::Clip(const FPlayed& Its, const FPurrAnimGraph::FClip& Is)
 		Event.Say(TEXT("float"), One.Float, 0);
 		Event.Index(TEXT("int"), One.Int, 0);
 		Event.Text(TEXT("string"), One.Text);
+		Event.Say(TEXT("least"), One.Least, 0);
+		Event.Flag(TEXT("follows"), One.bFollows);
 		Events.Add(Event.Object());
 	}
 	Out.List(TEXT("events"), Events);
@@ -548,6 +552,7 @@ namespace
 			Is.Text(TEXT("takes"), One.Takes == FPurrAnimGraph::ETakes::Part ? TEXT("Part") : One.Takes == FPurrAnimGraph::ETakes::Whole ? TEXT("Whole") : TEXT("Cubic"));
 			Is.Flag(TEXT("early"), One.bEarly);
 			Is.Flag(TEXT("stops"), One.bStops);
+			Is.Flag(TEXT("again"), One.bAgain);
 			Out.Add(Is.Object());
 		}
 		return Out;
@@ -593,6 +598,8 @@ namespace
 		Is.Flag(TEXT("normalized"), One.bNormalized);
 		Is.Flag(TEXT("led"), One.bLed);
 		Is.Flag(TEXT("paces"), One.bPaces);
+		const TCHAR* const Tells[] = { TEXT("Each"), TEXT("All"), TEXT("Most"), TEXT("None") };
+		if (One.Tells != FPurrAnimGraph::ETells::Each) Is.Text(TEXT("tells"), Tells[int32(One.Tells)]);
 		if (One.bPlane)
 		{
 			FFields Goes;
@@ -693,6 +700,9 @@ FString FPurrAnimBake::Controller(const FPlayed& Its)
 		Is.Flag(TEXT("addedOnMesh"), One.bAddedOnMesh);
 		Is.Flag(TEXT("startsOver"), One.bStartsOver);
 		Is.Flag(TEXT("waits"), One.bWaits);
+		const TCHAR* const Ways[] = { TEXT("Straight"), TEXT("None"), TEXT("Nearest"), TEXT("Forwards") };
+		if (One.Way != FPurrAnimGraph::EWay::Straight) Is.Text(TEXT("way"), Ways[int32(One.Way)]);
+		Is.Say(TEXT("startsFrom"), One.StartsFrom, -1);
 		if (One.Group != INDEX_NONE)
 		{
 			const TCHAR* const Leads[] = { TEXT("ByWeight"), TEXT("Always"), TEXT("Never"), TEXT("Alone") };

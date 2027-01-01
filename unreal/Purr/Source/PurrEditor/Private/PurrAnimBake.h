@@ -49,8 +49,9 @@ private:
 	};
 	struct FEvent
 	{
-		double Time = 0, Float = 0;
+		double Time = 0, Float = 0, Least = 0;
 		int32 Int = 0;
+		bool bFollows = false;
 		FString Text, Name;
 	};
 	void Fail(const FString& Why);

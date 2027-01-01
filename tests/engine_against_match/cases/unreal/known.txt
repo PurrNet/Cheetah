@@ -127,6 +127,7 @@ animation/states/inertialized: differs: inertialized transitions are other than 
 animation/states/long_blends: differs: a transition that begins before the last one is over is mixed otherwise
 animation/states/notify_in_a_blend: differs: a transition that begins before the last one is over is mixed otherwise
 animation/notifies/backwards: differs: a notify isn't told of an animation that plays backwards
+animation/timed/once: differs: a notify isn't told of an animation that plays backwards
 animation/notifies/several: differs: of an animation at ten times its speed, some notifies are left out
 
 # Blueprints

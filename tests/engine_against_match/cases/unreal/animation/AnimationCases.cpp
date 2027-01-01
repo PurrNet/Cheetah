@@ -4,10 +4,12 @@
 #include "AnimGraphNode_ApplyAdditive.h"
 #include "AnimGraphNode_BlendListByBool.h"
 #include "AnimGraphNode_BlendListByInt.h"
+#include "AnimGraphNode_BlendSpaceEvaluator.h"
 #include "AnimGraphNode_BlendSpacePlayer.h"
 #include "AnimGraphNode_Inertialization.h"
 #include "AnimGraphNode_LayeredBoneBlend.h"
 #include "AnimGraphNode_SaveCachedPose.h"
+#include "AnimGraphNode_SequenceEvaluator.h"
 #include "AnimGraphNode_TwoWayBlend.h"
 #include "AnimGraphNode_UseCachedPose.h"
 #include "AnimStateConduitNode.h"
@@ -74,14 +76,37 @@ namespace
 	}
 	UAnimSequence* Swing() { return Swing(TEXT("Against_Swing"), { 0.25f }); }
 
-	// One whose first bone goes ahead by so much, and turns
+	// One that swings and steps, whose notifies are set up otherwise
+	UAnimSequence* Told(const TCHAR* Name, UAnimSequence* (*Like)(), TFunctionRef<void(FAnimNotifyEvent&)> Set)
+	{
+		return Kept(Name, [&]
+		{
+			UAnimSequence* Is = DuplicateObject<UAnimSequence>(Like(), CreatePackage(*(FString(TEXT("/Temp/")) + Name)), Name);
+			Is->SetFlags(RF_Public | RF_Standalone);
+			for (FAnimNotifyEvent& One : Is->Notifies) Set(One);
+			Is->RefreshCacheData();
+			return Is;
+		});
+	}
+	UAnimSequence* Step()
+	{
+		return Kept(TEXT("Against_Step"), []
+		{
+			UAnimSequence* Is = Turning(TEXT("Against_Step"), Body(), 18, { { TEXT("thigh_l"), FRotator(0, 40, 0) }, { TEXT("upperarm_r"), FRotator(0, 50, 0) } });
+			Says(Is, TEXT("Stepped"), 0.27f);
+			return Is;
+		});
+	}
+
+	// One whose first bone goes ahead by so much, and turns. (Unreal finds its track only where it's the first)
 	UAnimSequence* Goes(const TCHAR* Name, const FVector& By, double Turn)
 	{
 		return Kept(Name, [&]
 		{
-			UAnimSequence* Is = Turning(Name, Body(), 30, { { TEXT("thigh_l"), FRotator(0, 30, 0) } });
-			const FTransform Rest = Body()->GetRefSkeleton().GetRefBonePose()[0];
 			const FName Root = Body()->GetRefSkeleton().GetBoneName(0);
+			const FString First = Root.ToString();
+			UAnimSequence* Is = Turning(Name, Body(), 30, { { *First, FRotator::ZeroRotator }, { TEXT("thigh_l"), FRotator(0, 30, 0) } });
+			const FTransform Rest = Body()->GetRefSkeleton().GetRefBonePose()[0];
 			TArray<FVector3f> Places, Scales;
 			TArray<FQuat4f> Turns;
 			for (int32 i = 0; i <= 30; i++)
@@ -90,7 +115,6 @@ namespace
 				Turns.Add(FQuat4f(FQuat(FVector::UpVector, FMath::DegreesToRadians(Turn * i / 30.0)) * Rest.GetRotation()));
 				Scales.Add(FVector3f::OneVector);
 			}
-			Is->GetController().AddBoneCurve(Root, false);
 			Is->GetController().SetBoneTrackKeys(Root, Places, Turns, Scales, false);
 			Is->bEnableRootMotion = true;
 			return Is;
@@ -136,6 +160,7 @@ namespace
 		{
 			FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Speed"), Type(S::PC_Real));
 			FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Lean"), Type(S::PC_Real));
+			FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Along"), Type(S::PC_Real));
 			FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Stance"), Type(S::PC_Int));
 			FBlueprintEditorUtils::AddMemberVariable(Blueprint, TEXT("Strike"), Type(S::PC_Boolean));
 			Compile();
@@ -191,6 +216,40 @@ namespace
 				Say(Is, TEXT("B"), Than);
 				return Is;
 			});
+		}
+		// By a variable's time, put there or gone to
+		UAnimGraphNode_SequenceEvaluator* At(UAnimSequence* Of, const TCHAR* By, bool bPut)
+		{
+			UAnimGraphNode_SequenceEvaluator* Node = Add<UAnimGraphNode_SequenceEvaluator>([](UAnimGraphNode_SequenceEvaluator*) {});
+			Node->Node.SetSequence(Of);
+			CastFieldChecked<FBoolProperty>(FAnimNode_SequenceEvaluator::StaticStruct()->FindPropertyByName(TEXT("bTeleportToExplicitTime")))->SetPropertyValue_InContainer(&Node->Node, bPut);
+			Wire(Get(By), By, Node, TEXT("ExplicitTime"));
+			return Node;
+		}
+		UEdGraphNode* At(UBlendSpace* Of, const TCHAR* By, bool bPut)
+		{
+			UAnimGraphNode_BlendSpaceEvaluator* Node = Add<UAnimGraphNode_BlendSpaceEvaluator>([](UAnimGraphNode_BlendSpaceEvaluator*) {});
+			Node->Node.SetBlendSpace(Of);
+			Node->Node.bTeleportToNormalizedTime = bPut;
+			Wire(Get(TEXT("Speed")), TEXT("Speed"), Node, TEXT("X"));
+			Wire(Get(By), By, Node, TEXT("NormalizedTime"));
+			return Node;
+		}
+		// Two over each other, in step
+		UEdGraphNode* InStep(UAnimSequence* Leads, UAnimSequence* Follows)
+		{
+			UAnimGraphNode_LayeredBoneBlend* Both = Add<UAnimGraphNode_LayeredBoneBlend>([](UAnimGraphNode_LayeredBoneBlend*) {});
+			Both->Node.LayerSetup[0].BranchFilters.AddDefaulted();
+			Both->Node.LayerSetup[0].BranchFilters[0].BoneName = TEXT("spine_01");
+			for (UAnimSequence* One : { Leads, Follows })
+			{
+				UAnimGraphNode_SequencePlayer* Node = Plays(One, true);
+				Node->Node.SetGroupName(TEXT("Feet"));
+				Node->Node.SetGroupMethod(EAnimSyncMethod::SyncGroup);
+				Node->Node.SetGroupRole(One == Leads ? EAnimGroupRole::AlwaysLeader : EAnimGroupRole::AlwaysFollower);
+				Wire(Node, TEXT("Pose"), Both, One == Leads ? TEXT("BasePose") : TEXT("BlendPoses_0"));
+			}
+			return Both;
 		}
 		UEdGraphNode* Mixes(UBlendSpace* Of, const TCHAR* X = TEXT("Speed"), const TCHAR* Y = nullptr)
 		{
@@ -390,6 +449,102 @@ CASES(animation)
 		On.Wire(Arms, TEXT("Pose"), Both, TEXT("BlendPoses_0"));
 		On.Gives(Both);
 	}, TEXT("Strikes"));
+
+	// A transition from a state to itself, as it's told to strike
+	const auto Again = [](const TCHAR* Name, const FString& Says, bool bAllowed, bool bStartsOver)
+	{
+		Acts(Name, 3, Says, [=](FPlays& On)
+		{
+			UAnimGraphNode_StateMachine* Its = On.Machine();
+			UAnimStateNode* Rests = On.State(TEXT("Idle"), Idle());
+			UAnimStateNode* Swings = On.State(TEXT("Swing"), Swing());
+			Swings->bAlwaysResetOnEntry = bStartsOver;
+			On.Starts(Rests);
+			On.When(Rests, Swings, 0.1f, Over, TEXT("10"));
+			CastFieldChecked<FBoolProperty>(UAnimStateTransitionNode::StaticClass()->FindPropertyByName(TEXT("bAllowInertializationForSelfTransitions")))->SetPropertyValue_InContainer(On.WhenStruck(Swings, Swings, 0.2f), bAllowed);
+			On.Gives(Its);
+			if (!bStartsOver) return;
+			On.Graph = On.Whole;
+			UEdGraphNode* Eases = On.Add<UAnimGraphNode_Inertialization>([](UAnimGraphNode_Inertialization*) {});
+			Its->FindPin(TEXT("Pose"))->BreakAllPinLinks();
+			On.Wire(Its, TEXT("Pose"), Eases, TEXT("Source"));
+			On.Gives(Eases);
+		}, bStartsOver ? TEXT("Strikes") : TEXT("State Strikes"), [=](AActs&) { if (bStartsOver) Quick(); }); // (A state's name is asked of the Blueprint's first node)
+	};
+	Again(TEXT("states/to_itself"), TEXT("A swing that loops is gone to from itself, and goes on."), true, false);
+	Again(TEXT("states/to_itself_from_its_start"), TEXT("The same, whose state starts over as it's entered."), true, true);
+	Again(TEXT("states/to_itself_without_the_setting"), TEXT("The same, of a transition that isn't allowed to."), false, true);
+	Acts(TEXT("states/ends_unheeded"), 2, TEXT("A swing that no rule is to ask of ends, and its state isn't left."), [](FPlays& On)
+	{
+		UAnimGraphNode_StateMachine* Its = On.Machine();
+		UAnimStateNode* Swings = On.State(TEXT("Swing"), [&]
+		{
+			UAnimGraphNode_SequencePlayer* Node = On.Plays(Swing(), false);
+			CastFieldChecked<FBoolProperty>(FAnimNode_SequencePlayer::StaticStruct()->FindPropertyByName(TEXT("bIgnoreForRelevancyTest")))->SetPropertyValue_InContainer(&Node->Node, true);
+			return Node;
+		});
+		UAnimStateNode* Raises = On.State(TEXT("Raise"), Raise());
+		On.Starts(Swings);
+		On.AtTheEnd(Swings, Raises, 0.1f);
+		On.Gives(Its);
+	}, TEXT("State"));
+
+	// By a time, that goes over a strike at 0.25 s
+	Acts(TEXT("timed/put"), 2.5, TEXT("A swing is put at a variable's time, so nothing on the way is told."), [](FPlays& On) { On.Gives(On.At(Swing(), TEXT("Lean"), true)); }, TEXT("Strikes"));
+	Acts(TEXT("timed/gone_to"), 2.5, TEXT("The same, that goes there."), [](FPlays& On) { On.Gives(On.At(Swing(), TEXT("Lean"), false)); }, TEXT("Strikes"));
+	const auto Both = [](const TCHAR* Name, ENotifyTriggerMode::Type How)
+	{
+		return Space<UBlendSpace1D>(Name, 400, { { Swing(), V(0, 0, 0) }, { Step(), V(400, 0, 0) } }, [=](UBlendSpace1D& Is) { Is.NotifyTriggerMode = How; });
+	};
+	Acts(TEXT("timed/a_space_put"), 2.5, TEXT("A blend space is put at a variable's time."), [=](FPlays& On) { On.Gives(On.At(Both(TEXT("Against_TellsAll"), ENotifyTriggerMode::AllAnimations), TEXT("Lean"), true)); }, TEXT("Strikes Steps"));
+	Acts(TEXT("timed/a_space_gone_to"), 2.5, TEXT("The same, that goes there."), [=](FPlays& On) { On.Gives(On.At(Both(TEXT("Against_TellsAll"), ENotifyTriggerMode::AllAnimations), TEXT("Lean"), false)); }, TEXT("Strikes Steps"));
+
+	Acts(TEXT("timed/round_a_loop"), 3, TEXT("A time goes over the swing's end, stays there and is at its start again."), [](FPlays& On) { On.Gives(On.At(Swing(), TEXT("Along"), false)); }, TEXT("Strikes"), [](AActs&) { Quick(); });
+	Acts(TEXT("timed/a_space_round_a_loop"), 3, TEXT("The same, of a blend space."), [=](FPlays& On) { On.Gives(On.At(Both(TEXT("Against_TellsAll"), ENotifyTriggerMode::AllAnimations), TEXT("Along"), false)); }, TEXT("Strikes Steps"), [](AActs&) { Quick(); });
+	Acts(TEXT("timed/once"), 3, TEXT("The same, of a swing that doesn't loop, and so goes back over it."), [](FPlays& On)
+	{
+		UAnimGraphNode_SequenceEvaluator* Is = On.At(Swing(), TEXT("Along"), false);
+		CastFieldChecked<FBoolProperty>(FAnimNode_SequenceEvaluator::StaticStruct()->FindPropertyByName(TEXT("bShouldLoop")))->SetPropertyValue_InContainer(&Is->Node, false);
+		On.Gives(Is);
+	}, TEXT("Strikes"), [](AActs&) { Quick(); });
+	const auto From = [](const TCHAR* Name, const FString& Says, ESequenceEvalReinit::Type How)
+	{
+		Acts(Name, 2, Says, [=](FPlays& On)
+		{
+			UAnimGraphNode_StateMachine* Its = On.Machine();
+			UAnimStateNode* Rests = On.State(TEXT("Idle"), Idle());
+			UAnimStateNode* Swings = On.State(TEXT("Swing"), [&]
+			{
+				UAnimGraphNode_SequenceEvaluator* Is = On.At(Swing(), TEXT("Lean"), false);
+				*CastFieldChecked<FFloatProperty>(FAnimNode_SequenceEvaluator::StaticStruct()->FindPropertyByName(TEXT("StartPosition")))->ContainerPtrToValuePtr<float>(&Is->Node) = 0.24f;
+				*CastFieldChecked<FByteProperty>(FAnimNode_SequenceEvaluator::StaticStruct()->FindPropertyByName(TEXT("ReinitializationBehavior")))->ContainerPtrToValuePtr<uint8>(&Is->Node) = How;
+				return Is;
+			});
+			On.Starts(Rests);
+			On.When(Rests, Swings, 0.1f, Over, TEXT("200"));
+			On.Gives(Its);
+		}, TEXT("State Strikes"));
+	};
+	From(TEXT("timed/from_a_start"), TEXT("A state is entered whose swing goes from 0.24 s to 0.5 s."), ESequenceEvalReinit::StartPosition);
+	From(TEXT("timed/from_its_time"), TEXT("The same, that is at 0.5 s as it's entered."), ESequenceEvalReinit::ExplicitTime);
+
+	// Which notifies of two that blend are told
+	Acts(TEXT("spaces/tells_the_most"), 3, TEXT("Of a swing and a step, the notifies of the one that shows most."), [=](FPlays& On) { On.Gives(On.Mixes(Both(TEXT("Against_TellsMost"), ENotifyTriggerMode::HighestWeightedAnimation))); }, TEXT("Strikes Steps"), [](AActs&) { Quick(); });
+	Acts(TEXT("spaces/tells_all"), 3, TEXT("The notifies of both."), [=](FPlays& On) { On.Gives(On.Mixes(Both(TEXT("Against_TellsAll"), ENotifyTriggerMode::AllAnimations))); }, TEXT("Strikes Steps"), [](AActs&) { Quick(); });
+	Acts(TEXT("spaces/tells_none"), 3, TEXT("No notifies."), [=](FPlays& On) { On.Gives(On.Mixes(Both(TEXT("Against_TellsNone"), ENotifyTriggerMode::None))); }, TEXT("Strikes Steps"), [](AActs&) { Quick(); });
+	Acts(TEXT("notifies/told_from_a_half"), 3, TEXT("A strike that is told where its swing shows by 0.6 or more, in a blend by a variable."), [](FPlays& On)
+	{
+		UAnimGraphNode_TwoWayBlend* Is = On.Add<UAnimGraphNode_TwoWayBlend>([](UAnimGraphNode_TwoWayBlend*) {});
+		On.Wire(On.Plays(Raise(), true), TEXT("Pose"), Is, TEXT("A"));
+		On.Wire(On.Plays(Told(TEXT("Against_SwingMost"), Swing, [](FAnimNotifyEvent& One) { One.TriggerWeightThreshold = 0.6f; }), true), TEXT("Pose"), Is, TEXT("B"));
+		On.Wire(On.Get(TEXT("Lean")), TEXT("Lean"), Is, TEXT("Alpha"));
+		On.Gives(Is);
+	}, TEXT("Strikes"));
+	Acts(TEXT("notifies/of_a_follower"), 3, TEXT("A swing leads a step in a sync group, whose notifies are left out."), [](FPlays& On) { On.Gives(On.InStep(Swing(), Step())); }, TEXT("Strikes Steps"));
+	Acts(TEXT("notifies/told_by_a_follower"), 3, TEXT("The same, of a step that is told of by a follower too."), [](FPlays& On)
+	{
+		On.Gives(On.InStep(Swing(), Told(TEXT("Against_StepFollows"), Step, [](FAnimNotifyEvent& One) { One.bTriggerOnFollower = true; })));
+	}, TEXT("Strikes Steps"));
 
 	// Blend spaces
 	Acts(TEXT("spaces/idle_to_walk"), 3, TEXT("From standing to a walk of 300: at 150 it is half of each, at the pace the editor shows."), [](FPlays& On)

@@ -357,6 +357,29 @@ FPurrAnimReader::FValue FPurrAnimReader::Value(const UAnimGraphNode_Base* Node, 
 	return Out;
 }
 
+// Whether all that a state plays has Ignore for Relevancy Test, so that a rule that asks how far it has played finds nothing
+bool FPurrAnimReader::Unasked(const UAnimStateNodeBase* State) const
+{
+	const UEdGraph* Graph = State ? State->GetBoundGraph() : nullptr;
+	bool bAny = false;
+	for (const UEdGraphNode* One : Graph ? Graph->Nodes : TArray<TObjectPtr<UEdGraphNode>>())
+	{
+		const UAnimGraphNode_AssetPlayerBase* Player = Cast<UAnimGraphNode_AssetPlayerBase>(One);
+		const FStructProperty* Whole = Player ? Player->GetFNodeProperty() : nullptr;
+		if (!Whole)
+		{
+			continue;
+		}
+		const FBoolProperty* Ignores = FindFProperty<FBoolProperty>(Whole->Struct, TEXT("bIgnoreForRelevancyTest"));
+		if (!Ignores || !Ignores->GetPropertyValue_InContainer(Whole->ContainerPtrToValuePtr<void>(Player)))
+		{
+			return false;
+		}
+		bAny = true;
+	}
+	return bAny;
+}
+
 // How far the state whose way out is read has played: the Time Remaining nodes
 FPurrAnimReader::FValue FPurrAnimReader::Measured(const UEdGraphNode* Getter)
 {
@@ -422,6 +445,12 @@ FPurrAnimReader::FValue FPurrAnimReader::Measured(const UEdGraphNode* Getter)
 		return Out;
 	}
 	Out.Of = Is->Value;
+	if (What.StartsWith(TEXT("GetRelevant")) && Unasked(Asking))
+	{
+		Out.Is = Out.Of == EMeasure::Left ? MAX_flt : Out.Of == EMeasure::PartLeft ? 1 : 0;
+		Out.Of = EMeasure::Parameter;
+		return Out;
+	}
 	const FPurrAnimGraph::FPlace* Its = Places ? Places->Find(Asking) : nullptr;
 	if (Out.Of == EMeasure::InState && Its && Its->Machine != INDEX_NONE)
 	{

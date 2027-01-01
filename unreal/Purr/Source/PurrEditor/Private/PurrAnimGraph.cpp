@@ -56,6 +56,7 @@ using EMode = FPurrAnimGraph::EMode;
 using EMeasure = FPurrAnimGraph::EMeasure;
 using EBlending = FPurrAnimGraph::EBlending;
 using EMotion = FPurrAnimGraph::EMotion;
+using EWay = FPurrAnimGraph::EWay;
 using FPlace = FPurrAnimGraph::FPlace;
 using FTransition = FPurrAnimGraph::FTransition;
 
@@ -350,6 +351,9 @@ int32 FPurrAnimReader::AddState(int32 Machine, const FString& Name, const FStrin
 	State.Group = How.Group;
 	State.Leads = How.Leads;
 	State.bJoinsLate = How.bJoinsLate;
+	State.Way = How.Way;
+	State.StartsFrom = How.StartsFrom;
+	State.bWaits = How.bWaits;
 	if (Into.Machines[Machine].Default == INDEX_NONE)
 	{
 		Into.Machines[Machine].Default = Out;
@@ -544,7 +548,7 @@ void FPurrAnimReader::Keep(const FPlace& Place, const UAnimGraphNode_Base* Node,
 	const bool bStates = Node && Node->IsA<UAnimGraphNode_StateMachineBase>();
 	if (Place.State != INDEX_NONE)
 	{
-		Into.States[Place.State].bWaits = !bResets;
+		Into.States[Place.State].bWaits |= !bResets;
 	}
 	else if (Place.Machine != INDEX_NONE)
 	{
@@ -906,6 +910,9 @@ FPlace FPurrAnimReader::Fill(int32 Machine, const FString& Name, const FString& 
 				State.Group = How.Group;
 				State.Leads = How.Leads;
 				State.bJoinsLate = How.bJoinsLate;
+				State.Way = How.Way;
+				State.StartsFrom = How.StartsFrom;
+				State.bWaits |= How.bWaits;
 			}
 			else if (How.SpeedParameter != INDEX_NONE || How.TimeParameter != INDEX_NONE || How.Start != 0 || (State.SpeedParameter != INDEX_NONE && How.Speed != State.Speed))
 			{
@@ -1092,6 +1099,10 @@ FPurrAnimReader::FClauses FPurrAnimReader::RuleOf(const UAnimStateTransitionNode
 	{
 		return RuleIn(By->BoundGraph);
 	}
+	if (Unasked(From)) // It has nothing to end
+	{
+		return {};
+	}
 	FPurrAnimGraph::FCondition Is;
 	Is.Of = EMeasure::Ending;
 	Is.Mode = EMode::LessOrEqual;
@@ -1156,13 +1167,23 @@ void FPurrAnimReader::Follow(const UAnimStateTransitionNode* By, const UAnimStat
 	{
 		return;
 	}
+	// One to the state it's from is taken only where it says so, which an Unreal without the setting never does. It begins
+	// the state again where that resets as it's entered
+	const FBoolProperty* Again = To == From ? FindFProperty<FBoolProperty>(UAnimStateTransitionNode::StaticClass(), TEXT("bAllowInertializationForSelfTransitions")) : nullptr;
+	const bool bAgain = Again && Again->GetPropertyValue_InContainer(By);
+	const bool bResets = bAgain && CastChecked<UAnimStateNode>(To)->bAlwaysResetOnEntry;
+	if (To == From && !bResets && Place->Machine != INDEX_NONE) // What's in it goes on
+	{
+		return;
+	}
 	for (const FClause& One : When)
 	{
 		FTransition& Is = Out.AddDefaulted_GetRef();
 		Is.To = *Place;
 		Is.When = One;
 		Is.Duration = By->CrossfadeDuration;
-		const bool bInert = By->LogicType == ETransitionLogicType::TLT_Inertialization;
+		const bool bInert = By->LogicType == ETransitionLogicType::TLT_Inertialization || bResets;
+		Is.bAgain = bAgain;
 		Is.Ease = Ease(bInert ? EAlphaBlendOption::HermiteCubic : By->BlendMode, By->CustomBlendCurve);
 		Is.Takes = bInert ? FPurrAnimGraph::ETakes::Whole : By->BlendMode == EAlphaBlendOption::HermiteCubic ? FPurrAnimGraph::ETakes::Cubic : FPurrAnimGraph::ETakes::Part;
 		Is.bEarly = bEnds && !bInert;
@@ -1417,6 +1438,7 @@ int32 FPurrAnimReader::BlendMotion(const UAnimGraphNode_Base* Node, FTiming& How
 	if (Node->IsA<UAnimGraphNode_BlendSpaceEvaluator>())
 	{
 		How.TimeParameter = AsParameter(Value(Node, TEXT("NormalizedTime")));
+		How.Way = HasBool(Node, TEXT("bTeleportToNormalizedTime")) ? EWay::None : bLoop ? EWay::Forwards : EWay::Straight;
 	}
 	else
 	{
@@ -1458,6 +1480,8 @@ int32 FPurrAnimReader::BlendMotion(const UAnimGraphNode_Base* Node, FTiming& How
 	// An Unreal without the setting blends the lengths, as the setting has it
 	const FBoolProperty* Lengths = FindFProperty<FBoolProperty>(UBlendSpace::StaticClass(), TEXT("bUseLegacySamplePointAnimationLengthCalculations"));
 	New.bPaces = Lengths && !Lengths->GetPropertyValue_InContainer(Space);
+	New.Tells = Space->NotifyTriggerMode == ENotifyTriggerMode::AllAnimations ? FPurrAnimGraph::ETells::All
+		: Space->NotifyTriggerMode == ENotifyTriggerMode::None ? FPurrAnimGraph::ETells::None : FPurrAnimGraph::ETells::Most;
 	FRound Own;
 	const FRound* Round = nullptr;
 	const bool bForward = !Samples.ContainsByPredicate([](const FBlendSample& One) { return One.Animation && One.RateScale * One.Animation->RateScale <= 0; });
@@ -1553,6 +1577,17 @@ int32 FPurrAnimReader::Motion(const UAnimGraphNode_Base* Node, FTiming& How)
 				return INDEX_NONE;
 			}
 			How.TimeParameter = AsParameter(At);
+			const FAnimNode_SequenceEvaluator& Its = CastChecked<UAnimGraphNode_SequenceEvaluator>(Node)->Node;
+			const bool bPut = Its.GetTeleportToExplicitTime() && Its.GetGroupName().IsNone() && Its.GetGroupMethod() != EAnimSyncMethod::Graph;
+			How.Way = bPut ? EWay::None : HasBool(Node, TEXT("bShouldLoop")) ? EWay::Nearest : EWay::Straight;
+			const ESequenceEvalReinit::Type Begins = Its.GetReinitializationBehavior();
+			if (!bPut && Begins != ESequenceEvalReinit::ExplicitTime)
+			{
+				const FValue From = Value(Node, TEXT("StartPosition"));
+				How.bWaits = Begins == ESequenceEvalReinit::NoReset;
+				if (From.Varies() && !How.bWaits) Fail(Node, TEXT("The match starts an animation at a number. Set Start Position to one."));
+				How.StartsFrom = How.bWaits ? 0 : FMath::Clamp(From.Is / Length, 0.0, 1.0);
+			}
 			How.TimeScale = (bFrame ? Frames->GetSamplingFrameRate().AsInterval() : 1) / Length;
 			return ClipMotion(Of, HasBool(Node, TEXT("bShouldLoop")), Node);
 		}
