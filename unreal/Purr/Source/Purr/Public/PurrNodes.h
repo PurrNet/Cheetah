@@ -202,6 +202,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cheetah|Match", meta = (DefaultToSelf = "Actor"))
 	static void MatchKeep(ASimulatedActor* Actor) { Match::Keep(Actor); }
 
+	/** Whether both are the same player. An Actor nobody owns has the default one. */
+	UFUNCTION(BlueprintPure, Category = "Cheetah|Match", meta = (DisplayName = "Equal (Player ID)", CompactNodeTitle = "==", Keywords = "== equal"))
+	static bool EqualEqual_PlayerID(FPlayerID A, FPlayerID B) { return A == B; }
+
+	/** Whether they are two players. */
+	UFUNCTION(BlueprintPure, Category = "Cheetah|Match", meta = (DisplayName = "Not Equal (Player ID)", CompactNodeTitle = "!=", Keywords = "!= not equal"))
+	static bool NotEqual_PlayerID(FPlayerID A, FPlayerID B) { return A != B; }
+
 	/** Every player, those who join later too. */
 	UFUNCTION(BlueprintPure, Category = "Cheetah|Match|Visibility")
 	static FAudience AudienceAll() { return FAudience::All(); }

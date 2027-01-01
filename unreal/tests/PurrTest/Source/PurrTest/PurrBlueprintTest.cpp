@@ -4575,6 +4575,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Packets"), [&] { CheckPackets(Match, World); } },
 		{ TEXT("Killed"), [&] { CheckKilled(World); } },
 		{ TEXT("Glides"), [&] { CheckGlides(Match, World); } },
+		{ TEXT("Filters"), [&] { CheckFilterGraphs(Match, World); } },
 	};
 	TArray<FString> Names;
 	Only.ParseIntoArray(Names, TEXT(","));

@@ -65,6 +65,11 @@ namespace Purr
  * machine runs the method after it, once, with what it was handed: a sound, an effect, an animation. VIEW_CALL(Verified) waits for the server.
  */
 #define VIEW_CALL(...)
+/**
+ * Whether Player's machine predicts this, by its own rule in place of Prediction Range's: SHOULD_PREDICT() bool ChasesMe(FPlayerID Player) const
+ * { return Target == Player; }. It reads the match and FPlayerCamera::Of(Player), and changes nothing. With several, one that says yes is enough.
+ */
+#define SHOULD_PREDICT(...)
 
 /** A player of the match. Its default is nobody. */
 USTRUCT(BlueprintType)
@@ -1041,6 +1046,9 @@ public:
 	/** A player left the match: ON(PlayerLeft). */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Cheetah", meta = (DisplayName = "On Player Left (Simulated)"))
 	void OnPlayerLeft(FPlayerID Player);
+	/** Return true to have Player's machine predict this Actor, whatever Prediction Range says. It reads the match, and changes nothing: SHOULD_PREDICT(). */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Cheetah", meta = (DisplayName = "Should Predict"))
+	bool ShouldPredict(FPlayerID Player);
 
 	virtual void PreRegisterAllComponents() override;
 	virtual void PreInitializeComponents() override;
@@ -1125,6 +1133,9 @@ public:
 	/** A player left the match: ON(PlayerLeft). */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Cheetah", meta = (DisplayName = "On Player Left (Simulated)"))
 	void OnPlayerLeft(FPlayerID Player);
+	/** Return true to have Player's machine predict its Actor, whatever Prediction Range says. It reads the match, and changes nothing: SHOULD_PREDICT(). */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Cheetah", meta = (DisplayName = "Should Predict"))
+	bool ShouldPredict(FPlayerID Player);
 
 protected:
 	virtual void BeginPlay() override;
