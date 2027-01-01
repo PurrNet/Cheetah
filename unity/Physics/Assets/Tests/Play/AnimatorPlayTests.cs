@@ -57,6 +57,7 @@ namespace Yard.Tests
         {
             if (runner != null) Object.Destroy(runner.gameObject);
             yield return null;
+            PurrRunner.ShowsUnseen = false;
         }
 
         static bool Shown(GameObject item) => item.TryGetComponent<PurrEntity>(out var view) && view.showing;
@@ -118,6 +119,35 @@ namespace Yard.Tests
             Assert.Greater(seen, 10, "frames seen in Idle's loop");
             Assert.Greater(highest - lowest, 0.5f, "the hand went up and round again");
             Assert.AreEqual(Vector3.zero, fighter.transform.position, "Idle has no root motion: the fighter stays where it is");
+        }
+
+        // One that a camera sees (every one here, as a test has no screen) has its bones between the last two ticks' poses,
+        // as far as the frame is: Idle's hand, which rises a meter a second, rises in frames with no new tick too
+        [UnityTest]
+        public IEnumerator TheBonesMoveInEveryFrame()
+        {
+            PurrRunner.ShowsUnseen = true;
+            yield return Wait(0.2f);
+            var step = 1f / Runners.TickRate;
+            var (seen, between, last, tick) = (0, 0, hand.localPosition.y, 0u);
+            var started = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - started < 1.5f)
+            {
+                yield return null;
+                var state = anim.GetCurrentAnimatorStateInfo(0);
+                var (looped, alpha, y) = (state.normalizedTime - Mathf.Floor(state.normalizedTime), runner.packet.Alpha, hand.localPosition.y);
+                if (looped > step + 0.02f && looped < 0.98f)
+                {
+                    Assert.AreEqual(looped - step * (1 - alpha), y, 2e-3f, $"the hand's y at {alpha:F2} of the way to the tick at {looped:F4}");
+                    seen++;
+                    if (runner.packet.Tick == tick && y > last) between++;
+                }
+                (last, tick) = (y, runner.packet.Tick);
+            }
+            Debug.Log($"[measured] animator: {seen} frames of Idle's pose checked, {between} with no new tick in which the hand rose");
+            Assert.Greater(between, 5, "frames with no new tick in which the hand rose");
+            // ...and the match's own is the tick's all the while
+            Assert.Less(boxer.astray, 2e-3f, $"the hand is where the tick's pose has it: {At(boxer.handAt)}");
         }
 
         // The class's own field of the hand's Transform, read in a [Simulate] method that says nothing of the animator: the

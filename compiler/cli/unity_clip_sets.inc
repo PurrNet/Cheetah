@@ -3,9 +3,11 @@
 // A hitbox a clip turns on for the frames of its swing is off all along in the match, which plays a clip's places, turns and
 // sizes alone. So each clip that a PurrAnimator or one of Unity's own plays is looked through for a curve that turns an
 // object or its collider on or off, or sets a value of a collider, a body or a simulated class, and that is said at the clip,
-// once, with what to write. Nothing plays what a PurrAnimator's clip does to the looks alone either, as a sprite's swap or a
-// renderer's Enabled, and that is said with it. A warning alone: nothing is baked another way. A PurrAnimator's clips come as
-// the editor lists their curves (PurrAnimators.cs's Curves), and Unity's own as their files have them (unity_animated.inc).
+// once, with what to write. A warning alone: nothing is baked another way. A PurrAnimator's clips come as the editor lists
+// their curves (PurrAnimators.cs's Curves), and Unity's own as their files have them (unity_animated.inc).
+//
+// The rest of what a PurrAnimator's clips set is the looks' (a sprite, a colour, a renderer's Enabled): each machine plays
+// those itself, by copies of the clips that have nothing else (PurrLooks.cs). The map lists them for that (clip_looks_take).
 
 typedef struct clip_set {
     char *path;         // The object's, from the animator's, whose own is ""
@@ -91,18 +93,6 @@ static const owned *clip_sets_component(const node *n, const clip_set *s)
 
 #define CLIP_NAMES 8 // How many properties of one component are named
 
-// Whether a curve is of something the match has no part in: the looks', or a script's that isn't simulated. One that holds a
-// number may hold what was saved, which nothing here has
-static bool clip_sets_looks(const node *n, const clip_set *s)
-{
-    if (purr_twin_scripted(s->type) || purr_twin_named(s->type) || strstr(s->type, "Collider") || strcmp(s->type, "CharacterController") == 0) return false;
-    for (int i = 0; i < n->owned_count; i++) {
-        const map_component *c = n->owned[i].component;
-        if (c->identity && c->class_name && strcmp(c->class_name, s->type) == 0) return false;
-    }
-    return s->least != s->most;
-}
-
 // A property as the Inspector has it: "Is Trigger" for m_IsTrigger, "Size" for m_Size.x
 static void clip_sets_name(text *t, const char *property)
 {
@@ -118,7 +108,6 @@ static void clip_sets_name(text *t, const char *property)
 typedef struct clip_does {
     const node *on;
     const owned *component; // NULL for the object itself
-    const char *looks;      // The class of one that the match has no part in
     bool switches;          // Turns it on or off. Else sets these of it, each once
     const char *names[CLIP_NAMES];
     int name_count;
@@ -126,8 +115,7 @@ typedef struct clip_does {
 
 static void clip_does_named(text *t, const clip_does *d, const int more)
 {
-    if (d->looks) putf(t, "%s's %s", d->on->name, strrchr(d->looks, '.') ? strrchr(d->looks, '.') + 1 : d->looks);
-    else if (!d->component) puts_(t, d->on->name);
+    if (!d->component) puts_(t, d->on->name);
     else {
         const int kind = physics_kind_named(d->component->component);
         putf(t, "%s's %s", d->on->name, kind >= 0 ? physics_said_key(kind) : d->component->component->name);
@@ -136,7 +124,7 @@ static void clip_does_named(text *t, const clip_does *d, const int more)
 }
 
 // Says of a clip that an animator on `n` plays what it sets that the match doesn't. `played`: the animator is a
-// PurrAnimator, whose clips' events are the match's, and which shows none of it on the screen either
+// PurrAnimator, whose clips' events are the match's
 static void clip_sets_said(const node *n, const clip_sets *sets, const char *file, const char *clip, const bool played)
 {
     text key = {0};
@@ -146,7 +134,7 @@ static void clip_sets_said(const node *n, const clip_sets *sets, const char *fil
         return;
     }
     clip_does *does = NULL;
-    int count = 0, capacity = 0, switched = 0, seen = 0;
+    int count = 0, capacity = 0, switched = 0;
     bool on = false, off = false;
     for (int i = 0; i < sets->count; i++) {
         const clip_set *s = &sets->items[i];
@@ -154,30 +142,25 @@ static void clip_sets_said(const node *n, const clip_sets *sets, const char *fil
         if (!to) continue;
         const bool object = strcmp(s->type, "GameObject") == 0, switches = strcmp(s->property, object ? "m_IsActive" : "m_Enabled") == 0;
         const owned *o = object ? NULL : clip_sets_component(to, s);
-        const char *looks = played && !object && !o && clip_sets_looks(to, s) ? s->type : NULL;
-        if (object ? !switches || (!played && !clip_sets_matter(to)) : !o && !looks) continue;
+        if (object ? !switches || !clip_sets_matter(to) : !o) continue;
         if (!object && !played && clip_sets_solid(physics_kind_named(o->component)) && !clip_sets_matter(to)) continue;
         // (one that keeps it as it's saved changes nothing)
-        if (switches && !looks) {
+        if (switches) {
             const bool was = object ? to->active : o->component->identity ? !o->off : physics_number(o, "m_Enabled", 1) != 0;
             if ((s->least != 0) == was && (s->most != 0) == was) continue;
-        } else if (!looks && get_flat(o, s->property) && fabs(s->least - physics_number(o, s->property, 0)) < 1e-4
+        } else if (get_flat(o, s->property) && fabs(s->least - physics_number(o, s->property, 0)) < 1e-4
                    && fabs(s->most - physics_number(o, s->property, 0)) < 1e-4) {
             continue;
         }
         clip_does *d = NULL;
         for (int k = 0; k < count && !d; k++) {
-            if (does[k].on == to && does[k].component == o && does[k].switches == switches && !does[k].looks == !looks
-                && (!looks || strcmp(does[k].looks, looks) == 0)) {
-                d = &does[k];
-            }
+            if (does[k].on == to && does[k].component == o && does[k].switches == switches) d = &does[k];
         }
         if (!d) {
             grow((void **)&does, &capacity, count, sizeof *does);
             d = &does[count++];
-            *d = (clip_does){.on = to, .component = o, .looks = looks, .switches = switches};
+            *d = (clip_does){.on = to, .component = o, .switches = switches};
             switched += switches;
-            seen += looks != NULL;
         }
         if (switches) {
             on = on || s->most != 0;
@@ -190,11 +173,7 @@ static void clip_sets_said(const node *n, const clip_sets *sets, const char *fil
         if (!had) d->names[d->name_count++] = s->property;
     }
     const clip_does *turns = NULL, *changes = NULL;
-    for (int looks = 1; looks >= 0; looks--) { // The match's first
-        for (int i = count - 1; i >= 0; i--) {
-            if (!does[i].looks == !looks) *(does[i].switches ? &turns : &changes) = &does[i];
-        }
-    }
+    for (int i = count - 1; i >= 0; i--) *(does[i].switches ? &turns : &changes) = &does[i];
     if (count) {
         const char *ways = on && off ? "on and off" : on ? "on" : "off";
         const int changed = count - switched;
@@ -214,16 +193,12 @@ static void clip_sets_said(const node *n, const clip_sets *sets, const char *fil
             puts_(&t, " of ");
             clip_does_named(&t, changes, changed - 1);
         }
-        if (seen == count) putf(&t, ", which a PurrAnimator doesn't play. Play %s with one of Unity's own Animators", count > 1 || (changes && changes->name_count > 1) ? "them" : "it");
-        else if (seen) puts_(&t, ", which does nothing under a PurrAnimator. Do it with an event of the clip");
-        else {
-            puts_(&t, ", which does nothing in the match. ");
-            if (turns && changes) puts_(&t, "Do it");
-            else if (turns) putf(&t, "Turn %s %s", switched > 1 ? "them" : "it", ways);
-            else putf(&t, "Set %s", changed > 1 || changes->name_count > 1 ? "them" : "it");
-            puts_(&t, " in a [Simulate] method");
-            puts_(&t, played ? " or with an event of the clip" : " instead");
-        }
+        puts_(&t, ", which does nothing in the match. ");
+        if (turns && changes) puts_(&t, "Do it");
+        else if (turns) putf(&t, "Turn %s %s", switched > 1 ? "them" : "it", ways);
+        else putf(&t, "Set %s", changed > 1 || changes->name_count > 1 ? "them" : "it");
+        puts_(&t, " in a [Simulate] method");
+        puts_(&t, played ? " or with an event of the clip" : " instead");
         say_warning_at(file, 0, 0, "%s", t.s);
         free(t.s);
         puts_(&clip_sets_told, key.s);
@@ -232,44 +207,148 @@ static void clip_sets_said(const node *n, const clip_sets *sets, const char *fil
     free(key.s);
 }
 
-// Of the PurrAnimator on `n`, whose curves are its pair's lines: `curve`, the clip, its file, what it's on, the property, the
-// least and the most of its keys and the object's path, with a tab between
+// A curve of a clip that a PurrAnimator plays, as the editor lists it
+struct anim_curve {
+    char *row;      // The clip's without its C_: <clip guid>_<fileID>_<avatar guid>_<fileID>
+    char *clip, *file;
+    clip_set set;
+    bool swaps;     // It's of things that are one or another: a sprite, a material or an enum's
+    bool there;     // An object that plays it has what it's on
+    bool simulated; // ...and it's the match's there
+    int value;      // Which of the looks' values it is, -1 for one of the match's
+};
+
+// The pair's curves, a line each: `curve`, the clip, its file, what it's on, the property, the least and the most of its keys,
+// the object's path, the clip's row and whether it swaps things, with a tab between
+static void clip_curves_read(anim_pair *x)
+{
+    if (x->curves || !x->ignored) return;
+    enum { CLIP, FROM, TYPE, PROPERTY, LEAST, MOST, PATH, ROW, SWAPS, PARTS };
+    int capacity = 0;
+    for (const char *line = x->ignored; (line = strstr(line, "\ncurve\t")) != NULL;) {
+        line += strlen("\ncurve\t");
+        char *part[PARTS];
+        const char *at = line;
+        for (int i = 0; i < PARTS; i++) {
+            const size_t length = strcspn(at, "\t\n");
+            text t = {0};
+            put(&t, at, length);
+            part[i] = t.s;
+            at += length + (at[length] == '\t');
+        }
+        grow((void **)&x->curves, &capacity, x->curve_count, sizeof *x->curves);
+        x->curves[x->curve_count++] = (anim_curve){.row = part[ROW], .clip = part[CLIP], .file = part[FROM], .swaps = part[SWAPS][0] == '1', .value = -1,
+            .set = {.path = part[PATH], .type = part[TYPE], .property = part[PROPERTY], .least = strtod(part[LEAST], NULL), .most = strtod(part[MOST], NULL)}};
+        free(part[LEAST]), free(part[MOST]), free(part[SWAPS]);
+    }
+}
+
+static void clip_curves_free(anim_pair *x)
+{
+    for (int i = 0; i < x->curve_count; i++) {
+        const anim_curve *c = &x->curves[i];
+        free(c->row), free(c->clip), free(c->file), free(c->set.path), free(c->set.type), free(c->set.property);
+    }
+    free(x->curves);
+}
+
+// Whether a curve is of a kind that the match alone has, wherever it's saved: a collider, a body or a joint
+static bool clip_sets_physics(const char *type)
+{
+    return purr_twin_scripted(type) || purr_twin_named(type) || strstr(type, "Collider") || strcmp(type, "CharacterController") == 0;
+}
+
+// Of the PurrAnimator on `n`: which of its clips' curves are the match's, and what's said of those
 static void clip_sets_played(const node *n)
 {
     anim_pair *x;
     const owned *o = animator_owned(n);
-    if (!o || animator_reason_of(o, &x) != ANIMATOR_CARRIED || !x->ignored) return;
-    enum { CLIP, FROM, TYPE, PROPERTY, LEAST, MOST, PATH, PARTS };
-    clip_sets sets = {0};
-    char *file = NULL, *clip = NULL;
-    const char *line = x->ignored;
-    for (bool more = true; more;) {
-        line = strstr(line, "\ncurve\t");
-        char *part[PARTS] = {0};
-        int parts = 0;
-        if (line) {
-            line += strlen("\ncurve\t");
-            for (const char *at = line; parts < PARTS; parts++) {
-                const size_t length = strcspn(at, "\t\n");
-                text t = {0};
-                put(&t, at, length);
-                part[parts] = t.s;
-                at += length + (at[length] == '\t');
-            }
-        }
+    if (!o || animator_reason_of(o, &x) != ANIMATOR_CARRIED) return;
+    clip_curves_read(x);
+    for (int i = 0; i < x->curve_count;) {
+        clip_sets sets = {0};
+        const anim_curve *first = &x->curves[i];
         // A clip's curves come one after another
-        if (clip && (!line || strcmp(part[CLIP], clip) != 0 || strcmp(part[FROM], file) != 0)) {
-            clip_sets_said(n, &sets, file, clip, true);
-            clip_sets_free(&sets);
-            free(file), free(clip);
-            file = clip = NULL;
+        for (; i < x->curve_count && strcmp(x->curves[i].clip, first->clip) == 0 && strcmp(x->curves[i].file, first->file) == 0; i++) {
+            anim_curve *c = &x->curves[i];
+            clip_sets_put(&sets, c->set);
+            const node *to = clip_object(n, c->set.path, true);
+            if (!to) continue;
+            c->there = true;
+            c->simulated = c->simulated || (strcmp(c->set.type, "GameObject") == 0 ? clip_sets_matter(to) : clip_sets_physics(c->set.type) || clip_sets_component(to, &c->set));
         }
-        more = line != NULL;
-        if (!more) break;
-        clip_sets_put(&sets, (clip_set){.path = part[PATH], .type = part[TYPE], .property = part[PROPERTY],
-                                        .least = strtod(part[LEAST], NULL), .most = strtod(part[MOST], NULL)});
-        free(part[LEAST]), free(part[MOST]);
-        if (clip) free(part[CLIP]), free(part[FROM]);
-        else clip = part[CLIP], file = part[FROM];
+        clip_sets_said(n, &sets, first->file, first->clip, true);
+        free(sets.items); // (what's in them is the pair's)
     }
+}
+
+// What each machine plays of a pair's clips itself: the controller's row says which has what where one of its states leaves
+// the rest as it was, and `map` lists the curves for the copies the editor makes, each with its set
+static void clip_looks_take(anim_pair *x, text *map, int *listed)
+{
+    clip_curves_read(x);
+    anim_curve **values = grab(sizeof *values * (size_t)(x->curve_count + 1)); // Each value's first
+    int *number = grab(sizeof *number * (size_t)(x->curve_count + 1)), all = 0, count = 0;
+    for (int i = 0; i < x->curve_count; i++) {
+        anim_curve *c = &x->curves[i];
+        for (int k = 0; k < all && c->value < 0; k++) {
+            const clip_set *s = &values[k]->set;
+            if (strcmp(s->property, c->set.property) == 0 && strcmp(s->path, c->set.path) == 0 && strcmp(s->type, c->set.type) == 0) c->value = k;
+        }
+        if (c->value < 0) values[c->value = all++] = c;
+    }
+    // (what's the match's in one object that plays it is so in all of them: each says the same of all its curves of a value)
+    for (int i = 0; i < all; i++) {
+        number[i] = values[i]->there && !values[i]->simulated ? count : -1;
+        if (number[i] >= 0) values[count++] = values[i];
+    }
+    for (int i = 0; i < x->curve_count; i++) x->curves[i].value = number[x->curves[i].value];
+    free(number);
+    if (!count) {
+        free(values);
+        return;
+    }
+    // The sets: values that the same clips have, those that swap things on their own
+    const bake_controller *is = x->is;
+    const int clips = is->clips.count;
+    bool *has = grab((size_t)(count * clips));
+    int *set = grab(sizeof *set * (size_t)count), sets = 0;
+    memset(has, 0, (size_t)(count * clips));
+    for (int i = 0; i < x->curve_count; i++) {
+        const anim_curve *c = &x->curves[i];
+        for (int k = 0; c->value >= 0 && k < clips; k++) {
+            const str name = is->clips.items[k];
+            const int length = (int)strlen(c->row);
+            if (name.len < length + 2 || strncmp(name.ptr + 2, c->row, (size_t)length) != 0) continue;
+            if (name.len == length + 2 || str_eq_c((str){name.ptr + length + 2, name.len - length - 2}, "_feet")) has[c->value * clips + k] = true;
+        }
+    }
+    x->is->looks.count = 0;
+    for (int i = 0; i < count; i++) {
+        set[i] = -1;
+        for (int k = 0; k < i && set[i] < 0; k++) {
+            if (values[k]->swaps == values[i]->swaps && memcmp(has + k * clips, has + i * clips, (size_t)clips) == 0) set[i] = set[k];
+        }
+        if (set[i] >= 0) continue;
+        set[i] = sets++;
+        for (int k = 0; k < clips; k++) {
+            if (has[i * clips + k]) vec_push(x->is->looks, ((bake_look){is->clips.items[k], set[i], values[i]->swaps}));
+        }
+    }
+    x->is->tells = x->is->mixes = true;
+    const bool mixed = bake_controller_leaves(is);
+    puts_(map, (*listed)++ ? ",\n    {\"hash\": " : ", \"looks\": [\n    {\"hash\": ");
+    putf(map, "%d, \"controller\": \"%s\", \"controllerFile\": %lld, \"avatar\": \"%s\", \"avatarFile\": %lld, \"mixed\": %s, \"curves\": [",
+         bake_name_hash(is->name, false), x->controller, (long long)x->controller_id, x->avatar, (long long)x->avatar_id, mixed ? "true" : "false");
+    for (int i = 0; i < count; i++) {
+        puts_(map, i ? ", {\"path\": " : "{\"path\": ");
+        put_json(map, values[i]->set.path);
+        puts_(map, ", \"type\": ");
+        put_json(map, values[i]->set.type);
+        puts_(map, ", \"property\": ");
+        put_json(map, values[i]->set.property);
+        putf(map, ", \"set\": %d}", mixed ? set[i] : 0);
+    }
+    puts_(map, "]}");
+    free(values), free(has), free(set);
 }

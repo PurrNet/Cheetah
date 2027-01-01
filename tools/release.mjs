@@ -4,6 +4,7 @@
 //   node tools/release.mjs <version> <folder of a release's files> [--root <the tree, this one otherwise>]
 //   node tools/release.mjs --lay <frontend> <folder>    what that frontend's own repository holds, written there
 //   node tools/release.mjs --lay-sample <frontend> <folder>    the optional project with the same plugin
+//   node tools/release.mjs --notes <file>    the release's notes, given as a JSON string, written there as GitHub takes them
 //
 // The folder has purr-<system>.zip for each system, each holding every file a frontend with a built feature names in
 // its `toolchainFiles` (Godot C#'s bin/purr-cs.dll), and any native libraries declared in registry.json (such as the
@@ -74,6 +75,30 @@ if (args.includes("--targets")) {
             console.log([t.id, t.name, t.repo, t.secret, t.sourceDir, t.targetDir].join("\t"));
         }
     }
+    process.exit(0);
+}
+// GitHub refuses a release whose notes are over 125,000 characters. Notes past the limit say each commit by its short
+// hash, which GitHub links itself, then not at all, and as a last resort end early, with the link to every change on top.
+if (args[0] === "--notes") {
+    if (!args[1]) fail("usage: node tools/release.mjs --notes <file>, with the notes as a JSON string on its input");
+    const limit = 124000;
+    const fits = (text) => Buffer.byteLength(text) <= limit;
+    const commit = / \(\[([0-9a-f]{7,40})\]\([^()\s]*\/commit\/[0-9a-f]{40}\)\)/g;
+    let notes = JSON.parse(readFileSync(0, "utf8"));
+    if (typeof notes !== "string" || !notes.trim()) fail("the release has no notes");
+    if (!fits(notes)) {
+        const full = notes;
+        notes = full.replace(commit, " ($1)");
+        if (!fits(notes)) notes = full.replace(commit, "");
+        if (!fits(notes)) {
+            const lines = notes.split("\n"), end = "\n* and more: see every change through the link at the top";
+            let size = Buffer.byteLength(end), kept = 0;
+            while (size + Buffer.byteLength(lines[kept]) + 1 <= limit) size += Buffer.byteLength(lines[kept++]) + 1;
+            notes = lines.slice(0, kept).join("\n") + end;
+        }
+    }
+    writeFileSync(args[1], notes + "\n");
+    console.log(`release: notes of ${Buffer.byteLength(notes)} bytes`);
     process.exit(0);
 }
 // A sample shares the release's stamped plugin and native libraries. Only the sample gets a game project.

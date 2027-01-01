@@ -1,0 +1,67 @@
+// A loop that changes an object, or a list of one, and reads it again, where the line that changes it calls something first:
+// what it changes is read before the call. The loop has looked its place up once before it started, and that place is another
+// one from the loop's first write on where a copy of the world has the same page (objects_loop_writes_test.c copies it before
+// every tick). So each way to write one is in a tick of its own, which has no other write to it before
+struct Item { int v; List<int> log; }
+
+struct Bag
+{
+    int got;
+    string name;
+    List<int> numbers;
+    List<Item> items;
+    Map<int, Item> named;
+    int[4] four;
+}
+
+component Holder { Bag bag; List<Item> own; int turn; }
+
+singleton Seen { int[16] sums; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Holder { bag = Bag { name = "a", numbers = [1, 2, 3, 4], items = [Item { v = 1 }] } });
+}
+
+Item Made(int v) { mut Item i = Item { v = v }; i.log.Add(v); return i; }
+int Two(int v) { return v * 2; }
+string Word(int v) { return $"{v}"; }
+int Next(mut int turn) { turn += 1; return turn % 4; }
+
+[Tick] system Writes(mut Holder h, mut Seen seen, Time time)
+{
+    mut int sum = 0;
+    switch (time.tick - 1)
+    {
+        case 0: for (int i = 0; i < 3; i++) { h.bag.items.Add(Made(i)); sum = sum * 10 + h.bag.items.count; } break;
+        case 1: for (int i = 0; i < 3; i++) { h.bag.numbers.Add(Two(i)); sum = sum * 10 + h.bag.numbers.count; } break;
+        case 2: for (int i = 0; i < 3; i++) { h.bag.numbers[Two(i) % 4] = Two(i) + 1; sum = sum * 10 + h.bag.numbers[0]; } break;
+        case 3: for (int i = 0; i < 3; i++) { h.bag.named[Two(i)] = Made(i); sum = sum * 10 + h.bag.named.count; } break;
+        case 4: for (int i = 0; i < 3; i++) { h.bag.name += Word(i); sum = sum * 10 + h.bag.name.length; } break;
+        case 5: for (int i = 0; i < 3; i++) { h.bag.got += Two(Next(h.turn)); sum = sum * 10 + h.bag.got; } break;
+        case 6: for (int i = 0; i < 3; i++) { h.bag.got += h.bag.numbers[1]++; sum = sum * 10 + h.bag.got % 10; } break;
+        case 7: for (int i = 0; i < 3; i++) { h.bag.four[Next(h.turn)] += Two(1); sum = sum * 10 + h.bag.four[0] + h.bag.four[3]; } break;
+        case 8: // The place is looked up before the outer loop, and the inner one's write is the first
+            for (int i = 0; i < 2; i++)
+            {
+                foreach (int x in h.bag.numbers) if (x == i + 1) { h.bag.items.Add(Made(Two(x))); break; }
+                sum = sum * 10 + h.bag.items.count;
+            }
+            break;
+        case 9: // ...in an object of a name of its own
+        {
+            mut Bag bag = h.bag;
+            mut int i = 0;
+            while (i < 3) { bag.items.Insert(Two(0), i % 2 == 0 ? Made(i) : Made(7)); i += bag.items[0].v == i || bag.items[0].v == 7 ? 1 : 5; sum = sum * 10 + bag.items.count; }
+            break;
+        }
+        case 10: for (int i = 0; i < 2; i++) { h.bag.items.RemoveAt(Two(i) % 2); sum = sum * 10 + h.bag.items.count; } break;
+        case 11: for (int i = 0; i < 3; i++) { h.bag.numbers = [Two(i), Two(h.bag.numbers.count)]; sum = sum * 10 + h.bag.numbers.count; } break;
+        case 12: for (int i = 0; i < 3; i++) { h.own.Add(Made(i)); sum = sum * 10 + h.own.count; } break;
+        default: return;
+    }
+    seen.sums[time.tick - 1] = sum;
+}
+// plain values:

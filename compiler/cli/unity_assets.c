@@ -6911,10 +6911,10 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     out->meshes = meshes_take(&mesh_assets); // The meshes its MeshColliders name (unity_meshes.inc)
     char *tile_rows = tilemaps_take(&out->meshes, &map, !p.data_count); // ...and the tiles its Tilemaps have (unity_tilemaps.inc)
     if (p.data_count || tilemaps_asked) puts_(&map, "\n]");
+    char *animator_assets = animators_take(&out->meshes, &map); // ...and the controllers its PurrAnimators play (unity_animators.inc)
     puts_(&map, "}\n");
     out->map = map.s;
     out->objects = hints_take(); // What the editor's hint says of each object (unity_hints.inc)
-    char *animator_assets = animators_take(&out->meshes); // ...and the controllers its PurrAnimators play (unity_animators.inc)
     char *navmesh_rows = navmeshes_take(&out->meshes); // ...and the NavMeshes its code asks (unity_navmeshes.inc)
     models_take(&p, &out->meshes); // ...and the models whose instances it adds to (unity_models.inc)
     const bool whole = packages_unity_assets(p.assets);

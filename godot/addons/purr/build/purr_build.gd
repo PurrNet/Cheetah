@@ -681,6 +681,9 @@ func lower_project(plain := {}) -> PurrLower:
 	var shown := {"scene": PurrLower.main_scene_path(),
 		"nodes": lower.nodes, "scenes": lower.scenes, "levels": _levels_shown(lower.levels), "components": lower.components, "views": lower.views, "system_views": lower.system_views, "here": lower.here,
 		"data": shared.shown_with(lower.data.shown(lower.nobody)), "screen": lower.screen_sampler(), "actions": lower.actions_read(), "pixels": PurrLower.pixels(lower.flat_places)}
+	var looks := PurrBuildAnimator.looks_of(lower.baked_animators.values())
+	if not looks.is_empty():
+		shown.looks = looks
 	if lower.tiles.used:
 		shown.merge({"tiles": lower.tiles.tiles, "tilemaps": lower.tiles.maps})
 	if lower.menu:
@@ -1427,6 +1430,8 @@ func _animated(root: Node, node: Node, d: Dictionary, field: String) -> Dictiona
 # What Godot does of a body or an area that the match doesn't, and that a game would only find by playing it: said, as a
 # warning, since the rest of the node is as it should be
 func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> void:
+	if d.has("animator"):
+		look(d.animator, simulated)
 	if node is PurrRunner:
 		_warn(root, "%s does nothing: the `%s` autoload already runs the match. Delete the node from the scene." % [_named(root, node), AUTOLOAD])
 	for said in PurrBuildAnimator.never_taken(node):
@@ -1493,7 +1498,7 @@ func _unplayed_settings(root: Node, node: Node, d: Dictionary, simulated: Dictio
 		var found := []
 		for one: Object in of[name].filter(func(one: Object) -> bool: return one != null):
 			found.append_array(PurrBuildSettings.changed(one, is_jolt()).filter(func(its: Array) -> bool:
-				return ticks and one == node or its[0].name != "process_physics_priority"))
+				return (ticks and one == node or its[0].name != "process_physics_priority") and (its[0].name != "deterministic" or PurrBuildAnimator.moves_apart(node))))
 		_say_settings(root, name, found)
 	var apart := PurrBuildAnimator.out_of_step(node, who)
 	for state: String in apart:
@@ -1530,21 +1535,26 @@ func _say_alike(root: Node, who: String, what: String, many := false) -> void:
 		_alike[key].warning.message = "%s and %d more have %s" % [_alike[key].of[0], _alike[key].of.size() - 1, what]
 
 
-var _tracks_said := {}   # An animation: {root: the scene it's said in, of: {a node there: [what's set of it]}, looks: those of no body's, with, warning}
+# Which of a PurrAnimator's tracks are of what each machine shows by itself, into what was said of it
+func look(animator: Dictionary, simulated: Dictionary) -> void:
+	PurrBuildAnimator.look(animator, func(at: Node, property: String) -> bool:
+		var script := at.get_script() as Script
+		var ours := script != null and simulated.has(script.resource_path)
+		if property in MOVED_BY_TRACK and (ours or at is CollisionObject3D or at is CollisionObject2D or _is_shape(at)
+				or at.get_children().any(func(child: Node) -> bool: return _is_component_node(child, simulated))):
+			return true
+		return _of_match(at, property) or (ours and property in (fields_held.call(at) if fields_held.is_valid() else _gd_fields_held(script))))
+
+
+var _tracks_said := {}   # An animation: {root: the scene it's said in, of: {a node there: [what's set of it]}, with, warning}
 
 
 # What a scene's animations set of a node and its shapes that isn't where they are: a hitbox's Disabled, an area's Monitoring, a
-# simulated field. The match plays none of it, and says so once an animation. Nor does a PurrAnimator play what only changes looks
+# simulated field. The match plays none of it, and says so once an animation
 func _unplayed_tracks(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> void:
+	_unplayed_sounds(root, node)
 	var sets := _animations_set(root)
-	if sets.is_empty():
-		return
-	var player := PurrBuildAnimator.played_by(node)
-	for at: Node in sets if player != null else {}:
-		for one: Dictionary in sets[at]:
-			if one.player == player and not _of_match(at, one.property.get_slice(":", 0)) and not _keeps(one.animation, one.track, at.get_indexed(one.property)):
-				_say_track(root, one, "looks", at, PurrBuildSettings.called("/".join(one.property.split(":").slice(0, 2))))
-	if d.is_empty():
+	if d.is_empty() or sets.is_empty():
 		return
 	var script := node.get_script() as Script
 	var fields: Array = [] if script == null or not simulated.has(script.resource_path) else fields_held.call(node) if fields_held.is_valid() else _gd_fields_held(script)
@@ -1553,31 +1563,47 @@ func _unplayed_tracks(root: Node, node: Node, d: Dictionary, simulated: Dictiona
 			var held: bool = at == node and one.property.get_slice(":", 0) in fields
 			if not held and not _of_match(at, one.property.get_slice(":", 0)) or _keeps(one.animation, one.track, at.get_indexed(one.property)):
 				continue
-			_say_track(root, one, "of", at, "`%s`" % one.property.get_slice(":", 0) if held else PurrBuildSettings.called("/".join(one.property.split(":").slice(0, 2))))
+			if not _tracks_said.has(one.animation):
+				_warn_of_animation(root, one.animation, "The animation %s" % one.name)
+				_tracks_said[one.animation] = {"root": root.get_instance_id(), "of": {}, "warning": diagnostics.back(), "with": "instead" if not PurrBuildAnimator.plays(root, one.player)
+					else "or on a Call Method key's %s" % _key_heard()}
+			var its: Dictionary = _tracks_said[one.animation]
+			if its.root != root.get_instance_id():
+				continue
+			var names: Array = its.of.get_or_add(_named(root, at), [])
+			var called: String = "`%s`" % one.property.get_slice(":", 0) if held else PurrBuildSettings.called("/".join(one.property.split(":").slice(0, 2)))
+			if not called in names:
+				names.append(called)
+			names = its.of.values()[0]
+			its.warning.message = "The animation %s sets %s of %s%s, which does nothing in the match. Set %s in a tick %s." % [one.name, PurrBuildSettings.all_of(names),
+				its.of.keys()[0], " and %d more" % (its.of.size() - 1) if its.of.size() > 1 else "", "it" if names.size() == 1 and its.of.size() == 1 else "them", its.with]
 
 
-# Says that the track `one` sets `called` of the node `at`, in its animation's warning. `kind`: "of", what's the match's, or "looks"
-func _say_track(root: Node, one: Dictionary, kind: String, at: Node, called: String) -> void:
-	if not _tracks_said.has(one.animation):
-		_warn(root, "The animation %s" % one.name)
-		var at_its: String = one.animation.resource_path.get_slice("::", 0)
-		if at_its != "":
-			diagnostics.back().file = at_its
-		_tracks_said[one.animation] = {"root": root.get_instance_id(), "of": {}, "looks": {}, "warning": diagnostics.back(), "with": "instead" if not PurrBuildAnimator.plays(root, one.player)
-			else "or on a Call Method key's event" if fields_held.is_valid() else "or on a Call Method key's signal"}
-	var its: Dictionary = _tracks_said[one.animation]
-	if its.root != root.get_instance_id():
-		return
-	var names: Array = its[kind].get_or_add(_named(root, at), [])
-	if not called in names:
-		names.append(called)
-	# (A node with both kinds counts once)
-	var first: Dictionary = its.looks if its.of.is_empty() else its.of
-	var others: int = its.of.merged(its.looks).size() - 1
-	names = first.values()[0]
-	var it := "it" if names.size() == 1 and others == 0 else "them"
-	its.warning.message = "The animation %s sets %s of %s%s, which %s" % [one.name, PurrBuildSettings.all_of(names), first.keys()[0], " and %d more" % others if others > 0 else "",
-		"a PurrAnimator doesn't play. Play %s with an AnimationPlayer of its own." % it if its.of.is_empty() else "does nothing in the match. Set %s in a tick %s." % [it, its.with]]
+# What a script hears a Call Method key by
+func _key_heard() -> String:
+	return "event" if fields_held.is_valid() else "signal"
+
+
+func _warn_of_animation(root: Node, animation: Animation, message: String) -> void:
+	_warn(root, message)
+	var file := animation.resource_path.get_slice("::", 0)
+	if file != "":
+		diagnostics.back().file = file
+
+
+# The sounds and the other animations that a PurrAnimator's would start, which it doesn't
+func _unplayed_sounds(root: Node, node: Node) -> void:
+	var player := PurrBuildAnimator.played_by(node)
+	for name in player.get_animation_list() if player != null else PackedStringArray():
+		var animation := player.get_animation(name)
+		for kind: Array in [[Animation.TYPE_AUDIO, "a sound"], [Animation.TYPE_ANIMATION, "another animation"]]:
+			if not _sounds_said.has([animation, kind[0]]) and range(animation.get_track_count()).any(func(t: int) -> bool:
+					return animation.track_get_type(t) == kind[0] and animation.track_is_enabled(t) and animation.track_get_key_count(t) > 0):
+				_sounds_said[[animation, kind[0]]] = true
+				_warn_of_animation(root, animation, "The animation %s plays %s, which a PurrAnimator doesn't. Play it on a Call Method key's %s." % [name, kind[1], _key_heard()])
+
+
+var _sounds_said := {}   # [an animation, which kind of its tracks]: that was said
 
 
 static func _is_shape(node: Node) -> bool:

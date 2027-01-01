@@ -82,7 +82,6 @@ jobs:
       sha: ${{ steps.tip.outputs.sha }}
       version: ${{ steps.next.outputs.new_release_version }}
       published: ${{ steps.next.outputs.new_release_published }}
-      notes: ${{ steps.next.outputs.new_release_notes }}
     steps:
       # The branch as it is now
       - uses: actions/checkout@v4
@@ -103,6 +102,21 @@ jobs:
           branches: '["${{ github.ref_name }}"]'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # As a file, not in a variable: Linux starts no program with a variable over 128 KB. A JSON string is one line in
+      # quotes, so nothing a commit says can end the text early
+      - name: The notes
+        if: steps.next.outputs.new_release_published == 'true'
+        run: |
+          cat > "$RUNNER_TEMP/notes.json" <<'END_OF_THE_NOTES'
+          ${{ toJSON(steps.next.outputs.new_release_notes) }}
+          END_OF_THE_NOTES
+          node tools/release.mjs --notes "$RUNNER_TEMP/notes.md" < "$RUNNER_TEMP/notes.json"
+      - uses: actions/upload-artifact@v4
+        if: steps.next.outputs.new_release_published == 'true'
+        with:
+          name: notes
+          path: ${{ runner.temp }}/notes.md
+          if-no-files-found: error
       # Before an hour of builds: each enabled frontend repository in frontends/registry.json takes a push by
       # its deploy key (a dry run sends nothing)
       - name: Enabled frontend repositories
@@ -695,7 +709,6 @@ jobs:
       CORE_KEY: ${{ secrets.CORE_REPOSITORY_KEY }}
       VERSION: ${{ needs.version.outputs.version }}
       SHA: ${{ needs.version.outputs.sha }}
-      NOTES: ${{ needs.version.outputs.notes }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -705,6 +718,10 @@ jobs:
           pattern: '{purr,godot,unreal}-*'
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: notes
+          path: ${{ runner.temp }}
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -728,8 +745,7 @@ jobs:
             echo "purr $VERSION is released already."
             exit 0
           fi
-          printf '%s\n' "$NOTES" > "$RUNNER_TEMP/notes.md"
-          printf '%s\n\n%s\n' "$VERSION" "$NOTES" > "$RUNNER_TEMP/message.txt"
+          { printf '%s\n\n' "$VERSION"; cat "$RUNNER_TEMP/notes.md"; } > "$RUNNER_TEMP/message.txt"
           # The version, the archives' hashes and the extension's libraries, written into the package and the addon
           # before anything is pushed: a file a system's build didn't give ends the release here
           node tools/release.mjs "$VERSION" dist
