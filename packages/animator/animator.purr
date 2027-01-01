@@ -934,6 +934,16 @@ void Follow(Controller c, List<float> values, int state, mut float time, mut flo
     pacer = now;
 }
 
+// A tree's clips from the first on, which fire their events by how much it shows, or none
+void Tell(mut List<Leaf> leaves, int first, bool quiet, float shows)
+{
+    for (var i = first; i < leaves.count; i++)
+    {
+        leaves[i].quiet |= quiet;
+        leaves[i].told = shows;
+    }
+}
+
 // Every clip a motion plays, at a weight, with a normalized time a tree's children share, or one that goes by the marks of
 // `pacer`: a clip that isn't in step with it by its own is as far through as it is
 void Leaves(Controller c, List<float> values, int motion, float weight, float normalized, float lastNormalized, int pacer, bool fresh,
@@ -969,12 +979,7 @@ void Leaves(Controller c, List<float> values, int motion, float weight, float no
             n0 = 1 - n0;
         }
         Leaves(c, values, child.motion, weight * w[i], n, n0, alone ? -1 : pacer, fresh, mirror != child.mirror, depth + 1, leaves);
-        if (m.tells == Tells.Each) continue;
-        for (var k = first; k < leaves.count; k++)
-        {
-            leaves[k].quiet |= m.tells == Tells.None || (m.tells == Tells.Most && i != most);
-            leaves[k].told = weight;
-        }
+        if (m.tells != Tells.Each) Tell(leaves, first, m.tells == Tells.None || (m.tells == Tells.Most && i != most), weight);
     }
 }
 
@@ -1957,6 +1962,17 @@ void Synchronize(Controller c, mut Animated a, mut List<bool> led)
 // The end of a loop that's put there, and not its start
 const float END = 0.9999999;
 
+// The way a state goes to where its Motion Time is, from where it was
+void GoAlong(State s, mut float time, mut float last, mut bool fresh)
+{
+    if (s.way == Way.None) fresh = false;
+    if (s.timeParameter < 0) return;
+    time = Math.Min(time, END);
+    last = s.way == Way.None ? time : Math.Min(last, END);
+    if (s.way == Way.Nearest && Math.Abs(time - last) > 0.5) last += time > last ? 1 : -1;
+    if (s.way == Way.Forwards && last > time) last -= 1;
+}
+
 // What a state plays, at a weight and normalized times, or those that go by a clip's marks. What it puts on its pose goes on
 // as long as the state has
 void StateLeaves(Controller c, Animated a, int layer, int state, float weight, float at, float before, int pacer, bool enters, mut Playing p)
@@ -1964,15 +1980,8 @@ void StateLeaves(Controller c, Animated a, int layer, int state, float weight, f
     if (state < 0) return;
     mut var time = at;
     mut var last = before;
-    var way = c.states[state].way;
-    if (c.goesOn && c.states[state].timeParameter >= 0)
-    {
-        time = Math.Min(at, END);
-        last = way == Way.None ? time : Math.Min(before, END);
-        if (way == Way.Nearest && Math.Abs(time - last) > 0.5) last += time > last ? 1 : -1;
-        if (way == Way.Forwards && last > time) last -= 1;
-    }
-    var fresh = enters && way != Way.None;
+    mut var fresh = enters;
+    if (c.goesOn) GoAlong(c.states[state], time, last, fresh);
     var motion = MotionOf(c, layer, state);
     var mirror = StateMirror(c, a.values, state);
     if (motion < 0) p.shows -= weight;
@@ -2105,18 +2114,24 @@ bool PassedEvent(Clip clip, float eventTime, float last, float now, bool fresh)
     return Math.Floor((now - eventTime) / length) > before;
 }
 
+// Whether an event that's passed is fired: its clip, or its tree, shows enough of the pose, and a state that follows may
+bool IsHeard(Animated a, int layer, Leaf leaf, ClipEvent e, float part, bool follows)
+{
+    if (follows && !e.follows) return false;
+    var shows = (leaf.told < 0 ? leaf.weight : leaf.told) * part;
+    return (layer > 0 && a.controller.stacked ? shows * Math.Saturate(a.weights[layer]) : shows) >= e.least;
+}
+
 // The events of clips as they're passed. `follows`: of a state that follows another, which fires those alone that say so
 void Fire(mut Animated a, int layer, List<Leaf> leaves, float part, bool follows)
 {
-    var shows = layer > 0 && a.controller.stacked ? part * Math.Saturate(a.weights[layer]) : part;
     foreach (var leaf in leaves)
     {
         if (leaf.quiet) continue;
-        var told = (leaf.told < 0 ? leaf.weight : leaf.told) * shows;
         for (var i = 0; i < leaf.clip.events.count; i++)
         {
             var e = leaf.clip.events[i];
-            if (told >= e.least && (e.follows || !follows) && PassedEvent(leaf.clip, e.time, leaf.last, leaf.time, leaf.fresh))
+            if (PassedEvent(leaf.clip, e.time, leaf.last, leaf.time, leaf.fresh) && ((e.least <= 0 && !follows) || IsHeard(a, layer, leaf, e, part, follows)))
                 a.fired.Add(Fired { clip = leaf.clip, index = i, kind = e.kind, layer = layer, weight = leaf.weight * part,
                     floatParameter = e.floatParameter, intParameter = e.intParameter });
         }
@@ -3183,6 +3198,18 @@ BonePose RootDelta(Clip clip, float from, float to, bool mirror)
     return BonePose { position = position, rotation = rotation };
 }
 
+// ...where what turns in a blend with what doesn't move turns whole, as in Unreal
+void TurnWhole(mut Animated a, List<Leaf> leaves, float over, float3 position, float4 rotation, mut float4 turns)
+{
+    mut float shows = 0;
+    if (over > 0) foreach (var leaf in leaves) shows += leaf.weight;
+    var under = Math.Max(1 - over * shows, 0);
+    var by = over > 0 ? over : 1.0;
+    a.rootPosition = a.rootPosition * under + position * by;
+    turns = turns * under + rotation * by;
+    a.rootRotation = Math.Dot(turns, turns) > LEAST * LEAST ? Math.Normalize(quaternion(turns.x, turns.y, turns.z, turns.w)) : quaternion.identity;
+}
+
 // A layer's root motion this step: its clips', each by its weight. `over` is how much the layer weighs over those under
 // it, 0 for the first. `turns`: how all of them turn, by their weights
 void RootMotion(mut Animated a, List<Leaf> leaves, float over, mut float4 turns)
@@ -3200,19 +3227,16 @@ void RootMotion(mut Animated a, List<Leaf> leaves, float over, mut float4 turns)
         rotation += q * leaf.weight;
         total += leaf.weight;
     }
-    mut float shows = 0;
-    if (over > 0) foreach (var leaf in leaves) shows += leaf.weight;
-    var under = Math.Max(1 - over * shows, 0);
-    if (a.controller.goesOn) // What turns in a blend with what doesn't move turns whole, as in Unreal
+    if (a.controller.goesOn)
     {
-        var by = over > 0 ? over : 1.0;
-        a.rootPosition = a.rootPosition * under + position * by;
-        turns = turns * under + rotation * by;
-        a.rootRotation = Math.Dot(turns, turns) > LEAST * LEAST ? Math.Normalize(quaternion(turns.x, turns.y, turns.z, turns.w)) : quaternion.identity;
+        TurnWhole(a, leaves, over, position, rotation, turns);
         return;
     }
     if (over > 0)
     {
+        mut float shows = 0;
+        foreach (var leaf in leaves) shows += leaf.weight;
+        var under = Math.Max(1 - over * shows, 0);
         mut var q = a.rootRotation.value;
         if (q.w < 0) q = -q;
         var still = float4(0, 0, 0, 1) * Math.Max(shows - total, 0);
