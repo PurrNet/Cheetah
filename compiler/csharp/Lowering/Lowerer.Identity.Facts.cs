@@ -783,27 +783,76 @@ namespace PurrNet.Cheetah.CSharp
             return learned;
         }
 
-        void Mark(Facts f, bool match, bool local)
+        void Mark(Facts from, bool match, bool local)
         {
-            if ((!match || f.Match) && (!local || f.Local))
-                return;
-            f.Match |= match;
-            f.Local |= local;
-            foreach (var site in f.Calls)
-                if (facts.TryGetValue(site.Callee, out var callee))
-                    Mark(callee, match, local);
-            foreach (var later in f.Later)
-                if (facts.TryGetValue(later, out var invoked))
-                    Mark(invoked, match, local);
-            MarkTargets(f, match, local);
-            MarkRaised(f, match, local);
+            var next = new Stack<Facts>();
+            next.Push(from);
+            while (next.Count > 0)
+            {
+                var f = next.Pop();
+                if ((!match || f.Match) && (!local || f.Local))
+                    continue;
+                f.Match |= match;
+                f.Local |= local;
+                foreach (var run in Runs(f).Concat(f.Later))
+                    if (facts.TryGetValue(run, out var callee))
+                        next.Push(callee);
+            }
         }
 
+        // A method and all it calls, each after its caller. What's left to learn is kept here and not on .NET's stack, which a
+        // chain of a thousand calls ends, and with it Unity's compiler
         Facts Learn(IMethodSymbol method)
         {
+            var first = LearnAlone(method, out bool known);
+            if (first == null || known)
+                return first;
+            var left = new Stack<IEnumerator<IMethodSymbol>>();
+            left.Push(Learned(first).GetEnumerator());
+            while (left.Count > 0)
+            {
+                if (!left.Peek().MoveNext())
+                    left.Pop();
+                else if (LearnAlone(left.Peek().Current, out known) is Facts f && !known)
+                    left.Push(Learned(f).GetEnumerator());
+            }
+            return first;
+        }
+
+        // What is learned with a method: what it calls, what each open call may run and each raise may call, and what it calls later
+        IEnumerable<IMethodSymbol> Learned(Facts f)
+        {
+            foreach (var site in f.Calls.ToList())
+                yield return site.Callee;
+            foreach (var target in TargetsOf(f))
+                yield return target;
+            foreach (var raised in RaisedToLearn(f))
+                yield return raised;
+            foreach (var later in f.Later.ToList())
+                yield return later;
+        }
+
+        // Everything a method's code may run: what it calls, each body an open call picks between, and what its raises call
+        IEnumerable<IMethodSymbol> Runs(Facts f)
+        {
+            foreach (var site in f.Calls)
+            {
+                if (site.Callee != null)
+                    yield return site.Callee;
+                if (openSites.Count > 0 && openSites.TryGetValue(site, out var targets))
+                    foreach (var target in targets)
+                        yield return target;
+            }
+            foreach (var raised in RaisedFrom(f))
+                yield return raised;
+        }
+
+        Facts LearnAlone(IMethodSymbol method, out bool known)
+        {
             method = (method.ReducedFrom ?? method).OriginalDefinition;
-            if (facts.TryGetValue(method, out var known))
-                return known;
+            known = facts.TryGetValue(method, out var before);
+            if (known)
+                return before;
             var syntax = method.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<MethodDeclarationSyntax>()
                 .FirstOrDefault(s => s.Body != null || s.ExpressionBody != null);
             // A property's `get` that reaches what a method reaches is learned as one
@@ -902,12 +951,6 @@ namespace PurrNet.Cheetah.CSharp
             TouchFacts(f);
             StoppableLearned(f);
             FamilyBodies(f); // A slot calls each body it may run (Lowerer.Values.Hierarchy.cs)
-            foreach (var site in f.Calls.ToList())
-                Learn(site.Callee);
-            LearnTargets(f);
-            LearnRaised(f);
-            foreach (var later in f.Later.ToList())
-                Learn(later);
             return f;
         }
 

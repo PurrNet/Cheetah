@@ -177,6 +177,17 @@ static partial class Program
             bool first = shard == 1;
             testing = true;
             int failed = 0, run = 0;
+            // A chain of methods longer than .NET's stack (SettlingTest.cs)
+            if (first)
+            {
+                var settled = SettlingProblems(References());
+                run++;
+                Console.WriteLine((settled.Count == 0 ? "ok     " : "FAILED ") + "settling");
+                foreach (var problem in settled)
+                    Console.Error.WriteLine("  " + problem);
+                if (settled.Count > 0)
+                    failed++;
+            }
             // Unity's Transform, member by member: each is mapped to Purr's or refused with its reason
             if (first)
             {

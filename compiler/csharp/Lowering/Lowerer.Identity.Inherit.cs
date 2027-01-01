@@ -192,26 +192,15 @@ namespace PurrNet.Cheetah.CSharp
 
         bool IsOpenSite(CallSite site) => openSites.Count > 0 && openSites.ContainsKey(site);
 
-        // Every body an open call may run is learned, and is the simulation's where the call is.
-        void LearnTargets(Facts f)
+        // Every body an open call may run is learned with it (Learned), and is the simulation's where the call is (Mark).
+        IEnumerable<IMethodSymbol> TargetsOf(Facts f)
         {
             if (openSites.Count == 0)
-                return;
+                yield break;
             foreach (var site in f.Calls)
                 if (openSites.TryGetValue(site, out var targets))
                     foreach (var target in targets)
-                        Learn(target);
-        }
-
-        void MarkTargets(Facts f, bool match, bool local)
-        {
-            if (openSites.Count == 0)
-                return;
-            foreach (var site in f.Calls)
-                if (openSites.TryGetValue(site, out var targets))
-                    foreach (var target in targets)
-                        if (facts.TryGetValue(target, out var callee))
-                            Mark(callee, match, local);
+                        yield return target;
         }
 
         // The bodies that code runs without being handed what they reach: those an open call on its own entity picks between, one a
