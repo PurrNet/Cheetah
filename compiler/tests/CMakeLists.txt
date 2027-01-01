@@ -4018,7 +4018,12 @@ foreach(mode IN ITEMS ALL RANGE OWNED)
 endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
-foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks turns bags naps)
+# They read their game's C, which a phone's build leaves on this machine.
+set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps)
+if(PURR_ANDROID OR PURR_IOS)
+    set(kept_kinds)
+endif()
+foreach(kind IN LISTS kept_kinds)
     set(game "${kind}")
     set(defines)
     if(kind MATCHES "^(looks|turns)$") # The crowd's again, with cameras that move in every input: the match reads none, or how one is turned
@@ -4049,6 +4054,10 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks
     foreach(mode IN LISTS modes)
         string(TOLOWER "${mode}" mode_name)
         set(target purrc_kept_ticks_${kind}_${mode_name})
+        set(kept_c "${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c")
+        if(PURR_WEB) # Node gives it the folder it's run in (cmake/run_wasi.mjs)
+            set(kept_c "purr/${target}/game.c")
+        endif()
         purr_add_game(${target} EMBED SOURCES e2e/kept/base.purr e2e/kept/${game}.purr ${bridge} NAME game DEFINES ${mode} ${defines}
             ${package} HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/kept/checker.c")
         if(bridge)
@@ -4057,7 +4066,7 @@ foreach(kind IN ITEMS crowd shots links owners managers sight balls shards looks
         target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src")
         purr_test_parallel_work(${target} 1u)
         target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"${kind} ${mode}\""
-            "KEPT_C=\"${CMAKE_CURRENT_BINARY_DIR}/purr/${target}/game.c\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
+            "KEPT_C=\"${kept_c}\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
             $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
             $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1> $<$<IN_LIST:${kind},looks$<SEMICOLON>turns>:KEPT_LOOKS=1>
             $<$<STREQUAL:${kind},turns>:KEPT_TURNS=1>)
