@@ -360,7 +360,7 @@ namespace PurrNet.Cheetah.CSharp
                 "        bounce = 0;\n" +
                 "        combines = 33;\n" +
                 "    }\n" +
-                "    mut int had = world.Has<Box2D.Mixing>(collider) ? -1 : 33;\n" +
+                "    mut int had = -1;\n" +
                 "    if (world.TryGet<UnityCollider2DShape>(collider, out var shape))\n" +
                 "    {\n" +
                 "        if (material.which == 0)\n" +
@@ -379,19 +379,12 @@ namespace PurrNet.Cheetah.CSharp
                 "            }\n" +
                 "        }\n" +
                 "    }\n" +
-                "    if (combines != had)\n" +
+                "    if (combines != had && world.Has<Box2D.Mixing>(collider))\n" +
                 "    {\n" +
                 "        Box2D.Mixing mixing = UnityMixing2D(combines);\n" +
-                "        if (world.Has<Box2D.Mixing>(collider))\n" +
+                "        world.Edit<Box2D.Mixing>(collider, kept)\n" +
                 "        {\n" +
-                "            world.Edit<Box2D.Mixing>(collider, kept)\n" +
-                "            {\n" +
-                "                kept = mixing;\n" +
-                "            }\n" +
-                "        }\n" +
-                "        else\n" +
-                "        {\n" +
-                "            collider.Add(mixing);\n" +
+                "            kept = mixing;\n" +
                 "        }\n" +
                 "    }\n");
             foreach (var shape in Shapes2DBaked)
@@ -412,7 +405,8 @@ namespace PurrNet.Cheetah.CSharp
             "// it, in the object's space, and the object's x and y axes on its body, by which a new Offset moves the shape there;\n" +
             "// which material of its own it has, 0 for none, and the friction and bounciness it has without one, and how they combine, its\n" +
             "// Rigidbody2D's material's or Unity's default; and how what it has now combines, Unity's number for the friction's mode and\n" +
-            "// 8 times the bounciness's. The build writes it from the Inspector beside each of the collider's shapes.\n" +
+            "// 8 times the bounciness's. The build writes it from the Inspector beside each of the collider's shapes, and where\n" +
+            "// code gives one a material, the Mixing that changes with it.\n" +
             "component UnityCollider2DShape\n" +
             "{\n" +
             "    float2 offset;\n" +

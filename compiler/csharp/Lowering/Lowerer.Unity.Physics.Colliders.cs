@@ -71,7 +71,10 @@ namespace PurrNet.Cheetah.CSharp
         // The facts file's `"namesColliderParts": true` where the text has the mark: the build then writes it
         // ...and `"namesCollider2DKinds": true`, where it has that of Unity's kinds of Collider2D
         string ColliderPartFacts() => (helpers.ContainsKey("UnityColliderPart") ? ",\n  \"namesColliderParts\": true" : "")
-            + (helpers.ContainsKey("UnityCollider2DKind") ? ",\n  \"namesCollider2DKinds\": true" : "");
+            + (helpers.ContainsKey("UnityCollider2DKind") ? ",\n  \"namesCollider2DKinds\": true" : "")
+            // ...and `"givesMaterials2D": true`, where it gives a Collider2D a material: the build then has each it can be a
+            // Mixing of its own to change (Unity.Physics2D.Materials)
+            + (helpers.ContainsKey("UnityCollider2DSetMaterial") ? ",\n  \"givesMaterials2D\": true" : "");
 
         string UnityColliderPart() => Use("UnityColliderPart",
             "// A shape of one of Unity's colliders that isn't the first of its object: an entity under the object's, which the\n" +
