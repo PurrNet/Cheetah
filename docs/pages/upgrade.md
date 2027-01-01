@@ -348,6 +348,9 @@ trigger and of hit bones that nothing is told of.
 **A transition from a state to itself** is taken where its **Allow Inertialization for Self Transitions** is on. And root motion
 that turns an Actor turns it all the way while its animation blends in, as in Unreal.
 
+**A Landscape with a Collision Mip Level above 0** has its ground exactly where Unreal has it. And hit bones keep their size
+where **Skip Scale from Animation** is on, or where the mesh is scaled differently along its axes.
+
 **The build now warns of every setting you changed that does nothing in the match**, such as a component's **Inertia Tensor
 Scale**. Nothing plays differently.
 :::
