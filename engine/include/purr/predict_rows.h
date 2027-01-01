@@ -132,11 +132,21 @@ void purr_predict_arch_flags(const purr_table *t, const purr_columns *cols, uint
 // (box bounds for Range, direct Owner column or unowned archetype for Owned)
 // and is only emitted when no custom per-object filter overrides `purr_predict_row`.
 bool purr_predict_far_all(purr_table *t, const purr_columns *cols, uint32_t far_col);
+bool purr_predict_far_all_skip(purr_table *t, const purr_columns *cols, uint32_t far_col, const uint64_t *skip_bits);
 bool purr_predict_far_owned_col(purr_table *t, const purr_columns *cols, uint32_t far_col, uint32_t own_col,
                                 uint32_t own_sp, purr_player_id player, purr_player_set *near);
+bool purr_predict_far_owned_col_skip(purr_table *t, const purr_columns *cols, uint32_t far_col, uint32_t own_col,
+                                     uint32_t own_sp, purr_player_id player, purr_player_set *near,
+                                     const uint64_t *skip_bits);
 bool purr_predict_far_box_f32(purr_table *t, const purr_columns *cols, uint32_t far_col, uint32_t col_x, uint32_t dims,
                               uint32_t owned, const double lo[3], const double hi[3], uint64_t since, uint64_t clock,
                               uint32_t own_col, uint32_t own_sp, purr_player_set *near);
+bool purr_predict_far_box_f32_skip(purr_table *t, const purr_columns *cols, uint32_t far_col, uint32_t col_x,
+                                   uint32_t dims, uint32_t owned, const double lo[3], const double hi[3],
+                                   uint64_t since, uint64_t clock, uint32_t own_col, uint32_t own_sp,
+                                   purr_player_set *near, const uint64_t *skip_bits);
+bool purr_predict_far_none_skip(purr_table *t, const purr_columns *cols, uint32_t far_col, uint32_t own_col,
+                                uint32_t own_sp, purr_player_set *near, const uint64_t *skip_bits);
 
 // Tag carry-over page identity checks for Prediction.Owned.
 bool purr_predict_same_cols(const purr_table *a, const purr_table *b, const purr_columns *cols, uint32_t pres_col,

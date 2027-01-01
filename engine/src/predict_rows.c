@@ -490,6 +490,180 @@ bool purr_predict_far_box_f32(purr_table *const t, const purr_columns *const col
     return any;
 }
 
+static inline bool skip_row(const uint64_t *const skip_bits, const uint32_t row)
+{
+    return (skip_bits[row >> 6] >> (row & 63u) & 1u) != 0u;
+}
+
+bool purr_predict_far_all_skip(purr_table *const t, const purr_columns *const cols, const uint32_t far_col,
+                               const uint64_t *const skip_bits)
+{
+    if (!skip_bits) return purr_predict_far_all(t, cols, far_col);
+    bool any = false;
+    for (uint32_t c = 0u; c < t->chunks; c++) {
+        const uint32_t n = purr_table_rows(t, cols->shift, c);
+        const uint8_t *const tags = purr_table_column(t, cols, c, far_col);
+        if (!purr_rows_marked(skip_bits, t->count, cols->shift, c)) {
+            if (purr_table_whole(t, c)) {
+                if (!purr_bytes_all_nonzero(tags, n)) memset(purr_table_column_mut(t, cols, c, far_col), 1, n);
+                any |= n != 0u;
+                continue;
+            }
+            const purr_entity *const ent = purr_table_column(t, cols, c, 0u);
+            uint8_t *tags_rw = NULL;
+            for (uint32_t i = 0u; i < n; i++) {
+                if (purr_row_gone(&ent[i])) continue;
+                any = true;
+                if (tags[i]) continue;
+                if (!tags_rw) tags_rw = purr_table_column_mut(t, cols, c, far_col);
+                tags_rw[i] = 1u;
+            }
+            continue;
+        }
+        const purr_entity *const ent = purr_table_column(t, cols, c, 0u);
+        const uint32_t base = c << cols->shift;
+        uint8_t *tags_rw = NULL;
+        for (uint32_t i = 0u; i < n; i++) {
+            if (purr_row_gone(&ent[i]) || skip_row(skip_bits, base + i)) continue;
+            any = true;
+            if (tags[i]) continue;
+            if (!tags_rw) tags_rw = purr_table_column_mut(t, cols, c, far_col);
+            tags_rw[i] = 1u;
+        }
+    }
+    return any;
+}
+
+bool purr_predict_far_owned_col_skip(purr_table *const t, const purr_columns *const cols, const uint32_t far_col,
+                                     const uint32_t own_col, const uint32_t own_sp, const purr_player_id player,
+                                     purr_player_set *const near, const uint64_t *const skip_bits)
+{
+    if (!skip_bits) return purr_predict_far_owned_col(t, cols, far_col, own_col, own_sp, player, near);
+    bool any = false;
+    for (uint32_t c = 0u; c < t->chunks; c++) {
+        const uint32_t n = purr_table_rows(t, cols->shift, c);
+        const purr_entity *const ent = purr_table_column(t, cols, c, 0u);
+        const purr_player_id *const own = purr_table_column(t, cols, c, own_col);
+        const uint8_t *const sp = own_sp != UINT32_MAX ? purr_table_column(t, cols, c, own_sp) : NULL;
+        const uint8_t *const tags = purr_table_column(t, cols, c, far_col);
+        const bool has_skip = purr_rows_marked(skip_bits, t->count, cols->shift, c);
+        const uint32_t base = c << cols->shift;
+        uint8_t *tags_rw = NULL;
+        for (uint32_t i = 0u; i < n; i++) {
+            if (purr_row_gone(&ent[i]) || (has_skip && skip_row(skip_bits, base + i))) continue;
+            const bool has_own = !sp || sp[i] != 0u;
+            const bool is_far = !(has_own && purr_player_equal(own[i], player));
+            any |= is_far;
+            if (!is_far && near && has_own) {
+                const int32_t who = purr_player_index(own[i]);
+                if (who >= 0) purr_players_add(near, (uint32_t)who);
+            }
+            if ((tags[i] != 0u) == is_far) continue;
+            if (!tags_rw) tags_rw = purr_table_column_mut(t, cols, c, far_col);
+            tags_rw[i] = is_far ? 1u : 0u;
+        }
+    }
+    return any;
+}
+
+bool purr_predict_far_none_skip(purr_table *const t, const purr_columns *const cols, const uint32_t far_col,
+                                const uint32_t own_col, const uint32_t own_sp, purr_player_set *const near,
+                                const uint64_t *const skip_bits)
+{
+    for (uint32_t c = 0u; c < t->chunks; c++) {
+        const uint32_t n = purr_table_rows(t, cols->shift, c);
+        const uint8_t *const tags = purr_table_column(t, cols, c, far_col);
+        const bool has_skip = skip_bits && purr_rows_marked(skip_bits, t->count, cols->shift, c);
+        if (!has_skip) {
+            if (purr_table_whole(t, c)) {
+                if (!purr_bytes_all_zero(tags, n)) memset(purr_table_column_mut(t, cols, c, far_col), 0, n);
+            } else {
+                const purr_entity *const ent = purr_table_column(t, cols, c, 0u);
+                uint8_t *tags_rw = NULL;
+                for (uint32_t i = 0u; i < n; i++) {
+                    if (purr_row_gone(&ent[i]) || !tags[i]) continue;
+                    if (!tags_rw) tags_rw = purr_table_column_mut(t, cols, c, far_col);
+                    tags_rw[i] = 0u;
+                }
+            }
+            if (own_col != UINT32_MAX && near) {
+                const purr_entity *const ent = purr_table_column(t, cols, c, 0u);
+                const purr_player_id *const own = purr_table_column(t, cols, c, own_col);
+                const uint8_t *const sp = own_sp != UINT32_MAX ? purr_table_column(t, cols, c, own_sp) : NULL;
+                for (uint32_t i = 0u; i < n; i++) {
+                    if (purr_row_gone(&ent[i]) || (sp && !sp[i])) continue;
+                    const int32_t who = purr_player_index(own[i]);
+                    if (who >= 0) purr_players_add(near, (uint32_t)who);
+                }
+            }
+            continue;
+        }
+        const purr_entity *const ent = purr_table_column(t, cols, c, 0u);
+        const purr_player_id *const own = own_col != UINT32_MAX && near ? purr_table_column(t, cols, c, own_col) : NULL;
+        const uint8_t *const sp = own && own_sp != UINT32_MAX ? purr_table_column(t, cols, c, own_sp) : NULL;
+        const uint32_t base = c << cols->shift;
+        uint8_t *tags_rw = NULL;
+        for (uint32_t i = 0u; i < n; i++) {
+            if (purr_row_gone(&ent[i]) || skip_row(skip_bits, base + i)) continue;
+            if (own && (!sp || sp[i])) {
+                const int32_t who = purr_player_index(own[i]);
+                if (who >= 0) purr_players_add(near, (uint32_t)who);
+            }
+            if (!tags[i]) continue;
+            if (!tags_rw) tags_rw = purr_table_column_mut(t, cols, c, far_col);
+            tags_rw[i] = 0u;
+        }
+    }
+    return false;
+}
+
+bool purr_predict_far_box_f32_skip(purr_table *const t, const purr_columns *const cols, const uint32_t far_col,
+                                   const uint32_t col_x, const uint32_t dims, const uint32_t owned, const double lo[3],
+                                   const double hi[3], const uint64_t since, const uint64_t clock,
+                                   const uint32_t own_col, const uint32_t own_sp, purr_player_set *const near,
+                                   const uint64_t *const skip_bits)
+{
+    if (!skip_bits)
+        return purr_predict_far_box_f32(t, cols, far_col, col_x, dims, owned, lo, hi, since, clock, own_col, own_sp,
+                                        near);
+    if (!t->chunks) return false;
+    if (!owned) return purr_predict_far_none_skip(t, cols, far_col, own_col, own_sp, near, skip_bits);
+    const double lo0 = lo[0], hi0 = hi[0], lo1 = lo[1], hi1 = hi[1], lo2 = lo[2], hi2 = hi[2];
+    const bool keep_born = since && clock > 1u;
+    bool any = false;
+    for (uint32_t c = 0u; c < t->chunks; c++) {
+        if (!purr_rows_marked(skip_bits, t->count, cols->shift, c)) {
+            any |= predict_far_box_chunk(t, cols, c, far_col, col_x, dims, lo, hi, since, clock, own_col, own_sp, near);
+            continue;
+        }
+        const uint32_t n = purr_table_rows(t, cols->shift, c);
+        const purr_entity *const ent = purr_table_column(t, cols, c, 0u);
+        const float *const px = purr_table_column(t, cols, c, col_x);
+        const float *const py = purr_table_column(t, cols, c, col_x + 1u);
+        const float *const pz = dims >= 3u ? purr_table_column(t, cols, c, col_x + 2u) : NULL;
+        const uint8_t *const tags = purr_table_column(t, cols, c, far_col);
+        const purr_player_id *const own = own_col != UINT32_MAX && near ? purr_table_column(t, cols, c, own_col) : NULL;
+        const uint8_t *const sp = own && own_sp != UINT32_MAX ? purr_table_column(t, cols, c, own_sp) : NULL;
+        const uint32_t base = c << cols->shift;
+        uint8_t *tags_rw = NULL;
+        for (uint32_t i = 0u; i < n; i++) {
+            if (purr_row_gone(&ent[i]) || skip_row(skip_bits, base + i)) continue;
+            const double x = (double)px[i], y = (double)py[i], z = pz ? (double)pz[i] : 0.0;
+            bool is_far = !(x >= lo0 && x <= hi0 && y >= lo1 && y <= hi1 && z >= lo2 && z <= hi2);
+            if (is_far && keep_born && !tags[i] && ent[i].birth >= since && ent[i].birth + 1u < clock) is_far = false;
+            any |= is_far;
+            if (!is_far && own && (!sp || sp[i])) {
+                const int32_t who = purr_player_index(own[i]);
+                if (who >= 0) purr_players_add(near, (uint32_t)who);
+            }
+            if ((tags[i] != 0u) == is_far) continue;
+            if (!tags_rw) tags_rw = purr_table_column_mut(t, cols, c, far_col);
+            tags_rw[i] = is_far ? 1u : 0u;
+        }
+    }
+    return any;
+}
+
 bool purr_predict_same_cols(const purr_table *const a, const purr_table *const b, const purr_columns *const cols,
                             const uint32_t pres_col, const uint32_t first_col, const uint32_t lane_count)
 {
