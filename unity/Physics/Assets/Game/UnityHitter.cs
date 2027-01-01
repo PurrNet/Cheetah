@@ -17,10 +17,11 @@ namespace Yard
 
         public Hitting Find() => new Hitting
         {
-            fist = fist.activeSelf, foot = foot.enabled, footSize = foot.size.x, footUp = foot.center.y, headSize = head.radius, trigger = head.isTrigger,
+            fist = fist.activeSelf, foot = foot.enabled, trigger = head.isTrigger,
             power = power, combo = combo, blocking = blocking, stance = stance, aim = aim,
             fistMet = Met(2, QueryTriggerInteraction.Collide), footMet = Met(0, QueryTriggerInteraction.Collide),
-            headMet = Met(5, QueryTriggerInteraction.Collide), solidMet = Met(5, QueryTriggerInteraction.Ignore)
+            headMet = Met(5, QueryTriggerInteraction.Collide), solidMet = Met(5, QueryTriggerInteraction.Ignore),
+            footUp = Physics.Raycast(transform.position + new Vector3(0, 1.4f, 0), Vector3.down, out RaycastHit top, 1.4f, ~0, QueryTriggerInteraction.Collide) ? top.distance : -1
         };
 
         float Met(float up, QueryTriggerInteraction triggers) =>

@@ -55,7 +55,7 @@ namespace Yard.Tests
 
         static (string name, object value)[] Said(Hitting f) => new (string, object)[]
         {
-            ("fist", f.fist), ("foot", f.foot), ("trigger", f.trigger), ("footSize", f.footSize), ("footUp", f.footUp), ("headSize", f.headSize),
+            ("fist", f.fist), ("foot", f.foot), ("trigger", f.trigger), ("footUp", f.footUp),
             ("fistMet", f.fistMet), ("footMet", f.footMet), ("headMet", f.headMet), ("solidMet", f.solidMet),
             ("power", f.power), ("combo", f.combo), ("blocking", f.blocking), ("stance", f.stance), ("aimX", f.aim.x), ("aimY", f.aim.y), ("aimZ", f.aim.z)
         };

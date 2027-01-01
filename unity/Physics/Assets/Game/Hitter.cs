@@ -20,8 +20,8 @@ namespace Yard
         public Playing first, over;
         public float cover; // The second layer's weight
         public bool fist, foot, trigger;
-        public float footSize, footUp, headSize;
         public float fistMet, footMet, headMet, solidMet; // How far off a ray from 5 meters along x meets it, or -1
+        public float footUp; // ...and the foot one from above it
         public float power;
         public int combo;
         public bool blocking;
@@ -72,9 +72,6 @@ namespace Yard
             found.cover = anim.GetLayerWeight(1);
             found.fist = fist.activeSelf;
             found.foot = foot.enabled;
-            found.footSize = foot.size.x;
-            found.footUp = foot.center.y;
-            found.headSize = head.radius;
             found.trigger = head.isTrigger;
             found.power = power;
             found.combo = combo;
@@ -99,6 +96,7 @@ namespace Yard
             found.fistMet = Met(2);
             found.footMet = Met(0);
             found.headMet = Met(5);
+            found.footUp = Physics.Raycast(transform.position + new Vector3(0, 1.4f, 0), Vector3.down, out RaycastHit top, 1.4f, ~0, QueryTriggerInteraction.Collide) ? top.distance : -1;
             found.solidMet = Physics.Raycast(transform.position + new Vector3(5, 5, 0), Vector3.left, out RaycastHit hit, 5f, ~0, QueryTriggerInteraction.Ignore) ? hit.distance : -1;
             log[Match.tick % log.Length] = found;
         }
