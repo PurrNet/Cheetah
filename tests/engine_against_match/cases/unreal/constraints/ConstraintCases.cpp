@@ -111,6 +111,11 @@ CASES(constraints)
 		By->ConstraintInstance.ProfileInstance.LinearLimit.Stiffness = 200;
 		By->ConstraintInstance.ProfileInstance.LinearLimit.Damping = 5;
 	});
+	Held(TEXT("slides/limited_soft_at_none"), 1.5, TEXT("A box falls to an end with Soft Constraint ticked and nothing else, which Unreal doesn't hold it at."), [=](AHeld& Is, FJoint* By)
+	{
+		Rail(By, LCM_Limited, 100);
+		By->ConstraintInstance.ProfileInstance.LinearLimit.bSoftConstraint = true;
+	});
 	for (const bool bScales : { true, false })
 	{
 		Held(FString(TEXT("slides/limited_scaled")) + (bScales ? TEXT("") : TEXT("_apart")), 1.5, FString::Printf(TEXT("A box twice as large that may go 1 m along Z, which %s with it."), bScales ? TEXT("grows") : TEXT("doesn't grow")), [=](AHeld& Is, FJoint* By)

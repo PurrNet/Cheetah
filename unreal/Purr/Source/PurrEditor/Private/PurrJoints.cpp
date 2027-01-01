@@ -164,6 +164,15 @@ namespace
 		return Is.IsLinearPositionDriveEnabled() || Is.IsLinearVelocityDriveEnabled() || Is.IsAngularOrientationDriveEnabled() || Is.IsAngularVelocityDriveEnabled();
 	}
 
+	// How it lets its Actors move along one of its axes. A soft limit with no spring and no damper, which ticking its Soft
+	// Constraint alone leaves, holds nothing in Unreal
+	ELinearConstraintMotion Along(const FConstraintInstance& Is, int32 Axis)
+	{
+		const FLinearConstraint& Of = Is.ProfileInstance.LinearLimit;
+		const ELinearConstraintMotion Motion = Axis == 0 ? Of.XMotion : Axis == 1 ? Of.YMotion : Of.ZMotion;
+		return Motion == LCM_Limited && Of.Limit > 0 && Of.bSoftConstraint && Of.Stiffness <= 0 && Of.Damping <= 0 ? LCM_Free : Motion;
+	}
+
 	// One of its limits gives way as a spring would. An angular limit is soft by default, at a stiffness nothing gives way by.
 	bool HasSoftLimit(const FConstraintInstance& Is)
 	{
@@ -196,7 +205,7 @@ namespace
 		const FConstraintInstance& Is = One->ConstraintInstance;
 		const FVector Axes[] = { FVector::ForwardVector, FVector::RightVector, FVector::UpVector };
 		const double Reach = Is.GetLinearLimit() * Grown(One);
-		const ELinearConstraintMotion Moves[] = { Is.GetLinearXMotion(), Is.GetLinearYMotion(), Is.GetLinearZMotion() };
+		const ELinearConstraintMotion Moves[] = { ::Along(Is, 0), ::Along(Is, 1), ::Along(Is, 2) };
 		// Twist is about x, Swing 2 about y and Swing 1 about z
 		const EAngularConstraintMotion Turns[] = { Is.GetAngularTwistMotion(), Is.GetAngularSwing2Motion(), Is.GetAngularSwing1Motion() };
 		const float Limits[] = { Is.GetAngularTwistLimit(), Is.GetAngularSwing2Limit(), Is.GetAngularSwing1Limit() };
@@ -291,11 +300,11 @@ namespace
 		const FConstraintInstance& Is = One->ConstraintInstance;
 		const FAngularDriveConstraint& Of = Is.ProfileInstance.AngularDrive;
 		const auto IsOn = [](const FConstraintDrive& Drive) { return (Drive.bEnablePositionDrive && Drive.Stiffness > 0) || (Drive.bEnableVelocityDrive && Drive.Damping > 0); };
-		const auto Held = [&Is](ELinearConstraintMotion Motion) { return Motion == LCM_Locked || (Motion == LCM_Limited && Is.GetLinearLimit() <= 0); };
+		const auto Held = [&Is](int32 Axis) { const ELinearConstraintMotion Motion = Along(Is, Axis); return Motion == LCM_Locked || (Motion == LCM_Limited && Is.GetLinearLimit() <= 0); };
 		const bool bTwists = Is.GetAngularTwistMotion() != ACM_Locked, b2 = Is.GetAngularSwing2Motion() != ACM_Locked, b1 = Is.GetAngularSwing1Motion() != ACM_Locked;
 		const bool bOwn = IsOn(Of.TwistDrive) || IsOn(Of.SwingDrive), bSlerp = IsOn(Of.SlerpDrive);
 		const bool bTurned = Of.AngularDriveMode == EAngularDriveMode::SLERP ? bSlerp && bTwists && b1 && b2 : (bTwists && IsOn(Of.TwistDrive)) || ((b1 || b2) && IsOn(Of.SwingDrive));
-		if (!(bTwists || b1 || b2) || !Held(Is.GetLinearXMotion()) || !Held(Is.GetLinearYMotion()) || !Held(Is.GetLinearZMotion()) || !(bOwn || bSlerp) || bTurned)
+		if (!(bTwists || b1 || b2) || !Held(0) || !Held(1) || !Held(2) || !(bOwn || bSlerp) || bTurned)
 		{
 			return 0;
 		}
@@ -396,8 +405,8 @@ void PurrJoints::Hold(const AActor* Actor, TArray<FPurrBodies::FChild>& Out)
 			LeaveOut(One, Why);
 		}
 		FString Made = FString::Printf(TEXT("Which = %llu, Offset = %s, Turn = %s, Moves = int3(%d, %d, %d), Reach = %s, Turns = int3(%d, %d, %d), Angles = float3(%s, %s, %s)"), Purr::ComponentKey(*One),
-			*Vector(On.InverseTransformPosition(One->GetComponentLocation())), *Turn(On.GetRotation().Inverse() * One->GetComponentQuat()), int32(Is.GetLinearXMotion()), int32(Is.GetLinearYMotion()),
-			int32(Is.GetLinearZMotion()), *Number(Is.GetLinearLimit()), int32(Is.GetAngularTwistMotion()), int32(Is.GetAngularSwing2Motion()), int32(Is.GetAngularSwing1Motion()),
+			*Vector(On.InverseTransformPosition(One->GetComponentLocation())), *Turn(On.GetRotation().Inverse() * One->GetComponentQuat()), int32(Along(Is, 0)), int32(Along(Is, 1)),
+			int32(Along(Is, 2)), *Number(Is.GetLinearLimit()), int32(Is.GetAngularTwistMotion()), int32(Is.GetAngularSwing2Motion()), int32(Is.GetAngularSwing1Motion()),
 			*Number(Is.GetAngularTwistLimit()), *Number(Is.GetAngularSwing2Limit()), *Number(Is.GetAngularSwing1Limit()));
 		Made += Motor(TEXT("AlongX"), Of.LinearDrive.XDrive) + Motor(TEXT("AlongY"), Of.LinearDrive.YDrive) + Motor(TEXT("AlongZ"), Of.LinearDrive.ZDrive);
 		Made += Motor(TEXT("Twist"), Of.AngularDrive.TwistDrive) + Motor(TEXT("Swing"), Of.AngularDrive.SwingDrive) + Motor(TEXT("Slerp"), Of.AngularDrive.SlerpDrive);
