@@ -1,5 +1,6 @@
 // What every game of the kept predictions checker has (checker.c): the setting, the input its bots press, and the players'
-// heroes. Each game is this file and one of its own, once with predictionRange and once with Prediction.Owned (OWNED).
+// heroes. Each game is this file and one of its own, once with predictionRange and once with Prediction.Owned (OWNED). One
+// with filters is played without either too (PLAIN).
 //
 // `tainted` is for the checker alone. A near row is marked with the tick where, in it or one before it on the same run of
 // predictions, something far was close enough to change it, had that been older or newer; or something marked was. What is
@@ -19,7 +20,7 @@ settings
 #if OWNED
     prediction = Prediction.Owned;
 #else
-#if !ALL
+#if !ALL && !PLAIN
     predictionRange = 20;
 #endif
 #endif

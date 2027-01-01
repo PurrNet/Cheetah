@@ -4012,14 +4012,22 @@ purr_add_game(purrc_e2e_predict_whose_owned SOURCES e2e/predict_whose.purr NAME 
 target_include_directories(purrc_e2e_predict_whose_owned PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_compile_definitions(purrc_e2e_predict_whose_owned PRIVATE OWNED)
 add_test(NAME purrc_e2e_predict_whose_owned COMMAND purrc_e2e_predict_whose_owned)
-purr_e2e_test(predict_filter) # A game's own filters say what a client predicts, in place of everything, the range or Owned
-foreach(filter_mode OWNED RANGE)
-    string(TOLOWER "${filter_mode}" filter_name)
-    purr_add_game(purrc_e2e_predict_filter_${filter_name} SOURCES e2e/predict_filter.purr NAME game DEFINES ${filter_mode}
-        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_filter_test.c)
-    target_include_directories(purrc_e2e_predict_filter_${filter_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-    target_compile_definitions(purrc_e2e_predict_filter_${filter_name} PRIVATE ${filter_mode})
-    add_test(NAME purrc_e2e_predict_filter_${filter_name} COMMAND purrc_e2e_predict_filter_${filter_name})
+# A game's own filters say what a client predicts, in place of everything, the range or Owned (predict_filter), and when an
+# answer that changes counts (predict_turns)
+foreach(filter_game predict_filter predict_turns)
+    purr_e2e_test(${filter_game})
+    foreach(filter_mode OWNED RANGE LATE) # (LATE: nothing is left out at first)
+        if(filter_mode STREQUAL "LATE" AND NOT filter_game STREQUAL "predict_turns")
+            continue()
+        endif()
+        string(TOLOWER "${filter_mode}" filter_name)
+        set(target purrc_e2e_${filter_game}_${filter_name})
+        purr_add_game(${target} SOURCES e2e/${filter_game}.purr NAME game DEFINES ${filter_mode}
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/${filter_game}_test.c)
+        target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${target} PRIVATE ${filter_mode})
+        add_test(NAME ${target} COMMAND ${target})
+    endforeach()
 endforeach()
 purr_e2e_test(predict_owned)
 purr_e2e_test(verified_tree) # ...and a struct that holds others of itself
@@ -4065,7 +4073,7 @@ endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
 # They read their game's C, which a phone's build leaves on this machine.
-set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps)
+set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps hunts)
 if(PURR_ANDROID OR PURR_IOS)
     set(kept_kinds)
 endif()
@@ -4097,6 +4105,9 @@ foreach(kind IN LISTS kept_kinds)
     if(kind STREQUAL "shards")
         list(APPEND modes ALL)
     endif()
+    if(kind STREQUAL "hunts") # A game's own filters, which need no setting
+        list(APPEND modes PLAIN)
+    endif()
     foreach(mode IN LISTS modes)
         string(TOLOWER "${mode}" mode_name)
         set(target purrc_kept_ticks_${kind}_${mode_name})
@@ -4113,6 +4124,7 @@ foreach(kind IN LISTS kept_kinds)
         purr_test_parallel_work(${target} 1u)
         target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"${kind} ${mode}\""
             "KEPT_C=\"${kept_c}\"" KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SEEDS=$<IF:$<IN_LIST:${kind},balls$<SEMICOLON>links>,3,8> $<$<STREQUAL:${mode},OWNED>:KEPT_OWNED=1>
+            $<$<STREQUAL:${mode},PLAIN>:KEPT_PLAIN=1> $<$<STREQUAL:${kind},hunts>:KEPT_FILTERS=1>
             $<$<STREQUAL:${kind},managers>:KEPT_COMMANDS=1>
             $<$<STREQUAL:${kind},shards>:KEPT_SHARDS=1> $<$<IN_LIST:${kind},looks$<SEMICOLON>turns>:KEPT_LOOKS=1>
             $<$<STREQUAL:${kind},turns>:KEPT_TURNS=1>)
@@ -4145,7 +4157,7 @@ foreach(kind IN LISTS kept_kinds)
         else()
             add_test(NAME ${target}_finds COMMAND ${target} --broken)
         endif()
-        if(kind MATCHES "^(crowd|owners|managers|balls|shards|bags)$") # Run again for their age a few an update, with seeds where that once went wrong
+        if(kind MATCHES "^(crowd|owners|managers|balls|shards|bags|hunts)$") # Run again for their age a few an update, with seeds where that once went wrong
             add_test(NAME ${target}_spread COMMAND ${target} --spread --from 90001)
             set_tests_properties(${target}_spread PROPERTIES ENVIRONMENT "PURR_TASKS_CHECK=1") # Each run's worlds park the tasks of what is far by themselves
         endif()
