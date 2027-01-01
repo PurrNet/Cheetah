@@ -111,3 +111,22 @@ export class It extends Simulated {
     out: string[] = []; x: f32 = 0.1; y: f32 = 0.2;
     @on(Events.Spawned) run() { this.out.push(`${this.x + this.y}`); }
 }
+
+### NearestFromInfinity
+const ENDLESS = Infinity;
+export class It extends Simulated {
+    out: string[] = []; at: number[] = [4, -7.5, 1.25, 9]; low: number = Infinity; high = -Infinity;
+    near(of: number, wide: number): i32 {
+        let best: i32 = -1, far = Infinity;
+        for (let i: i32 = 0; i < this.at.length; i++) {
+            const d = Math.abs(this.at[i] - of);
+            if (d < far && d < wide) { far = d; best = i; }
+        }
+        return far === Infinity ? -1 : best;
+    }
+    @on(Events.Spawned) run() {
+        for (const a of this.at) { this.low = Math.min(this.low, a); this.high = Math.max(this.high, a); }
+        const limit = this.at.length > 9 ? Infinity : 3;
+        this.out.push(`${this.near(2, ENDLESS)} ${this.near(50, 1)} ${this.low} ${this.high} ${limit} ${limit < ENDLESS} ${-Infinity < this.low}`);
+    }
+}

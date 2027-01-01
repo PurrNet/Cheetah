@@ -543,3 +543,62 @@ PURR_TEST(near_same_list_bytes_cases)
     purr_heaps_free(&b);
     purr_heaps_free(&a);
 }
+
+PURR_TEST(near_same_gap_bytes)
+{
+    const purr_player_id me = purr_player_from_index(0);
+    purr_world p = {0}, q = {0};
+    purr_world_init(&p, 1.0f / 60.0f);
+    run_op(&p, (Op){.kind = 10, .hp = 7, .count = 42});
+    purr_world_copy(&q, &p);
+
+    purr_player_set near = {0};
+    purr_game_api.predict_far(&p, me, &near);
+    PURR_REQUIRE(purr_game_api.near_same(&p, &q, &near, me));
+
+    // Distinct padding bytes inside List<Gap> must still compare equal.
+    purr_heaps *const saved_match = purr_world_heaps[PURR_IN_MATCH];
+    purr_heaps *const saved_local = purr_world_heaps[PURR_IN_LOCAL];
+    purr_text_use(&q.heap, saved_local);
+    Gap *elem = (Gap *)purr_list_at_mut(q.GapBox.items, 0, sizeof(Gap));
+    PURR_REQUIRE(elem != NULL);
+    PURR_REQUIRE(sizeof(Gap) >= 8u);
+    memset((uint8_t *)elem + 1, 0xA5, 3u);
+    purr_text_use(saved_match, saved_local);
+    PURR_REQUIRE(purr_game_api.near_same(&p, &q, &near, me));
+
+    // Mutating a real field inside List<Gap> must compare not equal.
+    elem->id = 99;
+    PURR_REQUIRE(!purr_game_api.near_same(&p, &q, &near, me));
+    elem->id = 42;
+    PURR_REQUIRE(purr_game_api.near_same(&p, &q, &near, me));
+
+    // Distinct padding bytes inside a task frame holding Gap must still compare equal.
+    PURR_REQUIRE(q.purr_tasks_function_HoldGap.count == 1u);
+    typedef struct test_hold_gap_row {
+        purr_task task;
+        int64_t purr_cause_path;
+        int32_t purr_state;
+        int32_t purr_until;
+        float purr_left;
+        Gap g;
+        uint8_t purr_pad0[4];
+    } test_hold_gap_row;
+    const uint32_t tsz = (uint32_t)sizeof(test_hold_gap_row);
+    const purr_columns tcols = {1u, 7u, &tsz};
+    test_hold_gap_row *row = (test_hold_gap_row *)purr_table_column_mut(&q.purr_tasks_function_HoldGap, &tcols, 0u, 0u);
+    PURR_REQUIRE(row != NULL);
+    PURR_REQUIRE(row->g.kind == 7u && row->g.id == 42);
+    memset(row->g.purr_pad0, 0x5A, sizeof row->g.purr_pad0);
+    memset(row->purr_pad0, 0x3C, sizeof row->purr_pad0);
+    PURR_REQUIRE(purr_game_api.near_same(&p, &q, &near, me));
+
+    // Mutating a real field inside the task frame's Gap must compare not equal.
+    row->g.kind = 8u;
+    PURR_REQUIRE(!purr_game_api.near_same(&p, &q, &near, me));
+    row->g.kind = 7u;
+    PURR_REQUIRE(purr_game_api.near_same(&p, &q, &near, me));
+
+    purr_world_free(&q);
+    purr_world_free(&p);
+}

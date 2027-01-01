@@ -45,7 +45,7 @@ static func named(ctx: PurrLowerCtx, s: Dictionary) -> bool:
 		return false   # a copy, which nobody can tell from it
 	if not PurrLower.by_reference(type):
 		return false
-	if own & EDITED == 0 and not _mentions(after, s.name) or _gone(ctx, sources, after, place, s.name):
+	if own & EDITED == 0 and not _mentions(after, s.name) or not _had_before(ctx, sources) and _gone(ctx, sources, after, place, s.name):
 		return false
 	if s.has("lost"):
 		ctx.err(s, "PGD0124", "`%s` names `%s`, and line %d moves that or puts another there, so the match can't find which one `%s` is after it. Use `%s` before that line, or name it again after." % [
@@ -152,7 +152,7 @@ static func _apart(ctx: PurrLowerCtx, at: Dictionary, target: Dictionary, value:
 
 ## What a call hands `f`, a function of this node's: `take(hand)`, where `take` sets `hand` to another array, or gives it to
 ## `last` and changes that, and then uses its parameter, which has the one `hand` was
-static func seen_twice(ctx: PurrLowerCtx, e: Dictionary, f: Dictionary) -> void:
+static func seen_twice(ctx: PurrLowerCtx, e: Dictionary, f: Dictionary, cls: String, parts: Dictionary) -> void:
 	for i in mini(e.args.size(), f.params.size()):
 		var fields := _fields(ctx, _held_by(ctx, e.args[i]))
 		if fields.is_empty() or not PurrLower.by_reference(_type_of(ctx, e.args[i])):
@@ -162,16 +162,17 @@ static func seen_twice(ctx: PurrLowerCtx, e: Dictionary, f: Dictionary) -> void:
 		var kept := order.handed_in(f.body, fields, f.name, {name: true}).keys()
 		var changes := order.changed_in(f.body, f.name)
 		var edits: bool = changes.get(name, 0) & EDITED != 0
-		var place := PurrLowerOrder.text(PurrLowerLists.written(e.args[i]))
-		# (an array of an array's object is taken out for the call, and put back after it)
-		if edits and PurrLowerCtx._in_element(ctx._named_place(e.args[i])) and (order.seen_after(f.body, [name], fields, f.name) or order.seen_after(f.body, fields, [name], f.name)):
+		var place := RegEx.create_from_string("\\w+__at\\d+(_\\d+)?").sub(PurrLowerOrder.text(PurrLowerLists.written(e.args[i])).trim_prefix("self__."), "...", true)
+		var called: String = f.name.trim_suffix("__any") if ctx.lower.resources.is_one(cls) else f.get("shown", f.name)   # (a Resource's has its parameters there)
+		# (an array of an array's object is taken out for the call, and put back after it: with that, where the call has both)
+		if edits and parts.get(i, {}).get("fields", []).is_empty() and PurrLowerCtx._in_element(ctx._named_place(e.args[i])) and (order.seen_after(f.body, [name], fields, f.name) or order.seen_after(f.body, fields, [name], f.name)):
 			ctx.err(e.args[i], "PGD0124", "`%s` changes `%s` by its parameter `%s`, and uses `%s` where it is kept too, which in the match has the changes only once `%s` is over. Use one of the two in `%s`." % [
-				f.name, place, name, fields[0], f.name, f.name])
+				called, place, name, fields[0], called, called])
 			continue
-		if not order.seen_after(f.body, kept, [name], f.name) and not (edits and order.seen_after(f.body, fields, [name], f.name, SET)):
+		if not order.seen_after(f.body, kept, [name], f.name) and not ((edits or ctx.lower.shares(cls, f.name, i)) and order.seen_after(f.body, fields, [name], f.name, SET)):
 			continue
 		ctx.err(e.args[i], "PGD0124", "`%s` moves the array of `%s` as it runs, and then uses `%s`, which has that array in Godot and not in the match. Use `%s` before that, or hand it a copy: `%s.duplicate()`." % [
-			f.name, place, name, name, place])
+			called, place, name, name, place])
 
 
 ## A call that changes the array another call gives, `get_tags().append(3)`: the match would change a copy. `handed`: it's
@@ -212,7 +213,7 @@ static func _is_object(ctx: PurrLowerCtx, e: Dictionary) -> bool:
 
 
 static func _one(ctx: PurrLowerCtx, at: Dictionary, name: String, value: Dictionary) -> void:
-	var of := PurrLowerOrder.text(PurrLowerLists.written(value))
+	var of := PurrLowerOrder.text(PurrLowerLists.written(value)).trim_prefix("self__.")
 	var named: bool = not "..." in of and not " " in of
 	var what := "dictionary" if _type_of(ctx, value).begins_with("Dictionary") else "array"
 	ctx.err(at, "PGD0124", "%s and %s would be one %s in Godot, where a change to either is seen in both, and the match keeps two. Use one name for it, or take a copy%s." % [
@@ -242,6 +243,14 @@ static func _gone(ctx: PurrLowerCtx, sources: Dictionary, after: Array, from: Di
 		if not given_up:
 			return false
 	return true
+
+
+# Whether one of these is a local by a name that an earlier block had for another place: `var mine := cards` in one, and
+# `var mine: Array[int] = [5]` in the next. `named` doesn't ask `_gone` about it: that sees the lines up to the last with
+# the second name only, so it takes a local that's read after them for one nobody reads, and the second name gets a copy.
+# (Of a local by a name of its own that's still so)
+static func _had_before(ctx: PurrLowerCtx, sources: Dictionary) -> bool:
+	return sources.keys().any(func(name: String) -> bool: return sources[name] == PurrLowerOrder.LOCAL and ctx.aliases.has(name) and ctx.locals.get(name, "Alias") != "Alias")
 
 
 # The lines that run after this one whatever happens, until one leaves: the rest of its block, then of those around it,
@@ -359,7 +368,7 @@ static func _held_by(ctx: PurrLowerCtx, value: Dictionary) -> Dictionary:
 	var out := {}
 	var sources := ctx.lower.order.sources(value, {}, ctx.fname)
 	for name: String in sources:
-		if sources[name] == PurrLowerOrder.LOCAL and ctx.aliases.has(name):
+		if sources[name] == PurrLowerOrder.LOCAL and ctx.locals.get(name, "") == "Alias" and ctx.aliases.has(name):   # (not one an earlier block had)
 			out.merge(_held_by(ctx, ctx.aliases[name]) if not ctx.aliases[name].get("own", false) else {ctx.aliases[name].id: PurrLowerOrder.FIELD})
 		else:
 			out[name] = sources[name]

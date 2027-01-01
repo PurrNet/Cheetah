@@ -165,8 +165,14 @@ bool purr_near_same_range_but(const purr_table *s, const purr_table *t, const pu
                               bool (*waits)(void *context, purr_entity e), void *context);
 bool purr_near_same_presence(const uint8_t *here, const uint8_t *there, const purr_entity *ent, const uint8_t *tags,
                              const uint16_t *idx, uint32_t count, bool whole);
+typedef struct purr_row_pair {
+    uint32_t rx, ry;
+} purr_row_pair;
+
 bool purr_same_row_plain(const purr_table *x, const purr_table *y, const purr_columns *cols, uint32_t far_col,
                          uint32_t row_x, uint32_t row_y);
+bool purr_same_rows_plain(const purr_table *x, const purr_table *y, const purr_columns *cols, uint32_t far_col,
+                          const purr_row_pair *pairs, uint32_t count);
 
 // Pieced-lane begin variant for near-filtered systems: when `!apart` and the
 // page is shared, keeps `was` so `purr_table_lanes_end_pieces` restores the

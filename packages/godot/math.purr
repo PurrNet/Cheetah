@@ -89,6 +89,31 @@ float3 Snapped(float3 v, float to)
     return Snapped(v, float3(to, to, to));
 }
 
+int SnappedPart(int x, int to)
+{
+    return to == 0 ? x : int(Math.Floor(double(x) / double(to) + 0.5) * double(to));
+}
+
+int2 Snapped(int2 v, int2 to)
+{
+    return int2(SnappedPart(v.x, to.x), SnappedPart(v.y, to.y));
+}
+
+int3 Snapped(int3 v, int3 to)
+{
+    return int3(SnappedPart(v.x, to.x), SnappedPart(v.y, to.y), SnappedPart(v.z, to.z));
+}
+
+int2 Snapped(int2 v, int to)
+{
+    return Snapped(v, int2(to, to));
+}
+
+int3 Snapped(int3 v, int to)
+{
+    return Snapped(v, int3(to, to, to));
+}
+
 float InverseLerp(float from, float to, float x)
 {
     return (x - from) / (to - from);
@@ -298,6 +323,53 @@ float Angle(float2 v)
 float Aspect(float2 v)
 {
     return v.x / v.y;
+}
+
+float Aspect(int2 v)
+{
+    return float(v.x) / float(v.y);
+}
+
+// Which axis has the largest or the smallest part: 0 is x. Of equal ones, the first for the largest and the last for
+// the smallest
+int MaxAxis(float2 v)
+{
+    return v.x < v.y ? 1 : 0;
+}
+
+int MaxAxis(float3 v)
+{
+    return v.x < v.y ? (v.y < v.z ? 2 : 1) : v.x < v.z ? 2 : 0;
+}
+
+int MaxAxis(int2 v)
+{
+    return v.x < v.y ? 1 : 0;
+}
+
+int MaxAxis(int3 v)
+{
+    return v.x < v.y ? (v.y < v.z ? 2 : 1) : v.x < v.z ? 2 : 0;
+}
+
+int MinAxis(float2 v)
+{
+    return v.x < v.y ? 0 : 1;
+}
+
+int MinAxis(float3 v)
+{
+    return v.x < v.y ? (v.x < v.z ? 0 : 2) : v.y < v.z ? 1 : 2;
+}
+
+int MinAxis(int2 v)
+{
+    return v.x < v.y ? 0 : 1;
+}
+
+int MinAxis(int3 v)
+{
+    return v.x < v.y ? (v.x < v.z ? 0 : 2) : v.y < v.z ? 1 : 2;
 }
 
 float AngleTo(float2 a, float2 b)

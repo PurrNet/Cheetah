@@ -4492,6 +4492,7 @@ func _process(delta: float) -> void:
 			host_gone.emit(room)
 	if simulation == null or not simulation.is_running():
 		return
+	PurrStarts.keep()
 	if separate_thread and simulation.has_method("frame_begin"):
 		_process_beside(delta)
 		return

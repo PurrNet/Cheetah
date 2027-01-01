@@ -20,6 +20,7 @@ func _tick(_delta: float) -> void:
 	given()[given().size() - 1] = 3
 	pairs(4)[0].x += 2
 	given().append(drawn())
+	box.turn()
 
 
 func given() -> Array[int]:
@@ -50,3 +51,18 @@ func corners() -> PackedVector3Array:
 
 func pairs(x: int) -> Array[Vector2i]:
 	return [Vector2i(x, x)]
+
+
+class Box:
+	var cards: Array[int] = [3, 1, 2]
+
+	func turned(list: Array[int]) -> int:   # `list` still has the old array then, and the field a new one
+		cards.append(1)
+		cards = []
+		return list.size()
+
+	func turn() -> int:
+		return turned(cards)
+
+
+var box := Box.new()

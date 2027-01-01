@@ -823,6 +823,13 @@ bool purr_same_row_plain(const purr_table *const x, const purr_table *const y, c
             memcpy(&a, u + (size_t)r * 4u, 4u);
             memcpy(&b, v + (size_t)z * 4u, 4u);
             if (a != b) return false;
+        } else if (n == 16u) {
+            uint64_t a0, a1, b0, b1;
+            memcpy(&a0, u + (size_t)r * 16u, 8u);
+            memcpy(&a1, u + (size_t)r * 16u + 8u, 8u);
+            memcpy(&b0, v + (size_t)z * 16u, 8u);
+            memcpy(&b1, v + (size_t)z * 16u + 8u, 8u);
+            if ((a0 ^ b0) | (a1 ^ b1)) return false;
         } else if (n == 8u) {
             uint64_t a, b;
             memcpy(&a, u + (size_t)r * 8u, 8u);
@@ -837,6 +844,111 @@ bool purr_same_row_plain(const purr_table *const x, const purr_table *const y, c
             if (a != b) return false;
         } else {
             if (memcmp(u + (size_t)r * n, v + (size_t)z * n, n) != 0) return false;
+        }
+    }
+    return true;
+}
+
+bool purr_same_rows_plain(const purr_table *const x, const purr_table *const y, const purr_columns *const cols,
+                          const uint32_t far_col, const purr_row_pair *const pairs, const uint32_t count)
+{
+    if (!count) return true;
+    if (count == 1u) return purr_same_row_plain(x, y, cols, far_col, pairs[0].rx, pairs[0].ry);
+    const uint32_t shift = cols->shift, mask = (1u << shift) - 1u;
+    const uint32_t xc = x->chunks, yc = y->chunks, ncols = cols->count;
+    const bool cache_ptrs = xc <= 64u && yc <= 64u && count >= xc + yc;
+    const uint8_t *xp[64], *yp[64];
+    for (uint32_t k = 1u; k < ncols; k++) {
+        if (k == far_col) continue;
+        const uint32_t width = cols->sizes[k];
+        if (cache_ptrs) {
+            for (uint32_t c = 0u; c < xc; c++) xp[c] = purr_page_data(x->pages[(size_t)c * ncols + k]);
+            for (uint32_t c = 0u; c < yc; c++) yp[c] = purr_page_data(y->pages[(size_t)c * ncols + k]);
+            if (width == 4u) {
+                for (uint32_t i = 0u; i < count; i++) {
+                    const uint32_t rx = pairs[i].rx, ry = pairs[i].ry;
+                    uint32_t a, b;
+                    memcpy(&a, xp[rx >> shift] + (size_t)(rx & mask) * 4u, 4u);
+                    memcpy(&b, yp[ry >> shift] + (size_t)(ry & mask) * 4u, 4u);
+                    if (a != b) return false;
+                }
+            } else if (width == 16u) {
+                for (uint32_t i = 0u; i < count; i++) {
+                    const uint32_t rx = pairs[i].rx, ry = pairs[i].ry;
+                    const uint8_t *const ux = xp[rx >> shift] + (size_t)(rx & mask) * 16u;
+                    const uint8_t *const uy = yp[ry >> shift] + (size_t)(ry & mask) * 16u;
+                    uint64_t a0, a1, b0, b1;
+                    memcpy(&a0, ux, 8u);
+                    memcpy(&a1, ux + 8u, 8u);
+                    memcpy(&b0, uy, 8u);
+                    memcpy(&b1, uy + 8u, 8u);
+                    if ((a0 ^ b0) | (a1 ^ b1)) return false;
+                }
+            } else if (width == 8u) {
+                for (uint32_t i = 0u; i < count; i++) {
+                    const uint32_t rx = pairs[i].rx, ry = pairs[i].ry;
+                    uint64_t a, b;
+                    memcpy(&a, xp[rx >> shift] + (size_t)(rx & mask) * 8u, 8u);
+                    memcpy(&b, yp[ry >> shift] + (size_t)(ry & mask) * 8u, 8u);
+                    if (a != b) return false;
+                }
+            } else if (width == 1u) {
+                for (uint32_t i = 0u; i < count; i++) {
+                    const uint32_t rx = pairs[i].rx, ry = pairs[i].ry;
+                    if (xp[rx >> shift][rx & mask] != yp[ry >> shift][ry & mask]) return false;
+                }
+            } else if (width == 2u) {
+                for (uint32_t i = 0u; i < count; i++) {
+                    const uint32_t rx = pairs[i].rx, ry = pairs[i].ry;
+                    uint16_t a, b;
+                    memcpy(&a, xp[rx >> shift] + (size_t)(rx & mask) * 2u, 2u);
+                    memcpy(&b, yp[ry >> shift] + (size_t)(ry & mask) * 2u, 2u);
+                    if (a != b) return false;
+                }
+            } else {
+                for (uint32_t i = 0u; i < count; i++) {
+                    const uint32_t rx = pairs[i].rx, ry = pairs[i].ry;
+                    if (memcmp(xp[rx >> shift] + (size_t)(rx & mask) * width,
+                               yp[ry >> shift] + (size_t)(ry & mask) * width, width) != 0)
+                        return false;
+                }
+            }
+        } else {
+            if (width == 4u) {
+                for (uint32_t i = 0u; i < count; i++) {
+                    const uint32_t rx = pairs[i].rx, ry = pairs[i].ry;
+                    const uint8_t *const ux = purr_page_data(x->pages[(size_t)(rx >> shift) * ncols + k]);
+                    const uint8_t *const uy = purr_page_data(y->pages[(size_t)(ry >> shift) * ncols + k]);
+                    uint32_t a, b;
+                    memcpy(&a, ux + (size_t)(rx & mask) * 4u, 4u);
+                    memcpy(&b, uy + (size_t)(ry & mask) * 4u, 4u);
+                    if (a != b) return false;
+                }
+            } else if (width == 16u) {
+                for (uint32_t i = 0u; i < count; i++) {
+                    const uint32_t rx = pairs[i].rx, ry = pairs[i].ry;
+                    const uint8_t *const ux =
+                        (const uint8_t *)purr_page_data(x->pages[(size_t)(rx >> shift) * ncols + k])
+                        + (size_t)(rx & mask) * 16u;
+                    const uint8_t *const uy =
+                        (const uint8_t *)purr_page_data(y->pages[(size_t)(ry >> shift) * ncols + k])
+                        + (size_t)(ry & mask) * 16u;
+                    uint64_t a0, a1, b0, b1;
+                    memcpy(&a0, ux, 8u);
+                    memcpy(&a1, ux + 8u, 8u);
+                    memcpy(&b0, uy, 8u);
+                    memcpy(&b1, uy + 8u, 8u);
+                    if ((a0 ^ b0) | (a1 ^ b1)) return false;
+                }
+            } else {
+                for (uint32_t i = 0u; i < count; i++) {
+                    const uint32_t rx = pairs[i].rx, ry = pairs[i].ry;
+                    const uint8_t *const ux = purr_page_data(x->pages[(size_t)(rx >> shift) * ncols + k]);
+                    const uint8_t *const uy = purr_page_data(y->pages[(size_t)(ry >> shift) * ncols + k]);
+                    if (memcmp(ux + (size_t)(rx & mask) * width, uy + (size_t)(ry & mask) * width, width) != 0)
+                        return false;
+                }
+            }
         }
     }
     return true;

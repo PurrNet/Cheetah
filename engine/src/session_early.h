@@ -12,8 +12,9 @@ typedef struct early_input {
     uint16_t size;
     bool came; // It's there to predict with
     // Of each run of the predicted ticks (early_inputs.run):
-    bool used[2]; // Its tick was predicted with it, the last time it was
-    bool same[2]; // ...and would have had that very input with none given
+    bool used[2];  // Its tick was predicted with it, the last time it was
+    bool same[2];  // ...and would have had that very input with none given
+    bool other[2]; // It was predicted with another one, that came before this one
 } early_input;
 
 // What a server's datagram said of ticks to come, as what differs from the inputs of the world before tick `base`
@@ -203,7 +204,10 @@ static void early_take(purr_client *c, const uint32_t tick, const uint32_t slot,
     memcpy(kept, bytes, size);
     in->size = (uint16_t)size;
     in->came = true;
-    in->used[0] = in->used[1] = false; // A tick that ran with another one there ran without this one
+    for (uint32_t run = 0; run < 2u; run++) { // A tick that ran with another one there ran without this one
+        in->other[run] |= in->used[run];
+        in->used[run] = false;
+    }
     give_unread(c, tick, slot, early->input);
     early_news(c, tick, slot);
     if (!anew_runs(c)) return;
@@ -261,6 +265,7 @@ static void early_use(purr_client *c, void *world, const uint32_t tick)
     for (uint32_t i = 0; i < at->count; i++) {
         early_input *in = &inputs[i];
         const uint32_t run = c->early->run;
+        in->other[run] = false;
         in->used[run] = in->came && c->game->read_input(early_bytes(c, in), in->size, c->early->input);
         if (!in->used[run]) continue;
         view_in_world(c->game, world, tick, c->early->input);

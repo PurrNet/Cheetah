@@ -142,6 +142,10 @@ export class Constants {
         case "float": case "int": {
             const n = number(node);
             if (n === null) return refuse("a constant number");
+            if (type.k === "int" && Math.abs(n) === Infinity) {
+                this.problems.push(problemAt("PTS0002", node, `An i32 has no Infinity. Use ${n > 0 ? "2147483647" : "-2147483648"}.`));
+                return null;
+            }
             if (type.k === "int" && !Number.isInteger(n)) {
                 this.problems.push(problemAt("PTS0005", node, `This field is an i32, and ${node.getText()} is a fraction`));
                 return null;
@@ -150,7 +154,7 @@ export class Constants {
                 this.problems.push(problemAt("PTS0005", node, "An i32 field needs a whole number from -2147483648 to 2147483647"));
                 return null;
             }
-            if (!Number.isFinite(Math.fround(n))) return refuse("a number that fits in an f32");
+            if (Number.isFinite(n) && !Number.isFinite(Math.fround(n))) return refuse("a number that fits in an f32");
             if (n === 0) return type.k === "float" && Object.is(n, -0) ? "-0.0" : null;
             return type.k === "int" ? intText(n) : floatText(n);
         }
