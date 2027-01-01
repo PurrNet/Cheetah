@@ -11,7 +11,7 @@ endif()
 
 # purr: the command users run to build and run games. It runs purrc's
 # front end in-process and calls clang.
-add_executable(purr_cli main.c help.c android.c build.c built_of.c edits.c fetch.c files.c hulls.c libraries.c line.c packages_cmd.c port.c register.c
+add_executable(purr_cli main.c help.c android.c build.c built_of.c edits.c fetch.c files.c hulls.c libraries.c line.c packages_cmd.c port.c port_web.c register.c
     runtimes.c serve.c server_check.c stage.c sys.c toolchain.c unity_assets.c unity_code.c unity_mapping.c unity_reads.c unity_yaml.c inflate.c unzip.c
     ../unreal/command.c ../unreal/lex.c ../unreal/lower.c ../unreal/names.c ../unreal/parse.c ../unreal/shared.c ../unreal/sums.c
     "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/json.c" "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/packages.c" "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/unity_names.c"

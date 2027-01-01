@@ -79,22 +79,26 @@ static const command_help commands[] = {
      "build, and replay, where only the file for watching is missing. With\n"
      "--messages json the line is an error whose `code` is the word.\n\n"
      "Example: purr register build --project pk_pub_... --platform linux --replay .", REGISTER},
-    {"port", "port [--write] [--json] <script or folder>... | --apply <file>", "Make a Unity project's scripts simulated",
-     "Converts the named MonoBehaviours, or those in a named folder, to simulated\n"
-     "classes: SimulatedIdentity instead of MonoBehaviour, [Simulate] and [On<T>]\n"
-     "on Unity's messages, partial where lines only show things, and [Command] on\n"
-     "button methods that change the match. Commands are listed separately\n"
-     "because they change who runs the method.\n\n"
+    {"port", "port [--write] [--json] <script or folder>... | --apply <file>", "Make a Unity or web project's scripts simulated",
+     "Unity: converts the named MonoBehaviours, or those in a named folder, to\n"
+     "simulated classes: SimulatedIdentity instead of MonoBehaviour, [Simulate]\n"
+     "and [On<T>] on Unity's messages, partial where lines only show things, and\n"
+     "[Command] on button methods that change the match. Commands are listed\n"
+     "separately because they change who runs the method. Scripts are compiled the\n"
+     "way Unity last compiled the project (Library/Bee or Library/MSBuild), with\n"
+     "the project's package and Unity's .NET.\n\n"
+     "Web: a class with an update, tick or fixedUpdate method extends Simulated,\n"
+     "and the method gets @simulate and Match.deltaTime instead of a parameter.\n"
+     "Needs Node.js and the project's own @purrnet/vite.\n\n"
      "By default it writes nothing: it prints each file's diff, the reasons, and\n"
      "what is left for you. --write writes it, skipping files that changed since\n"
      "they were read. --json prints everything as JSON, and --apply writes a\n"
      "saved result.\n\n"
-     "Scripts are compiled the way Unity last compiled the project (Library/Bee\n"
-     "or Library/MSBuild), with the project's package and Unity's .NET.\n\n"
      "Exit codes: 0 nothing to do, 1 failed or a file not written, 2 usage,\n"
      "3 ported, 4 ported with work left for you.\n\n"
      "Examples: purr port Assets/Scripts/Player.cs\n"
-     "          purr port --write Assets/Scripts", PORT},
+     "          purr port --write Assets/Scripts\n"
+     "          purr port src/player.ts", PORT},
     {"schedule", "schedule [folder] [options]", "Explain system order and dependencies",
      "Checks the game and shows which systems can run at the same time, and why\n"
      "the others wait. Doesn't build the game. Use --define and --release to\n"
