@@ -3904,6 +3904,7 @@ purr_add_game(purrc_e2e_predict_state_owned SOURCES e2e/predict_state.purr NAME 
 target_include_directories(purrc_e2e_predict_state_owned PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purrc_e2e_predict_state_owned COMMAND purrc_e2e_predict_state_owned)
 purr_e2e_test(predict_kept) # ...and a confirmed tick that leaves what's near as predicted keeps the predicted ticks after it
+purr_e2e_test(predict_kept_objects) # ...and not one that left an object it has otherwise
 purr_e2e_test(predict_edge) # ...and what differs only at the edge of the range waits for them to run again for their age
 purr_e2e_test(predict_edge_tasks) # ...and what a task there holds, plain or in a list
 purr_add_game(purrc_e2e_predict_edge_tasks_lists SOURCES e2e/predict_edge_tasks.purr NAME game DEFINES LISTS
