@@ -78,6 +78,41 @@ export class Ship extends Simulated {
 
 A file it can't read whole is never changed, and running it again changes nothing.
 
+### Classes that extend a Phaser object
+
+The match can't hold a picture, so `class Buoy extends Phaser.GameObjects.Image` becomes a class of the match, with its picture
+in a field called `sprite`:
+
+```ts
+export class Buoy extends Simulated {
+    sprite: Phaser.GameObjects.Image | null = null;
+
+    constructor(x: number, y: number) {
+        super();
+        this.position = new Vec3(x, y, 0);
+    }
+
+    @simulate update() {
+        this.position = this.position.add(new Vec3(2, 0, 0)); // was this.x += 2
+    }
+}
+
+/** Makes what shows a Buoy. */
+export function buoySprite(scene: Phaser.Scene, buoy: Buoy) {
+    buoy.sprite = scene.add.image(0, 0, "buoy");
+    return buoy.sprite;
+}
+```
+
+- **Where it is, its turn and its size** are the match's. **How it looks** stays Phaser's: `this.setTint(0xff0000)` is
+  `this.sprite?.setTint(0xff0000)`, in a View.
+- **Show it in your scene**: `sim.models(Buoy, buoy => buoySprite(this, buoy))`.
+- **Places stay in pixels** with `purr({ pixels: true })` in `vite.config.ts` ([Count in pixels](physics2d.md#count-in-pixels)).
+- **What only one machine has** is listed for you with what to write instead, like the picture's size, the canvas's size, a
+  timer of the scene, a tween that moves the object, or a group.
+
+A class that moves by its Arcade body (`setVelocity`) stays whole, and so does one that extends a Three.js object.
+
 ### What stays as it is
 
 - A class whose `update` another class of the match calls, like a player's weapon. The match holds it as a plain class.
@@ -93,8 +128,8 @@ A file it can't read whole is never changed, and running it again changes nothin
 - **What your page handed the tick**, like the car in `coin.update(dt, car)`. Loop over `Car.findAll()` in the tick instead.
 - **A method your page calls less often**, like `setInterval(() => snake.tick(), 150)`. The match calls it every tick, so count
   the time in it: `this.waited += Match.deltaTime; if (this.waited < 0.15) return; this.waited -= 0.15;`.
-- **A class that extends Phaser's or Three.js's object.** Put its game part in a class that extends `Simulated`, and give that
-  class a model with `sim.models`.
+- **A class that extends a Three.js object, or moves by an Arcade body.** Put its game part in a class that extends `Simulated`,
+  and give that class a model with `sim.models`.
 - **Lines with no certain fix**, in the build's own words.
 
 It also lists lines that count frames, like `this.x += 2` with no `dt`. They run once a tick now, so check how fast they go.
