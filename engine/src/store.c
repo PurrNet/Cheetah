@@ -331,6 +331,7 @@ static void grow_store(purr_store *st, const purr_objects_desc *desc)
         st->wcols[k][c] = data;
     }
     st->chunks = c + 1u;
+    if (!c) purr_objects_tell(st, desc, st->zct_count != 0u);
     st->last_room = cap;
     const uint32_t words = (cap + 63u) >> 6;
     st->chunk_free_mask[c] = (uint16_t)((1u << words) - 1u);
@@ -760,7 +761,10 @@ static void runs_take_in(purr_store *st, const purr_objects_desc *desc, struct p
     all->chunks = 0u;
     for (uint32_t c = st->chunks; c < chunks; c++) if (!st->pages[(size_t)c * tc]) chunk_empty(st, desc, c);
     st->chunks = chunks;
-    if (chunks) st->last_room = PURR_STORE_CHUNK;
+    if (chunks) {
+        purr_objects_tell(st, desc, st->zct_count != 0u);
+        st->last_room = PURR_STORE_CHUNK;
+    }
     st->first_free_chunk = chunks;
     for (uint32_t g = 0; g < (chunks + 63u) >> 6; g++) {
         if (!st->has_free[g]) continue;
@@ -926,7 +930,7 @@ void purr_objects_reclaim_slow(purr_store *st, const purr_objects_desc *desc,
 
 void purr_stores_untold(const uint32_t store)
 {
-    fprintf(stderr, "purr: store %u has objects that may go, and none of the world's says so (PURR_HEAP_CHECKS)\n", store);
+    fprintf(stderr, "purr: store %u has objects, or some that may go, and none of the world's says so (PURR_HEAP_CHECKS)\n", store);
     abort();
 }
 
@@ -940,7 +944,8 @@ static uint32_t next_store(const purr_store *stores, const uint64_t *which, cons
         else if (!(of & 1u)) s += (uint32_t)__builtin_ctzll(of);
         else {
             if (!gone) return s;
-            const uint64_t eight = __atomic_load_n(&stores[s / PURR_STORES_TOLD].gone[s / 8u % 2u], __ATOMIC_RELAXED) >> 8u * (s % 8u);
+            const uint64_t told = __atomic_load_n(&stores[s / PURR_STORES_TOLD].told[s / 8u % 2u], __ATOMIC_RELAXED);
+            const uint64_t eight = (told & PURR_STORES_EACH * PURR_STORE_TOLD_GONE) >> 8u * (s % 8u);
             if (eight & 1u) return s;
             s = eight ? s + (uint32_t)__builtin_ctzll(eight) / 8u : (s | 7u) + 1u;
         }
@@ -1151,11 +1156,11 @@ void purr_objects_free(purr_store *st, const purr_objects_desc *desc)
         free(st->blank);
         st->blank = before;
     }
-    if (st->zct_count) purr_objects_tell(st, desc, false);
-    uint64_t gone[PURR_STORES_TOLD / 8u]; // (What it says of other stores goes on)
-    memcpy(gone, st->gone, sizeof gone);
+    purr_objects_say(st, desc, 0u);
+    uint64_t told[PURR_STORES_TOLD / 8u]; // (What it says of other stores goes on)
+    memcpy(told, st->told, sizeof told);
     memset(st, 0, sizeof *st);
-    memcpy(st->gone, gone, sizeof gone);
+    memcpy(st->told, told, sizeof told);
 }
 
 void purr_objects_copy(purr_store *to, const purr_store *from, const purr_objects_desc *desc)
@@ -1167,8 +1172,9 @@ void purr_objects_copy(purr_store *to, const purr_store *from, const purr_object
     to->collect_at = from->collect_at;
     to->now = from->now;
     to->twice = from->twice;
+    const bool used = new_chunks | from->zct_count | from->collect_at;
+    purr_objects_say(to, desc, (used ? PURR_STORE_TOLD_USED : 0u) | (from->zct_count ? PURR_STORE_TOLD_GONE : 0u));
     if (!(old_chunks | new_chunks | from->zct_count)) { // No object in either, as most types' stores are between two ticks
-        if (to->zct_count) purr_objects_tell(to, desc, false);
         to->zct_count = 0u;
         return;
     }
@@ -1237,11 +1243,29 @@ void purr_objects_copy(purr_store *to, const purr_store *from, const purr_object
             to->zct_room = from->zct_count;
         }
         memcpy(to->zct, from->zct, from->zct_count * sizeof *to->zct);
-        if (!to->zct_count) purr_objects_tell(to, desc, true);
-        to->zct_count = from->zct_count;
-    } else {
-        if (to->zct_count) purr_objects_tell(to, desc, false);
-        to->zct_count = 0u;
+    }
+    to->zct_count = from->zct_count;
+}
+
+void purr_stores_copy(purr_store *to, const purr_store *from, const purr_objects_desc *const *descs, const uint32_t count)
+{
+    if (to == from) return;
+#ifdef PURR_HEAP_CHECKS // Builds that check: it's said of each there's something in
+    for (uint32_t s = 0; s < count * 2u; s++) {
+        const purr_store *const all = s & 1u ? to : from, *const st = &all[s / 2u];
+        const uint32_t some = st->count | st->chunks | st->live_count | st->twice | st->zct_count | st->collect_at;
+        if (some && !((const uint8_t *)all[s / 2u / PURR_STORES_TOLD].told)[s / 2u % PURR_STORES_TOLD]) purr_stores_untold(s / 2u);
+    }
+#endif
+    to->now = from->now;
+    for (uint32_t s = 0; s < count; s += 8u) {
+        const uint32_t of = s / PURR_STORES_TOLD, half = s / 8u % 2u;
+        uint64_t some = from[of].told[half] | to[of].told[half];
+        while (some) {
+            const uint32_t at = (uint32_t)__builtin_ctzll(some) / 8u;
+            some &= ~(UINT64_C(0xFF) << 8u * at);
+            purr_objects_copy(&to[s + at], &from[s + at], descs[s + at]);
+        }
     }
 }
 
@@ -1396,6 +1420,7 @@ bool purr_objects_unpack(purr_store *st, const purr_objects_desc *desc, purr_rea
     make_room(st, desc, chunks);
     st->count = count;
     st->collect_at = collect_at;
+    if (chunks | collect_at) purr_objects_tell(st, desc, false);
     st->last_room = room;
     for (uint32_t c = 0; c < chunks; c++) {
         const uint32_t cap = c + 1u == chunks ? room : PURR_STORE_CHUNK, rows = purr_objects_chunk_rows(st, c);
@@ -1475,6 +1500,7 @@ bool purr_objects_unpack_delta(purr_store *st, const purr_store *base, const pur
     const uint32_t room = chunks ? room_for(count) : 0u;
     st->count = count;
     st->collect_at = collect_at;
+    if (chunks | collect_at) purr_objects_tell(st, desc, false);
     st->last_room = room;
     for (uint32_t c = 0; c < chunks; c++) {
         const bool based = base && c < base->chunks;
@@ -2461,6 +2487,9 @@ bool purr_objects_collect_cycles(purr_store *stores, const uint32_t store_count,
         free(pass.stack);
     }
     free(base);
-    if (first < store_count) stores[first].collect_at = purr_objects_collect_limit(pass.used);
+    if (first < store_count) {
+        stores[first].collect_at = purr_objects_collect_limit(pass.used);
+        purr_objects_tell(&stores[first], hooks[first].desc, stores[first].zct_count != 0u);
+    }
     return freed;
 }

@@ -41941,8 +41941,7 @@ static void gen_world_copy(gen *g)
     if (prog->uses_heap) sb_put(o, "    purr_heaps_copy(&to->heap, &from->heap);\n");
     if (predicts_near(g) && rows_cache_count(g)) sb_put(o, "    purr_rows_cache_share(&to->purr_rows_cache, from->purr_rows_cache);\n");
     if (prog->uses_shared) {
-        sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_copy(&to->purr_stores[purr_si], &from->purr_stores[purr_si], purr_objects_descs[purr_si]);\n",
-                  prog->shared_structs.count);
+        sb_printf(o, "    purr_stores_copy(to->purr_stores, from->purr_stores, purr_objects_descs, %du);\n", prog->shared_structs.count);
     }
     // The loops' indexes: the copy takes its source's when it next runs (index_codegen.inc)
     if (g->ix_any) sb_put(o, "    purr_index_cache_share(&to->purr_index_cache, from->purr_index_cache);\n");

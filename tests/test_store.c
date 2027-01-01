@@ -708,7 +708,8 @@ static uint64_t runs_hash(const runs_world *w)
 
 static void runs_copy(runs_world *to, const runs_world *from)
 {
-    for (uint32_t s = 0; s < 2u; s++) purr_objects_copy(&to->stores[s], &from->stores[s], runs_hooks[s].desc);
+    const purr_objects_desc *const descs[] = {runs_hooks[0].desc, runs_hooks[1].desc};
+    purr_stores_copy(to->stores, from->stores, descs, 2u);
     memcpy(&to->count, &from->count, sizeof *to - offsetof(runs_world, count));
 }
 
@@ -752,7 +753,7 @@ static void runs_check(const runs_world *w, const runs_world *counted)
         const purr_store *const a = &w->stores[s], *const b = &counted->stores[s];
         const uint32_t counts = runs_hooks[s].desc->data_cols + 1u;
         PURR_CHECK(a->count == b->count && a->live_count == b->live_count && a->twice == b->twice && a->chunks == b->chunks);
-        PURR_CHECK(!a->zct_count && !((const uint8_t *)w->stores[0].gone)[s]); // (All that went is gone)
+        PURR_CHECK(!a->zct_count && !(((const uint8_t *)w->stores[0].told)[s] & PURR_STORE_TOLD_GONE)); // (All that went is gone)
         PURR_CHECK(a->first_free_chunk == b->first_free_chunk && (a->chunks < 2u || !memcmp(a->chunk_free_mask, b->chunk_free_mask, 2u * (a->chunks - 1u))));
         uint32_t wrong = 0u;
         for (uint32_t id = 1u; id <= a->count; id++) {
@@ -992,6 +993,124 @@ static uint32_t ring_of(cycle_ctx *ctx, const uint32_t n)
     *(uint32_t *)(void *)purr_objects_write_at(&ctx->stores[0], &node_desc, 0u, 4u, prev) = first;
     purr_objects_retain(&ctx->stores[0], &node_desc, first);
     return first;
+}
+
+enum { COPIED_TYPES = 37, COPIED_WORLDS = 3, COPIED_RING = 20 }; // (More than two stores speak for, and not all of the third's)
+
+typedef struct copied_world {
+    purr_store stores[COPIED_TYPES];
+    uint32_t made[COPIED_TYPES][4]; // (Four objects a type has at most)
+} copied_world;
+
+static void copied_has_none(void *ctx, const uint32_t id, const purr_objects_edge_fn edge, void *cc)
+{
+    (void)ctx, (void)id, (void)edge, (void)cc;
+}
+
+static void copied_same(const copied_world *a, const copied_world *b, const purr_objects_desc *const *descs)
+{
+    static uint8_t bytes[2][4096];
+    PURR_CHECK(a->stores[0].now == b->stores[0].now);
+    for (uint32_t s = 0; s < COPIED_TYPES; s++) {
+        const purr_store *const of[2] = {&a->stores[s], &b->stores[s]};
+        purr_writer w[2] = {{bytes[0], sizeof bytes[0], 0u, false, false}, {bytes[1], sizeof bytes[1], 0u, false, false}};
+        for (uint32_t i = 0; i < 2u; i++) purr_objects_pack(of[i], descs[s], &w[i]);
+        PURR_CHECK(!w[0].overflow && w[0].size == w[1].size && !memcmp(bytes[0], bytes[1], w[0].size));
+        PURR_CHECK(of[0]->live_count == of[1]->live_count && of[0]->twice == of[1]->twice && of[0]->collect_at == of[1]->collect_at);
+        PURR_CHECK(of[0]->zct_count == of[1]->zct_count && of[0]->chunks == of[1]->chunks);
+    }
+    PURR_CHECK(purr_stores_any_gone(a->stores, COPIED_TYPES) == purr_stores_any_gone(b->stores, COPIED_TYPES));
+}
+
+// `to`, which has nothing, is what `from` is, as one who joins gets it
+static void copied_from_bytes(copied_world *to, const copied_world *from, const purr_objects_desc *const *descs, const bool changes)
+{
+    static uint8_t bytes[COPIED_TYPES * 4096];
+    purr_writer w = {bytes, sizeof bytes, 0u, false, false};
+    purr_delta_writer dw;
+    if (changes) purr_delta_begin(&dw, false, NULL, 0u, 1u);
+    for (uint32_t t = 0; t < COPIED_TYPES; t++) {
+        if (changes) purr_objects_pack_delta(&from->stores[t], NULL, descs[t], &dw);
+        else purr_objects_pack(&from->stores[t], descs[t], &w);
+    }
+    uint32_t size = 0u;
+    uint8_t *const sent = changes ? purr_delta_end(&dw, &size) : NULL;
+    purr_reader r = {bytes, w.size, 0u, false};
+    purr_delta_reader dr;
+    uint64_t hash = 0u;
+    if (changes) PURR_CHECK(purr_delta_open(&dr, sent, size, false, &hash) && hash == 1u);
+    for (uint32_t t = 0; t < COPIED_TYPES; t++) {
+        purr_store *const st = &to->stores[t];
+        PURR_CHECK(changes ? purr_objects_unpack_delta(st, NULL, descs[t], &dr) : purr_objects_unpack(st, descs[t], &r));
+        purr_objects_reset_refs(st, descs[t]);
+        for (uint32_t i = 0; i < 4u; i++) if (from->made[t][i]) PURR_CHECK(purr_objects_add_ref_checked(st, descs[t], from->made[t][i]));
+        purr_objects_unnamed(st, descs[t]);
+    }
+    memcpy(to->made, from->made, sizeof to->made);
+    free(sent);
+}
+
+// Worlds whose types have few objects or none, in any order: each is what a world is that's copied store by store
+PURR_TEST(store_a_copy_of_all_goes_by_which_ever_had_an_object)
+{
+    purr_objects_desc desc[COPIED_TYPES];
+    const purr_objects_desc *descs[COPIED_TYPES];
+    purr_objects_cycle_hooks hooks[COPIED_TYPES];
+    for (uint32_t s = 0; s < COPIED_TYPES; s++) {
+        desc[s] = slot_desc;
+        desc[s].index = s;
+        descs[s] = &desc[s];
+        hooks[s] = (purr_objects_cycle_hooks){&desc[s], s == COPIED_RING ? copied_has_none : NULL, NULL, s == COPIED_RING ? 0 : -1, NULL};
+    }
+    uint32_t turns = 5u, skipped = 0u, emptied = 0u;
+    for (uint32_t game = 0; game < 40u; game++) {
+        copied_world *const all = calloc(COPIED_WORLDS * 2u, sizeof *all), *const plain = all + COPIED_WORLDS; // (...each beside its like)
+        PURR_CHECK(all != NULL);
+        for (uint32_t turn = 0; turn < 300u; turn++) {
+            const uint32_t at = rolled(&turns, COPIED_WORLDS), what = rolled(&turns, 16u), s = rolled(&turns, game % 2u ? COPIED_TYPES : 6u) * (game % 2u ? 1u : 7u);
+            const uint32_t k = rolled(&turns, 4u), from = (at + 1u + rolled(&turns, COPIED_WORLDS - 1u)) % COPIED_WORLDS;
+            for (uint32_t side = 0; side < 2u; side++) {
+                copied_world *const w = side ? &plain[at] : &all[at], *const other = side ? &plain[from] : &all[from];
+                purr_store *const st = &w->stores[s];
+                if (what < 4u) { // One's made, and has a place or goes
+                    if (w->made[s][k]) continue;
+                    const uint32_t id = what ? purr_objects_alloc_owned(st, &desc[s]) : purr_objects_alloc(st, &desc[s]);
+                    slot_set(st, id, (int32_t)turn, 1, 1.0f);
+                    if (what) w->made[s][k] = id;
+                } else if (what < 8u) {
+                    if (w->made[s][k]) purr_objects_release(st, &desc[s], w->made[s][k]);
+                    w->made[s][k] = 0u;
+                } else if (what < 10u) {
+                    purr_stores_reclaim(w->stores, hooks, NULL, COPIED_TYPES, w->stores);
+                } else if (what == 10u) {
+                    w->stores[0].now = turn;
+                } else if (what == 11u && k == 0u) {
+                    (void)purr_objects_collect_cycles(w->stores, COPIED_TYPES, hooks, w->stores); // (It says when to look again)
+                } else if (what == 12u && k < 3u) { // From bytes, whole or as what changed, or as it started
+                    for (uint32_t t = 0; t < COPIED_TYPES; t++) purr_objects_free(&w->stores[t], &desc[t]);
+                    memset(w->made, 0, sizeof w->made);
+                    if (k) copied_from_bytes(w, other, descs, k == 2u);
+                } else if (what > 12u) {
+                    for (uint32_t t = 0; side && t < COPIED_TYPES; t++) purr_objects_copy(&w->stores[t], &other->stores[t], &desc[t]);
+                    if (!side) {
+                        for (uint32_t t = 0; t < COPIED_TYPES; t++) {
+                            skipped += !((const uint8_t *)w->stores[t / PURR_STORES_TOLD].told)[t % PURR_STORES_TOLD];
+                            emptied += w->stores[t].chunks && !other->stores[t].chunks;
+                        }
+                        purr_stores_copy(w->stores, other->stores, descs, COPIED_TYPES);
+                    }
+                    memcpy(w->made, other->made, sizeof w->made);
+                }
+            }
+            copied_same(&all[at], &plain[at], descs);
+        }
+        for (uint32_t i = 0; i < COPIED_WORLDS * 2u; i++) {
+            for (uint32_t s = 0; s < COPIED_TYPES; s++) purr_objects_free(&all[i].stores[s], &desc[s]);
+            PURR_CHECK(!(all[i].stores[0].told[0] | all[i].stores[0].told[1] | all[i].stores[1].told[0] | all[i].stores[1].told[1] | all[i].stores[2].told[0]));
+        }
+        free(all);
+    }
+    PURR_CHECK(skipped > 1000u && emptied > 100u);
 }
 
 PURR_TEST(store_rings_wait_for_growth_and_a_copy_waits_the_same)

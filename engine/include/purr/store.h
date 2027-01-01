@@ -67,8 +67,12 @@ typedef struct purr_objects_desc {
     uint32_t index;      // Which of a world's stores is the type's
 } purr_objects_desc;
 
-// So many of a world's stores one of them speaks for (purr_store.gone): the first for the first 16, the second for the next
+// So many of a world's stores one of them speaks for (purr_store.told): the first for the first 16, the second for the next.
+// For each: whether it has any in `zct`, and whether anything purr_objects_copy takes may be other than 0 in it
 #define PURR_STORES_TOLD 16u
+#define PURR_STORE_TOLD_GONE 1u
+#define PURR_STORE_TOLD_USED 2u
+#define PURR_STORES_EACH UINT64_C(0x0101010101010101) // (One of them, in each of 8)
 
 // An object of the match's that places of this machine's own refer to: how many, and which it is
 typedef struct purr_objects_lent {
@@ -131,8 +135,8 @@ typedef struct purr_store {
     struct purr_store_runs *runs;      // In what a task of a system in runs is given for the match's: what its runs make and count
     struct purr_store_runs *runs_kept; // ...and in the match's own, the memory of that for the next such system
     bool in_runs;                        // ...while one is in them (purr_stores_runs_begin)
-    uint64_t gone[PURR_STORES_TOLD / 8u]; // Of 16 of the world's stores (not of this one): a byte for each, 1 while it has any in
-                                         // `zct`, so that looking for some in all of them is looking at few. Systems on
+    uint64_t told[PURR_STORES_TOLD / 8u]; // Of 16 of the world's stores (not of this one): a byte for each (PURR_STORE_TOLD_*),
+                                         // so that looking for some in all of them is looking at few. Systems on
                                          // several threads change them, each its own types'
 } purr_store;
 
@@ -572,11 +576,17 @@ PURR_STORE_COLD void purr_objects_trim_slow(purr_store *st, const purr_objects_d
 PURR_STORE_COLD void purr_objects_reclaim_slow(purr_store *st, const purr_objects_desc *desc,
                                              void (*drop_fields)(void *ctx, uint32_t id), void *ctx);
 
+// What's said of the store for the whole world's (purr_store.told)
+static inline void purr_objects_say(purr_store *st, const purr_objects_desc *desc, const uint32_t what)
+{
+    uint8_t *const of = (uint8_t *)(st - desc->index)[desc->index / PURR_STORES_TOLD].told;
+    __atomic_store_n(&of[desc->index % PURR_STORES_TOLD], (uint8_t)what, __ATOMIC_RELAXED);
+}
+
 // The store has the first in its `zct`, or has none any more: it's said where purr_stores_any_gone looks
 static inline void purr_objects_tell(purr_store *st, const purr_objects_desc *desc, const bool some)
 {
-    uint8_t *const of = (uint8_t *)(st - desc->index)[desc->index / PURR_STORES_TOLD].gone;
-    __atomic_store_n(&of[desc->index % PURR_STORES_TOLD], (uint8_t)some, __ATOMIC_RELAXED);
+    purr_objects_say(st, desc, PURR_STORE_TOLD_USED | (some ? PURR_STORE_TOLD_GONE : 0u));
 }
 PURR_STORE_COLD void purr_stores_untold(uint32_t store);
 
@@ -585,14 +595,14 @@ static inline bool purr_stores_any_gone(const purr_store *stores, const uint32_t
 {
 #ifdef PURR_HEAP_CHECKS // Builds that check: it's said of each that has one
     for (uint32_t s = 0; s < count; s++) {
-        if (stores[s].zct_count && !((const uint8_t *)stores[s / PURR_STORES_TOLD].gone)[s % PURR_STORES_TOLD]) purr_stores_untold(s);
+        if (stores[s].zct_count && !(((const uint8_t *)stores[s / PURR_STORES_TOLD].told)[s % PURR_STORES_TOLD] & PURR_STORE_TOLD_GONE)) purr_stores_untold(s);
     }
 #endif
     uint64_t any = 0u;
     for (uint32_t r = 0; r * PURR_STORES_TOLD < count; r++) {
-        any |= __atomic_load_n(&stores[r].gone[0], __ATOMIC_RELAXED) | __atomic_load_n(&stores[r].gone[1], __ATOMIC_RELAXED);
+        any |= __atomic_load_n(&stores[r].told[0], __ATOMIC_RELAXED) | __atomic_load_n(&stores[r].told[1], __ATOMIC_RELAXED);
     }
-    return any != 0u;
+    return any & PURR_STORES_EACH * PURR_STORE_TOLD_GONE;
 }
 
 // Fast inline ZCT push.
@@ -901,6 +911,8 @@ static inline uint32_t purr_objects_gather_share(const uint32_t id)
 // World lifecycle operations.
 void purr_objects_free(purr_store *st, const purr_objects_desc *desc);
 void purr_objects_copy(purr_store *to, const purr_store *from, const purr_objects_desc *desc);
+// All `count` of a world's, whose clock goes with them. Of most types a game has no object, and never had: it looks at no such store
+void purr_stores_copy(purr_store *to, const purr_store *from, const purr_objects_desc *const *descs, uint32_t count);
 uint64_t purr_objects_hash(uint64_t h, const purr_store *st, const purr_objects_desc *desc);
 void purr_objects_stale(const purr_store *st, const purr_objects_desc *desc, purr_stale_pages *s);
 
