@@ -948,7 +948,8 @@ static void gen_near_same_prelude(gen *g, const client_codec *types, const bool 
         if (selected) sb_put(o, "    }\n");
     }
     sb_put(o, "    if (purr_queue_hash(PURR_HASH_START, &p->commands) != purr_queue_hash(PURR_HASH_START, &q->commands)) return false;\n");
-    gen_near_tasks(g, types, stored_far, waits);
+    if (match_waits(g)) sb_printf(o, "    if (!purr_near_tasks_match(p, q%s)) return false;\n", edge);
+    if (match_waits(g) && sharded(g)) sb_put(o, "    if (p->purr_task_order != q->purr_task_order) return false;\n");
     if (stored_far) {
         sb_put(o, "    if (p->entities.unkeyed_next != q->entities.unkeyed_next) return false;\n");
         if (prog->command_types.count) {
@@ -1301,7 +1302,7 @@ static void gen_near_same(gen *g)
         else gen_near_same_value(g, &types, d, "u", "v", "        ");
         sb_put(o, "    }\n    return true;\n}\n\n");
     }
-    if (waits) gen_near_frames(g, &types);
+    gen_near_tasks(g, &types, stored_far, waits);
     sb_printf(o, "static bool %s(const void *predicted_world, const void *confirmed_world, const purr_player_set *near, purr_player_id player)\n{\n",
               objects ? "purr_near_same_all" : "purr_game_near_same");
     gen_near_same_prelude(g, &types, stored_far, waits);

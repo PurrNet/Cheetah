@@ -89,9 +89,8 @@ static void prediction_expr(const program *p, prediction_uses *u, const expr *e)
         if (e->call == CALL_SPAWN || e->call == CALL_VISIBILITY || e->call == CALL_SNAP
             || e->call == CALL_TASK || e->call == CALL_TASKS || (e->method && e->method->is_extern)
             || (e->call == CALL_SEND && (!e->type_decl || e->type_decl->listeners.count))) u->reaches_others = true;
-        if (e->call == CALL_TASKS) {
-            // CancelAll can also end a task waiting for the named one.
-            if (!e->task_fns.count || e->tasks_call == 2) u->observes_all = true;
+        if (e->call == CALL_TASKS && e->tasks_call == 1) { // (Who ends an entity's tasks with CancelAll learns nothing of them)
+            if (!e->task_fns.count) u->observes_all = true;
             for (int i = 0; i < e->task_fns.count; i++) vec_push(u->observed_tasks, e->task_fns.items[i]);
         }
         if (e->call == CALL_SEND) prediction_event(p, u, e->type_decl);
