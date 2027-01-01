@@ -175,7 +175,7 @@ static void read_some(void *context, const uint32_t thread)
     for (;;) {
         const uint64_t i = __atomic_fetch_add(&r->next, 1u, __ATOMIC_RELAXED);
         if (i >= pieces || __atomic_load_n(&r->failed, __ATOMIC_RELAXED)) break;
-        if (!f) f = fopen(r->path, "rb" PURR_OWN_FILE);
+        if (!f) f = purr_own_file_open(r->path, "rb");
         const uint64_t at = i * READ_PIECE, left = r->length - at;
         const size_t want = left < READ_PIECE ? (size_t)left : (size_t)READ_PIECE;
 #ifdef _WIN32
@@ -205,10 +205,19 @@ size_t purr_platform_read_room(const uint8_t *bytes)
     return bytes && bytes == __atomic_load_n(&read_last, __ATOMIC_ACQUIRE) ? read_last_room : 0u;
 }
 
+size_t purr_platform_read_start(const char *path, void *bytes, const size_t size)
+{
+    FILE *f = purr_own_file_open(path, "rb");
+    if (!f) return 0;
+    const size_t length = fread(bytes, 1, size, f);
+    fclose(f);
+    return length;
+}
+
 uint8_t *purr_platform_read_counted(const char *path, size_t *size, uint64_t progress[2])
 {
     *size = 0;
-    FILE *f = fopen(path, "rb" PURR_OWN_FILE);
+    FILE *f = purr_own_file_open(path, "rb");
     if (!f) return NULL;
     const int64_t length = file_length(f);
     // With room after the file's bytes: a pack is loaded where it's read, and lays a little out after its region

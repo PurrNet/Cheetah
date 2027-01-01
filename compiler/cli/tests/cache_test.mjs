@@ -680,13 +680,16 @@ async function webRerunTest(purr, root) {
 
 async function nativeRunTest(purr, root) {
     console.log("Native run of a counted number of frames");
-    const game = join(root, "native-run");
-    mkdirSync(game);
+    // In a folder whose name a Windows PC's own code page may not have: the game finds its assets there, its C writes a
+    // file there, and the program that works out Greeting runs there
+    const game = join(root, "Été 雪", "native-run");
+    mkdirSync(game, { recursive: true });
     // The game's C says that its code ran, in a file: a run has no window to show it
     put(join(game, "game.purr"), 'scene Main { }\nasset string message = "message.txt";\nextern void Verify(bool ok);\n'
-        + 'system Check() { Verify(message == "hello"); }\n');
+        + 'string Greet() { mut string s = "he"; s += "llo"; return s; }\nconst string Greeting = Greet();\n'
+        + 'system Check() { Verify(message == Greeting); }\n');
     put(join(game, "message.txt"), "hello");
-    const ran = join(root, "native-run.ran");
+    const ran = join(root, "Été 雪", "native-run.ran");
     put(join(game, "verify.c"), "#include <stdbool.h>\n#include <stdio.h>\n#include <stdlib.h>\n"
         + "void Verify(bool ok)\n{\n    if (!ok) abort();\n    const char *path = getenv(\"PURR_TEST_RAN\");\n"
         + "    FILE *f = path ? fopen(path, \"w\") : NULL;\n    if (f) { fputs(\"ran\", f); fclose(f); }\n}\n");
