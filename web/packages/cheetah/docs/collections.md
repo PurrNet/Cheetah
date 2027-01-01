@@ -43,7 +43,8 @@ match. An untyped `new Map()` or `new Set()` and `any[]` are refused (`PTS0001`)
 
 A list can hold lists: `grid: i32[][] = LEVEL.map(row => [...row])`, `Array.from({ length: 8 }, () => [0, 0, 0])`. Change
 one through the field, `this.grid[y]![x] = 3`, or by a name, `const row = this.grid[y]!; row.push(4);`. Ask with
-`this.grid[y]?.[x] ?? 0` where a place may be outside.
+`this.grid[y]?.[x] ?? 0` where a place may be outside. Directions can be a constant, `const DIRS = [[1, 0], [0, 1]] as const;`
+or `const DIRS: [i32, i32][] = ...`, read with `for (const [dx, dy] of DIRS)`.
 
 An object's type needs no name: `spots: { x: i32; y: i32 }[] = []`, `const best = { id: -1, far: 99 }`, `return { min, max };`.
 A number in one is whole where all that you give it is. Name the type where a field starts as `null` or `[]`, which don't say
@@ -67,7 +68,8 @@ constant object, as `for (const [kind, stat] of Object.entries(STATS))` does.
 `const hand = this.hand; hand.push(card);`, `const slot = this.bag[0]!; slot.count += 1;`. Give a second place a new one (`[]`,
 `new Map<K, V>()`), a copy (`[...this.items]`, `this.grid.map(row => [...row])`, `new Map(m)`, `{ ...slot }`), or the one that the first gives up before anything
 changes it: `this.chest.push(slot); this.bag.splice(this.bag.indexOf(slot), 1);`. `for (const slot of [...this.bag])` can take out
-the one it is at. One that nothing changes, like a price, can be in many. One handed to a method is read there, never changed.
+the one it is at. A loop over `[...this.bag]` or `this.bag.filter(...)` goes over a copy, so it can't change what a later turn reads.
+One that nothing changes, like a price, can be in many. One handed to a method is read there, never changed.
 
 To get one from a map or make it, put the new one there before anything else looks:
 `let row = this.rows.get(id); if (!row) { row = []; this.rows.set(id, row); } row.push(1);`.
