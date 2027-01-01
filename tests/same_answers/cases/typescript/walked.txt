@@ -1,0 +1,81 @@
+Loops whose variable may be undefined, as walking a path back or taking until there is none, and lists joined of others that are only read.
+
+### WalkedBack
+export class It extends Simulated {
+    out: string[] = []; came: Map<i32, i32> = new Map([[5, 3], [3, 2], [2, 7]]); deck: i32[] = [4, 0, 6]; near: It | null = null; calls: i32 = 0; names: string[] = ["b", "", "a"]; tos: Map<string, string> = new Map([["a", "b"], ["b", ""]]);
+    from(at: i32): i32 | undefined { this.calls++; return this.came.get(at); }
+    path(to: i32): i32[] { const path: i32[] = []; for (let at: i32 | undefined = to; at !== undefined; at = this.came.get(at)) path.unshift(at); return path; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${this.path(5).join()} ${this.path(2).join()} ${this.path(9).join()}`);
+        const odd: i32[] = []; for (let at: i32 | undefined = 5; at !== undefined; at = this.from(at)) { if (at === 3) continue; if (at === 7) break; odd.push(at); } this.out.push(`${odd.join()} ${this.calls}`);
+        const two: i32[] = []; for (let at: i32 | undefined = 5, k: i32 = 0; at !== undefined && k < 3; at = this.from(at), k++) { if (k === 1) continue; two.push(at * 10 + k); } this.out.push(`${two.join()} ${this.calls}`);
+        const all: i32[] = []; for (let v = this.deck.pop(); v !== undefined; v = this.deck.pop()) { all.push(v); if (v === 0) this.deck.push(9); if (all.length > 5) break; } this.out.push(`${all.join()} ${this.deck.length}`);
+        const said: string[] = []; for (let t: string | undefined = "a"; t !== undefined; t = this.tos.get(t)) said.push(`<${t}>`); for (let t = this.names.shift(); t; t = this.names.shift()) said.push(t); this.out.push(`${said.join()} ${this.names.length}`);
+        let n: i32 = 0; this.near = this; for (let at: It | null = this.near; at !== null; at = at.near) { n++; if (n > 2) at.near = null; } this.out.push(`${n} ${this.near === null}`);
+        for (let at: i32 | undefined = 5; at !== undefined; at = this.came.get(at)) for (let to: i32 | undefined = at; to !== undefined; to = this.came.get(to)) n += to; this.out.push(`${n}`);
+        for (let at: i32 | undefined = this.came.get(99); at !== undefined; at = this.from(at)) this.out.push("never"); this.out.push(`${this.calls}`);
+    }
+}
+
+### JoinedAndRead
+interface ItP { hp: i32; name: string }
+export class It extends Simulated {
+    out: string[] = []; ps: ItP[] = [{ hp: 1, name: "a" }, { hp: 2, name: "b" }]; a: ItP = { hp: 5, name: "c" }; b: ItP = { hp: 7, name: "d" }; qs: ItP[] = []; rows: i32[][] = [[1, 2], [3]]; row: i32[] = [9]; calls: i32 = 0;
+    which(at: i32): i32 { this.calls = this.calls * 10 + at; return at; }
+    @on(Events.Spawned) run() {
+        let t = ""; for (const p of [...this.ps, this.a]) t += `${p.hp}${p.name} `; for (const { hp, name } of [this.a, ...this.ps, ...this.qs, this.b]) t += `${name}${hp} `; this.out.push(t);
+        this.out.push(`${[...this.ps, this.a].some(p => p.hp > 4)} ${[...this.ps, this.a].reduce((n, p) => n + p.hp, 0)} ${[...this.ps, this.a].filter(p => p.hp > 1).length} ${[this.a, ...this.ps].map(p => p.name).join()} ${[...this.ps, this.a].findIndex(p => p.hp === 5)}`);
+        t = ""; [...this.ps, this.b].forEach((p, i) => { t += `${i}${p.name}`; }); for (const row of [...this.rows, this.row]) t += ` ${row.length}${row[0]}`; this.out.push(t);
+        t = ""; for (const p of [this.ps[this.which(1)]!, ...this.ps, this.ps[this.which(0)]!]) t += p.name; this.out.push(`${t} ${this.calls}`);
+        const all = [...this.ps, this.a]; this.out.push(`${all.length} ${all[2]!.hp} ${all.map(p => p.hp).join()}`);
+        t = ""; for (const p of [...this.ps, this.a]) { if (p.hp === 2) continue; t += p.hp; if (p.hp > 4) break; } this.out.push(t);
+    }
+}
+
+### JoinedAndChanged: refused PTS0002
+interface ItP { hp: i32 }
+export class It extends Simulated {
+    out: string[] = []; ps: ItP[] = [{ hp: 1 }, { hp: 2 }]; a: ItP = { hp: 5 };
+    @on(Events.Spawned) run() {
+        let t = ""; for (const p of [...this.ps, this.a]) { t += p.hp; this.a.hp += 10; } this.out.push(`${t} ${this.a.hp}`);
+    }
+}
+
+### JoinedAndChangedByItem: refused PTS0002
+interface ItP { hp: i32 }
+export class It extends Simulated {
+    out: string[] = []; ps: ItP[] = [{ hp: 1 }, { hp: 2 }]; a: ItP = { hp: 5 };
+    hurt(): i32 { this.ps[0]!.hp = 50; return 1; }
+    @on(Events.Spawned) run() {
+        let t = ""; for (const p of [...this.ps, this.ps[this.hurt()]!]) t += `${p.hp} `; this.out.push(t);
+    }
+}
+
+### ListsChangedByLaterItem: refused PTS0002
+interface ItP { hp: i32 }
+export class It extends Simulated {
+    out: string[] = []; ps: ItP[] = [{ hp: 1 }, { hp: 2 }]; a: ItP = { hp: 5 };
+    hurt(): i32 { this.a.hp = 50; return 1; }
+    @on(Events.Spawned) run() { this.out.push(`${[this.a, this.ps[this.hurt()]!].some(p => p.hp === 50)}`); }
+}
+
+### ListsChangedByLaterSpread: refused PTS0002
+interface ItP { hp: i32 }
+export class It extends Simulated {
+    out: string[] = []; ps: ItP[] = [{ hp: 1 }, { hp: 2 }];
+    more(): ItP[] { this.ps[0]!.hp = 50; return [{ hp: 3 }]; }
+    @on(Events.Spawned) run() { const all = [...this.ps, ...this.more()]; this.out.push(`${all[0]!.hp}`); }
+}
+
+### ListsWithCallsThatChangeOthers
+interface ItP { hp: i32 }
+export class It extends Simulated {
+    out: string[] = []; ps: ItP[] = [{ hp: 1 }, { hp: 2 }]; a: ItP = { hp: 5 }; b: ItP = { hp: 6 }; calls: i32 = 0;
+    other(at: i32): i32 { this.b.hp += 10; this.calls = this.calls * 10 + at; return at; }
+    made(): ItP { this.ps.push({ hp: 9 }); return { hp: 3 }; }
+    @on(Events.Spawned) run() {
+        let t = ""; for (const p of [this.a, this.ps[this.other(1)]!, this.ps[this.other(0)]!]) t += `${p.hp} `; this.out.push(`${t}${this.b.hp} ${this.calls}`);
+        t = ""; for (const p of [...this.ps, this.made()]) t += `${p.hp} `; this.out.push(`${t}${this.ps.length}`);
+        this.ps = [...this.ps, this.made()]; this.out.push(`${this.ps.map(p => p.hp).join()}`);
+    }
+}

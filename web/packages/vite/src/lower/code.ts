@@ -4721,7 +4721,7 @@ export class Code {
             if (ts.isOmittedExpression(e)) throw this.refuse("PTS0002", e, "A list can't have empty places. Give each one a value.");
         }
         if (isConcat(node)) this.readsAfter(node.elements);
-        if (node.elements.some(ts.isSpreadElement)) return this.listJoined(node.elements, want);
+        if (node.elements.some(ts.isSpreadElement)) return this.listJoined(node.elements, want, !!this.readBy(node));
         const by = this.readBy(node);
         if (by) return this.listRead(node, by, want?.k === "list" ? want.of : undefined);
         const type = want?.k === "list" ? want : null;
@@ -4743,8 +4743,21 @@ export class Code {
         }
     }
 
-    /** `[...items, 3]`: a new list of all of them, in the order they're written, which `[...items]` alone gives the type of. */
-    private listJoined(elements: readonly ts.Expression[], want?: PType): Value {
+    /** Refuses `[this.a, this.ps[this.hurt()]!]` where hurt() changes this.a: the match's list has a copy from before it, and TypeScript's the one that changed. */
+    private itemsStay(elements: readonly ts.Expression[], of: PType): void {
+        if (elements.length < 2 || !["struct", "list", "map", "set"].includes(of.k)) return;
+        const items = (e: ts.Expression): ts.Expression[] => ts.isArrayLiteralExpression(skipOuter(e)) ? (skipOuter(e) as ts.ArrayLiteralExpression).elements.flatMap(items) : [e], all = elements.flatMap(items);
+        for (const [i, e] of all.entries()) {
+            const given = skipOuter(ts.isSpreadElement(e) ? e.expression : e);
+            for (const { kept, least } of all.slice(i + 1).some(a => this.acts(a)) ? this.placesOf(given) : []) {
+                const [by] = all.slice(i + 1).flatMap(a => this.ctx.helpers.changesIn(a, kept, ts.isSpreadElement(e) ? 2 : least));
+                if (by) throw this.refuse("PTS0002", by, `${by.getText()} changes ${given.getText()}, which this list has already. Do it on a line before: const first = ${by.getText()};`);
+            }
+        }
+    }
+
+    /** `[...items, 3]`: a new list of all of them, in the order they're written, which `[...items]` alone gives the type of. `isRead`: only its line has it (readBy). */
+    private listJoined(elements: readonly ts.Expression[], want?: PType, isRead = false): Value {
         const type = want?.k === "list" ? want : this.spreadList(elements.find(ts.isSpreadElement)!).type;
         // A first list is read before what's joined to it: `[...this.all, this.grow()]` has the items from before `grow` ran
         const rest = elements.slice(1), to = rest.findIndex(ts.isSpreadElement), next = to < 0 ? rest : rest.slice(0, Math.max(to, 1));
@@ -4761,11 +4774,12 @@ export class Code {
                 ended();
                 parts.push(this.coerce(value, type, e.expression) + (e === elements[0] && (elements.length === 1 || next.some(callsIn)) ? saidCopy : ""));
             } else {
-                run.push(this.stored(e, type.of));
+                run.push(isRead ? this.coerce(this.expression(e, type.of), type.of, e) : this.stored(e, type.of));
                 whole &&= type.of.k === "list" ? this.whole.list(e) : this.whole.number(e);
             }
         }
         ended();
+        this.itemsStay(elements, type.of);
         if (parts.length > 1) this.support.add("purrJoined");
         return { code: parts.reduce((all, more) => `purrJoined<${purrType(type.of)}>(${all}, ${more})`), type, ...(whole ? { rounded: true } : {}) };
     }
@@ -4805,6 +4819,7 @@ export class Code {
         }
         const type = of, codes = items.map((item, i) => this.coerce(item, type, node.elements[i]!));
         if (!this.classes.listOf(type, node, node)) throw new Refused();
+        this.itemsStay(node.elements, type);
         // An f32 list of i32s alone: Purr has what its items are
         if (type.k === "float" && items.every(item => item.type.k === "int")) codes[0] = `float(${codes[0]})`;
         return { code: `[${codes.join(", ")}]`, type: { k: "list", of: type }, ...(inmost(type).k === "float" && whole ? { rounded: true } : {}) };

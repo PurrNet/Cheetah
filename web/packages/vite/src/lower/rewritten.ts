@@ -17,7 +17,7 @@ import { Forms, goesOn, hides, NAME, type Form } from "./forms.js";
 import { GivenAs } from "./given-as.js";
 import { Gives } from "./gives.js";
 import { functionOf, LocalFunctions, madeText, onOneLine, type Lifted } from "./lifted.js";
-import { isApart, isLeft, isLoopStep, loopNamed, loopOf, partsOf } from "./loops.js";
+import { isApart, isLeft, isLoopStep, loopNamed, loopOf, mayBeNone, partsOf } from "./loops.js";
 import { functionIn, isOutside, ModuleFunctions, type Outer } from "./modules.js";
 import { Objects } from "./objects.js";
 import { Overrides } from "./overrides.js";
@@ -478,7 +478,7 @@ class Rewriter {
     private steps(node: ts.ForStatement): Piece[] {
         const { initializer: first, condition: asks, statement: body } = node, steps = partsOf(node.incrementor), last = steps.at(-1), start = node.getStart(this.file);
         const isStepped = !!last && isLoopStep(this.checker, last), before = isStepped ? steps.slice(0, -1) : steps, turns = before.length > 0 && goesOn(body);
-        const isOut = !!first && (turns || !(ts.isVariableDeclarationList(first) && first.declarations.length === 1));
+        const isOut = !!first && (turns || !(ts.isVariableDeclarationList(first) && first.declarations.length === 1) || mayBeNone(this.checker.getTypeAtLocation(first.declarations[0]!.name)));
         const gaps: Piece[] = [], lines = (all: readonly ts.Expression[]): Piece[] => all.flatMap(s => [...this.bare(s), ...this.put("; ", s)]);
         let at = start;
         for (const n of [first, asks, ...steps, body]) {
