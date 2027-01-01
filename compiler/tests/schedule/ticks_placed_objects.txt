@@ -8,12 +8,10 @@ stage 1  Looks  (per entity)
 stage 1  Fill_Rack  (per entity)
          reads Gun
          writes Rack
-         on one thread: it makes objects of List<Entity> (ticks_placed_objects.purr:31)
          alongside Looks, Fill_Hands, Place, Holds, Holds_All
 stage 1  Fill_Hands  (per entity)
          reads Gun
          writes Hands
-         on one thread: it makes objects of Grip (ticks_placed_objects.purr:38)
          alongside Looks, Fill_Rack, Place, Racks, Others
 
 stage 2  Place  (per entity)

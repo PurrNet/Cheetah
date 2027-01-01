@@ -846,9 +846,10 @@ static purr_unreal_input_set set_input(purr_unreal_match *m, const char *name, c
     return PURR_UNREAL_INPUT_REFUSED;
 }
 
-static bool local(purr_unreal_match *m, const uint32_t type, const uint32_t offset, const void *value, const uint32_t size)
+static bool local(purr_unreal_match *m, const uint32_t type, const uint32_t offset, const uint64_t birth, const uint64_t lineage, const void *value,
+                  const uint32_t size)
 {
-    return process.api.local_field(m->embed, type, offset, 0, 0, value, size);
+    return process.api.local_field(m->embed, type, offset, birth, lineage, value, size);
 }
 
 static void travel(const purr_unreal_match *m, purr_unreal_travel *out)

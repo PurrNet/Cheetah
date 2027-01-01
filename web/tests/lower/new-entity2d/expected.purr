@@ -1,0 +1,108 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box2D;
+settings
+{
+    title = "new-entity2d";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Bullet
+{
+    float3 from;
+    float speed;
+}
+
+/// With no constructor, in an entity that says where its body is.
+component Wall
+{
+}
+
+component BulletEntity { }
+
+component WallEntity { }
+
+void Bullet_constructor(float? x, float? y, float? speed) given (mut Bullet purrSelf, mut Body purrBody)
+{
+    float purrOwn_x = x ?? 0.0;
+    float purrOwn_y = y ?? 0.0;
+    float purrOwn_speed = speed ?? 5.0;
+    purrSelf.speed = purrOwn_speed;
+    purrBody.position = (float3(purrOwn_x, purrOwn_y, 0.0)).xy;
+    purrBody.angle = purrBodyAngle(quaternion.AxisAngle(float3(0, 0, 1), purrOwn_x));
+    purrSelf.from = float3(purrBody.position.x, purrBody.position.y, 0.0);
+}
+
+float3 Bullet_ahead() given (Body purrBody)
+{
+    return (float3(purrBody.position.x, purrBody.position.y, 0.0) + float3(1, 0, 0));
+}
+
+[Tick]
+system Bullet_fly(Bullet purrSelf, mut Body body)
+{
+    body.velocity = float2(purrSelf.speed, 0.0);
+}
+
+event(EarlySpawned) Bullet_open(with Main, mut World purrWorld)
+{
+    Entity<Bullet> one = Bullet_new(1.0, 2.0, 300.0, Spawn(BulletEntity, Bullet, Body { position = float2(9.0, 9.0), gravityScale = 0.0 }, Circle { radius = 0.2 }));
+    purrWorld.Edit<Bullet>(one, purrEdit1)
+    {
+        purrEdit1.speed += 1.0;
+    }
+    BulletEntity_spawn_speed(7.0, Spawn(BulletEntity, Bullet, Body { position = float2(4.0, 5.0), gravityScale = 0.0 }, Circle { radius = 0.2 }));
+    BulletEntity_spawn(Spawn(BulletEntity, Bullet, Body { position = float2(9.0, 9.0), gravityScale = 0.0 }, Circle { radius = 0.2 }));
+    BulletEntity_spawn_(Spawn(BulletEntity, Bullet, Body { angle = purrBodyAngle(quaternion.AxisAngle(float3(0, 0, 1), 1.0)), position = float2(9.0, 9.0), gravityScale = 0.0 }, Circle { radius = 0.2 }));
+    Bullet_spawn_speed(9.0, Spawn(BulletEntity, Bullet, Body { position = ((Bullet_ahead() at one)).xy, angle = purrBodyAngle(quaternion.AxisAngle(float3(0, 0, 1), purrWorld.Get<Body>(one).angle)), gravityScale = 0.0 }, Circle { radius = 0.2 }));
+    Spawn(WallEntity, Wall, Body { position = (float3(1.0, 1.0, 0.0)).xy, type = BodyType.Static }, Box { size = float2(20.0, 1.0) });
+    Spawn(WallEntity, Wall, Body { type = BodyType.Static, position = float2(0.0, -4.0) }, Box { size = float2(20.0, 1.0) });
+}
+
+Entity<BulletEntity> BulletEntity_spawn(Entity<BulletEntity> purrMade)
+{
+    Bullet_constructor(null, null, null) at Entity<Bullet>(purrMade);
+    return purrMade;
+}
+
+Entity<BulletEntity> BulletEntity_spawn_(Entity<BulletEntity> purrMade) given (mut World purrWorld)
+{
+    Body purrPlace = purrWorld.Get<Body>(purrMade);
+    Bullet_constructor(null, null, null) at Entity<Bullet>(purrMade);
+    purrWorld.Edit<Body>(purrMade, purrAt) { purrAt.angle = purrPlace.angle; }
+    return purrMade;
+}
+
+Entity<BulletEntity> BulletEntity_spawn_speed(float speed, Entity<BulletEntity> purrMade) given (mut World purrWorld)
+{
+    Body purrPlace = purrWorld.Get<Body>(purrMade);
+    Bullet_constructor(null, null, null) at Entity<Bullet>(purrMade);
+    purrWorld.Edit<Body>(purrMade, purrAt) { purrAt.position = purrPlace.position; }
+    purrWorld.Edit<Bullet>(purrMade, purrSet) { purrSet.speed = speed; }
+    return purrMade;
+}
+
+Entity<Bullet> Bullet_new(float? x, float? y, float? speed, Entity<BulletEntity> purrMade)
+{
+    Bullet_constructor(x, y, speed) at Entity<Bullet>(purrMade);
+    return Entity<Bullet>(purrMade);
+}
+
+Entity<Bullet> Bullet_spawn_speed(float speed, Entity<BulletEntity> purrMade) given (mut World purrWorld)
+{
+    Body purrPlace = purrWorld.Get<Body>(purrMade);
+    Bullet_constructor(null, null, null) at Entity<Bullet>(purrMade);
+    purrWorld.Edit<Body>(purrMade, purrAt) { purrAt.position = purrPlace.position; purrAt.angle = purrPlace.angle; }
+    purrWorld.Edit<Bullet>(purrMade, purrSet) { purrSet.speed = speed; }
+    return Entity<Bullet>(purrMade);
+}
+
+// A rotation's turn about z, in radians from -pi to pi, as the Box2D package reads a Transform's.
+float purrBodyAngle(quaternion rotation)
+{
+    var q = rotation.value;
+    var sign = q.w < 0 ? -1.0 : 1.0;
+    return 2 * Math.Atan2(q.z * sign, q.w * sign);
+}

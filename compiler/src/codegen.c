@@ -1064,6 +1064,7 @@ typedef VEC(expr *) stored_places;
 static expr *stored_field_of(const gen *g, const expr *e);
 static bool stored_place(gen *g, sb *o, const expr *place, stored_places *out, const comp_mask *makes);
 static const once_place *once_at(const gen *g, const expr *field);
+static void once_beside(const gen *g, const decl *d, const expr *field);
 static bool once_open(gen *g, const struct stmt *loop, bool block);
 static void once_say(gen *g, const struct stmt *loop, const char *counts, const char *of);
 static void once_close(gen *g, int before, bool block);
@@ -1087,6 +1088,10 @@ static bool rows_own_met(const gen *g, const decl *d);
 static void settle_row_objects(gen *g, program *prog);
 static void gen_row_objects(gen *g, const decl *sys);
 static const char *row_objects_land(const decl *sys);
+static void gen_object_runs(gen *g, const decl *sys);
+static void gen_object_runs_around(gen *g, const decl *sys);
+static int object_runs_first(const gen *g, const decl *sys);
+static bool stores_by_task(const gen *g);
 static bool shared_cg_expr_equal(const expr *a, const expr *b);
 static void gen_shared_gather_types(gen *g, const decl *sys);
 static bool gen_shared_gather_stmt(gen *g, const stmt *s);
@@ -23784,6 +23789,7 @@ static capture_list sort_captures(gen *g, const expr *sort)
             if (g->prog->uses_shared && sys->is_local) capture(&out, "purr_store *", "purr_stores");
         } else {
             capture(&out, "purr_world *", "purr_w");
+            if (stores_by_task(g)) capture(&out, "purr_store *", "purr_stores");
         }
         if (sys->per_entity) capture(&out, "purr_entity", "purr_this");
         if (takes_world_bindings(sys)) capture(&out, "const purr_component_binding *", "purr_bindings");
@@ -27932,8 +27938,10 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
     names_start(g);
     g->routine = NULL;
     g->code = sys;
-    if (g->prog->uses_shared && !has_world(g)) line(g, o, "purr_store *const purr_stores = purr_active_stores;");
-    if (g->prog->uses_shared && !has_world(g)) line(g, o, "(void)purr_stores;");
+    if (g->prog->uses_shared && (!has_world(g) || stores_by_task(g))) {
+        line(g, o, "purr_store *const purr_stores = purr_active_stores;");
+        line(g, o, "(void)purr_stores;");
+    }
     if (!guard) gen_store_runs(g, o, sys);
     if (logs) line(g, o, "(void)purr_log;");
     if (guard) {
@@ -32943,6 +32951,13 @@ static uint64_t stmt_cost(const stmt *s)
     return cost > 1000000u ? 1000000u : cost;
 }
 
+// What a row of system `sys` costs by that, asked as the program is checked: what a build makes of its code for itself can't
+// change it. What a tick does can go by this (decl.objects_cost)
+uint64_t system_row_cost(const decl *sys)
+{
+    return stmt_cost(sys->body);
+}
+
 // Eight iterations is a guess for an unknown loop, not an upper bound. A
 // parallel step with one can cost much more (all pairs, for example), so its
 // system must use the unknown-work fallback rather than stay on one thread.
@@ -33283,6 +33298,7 @@ static bool rows_queue_sorted(const gen *g, const decl *sys)
 {
     if (sys->is_view || !sys->per_entity || sys->extern_system || sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || sys->starts_tasks || sharded(g)
         || system_objects_alone(sys) // (Whose rows go in order where two entities have the same object)
+        || system_object_runs(sys) // (...or whose objects get their numbers in that order)
         || !system_splits_in_order(sys) || system_heap_runs(sys) || batch_event(sys)) return false;
     stmt_list loops = {0};
     collect_parallel(sys->body, &loops);
@@ -33801,6 +33817,10 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
     if (live) sb_put(o, ", uint64_t *purr_live, const uint32_t purr_live_base");
     sb_printf(o, ")\n{\n    (void)purr_w;\n    (void)purr_ent;\n%s%s", g->prog->uses_text ? "    (void)purr_mark;\n" : "",
               arch_scene_column(g, a) ? "    (void)purr_scn;\n" : "");
+    // (A system that makes objects with little to do goes in no runs: gen_object_runs_around)
+    const char *const on_run = !g->row_runs ? NULL : system_object_runs(sys)
+        ? "if (purr_runs_on) (void)purr_heap_run_enter(purr_entity_run(purr_ent[purr_i]));\n" : "(void)purr_heap_run_enter(purr_entity_run(purr_ent[purr_i]));\n";
+    if (on_run && !live && system_object_runs(sys)) sb_put(o, "    const bool purr_runs_on = purr_active_stores != purr_w->purr_stores;\n    (void)purr_runs_on;\n");
     if (!live) gen_log_local(g, sys, "    ");
     gen_rows_columns(g, sys, a, apart, ROWS_PLACES, cached_sel, cow_sel);
     // What these rows keep of what is above them from one to the next (purr_above_run; check.c, settle_position_walks)
@@ -33915,13 +33935,13 @@ static void gen_rows_function(gen *g, const decl *sys, const int a, const char *
         if (ran) sb_printf(o, "%spurr_ran = true;\n", inner.data);
         gen_row_copies_rest(g, sys, inner.data);
         // Its entity's run, whose heap what the row makes goes in (system_heap_runs_scattered)
-        if (g->row_runs) sb_printf(o, "%s(void)purr_heap_run_enter(purr_entity_run(purr_ent[purr_i]));\n", inner.data);
+        if (on_run) sb_printf(o, "%s%s", inner.data, on_run);
         gen_row_call(g, sys, a, call, clear, inner.data);
         if (!g->row_apart) gen_row_puts(g, sys, inner.data, false);
         }
         sb_printf(o, "%s}\n", pad);
     } else {
-        if (g->row_runs && !destroying && !cached_destroy) sb_printf(o, "%s(void)purr_heap_run_enter(purr_entity_run(purr_ent[purr_i]));\n", pad);
+        if (on_run && !destroying && !cached_destroy) sb_printf(o, "%s%s", pad, on_run);
         if (destroying) {
             sb_printf(o, "%spurr_destroy[purr_i - purr_base] = %spurr_update_%s(purr_w", pad,
                       blended ? "(bool)((unsigned)purr_run & (unsigned)" : "", decl_cname(sys));
@@ -37028,6 +37048,8 @@ static void gen_system_run(gen *g, const decl *sys)
     const bool canonical = !view && sys->per_entity && !split;
     // Its entities' order shared out in runs, a task each (system_splits_in_order)
     const bool ordered = canonical && system_splits_in_order(sys);
+    // ...in which it makes objects, where there's enough to do (purr_runs_on)
+    const bool object_runs = ordered && system_object_runs(sys);
     bool fast_task = false;
     bool fresh_mark = false; // A view's: it borrowed text for its entities' default local fields
     bool confirmed_mark = false; // ...and copied elements out of the confirmed world
@@ -37038,10 +37060,9 @@ static void gen_system_run(gen *g, const decl *sys)
     const bool row_objects = !view && mask_any(sys->row_objects);
     const bool text = view || row_objects || touches_text(sys);
     // (What's kept of the row's own objects is taken in while the scratch area has it still)
-    if (row_objects) {
-        gen_row_objects(g, sys);
-        sb_put(&clear_text, row_objects_land(sys));
-    }
+    if (row_objects) gen_row_objects(g, sys);
+    if (object_runs) gen_object_runs(g, sys);
+    if (row_objects || object_runs) sb_put(&clear_text, row_objects_land(sys));
     if (prog->uses_text && text) sb_put(&clear_text, " purr_scratch_reset(purr_mark);");
     if (world_heap(prog, view) && text && view) sb_put(&clear_text, " purr_heaps_flush(&purr_l->heap);");
     // A system's blocks go back to the heaps of the owners it changes, which
@@ -37345,7 +37366,11 @@ static void gen_system_run(gen *g, const decl *sys)
         if (on_step_side(g, sys)) { // In a tick without the step it runs for nothing: one task, which ends at once
             sb_put(o, "    if (!purr_w->Time.stepping) {\n        *purr_work = 0;\n        return 1u;\n    }\n");
         }
-        const uint64_t cost = stmt_cost(sys->body);
+        // What decides of its runs is the match's: decl.objects_cost, and all rows a confirmed tick has, as which of them a
+        // machine has kept from the tick before (rows_cache_codegen.inc) is its own. In a predicted one the numbers its
+        // objects get are nobody else's anyway, as what's far has none made, and nothing goes by them: with few near, no runs
+        const uint64_t cost = object_runs ? sys->objects_cost : stmt_cost(sys->body);
+        const char *const near_alone = object_runs ? "purr_w->purr_predicting ? " : "";
         bool all_cached = predicts_near(g) && sys->per_entity && rows_cache_count(g);
         for (int a = 0; all_cached && a < prog->archetypes.count; a++) {
             if (runs_on(g, sys, a) && !rows_cacheable(g, sys, a)) all_cached = false;
@@ -37358,7 +37383,8 @@ static void gen_system_run(gen *g, const decl *sys)
             if (sat) sb_printf(o, "        const purr_table *const purr_t = purr_arch_table_c(purr_w, %s[purr_ai].arch);\n", sat->array_name);
             else sb_printf(o, "        const purr_table *const purr_t = purr_arch_table_c(purr_w, purr_task_arches_%s[purr_ai]);\n", name);
             if (predicts_near(g) && sat && sat->cached) {
-                sb_printf(o, "        purr_rows_total += purr_rows_cache_work(purr_w->purr_rows_cache, %s[purr_ai].plan, purr_t);\n", sat->array_name);
+                sb_printf(o, "        purr_rows_total += %spurr_rows_cache_work(purr_w->purr_rows_cache, %s[purr_ai].plan, purr_t)%s;\n", near_alone, sat->array_name,
+                          object_runs ? " : purr_t->count" : "");
             } else {
                 sb_put(o, "        purr_rows_total += purr_t->count;\n");
             }
@@ -37370,7 +37396,9 @@ static void gen_system_run(gen *g, const decl *sys)
             for (int a = 0; a < prog->archetypes.count; a++) {
                 if (!runs_on(g, sys, a)) continue;
                 const int pid = rows_cache_id(g, sys, a);
-                if (pid >= 0) sb_printf(o, " + purr_rows_cache_work(purr_w->purr_rows_cache, %du, &purr_w->%s)", pid, arch_name(g, a));
+                if (pid >= 0 && object_runs) {
+                    sb_printf(o, " + (%spurr_rows_cache_work(purr_w->purr_rows_cache, %du, &purr_w->%s) : purr_w->%s.count)", near_alone, pid, arch_name(g, a), arch_name(g, a));
+                } else if (pid >= 0) sb_printf(o, " + purr_rows_cache_work(purr_w->purr_rows_cache, %du, &purr_w->%s)", pid, arch_name(g, a));
                 else sb_printf(o, " + purr_w->%s.count", arch_name(g, a));
             }
             sb_printf(o, ";\n    *purr_work = (uint64_t)purr_rows_total * %lluu; // Its rows, and what one costs\n",
@@ -37413,6 +37441,7 @@ static void gen_system_run(gen *g, const decl *sys)
         }
         if (g->opts->split_plumbing) line_reset(g);
         sb_put(o, "\n");
+        if (object_runs) gen_object_runs_around(g, sys);
         sb_printf(o, "%svoid purr_task_%s%s(void *purr_world_v, uint32_t purr_task, uint32_t purr_pieces)\n{\n",
                   fast_task || sys->per_entity ? "static __attribute__((noinline)) " : "static ", name, fast_task ? "_slow" : "");
         sb_put(o, "    purr_world *purr_w = purr_world_v;\n    (void)purr_task;\n    (void)purr_pieces;\n");
@@ -37423,6 +37452,14 @@ static void gen_system_run(gen *g, const decl *sys)
         if (system_objects_alone(sys)) {
             gen_objects_twice(g, sys);
             sb_printf(o, "    if (purr_twice && purr_pieces > 1u) {\n        if (purr_task == 0u) purr_task_%s(purr_world_v, 0u, 1u);\n        return;\n    }\n", name);
+        }
+        // Its objects in runs: with little to do, its first task goes through all its rows in their order the same way
+        if (object_runs) {
+            sb_printf(o, "    if (purr_pieces > 1u && !purr_w->purr_stores[%d].in_runs) {\n        if (purr_task == 0u) purr_task_%s(purr_world_v, 0u, 1u);\n        return;\n    }\n"
+                         "    const bool purr_runs_on = purr_pieces > 1u || purr_runs_begin_%s(purr_w);\n"
+                         "    purr_store *const purr_views = purr_runs_on ? purr_stores_run_enter(purr_w->purr_stores, purr_objects_cycles, purr_objects_part_%s()) : NULL;\n"
+                         "    if (purr_runs_on) purr_stores_use(purr_views);\n",
+                      object_runs_first(g, sys), name, name, name);
         }
         gen_log_local(g, sys, "    ");
         gen_ix_caches_local(g, sys);
@@ -37450,6 +37487,7 @@ static void gen_system_run(gen *g, const decl *sys)
         // all of them before (purr_own_<System>), ended after (purr_done_)
         const bool heap_runs = ordered && system_heap_runs(sys);
         const bool around = ordered && (system_owns(g, sys) || heap_runs);
+        const char *const on_runs = object_runs ? "purr_runs_on ? " : "", *const off_runs = object_runs ? " : 0u" : "";
         bool marked = false;
         for (int a = 0; prepared && a < prog->archetypes.count; a++) marked |= rows_live(g, sys, a);
         const bool sorted = canonical && rows_queue_sorted(g, sys); // Past its own code for one task, it's one of several
@@ -37458,7 +37496,7 @@ static void gen_system_run(gen *g, const decl *sys)
         for (int a = 0; canonical && a < prog->archetypes.count; a++) span_arches += runs_on(g, sys, a);
         const bool canonical_spans = canonical && !marked && !few_alone
                                   && ((predicts_near(g) && !ordered)
-                                      || (prog->uses_shared && span_arches > 0 && !sat && !guarded && !scattered && !heap_runs && !sorted));
+                                      || (prog->uses_shared && span_arches > 0 && !sat && !guarded && !scattered && !heap_runs && !object_runs && !sorted));
         if (sorted) gen_rows_queue_sorted(g, sys, rows, call.data, clear, sat);
         if (prepared) {
             gen_canonical_kept(g, sys, false, sat);
@@ -37477,7 +37515,8 @@ static void gen_system_run(gen *g, const decl *sys)
                 for (int a = 0; a < prog->archetypes.count; a++) {
                     if (runs_on(g, sys, a)) sb_printf(o, " + purr_rows_cache_work(purr_w->purr_rows_cache, %du, &purr_w->%s)", rows_cache_id(g, sys, a), arch_name(g, a));
                 }
-                sb_put(o, ") == 0u) return;\n");
+                if (row_objects) sb_printf(o, ") == 0u) {\n        purr_own_objects_%s(purr_w, false);\n        return;\n    }\n", name);
+                else sb_put(o, ") == 0u) return;\n");
             }
             sb_put(o, "    static const uint32_t purr_system_arches[] = {");
             for (int a = 0, n = 0; a < prog->archetypes.count; a++) {
@@ -37546,7 +37585,8 @@ static void gen_system_run(gen *g, const decl *sys)
             // entity's run (gen_rows_function). The keys sorted by run (purr_run_keys_make) once a tick: before the
             // tasks where there's more than one (purr_own_), else by the one task here, which then goes as each of
             // the pool's would. Without them (a tick that gave none, or too few keys to sort) it goes through all of
-            // them for its own; each run's rows are in the keys' order either way, so the world is the same
+            // them for its own; each run's rows are in the keys' order either way, so the world is the same. (One whose
+            // rows make objects doesn't sort for one task: neighbours' rows are one range then, and go quicker)
             if (scattered) {
                 sb_put(o, "    const uint32_t purr_runs_from = (uint32_t)((uint64_t)PURR_HEAP_RUNS * purr_task / purr_pieces);\n"
                           "    const uint32_t purr_runs_to = (uint32_t)((uint64_t)PURR_HEAP_RUNS * (purr_task + 1u) / purr_pieces);\n");
@@ -37554,30 +37594,33 @@ static void gen_system_run(gen *g, const decl *sys)
                 for (int a = 0; a < prog->archetypes.count && sorts_keys_by_run(sys); a++) arches |= runs_on(g, sys, a);
                 if (arches) {
                     const int slot = scattered_slot(prog, sys);
-                    sb_printf(o, "    purr_run_keys *const purr_by_run = %spurr_w->purr_run_keys ? &purr_w->purr_run_keys[%d] : NULL;\n"
-                                 "    if (purr_by_run && purr_pieces == 1u) purr_run_keys_make(purr_by_run, purr_keys, purr_key_slots, purr_key_count);\n"
-                                 "    const bool purr_sorted = purr_by_run && purr_by_run->keys && purr_by_run->count == purr_key_count;\n"
+                    sb_printf(o, "    purr_run_keys *const purr_by_run = %spurr_w->purr_run_keys ? &purr_w->purr_run_keys[%d] : NULL;\n",
+                              system_objects_alone(sys) ? "!purr_twice && " : object_runs ? "purr_pieces > 1u && " : "", slot);
+                    if (!object_runs) sb_put(o, "    if (purr_by_run && purr_pieces == 1u) purr_run_keys_make(purr_by_run, purr_keys, purr_key_slots, purr_key_count);\n");
+                    sb_put(o,    "    const bool purr_sorted = purr_by_run && purr_by_run->keys && purr_by_run->count == purr_key_count;\n"
                                  "    if (purr_sorted) {\n"
                                  "        const uint32_t purr_first = purr_by_run->starts[purr_runs_from];\n"
                                  "        purr_keys = purr_by_run->keys + purr_first;\n"
                                  "        purr_key_slots = purr_by_run->slots + purr_first;\n"
-                                 "        purr_key_count = purr_by_run->starts[purr_runs_to] - purr_first;\n    }\n",
-                              system_objects_alone(sys) ? "!purr_twice && " : "", slot);
+                                 "        purr_key_count = purr_by_run->starts[purr_runs_to] - purr_first;\n    }\n");
                 } else sb_put(o, "    const bool purr_sorted = false;\n");
-                sb_put(o, "    const bool purr_every_run = purr_sorted || (purr_runs_from == 0u && purr_runs_to == PURR_HEAP_RUNS);\n"
-                          "    const uint32_t purr_run_was = purr_heap_run_enter(0u);\n"
-                          "    const uint32_t purr_key_from = 0u, purr_key_to = purr_runs_from < purr_runs_to ? purr_key_count : 0u;\n");
-            } else if (heap_runs) sb_printf(o, "    const uint32_t purr_runs = %s;\n"
+                sb_printf(o, "    const bool purr_every_run = purr_sorted || (purr_runs_from == 0u && purr_runs_to == PURR_HEAP_RUNS);\n"
+                             "    const uint32_t purr_run_was = %spurr_heap_run_enter(0u)%s;\n"
+                             "    const uint32_t purr_key_from = 0u, purr_key_to = purr_runs_from < purr_runs_to ? purr_key_count : 0u;\n", on_runs, off_runs);
+            } else if (heap_runs || object_runs) sb_printf(o, "    const uint32_t purr_runs = %s%s;\n"
                                      "    const uint32_t purr_run_to = (uint32_t)((uint64_t)purr_runs * (purr_task + 1u) / purr_pieces);\n"
-                                     "    const uint32_t purr_run_was = purr_heap_run_enter(0u);\n"
+                                     "    const uint32_t purr_run_was = %spurr_heap_run_enter(0u)%s;\n"
                                      "    for (uint32_t purr_run = (uint32_t)((uint64_t)purr_runs * purr_task / purr_pieces); purr_run < purr_run_to; purr_run++) {\n"
-                                     "    (void)purr_heap_run_enter(purr_run);\n"
+                                     "    %s(void)purr_heap_run_enter(purr_run);\n"
                                      "    const uint32_t purr_key_from = (uint32_t)((uint64_t)purr_key_count * purr_run / purr_runs);\n"
                                      "    const uint32_t purr_key_to = (uint32_t)((uint64_t)purr_key_count * (purr_run + 1u) / purr_runs);\n",
+                                     // (...and one that has little to make objects for goes in none: all its rows in their order)
+                                     object_runs ? "!purr_runs_on ? 1u : " : "",
                                      // (A guard's few rows go in fewer runs, each a heap whose pages they write: purr_live_keys)
                                      guarded ? "purr_by_live->few ? (purr_key_count < PURR_LIVE_RUNS ? purr_key_count : PURR_LIVE_RUNS)"
                                                " : purr_key_count < PURR_HEAP_RUNS ? purr_key_count : PURR_HEAP_RUNS"
-                                             : "purr_key_count < PURR_HEAP_RUNS ? purr_key_count : PURR_HEAP_RUNS");
+                                             : "purr_key_count < PURR_HEAP_RUNS ? purr_key_count : PURR_HEAP_RUNS",
+                                     on_runs, off_runs, object_runs ? "if (purr_runs_on) " : "");
             else if (ordered) sb_put(o, "    const uint32_t purr_key_from = (uint32_t)((uint64_t)purr_key_count * purr_task / purr_pieces);\n"
                                    "    const uint32_t purr_key_to = (uint32_t)((uint64_t)purr_key_count * (purr_task + 1u) / purr_pieces);\n");
             else sb_put(o, "    const uint32_t purr_key_from = 0u, purr_key_to = purr_key_count;\n");
@@ -37831,11 +37874,13 @@ static void gen_system_run(gen *g, const decl *sys)
             if (any) sb_put(o, sat ? "    }\n" : "        default: break;\n        }\n    }\n");
         } else if (canonical) sb_put(o, sat ? "        purr_key_at = purr_key_end;\n    }\n"
                                      : "        default: break;\n        }\n        purr_key_at = purr_key_end;\n    }\n");
-        if (scattered) sb_put(o, "    purr_heap_run_leave(purr_run_was);\n");
-        else if (heap_runs) sb_put(o, "    }\n    purr_heap_run_leave(purr_run_was);\n");
+        if (!scattered && (heap_runs || object_runs)) sb_put(o, "    }\n");
+        if (scattered || heap_runs || object_runs) sb_printf(o, "    %spurr_heap_run_leave(purr_run_was);\n", object_runs ? "if (purr_runs_on) " : "");
         if (prepared && around && !sorted) sb_put(o, "    if (purr_pieces == 1u) {\n");
         if (prepared && !sorted) gen_canonical_lanes(g, sys, true, sat);
+        if (heap_runs && object_runs) sb_put(o, "    if (purr_runs_on) {\n");
         if (heap_runs) gen_heap_runs_join(g, sys); // Every run was this task's
+        if (heap_runs && object_runs) sb_put(o, "    }\n");
         if (prepared && around && !sorted) sb_put(o, "    }\n");
         if (marked) gen_canonical_live_done(g, sys, sat);
         if (guarded && !sorted) sb_put(o, "    free(purr_live_own.keys);\n");
@@ -37852,8 +37897,14 @@ static void gen_system_run(gen *g, const decl *sys)
     if (fresh_mark) sb_put(o, "    purr_scratch_reset(purr_fresh_mark);\n");
     if (confirmed_mark) sb_put(o, "    purr_scratch_reset(purr_confirmed_mark);\n");
     if (row_objects) sb_printf(o, "    purr_own_objects_%s(purr_w, false);\n", name);
+    if (object_runs) {
+        sb_printf(o, "    if (purr_runs_on) {\n        purr_stores_use(purr_w->purr_stores);\n        purr_stores_run_leave(purr_views, purr_objects_part_%s());\n"
+                     "        if (purr_pieces == 1u) purr_runs_end_%s(purr_w);\n    }\n", name, name);
+    }
     if (!view && (mask_any(sys->shared_allocs) || mask_any(sys->shared_rcs))) {
-        if (ordered && sys->gathers_shared_alloc) gen_objects_go(g, sys, "    if (purr_pieces == 1u) ");
+        if (object_runs) sb_printf(o, "    if (purr_runs_on && purr_pieces == 1u) purr_runs_gone_%s(purr_w);\n", name);
+        if (object_runs) gen_objects_go(g, sys, "    if (!purr_runs_on) ");
+        else if (ordered && sys->gathers_shared_alloc) gen_objects_go(g, sys, "    if (purr_pieces == 1u) ");
         else if (!ordered && !split) gen_objects_go(g, sys, "    ");
     }
     sb_put(o, "}\n\n");
@@ -37862,11 +37913,11 @@ static void gen_system_run(gen *g, const decl *sys)
     if (ordered && sys->gathers) gen_gather_function(g, sys, replay_clear.data ? replay_clear.data : "");
     if (ordered && sys->gathers_shared_store) gen_shared_gather_replay_fn(g, sys);
     if (ordered && sys->gathers_shared_alloc) gen_shared_alloc_replay_fn(g, sys);
-    if (ordered && (system_owns(g, sys) || system_objects_alone(sys) || sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || system_heap_runs(sys) || guarded)) {
+    if (ordered && (system_owns(g, sys) || system_objects_alone(sys) || object_runs || sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || system_heap_runs(sys) || guarded)) {
         // (One that only shares out its live rows has purr_own_ alone: nothing of it is ended or joined)
-        const bool ends = system_owns(g, sys) || system_objects_alone(sys) || sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc
+        const bool ends = system_owns(g, sys) || system_objects_alone(sys) || object_runs || sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc
                        || system_heap_runs(sys);
-        for (int done = system_owns(g, sys) || system_objects_alone(sys) || scattered || guarded ? 0 : 1; done < (ends ? 2 : 1); done++) {
+        for (int done = system_owns(g, sys) || system_objects_alone(sys) || object_runs || scattered || guarded ? 0 : 1; done < (ends ? 2 : 1); done++) {
             sb_printf(o, "static void purr_%s_%s(void *purr_world_v)\n{\n    purr_world *purr_w = purr_world_v;\n", done ? "done" : "own", name);
             if (system_guard_singleton_only(g, sys)) sb_printf(o, "    if (purr_skip_%s(purr_w)) return;\n", name);
             // (With an object that two places have, its rows were its first task's alone, which began and ended them itself)
@@ -37875,6 +37926,9 @@ static void gen_system_run(gen *g, const decl *sys)
                 sb_put(o, done ? "    if (!purr_twice) {\n" : "    if (purr_twice) return;\n");
                 gen_objects_lanes(g, sys, done);
             }
+            // (...nor with little to make objects for)
+            if (object_runs && done) sb_printf(o, "    if (!purr_w->purr_stores[%d].in_runs) return;\n", object_runs_first(g, sys));
+            else if (object_runs) sb_printf(o, "    if (!purr_runs_begin_%s(purr_w)) return;\n", name);
             // The rows its guard lets through, marked before any runs, and their keys where they're few
             // (shares_live_rows); the lanes of the chunks they're in begun, or every chunk's where its tasks go
             // through every row
@@ -37925,7 +37979,8 @@ static void gen_system_run(gen *g, const decl *sys)
             if (done && system_heap_runs(sys) && system_logs_groups(sys)) sb_put(o, "    purr_visibility_set_logged(purr_w);\n");
             // What its runs logged for its singleton, in their order (gather_codegen.inc)
             if (done && (sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc)) sb_printf(o, "    purr_replay_%s(purr_w);\n", name);
-            if (done && sys->gathers_shared_alloc) gen_objects_go(g, sys, "    ");
+            if (done && object_runs) sb_printf(o, "    purr_runs_end_%s(purr_w);\n    purr_runs_gone_%s(purr_w);\n", name, name);
+            else if (done && sys->gathers_shared_alloc) gen_objects_go(g, sys, "    ");
             sb_put(o, "    (void)purr_w;\n}\n\n");
         }
     }
@@ -39797,12 +39852,12 @@ static void gen_api(gen *g)
                          "    purr_world *w = world;\n    if (!w->purr_predicting || w->purr_selected[%d]) purr_task_%s(world, task, pieces);\n}\n",
                       name, i, name, name, i, name);
             const bool owns = (system_splits(sys) || system_splits_in_order(sys)) && system_owns(g, sys);
-            if (owns || system_objects_alone(sys) || system_heap_runs_scattered(sys) || shares_live_rows(g, sys)) { // (One in runs by identity sorts its keys there; one that shares out its live rows finds them)
+            if (owns || system_objects_alone(sys) || system_object_runs(sys) || system_heap_runs_scattered(sys) || shares_live_rows(g, sys)) { // (One in runs by identity sorts its keys there; one that shares out its live rows finds them)
                 sb_printf(o, "static void purr_predict_own_%s(void *world)\n{\n    purr_world *w = world;\n"
                              "    if (!w->purr_predicting || w->purr_selected[%d]) purr_own_%s(world);\n}\n", name, i, name);
             }
             // (One that gathers has its log to run, whether or not it changes a component)
-            if ((owns && !sys->extern_system) || system_objects_alone(sys)
+            if ((owns && !sys->extern_system) || system_objects_alone(sys) || system_object_runs(sys)
                 || (system_splits_in_order(sys) && (sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || system_heap_runs(sys)))) {
                 sb_printf(o, "static void purr_predict_done_%s(void *world)\n{\n    purr_world *w = world;\n"
                              "    if (!w->purr_predicting || w->purr_selected[%d]) purr_done_%s(world);\n}\n", name, i, name);
@@ -39876,9 +39931,9 @@ static void gen_api(gen *g)
             const bool ordered = system_splits_in_order(sys);
             const bool owns = (system_splits(sys) || ordered) && system_owns(g, sys);
             // (One in runs by identity sorts its keys by run there: system_heap_runs_scattered)
-            if (owns || system_objects_alone(sys) || system_heap_runs_scattered(sys) || shares_live_rows(g, sys)) sb_printf(o, "purr_%sown_%s, ", predicts_near(g) ? "predict_" : "", name);
+            if (owns || system_objects_alone(sys) || system_object_runs(sys) || system_heap_runs_scattered(sys) || shares_live_rows(g, sys)) sb_printf(o, "purr_%sown_%s, ", predicts_near(g) ? "predict_" : "", name);
             else sb_put(o, "NULL, ");
-            if ((owns && !sys->extern_system) || system_objects_alone(sys)) sb_printf(o, "purr_%sdone_%s, ", predicts_near(g) ? "predict_" : "", name); // One written in C made them the world's own
+            if ((owns && !sys->extern_system) || system_objects_alone(sys) || system_object_runs(sys)) sb_printf(o, "purr_%sdone_%s, ", predicts_near(g) ? "predict_" : "", name); // One written in C made them the world's own
             else if (ordered && (sys->gathers || sys->gathers_shared_store || sys->gathers_shared_alloc || system_heap_runs(sys))) sb_printf(o, "purr_%sdone_%s, ", predicts_near(g) ? "predict_" : "", name); // Its log, run in order
             else sb_put(o, "NULL, ");
             int own_waits = 0;

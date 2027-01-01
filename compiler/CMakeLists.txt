@@ -93,6 +93,8 @@ if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS)
     install(FILES third_party/stb_image/LICENSE DESTINATION licenses/stb_image COMPONENT purr)
     add_library(purrc_core STATIC ${PURRC_SOURCES} "${PURR_RUNTIME_IDENTITY_H}" "${purr_asset_importers_h}")
     target_include_directories(purrc_core PRIVATE "${PURR_IDENTITY_DIR}")
+    # What the compiler looks for of its own faults as it writes a game's C. Every build of it but a released one does
+    target_compile_definitions(purrc_core PRIVATE "$<$<NOT:$<CONFIG:Release>>:PURRC_CHECKS=1>")
     target_link_libraries(purrc_core PUBLIC purr purr_fbx)
     if(WIN32)
         target_link_libraries(purrc_core PRIVATE psapi) # PURRC_MEMORY working set

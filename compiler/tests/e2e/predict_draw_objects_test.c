@@ -10,6 +10,12 @@
 #include "purr/embed_game.h"
 #include "purr/inspect.h"
 #include "purr/layout.h"
+#ifdef RENEWS
+#include "jobs_in_turn.h"
+#ifdef PURR_DRAW_THREADS
+#include "purr/platform.h"
+#endif
+#endif
 #include "purr_test.h"
 
 extern const purr_embed_game purr_game_embed;
@@ -371,13 +377,28 @@ static void frame(const bool sure)
     if (purr_world_hash(&predicted) != p || purr_world_hash(&confirmed) != c) wrong("a world was changed", NULL, NULL);
 }
 
+// One tick, with rows that go in runs (RENEWS) on one thread, two, three, eight or the machine's own
+static void run(purr_world *w)
+{
+#ifdef RENEWS
+    static uint32_t ticks;
+    const purr_jobs *pool = NULL;
+#ifdef PURR_DRAW_THREADS
+    pool = purr_platform_jobs();
+#endif
+    purr_world_tick_on(w, purr_jobs_by_turns((uint32_t)now_seed + ticks++, pool));
+#else
+    purr_world_tick(w);
+#endif
+}
+
 static void tick(purr_world *w, purr_world *was, const bool all)
 {
     purr_world_copy(was, w);
     w->Order.many = (int32_t)roll(7);
     w->Order.does = 0;
     if (all) w->purr_predicting = false;
-    purr_world_tick(w);
+    run(w);
 }
 
 // Only what something far away holds changes, and it goes in the next: what its Hidden tells is what the frame between showed
@@ -398,7 +419,7 @@ static void goes(const purr_player_id me)
         confirmed.Order.many = 0;
         confirmed.Order.does = does;
         confirmed.Order.it = it;
-        purr_world_tick(&confirmed);
+        run(&confirmed);
         purr_world_copy(&tags, &confirmed);
         purr_game_api.predict_far(&tags, me, NULL);
         purr_world_copy(&ahead, &predicted);
@@ -419,7 +440,7 @@ static void play(const uint64_t seed)
     purr_world_init(&confirmed, 1.0f / 60.0f);
     confirmed.Board.random.state = (int64_t)purr_random_mix(seed + 77u);
     confirmed.Order.big = seed % 5u == 4u ? 2300 : 0;
-    purr_world_tick(&confirmed);
+    run(&confirmed);
     purr_world_copy(&confirmed_was, &confirmed);
     purr_world_copy(&predicted, &confirmed);
     purr_game_api.predict_far(&predicted, me, NULL);

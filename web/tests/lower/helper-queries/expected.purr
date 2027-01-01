@@ -23,7 +23,7 @@ component Prize { }
 event(EarlySpawned) Score_start(with Main)
 {
     Spawn(Score, Transform);
-    Spawn(Gem, Transform);
+    Spawn(Prize, Gem, Transform);
     Spawn(Prize, Gem, Transform);
 }
 

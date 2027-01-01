@@ -13,6 +13,7 @@ component CrateState
 {
     float3 at;
     float height;
+    int turns;
 }
 
 component Magnet
@@ -21,6 +22,12 @@ component Magnet
 }
 
 component Crate { }
+
+void CrateState_constructor(float? x) given (mut Body purrBody)
+{
+    float purrOwn_x = x ?? 0.0;
+    purrBody.position = (float3(purrOwn_x, 0.0, 0.0)).xy;
+}
 
 event(Touched e) CrateState_touched(mut CrateState purrSelf, Body purrBody)
 {
@@ -37,9 +44,25 @@ system CrateState_rise(mut CrateState purrSelf, Body body)
     purrSelf.height = float3(body.position.x, body.position.y, 0.0).y - body.velocity.y;
 }
 
+[Tick]
+system CrateState_wrap(with CrateState, mut Body purrBody)
+{
+    if (float3(purrBody.position.x, purrBody.position.y, 0.0).x > 10.0)
+    {
+        purrBody.position = (float3(-10.0, float3(purrBody.position.x, purrBody.position.y, 0.0).y, 0.0)).xy;
+    }
+}
+
+[Tick]
+system CrateState_fall(with CrateState, mut Body body)
+{
+    body.position = ((float3(body.position.x, body.position.y, 0.0) + float3(0.0, -1.0, 0.0))).xy;
+    body.velocity = float2(0, 0);
+}
+
 event(EarlySpawned) CrateState_start(with Main)
 {
-    Spawn(Crate, CrateState, Body { position = float2(0.0, 3.0) }, Box { size = float2(1.0, 1.0) });
+    Crate_spawn(Spawn(Crate, CrateState, Body { position = float2(0.0, 3.0) }, Box { size = float2(1.0, 1.0) }));
     Spawn(Magnet, Transform);
 }
 
@@ -50,4 +73,34 @@ system Magnet_seek(mut Magnet purrSelf, query (with CrateState) purrAllCrateStat
     {
         purrSelf.nearest = float3(purrWorld.Get<Body>(purrRow1.entity).position.x, purrWorld.Get<Body>(purrRow1.entity).position.y, 0.0);
     }
+}
+
+[Tick]
+system Magnet_pull(with Magnet, query (with CrateState) purrAllCrateState, mut World purrWorld)
+{
+    foreach (var purrRow1 in purrAllCrateState)
+    {
+        float2 purrValue2 = (Magnet_next(purrRow1.entity)).xy;
+        purrWorld.Edit<Body>(purrRow1.entity, purrEdit2)
+        {
+            purrEdit2.position = purrValue2;
+        }
+    }
+}
+
+float3 Magnet_next(Entity<CrateState> crate) given (Transform purrTransform, mut World purrWorld)
+{
+    purrWorld.Edit<CrateState>(crate, purrEdit1)
+    {
+        purrEdit1.turns += 1;
+    }
+    return Math.Lerp(float3(purrWorld.Get<Body>(crate).position.x, purrWorld.Get<Body>(crate).position.y, 0.0), purrTransform.localPosition, 0.5);
+}
+
+Entity<Crate> Crate_spawn(Entity<Crate> purrMade) given (mut World purrWorld)
+{
+    Body purrPlace = purrWorld.Get<Body>(purrMade);
+    CrateState_constructor(null) at Entity<CrateState>(purrMade);
+    purrWorld.Edit<Body>(purrMade, purrAt) { purrAt.position = purrPlace.position; }
+    return purrMade;
 }

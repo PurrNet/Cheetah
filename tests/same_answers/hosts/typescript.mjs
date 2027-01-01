@@ -30,7 +30,7 @@ import { purrcSaid } from "../purrc_said.mjs";
 import effects from "./typescript/effects.mjs";
 
 const web = join(dirname(fileURLToPath(import.meta.url)), "../../../web");
-const IMPORT = 'import { Events, Match, on, Quat, Simulated, simulate, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";\n';
+const IMPORT = 'import { defineEntity, Events, Match, on, Quat, Simulated, simulate, Vec2, Vec3, type f32, type i32 } from "@purrnet/cheetah";\n';
 // A case that names THREE has it: Node runs Three.js's own
 const THREE = 'import * as THREE from "three";\n', asks = source => /\bTHREE\b/.test(source);
 
@@ -111,9 +111,44 @@ class Vec3 {
 }
 class Vec2 {}
 class Quat {}
+// An entity of defineEntity is an object for each class it has, all at one place. new Bullet(3) and Bullet.spawn() of a class
+// that one has make the others first, as Bullet's own constructor begins
+const entities = [];
+let making = null, start = null;
 class Simulated {
-    static spawn(values) { return Object.assign(new this(), values); }
+    #at; // (Private: a case may have a method at of its own)
+    static spawn({ position, ...given } = {}) {
+        start = position ?? null;
+        const made = new this();
+        if (position) made.position = position;
+        return Object.assign(made, given);
+    }
+    constructor() {
+        this.#at = making ?? [start ?? new Vec3()];
+        start = null;
+        const whole = making ? [] : entities.filter(e => Object.values(e).includes(new.target));
+        if (whole.length > 1) throw Error("Which entity?");
+        for (const of of Object.values(whole[0] ?? {}).filter(of => of !== new.target)) together(this.#at, () => new of());
+    }
+    get position() { return this.#at[0]; }
+    set position(to) { this.#at[0] = to; }
     get alive() { return true; } // (No case destroys one)
+}
+function together(at, make) {
+    const before = making;
+    making = at;
+    try { return make(); } finally { making = before; }
+}
+function defineEntity(classes) {
+    entities.push(classes);
+    return {
+        spawn({ position, ...given } = {}) {
+            const at = [position ?? new Vec3()], made = Object.fromEntries(Object.entries(classes).map(([key, of]) => [key, together(at, () => new of())]));
+            if (position) at[0] = position;
+            for (const key in given) Object.assign(made[key], given[key]);
+            return { ...made, get position() { return at[0]; } };
+        },
+    };
 }
 `;
 

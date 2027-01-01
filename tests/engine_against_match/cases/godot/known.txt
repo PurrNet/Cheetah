@@ -74,17 +74,9 @@
 3d/anim_combo: differs: every transition starts the next animation a tick later in Godot, so the match is a tick further ahead with each one
 2d/anim_fade_curve: differs: Xfade Curve does nothing
 3d/anim_fade_curve: differs: Xfade Curve does nothing
-2d/anim_blend_1d_interpolated: differs: the match keeps a blend space's animations in step, and Godot does with Sync alone
-2d/anim_blend_1d_lengths: differs: the match keeps a blend space's animations in step, and Godot does with Sync Mode at Cyclic Mutable alone. The build says so
-3d/anim_blend_1d_interpolated: differs: the match keeps a blend space's animations in step, and Godot does with Sync alone
-3d/anim_blend_1d_lengths: differs: the match keeps a blend space's animations in step, and Godot does with Sync Mode at Cyclic Mutable alone. The build says so
 2d/anim_part_left: differs: Godot puts what the playing animation leaves out at 0, 0 where there's no RESET, and the match where the scene has it
 3d/hitbox_on_a_bone_synced: differs: a body with Sync To Physics on a bone stays behind in Godot, and goes along in the match
-2d/anim_blend_1d_discrete: refused: PGD0204
-2d/anim_blend_1d_carry: refused: PGD0204
 2d/anim_no_state_machine: refused: PGD0204
-3d/anim_blend_1d_discrete: refused: PGD0204
-3d/anim_blend_1d_carry: refused: PGD0204
 3d/anim_no_state_machine: refused: PGD0204
 
 # Nodes under a plain one (with no simulated script) that is turned, scaled or mirrored

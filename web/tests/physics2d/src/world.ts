@@ -12,7 +12,9 @@ import {
     view,
     Simulated,
     Stages,
+    Quat,
     Vec2,
+    Vec3,
     type f32,
     type i32,
 } from "@purrnet/cheetah";
@@ -315,6 +317,48 @@ export const Coin = defineEntity({
     round: new Physics2D.CircleCollider({ radius: 0.5 }),
 });
 
+/** Its constructor says where it starts, and a helper that is handed its body moves it. */
+export class ShuttleState extends Simulated {
+    ticks: i32 = 0;
+    started = Vec3.zero;
+    left: f32 = 0;
+    fastest: f32 = 0;
+    turned = Quat.identity;
+
+    constructor(x: f32 = 40) {
+        super();
+        this.position = new Vec3(x, 9, 0);
+        this.rotation = Quat.axisAngle(Vec3.forward, 3);
+    }
+
+    @on(Events.Spawned) placed() { this.started = this.position; }
+
+    @simulate go(body: Physics2D.Body) {
+        this.ticks += 1;
+        if (this.ticks === 60) {
+            this.left = this.position.x;
+            this.position = new Vec3(50, 3, 7);
+        }
+        this.turned = this.rotation;
+        if (this.ticks === 30) this.rotation = Quat.axisAngle(Vec3.forward, 4); // 4 - 2 pi, as a body has it
+        this.steer(body, this.ticks < 60 ? 3 : 0);
+        this.fastest = Math.max(this.fastest, body.velocity.x); // What steer set
+    }
+
+    private steer(body: Physics2D.Body, by: f32) {
+        body.velocity = new Vec2(by * 2, 0);
+        this.slower(body);
+    }
+
+    private slower(body: Physics2D.Body) { body.velocity = body.velocity.scale(0.5); }
+}
+
+export const Shuttle = defineEntity({
+    state: ShuttleState,
+    body: new Physics2D.Body({ gravityScale: 0 }),
+    round: new Physics2D.CircleCollider({ radius: 0.5 }),
+});
+
 export class Physics2DWorld extends Simulated {
     static ticks: i32 = 0;
 
@@ -346,6 +390,8 @@ export class Physics2DWorld extends Simulated {
         Physics2D.gravity = new Vec2(0, -10);
         Physics2D.maxSpin = 20;
         Coin.spawn({ position: new Vec2(30, 6) });
+        Shuttle.spawn();
+        Shuttle.spawn({ position: new Vec2(60, 1) });
 
         TileFloor.spawn({ position: new Vec2(0, 0) });
         Crate.spawn({ position: new Vec2(-2, 3) });
