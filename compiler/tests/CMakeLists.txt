@@ -4301,6 +4301,15 @@ purr_e2e_test(random_net) # Generators through prediction and rollback, and the 
 purr_e2e_test(blend)
 purr_e2e_test(field_snap) # One field that jumped, `since.Snap()`, seen as it is while the rest blends
 purr_e2e_test(view_corrections) # Tagged presentation fields: correction accumulation, rotation and private lifetime
+purr_e2e_test(late_spawn) # What another player's late input spawns is drawn from where it began
+foreach(mode IN ITEMS HIDDEN RANGE) # ...in a match that hides state, and with a prediction range
+    string(TOLOWER ${mode} lower)
+    purr_add_game(purrc_e2e_late_spawn_${lower} SOURCES e2e/late_spawn.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/late_spawn_test.c")
+    target_include_directories(purrc_e2e_late_spawn_${lower} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(purrc_e2e_late_spawn_${lower} PRIVATE ${mode})
+    add_test(NAME purrc_e2e_late_spawn_${lower} COMMAND purrc_e2e_late_spawn_${lower})
+endforeach()
 # ...and the same game's packet for another program (Godot's and Unity's runners), corrected as views are
 purr_add_game(purrc_e2e_view_corrections_embed EMBED SOURCES e2e/view_corrections.purr NAME game
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/view_corrections_embed_test.c")
