@@ -3023,6 +3023,46 @@ static void script_of(out *relative, const type *t)
     puts_(relative, ".cs");
 }
 
+// Whether purr writes a script of a type: a component or a local singleton, and not a simulated class, which is its own
+static bool has_script(const game *g, const type *t) { return (t->component || local_singleton(g, t)) && !t->identity; }
+
+// Whether two paths are one file's: Windows' and macOS' files go by their names whatever their case
+static bool one_file(const char *a, const char *b)
+{
+#if defined(_WIN32) || defined(__APPLE__)
+    while (*a && (*a == *b || ((*a ^ *b) == 32 && (*a | 32) >= 'a' && (*a | 32) <= 'z'))) a++, b++;
+    return *a == *b;
+#else
+    return strcmp(a, b) == 0;
+#endif
+}
+
+// Whether each component's script is a file of its own, and says the two that aren't: the C# names both classes, and
+// one file holds one of them. The scripts are written side by side, so which it is would change too.
+static bool scripts_apart(const game *g)
+{
+    char **paths = calloc((size_t)g->type_count + 1u, sizeof *paths);
+    if (!paths) abort();
+    bool ok = true;
+    for (int i = 0; i < g->type_count; i++) {
+        if (!has_script(g, &g->types[i])) continue;
+        out relative = {0};
+        script_of(&relative, &g->types[i]);
+        paths[i] = relative.s;
+        for (int k = 0; k < i; k++) {
+            if (!paths[k] || !one_file(paths[k], paths[i])) continue;
+            static const char said[] = "%s and %s differ only in case, so their Unity scripts are one file here. Rename one of them";
+            const json *at = declared_type(&g->declared, g->types[i].bare);
+            if (at) say_error_at(str(at, "file"), json_int(json_get(at, "line"), 0), json_int(json_get(at, "column"), 0), said, g->types[k].bare, g->types[i].bare);
+            else say_error(said, g->types[k].bare, g->types[i].bare);
+            ok = false;
+        }
+    }
+    for (int i = 0; i < g->type_count; i++) free(paths[i]);
+    free(paths);
+    return ok;
+}
+
 typedef enum code_wanted { CODE_ALL, CODE_ADDED, CODE_COMPONENTS } code_wanted; // unity_code_write, _add and _components
 
 static bool write_code(const char *dir, const char *schema_text, const char *outline_text, const unity_package *packages,
@@ -3062,6 +3102,10 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
     code_files files = {0};
     char *components = path_join(dir, "Components");
     kept k = {NULL, 0, components, false};
+    if (wanted != CODE_COMPONENTS && !scripts_apart(&g)) {
+        failed = true;
+        goto done;
+    }
     out map = {0};
     puts_(&map, "{\"hash\": ");
     jbuf hash = {0};
@@ -3077,8 +3121,7 @@ static bool write_code(const char *dir, const char *schema_text, const char *out
         // PurrEntity.Get<T>, with no class of purr's beside it. A local singleton's component is a script of its own,
         // which components.json leaves out: no entity has it
         const bool singleton = local_singleton(&g, t);
-        if (!t->component && !singleton) continue;
-        if (t->identity) continue; // The game's own class is its script
+        if (!has_script(&g, t)) continue;
         out relative = {0};
         script_of(&relative, t);
         k.paths = realloc(k.paths, sizeof *k.paths * (size_t)(k.count + 1));

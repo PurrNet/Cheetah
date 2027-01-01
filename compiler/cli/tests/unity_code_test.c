@@ -1083,6 +1083,31 @@ PURR_TEST(unity_code_writes_a_local_singletons_component)
     sys_remove_tree(dir);
 }
 
+// Two components whose names differ only in case: one script for both where the system's files have no case, so that
+// the C# would name a class no file has. There it's an error that names them, before a file is written. Elsewhere each
+// has its own.
+PURR_TEST(unity_code_keeps_components_apart_that_differ_in_case)
+{
+    char dir[1024], path[1024];
+    temp_folder(dir, sizeof dir, "purr_unity_case_test");
+    sys_remove_tree(dir);
+    PURR_REQUIRE(sys_mkdirs(dir));
+    snprintf(path, sizeof path, "%s/schema.json", PURR_UNITY_SAMPLE_RECORDS);
+    char *sample = sys_read_file(path, NULL);
+    PURR_REQUIRE(sample != NULL);
+    char *schema = replaced(sample, "\"name\":\"Spinner\"", "\"name\":\"BALL\"");
+    PURR_REQUIRE(strcmp(schema, sample) != 0);
+    free(sample);
+    PURR_REQUIRE(sys_write_text(strcat(strcpy(path, dir), "/case"), "") && sys_remove_tree(strcat(strcpy(path, dir), "/Components")));
+    const bool one_file = exists_written(dir, "CASE");
+    const bool written = unity_code_write(dir, schema, NULL, NULL, 0);
+    PURR_CHECK(written == !one_file);
+    PURR_CHECK(exists_written(dir, "PurrGame.cs") == !one_file);
+    PURR_CHECK(exists_written(dir, "Components/Ball.cs") == !one_file && exists_written(dir, "Components/BALL.cs") == !one_file);
+    free(schema);
+    sys_remove_tree(dir);
+}
+
 PURR_TEST(unity_code_guid_is_the_names)
 {
     char a[33], b[33];
