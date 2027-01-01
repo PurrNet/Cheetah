@@ -13,6 +13,42 @@ func go() -> void:
 	var query := 6; var string := 11; var new := 12; var long := 3; var with := 1; var given := 2
 	print("names_the_match_has ", count + event + world + default(4) + mut(1), " ", transform + List + out + params + query + string + new + long + with + given)
 
+### names_of_parts
+var other: names_of_parts
+var hp := 5
+func hit(time: float, transform: int, world: int) -> void:
+	hp += int(time) + transform * world
+	position = Vector3(transform, hp, position.x)
+func look(names_of_parts: int, me: int) -> int:
+	return names_of_parts + hp + me
+func go() -> void:
+	other = self
+	position = Vector3(7, 0, 0)
+	hit(2.0, 3, 2)
+	var names_of_parts := look(1, 2)
+	print("names_of_parts ", names_of_parts, " ", int(position.x), " ", int(position.y), " ", int(position.z))
+	for time in range(2):
+		position.y += time
+		hp += names_of_parts
+	print("names_of_parts ", hp, " ", int(position.y))
+
+### names_within_a_line
+var other: names_within_a_line
+var hp := 5
+var all: Array[int] = [3, 1, 2]
+func go() -> void:
+	other = self
+	var edited := 4
+	var given0 := 2
+	other.hp = edited
+	other.hp += edited * other.hp + given0
+	var v := other.hp
+	other.all.append(v)
+	var a := 9
+	all.sort()
+	other.all[0] = a + edited
+	print("names_within_a_line ", hp, " ", all, " ", v, " ", edited)
+
 ### shadow_cls
 var pShadowCls := 5
 func go() -> void:

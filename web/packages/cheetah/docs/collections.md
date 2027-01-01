@@ -37,31 +37,39 @@ export class Scoreboard extends Simulated {
 
 `T[]`, `Map<K, V>` and `Set<T>`, each with its element type written: `i32[]`, `new Map<PlayerID, i32>()`,
 `new Set<i32>()`. A list that a method makes needs no type, as what is put in it says it: `const best = [0, 0]`,
-`const free = []; free.push(cell);`. `readonly i32[]`, `ReadonlyMap` and `ReadonlySet` are the same to the
-match. An untyped `new Map()` or `new Set()`, `any[]` and a list of lists are refused (`PTS0001`).
+`const free = []; free.push(cell);`. Nor does a map or a set that starts with something: `new Map([["sword", 10], ["bow", 5]])`,
+`new Set(["a", "b"])`. Write `new Map<string, i32>([["sword", 10]])` where its numbers go into `i32`s. `readonly i32[]`, `ReadonlyMap` and `ReadonlySet` are the same to the
+match. An untyped `new Map()` or `new Set()` and `any[]` are refused (`PTS0001`).
+
+A list can hold lists: `grid: i32[][] = LEVEL.map(row => [...row])`, `Array.from({ length: 8 }, () => [0, 0, 0])`. Change
+one through the field, `this.grid[y]![x] = 3`, or by a name, `const row = this.grid[y]!; row.push(4);`. Ask with
+`this.grid[y]?.[x] ?? 0` where a place may be outside. Directions can be a constant, `const DIRS = [[1, 0], [0, 1]] as const;`
+or `const DIRS: [i32, i32][] = ...`, read with `for (const [dx, dy] of DIRS)`.
 
 An object's type needs no name: `spots: { x: i32; y: i32 }[] = []`, `const best = { id: -1, far: 99 }`, `return { min, max };`.
 A number in one is whole where all that you give it is. Name the type where a field starts as `null` or `[]`, which don't say
-what comes later: `const slot: Slot = { item: null, count: 0 };`.
+what comes later: `const slot: Slot = { item: null, count: 0 };`. A list of objects without a named type starts empty when you
+add a field to them while you play. With a named type it keeps its items.
 
 | Collection | What works |
 |---|---|
-| `T[]` | `length`, `[i]`, `at(-1)`, `push`, `pop`, `shift`, `unshift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `splice(i, n, ...)` of several, `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `reverse`, `fill`, `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `slice(from, to)`, `join(", ")`, `[...items]`, `[...items, 3, ...more]`, `for...of` |
-| `Map<K, V>` | `size`, `get(k) ?? d`, `set`, `has`, `delete`, `clear`, `new Map(m)`, `for (const [k, v] of map)`, `keys()` and `values()` in a `for...of`, `[...map.keys()]` and `[...map.values()]` |
-| `Set<T>` | `size`, `add`, `has`, `delete`, `clear`, `new Set(s)`, `new Set(items)`, `for...of`, `[...set]` |
+| `T[]` | `length`, `[i]`, `at(-1)`, `push`, `pop`, `shift`, `unshift`, `splice(i, 1)` (take one out), `splice(i, 0, x)` (put one in), `splice(i, n, ...)` of several, `const [card] = deck.splice(i, 1);` and `const cut = deck.splice(i, 3);`, `includes`, `indexOf`, `sort` (with a numeric comparison, or none for `string[]`), `reverse`, `fill`, `filter`, `map`, `some`, `every`, `find`, `findIndex`, `reduce`, `length = 0`, `slice(from, to)`, `join(", ")`, `flat()`, `flatMap`, `[...items]`, `[...items, 3, ...more]`, `for...of` |
+| `Map<K, V>` | `size`, `get(k) ?? d`, `set`, `has`, `delete`, `clear`, `new Map([["a", 1]])`, `new Map(m)`, `for (const [k, v] of map)`, `keys()` and `values()` in a `for...of`, `[...map.keys()]` and `[...map.values()]` |
+| `Set<T>` | `size`, `add`, `has`, `delete`, `clear`, `new Set([1, 2])`, `new Set(s)`, `new Set(items)`, `for...of`, `[...set]` |
 
 A map's and a set's keys are `i32`, `string`, `PlayerID` or a simulated object; a `number` key is refused (`PTS0001`,
-naming `i32`). A list holds numbers, booleans, strings, `Vec2`s, `Vec3`s, `Quat`s, players or simulated objects.
-The methods that take a function take it written there, `items.filter(x => x > 3)`, and none makes a call for each item.
+naming `i32`). A list holds numbers, booleans, strings, `Vec2`s, `Vec3`s, `Quat`s, players, simulated objects, your own
+objects or lists. The methods that take a function take it written there, `items.filter(x => x > 3)`, and none makes a call for each item.
 `items.concat(more)`, `Array.from(items)`, `new Array(4).fill(0)` and `Array.from({ length: 4 }, (_, i) => i * 2)` give
 a new list, and `for (const kind in STATS)`, `kind in STATS`, `Object.keys(STATS)` and `Object.values(STATS)` read a
 constant object, as `for (const [kind, stat] of Object.entries(STATS))` does.
 
 **A list, a map, a set or an object is in one place at a time.** A variable names the one that is there, as in TypeScript:
 `const hand = this.hand; hand.push(card);`, `const slot = this.bag[0]!; slot.count += 1;`. Give a second place a new one (`[]`,
-`new Map<K, V>()`), a copy (`[...this.items]`, `new Map(m)`, `{ ...slot }`), or the one that the first gives up before anything
+`new Map<K, V>()`), a copy (`[...this.items]`, `this.grid.map(row => [...row])`, `new Map(m)`, `{ ...slot }`), or the one that the first gives up before anything
 changes it: `this.chest.push(slot); this.bag.splice(this.bag.indexOf(slot), 1);`. `for (const slot of [...this.bag])` can take out
-the one it is at. One that nothing changes, like a price, can be in many. One handed to a method is read there, never changed.
+the one it is at. A loop over `[...this.bag]` or `this.bag.filter(...)` goes over a copy, so it can't change what a later turn reads.
+One that nothing changes, like a price, can be in many. One handed to a method is read there, never changed.
 
 To get one from a map or make it, put the new one there before anything else looks:
 `let row = this.rows.get(id); if (!row) { row = []; this.rows.set(id, row); } row.push(1);`.
@@ -116,7 +124,7 @@ emoji is one character here, two units there).
 | `this.equipped = this.bag[0]!;` of an object the match changes, while it stays there (`PTS0002`) | the object would be in two places | its place or its id: `this.equippedAt = 0;`, then `this.bag[this.equippedAt]!` |
 | `this.low = this.slots.filter(s => s.count < 2); this.slots[0]!.count++;`, or `[...this.slots]`, `{ ...bag }` with a list in it (`PTS0002`) | in TypeScript both hold the same objects; in the match each has its own | `this.slots = this.slots.filter(...)`, a variable you only read, a copy of each, `.map(s => ({ ...s }))`, their indexes, or a `Simulated` class, whose objects are the same ones everywhere |
 | `const n = items.push(x)` | `push` gives nothing back | `items.push(x);`, then `const n = items.length;` |
-| `const gone = items.splice(i, 2)` | `splice` gives nothing back | `const gone = items.slice(i, i + 2);`, then `items.splice(i, 2);` |
+| `hand.push(...deck.splice(0, 3))` | what `splice` takes out goes in a variable first | `const cut = deck.splice(0, 3);`, then `hand.push(...cut);` |
 | `items.sort()` of a list that isn't of text | it would sort numbers as text | `items.sort((a, b) => a - b)` |
 | `a === b` of lists, maps or sets | it would ask whether they are one object | compare their sizes and elements in a loop |
 | a list, a map or a set in an `Input` | an input is sent every tick, and holds plain values | a number for each, or a command |

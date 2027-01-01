@@ -581,7 +581,8 @@ export class Objects {
         const asked = this.checker.getContextualType(node);
         let up: ts.Node = node.parent;
         while (ts.isParenthesizedExpression(up) || ts.isArrayLiteralExpression(up) || ts.isConditionalExpression(up)) up = up.parent;
-        const isApart = ts.isVariableDeclaration(up) && !ts.isIdentifier(up.name) && !up.type; // const { x, y } = { ... }
+        const isApart = ts.isVariableDeclaration(up) && !ts.isIdentifier(up.name) && !up.type // const { x, y } = { ... }, and ({ x: this.x } = { ... })
+            || ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isObjectLiteralExpression(up.left);
         if (asked && !isApart && !asksNone(asked, node)) return null;
         if ((ts.isVariableDeclaration(up) || ts.isPropertyDeclaration(up) || ts.isParameter(up)) && this.declared(up) || ts.isAsExpression(up) || ts.isExpressionStatement(up)) return null;
         return this.nameAt(node, node);

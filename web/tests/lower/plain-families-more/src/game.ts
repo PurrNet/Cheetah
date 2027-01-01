@@ -7,8 +7,9 @@ export interface Rated { rate(by: i32): i32 }
 /** What a guard's order can do. Not every one has an end. */
 export interface Order extends Rated {
     readonly name: string;
-    run(guard: Guard): boolean;
+    run: (guard: Guard) => boolean;
     end?(guard: Guard, why: i32): void;
+    begin?: (guard: Guard) => void;
 }
 
 export class Stand implements Order {
@@ -29,6 +30,7 @@ export class Walk implements Order {
         guard.steps += this.kind;
         return this.left <= 0;
     }
+    begin(guard: Guard) { guard.why = 0; }
     end(guard: Guard, why: i32): void { guard.why = why; }
     rate(by: i32): i32 { return by * this.kind; }
 }
@@ -87,6 +89,7 @@ export class Guard extends Simulated {
     give(order: Order | null): void {
         this.order?.end?.(this, 1);
         this.order = order;
+        if (order?.begin !== undefined) order.begin(this);
     }
 
     /** One of its own, made here. */

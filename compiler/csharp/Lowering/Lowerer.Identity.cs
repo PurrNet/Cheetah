@@ -1410,10 +1410,10 @@ namespace PurrNet.Cheetah.CSharp
                 json.Append("      \"requires\": [").Append(string.Join(", ", reqList.Select(Json))).Append("],\n");
                 // Its code turns its object's collider off (Unity.Physics.Switch): the build makes each of its
                 // colliders an entity with a filter of its own
-                if (facts.Values.Any(f => Same(f.Identity, symbol) && f.ColliderSwitched))
+                if (FactsOn(symbol).Any(f => f.ColliderSwitched))
                     json.Append("      \"switchesColliders\": true,\n");
                 // ...or its CharacterController (Unity.Controller): it touches nothing then (Identity.Hides)
-                if (facts.Values.Any(f => Same(f.Identity, symbol) && f.ControllerSwitched))
+                if (FactsOn(symbol).Any(f => f.ControllerSwitched))
                     json.Append("      \"switchesController\": true,\n");
                 json.Append(MovedKeys(symbol)); // Code moves its objects by their Transforms, or sizes them (Unity.Physics.Moved)
                 json.Append(ChildrenKey(symbol)); // Its code asks what is under its object (Identity.Children)
@@ -1430,7 +1430,7 @@ namespace PurrNet.Cheetah.CSharp
                 // The script's file first, then the class's other parts by their files' names: a method of another
                 // part says which file its line is in. Its static ones too, `Class_Method` as the others: what reads a
                 // schedule names each by its C# (`Arena.Setup`)
-                var methods = facts.Values.Where(f => f.Entry && (Same(f.Identity, symbol) || f.Method.IsStatic && Same(f.Method.ContainingType, symbol)) && lowered.Contains(f.Method))
+                var methods = FactsIn(symbol).Where(f => f.Entry && (f.Identity != null || f.Method.IsStatic) && lowered.Contains(f.Method))
                     .OrderBy(f => f.Syntax.SyntaxTree == script.SyntaxTree ? 0 : 1).ThenBy(f => f.Syntax.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(f => f.Syntax.SpanStart).ToList();
                 // A method an `Invoke` names is called by a handler written for it, the method to whoever reads a
                 // schedule (Lowerer.Identity.Clock.cs)
@@ -1905,8 +1905,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             int said = diagnostics.Count;
             string name = prefab != null ? PrefabType(type, prefab, null) : TypeName(type, null);
-            if (diagnostics.Count > said)
-                diagnostics.RemoveRange(said, diagnostics.Count - said);
+            Unsay(said);
             return name;
         }
 

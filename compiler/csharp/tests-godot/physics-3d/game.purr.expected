@@ -34,16 +34,16 @@ system Crate3D_MoveDeck(mut Crate3D crate3D, mut World world)
     world.Edit<Box3D.Body>(crate3D.Deck, purrEd) { purrEd.position = world.Get<Transform>(crate3D.Marker).localPosition + float3(1, 0, 0); }
 }
 
-local event(verified Changed<Crate3D.Grounded> purrChange) Crate3D_Confirmed(Box3D.Body body, mut Crate3D ownBody)
+local event(verified Changed<Crate3D.Grounded> purrChange) Crate3D_Confirmed(Box3D.Body ownBody, mut Crate3D body)
 {
     bool grounded = purrChange.value;
-    if (grounded) ownBody.SeenSpeed = body.velocity.y;
+    if (grounded) body.SeenSpeed = ownBody.velocity.y;
 }
 
-event(Changed<Crate3D.Grounded> purrChange) Crate3D_Landed(mut Box3D.Body body, with Crate3D)
+event(Changed<Crate3D.Grounded> purrChange) Crate3D_Landed(mut Box3D.Body ownBody, with Crate3D)
 {
     bool grounded = purrChange.value;
-    if (grounded) body.velocity = float3(0, 0, 0);
+    if (grounded) ownBody.velocity = float3(0, 0, 0);
 }
 
 event(EarlySpawned) Crate3D_Setup(with Main)
@@ -65,27 +65,27 @@ system Crate3D_Step(mut Box3D.Body body, mut Crate3D crate3D, Time time, Box3D.P
     crate3D.Grounded = (hit_found ? 1 : 0) > 0;
 }
 
-local event(Spawned) StaticBounce_Shown(Box3D.Body body, mut Crate3D ownBody)
+local event(Spawned) StaticBounce_Shown(Box3D.Body ownBody, mut Crate3D body)
 {
-    ownBody.SeenSpeed = body.velocity.y;
+    body.SeenSpeed = ownBody.velocity.y;
 }
 
-event(Spawned) StaticBounce_SetupBody(mut Box3D.Body body, with Crate3D)
+event(Spawned) StaticBounce_SetupBody(mut Box3D.Body ownBody, with Crate3D)
 {
-    body.velocity = float3(0, 1, 0);
+    ownBody.velocity = float3(0, 1, 0);
 }
 
 [Each]
-event(PlayerJoined) StaticBounce_Join(mut Box3D.Body body, Time time, with Crate3D)
+event(PlayerJoined) StaticBounce_Join(mut Box3D.Body ownBody, Time time, with Crate3D)
 {
-    body.impulse += (float3(0, 1, 0)) * Godot.Kept(body.linearDamping, time.dt);
+    ownBody.impulse += (float3(0, 1, 0)) * Godot.Kept(ownBody.linearDamping, time.dt);
 }
 
 [Tick]
-system StaticBounce_BounceEq(mut Box3D.Body body, mut Crate3D ownBody, Time time)
+system StaticBounce_BounceEq(mut Box3D.Body ownBody, mut Crate3D body, Time time)
 {
-    body.impulse += (float3(0, 1, 0) * 10) * Godot.Kept(body.linearDamping, time.dt);
-    ownBody.Grounded = true;
+    ownBody.impulse += (float3(0, 1, 0) * 10) * Godot.Kept(ownBody.linearDamping, time.dt);
+    body.Grounded = true;
 }
 
 // A query's mask may leave layer 1 out, so every body has its layer

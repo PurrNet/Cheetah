@@ -262,7 +262,7 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { this.spare = this.bag; this.spare.gold = 5; this.spare.items.push(2); this.out.push(`${this.bag.gold} ${this.bag.items.length}`); }
 }
 
-### ObjRowsCopied: refused PTS0001
+### ObjRowsCopied: refused PTS0002
 export class It extends Simulated {
     out: string[] = []; rows: i32[][] = [[1]]; kept: i32[][] = [];
     @on(Events.Spawned) run() { this.kept = [...this.rows]; this.kept[0]!.push(2); this.out.push(`${this.rows[0]!.length}`); }

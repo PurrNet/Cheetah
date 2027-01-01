@@ -31,7 +31,7 @@ export function runsAsRead(node: ts.PropertyAccessExpression): boolean {
 
 /** `said` without what only the lowering reads. */
 export function unmarked(said: string): string {
-    return said.includes("/*purr:") ? said.replaceAll(READ, "").replaceAll(CALM, "").replaceAll(RUNS, "") : said;
+    return said.includes("/*purr:") ? said.replaceAll(READ, "").replaceAll(CALM, "").replace(/\/\*purr:[^*]*\*\//g, "") : said;
 }
 
 /** What a member of a class was in the developer's file, where it's read as another here. */

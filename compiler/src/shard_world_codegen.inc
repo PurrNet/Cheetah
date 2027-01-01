@@ -7,13 +7,13 @@ static void gen_shard_receive(gen *g)
     const program *prog = g->prog;
     sb *o = &g->c;
     const client_codec *codec = &g->value_codec;
-    // What changed of a tree this shard holds a ghost of (GHOSTS' form 1): its
+    // What changed of a tree this shard holds a ghost of, `n` bytes of runs (GHOSTS): its
     // bytes as this shard packs its ghost, which are what the sender sent it,
     // with the changes on them, taken as a whole tree would be. A base that
     // isn't the one it was sent changes nothing, and asks for the tree whole
-    sb_put(o, "PURR_SHARD_FN bool purr_shard_take_changes(purr_world *w, purr_reader *r, const uint32_t from)\n{\n"
-              "    purr_entity root;\n    root.birth = purr_read_u64(r);\n    root.lineage = purr_read_u64(r);\n"
-              "    const uint64_t hash = purr_read_u64(r);\n    const uint32_t n = purr_read_u32(r);\n"
+    sb_put(o, "PURR_SHARD_FN bool purr_shard_take_changes(purr_world *w, purr_reader *r, const uint32_t n, const uint32_t from)\n{\n"
+              "    purr_entity root;\n    root.birth = purr_read_varint64(r);\n    root.lineage = purr_read_u64(r);\n"
+              "    const uint64_t hash = purr_read_u64(r);\n"
               "    const uint8_t *changes = purr_read_bytes(r, n);\n"
               "    if (r->failed || !changes) return false;\n"
               "    bool took = false;\n"
@@ -24,11 +24,13 @@ static void gen_shard_receive(gen *g)
               "        if (purr_hash(was.data, was.size) == hash) {\n"
               "            purr_reader c = {changes, n, 0, false};\n            uint32_t at = 0;\n"
               "            while (c.at < c.size && !c.failed) {\n"
-              "                const uint32_t same = purr_read_varint(&c), changed = purr_read_varint(&c);\n"
-              "                if (c.failed || same > was.size - at || changed > was.size - at - same) { c.failed = true; break; }\n"
+              "                const uint32_t run = purr_read_varint(&c), same = run >> 3u;\n"
+              "                const uint32_t more = (run & 7u) == 7u ? purr_read_varint(&c) : 0u;\n"
+              "                if (c.failed || same > was.size - at || more > was.size || (run & 7u) + more > was.size - at - same) { c.failed = true; break; }\n"
+              "                const uint32_t changed = (run & 7u) + more;\n"
               "                at += same;\n"
               "                for (uint32_t i = 0; i < changed; i++) was.data[at++] ^= purr_read_u8(&c);\n            }\n"
-              "            if (!c.failed && at == was.size) {\n"
+              "            if (!c.failed) {\n"
               "                purr_reader tree = {was.data, was.size, 0, false};\n"
               "                took = purr_shard_take_tree(w, &tree, true, (int32_t)from, NULL) && tree.at == tree.size;\n            }\n        }\n"
               "        free(was.data);\n    }\n"
@@ -90,9 +92,9 @@ static void gen_shard_receive(gen *g)
     sb_put(o, "    case PURR_SHARD_GHOSTS: {\n"
               "        const uint32_t trees = purr_read_u32(&r);\n"
               "        for (uint32_t i = 0; i < trees && !r.failed; i++) {\n"
-              "            const uint8_t form = purr_read_u8(&r); // 0: a tree whole; 1: what changed of one\n"
-              "            if (form == 0u ? !purr_shard_take_tree(w, &r, true, (int32_t)from, NULL)\n"
-              "                           : form != 1u || !purr_shard_take_changes(w, &r, from)) return false;\n        }\n"
+              "            const uint32_t form = purr_read_varint(&r); // 0: a tree whole; else what changed of one, in so many bytes and 1\n"
+              "            if (r.failed || !(form == 0u ? purr_shard_take_tree(w, &r, true, (int32_t)from, NULL)\n"
+              "                                         : purr_shard_take_changes(w, &r, form - 1u, from))) return false;\n        }\n"
               "        const uint32_t drops = purr_read_u32(&r);\n"
               "        if (r.failed || drops > (r.size - r.at) / 16u) return false;\n"
               "        for (uint32_t i = 0; i < drops; i++) {\n"

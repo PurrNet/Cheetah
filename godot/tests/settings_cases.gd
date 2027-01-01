@@ -40,9 +40,10 @@ const HARMLESS := [
 	["CollisionPolygon2D", ["debug_*", "process_mode"], "how it's drawn, and a shape does nothing by itself"],
 	["Joint3D", ["process_mode"], "a joint does nothing by itself"],
 	["Joint2D", ["process_mode"], "a joint does nothing by itself"],
+	["Generic6DOFJoint3D", ["linear_drive_?/force_limit", "angular_drive_?/torque_limit"], "Jolt's alone, with which the match has them (_with_jolt)"],
 	["VehicleWheel3D", ["process_mode"], "its car does it all"],
 	["RayCast3D", ["debug_*", "hit_back_faces"], "how it's drawn, and the match's meshes are met from the front alone, which its Backface Collision is said for"],
-	["GridMap", ["cell_octant_size", "collision_visibility_mode"], "how it's drawn"],
+	["GridMap", ["cell_octant_size", "collision_visibility_mode", "debug_*"], "how it's drawn"],
 	["NavigationMesh", ["agent_max_*", "border_size", "cell_*", "detail_*", "edge_*", "filter_*", "geometry_*", "region_*", "sample_*", "vertices_per_polygon"],
 		"what the editor bakes the ground by, which the match has as baked"],
 	["TileMapLayer", ["occlusion_enabled", "y_sort_origin", "x_draw_order_reversed", "rendering_quadrant_size", "physics_quadrant_size", "use_kinematic_bodies",
@@ -50,7 +51,7 @@ const HARMLESS := [
 	["TileSet", ["tile_layout", "tile_offset_axis", "uv_clipping", "occlusion_layer_*", "navigation_layer_*"], "how it's drawn, and the grids that aren't of squares are said"],
 	["TileData", ["texture_origin", "modulate", "material", "z_index", "y_sort_origin", "probability", "occlusion_layer_*", "navigation_layer_*"], "how it's drawn"],
 	["AnimationMixer", ["active", "process_mode", "reset_on_save", "audio_max_polyphony", "callback_mode_*"], "how Godot plays it, and the match plays it itself, each tick"],
-	["AnimationPlayer", ["autoplay", "blend_times", "deterministic", "movie_quit_on_finish", "playback_*", "root_motion_*", "speed_scale"], "its AnimationTree plays what it has, by its own"],
+	["AnimationPlayer", ["autoplay", "blend_times", "clear_cache_on_stop", "deterministic", "movie_quit_on_finish", "playback_*", "root_motion_*", "speed_scale"], "its AnimationTree plays what it has, by its own"],
 	["AnimationTree", ["advance_expression_base_node", "parameters/*"], "code sets the match's parameters"],
 	["AnimationNodeStateMachine", ["allow_transition_to_self", "graph_offset", "states/*/position"], "the editor's, and what travel() does, which the match hasn't"],
 	["AnimationNode", ["filter*"], "a filter's, which those the match plays haven't"],
@@ -61,6 +62,7 @@ const HARMLESS := [
 	["Animation", ["step", "tracks/?/imported"], "the editor's"],
 	["Skeleton3D", ["bones/?/position", "bones/?/rotation", "bones/?/scale", "modifier_callback_mode_process", "animate_physical_bones"],
 		"the pose the scene was saved in, which its animations set each tick"],
+	["Skeleton3D", ["bones/?/skin_scale"], "how thick its skin is drawn, which moves no bone"],
 	["PurrNavigationAgent3D", ["debug_*", "process_mode"], "how it's drawn"],
 	["PurrAnimator", ["process_mode"], "the match plays it, whether Godot runs the node or not"],
 ]
@@ -459,13 +461,15 @@ func _values(was: Variant, p: Dictionary) -> Array:
 		TYPE_PACKED_FLOAT32_ARRAY:
 			return [PackedFloat32Array(range(was.size()).map(func(i: int) -> float: return i * 0.5))]
 		TYPE_OBJECT:
-			var cls: String = p.hint_string.get_slice(",", 0)
-			if cls == "PhysicsMaterial":
+			if p.hint_string == "PhysicsMaterial":
 				var its := PhysicsMaterial.new()
 				its.friction = 0.3
 				return [its]
-			cls = {"Shape3D": "SphereShape3D", "Shape2D": "CircleShape2D", "Material": "StandardMaterial3D"}.get(cls, cls)
-			return [ClassDB.instantiate(cls)] if ClassDB.can_instantiate(cls) else []
+			# (a class, or from Godot 4.8 on each kind of it: one that it isn't already, where there is one)
+			var kinds := Array(p.hint_string.split(",")).map(func(cls: String) -> String:
+				return {"Shape3D": "SphereShape3D", "Shape2D": "CircleShape2D", "Material": "StandardMaterial3D"}.get(cls, cls)).filter(func(cls: String) -> bool: return ClassDB.can_instantiate(cls))
+			var others := kinds.filter(func(cls: String) -> bool: return was == null or cls != was.get_class())
+			return [ClassDB.instantiate((others + kinds)[0])] if not kinds.is_empty() else []
 	return []
 
 
@@ -588,6 +592,18 @@ func _with_jolt() -> void:
 	var made := _joint("HingeJoint3D", "3D", {"angular_limit/bias": 0.5, "params/bias": 0.5, "solver_priority": 4})
 	var said: Array = _built(made)[1]
 	_held("GodotPhysics3D's settings of a joint aren't said with Jolt", said.is_empty(), said)
+	# What a Generic6DOFJoint3D's Drive may give (Godot 4.8), which Jolt alone goes by
+	for way: Array in [["linear", "force", "maxMotorForce"], ["angular", "torque", "maxMotorTorque"]]:
+		for axis: String in ["x", "y", "z"]:
+			var limit := "%s_drive_%s/%s_limit" % [way[0], axis, way[1]]
+			if not ClassDB.class_get_property_list("Generic6DOFJoint3D").any(func(p: Dictionary) -> bool: return p.name == limit):
+				continue
+			var free := {way[0] + "_limit_" + axis + "/enabled": false, way[0] + "_motor_" + axis + "/enabled": true, way[0] + "_motor_" + axis + "/force_limit": 7.0,
+				way[0] + "_spring_" + axis + "/enabled": true, way[0] + "_spring_" + axis + "/stiffness": 2.0}
+			var without: Array = _built(_joint("Generic6DOFJoint3D", "3D", free))
+			var with: Array = _built(_joint("Generic6DOFJoint3D", "3D", free.merged({limit: 3.0})))
+			_held("%s is the most its motor and its spring give" % limit, without[0].contains(way[2] + " = 7.0") and not without[0].contains("maxForce")
+				and with[0].contains(way[2] + " = 3.0") and with[0].contains("maxForce = 3.0") and with[1].is_empty(), with)
 	ProjectSettings.set_setting(ENGINE, "GodotPhysics3D")
 
 

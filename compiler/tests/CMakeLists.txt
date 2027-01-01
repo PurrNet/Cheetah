@@ -2444,6 +2444,15 @@ set_tests_properties(purrc_pure_calls_same PROPERTIES TIMEOUT 600)
 if(PURR_PLATFORM)
     purr_threads_test(purrc_pure_calls_same purrc_e2e_pure_calls purrc_e2e_pure_calls_plain)
 endif()
+# Squares looked at one after the other, most rows in one of them: those after it go by the index as it was
+purr_e2e_test(crowded_squares NO_TEST)
+purr_add_game(purrc_e2e_crowded_squares_plain NO_LOOP_INDEXES SOURCES e2e/crowded_squares.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/crowded_squares_test.c")
+target_include_directories(purrc_e2e_crowded_squares_plain PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_crowded_squares_same
+    COMMAND "${CMAKE_COMMAND}" "-DINDEXED=$<TARGET_FILE:purrc_e2e_crowded_squares>"
+        "-DPLAIN=$<TARGET_FILE:purrc_e2e_crowded_squares_plain>" "-DEMULATOR=${PURR_IX_EMULATOR}"
+        -DWORD=crowdedsquares -DLEAST=60 -P "${CMAKE_CURRENT_SOURCE_DIR}/indexed_loops_same.cmake")
 # What a game reads and changes through its World more than once, made one where nothing between can tell (repeats.h,
 # edits.h): the same game with all of it as it's written gives the same worlds, and each system looks as often as it must
 purr_e2e_test(repeated_reads NO_TEST)
@@ -3401,6 +3410,15 @@ purr_e2e_test(lists_big SOURCES e2e/lists_big.purr e2e/lists_big_c.c) # Lists in
 purr_e2e_test(lists_from_names) # A list, a map or an array written out from names has copies of what they name
 purr_e2e_test(lists_resize) # Resize: a list sized in one call, a few elements or chunks of them
 purr_e2e_test(inner_lists) # A list in a list's element or a map's value, handed to a function that changes it, and sorted
+if(NOT PURR_WEB AND NOT PURR_ANDROID AND NOT PURR_IOS)
+    # The two lists that a sort compares are the debugger's typed list wrappers, as other list locals are.
+    purr_add_game(purrc_e2e_inner_lists_visualizers VISUALIZERS
+        SOURCES e2e/inner_lists.purr NAME game
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/inner_lists_test.c")
+    target_compile_options(purrc_e2e_inner_lists_visualizers PRIVATE -g) # VISUALIZERS needs debug info in every preset
+    target_include_directories(purrc_e2e_inner_lists_visualizers PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_inner_lists_visualizers COMMAND purrc_e2e_inner_lists_visualizers)
+endif()
 purr_e2e_test(lists_in_place) # A list read where it is written, whose type is its values'
 purr_e2e_test(lists_own) # A function's own lists added to and removed from where they are
 purr_e2e_test(lists_two_names) # One thing by two `mut` names, and a list of it only read

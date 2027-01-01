@@ -101,6 +101,11 @@ int Den_count() given (Den purrSelf)
     return purrSelf.hits;
 }
 
+int Den_next() given (mut Den purrSelf)
+{
+    return purrSelf.hits++;
+}
+
 List<Entity<Rat>> Den_living() given (Den purrSelf, World purrWorld)
 {
     return purrSelf.rats.Where(r) { return purrWorld.Get<Enemy>(Entity<Enemy>(r)).hp > 0; };
@@ -129,7 +134,7 @@ async event(Spawned) Den_fill(mut Den purrSelf, mut Transform purrTransform, Wor
     Object_gold_name given1 = (Enemy_drop() at Spawn(Rat, Enemy, Transform));
     int gold = given1.gold;
     string name = given1.name;
-    purrSelf.hits += gold + Den_living().count;
+    purrSelf.hits += gold + Den_living().count + Den_next();
     purrSelf.said = name + (((purrWorld.Has<Rat>(rat) ? (Enemy_called(7) at rat) : null) ?? "none")) + (purrWorld.Exists(rat) ? (Enemy_called(0) at rat)! : "");
     if (purrWorld.Exists(rat) && (Enemy_feels() at rat) == Mood.Angry)
     {
@@ -173,7 +178,7 @@ event(Spawned) Words_fill(mut Words purrSelf)
 {
     Holder holder = purrSelf.bag;
     purrSelf.said = (Words_first(3) ?? "none");
-    purrSelf.said += Words_first(0)! + ((Bag_pick(holder, 1) ?? "no"));
+    purrSelf.said += purrTextOr(Words_first(0), "undefined") + ((Bag_pick(holder, 1) ?? "no"));
     Words_say(Words_first(1));
     if (Words_last() == null)
     {
@@ -211,6 +216,8 @@ event PurrShown_Den_0
     Entity self;
     int line;
 }
+
+string purrTextOr<T>(T? x, string none) { return x == null ? none : $"{x!}"; }
 
 enum Mood
 {

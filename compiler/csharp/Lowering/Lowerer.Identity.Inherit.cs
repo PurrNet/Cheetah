@@ -192,26 +192,15 @@ namespace PurrNet.Cheetah.CSharp
 
         bool IsOpenSite(CallSite site) => openSites.Count > 0 && openSites.ContainsKey(site);
 
-        // Every body an open call may run is learned, and is the simulation's where the call is.
-        void LearnTargets(Facts f)
+        // Every body an open call may run is learned with it (Learned), and is the simulation's where the call is (Mark).
+        IEnumerable<IMethodSymbol> TargetsOf(Facts f)
         {
             if (openSites.Count == 0)
-                return;
+                yield break;
             foreach (var site in f.Calls)
                 if (openSites.TryGetValue(site, out var targets))
                     foreach (var target in targets)
-                        Learn(target);
-        }
-
-        void MarkTargets(Facts f, bool match, bool local)
-        {
-            if (openSites.Count == 0)
-                return;
-            foreach (var site in f.Calls)
-                if (openSites.TryGetValue(site, out var targets))
-                    foreach (var target in targets)
-                        if (facts.TryGetValue(target, out var callee))
-                            Mark(callee, match, local);
+                        yield return target;
         }
 
         // The bodies that code runs without being handed what they reach: those an open call on its own entity picks between, one a
@@ -378,23 +367,22 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The components an entity of this class needs for what it is, before anything its code says: those of the
-        // classes above it, and what each of those needs.
-        IEnumerable<Need> LineageNeeds(INamedTypeSymbol identity, IReadOnlyList<INamedTypeSymbol> with)
+        // classes above it, and what each of those needs; and whether the code of one reaches the entity's Transform, which an
+        // entity of this class runs.
+        List<Need> LineageNeeds(INamedTypeSymbol identity, IReadOnlyList<INamedTypeSymbol> with, out bool transform)
         {
+            transform = false;
+            var needs = new List<Need>();
             if (!Inherits || BaseIdentity(identity) == null)
-                yield break;
+                return needs;
             var at = identity.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<ClassDeclarationSyntax>().FirstOrDefault();
             var said = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default) { identity };
             foreach (var above in Lineage(identity).Skip(1))
                 if (said.Add(above))
-                    yield return new Need { Type = above, At = (SyntaxNode)at?.BaseList ?? at };
-            foreach (var need in NeedsOf(BaseIdentity(identity), out _, with))
-                if (said.Add(need.Type))
-                    yield return need;
+                    needs.Add(new Need { Type = above, At = (SyntaxNode)at?.BaseList ?? at });
+            needs.AddRange(NeedsOf(BaseIdentity(identity), out transform, with).Where(need => said.Add(need.Type)));
+            return needs;
         }
-
-        // Whether the code of a class above reaches the entity's Transform, which an entity of this class runs.
-        bool LineageTransform(INamedTypeSymbol identity) => Inherits && BaseIdentity(identity) is INamedTypeSymbol above && NeedsTransform(above);
 
         // A component made in a Spawn that gives the entity `needed` too: a class under it.
         static bool Gives(ITypeSymbol made, INamedTypeSymbol needed) => made is INamedTypeSymbol type && IsIdentity(type) && IsAbove(needed, type);
@@ -1216,8 +1204,16 @@ namespace PurrNet.Cheetah.CSharp
         bool RunsAsWritten(IMethodSymbol body, INamedTypeSymbol over) =>
             !TurnsOnClass(body, over) && Same(Resolve(over, body), body.OriginalDefinition) && Same(ViewOf(body, over), body.ContainingType);
 
-        bool UsesOverridden(IMethodSymbol body, INamedTypeSymbol over) =>
-            facts.TryGetValue(body.OriginalDefinition, out var known) && known.Self != null && Cuts(known, over, new List<INamedTypeSymbol>()).Count > 0;
+        bool UsesOverridden(IMethodSymbol body, INamedTypeSymbol over)
+        {
+            if (!facts.TryGetValue(body.OriginalDefinition, out var known) || known.Self == null)
+                return false;
+            if (!overridden.TryGetValue(over, out var asked))
+                overridden[over] = asked = new Dictionary<IMethodSymbol, bool>(SymbolEqualityComparer.Default);
+            if (!asked.TryGetValue(known.Method, out bool uses))
+                asked[known.Method] = uses = Cuts(known, over, new List<INamedTypeSymbol>()).Count > 0;
+            return uses;
+        }
 
         // What the function that picks a member's body for an entity of `over` is called, which no member of `over` is
         static string AnyName(INamedTypeSymbol over, string member)

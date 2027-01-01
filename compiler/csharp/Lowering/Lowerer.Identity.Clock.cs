@@ -434,10 +434,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (code.Entry)
                 return RunsAsTick(code.Method);
-            var seen = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
-            bool reaches(Facts from) => from.Calls.Any(site => Same(site.Callee, code.Method)
-                || seen.Add(site.Callee) && facts.TryGetValue(site.Callee, out var callee) && reaches(callee));
-            return facts.Values.Where(f => f.Entry && RunsAsTick(f.Method)).ToList().Any(reaches);
+            return ComeTo(new[] { code.Method }, CallersOf()).Any(f => f.Entry && RunsAsTick(f.Method));
         }
 
         // A plain method that starts a coroutine, or calls one that does (`void Hurt() { hp -= 1; StartCoroutine(Flash()); }`).

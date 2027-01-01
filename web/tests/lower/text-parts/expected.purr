@@ -1,0 +1,71 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "text-parts";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Board
+{
+    List<string> names;
+    string row = "a,b,,c";
+    string line;
+    int score = 7;
+}
+
+event(EarlySpawned) Board_open(with Main)
+{
+    Spawn(Board, Transform);
+}
+
+event(Spawned) Board_start(mut Board purrSelf)
+{
+    purrSelf.names = purrSelf.row.Split(",");
+    foreach (var letter in purrSplit(purrSelf.row, ""))
+    {
+        purrSelf.line += letter.Repeat(2);
+    }
+}
+
+[Tick]
+system Board_tick(mut Board purrSelf)
+{
+    List<string> given1 = purrSplit(purrSelf.row, purrSelf.line);
+    var first = (given1.count > 0) ? given1[0] : null;
+    List<string> words = purrSelf.names.Select<string>(n) { return purrPadEnd(n, purrSelf.score, "."); };
+    purrSelf.line = (purrAtOf<string>(("" + (purrPadStart(("" + (purrSelf.score)), 4, "0")) + " " + ((first ?? "")) + " " + (purrJoinText(" ", words)) + " " + (purrPadStart(purrSelf.line, 8, " "))).Split(" "), 1) ?? "none");
+    purrSelf.score = purrSelf.line.Split("o").count;
+}
+
+T? purrAtOf<T>(List<T> list, int at) { return at >= 0 && at < list.count ? list[at] : null; }
+
+/// TypeScript's all.join(between).
+string purrJoinText(string between, List<string> all)
+{
+    mut string text = "";
+    for (mut int i = 0; i < all.count; i++) text = i == 0 ? all[i] : text + between + all[i];
+    return text;
+}
+
+string purrPadEnd(string text, int width, string fill) { return text + purrPadding(text, width, fill); }
+
+string purrPadStart(string text, int width, string fill) { return purrPadding(text, width, fill) + text; }
+
+/// What goes beside `text` to have `width` characters.
+string purrPadding(string text, int width, string fill)
+{
+    int more = width - text.length;
+    return more <= 0 || fill == "" ? "" : fill.Repeat(more / fill.length + 1).Substring(0, more);
+}
+
+/// TypeScript's text.split(by): each character where `by` is empty.
+List<string> purrSplit(string text, string by)
+{
+    if (by != "") return text.Split(by);
+    mut List<string> all = [];
+    foreach (var c in text) all.Add("" + c);
+    return all;
+}

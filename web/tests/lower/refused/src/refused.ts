@@ -36,10 +36,10 @@ export class Crate extends Simulated {
     name = "crate";
     list: number[] = [];
     other: number[] = [];
-    grid: number[][] = []; // expect: PTS0001
+    grid: any[][] = []; // expect: PTS0001
     looseAny: any[] = []; // expect: PTS0001
     badMap = new Map<number, i32>(); // expect: PTS0001
-    frozen: readonly number[][] = []; // expect: PTS0001
+    frozen: readonly any[][] = []; // expect: PTS0001
     pair: readonly [number, number] = [1, 2]; // expect: PTS0001
     tagged = "a\u0001b"; // expect: PTS0002
     later?: Date; // expect: PTS0001
@@ -155,7 +155,7 @@ export class Shelf extends Simulated {
         this.label = this.label.toUpperCase(); // expect: PTS0002
         const loose = []; // expect: PTS0001
         for (const n of []) this.items.push(n); // expect: PTS0001
-        const gone = this.items.splice(0, 2); // expect: PTS0002
+        this.fill(this.items.splice(0, 2)); // expect: PTS0002 includes: Keep what splice gives in a variable first: const cut = this.items.splice(0, 2);
         const n = this.items.push(2); // expect: PTS0002
         this.label = `at ${this.position}`; // expect: PTS0002
         this.items.length = 3; // expect: PTS0002
