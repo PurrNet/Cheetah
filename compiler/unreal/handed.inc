@@ -344,13 +344,7 @@ static const expr *handed_back(lowering *l, const expr *e)
 {
     while (e && e->kind != E_CALL) e = reached_by(e);
     if (!e) return NULL;
-    bool refers = false;
-    for (int i = 0; i < l->prog.decls.count; i++)
-        for (int k = 0; k < l->prog.decls.items[i]->methods.count; k++) {
-            const method *const m = l->prog.decls.items[i]->methods.items[k];
-            refers |= m->refers && str_eq(m->name, e->a->name);
-        }
-    for (int i = 0; refers && i < e->args.count; i++) {
+    for (int i = 0; cpp_named(&l->prog, e->a->name)->refers && i < e->args.count; i++) {
         const expr *const arg = e->args.items[i], *const copy = may_copy(arg) ? copied_in(l, arg) : NULL;
         if (copy) return copy;
         const expr *const in = handed_back(l, arg);

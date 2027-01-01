@@ -878,14 +878,14 @@ static func _sort_scripts(all: Array, out: Array, plain: Variant) -> void:
 			if not simulated.has(s.path) and simulated.has(_parent_path(s.header, names)):
 				simulated[s.path] = true
 				found = true
-	var simulated_names := names.keys().filter(func(name: String) -> bool: return simulated.has(names[name]))
+	var simulated_names := PurrLowerNames.new(names.keys().filter(func(name: String) -> bool: return simulated.has(names[name])))
 	for s in all:
 		if PurrSchema.node_component(s.path) != "":
 			continue   # a .purr component's, whose class the lowering has of purr (_declare_components)
 		if simulated.has(s.path):
 			out.append(s)
 		elif plain != null and (s.text.contains("worker") or s.text.contains("native") or PurrGDAttributes.may_have(s.text) or PurrLower.has_physics_read(s.text)
-				or simulated_names.any(func(name: String) -> bool: return s.text.contains(name))):
+				or simulated_names.any_in(s.text)):
 			plain.append(s)
 
 
