@@ -1,0 +1,66 @@
+{
+  "host": "godot-csharp",
+  "physics": "none",
+  "prefabFields": [],
+  "loaded": [],
+  "reached": [{ "path": "Door", "file": "Player.cs", "line": 13, "type": "Door" }, { "path": "Spots/Mark_2", "file": "Player.cs", "line": 14, "type": "Node3D" }],
+  "loadedAs": [],
+  "identities": { "version": 1, "assembly": "Game",
+  "identities": [
+    { "name": "Door", "class": "Door", "file": "Door.cs", "line": 4, "transform": true,
+      "fields": [
+        { "name": "Open", "key": "Open", "kind": "state", "serialized": true, "shape": 0 }
+      ],
+      "requires": [],
+      "place": { "file": "Door.cs", "line": 17 },
+      "methods": [{ "purr": "Door_Swing", "method": "Swing", "kind": "simulate", "line": 14 }],
+      "commands": [] },
+    { "name": "Lever", "class": "Lever", "file": "Lever.cs", "line": 5, "transform": true,
+      "fields": [
+        { "name": "door", "key": "door", "kind": "state", "serialized": false, "shape": 1 },
+        { "name": "spot", "key": "spot", "kind": "state", "serialized": false, "shape": 2 },
+        { "name": "bolt", "key": "bolt", "kind": "state", "serialized": false, "shape": 3 },
+        { "name": "N", "key": "N", "kind": "state", "serialized": true, "shape": 4 },
+        { "name": "Last", "key": "Last", "kind": "state", "serialized": true, "shape": 1 }
+      ],
+      "requires": [],
+      "found": [{ "name": "door", "path": "../Door", "file": "Lever.cs", "line": 15, "type": "Door" }, { "name": "spot", "path": "%Spot", "file": "Lever.cs", "line": 16, "type": "Node3D" }, { "name": "bolt", "path": "../Door/Lock", "file": "Lever.cs", "line": 17, "type": "Lock", "maybe": true }, { "name": "godot_node_0", "path": "../Door", "file": "Lever.cs", "line": 25, "type": "Door" }, { "name": "godot_node_1", "path": "../Ghost", "file": "Lever.cs", "line": 31, "type": "Node3D", "maybe": true }],
+      "place": { "file": "Lever.cs", "line": 30 },
+      "methods": [{ "purr": "Lever_Pull", "method": "Pull", "kind": "simulate", "line": 21 }],
+      "commands": [] },
+    { "name": "Lock", "class": "Lock", "file": "Lock.cs", "line": 3, "transform": false,
+      "fields": [
+        { "name": "Keys", "key": "Keys", "kind": "state", "serialized": true, "shape": 4, "default": "2" }
+      ],
+      "requires": [],
+      "methods": [],
+      "commands": [] },
+    { "name": "Player", "class": "Player", "file": "Player.cs", "line": 4, "transform": true,
+      "fields": [
+        { "name": "Main", "key": "Main", "kind": "state", "serialized": true, "shape": 1 },
+        { "name": "Mark", "key": "Mark", "kind": "state", "serialized": true, "shape": 2 },
+        { "name": "Both", "key": "Both", "kind": "state", "serialized": true, "shape": 5, "default": "[default, default]" }
+      ],
+      "requires": [],
+      "place": { "file": "Player.cs", "line": 22 },
+      "methods": [{ "purr": "Player_Came", "method": "Came", "kind": "on", "line": 11 }, { "purr": "Player_Follow", "method": "Follow", "kind": "simulate", "line": 19 }],
+      "commands": [] }
+  ],
+  "shapes": [
+    { "form": "bool", "type": "bool" },
+    { "form": "entity", "type": "Entity", "of": "Door" },
+    { "form": "entity", "type": "Entity" },
+    { "form": "entity", "type": "Entity", "of": "Lock" },
+    { "form": "number", "type": "int" },
+    { "form": "list", "type": "List<Entity>", "element": 1 }
+  ],
+  "enums": [],
+  "changes": [
+    { "class": "Door", "method": "Toggle", "file": "Door.cs", "line": 8 }
+  ],
+  "classes": [
+    { "name": "Setup", "class": "Setup", "file": "Setup.cs", "line": 6, "methods": [{ "purr": "Setup_Fill", "method": "Fill", "kind": "on", "line": 9 }], "commands": [] }
+  ] }
+,
+  "places": ["Door", "Lever", "Player"]
+}

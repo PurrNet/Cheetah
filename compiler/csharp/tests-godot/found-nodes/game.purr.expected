@@ -1,0 +1,92 @@
+component Door
+{
+    bool Open;
+}
+
+[Tick]
+system Door_Swing(mut Transform transform, Door door)
+{
+    if (door.Open) transform.localPosition += float3(0, 1, 0);
+}
+
+component Lever
+{
+    Entity<Door> door;
+    Entity spot;
+    Entity<Lock> bolt;
+    int N;
+    Entity<Door> Last;
+    Entity godot_node_0; // ../Door
+    Entity godot_node_1; // ../Ghost
+}
+
+[Tick]
+system Lever_Pull(mut Transform transform, mut Lever lever, mut World world)
+{
+    lever.N++;
+    Door_Toggle() at lever.door;
+    Door_Toggle() at Entity<Door>(lever.godot_node_0);
+    lever.Last = Entity<Door>(lever.godot_node_0);
+    world.Edit<Door>(Entity<Door>(lever.godot_node_0), door)
+    {
+        door.Open = true;
+    }
+    if (world.Has<Lock>(lever.bolt))
+    {
+        world.Edit<Lock>(lever.bolt, bolt)
+        {
+            bolt.Keys--;
+        }
+    }
+    transform.localPosition = world.LocalToWorld(lever.spot).c3.xyz;
+    var ghost = lever.godot_node_1;
+    if (!world.Exists(ghost)) lever.N++;
+    Door_Toggle() at Entity<Door>(lever.godot_node_0);
+    Door_Toggle() at Entity<Door>(lever.godot_node_0);
+}
+
+component Lock
+{
+    int Keys = 2;
+}
+
+component Player
+{
+    Entity<Door> Main;
+    Entity Mark;
+    List<Entity<Door>> Both = [default, default];
+}
+
+event(Spawned) Player_Came(mut Player player, GodotReached godotReached)
+{
+    player.Main = Entity<Door>(godotReached.at_Door);
+    player.Mark = godotReached.at_Spots_2f_Mark__2;
+    player.Both[0] = Entity<Door>(godotReached.at_Door);
+}
+
+[Tick]
+system Player_Follow(mut Transform transform, Player player, World world)
+{
+    if (world.Has<Door>(player.Main) && world.Get<Door>(player.Main).Open) transform.localPosition = world.Get<Transform>(player.Main).localPosition;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup_Fill(with Main)
+{
+    Spawn(Lever, Transform);
+    Spawn(Player, Transform);
+    Spawn(Door, Transform);
+}
+
+void Door_Toggle() given (mut Door door)
+{
+    door.Open = !door.Open;
+}
+
+// The nodes of the scene the match has that code finds from its root
+singleton GodotReached
+{
+    Entity at_Door; // Door
+    Entity at_Spots_2f_Mark__2; // Spots/Mark_2
+}

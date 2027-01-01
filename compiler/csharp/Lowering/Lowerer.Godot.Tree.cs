@@ -98,7 +98,7 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     GodotTree.Tree => WithCasts(name) is var whole && whole.Parent is MemberAccessExpressionSyntax on && on.Expression == whole,
                     GodotTree.Root => WithCasts(name).Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax keeps } } && CalledName(keeps) == "Reparent",
-                    GodotTree.Scene => GodotReadsScene(name),
+                    GodotTree.Scene => GodotReadsScene(name) || GodotFindsFrom(name),
                     _ => false,
                 }))
                     return null;
@@ -124,10 +124,16 @@ namespace PurrNet.Cheetah.CSharp
         static bool GodotReadsScene(ExpressionSyntax scene) =>
             WithCasts(scene) is var whole && whole.Parent is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "SceneFilePath" or "Name" } } } read && read.Expression == whole && !(read.Parent is InvocationExpressionSyntax);
 
+        // `GetTree().CurrentScene.GetNode<Door>("Door")`
+        static bool GodotFindsFrom(ExpressionSyntax scene) =>
+            WithCasts(scene) is var whole && whole.Parent is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "GetNode" or "GetNodeOrNull" } } } find && find.Expression == whole && find.Parent is InvocationExpressionSyntax;
+
         // Whether the match's scenes are asked which one that is: `scene`, or a local that names it
         bool GodotAsksScene(ExpressionSyntax scene, ISymbol symbol, CachedModel m)
         {
             if (symbol is ILocalSymbol ? GodotTreeOf(scene, m, out _) != GodotTree.Scene : !IsGodotCurrentScene(symbol))
+                return false;
+            if (GodotFindsFrom(scene))   // (the scene's fill says which node: Godot.Found)
                 return false;
             return GodotReadsScene(scene) || (GodotAddsToBy(scene, m) is string adds ? GodotKeepsAny && adds == "AddChild" : !GodotTreeUsed(scene, m));
         }
