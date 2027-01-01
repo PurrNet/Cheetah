@@ -1747,6 +1747,9 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
 #if KEPT_KIND_BAGS
     local->Held = (Held){0};
 #endif
+#if KEPT_KIND_CARRIED
+    local->Seen = (Seen){0};
+#endif
     purr_views_begin(&views, &devices);
     purr_frame(current, previous, v->alpha, guess || wrongly == DRAWS_FRAME ? NULL : v->verified, v->verified_previous, v->verified_alpha, local, &views);
     seen *const d = &s->drawn[c];
@@ -1818,6 +1821,12 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
         snprintf(more, sizeof more, "%lld %lld, %d pairs of %d and %lld %lld, %d of %d", (long long)local->Held.sum, (long long)local->Held.vault, local->Held.pairs,
                  local->Held.seen, (long long)held, (long long)vault, pairs, carriers);
         wrong("drawn", v->verified_tick, "views saw other objects than the worlds have", more);
+    }
+#endif
+#if KEPT_KIND_CARRIED && !KEPT_SHARDS // (A shard has a neighbour's links as they were sent, and its own of now)
+    if (local->Seen.under != local->Seen.listed || local->Seen.wrong) {
+        snprintf(more, sizeof more, "%d under others, %d found under them, %d under another", local->Seen.under, local->Seen.listed, local->Seen.wrong);
+        wrong("drawn", v->verified_tick, "views saw things under others otherwise than by their children", more);
     }
 #endif
     if (rows == local->Looked.rows && sum == local->Looked.sum) return;

@@ -4036,6 +4036,16 @@ foreach(mode IN ITEMS RANGE OWNED) # What's near is drawn with what it's under, 
     target_include_directories(purrc_e2e_predict_drawn_under_${mode_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     add_test(NAME purrc_e2e_predict_drawn_under_${mode_name} COMMAND purrc_e2e_predict_drawn_under_${mode_name})
 endforeach()
+foreach(mode IN ITEMS RANGE OWNED) # Who a thing is under and what it has under it are the same in what's drawn, in random trees
+    string(TOLOWER "${mode}" mode_name)
+    purr_add_game(purrc_e2e_predict_drawn_links_${mode_name} EMBED SOURCES e2e/predict_drawn_links.purr NAME game DEFINES ${mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_drawn_links_test.c)
+    target_include_directories(purrc_e2e_predict_drawn_links_${mode_name} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    if(mode STREQUAL "OWNED")
+        target_compile_definitions(purrc_e2e_predict_drawn_links_${mode_name} PRIVATE OWNED)
+    endif()
+    add_test(NAME purrc_e2e_predict_drawn_links_${mode_name} COMMAND purrc_e2e_predict_drawn_links_${mode_name})
+endforeach()
 foreach(mode IN ITEMS RANGE OWNED) # ...and nothing asks what a hole among the rows held
     string(TOLOWER "${mode}" mode_name)
     purr_add_game(purrc_e2e_predict_gone_rows_${mode_name} SOURCES e2e/predict_gone_rows.purr NAME game DEFINES ${mode}

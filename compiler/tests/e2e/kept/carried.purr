@@ -1,6 +1,7 @@
 // Carts that drive about with boxes on them, each box with a label on it, which the match moves from one cart to another
 // and heroes take and put down: who is under whom is as predicted for what a client predicts, and for everything else as
-// the last confirmed tick left it, however long ago the predicted ticks began (checker.c compares each one's parent)
+// the last confirmed tick left it, however long ago the predicted ticks began (checker.c compares each one's parent, and
+// whether what views find by their parents and by their children is the same)
 
 component Cart { [Position] float2 at; float2 way; int number; [Native] long tainted; }
 component Box { [Position] float2 at; int moved; [Native] long tainted; [Native] long touched; } // Its place is its cart's: `at` is on it
@@ -106,6 +107,29 @@ system Take(Controls input, mut Hero hero, with Owner, query (with Box) boxes, m
     best.SetParent(this, false);
     world.Edit<Box>(best, box) { box.tainted = Math.Max(box.tainted, hero.tainted); box.touched = time.tick + 1; }
 }
+
+// What views saw of who is under whom, both ways
+local singleton Seen { int under; int listed; int wrong; }
+
+void Look(World world, Entity e, mut Seen seen)
+{
+    var parent = world.Parent(e);
+    if (parent != default) seen.under += 1;
+    mut var steps = 0;
+    for (mut var up = parent; up != default && steps < 300; up = world.Parent(up)) steps += 1;
+    for (mut var child = world.FirstChild(e); child != default && steps < 300; child = world.NextSibling(child))
+    {
+        steps += 1;
+        seen.listed += 1;
+        if (world.Parent(child) != e) seen.wrong += 1;
+    }
+    if (steps >= 300) seen.wrong += 1; // A ring
+}
+
+view LookUnderHeroes(with Hero, World world, mut Seen seen) { Look(world, this, seen); }
+view LookUnderCarts(with Cart, World world, mut Seen seen) { Look(world, this, seen); }
+view LookUnderBoxes(with Box, World world, mut Seen seen) { Look(world, this, seen); }
+view LookUnderLabels(with Label, World world, mut Seen seen) { Look(world, this, seen); }
 
 view LookCarts(Cart it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
 view LookBoxes(Box it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }

@@ -1410,9 +1410,12 @@ static void gen_far_asks(gen *g)
     if (prog->hierarchy[0]) {
         // Asked of worlds this thread isn't on: a view asks between two updates (drawn_world), and a confirmed world is
         // asked beside a predicted one
-        sb_printf(o, "PURR_HELPER purr_entity purr_far_parent(const purr_world *w, purr_entity e)\n{\n"
-                     "    if (!w->purr_hierarchy.nodes.live) return (purr_entity){0};\n%s"
-                     "    const purr_entity parent = purr_parent_of(w, e);\n%s    return parent;\n}\n\n",
+        sb_printf(o, "PURR_HELPER purr_hierarchy_node purr_far_node(const purr_world *w, purr_entity e)\n{\n"
+                     "    if (!w->purr_hierarchy.nodes.live) return (purr_hierarchy_node){0};\n%s"
+                     "    const purr_hierarchy_node n = purr_hierarchy_get(w, e);\n%s    return n;\n}\n\n"
+                     "PURR_HELPER purr_entity purr_far_parent(const purr_world *w, purr_entity e) { return purr_far_node(w, e).parent; }\n\n"
+                     "PURR_HELPER bool purr_far_beside(const purr_hierarchy_node *a, const purr_hierarchy_node *b)\n{\n"
+                     "    return purr_entity_equal(a->next, b->next) && purr_entity_equal(a->previous, b->previous);\n}\n\n",
                   prog->uses_heap ? "    purr_heaps *const match = purr_world_heaps[PURR_IN_MATCH];\n"
                                     "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&w->heap;\n" : "",
                   prog->uses_heap ? "    purr_world_heaps[PURR_IN_MATCH] = match;\n" : "");
@@ -2163,6 +2166,12 @@ static bool far_reads(const gen *g)
     return false;
 }
 
+// Whether who is under whom can be one thing in what's predicted and another in what's confirmed, and frames say it
+static bool far_links(const gen *g)
+{
+    return far_reads(g) && g->prog->hierarchy[0] && comp_stored_count(g, g->prog->predict_far->index);
+}
+
 // With only ordinary row views, a missing far row can be skipped at the
 // loop. A query, World lookup or event can see membership outside that loop.
 static bool draw_rows_only(const gen *g)
@@ -2265,7 +2274,7 @@ static void gen_far_reads(gen *g)
                   "{\n");
         if (sparse) sb_put(o, "    purr_draw_presence(draw, w, q);\n");
         sb_put(o, "    const purr_far_bounds box = purr_far_bounds_of(q, player);\n"
-                  "    const purr_far_bounds ahead = purr_far_ahead_of(draw, q, player);\n"
+                  "    const purr_far_bounds ahead = purr_far_ahead_of(w, q, player);\n"
                   "    purr_entities *all = &draw->entities;\n"
                   "    const uint32_t q_used = purr_entity_slots_used(&q->entities);\n"
                   "    for (uint32_t i = 0; i < purr_entity_slots_used(all); i++) {\n"
@@ -2277,7 +2286,7 @@ static void gen_far_reads(gen *g)
                   "        const uint32_t a = s->archetype, row = s->row;\n"
                   "        if (a >= PURR_ARCHETYPE_COUNT || purr_comp_col_purr_far[a] == UINT16_MAX) continue;\n"
                   "        if (!purr_has_purr_far_at(draw, (purr_location){a, row})\n"
-                  "            && (e.birth < q->purr_identity_clock || !purr_beyond(draw, e, &ahead))) continue;\n"
+                  "            && (e.birth < q->purr_identity_clock || !purr_beyond(w, e, &ahead))) continue;\n"
                   "        const uint32_t at = purr_entity_slot_hinted(&q->entities, e, i);\n"
                   "        const purr_entity_slot *t = purr_entity_slot_of(&q->entities, at);\n"
                   "        if (at != UINT32_MAX && t->archetype == a) {\n"
@@ -2315,12 +2324,19 @@ static void gen_far_reads(gen *g)
                   "}\n"
                   "\n");
     }
-    const bool parents = members && p->hierarchy[0];
+    const bool parents = far_links(g);
     if (parents) {
         const int nodes = p->hierarchy[0]->fields.items[0].type.decl->index;
+        // (What the root of a tree is at, where a player can't see what it's under)
+        const int anchors = p->visibility_state ? p->visibility_state->fields.items[3].type.decl->index : -1;
+        sb_put(o, "static int purr_draw_side(const void *world, const purr_entity e)\n{\n"
+                  "    const purr_world *const draw = world;\n"
+                  "    const purr_location at = purr_entity_location(&draw->entities, e);\n"
+                  "    if (at.archetype >= PURR_ARCHETYPE_COUNT) return PURR_DRAWN_GONE;\n"
+                  "    return purr_has_purr_far_at(draw, at) ? PURR_DRAWN_CONFIRMED : PURR_DRAWN_PREDICTED;\n}\n\n");
         sb_printf(o, "// What's far is drawn as confirmed, and so is what it's under: a predicted tick can have put it elsewhere, or ended it.\n"
                      "// Where what it's under has ended, it's drawn as the predicted ticks left it. What's near is drawn with what it's\n"
-                     "// under, which can be far and not confirmed yet. With no `draw`, whether any of what's far is under another\n"
+                     "// under, which can be far and not confirmed yet. With no `draw`, whether any of what's far is under or beside another\n"
                      "PURR_HELPER bool purr_draw_parents(purr_world *draw, const purr_world *w, const purr_world *q)\n{\n"
                      "    const purr_list a = w->purr_hierarchy.nodes.entries, b = q->purr_hierarchy.nodes.entries;\n"
                      "    if (!a.at && !b.at) return false;\n"
@@ -2330,47 +2346,43 @@ static void gen_far_reads(gen *g)
                      "    purr_list_view_find(&had, a, sizeof(purr_map%d_entry));\n"
                      "    purr_world_heaps[PURR_IN_MATCH] = (purr_heaps *)(uintptr_t)&q->heap;\n"
                      "    purr_list_view_find(&has, b, sizeof(purr_map%d_entry));\n"
-                     "    if (draw) purr_world_heaps[PURR_IN_MATCH] = &draw->heap;\n"
+                     "    purr_world_heaps[PURR_IN_MATCH] = match;\n"
                      "    const purr_world *const now = draw ? draw : w;\n"
                      "    bool any = false;\n", nodes, nodes);
-        sb_printf(o, "    for (uint32_t link = 0; link < (draw ? 2u : 1u); link++) { // All are taken from where they are first\n"
-                     "        for (uint32_t i = 0; (i < had.count || i < has.count) && (draw || !any); i++) {\n"
-                     "            const uint32_t run = i < had.count && i < has.count ? purr_list_view_shared(&had, &has, i, sizeof(purr_map%d_entry)) : 0;\n"
-                     "            if (run) { i += run - 1u; continue; }\n"
-                     "            const purr_map%d_entry *const of[2] = {i < had.count ? purr_list_view_at(&had, i, sizeof **of) : NULL,\n"
-                     "                                                  i < has.count ? purr_list_view_at(&has, i, sizeof **of) : NULL};\n"
-                     "            if (of[0] && of[1] && memcmp(of[0], of[1], sizeof **of) == 0) continue;\n"
-                     "            for (uint32_t k = 0; k < 2u; k++) {\n"
-                     "                if (!of[k] || !purr_map_live(of[k])) continue;\n"
-                     "                const purr_entity child = of[k]->key;\n"
-                     "                if (!purr_entity_alive(&now->entities, child)) continue;\n"
-                     "                const bool far = purr_has_purr_far(now, child) && purr_entity_alive(&q->entities, child);\n"
-                     "                const purr_entity to = purr_far_parent(far ? q : w, child);\n"
-                     "                if (far && purr_entity_equal(purr_far_parent(now, child), to)) continue;\n"
-                     "                any |= far;\n"
-                     "                if (!draw) continue;\n"
-                     "                const bool ended = far && !purr_entity_is_null(to) && !purr_entity_alive(&draw->entities, to);\n"
-                     "                if (ended) purr_draw_put(draw, w, child, 0u);\n"
-                     "                if (!far || ended) {\n"
-                     "                    for (purr_entity up = purr_far_parent(w, child); !purr_entity_is_null(up) && !purr_entity_alive(&draw->entities, up) && purr_entity_alive(&w->entities, up); up = purr_far_parent(w, up))\n"
-                     "                        purr_draw_put(draw, w, up, 0u);\n"
-                     "                    continue;\n                }\n"
-                     "                if (!link) { purr_hierarchy_unlink(draw, child); continue; }\n"
-                     "                uint32_t left = purr_entity_slots_used(&draw->entities);\n"
-                     "                purr_entity up = to;\n"
-                     "                while (left && !purr_entity_is_null(up) && !purr_entity_equal(up, child)) { up = purr_parent_of(draw, up); left--; }\n"
-                     "                if (!purr_entity_is_null(up)) continue; // Not under itself\n"
-                     "                purr_hierarchy_node over = purr_hierarchy_get(draw, to), n = purr_hierarchy_get(draw, child);\n"
-                     "                if (!purr_entity_is_null(over.first)) {\n"
-                     "                    purr_hierarchy_node first = purr_hierarchy_get(draw, over.first);\n"
-                     "                    first.previous = child;\n"
-                     "                    purr_hierarchy_put(draw, over.first, first);\n"
-                     "                }\n"
-                     "                n.parent = to;\n                n.next = over.first;\n                over.first = child;\n"
-                     "                purr_hierarchy_put(draw, to, over);\n"
-                     "                purr_hierarchy_put(draw, child, n);\n"
-                     "            }\n        }\n    }\n"
-                     "    purr_world_heaps[PURR_IN_MATCH] = match;\n    return any;\n}\n\n", nodes, nodes);
+        sb_printf(o, "    for (uint32_t i = 0; (i < had.count || i < has.count) && (draw || !any); i++) {\n"
+                     "        const uint32_t run = purr_list_view_shared(&had, &has, i, sizeof(purr_map%d_entry));\n"
+                     "        if (run) { i += run - 1u; continue; }\n"
+                     "        const purr_map%d_entry *const of[2] = {purr_list_view_at(&had, i, sizeof **of), purr_list_view_at(&has, i, sizeof **of)};\n"
+                     "        if (of[0] && of[1] && memcmp(of[0], of[1], sizeof **of) == 0) continue;\n"
+                     "        for (uint32_t k = 0; k < 2u; k++) {\n"
+                     "            if (!purr_map_live(of[k])) continue;\n"
+                     "            const purr_entity child = of[k]->key;\n"
+                     "            if (!purr_entity_alive(&now->entities, child)) continue;\n"
+                     "            const bool far = purr_has_purr_far(now, child) && purr_entity_alive(&q->entities, child);\n"
+                     "            const purr_hierarchy_node was = purr_far_node(w, child), is = purr_far_node(q, child);\n"
+                     "            if (far && purr_entity_equal(was.parent, is.parent) && (draw || purr_far_beside(&was, &is))) continue;\n"
+                     "            any |= far;\n"
+                     "            if (!draw) continue;\n"
+                     "            if (far) {\n"
+                     "                purr_entity up = is.parent;\n"
+                     "                while (purr_entity_alive(&draw->entities, up) && !purr_entity_alive(&w->entities, up)) up = purr_far_parent(q, up);\n"
+                     "                if (purr_entity_is_null(up) || purr_entity_alive(&draw->entities, up)) continue;\n"
+                     "                purr_draw_put(draw, w, child, 0u);\n"
+                     "            }\n"
+                     "            for (purr_entity up = was.parent; !purr_entity_is_null(up) && !purr_entity_alive(&draw->entities, up) && purr_entity_alive(&w->entities, up); up = purr_far_parent(w, up))\n"
+                     "                purr_draw_put(draw, w, up, 0u);\n"
+                     "        }\n    }\n", nodes, nodes);
+        if (anchors >= 0) {
+            sb_printf(o, "    if (!draw) return any || !purr_predict_same_list(&w->heap, w->purr_visibility_state.anchors.entries, &q->heap, q->purr_visibility_state.anchors.entries, sizeof(purr_map%d_entry));\n", anchors);
+        } else sb_put(o, "    if (!draw) return any;\n");
+        sb_printf(o, "    _Static_assert(sizeof(purr_map%d_entry) == sizeof(purr_links_entry), \"a link's entry\");\n"
+                     "    const purr_drawn d = {.world = draw, .entities = &draw->entities, .side = purr_draw_side,\n"
+                     "                          .heap = &draw->heap, .predicted_heap = &w->heap, .confirmed_heap = &q->heap};\n"
+                     "    purr_drawn_links(&d, &draw->purr_hierarchy.nodes, w->purr_hierarchy.nodes, q->purr_hierarchy.nodes, &purr_map%d_kind);\n", nodes, nodes);
+        if (anchors >= 0) {
+            sb_printf(o, "    purr_drawn_values(&d, &draw->purr_visibility_state.anchors, w->purr_visibility_state.anchors, q->purr_visibility_state.anchors, &purr_map%d_kind);\n", anchors);
+        }
+        sb_put(o, "    return true;\n}\n\n");
     }
     if (draw_rows_only(g)) {
         sb_put(o, "static const purr_world *purr_draw_filtered;\n"

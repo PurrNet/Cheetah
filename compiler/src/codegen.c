@@ -1614,6 +1614,7 @@ static bool task_touch_call(const gen *g, const expr *e);
 static void gen_task_touch(gen *g);
 
 static bool far_reads(const gen *g);
+static bool far_links(const gen *g);
 static bool far_singleton(const gen *g, const decl *d);
 static bool draw_rows_only(const gen *g);
 
@@ -18652,6 +18653,7 @@ static void gen_prelude(gen *g)
     sb_put(o, "#include <stddef.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n");
     if (g->ix_any) sb_put(o, "#include \"purr/index.h\" // Indexed loops\n");
     if (predicts_near(g)) sb_put(o, "#include \"purr/predict_rows.h\"\n");
+    if (far_links(g)) sb_put(o, "#include \"purr/drawn_links.h\"\n");
     sb_put(o, "#include \"purr/shard.h\" // Shards.Owns and Shards.delay, which any game can read\n\n");
     sb_printf(o, "#define PURR_SHARDS_ON %s // Shards.on\n\n", g->prog->shards ? "true" : "false");
     sb_put(o, "// Determinism: never fuse a*b + c, whatever flags this file is built with.\n");
