@@ -10,19 +10,19 @@ component Layers
 }
 
 [Tick]
-system Layers__step(mut Layers layers, mut World world, query (with Layers) everyLayers)
+system Layers__step(mut Layers sim_layers, mut World world, query (with Layers) everyLayers)
 {
-    if (layers.left == 3)
+    if (sim_layers.left == 3)
     {
         VisSetComp_Layers_Aud(world, this, Audience.None);
     }
-    if (layers.left == 0)
+    if (sim_layers.left == 0)
     {
         VisResetComp_Layers(world, this);
     }
     if (Count_Layers(everyLayers) > 1 || None_Layers(everyLayers))
     {
-        layers.left -= 1;
+        sim_layers.left -= 1;
     }
 }
 

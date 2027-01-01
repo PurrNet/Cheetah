@@ -54,6 +54,7 @@ const VALUES = [
     ['slots', array(int, 3), [7, -8, 9]],
     ['tints', map(int, color), new Map([[1, { r: 1, g: 0, b: 0, a: 1 }], [2, { r: 0, g: 1, b: 0, a: 0.5 }]])],
     ['palette', list(color), [{ r: 0, g: 0, b: 1, a: 1 }]],
+    ['rows', list(list(int)), [[1, 2], [], [3]]],
     ['letter', char, 'é'],
     ['letters', set(char), new Set(['a', '😀'])],
     ['some', optional('int?', int), 12],

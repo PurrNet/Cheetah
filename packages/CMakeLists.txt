@@ -1718,6 +1718,22 @@ foreach(dimension 2 3)
     set_tests_properties(purr_box${dimension}d_predict_near PROPERTIES TIMEOUT 120)
 endforeach()
 
+# ...and go as the match does on belts and among shapes that say how they mix, near ones and far.
+foreach(dimension 2 3)
+    foreach(near IN ITEMS RANGE OWNED)
+        string(TOLOWER "purr_box${dimension}d_near_surfaces_${near}" test)
+        purr_add_game(${test}
+            SOURCES box${dimension}d/bridge.c test/near_surfaces.purr
+            NAME near_surfaces DEFINES IN_${dimension}D ${near} PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+            HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/near_surfaces_test.c)
+        target_include_directories(${test} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_compile_definitions(${test} PRIVATE NEAR_SURFACES_${dimension}D=1 OWNED=$<STREQUAL:${near},OWNED>)
+        target_link_libraries(${test} PRIVATE purr_box${dimension}d)
+        add_test(NAME ${test} COMMAND ${test})
+        set_tests_properties(${test} PROPERTIES TIMEOUT 120)
+    endforeach()
+endforeach()
+
 # ...and keep their predicted ticks, whatever moved far away: also with lists and text in the same heap.
 foreach(dimension 2 3)
     foreach(lists "" _LISTS)

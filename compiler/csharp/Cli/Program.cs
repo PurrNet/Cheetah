@@ -177,6 +177,17 @@ static partial class Program
             bool first = shard == 1;
             testing = true;
             int failed = 0, run = 0;
+            // A chain of methods longer than .NET's stack, and many learned late (SettlingTest.cs)
+            if (first)
+            {
+                var settled = SettlingProblems(References());
+                run++;
+                Console.WriteLine((settled.Count == 0 ? "ok     " : "FAILED ") + "settling");
+                foreach (var problem in settled)
+                    Console.Error.WriteLine("  " + problem);
+                if (settled.Count > 0)
+                    failed++;
+            }
             // Unity's Transform, member by member: each is mapped to Purr's or refused with its reason
             if (first)
             {
@@ -1169,10 +1180,17 @@ static partial class Program
         }
         // A folder's Input Manager, whose names the C# reads (Lowerer.Identity.Axes); a Unity project's is the build's
         // ...and a Godot project's Input Map, whose actions it reads
-        if (godotHost)
-            return Lowerer.Lower(compilation, root, inProject, GodotProjectFile.Text(sources), plainParents: plainParents, keptAngles: godotAngles);
         string inputManager = !inProject && root != null ? Path.Combine(root, "ProjectSettings", "InputManager.asset") : null;
-        return Lowerer.Lower(compilation, root, inProject, inputManager != null && File.Exists(inputManager) ? File.ReadAllText(inputManager) : null);
+        LoweringResult lower(Compilation game) => godotHost
+            ? Lowerer.Lower(game, root, inProject, GodotProjectFile.Text(sources), plainParents: plainParents, keptAngles: godotAngles)
+            : Lowerer.Lower(game, root, inProject, inputManager != null && File.Exists(inputManager) ? File.ReadAllText(inputManager) : null);
+        var result = lower(compilation);
+        if (testing && SettledLikeWhole(result, () => lower(lowered)) is string other)
+        {
+            Console.Error.WriteLine("purr-cs: " + other);
+            return null;
+        }
+        return result;
     }
 
     // The addon's own PurrCar, a simulated class like the game's, for a game whose C# names it or whose scenes have one:
@@ -1306,6 +1324,7 @@ static partial class Program
         for (int i = 2; i < args.Length; i++)
             if (args[i] == "--purrc" && i + 1 < args.Length)
                 compiler = args[++i];
+        testing = true;
         int failed = 0, run = 0;
         foreach (var dir in Directory.GetDirectories(folder).OrderBy(d => d, StringComparer.Ordinal))
         {

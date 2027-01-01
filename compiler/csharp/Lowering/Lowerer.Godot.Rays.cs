@@ -106,7 +106,7 @@ namespace PurrNet.Cheetah.CSharp
                 return "";
             bool body = code.GodotBody3D != Access.None || code.GodotBody2D != Access.None;
             string own = code.Identity == null && !code.HasThis || code.Identity != null && GodotIsComponent(code.Identity) || !body && code.Transform == Access.None
-                ? "" : ", " + OwnEntity(call) + ", " + (body ? "body" : code.TransformName);
+                ? "" : ", " + OwnEntity(call) + ", " + (body ? BodyHere : code.TransformName);
             return "Godot.UpdateRay(" + TheWorld(call) + ", " + (method.ContainingType.Name == "RayCast2D" ? code.Physics2DName : code.PhysicsName) + ", " + EntityText(receiver) + own + ")";
         }
 

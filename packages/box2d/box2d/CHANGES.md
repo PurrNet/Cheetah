@@ -39,7 +39,7 @@ say how, go by the one of the two whose way ranks higher, and mix those that say
   again at the next step.
 
 - **`b2World_SetMixing`** says it for every shape whose own is 0, and `b2World_GetMixing` what it was told. Another way wakes every
-  body and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
+  body but the held ones and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
 
 What it must keep: where the two shapes and the world all have 0, a pair goes the way it did, so a world that says none has the
 same bits, and its images the same bytes. `purr_box2d_mixing` holds every two ways, in a world of each, to what a sliding and a
@@ -161,7 +161,10 @@ only while holding, so a sleeping body's contact keeps upstream's values and
 image bytes); and `b2TrySleepIsland` leaves an island that touches a held body
 awake. `b2SplitIsland` connects only the base island's own bodies, and gives a
 contact the awake body's island, where upstream took any body with an island:
-the same for a world that holds nothing.
+the same for a world that holds nothing. What is for the whole world leaves a
+held set asleep (2027-01-01): sleeping turned off (`b2World_EnableSleeping`)
+and another way to mix (`b2World_SetMixing`). What else wakes one, as a floor
+turned off does, has the bridge give the far bodies again in that step.
 
 Each change is marked `Purr:` where it is. Most are for one thing: a world's
 image (`b2World_GetSnapshot`) is kept in the match, where it's hashed and sent

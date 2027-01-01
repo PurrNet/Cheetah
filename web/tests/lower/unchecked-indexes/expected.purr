@@ -38,7 +38,7 @@ system Run_walk(mut Run purrSelf)
     }
     Room room = purrSelf.rooms[purrSelf.at];
     purrSelf.sum += room.exits[purrSelf.at] * 10;
-    purrSelf.said = purrSelf.names[purrSelf.at] + purrSelf.rooms[purrSelf.at].exits[purrSelf.at + 1];
+    purrSelf.said = ((purrSelf.at >= 0 && purrSelf.at < purrSelf.names.count) ? purrSelf.names[purrSelf.at] : "undefined") + ((purrSelf.at + 1 >= 0 && purrSelf.at + 1 < purrSelf.rooms[purrSelf.at].exits.count) ? $"{purrSelf.rooms[purrSelf.at].exits[purrSelf.at + 1]}" : "undefined");
     purrSelf.rooms[purrSelf.at].exits.Add(((purrSelf.at >= 0 && purrSelf.at < purrSelf.steps.count) ? purrSelf.steps[purrSelf.at] : 1));
 }
 

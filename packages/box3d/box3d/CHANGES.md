@@ -39,7 +39,7 @@ say how, go by the one of the two whose way ranks higher, and mix those that say
   again at the next step, which a contact at rest would otherwise reuse (`b3_relativeTransformValid`). It sets every material the shape has.
 
 - **`b3World_SetMixing`** says it for every shape whose own is 0, and `b3World_GetMixing` what it was told. Another way wakes every
-  body and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
+  body but the held ones and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
 
 What it must keep: where the two shapes and the world all have 0, a pair goes the way it did, so a world that says none has the
 same bits, and its images the same bytes. `purr_box3d_mixing` holds every two ways, in a world of each, to what a sliding and a
@@ -370,6 +370,10 @@ world holds bodies, `b3LinkContact` (`island.c`) takes a contact that starts
 touching a held body as one with a static body, without waking its set or
 merging its island, in the awake body's island alone: the solver already takes
 a body that isn't awake as one with no mass (`b3DecodeAwakeIndex`).
+What is for the whole world leaves a held set asleep (2027-01-01): sleeping
+turned off (`b3World_EnableSleeping`) and another way to mix
+(`b3World_SetMixing`). What else wakes one, as a floor turned off does, has the
+bridge give the far bodies again in that step.
 `b3TrySleepIsland` leaves an island that touches a held body awake.
 `b3SplitIsland` connects only the base island's own bodies, and gives a contact
 the awake body's island, where upstream took any body with an island: the same

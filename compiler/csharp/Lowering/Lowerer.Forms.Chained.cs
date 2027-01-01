@@ -19,9 +19,6 @@ namespace PurrNet.Cheetah.CSharp
         // ...which is only read as that is kept
         ExpressionSyntax chainReads;
 
-        // How many errors there are: a hint, which there may be of the same line, is none
-        int Refusals => diagnostics.Count(d => !LoweringDiagnostic.IsHintId(d.Id));
-
         // The assignment whose value `e` is given, where the two are lines of their own
         static AssignmentExpressionSyntax ChainedIn(ExpressionSyntax e) =>
             e is AssignmentExpressionSyntax a && !a.IsKind(SyntaxKind.CoalesceAssignmentExpression) ? AssignmentIn(a.Right) : null;

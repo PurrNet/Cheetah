@@ -1,13 +1,19 @@
 // Box3D's bodies, on a floor whose middle is far from most: balls and boxes that roll and lie on each other, near and far,
-// and one body each player pushes about. What is far is held in the predicted ticks, and what's near may run into it
+// and one body each player pushes about. What is far is held in the predicted ticks, and what's near may run into it. Some
+// of the floor is belts, near and far, which go as they did or are turned by who is beside them, and how things mix changes:
+// a ball's as the match runs, a turned belt's with it, and the world's once
 
 using Box3D;
 
 component Ball { int number; int met; [Native] long tainted; }
+component Stirred { int at; Entity by; } // When a ball or a pusher last touched or left something, and what
 component Floor { [Native] long tainted; }
 component Pusher { int number; int pushed; [Native] long tainted; }
+// A belt, and whether players turn it. `unsure` marks how it goes as `tainted` does a row: what touches it is another matter
+component Strip { bool turned; [Native] long unsure; [Native] long tainted; }
+singleton Ways { int from; } // When the world starts to mix otherwise
 
-event(EarlySpawned) Fill(with Main, mut Physics physics)
+event(EarlySpawned) Fill(with Main, mut Physics physics, mut Ways ways)
 {
     mut var random = Random(Random.NextInt(1000000));
     physics.gravity = float3(0, 0, -10);
@@ -17,14 +23,24 @@ event(EarlySpawned) Fill(with Main, mut Physics physics)
     {
         var at = Anywhere(random, i % 3 == 0 ? 8 : 38);
         var way = float3(random.NextFloat() - 0.5, random.NextFloat() - 0.5, 0) * 6;
-        if (i % 4 == 3) Spawn(Body { position = float3(at.x, at.y, 0.5) }, Box { size = float3(1) }, Ball { number = i });
-        else Spawn(Body { position = float3(at.x, at.y, 0.5 + i % 2), velocity = way }, Sphere { radius = 0.5 }, Ball { number = i });
+        if (i % 4 == 3) Spawn(Body { position = float3(at.x, at.y, 0.5) }, Box { size = float3(1) }, Ball { number = i }, Stirred);
+        else Spawn(Body { position = float3(at.x, at.y, 0.5 + i % 2), velocity = way }, Sphere { radius = 0.5 }, Ball { number = i }, Stirred);
+    }
+    ways.from = random.NextInt(600);
+    var strips = 2 + random.NextInt(6);
+    for (var i = 0; i < strips; i++)
+    {
+        var at = Anywhere(random, i % 2 == 0 ? 8 : 30);
+        var turned = i % 3 == 1;
+        var strip = Spawn(Body { type = BodyType.Static, position = float3(at.x, at.y, 0) }, Box { size = float3(14, 5, 0.1) }, Strip { turned = turned },
+                          Belt { velocity = float3(random.NextFloat() * 6 - 3, random.NextFloat() * 2 - 1, 0) });
+        if (turned) strip.Add(Mixing);
     }
 }
 
 event(PlayerJoined joined) Bring(Field field)
 {
-    Spawn(Pusher { number = field.joined }, Owner { player = joined.player }, Sphere { radius = 0.6 },
+    Spawn(Pusher { number = field.joined }, Stirred, Owner { player = joined.player }, Sphere { radius = 0.6 },
           Body { position = float3(field.joined % 4 * field.apart, 2, 0.6) });
 }
 
@@ -35,12 +51,28 @@ event(PlayerLeft left) Take(query (Owner owner, with Pusher) pushers)
 
 bool Meets(float3 a, float3 b) { return Math.LengthSq(a - b) < 49; }
 
-system Mark(mut Ball ball, Body body, query (Body b, with Ball, with Far) far, query (Ball l, Body b) all, query (Body b, with Pusher, with Far) pushers, query (Pusher p, Body b) near, Time time)
+// Whether a strip may have something on it a little later, or what stands on it may turn it
+bool Over(float3 strip, float3 body) { return Math.Abs(strip.x - body.x) < 12 && Math.Abs(strip.y - body.y) < 8; }
+
+[Before(Mark), Before(MarkPushers)]
+system MarkStrips(mut Strip strip, Body body, query (Body b, with Pusher, with Far) far, query (Pusher p, Body b) near, query (Body b, with Ball, with Far) balls,
+                  query (Ball l, Body b) all, Time time)
+{
+    foreach (var row in far) if (Over(body.position, row.b.position)) strip.unsure = time.tick + 1;
+    foreach (var row in near) if (row.p.tainted != 0 && Over(body.position, row.b.position)) strip.unsure = time.tick + 1;
+    if (strip.unsure != 0) strip.tainted = time.tick + 1;
+    foreach (var row in balls) if (Over(body.position, row.b.position)) strip.tainted = time.tick + 1;
+    foreach (var row in all) if (row.l.tainted != 0 && Over(body.position, row.b.position)) strip.tainted = time.tick + 1;
+}
+
+system Mark(mut Ball ball, Body body, query (Strip s, Body b) strips, query (Strip s, Body b, with Far) still, query (Body b, with Ball, with Far) far, query (Ball l, Body b) all, query (Body b, with Pusher, with Far) pushers, query (Pusher p, Body b) near, Time time)
 {
     foreach (var row in far) if (Meets(row.b.position, body.position)) ball.tainted = time.tick + 1;
     foreach (var row in pushers) if (Meets(row.b.position, body.position)) ball.tainted = time.tick + 1;
     foreach (var row in all) if (row.l.tainted != 0 && Meets(row.b.position, body.position)) ball.tainted = time.tick + 1;
     foreach (var row in near) if (row.p.tainted != 0 && Meets(row.b.position, body.position)) ball.tainted = time.tick + 1;
+    foreach (var row in strips) if (row.s.turned && row.s.unsure != 0 && Over(row.b.position, body.position)) ball.tainted = time.tick + 1;
+    foreach (var row in still) if (row.s.turned && Over(row.b.position, body.position)) ball.tainted = time.tick + 1;
 }
 
 // All there is touches the floor
@@ -51,11 +83,14 @@ system MarkFloor(mut Floor floor, query (with Body, with Far) far, query (Ball l
 }
 
 [After(Mark), Before(PhysicsStages.Step)]
-system MarkPushers(mut Pusher pusher, Body body, query (Body b, with Ball, with Far) far, query (Ball l, Body b) all, query (Body b, with Pusher, with Far) others, Time time)
+system MarkPushers(mut Pusher pusher, Body body, query (Body b, with Ball, with Far) far, query (Ball l, Body b) all, query (Body b, with Pusher, with Far) others,
+                   query (Strip s, Body b) strips, query (Strip s, Body b, with Far) still, Time time)
 {
     foreach (var row in far) if (Meets(row.b.position, body.position)) pusher.tainted = time.tick + 1;
     foreach (var row in others) if (Meets(row.b.position, body.position)) pusher.tainted = time.tick + 1;
     foreach (var row in all) if (row.l.tainted != 0 && Meets(row.b.position, body.position)) pusher.tainted = time.tick + 1;
+    foreach (var row in strips) if (row.s.turned && row.s.unsure != 0 && Over(row.b.position, body.position)) pusher.tainted = time.tick + 1;
+    foreach (var row in still) if (row.s.turned && Over(row.b.position, body.position)) pusher.tainted = time.tick + 1;
 }
 
 [After(MarkPushers), Before(PhysicsStages.Step)]
@@ -65,4 +100,67 @@ system Roll(Controls input, mut Pusher pusher, mut Body body, with Owner)
     if (input.fire) pusher.pushed += 1;
 }
 
+// Who is on a strip, or just beside it, has it go and mix as often as they pressed: the last of them there is
+[After(Roll), Before(PhysicsStages.Step)]
+system TurnStrip(Strip strip, mut Belt belt, mut Mixing mixing, Body body, query (Pusher p, Body b) pushers)
+{
+    if (!strip.turned) return;
+    foreach (var row in pushers)
+    {
+        if (Math.Abs(row.b.position.x - body.position.x) > 8 || Math.Abs(row.b.position.y - body.position.y) > 4) continue;
+        belt.velocity = float3(row.p.pushed % 3 * 3 - 3, 0, 0);
+        mixing.friction = Mix(row.p.pushed % 8);
+    }
+}
+
+// Every fourth ball slides for a while, and then doesn't: some as told before the step, and some after it
+[Before(PhysicsStages.Step)]
+system Slide(Ball ball, World world, Time time)
+{
+    if (ball.number % 8 != 3) return;
+    var at = (time.tick + ball.number * 17) % 140;
+    if (at == 0 && !world.Has<Mixing>(this)) this.Add(Mixing { friction = Mix.Taken, bounce = Mix.Maximum });
+    if (at == 70 && world.Has<Mixing>(this)) this.Remove(Mixing);
+}
+
+[After(PhysicsStages.Step)]
+system SlideLate(Ball ball, mut World world, Time time)
+{
+    if (ball.number % 8 != 7) return;
+    var at = (time.tick + ball.number * 17) % 70;
+    if (at == 0 && !world.Has<Mixing>(this)) this.Add(Mixing { friction = Mix.Taken, bounce = Mix.Maximum });
+    if (at == 20 && world.Has<Mixing>(this)) world.Edit<Mixing>(this, mixing) { mixing.friction = Mix.Maximum; }
+    if (at == 40 && world.Has<Mixing>(this)) this.Remove(Mixing);
+}
+
+[Before(PhysicsStages.Step)]
+system MixOtherwise(Ways ways, mut Physics physics, Time time)
+{
+    physics.frictionMix = time.tick % 600 > ways.from ? Mix.Minimum : Mix.Usual;
+}
+
+// Which of two touches that begin in one tick is solved first goes by Box3D's ids for them, and those go by the far ones'
+// too: what has two may go another way in a predicted tick, and so may what it touches
+void Doubt(mut World world, Entity entity, int tick)
+{
+    if (world.TryGet<Ball>(entity, out var ball)) { mut var as = ball; as.tainted = tick + 1; world.Set<Ball>(entity, as); }
+    if (world.TryGet<Pusher>(entity, out var pusher)) { mut var as = pusher; as.tainted = tick + 1; world.Set<Pusher>(entity, as); }
+}
+
+// `this` touched or left `other`
+void Stir(mut World world, Entity entity, mut Stirred stirred, Entity other, int tick)
+{
+    if (stirred.at == tick)
+    {
+        Doubt(world, entity, tick);
+        Doubt(world, stirred.by, tick);
+        Doubt(world, other, tick);
+    }
+    stirred.at = tick;
+    stirred.by = other;
+}
+
 event(Touched touched) Meet(mut Ball ball) { ball.met += 1; }
+[After(Meet)]
+event(Touched touched) Met(mut Stirred stirred, mut World world, Time time) { Stir(world, this, stirred, touched.other, time.tick); }
+event(Parted parted) Leave(mut Stirred stirred, mut World world, Time time) { Stir(world, this, stirred, parted.other, time.tick); }

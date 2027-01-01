@@ -743,11 +743,11 @@ export class Helpers {
      * is the one that changed. `least`: 2 where it's an element of it, 1 where it's the whole.
      */
     staleAfter(name: ts.Symbol, root: ts.Node, kept: ts.Symbol | null, least: number, path: readonly string[] = []): { readonly use: ts.Node; readonly by: ts.Node } | null {
-        const uses: ts.Node[] = [];
+        const uses: ts.Node[] = [], isOne = !!kept && this.depthOf(kept) > this.depthOf(name);
         const visit = (n: ts.Node): void => {
-            // (How many a list of them has is the same in the copy)
+            // (How many a list of them has is the same in the copy, and not how many one of its lists has)
             if (ts.isIdentifier(n) && n.parent !== name.valueDeclaration && this.checker.getSymbolAtLocation(n) === name && !onlyAsked(n)
-                && !(least === 2 && !path.length && ts.isPropertyAccessExpression(n.parent) && n.parent.name.text === "length")) uses.push(n);
+                && !(least === 2 && !path.length && !isOne && ts.isPropertyAccessExpression(n.parent) && n.parent.name.text === "length")) uses.push(n);
             ts.forEachChild(n, visit);
         };
         visit(root);
@@ -761,6 +761,35 @@ export class Helpers {
             if (use) return { use, by };
         }
         return null;
+    }
+
+    /** How many lists are in each other in what `of` has: 2 for `i32[][]`, and for a Map of lists. */
+    private depthOf(of: ts.Symbol): number {
+        let depth = 0;
+        for (let type: ts.Type | undefined = this.checker.getNonNullableType(this.checker.getTypeOfSymbol(of)); type && (this.checker.isArrayType(type) || /^(?:Readonly)?Map$/.test(type.getSymbol()?.name ?? "")); depth++) {
+            type = this.checker.getTypeArguments(type as ts.TypeReference).at(-1);
+        }
+        return depth;
+    }
+
+    /**
+     * What a turn of a loop, or of the function of a list's method, changes that a later one reads of its own, `name`, where they go over
+     * a copy of what `kept` holds: `for (const p of this.ps.filter(...)) { sum += p.x; this.ps[1]!.x = 50; }`. `turn`: what each runs.
+     */
+    staleTurn(turn: ts.Node, name: ts.Symbol, kept: ts.Symbol): ts.Node | null {
+        const fields = new Set<string>();
+        let whole = false;
+        const visit = (n: ts.Node): void => {
+            if (ts.isIdentifier(n) && this.checker.getSymbolAtLocation(n) === name && !onlyAsked(n)) {
+                const on = n.parent, symbol = ts.isPropertyAccessExpression(on) && on.expression === n ? this.checker.getSymbolAtLocation(on.name) : undefined;
+                if (symbol && symbol.flags & ts.SymbolFlags.Property && this.classes.structOfType(this.checker.getTypeAtLocation(n))) fields.add(symbol.name);
+                else whole = true;
+            }
+            ts.forEachChild(n, visit);
+        };
+        visit(turn);
+        const loop = ts.isForOfStatement(turn.parent) ? turn.parent : null, paths = whole ? [[]] : fields.size ? [...fields, "()"].map(f => ["[]", f]) : [];
+        return paths.flatMap(path => this.changesIn(turn, kept, 2, path)).find(by => !loop || runsAfter(by, loop, [turn])) ?? null;
     }
 
     /**

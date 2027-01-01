@@ -58,17 +58,17 @@ namespace PurrNet.Cheetah.CSharp
             return flat || IsRigidbody(member.ContainingType);
         }
 
-        // Whether it snaps an entity, or a method it calls does
-        bool SnapsWithin(Facts f, HashSet<Facts> asked) =>
-            f.Snaps || asked.Add(f) && f.Calls.Any(site => facts.TryGetValue(site.Callee, out var callee) && !callee.Entry && SnapsWithin(callee, asked));
-
         // Before what callers are handed is settled (Reach): the methods whose writes of a body's place are its
         // Transform's too, which are the ones that snap, themselves or by what they call, and all they call
         void SettleSnapped()
         {
             if (IsGodotHost)
                 return;
-            var next = new Stack<Facts>(facts.Values.Where(f => f.Entry && !StepsAfter(f.Method) && SnapsWithin(f, new HashSet<Facts>())));
+            var snap = learned.Where(f => f.Snaps).ToList();
+            if (snap.Count == 0)
+                return;
+            var within = ComeTo(snap.Where(f => !f.Entry).Select(f => f.Method), CallersOf(), helpers: true); // (a method it calls snaps)
+            var next = new Stack<Facts>(learned.Where(f => f.Entry && (f.Snaps || within.Contains(f)) && !StepsAfter(f.Method)));
             while (next.Count > 0)
             {
                 var f = next.Pop();
@@ -78,6 +78,7 @@ namespace PurrNet.Cheetah.CSharp
                 foreach (var e in Seen(f).OfType<ExpressionSyntax>())
                     if (PlacesBody(e, f.Model, out var body, out _, out _) && OwnBody(body, f))
                         f.Transform = Access.Write;
+                Changed(f);
                 foreach (var site in f.Calls)
                     if (facts.TryGetValue(site.Callee, out var callee) && !callee.Entry)
                         next.Push(callee);

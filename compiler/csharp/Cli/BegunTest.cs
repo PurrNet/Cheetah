@@ -212,7 +212,7 @@ static partial class Program
         return problems;
     }
 
-    static string Differs(string what, string whole, string begun)
+    static string Differs(string what, string whole, string begun, string by = "the lowering begun in Unity's compile")
     {
         if (whole == begun)
             return null;
@@ -220,6 +220,6 @@ static partial class Program
         int at = 0;
         while (at < a.Length && at < b.Length && a[at] == b[at])
             at++;
-        return $"{what} of the lowering begun in Unity's compile differ at line {at + 1}: `{b.ElementAtOrDefault(at)}` for `{a.ElementAtOrDefault(at)}`";
+        return $"{what} of {by} differ at line {at + 1}: `{b.ElementAtOrDefault(at)}` for `{a.ElementAtOrDefault(at)}`";
     }
 }

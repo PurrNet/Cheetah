@@ -2498,8 +2498,9 @@ Mix StepMix(Physics physics, bool bounce)
 // so that a game's [Before(Step)] is an error and not a place in the middle of
 // these, after what code wrote has gone to Box2D: the stage is what to name.
 [Stage(PhysicsStages.Step, 20)]
-system Simulate(Time time, mut Physics physics)
+system Simulate(Time time, mut Physics physics, query (Body body, with Far) far)
 {
+    if (HoldLost()) foreach (var row in far) HoldAgain(row.body.id, physics.stamp);
     long stamp = StepWorld(time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
                            physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampFirst,
                            SpinLimit(physics, time.dt), StepMix(physics, false), StepMix(physics, true));
@@ -2525,6 +2526,12 @@ extern system Leave(mut Body body, Physics physics, without Far);
 [Stage(PhysicsStages.Step, 19)]
 [NativeName("b2t_hold_far")]
 extern system HoldFar(Body body, mut Physics physics, with Far);
+
+// ...and again in the step itself, where what ran since has woken one
+[NativeName("b2t_hold_lost")]
+extern bool HoldLost();
+[NativeName("b2t_hold_again")]
+extern void HoldAgain(long body, mut long stamp);
 
 // Which of a body's shapes one is, as an entity: the part it's the shape of,
 // or the body's own entity. A shape that's gone is no entity's.

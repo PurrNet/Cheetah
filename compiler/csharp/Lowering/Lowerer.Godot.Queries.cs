@@ -769,7 +769,7 @@ namespace PurrNet.Cheetah.CSharp
             if (query == null || rewinds == null) return;
             string box = query.Flat ? "Box2D" : "Box3D", physics = query.Flat ? code.Physics2DName : code.PhysicsName;
             bool read = code.Code != null && code.Code.Under<ElementAccessExpressionSyntax>().Any(el => Same(model.GetSymbolInfo(Strip(el.Expression)).Symbol, to));
-            string ignore = GodotQuerySetting(query, "Exclude", call) == "self" ? "body" : "default";
+            string ignore = GodotQuerySetting(query, "Exclude", call) == "self" ? BodyHere : "default";
             string filter = $"{box}.QueryFilter {{ category = -1, mask = {query.Name}_mask }}";
             // HitFromInside: a point's cast, which meets what it starts in, there, with no normal (Godot's is zero too).
             // Box2D's own ray meets it so: without HitFromInside, Godot.RayPast passes it by
@@ -820,7 +820,7 @@ namespace PurrNet.Cheetah.CSharp
             if (query == null || rewinds == null || !(GodotQueryShapeAt(query, call) is string shape)) return;
             string box = query.Flat ? "Box2D" : "Box3D", physics = query.Flat ? code.Physics2DName : code.PhysicsName;
             foreach (string own in new[] { "_hit", "_cast", "_fraction" }) code.Taken.Add(name + own);
-            string ignore = GodotQuerySetting(query, "Exclude", call) == "self" ? "body" : "default";
+            string ignore = GodotQuerySetting(query, "Exclude", call) == "self" ? BodyHere : "default";
             string rest = $"{ignore}, {query.Name}_areas{(query.Flat ? "" : ", true")}, {box}.QueryFilter {{ category = -1, mask = {query.Name}_mask }}";
             string way = $"{shape}, {query.Name}_pos, {query.Name}_rot, {query.Name}_pos + {query.Name}_motion";
             From(at);

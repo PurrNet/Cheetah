@@ -213,11 +213,11 @@ namespace PurrNet.Cheetah.CSharp
             bool switches = false, shapes = false, platforms = false, sizes3D = false, sizes2D = false;
             for (var t = identity; t != null && IsIdentity(t); t = t.BaseType)
             {
-                switches |= facts.Values.Any(f => f.Switches2D && Same(f.Identity, t));
-                shapes |= facts.Values.Any(f => f.Shapes2D && Same(f.Identity, t));
-                platforms |= facts.Values.Any(f => f.Platforms2D && Same(f.Identity, t));
-                sizes3D |= facts.Values.Any(f => f.Sizes3D && Same(f.Identity, t));
-                sizes2D |= facts.Values.Any(f => f.Sizes2D && Same(f.Identity, t));
+                switches |= FactsOn(t).Any(f => f.Switches2D);
+                shapes |= FactsOn(t).Any(f => f.Shapes2D);
+                platforms |= FactsOn(t).Any(f => f.Platforms2D);
+                sizes3D |= FactsOn(t).Any(f => f.Sizes3D);
+                sizes2D |= FactsOn(t).Any(f => f.Sizes2D);
             }
             // ...and its UnityCollider2DShape where it moves its collider or gives it a material (Unity.Physics2D.Materials)
             var needs = new List<string>();

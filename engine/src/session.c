@@ -13304,6 +13304,12 @@ float purr_client_ease_seconds(const purr_client *c)
     return (float)(half < EASE_MOST ? half : EASE_MOST);
 }
 
+void purr_client_add_traffic(const purr_client *c, uint64_t *sent, uint64_t *received)
+{
+    *sent += c->traffic.sent;
+    *received += c->traffic.received;
+}
+
 purr_client_status purr_client_status_of(const purr_client *c)
 {
     purr_client_status status = {
@@ -13682,6 +13688,15 @@ static void keep_traffic(purr_session *s, const traffic t)
     s->traffic.received += t.received;
 }
 
+// Its player's: in a sharded match, of every shard it followed, its home's among them
+static traffic client_traffic(const purr_session *s)
+{
+    traffic t = {0};
+    if (s->shard_client) purr_shard_client_add_traffic(s->shard_client, &t.sent, &t.received);
+    else if (s->client) t = s->client->traffic;
+    return t;
+}
+
 static void drop_stale(purr_session *s)
 {
     if (s->stale) keep_traffic(s, s->stale->traffic);
@@ -13716,7 +13731,7 @@ static void let_go_of_match(purr_session *s)
     if (s->desc.correct_views && (s->client || s->stale || s->server)) {
         s->desc.correct_views(s->desc.user, &(purr_view_correction){.reset = true});
     }
-    if (s->client) keep_traffic(s, s->client->traffic);
+    keep_traffic(s, client_traffic(s));
     if (s->server) keep_traffic(s, s->server->traffic);
     if (s->client && s->client->consensus) {
         consensus_world_free(s->desc.game, &s->kept);
@@ -15054,8 +15069,8 @@ purr_session_status purr_session_status_of(const purr_session *s)
     status.open = s->open;
     status.skipped = s->paused;
     traffic t = s->traffic;
-    const traffic *live[] = {s->server ? &s->server->traffic : NULL, s->client ? &s->client->traffic : NULL,
-                             s->stale ? &s->stale->traffic : NULL};
+    const traffic client = client_traffic(s);
+    const traffic *live[] = {s->server ? &s->server->traffic : NULL, &client, s->stale ? &s->stale->traffic : NULL};
     for (int i = 0; i < 3; i++) {
         if (!live[i]) continue;
         t.sent += live[i]->sent;

@@ -1,0 +1,126 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "filled-maps";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Shop
+{
+    int gold = 40;
+    float at = 2.75;
+    List<int> row = [1, 2, 3];
+    Map<string, float> cooldowns = ["dash": 1.5, "jump": 0.0];
+    Map<Kind, int> levels = [Kind.Sword: 1, Kind.Bow: 2];
+    Map<string, Stock> stock;
+    Set<string> seen = ["sword"];
+}
+
+[Tick]
+system Shop_tick(mut Shop purrSelf)
+{
+    purrSelf.gold -= (purrConst_PRICES_get("bow") ?? 0);
+    if (purrConst_PRICES_has((purrConst_WORDS_get(Kind.Axe) ?? "none")) || purrConst_LOUD().Has(purrSelf.gold))
+    {
+        purrSelf.gold = 0;
+    }
+    foreach (var purrEntry1 in purrConst_PRICES())
+    {
+        purrSelf.cooldowns[purrEntry1.key] = purrEntry1.value;
+    }
+    if (purrSelf.stock.Has("bow"))
+    {
+        purrSelf.stock["bow"].names.Add("short");
+    }
+}
+
+event(EarlySpawned) Shop_open(with Main)
+{
+    Shop_spawn(Spawn(Shop { seen = default }, Transform));
+}
+
+event(Spawned) Shop_start(mut Shop purrSelf)
+{
+    purrSelf.levels = [Kind.Axe: purrSelf.gold, (purrSelf.gold > 3 ? Kind.Bow : Kind.Sword): Shop_total(["a": 1, "b": purrSelf.gold])];
+    mut Map<int, List<int>> marks = [1: [4], 2: []];
+    Set<int> odd = [1, 3, 5];
+    if (marks.Has(2))
+    {
+        marks[2].Add(odd.count);
+    }
+    purrSelf.row[purrCut(purrSelf.at)] = purrCut((purrSelf.at * 2.0));
+    purrSelf.gold = (purrSelf.gold / 3) + (purrCut(purrSelf.at)) + (purrCut(Math.Floor(purrSelf.at)) & 1);
+}
+
+int Shop_total(Map<string, int> of)
+{
+    mut float sum = 0.0;
+    foreach (var purrEntry1 in of)
+    {
+        sum += purrEntry1.value;
+    }
+    return int(sum);
+}
+
+void Shop_constructor() given (mut Shop purrSelf)
+{
+    purrSelf.stock = ["bow": Stock { count = 2, names = ["long"] }];
+    purrSelf.seen = ["sword"];
+}
+
+int purrCut(float x) { return Math.Abs(x) < 2147483648.0 ? int(x) : int(long(x % 4294967296.0)); }
+
+Entity<Shop> Shop_spawn(Entity<Shop> purrMade)
+{
+    Shop_constructor() at purrMade;
+    return purrMade;
+}
+
+Set<int> purrConst_LOUD()
+{
+    return [1, 2];
+}
+
+Map<string, int> purrConst_PRICES()
+{
+    return ["sword": 10, "bow": 5];
+}
+
+int? purrConst_PRICES_get(string k)
+{
+    if (k == "sword") return 10;
+    if (k == "bow") return 5;
+    return null;
+}
+
+bool purrConst_PRICES_has(string k) { return k == "sword" || k == "bow"; }
+
+Map<Kind, string> purrConst_WORDS()
+{
+    return [Kind.Sword: "sword", Kind.Bow: "bow"];
+}
+
+string? purrConst_WORDS_get(Kind k)
+{
+    if (k == Kind.Sword) return "sword";
+    if (k == Kind.Bow) return "bow";
+    return null;
+}
+
+bool purrConst_WORDS_has(Kind k) { return k == Kind.Sword || k == Kind.Bow; }
+
+enum Kind
+{
+    Sword = 0,
+    Bow = 1,
+    Axe = 2
+}
+
+struct Stock
+{
+    int count;
+    List<string> names;
+}

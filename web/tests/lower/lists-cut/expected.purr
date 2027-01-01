@@ -1,0 +1,107 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "lists-cut";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Deck
+{
+    List<Card> cards;
+    List<Card> hand;
+    Map<string, List<Card>> kept;
+    List<int> marks = [4, 5, 6, 7];
+    int drawn;
+    string said;
+}
+
+int Deck_roll(int sides) given (mut Deck purrSelf)
+{
+    return purrSelf.drawn++ % sides;
+}
+
+event(EarlySpawned) Deck_start(with Main)
+{
+    Spawn(Deck, Transform);
+}
+
+event(Spawned) Deck_deal(mut Deck purrSelf)
+{
+    for (float i = 0.0; i < 6.0; i++)
+    {
+        purrSelf.cards.Add(Card { suit = int(i % 2.0), worth = int(i) });
+    }
+    int given1 = Deck_roll(purrSelf.cards.count);
+    int given2 = given1 < 0 ? Math.Max(purrSelf.cards.count + given1, 0) : given1;
+    var card = (given2 >= 0 && given2 < purrSelf.cards.count) ? purrSelf.cards[given2] : null;
+    purrSelf.cards.RemoveAt((given2 < 0 ? Math.Max(purrSelf.cards.count + given2, 0) : given2));
+    if (card != null)
+    {
+        purrSelf.hand.Add(card!);
+    }
+    int given3 = -3.0 < 0.0 ? Math.Max(purrSelf.cards.count + -3, 0) : -3;
+    List<Card> more = purrSlice<Card>(given3, given3 + 2, purrSelf.cards);
+    int purrAt4 = given3;
+    int purrSome4 = 2;
+    int purrFrom4 = purrAt4 < 0 ? Math.Max(purrSelf.cards.count + purrAt4, 0) : Math.Min(purrAt4, purrSelf.cards.count);
+    for (mut int purrGone4 = Math.Min(purrSome4, purrSelf.cards.count - purrFrom4); purrGone4 > 0; purrGone4--) purrSelf.cards.RemoveAt(purrFrom4);
+    List<Card> purrMore5 = more;
+    foreach (Card purrItem in purrMore5) purrSelf.hand.Add(purrItem);
+    purrSelf.kept["a"] = [Card { suit = 3, worth = 1 }];
+    var mine = (purrSelf.kept["a"].count > 0) ? purrSelf.kept["a"][0] : null;
+    if (purrSelf.kept.Has("a"))
+    {
+        purrSelf.kept["a"].RemoveAt(0);
+    }
+    if (mine != null)
+    {
+        purrSelf.hand.Add(mine!);
+    }
+    int given4 = (purrSelf.marks.count - 1) < 0 ? Math.Max(purrSelf.marks.count + (purrSelf.marks.count - 1), 0) : purrSelf.marks.count - 1;
+    var last = (given4 >= 0 && given4 < purrSelf.marks.count) ? purrSelf.marks[given4] : null;
+    purrSelf.marks.RemoveAt((given4 < 0 ? Math.Max(purrSelf.marks.count + given4, 0) : given4));
+    int given5 = Deck_roll(4);
+    int given6 = 1 + Math.Min(Math.Max(given5, 0), purrSelf.marks.count);
+    List<int> some = purrSlice<int>(1, given6, purrSelf.marks);
+    int purrAt11 = 1;
+    int purrSome11 = given5;
+    int purrPut11_0 = 8;
+    int purrPut11_1 = 9;
+    int purrFrom11 = purrAt11 < 0 ? Math.Max(purrSelf.marks.count + purrAt11, 0) : Math.Min(purrAt11, purrSelf.marks.count);
+    for (mut int purrGone11 = Math.Min(purrSome11, purrSelf.marks.count - purrFrom11); purrGone11 > 0; purrGone11--) purrSelf.marks.RemoveAt(purrFrom11);
+    purrSelf.marks.Insert(purrFrom11, purrPut11_0);
+    purrSelf.marks.Insert(purrFrom11 + 1, purrPut11_1);
+    List<int> rest = purrSlice<int>(2, 2147483647, purrSelf.marks);
+    int purrAt12 = 2;
+    int purrFrom12 = purrAt12 < 0 ? Math.Max(purrSelf.marks.count + purrAt12, 0) : Math.Min(purrAt12, purrSelf.marks.count);
+    for (mut int purrGone12 = purrSelf.marks.count - purrFrom12; purrGone12 > 0; purrGone12--) purrSelf.marks.RemoveAt(purrFrom12);
+    purrSelf.said = "" + ((last != null ? $"{last!}" : "undefined")) + " " + (purrJoinText(",", some.Select<string>(purrItem) { return "" + (purrItem); })) + " " + (purrJoinText(",", rest.Select<string>(purrItem) { return "" + (purrItem); }));
+}
+
+/// TypeScript's all.join(between).
+string purrJoinText(string between, List<string> all)
+{
+    mut string text = "";
+    for (mut int i = 0; i < all.count; i++) text = i == 0 ? all[i] : text + between + all[i];
+    return text;
+}
+
+/// TypeScript's all.slice(start, end): a start or an end under 0 counts from the end.
+List<purrItem> purrSlice<purrItem>(int start, int end, List<purrItem> all)
+{
+    int count = all.count;
+    int from = start < 0 ? Math.Max(count + start, 0) : start;
+    int to = end < 0 ? count + end : Math.Min(end, count);
+    mut List<purrItem> some = [];
+    for (mut int i = from; i < to; i++) some.Add(all[i]);
+    return some;
+}
+
+struct Card
+{
+    int suit;
+    int worth;
+}

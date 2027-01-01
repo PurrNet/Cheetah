@@ -47,3 +47,185 @@ export class It extends Simulated {
     next(by: i32): i32 { this.n = this.n * 10 + by; return this.n; }
     @on(Events.Spawned) run() { this.out.push(`${(this.next(1) > 0 ? this.a : this.b).reduce((s, x) => s + x, this.next(2))} ${this.n}`); }
 }
+
+### SetFromObject1
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        ({ x: this.o.n } = { x: 0.25 });
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject2
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        ({ x: this.x } = { x: 0.25 });
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject3
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        let x: f32 = 0; ({ x } = { x: 0.25 }); this.x = x;
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject4
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        ({ x: this.x, y: this.o.n } = { x: 1, y: 2.5 });
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject5
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        ({ x: this.l[this.bump(1)]!.n, y: this.l[this.bump(0)]!.n } = { x: this.bump(2), y: this.bump(3) });
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject6
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        ({ x: this.x, y: this.o.n } = { x: this.o.n + 1, y: this.x + 1 });
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject7
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        let m: i32 = 1, s = "a"; ({ m, s } = { m: m + 1, s: s + m }); this.m = m; this.s = s;
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject8
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        ({ x: this.x, s: this.s } = { s: `${this.bump(3)}`, x: this.bump(4) });
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject9
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        ({ x: this.x } = ({ x: 0.5 }));
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject10: refused PTS0001
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        ({ x: this.x = 3 } = { x: undefined });
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject11
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        let n: f32 = 0; ({ x: n, o: this.o } = { x: 2, o: this.l[1]! }); this.x = n;
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject12
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        ({ m: this.m } = this.bump(1) > 0 ? { m: 5 } : { m: 6 });
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject13
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        for (let i = 0; i < 2; i++) { ({ x: this.x, m: this.m } = { x: this.m + i, m: this.m + 2 }); }
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}
+
+### SetFromObject14
+type ItSpot = { x: f32 };
+class ItOb { n: f32 = 4; }
+export class It extends Simulated {
+    out: string[] = []; o: ItOb = new ItOb(); x: f32 = 0; m: i32 = 0; k: ItSpot = { x: 1 }; trace: i32 = 0; l: ItOb[] = [new ItOb(), new ItOb()]; s: string = ""; a?: ItOb;
+    bump(k: i32 = 1): i32 { this.trace = this.trace * 10 + k; return k; }
+    @on(Events.Spawned) run() {
+        
+        ({ x: this.x, y: this.m } = { ...this.k, y: 2 });
+        this.out.push(`${this.o.n} ${this.x} ${this.m} ${this.trace} ${this.l[0]!.n} ${this.l[1]!.n} ${this.s}`);
+    }
+}

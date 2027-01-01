@@ -57,6 +57,19 @@ namespace PurrNet.Cheetah.CSharp
             return true;
         }
 
+        bool layerMatrixSettled2D;
+
+        // ...those learned before the one that changes it too
+        void LayerMatrixLate2D()
+        {
+            if (layerMatrixSettled2D || !layerMatrixLive2D)
+                return;
+            layerMatrixSettled2D = true;
+            foreach (var f in learned)
+                if (f.LayerReads2D)
+                    Unsettle(f);
+        }
+
         // A method that reads the matrix of a game whose code changes it is handed the statics, as one that changes it is
         void SettleLayerReads2D(Facts f)
         {
