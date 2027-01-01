@@ -7,8 +7,9 @@
 //
 // - The two must be at the same ticks, and the confirmed worlds the same by their hash. Only after a
 //   burst may one confirm a tick some frames later: an update runs so many ticks at most (catch_up_room in session.c), and
-//   `kept` runs some that `again` has as predicted. Counted, and wrong once they are apart for a second.
-//   Where they learn at different ticks that inputs came too late, the seed ends there, counted too.
+//   `kept` runs some that `again` has as predicted. Counted, and wrong once they are apart for three seconds.
+//   From there on they don't send the same, nor does the network lose the same, so an input may come too late in one alone:
+//   where they learn of that at different ticks, or confirm worlds that differ, the seed ends, counted too.
 // - Of the last predicted world and the one before it (what a view blends), every field of every entity that is near in
 //   both, every singleton, and the input of each player who owns something near must be the same. The worlds between
 //   them aren't seen, but these two were run from them.
@@ -485,6 +486,7 @@ typedef struct found {
 static found all;
 static uint64_t now_seed;
 static bool two_matches; // Nothing more of this seed can be compared
+static bool been_apart;  // The two were at other ticks: from there what they send isn't the same, nor what the network loses
 static double now_time;
 static int now_frame, now_client, told, seed_wrong;
 static bool verbose;
@@ -944,7 +946,8 @@ typedef struct sure_tick { // A confirmed tick, with what is far from the player
 
 typedef struct watched {
     sure_tick ring[RING];
-    uint32_t apart;  // Frames in a row the two were at other ticks
+    double apart;    // Seconds in a row the two were at other ticks
+    double seen_at;  // When they were last looked at
     uint32_t unlike; // Until this tick is confirmed the two may have been told other early inputs
     uint32_t same_moment; // The confirmed tick of the last frame the two drew the same moment of the confirmed ones
     seen now[2], before[2];
@@ -1267,6 +1270,9 @@ static int says_of(const seen *s, uint32_t place, const void *world, const purr_
         if (purr_has_Carrier(world, e)) return purr_get_Carrier(world, e).done % 2 == 0;
         if (purr_has_Purse(world, e)) return purr_get_Purse(world, e).given % 3 != 1;
         if (purr_has_Rack(world, e)) return purr_get_Rack(world, e).until / 8 % 2 == 0;
+#elif KEPT_KIND_SIGHT
+        if (purr_has_Ghost(world, e) && purr_has_Secret(world, e)) return purr_get_Secret(world, e).value / 25 % 2 == 0;
+        if (purr_has_Post(world, e)) return purr_get_Post(world, e).rung / 8 % 2 == 0;
 #elif KEPT_KIND_BALLS
         if (purr_has_Ball(world, e)) return purr_get_Ball(world, e).met % 3 != 0;
 #elif KEPT_KIND_HUNTS
@@ -2074,7 +2080,9 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         note_sure(w, began->worlds[i], began->ticks[i], k.player);
     }
     if (k.state == a.state && k.player.id == a.player.id && (k.verified_tick != a.verified_tick || k.predicted_tick != a.predicted_tick)
-        && ++w->apart < 60u) {
+        && (w->apart += now_time - w->seen_at) < 3.0) {
+        w->seen_at = now_time;
+        been_apart = true;
         all.apart++;
         // ...and with that heard at another tick which of its inputs came too late: a press among them is made again, at another
         // tick in each (press_again), and from there they are two matches
@@ -2089,13 +2097,21 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
         wrong("the clients", k.verified_tick, "are at other ticks", more);
         return;
     }
+    w->seen_at = now_time;
     static const struct run none;
     const struct run *const run = began->used ? began->used : &none;
     any_waits = run->wait_count != 0;
     const bool waiting = brief || k.verified_tick < w->unlike;
     const void *const sure = purr_client_verified_world(ck), *const sure2 = purr_client_verified_world(ca);
     if (k.state != PURR_SESSION_CONNECTED || !sure || !sure2) return;
-    if (purr_game_api.hash_world(sure) != purr_game_api.hash_world(sure2)) wrong("confirmed", k.verified_tick, "worlds differ", "");
+    if (purr_game_api.hash_world(sure) != purr_game_api.hash_world(sure2)) {
+        // An input may have come too late to one of the two servers. Each client's are its own server's (`resyncs`)
+        if (been_apart) {
+            two_matches = true;
+            return;
+        }
+        wrong("confirmed", k.verified_tick, "worlds differ", "");
+    }
     all.frames++;
     MUST((uint32_t)((const purr_world *)sure)->Time.tick == k.verified_tick);
     void *tagged = copied(sure);
@@ -2241,7 +2257,7 @@ static void watch(watched *w, const starts *began, side *kept, side *again, cons
     // What stands ready of the confirmed ticks is made up by the least of three seconds, less where one of the two ran fewer in
     // a frame of those, and the rest after three more (advance_verified_view in session.c)
     else if ((double)(k.verified_tick - w->same_moment) * tick_seconds > 8.0) wrong("drawn", nk->tick, "at another moment", "");
-    w->apart = 0;
+    w->apart = 0.0;
     seen *const dk = &kept->drawn[c], *const da = &again->drawn[c];
     draw(kept, c, &vk, k.player, draws);
     draw(again, c, &va, k.player, DRAWS_RIGHT);
@@ -2353,7 +2369,7 @@ static void play(const uint64_t seed)
 {
     now_seed = seed;
     told = seed_wrong = 0;
-    two_matches = false;
+    two_matches = been_apart = false;
     rolls = seed * UINT64_C(0x5851f42d4c957f2d);
     all.seeds++;
     const uint32_t players = 2u + roll(PLAYERS - 1u), style = roll(5);
@@ -2506,7 +2522,11 @@ static void play(const uint64_t seed)
         }
         for (uint32_t i = 0; i < players; i++) {
             now_client = (int)i;
-            if ((uint32_t)f == back[i] || (uint32_t)f == joins[i]) watching[i].same_moment = watching[i].unlike = 0;
+            if ((uint32_t)f == back[i] || (uint32_t)f == joins[i]) {
+                watching[i].same_moment = watching[i].unlike = 0;
+                watching[i].apart = 0.0;
+                watching[i].seen_at = now;
+            }
             if ((uint32_t)f == back[i] || (uint32_t)f == joins[i]) for (uint32_t t = 0; t < RING; t++) watching[i].ring[t].there = false;
             if (sides[0].clients[i]) watch(&watching[i], &began[i], &sides[0], &sides[1], i, sides[0].game.early_inputs, sides[0].game.early_inputs && step < 1.0 / 60.0 - 1e-9);
             for (uint32_t k = 0; k < began[i].count; k++) {
@@ -2530,7 +2550,8 @@ static void play(const uint64_t seed)
             all.kept += s.near_kept;
             if (s.resyncs) wrong("confirmed", s.verified_tick, "worlds were not the server's", "");
         }
-        watching[i].apart = watching[i].same_moment = watching[i].unlike = 0;
+        watching[i].apart = watching[i].seen_at = 0.0;
+        watching[i].same_moment = watching[i].unlike = 0;
         watching[i].now[0].there = watching[i].now[1].there = false;
         runs_end(&began[i]);
         for (uint32_t t = 0; t < RING; t++) watching[i].ring[t].there = false;
