@@ -1,0 +1,51 @@
+src/kart.ts: ported
+--- src/kart.ts
++++ src/kart.ts (ported)
+@@ -1,8 +1,10 @@
+ // The karts of a page that draws with Three.js: what its loop hands over is in seconds.
+ 
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
++
+ export type Lane = "left" | "middle" | "right";
+ 
+-export class Kart {
++export class Kart extends Simulated {
+   x = 0;
+   speed = 0;
+   lane: Lane = "middle";
+@@ -9,11 +11,13 @@
+   private boost = 0;
+ 
+   constructor(private readonly top: number) {
++    super();
+     this.speed = top / 2;
+   }
+ 
+   /** Each frame, with the seconds since the last. */
+-  update(dt: number): void {
++  @simulate update(): void {
++    let dt = Match.deltaTime;
+     dt = Math.min(dt, 0.1);
+     this.speed = Math.min(this.top, this.speed + 4 * dt);
+     if (this.boost > 0) this.boost -= dt;
+@@ -25,4 +29,4 @@
+   }
+ }
+ 
+-export class Coin { angle = 0; update(time: number, dt: number) { this.angle += 2 * dt; } }
++export class Coin extends Simulated { angle = 0; @simulate update() { const dt = Match.deltaTime; this.angle += 2 * dt; } }
+
+Done:
+  src/kart.ts:7: simulated: Kart
+  src/kart.ts:19: tick: update: dt was in seconds
+  src/kart.ts:32: simulated: Coin
+  src/kart.ts:32: tick: update: dt was in seconds
+
+Left for you (4 things):
+  src/main.ts:5: The page can't make a Kart. Make it in a @simulate, @on or @command method.
+  src/main.ts:5: The page can't make a Coin. Make it in a @simulate, @on or @command method.
+  src/main.ts:9: The match calls Kart.update each tick. Take this call out.
+  src/main.ts:10: The match calls Coin.update each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

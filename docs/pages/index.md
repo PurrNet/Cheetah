@@ -67,6 +67,12 @@ they share.
 | [Making your scripts simulated](porting.md) | Moving an ordinary Godot script or game into the match, and what each thing becomes |
 :::
 
+:::web
+| Page | What it answers |
+|---|---|
+| [Making your scripts simulated](porting.md) | `purr port`: moving the classes of a game you have into the match, and what each thing becomes |
+:::
+
 :::unity godot godot-csharp unreal web
 | Page | What it answers |
 |---|---|

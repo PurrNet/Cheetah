@@ -1,0 +1,276 @@
+diff --git a/src/car.ts b/src/car.ts
+index 762f6e0..6f4ab79 100644
+--- a/src/car.ts
++++ b/src/car.ts
+@@ -1,39 +1,32 @@
+-import { Match, simulate, Simulated } from "@purrnet/cheetah";
+-import * as THREE from "three";
++import { Events, Match, on, Quat, simulate, Simulated, Vec3 } from "@purrnet/cheetah";
+ import type { Keys } from "./keys";
+ 
+ export class Car extends Simulated {
+-    readonly mesh = new THREE.Group();
+-    readonly velocity = new THREE.Vector3();
++    velocity = Vec3.zero;
+     speed = 0;
+     heading = 0;
+     score = 0;
+     private stunned = 0;
+ 
+-    constructor(scene: THREE.Scene, private keys: Keys) {
+-        super();
+-        const body = new THREE.Mesh(new THREE.BoxGeometry(1, 0.5, 2), new THREE.MeshStandardMaterial({ color: "#f6b73c" }));
+-        body.position.y = 0.5;
+-        this.mesh.add(body);
+-        scene.add(this.mesh);
++    @on(Events.PlayerJoined) static join(e: Events.PlayerJoined) {
++        Car.spawn({ owner: e.player });
+     }
+ 
+-    @simulate update() {
++    @simulate update(keys: Keys) {
+         const delta = Match.deltaTime;
+         if (this.stunned > 0) {
+             this.stunned -= delta;
+         } else {
+-            if (this.keys.forward) this.speed += 12 * delta;
+-            if (this.keys.back) this.speed -= 20 * delta;
+-            if (this.keys.left) this.heading += 2 * delta;
+-            if (this.keys.right) this.heading -= 2 * delta;
++            if (keys.forward) this.speed += 12 * delta;
++            if (keys.back) this.speed -= 20 * delta;
++            if (keys.left) this.heading += 2 * delta;
++            if (keys.right) this.heading -= 2 * delta;
+         }
+         this.speed *= 1 - 0.8 * delta;
+-        this.velocity.set(Math.sin(this.heading), 0, Math.cos(this.heading)).multiplyScalar(this.speed);
+-        this.mesh.position.addScaledVector(this.velocity, delta);
+-        this.mesh.position.x = THREE.MathUtils.clamp(this.mesh.position.x, -20, 20);
+-        this.mesh.position.z = THREE.MathUtils.clamp(this.mesh.position.z, -20, 20);
+-        this.mesh.rotation.y = this.heading;
++        this.velocity = new Vec3(Math.sin(this.heading), 0, Math.cos(this.heading)).scale(this.speed);
++        const to = this.position.add(this.velocity.scale(delta));
++        this.position = new Vec3(Math.max(-20, Math.min(20, to.x)), to.y, Math.max(-20, Math.min(20, to.z)));
++        this.rotation = Quat.euler(0, this.heading, 0);
+     }
+ 
+     hit() {
+diff --git a/src/coin.ts b/src/coin.ts
+index a0621d6..c55556b 100644
+--- a/src/coin.ts
++++ b/src/coin.ts
+@@ -1,40 +1,48 @@
+-import { Match, simulate, Simulated } from "@purrnet/cheetah";
+-import * as THREE from "three";
+-import type { Car } from "./car";
++import { Events, Match, on, Quat, simulate, Simulated, Vec3, view } from "@purrnet/cheetah";
++import type { Object3D } from "three";
++import { Car } from "./car";
+ 
+ export class Coin extends Simulated {
+-    readonly mesh: THREE.Mesh;
+     taken = false;
+     private age = 0;
+     private wait = 0;
+ 
+-    constructor(scene: THREE.Scene, public x: number, public z: number) {
++    constructor(public x: number, public z: number) {
+         super();
+-        this.mesh = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.1), new THREE.MeshStandardMaterial({ color: "#ffe066" }));
+-        this.mesh.position.set(x, 1, z);
+-        scene.add(this.mesh);
++        this.position = new Vec3(x, 1, z);
+     }
+ 
+-    @simulate update(car: Car) {
++    @on(Events.Started) static open() {
++        new Coin(0, 5);
++        new Coin(4, 9);
++        new Coin(-3, 12);
++    }
++
++    @simulate update() {
+         const delta = Match.deltaTime;
+         this.age += delta;
+-        this.mesh.rotation.y = this.age * 3;
+-        this.mesh.position.y = 1 + Math.sin(this.age * 2) * 0.2;
++        this.rotation = Quat.euler(0, this.age * 3, 0);
++        this.position = new Vec3(this.x, 1 + Math.sin(this.age * 2) * 0.2, this.z);
+         if (this.taken) {
+             this.wait -= delta;
+             if (this.wait <= 0) {
+                 this.taken = false;
+-                this.mesh.visible = true;
+             }
+             return;
+         }
+-        const dx = car.mesh.position.x - this.x;
+-        const dz = car.mesh.position.z - this.z;
+-        if (dx * dx + dz * dz < 2) {
+-            this.taken = true;
+-            this.wait = 2.01;
+-            this.mesh.visible = false;
+-            car.score++;
++        for (const car of Car.findAll()) {
++            const dx = car.position.x - this.x;
++            const dz = car.position.z - this.z;
++            if (dx * dx + dz * dz < 2) {
++                this.taken = true;
++                this.wait = 2.01;
++                car.score++;
++                return;
++            }
+         }
+     }
++
++    @view show(model: Object3D) {
++        model.visible = !this.taken;
++    }
+ }
+diff --git a/src/ghost.ts b/src/ghost.ts
+index f3d3f89..eafdf93 100644
+--- a/src/ghost.ts
++++ b/src/ghost.ts
+@@ -1,17 +1,17 @@
+-import { Match, simulate, Simulated } from "@purrnet/cheetah";
+-import * as THREE from "three";
+-import type { Car } from "./car";
++import { Events, Match, on, Quat, simulate, Simulated, Vec3 } from "@purrnet/cheetah";
++import { Car } from "./car";
+ 
+ export class Ghost extends Simulated {
+-    readonly mesh: THREE.Mesh;
+-    private direction = new THREE.Vector3();
+     private rest = 0;
+ 
+-    constructor(scene: THREE.Scene, x: number, z: number, private car: Car) {
++    constructor(x: number, z: number) {
+         super();
+-        this.mesh = new THREE.Mesh(new THREE.SphereGeometry(0.6), new THREE.MeshStandardMaterial({ color: "#c8e0ff" }));
+-        this.mesh.position.set(x, 0.6, z);
+-        scene.add(this.mesh);
++        this.position = new Vec3(x, 0.6, z);
++    }
++
++    @on(Events.Started) static open() {
++        new Ghost(1, 18);
++        new Ghost(-15, 3);
+     }
+ 
+     @simulate update() {
+@@ -20,15 +20,17 @@ export class Ghost extends Simulated {
+             this.rest -= delta;
+             return;
+         }
+-        this.direction.subVectors(this.car.mesh.position, this.mesh.position);
+-        this.direction.y = 0;
+-        if (this.direction.length() < 1.5) {
+-            this.car.hit();
+-            this.rest = 1.01;
++        for (const car of Car.findAll()) {
++            const way = car.position.sub(this.position);
++            const direction = new Vec3(way.x, 0, way.z);
++            if (direction.length() < 1.5) {
++                car.hit();
++                this.rest = 1.01;
++                return;
++            }
++            this.position = this.position.add(direction.normalized().scale(3 * delta));
++            this.rotation = Quat.lookRotation(car.position.sub(this.position));
+             return;
+         }
+-        this.direction.normalize();
+-        this.mesh.position.addScaledVector(this.direction, 3 * delta);
+-        this.mesh.lookAt(this.car.mesh.position);
+     }
+ }
+diff --git a/src/keys.ts b/src/keys.ts
+index ede6fde..7fb637b 100644
+--- a/src/keys.ts
++++ b/src/keys.ts
+@@ -1,24 +1,16 @@
+-export class Keys {
+-    private held = new Set<string>();
++import { Input, type Devices } from "@purrnet/cheetah";
+ 
+-    constructor() {
+-        addEventListener("keydown", (e) => this.held.add(e.code));
+-        addEventListener("keyup", (e) => this.held.delete(e.code));
+-    }
+-
+-    get forward() {
+-        return this.held.has("KeyW") || this.held.has("ArrowUp");
+-    }
+-
+-    get back() {
+-        return this.held.has("KeyS") || this.held.has("ArrowDown");
+-    }
+-
+-    get left() {
+-        return this.held.has("KeyA") || this.held.has("ArrowLeft");
+-    }
++export class Keys extends Input {
++    forward = false;
++    back = false;
++    left = false;
++    right = false;
+ 
+-    get right() {
+-        return this.held.has("KeyD") || this.held.has("ArrowRight");
++    sample(devices: Devices) {
++        const { w, a, s, d, upArrow, downArrow, leftArrow, rightArrow } = devices.keyboard;
++        this.forward = w.pressed || upArrow.pressed;
++        this.back = s.pressed || downArrow.pressed;
++        this.left = a.pressed || leftArrow.pressed;
++        this.right = d.pressed || rightArrow.pressed;
+     }
+ }
+diff --git a/src/main.ts b/src/main.ts
+index c11b240..e5334dc 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -1,8 +1,9 @@
++import { Simulation } from "@purrnet/three";
+ import * as THREE from "three";
+ import { Car } from "./car";
+ import { Coin } from "./coin";
++import { game } from "./game/game.js";
+ import { Ghost } from "./ghost";
+-import { Keys } from "./keys";
+ 
+ const renderer = new THREE.WebGLRenderer();
+ renderer.setSize(640, 360);
+@@ -14,17 +15,23 @@ scene.add(new THREE.HemisphereLight("#ffffff", "#263244", 2));
+ const camera = new THREE.PerspectiveCamera(60, 640 / 360, 0.1, 200);
+ camera.position.set(0, 20, -20);
+ 
+-const car = new Car(scene, new Keys());
+-const coins = [new Coin(scene, 0, 5), new Coin(scene, 4, 9), new Coin(scene, -3, 12)];
+-const ghosts = [new Ghost(scene, 1, 18, car), new Ghost(scene, -15, 3, car)];
++const sim = await Simulation.load(game, { scene, start: true });
++sim.models(Car, () => {
++    const mesh = new THREE.Group();
++    const body = new THREE.Mesh(new THREE.BoxGeometry(1, 0.5, 2), new THREE.MeshStandardMaterial({ color: "#f6b73c" }));
++    body.position.y = 0.5;
++    mesh.add(body);
++    return mesh;
++});
++sim.models(Coin, () => new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.1), new THREE.MeshStandardMaterial({ color: "#ffe066" })));
++sim.models(Ghost, () => new THREE.Mesh(new THREE.SphereGeometry(0.6), new THREE.MeshStandardMaterial({ color: "#c8e0ff" })));
+ 
+-const clock = new THREE.Clock();
+ renderer.setAnimationLoop(() => {
+-    const delta = Math.min(clock.getDelta(), 0.05);
+-    car.update(delta);
+-    for (const coin of coins) coin.update(delta, car);
+-    ghosts.forEach((ghost) => ghost.update(delta));
+-    camera.lookAt(car.mesh.position);
+-    score.textContent = `${car.score}`;
++    sim.frame();
++    const car = sim.entities(Car).find((one) => one.isOwner);
++    if (car) {
++        camera.lookAt(car.position.x, car.position.y, car.position.z);
++        score.textContent = `${car.score}`;
++    }
+     renderer.render(scene, camera);
+ });

@@ -1,0 +1,108 @@
+src/ghost.ts: ported
+--- src/ghost.ts
++++ src/ghost.ts (ported)
+@@ -1,16 +1,20 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
++
+ // A constructor's parameter that is a field, and a method of another name of Simulated's, which stays for the developer
+-export class Ghost {
++export class Ghost extends Simulated {
+   seen = 0;
+ 
+-  constructor(public alive: boolean) {
+-    if (alive) this.seen = 1;
++  constructor(public isAlive: boolean) {
++    super();
++    if (isAlive) this.seen = 1;
+   }
+ 
+-  update(dt: number): void {
+-    if (this.alive) this.seen += dt;
++  @simulate update(): void {
++    const dt = Match.deltaTime;
++    if (this.isAlive) this.seen += dt;
+   }
+ 
+   destroy(): void {
+-    this.alive = false;
++    this.isAlive = false;
+   }
+ }
+src/rock.ts: ported
+--- src/rock.ts
++++ src/rock.ts (ported)
+@@ -1,20 +1,23 @@
++import { Match, simulate, Simulated } from "@purrnet/cheetah";
++
+ // `alive` is a name of Simulated's: it gets another wherever it's known what is meant
+ export interface Living {
+-  alive: boolean;
++  isAlive: boolean;
+ }
+ 
+-export class Rock implements Living {
+-  alive = true;
++export class Rock extends Simulated implements Living {
++  isAlive = true;
+   hp = 3;
+ 
+-  update(dt: number): void {
++  @simulate update(): void {
++    const dt = Match.deltaTime;
+     this.hp -= dt;
+-    if (this.hp <= 0) this.alive = false;
++    if (this.hp <= 0) this.isAlive = false;
+   }
+ }
+ 
+ export class BigRock extends Rock {
+   hit(): void {
+-    this.alive = this.hp > 1;
++    this.isAlive = this.hp > 1;
+   }
+ }
+src/main.ts: ported
+--- src/main.ts
++++ src/main.ts (ported)
+@@ -3,8 +3,8 @@
+ import { Ghost } from "./ghost.js";
+ 
+ const rocks: Rock[] = [new Rock(), new BigRock()], lamp = new Lamp(), ghost = new Ghost(false);
+-const isGone = ({ alive }: Living): boolean => !alive;
+-const count = (all: readonly Living[]): number => all.filter(one => one.alive).length;
++const isGone = ({ isAlive: alive }: Living): boolean => !alive;
++const count = (all: readonly Living[]): number => all.filter(one => one.isAlive).length;
+ let last = 0;
+ requestAnimationFrame(function frame(now: number): void {
+   const dt = (now - last) / 1000;
+@@ -11,8 +11,8 @@
+   last = now;
+   for (const rock of rocks) {
+     rock.update(dt);
+-    const { alive: still } = rock, alive = still && !isGone(rock);
+-    document.title = `${alive} ${count(rocks)} ${isGone({ alive })}`;
++    const { isAlive: still } = rock, alive = still && !isGone(rock);
++    document.title = `${alive} ${count(rocks)} ${isGone({ isAlive: alive })}`;
+   }
+   ghost.update(dt);
+   if (lamp.alive) lamp.alive = false;
+
+Done:
+  src/ghost.ts:4: simulated: Ghost
+  src/ghost.ts:7: fixed: alive to isAlive: Simulated has one already
+  src/ghost.ts:12: tick: update: dt was in seconds
+  src/rock.ts:5: fixed: alive to isAlive: Simulated has one already
+  src/rock.ts:8: simulated: Rock
+  src/rock.ts:12: tick: update: dt was in seconds
+  src/main.ts:6: fixed: alive to isAlive: Simulated has one already
+
+Left for you (6 things):
+  src/ghost.ts:17: PTS0006: Simulated has a destroy already. Rename Ghost's.
+  src/main.ts:5: The page can't make a Ghost. Make it in a @simulate, @on or @command method.
+  src/main.ts:5: The page can't make a Rock. Make it in a @simulate, @on or @command method.
+  src/main.ts:5: The page can't make a BigRock. Make it in a @simulate, @on or @command method.
+  src/main.ts:13: The match calls Rock.update each tick. Take this call out.
+  src/main.ts:17: The match calls Ghost.update each tick. Take this call out.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)
