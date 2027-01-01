@@ -197,7 +197,7 @@ bool MixSet(Controller c, Animated a, int layer, LayerPlay l, int set, float sha
     AddLeft(c, a, layer, l, set, to.count == 0 && c.mixesLooks && Swaps(c, set) ? Math.Max(back, SinceHalf(c, a, layer, l)) : back, from);
     // A state's values stay whole on the way to one that leaves them be, and come in over what's there
     var fades = to.count > 0 || (l.next >= 0 && PutsBack(c, a, layer, l.next));
-    if (from.count == 0 && fades && c.mixesLooks && !Swaps(c, set)) w = FrameByFrame(w, l.duration);
+    if (from.count == 0 && fades && c.mixesLooks && !Swaps(c, set) && !PutsBack(c, a, layer, l.state)) w = FrameByFrame(w, l.duration);
     var stays = from.count > 0 ? 1 - share : fades ? 1 - w * share : 1;
     for (var i = now.count - 1; i >= 0; i--)
     {
