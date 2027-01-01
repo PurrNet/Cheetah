@@ -22408,6 +22408,7 @@ static void gen_hear_availability_phase(gen *g, const decl *event, const bool hi
     const char *name = type_cname(event);
     sb_printf(o, "    if (%s) { // %s reads only the state previously permitted to this machine\n", hidden ? "hide && had" : "w", name);
     sb_printf(o, "        const purr_world *const from = %s, *const other = %s;\n", hidden ? "had" : "w", hidden ? "w" : "had");
+    if (g->heard_objects) sb_put(o, "        purr_stores_use((purr_store *)(uintptr_t)from->purr_stores); // What's said of an object is what it was there\n");
     sb_put(o, "        const uint32_t purr_from = events->build == PURR_HEARD_BUILD ? events->size : 0u;\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (!heard_for(prog, event, a)) continue;
@@ -22517,8 +22518,10 @@ static void gen_hear_arrived(gen *g)
               "    if (destroyed_count > 1u) qsort(ordered, destroyed_count, sizeof *ordered, purr_available_entity_compare);\n"
               "    destroyed = ordered;\n"
               "    purr_listening = events;\n");
+    if (g->heard_objects) sb_put(o, "    purr_store *const purr_stores_were = purr_active_stores;\n");
     gen_hear_availability_phase(g, prog->hidden, true);
     gen_hear_availability_phase(g, prog->shown, false);
+    if (g->heard_objects) sb_put(o, "    purr_stores_use(purr_stores_were);\n");
     sb_put(o, "    purr_listening = NULL;\n    free(ordered);\n}\n\n");
     if (hears_arrivals(prog)) {
         sb_put(o, "static void purr_world_hear_arrived(const purr_world *w, const purr_world *had, purr_event_log *events)\n{\n"
