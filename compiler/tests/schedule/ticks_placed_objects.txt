@@ -1,0 +1,54 @@
+ticks_placed_objects: 8 systems each tick, 4 stages deep; 8 can run alongside others.
+A system starts once everything it runs after is done.
+
+stage 1  Looks  (per entity)
+         writes Looker
+         reads any entity's Transform, through World
+         alongside Fill_Rack, Fill_Hands
+stage 1  Fill_Rack  (per entity)
+         reads Gun
+         writes Rack
+         on one thread: it makes objects of List<Entity> (ticks_placed_objects.purr:31)
+         alongside Looks, Fill_Hands, Place, Holds, Holds_All
+stage 1  Fill_Hands  (per entity)
+         reads Gun
+         writes Hands
+         on one thread: it makes objects of Grip (ticks_placed_objects.purr:38)
+         alongside Looks, Fill_Rack, Place, Racks, Others
+
+stage 2  Place  (per entity)
+         reads Posed
+         writes Transform
+         after Looks: it reads Transform.localPosition, which this writes
+         alongside Fill_Rack, Fill_Hands
+
+stage 3  Racks  (per entity)
+         writes Rack
+         reads any entity's Transform, through World
+         after Fill_Rack: it writes Rack.tips and List<Entity>, which this reads
+         after Place: it writes Transform.localPosition, which this reads
+         alongside Fill_Hands, Holds, Holds_All
+stage 3  Holds  (per entity)
+         writes Hands
+         reads any entity's Transform, through World
+         after Fill_Hands: it writes Hands.grip and Grip, which this reads
+         after Place: it writes Transform.localPosition, which this reads
+         alongside Fill_Rack, Racks, Others
+
+stage 4  Others  (per entity)
+         writes Rack
+         reads any entity's Transform, through World
+         after Fill_Rack: it writes Rack.others and List<Entity>, which this reads (and through Racks)
+         after Place: it writes Transform.localPosition, which this reads (and through Racks)
+         after Racks: both write Rack.seen
+         alongside Fill_Hands, Holds, Holds_All
+stage 4  Holds_All  (per entity)
+         writes Hands
+         reads any entity's Transform, through World
+         after Fill_Hands: it writes Grip and List<Grip>, which this reads (and through Holds)
+         after Place: it writes Transform.localPosition, which this reads (and through Holds)
+         after Holds: both write Hands.seen
+         alongside Fill_Rack, Racks, Others
+
+Event handlers, at the end of the tick, as their events are sent:
+         EarlySpawned: Fill

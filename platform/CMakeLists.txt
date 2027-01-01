@@ -324,6 +324,13 @@ target_link_libraries(purr_platform_embed_desync PRIVATE purr_platform)
 if(NOT PURR_WEB)
     add_test(NAME purr_platform_embed_desync COMMAND purr_platform_embed_desync)
     set_tests_properties(purr_platform_embed_desync PROPERTIES TIMEOUT 60)
+    # ...and one whose objects are in a store, which are shown as another program has them
+    purr_add_game(purr_platform_embed_desync_stored SOURCES tests/embed_desync.purr NAME game EMBED OBJECTS_STORED
+        HOST tests/embed_desync.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    target_include_directories(purr_platform_embed_desync_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests" src)
+    target_link_libraries(purr_platform_embed_desync_stored PRIVATE purr_platform)
+    add_test(NAME purr_platform_embed_desync_stored COMMAND purr_platform_embed_desync_stored)
+    set_tests_properties(purr_platform_embed_desync_stored PROPERTIES TIMEOUT 60)
 endif()
 
 # Shared view-packet reader, schema parser, row diff, and command encoder (purr/embed_view.h)

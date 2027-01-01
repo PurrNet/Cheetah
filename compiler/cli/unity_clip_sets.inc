@@ -3,8 +3,9 @@
 // A hitbox a clip turns on for the frames of its swing is off all along in the match, which plays a clip's places, turns and
 // sizes alone. So each clip that a PurrAnimator or one of Unity's own plays is looked through for a curve that turns an
 // object or its collider on or off, or sets a value of a collider, a body or a simulated class, and that is said at the clip,
-// once, with what to write. A warning alone: nothing is baked another way. A PurrAnimator's clips come as the editor lists
-// their curves (PurrAnimators.cs's Curves), and Unity's own as their files have them (unity_animated.inc).
+// once, with what to write. Nothing plays what a PurrAnimator's clip does to the looks alone either, as a sprite's swap or a
+// renderer's Enabled, and that is said with it. A warning alone: nothing is baked another way. A PurrAnimator's clips come as
+// the editor lists their curves (PurrAnimators.cs's Curves), and Unity's own as their files have them (unity_animated.inc).
 
 typedef struct clip_set {
     char *path;         // The object's, from the animator's, whose own is ""
@@ -90,6 +91,18 @@ static const owned *clip_sets_component(const node *n, const clip_set *s)
 
 #define CLIP_NAMES 8 // How many properties of one component are named
 
+// Whether a curve is of something the match has no part in: the looks', or a script's that isn't simulated. One that holds a
+// number may hold what was saved, which nothing here has
+static bool clip_sets_looks(const node *n, const clip_set *s)
+{
+    if (purr_twin_scripted(s->type) || purr_twin_named(s->type) || strstr(s->type, "Collider") || strcmp(s->type, "CharacterController") == 0) return false;
+    for (int i = 0; i < n->owned_count; i++) {
+        const map_component *c = n->owned[i].component;
+        if (c->identity && c->class_name && strcmp(c->class_name, s->type) == 0) return false;
+    }
+    return s->least != s->most;
+}
+
 // A property as the Inspector has it: "Is Trigger" for m_IsTrigger, "Size" for m_Size.x
 static void clip_sets_name(text *t, const char *property)
 {
@@ -105,6 +118,7 @@ static void clip_sets_name(text *t, const char *property)
 typedef struct clip_does {
     const node *on;
     const owned *component; // NULL for the object itself
+    const char *looks;      // The class of one that the match has no part in
     bool switches;          // Turns it on or off. Else sets these of it, each once
     const char *names[CLIP_NAMES];
     int name_count;
@@ -112,7 +126,8 @@ typedef struct clip_does {
 
 static void clip_does_named(text *t, const clip_does *d, const int more)
 {
-    if (!d->component) puts_(t, d->on->name);
+    if (d->looks) putf(t, "%s's %s", d->on->name, strrchr(d->looks, '.') ? strrchr(d->looks, '.') + 1 : d->looks);
+    else if (!d->component) puts_(t, d->on->name);
     else {
         const int kind = physics_kind_named(d->component->component);
         putf(t, "%s's %s", d->on->name, kind >= 0 ? physics_said_key(kind) : d->component->component->name);
@@ -131,7 +146,7 @@ static void clip_sets_said(const node *n, const clip_sets *sets, const char *fil
         return;
     }
     clip_does *does = NULL;
-    int count = 0, capacity = 0, switched = 0;
+    int count = 0, capacity = 0, switched = 0, seen = 0;
     bool on = false, off = false;
     for (int i = 0; i < sets->count; i++) {
         const clip_set *s = &sets->items[i];
@@ -139,25 +154,30 @@ static void clip_sets_said(const node *n, const clip_sets *sets, const char *fil
         if (!to) continue;
         const bool object = strcmp(s->type, "GameObject") == 0, switches = strcmp(s->property, object ? "m_IsActive" : "m_Enabled") == 0;
         const owned *o = object ? NULL : clip_sets_component(to, s);
-        if (object ? !switches || (!played && !clip_sets_matter(to)) : !o) continue;
+        const char *looks = played && !object && !o && clip_sets_looks(to, s) ? s->type : NULL;
+        if (object ? !switches || (!played && !clip_sets_matter(to)) : !o && !looks) continue;
         if (!object && !played && clip_sets_solid(physics_kind_named(o->component)) && !clip_sets_matter(to)) continue;
         // (one that keeps it as it's saved changes nothing)
-        if (switches) {
+        if (switches && !looks) {
             const bool was = object ? to->active : o->component->identity ? !o->off : physics_number(o, "m_Enabled", 1) != 0;
             if ((s->least != 0) == was && (s->most != 0) == was) continue;
-        } else if (get_flat(o, s->property) && fabs(s->least - physics_number(o, s->property, 0)) < 1e-4
+        } else if (!looks && get_flat(o, s->property) && fabs(s->least - physics_number(o, s->property, 0)) < 1e-4
                    && fabs(s->most - physics_number(o, s->property, 0)) < 1e-4) {
             continue;
         }
         clip_does *d = NULL;
         for (int k = 0; k < count && !d; k++) {
-            if (does[k].on == to && does[k].component == o && does[k].switches == switches) d = &does[k];
+            if (does[k].on == to && does[k].component == o && does[k].switches == switches && !does[k].looks == !looks
+                && (!looks || strcmp(does[k].looks, looks) == 0)) {
+                d = &does[k];
+            }
         }
         if (!d) {
             grow((void **)&does, &capacity, count, sizeof *does);
             d = &does[count++];
-            *d = (clip_does){.on = to, .component = o, .switches = switches};
+            *d = (clip_does){.on = to, .component = o, .looks = looks, .switches = switches};
             switched += switches;
+            seen += looks != NULL;
         }
         if (switches) {
             on = on || s->most != 0;
@@ -170,7 +190,11 @@ static void clip_sets_said(const node *n, const clip_sets *sets, const char *fil
         if (!had) d->names[d->name_count++] = s->property;
     }
     const clip_does *turns = NULL, *changes = NULL;
-    for (int i = count - 1; i >= 0; i--) *(does[i].switches ? &turns : &changes) = &does[i];
+    for (int looks = 1; looks >= 0; looks--) { // The match's first
+        for (int i = count - 1; i >= 0; i--) {
+            if (!does[i].looks == !looks) *(does[i].switches ? &turns : &changes) = &does[i];
+        }
+    }
     if (count) {
         const char *ways = on && off ? "on and off" : on ? "on" : "off";
         const int changed = count - switched;
@@ -190,12 +214,16 @@ static void clip_sets_said(const node *n, const clip_sets *sets, const char *fil
             puts_(&t, " of ");
             clip_does_named(&t, changes, changed - 1);
         }
-        puts_(&t, ", which does nothing in the match. ");
-        if (turns && changes) puts_(&t, "Do it");
-        else if (turns) putf(&t, "Turn %s %s", switched > 1 ? "them" : "it", ways);
-        else putf(&t, "Set %s", changed > 1 || changes->name_count > 1 ? "them" : "it");
-        puts_(&t, " in a [Simulate] method");
-        puts_(&t, played ? " or with an event of the clip" : " instead");
+        if (seen == count) putf(&t, ", which a PurrAnimator doesn't play. Play %s with one of Unity's own Animators", count > 1 || (changes && changes->name_count > 1) ? "them" : "it");
+        else if (seen) puts_(&t, ", which does nothing under a PurrAnimator. Do it with an event of the clip");
+        else {
+            puts_(&t, ", which does nothing in the match. ");
+            if (turns && changes) puts_(&t, "Do it");
+            else if (turns) putf(&t, "Turn %s %s", switched > 1 ? "them" : "it", ways);
+            else putf(&t, "Set %s", changed > 1 || changes->name_count > 1 ? "them" : "it");
+            puts_(&t, " in a [Simulate] method");
+            puts_(&t, played ? " or with an event of the clip" : " instead");
+        }
         say_warning_at(file, 0, 0, "%s", t.s);
         free(t.s);
         puts_(&clip_sets_told, key.s);

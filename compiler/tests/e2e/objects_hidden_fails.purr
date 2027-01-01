@@ -1,0 +1,40 @@
+// What the `out`s of a function hold where it fails before it makes them: lists that are objects too, each of which says
+// what made it, as every object of a match that hides things does
+enum No { Room }
+
+component Chest { List<int> items; List<int> more; }
+
+scene Main { }
+
+singleton Seen { int failed; int given; int made; int apart; List<int> kept; }
+
+// (It makes nothing of its own but those)
+void Take(Chest chest, int n, out List<int> items, out List<int> spare) fails No
+{
+    if (n > 1) fail No.Room;
+    items = chest.items;
+    spare = chest.more;
+}
+
+event(EarlySpawned) Setup(with Main)
+{
+    List<int> both = [3, 1];
+    Spawn(Chest { items = both, more = [4] }, Visibility { });
+    Spawn(Chest { items = both, more = both }, Visibility { });
+}
+
+[Tick]
+system Run(Chest chest, mut Seen seen)
+{
+    foreach (var n in [1, 2, 2]) {
+        if (Take(chest, n, out var items, out var spare) is No.Room) {
+            seen.failed++;
+            items.Add(n);
+            spare.Add(n); // (Each a list of its own)
+            seen.apart += items.count == 1 && spare.count == 1 ? 1 : 0;
+            seen.made += items[0];
+            seen.kept = items;
+        } else seen.given += items[0] * 10 + spare[0]; // 34, 33
+    }
+}
+// plain values:

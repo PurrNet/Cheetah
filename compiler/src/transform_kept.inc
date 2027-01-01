@@ -23,7 +23,8 @@
 //      code's own entity, a query's row, what a Spawn made, and what a prefab's text names in a component's field
 //      that no code writes (Unity's Inspector: `public Transform target`, a PlayerSpawner's spawnPoints), which is
 //      an entity of that prefab the text names there. A local is every value it's given, a parameter every call's
-//      argument. What comes from anywhere else (a field some code writes, a singleton's, an event's, what a function
+//      argument. (Where lists are objects such a field's list can have another name, by which it changes: kept_list_alone.)
+//      What comes from anywhere else (a field some code writes, a singleton's, an event's, what a function
 //      or a World call returns) can be any entity: every offered Transform of that world is kept, and --schedule
 //      names the place. One read through an Entity<T> is also an entity that can have T
 //      (through it, one that has no T is no entity), and those alone are kept. Any
@@ -95,6 +96,9 @@ typedef struct kept_flow {
     VEC(const call_site *) calls; // Those that hand on an entity, by whose parameters they fill
     VEC(kept_source) sources;     // Of every site, in the sites' order
     VEC(const void *) seen;       // The locals and parameters the site's handle came through
+    VEC(const field *) named;     // The fields whose list of entities has another name somewhere (kept_list_alone), once asked
+    const expr *read;             // (The list that what was gone through last reads, which gives it none)
+    bool names_known;
 } kept_flow;
 
 static int kept_call_order(const void *a, const void *b)
@@ -132,6 +136,47 @@ static bool kept_text_alone(const checker *c, const decl *holder, const field *n
             if (d->params.items[k].type.decl == holder && d->params.items[k].mode == PARAM_MUT) return false;
         }
     }
+    return true;
+}
+
+// Whether `e` is what's in a list that is an object (open_box), `spawner.spots` of `spawner.spots[i]`: it reads the object and
+// gives it no other name
+static bool kept_reads_box(const expr *e) { return e->kind == E_MEMBER && e->object && is_box(e->object->type); }
+
+static void kept_list_named(const expr *e, void *with)
+{
+    kept_flow *const f = with;
+    if (kept_reads_box(e)) f->read = e->object;
+    else if (e != f->read && e->field && is_box(e->type) && (e->kind == E_MEMBER || (e->kind == E_NAME && e->bind == BIND_FIELD))) vec_push(f->named, e->field);
+}
+
+static void kept_lists_named(const decl *d, const each_in *all)
+{
+    if (!d) return;
+    each_in_stmt(d->body, all);
+    each_in_stmt(d->sanitize, all);
+    each_in_stmt(d->extrapolate, all);
+    each_in_expr(d->value, all);
+    for (int i = 0; i < d->methods.count; i++) {
+        kept_lists_named(d->methods.items[i], all);
+        kept_lists_named(d->methods.items[i]->placement_method, all);
+    }
+}
+
+// Whether the list in a component's field, an object, has nothing in it but what the prefabs' text put there. Each field's
+// is one of its own, as the text made it, and one that code puts in the field is a write of it (kept_text_alone). So it
+// has while no code changes a list of its type where it is, whoever has it, or while nothing else has this field's:
+// `var mine = spawner.spots`, an argument, a field it's put in.
+static bool kept_list_alone(kept_flow *f, const expr *list)
+{
+    if (!list->type.decl->fields.items[0].code_writes) return true;
+    if (!f->names_known) {
+        const each_in all = {.expr = kept_list_named, .with = f};
+        for (int i = 0; i < f->c->prog->decls.count; i++) kept_lists_named(f->c->prog->decls.items[i], &all);
+        for (int i = 0; i < f->c->prog->local_parts.count; i++) kept_lists_named(f->c->prog->local_parts.items[i], &all);
+        f->names_known = true;
+    }
+    for (int i = 0; i < f->named.count; i++) if (f->named.items[i] == list->field) return false;
     return true;
 }
 
@@ -230,6 +275,10 @@ static void kept_from(kept_flow *f, const transform_site *site, const expr *e, c
             vec_push(f->sources, held);
             return;
         }
+        if (within && kept_reads_box(e)) {
+            kept_from(f, site, e->object, code, true);
+            return;
+        }
         const decl *holder = e->object ? e->object->type.decl : NULL;
         if (!holder || e->property) break;
         if (!within && holder->query_row && str_eq_c(e->member, "entity") && holder->query_source) {
@@ -239,6 +288,7 @@ static void kept_from(kept_flow *f, const transform_site *site, const expr *e, c
             return;
         }
         if (e->object->type.kind != TY_COMPONENT || !e->field || e->local_field || !kept_text_alone(f->c, holder, e->field)) break;
+        if (is_box(e->type) && !kept_list_alone(f, e)) break;
         const kept_source named = {.kind = KEPT_OF_FIELD, .site = site, .holder = holder, .named = e->field};
         vec_push(f->sources, named);
         return;
@@ -365,6 +415,7 @@ static void kept_name(const kept_named *n, const kept_source *s, const expr *val
         const int named = value->kind == E_THIS ? self : value->prefab_entity;
         if (!n->by[named] && kept_named_has(n, named, s->site->of)) n->by[named] = s;
     }
+    value = unboxed(value);
     for (int i = 0; value->kind == E_LIST && i < value->args.count; i++) kept_name(n, s, value->args.items[i], self);
 }
 

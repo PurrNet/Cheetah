@@ -17,6 +17,7 @@ public struct Fixed
     public static bool operator false(Fixed value) => value.raw == 0;
 }
 public struct Count { public int n; public int Next { get { n++; return n; } } } // expect: PCS0157
+public struct Tag { public int asked; public override string ToString() { asked++; return "tag"; } } // expect: PCS0157
 public record struct Seat(int Row, int Number);
 public enum Phase { Wait, Play }
 
@@ -27,6 +28,7 @@ public class Wrong : SimulatedIdentity
     public Bag bag;
     public Pair pair;
     public Count count;
+    public Tag tag;
     public int[] row = new int[4];
     public List<int> items = new List<int>(), other;
     public List<Point> points = new List<Point>();
@@ -92,5 +94,6 @@ public class Wrong : SimulatedIdentity
         speed++; // expect: PCS0154
         if (speed) hp = pair[1]; // expect: PCS0154 PCS0154
         hp = count.Next;
+        if ($"{tag}" == "tag") hp++;
     }
 }

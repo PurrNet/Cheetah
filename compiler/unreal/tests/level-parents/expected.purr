@@ -492,7 +492,7 @@ double UnrealTimerTicks(float seconds, float dt)
     return Math.Max(Math.Abs(ticks - whole) < 0.001 + ticks * 0.000001 ? whole : ticks, 0.01);
 }
 
-[After(AShelfCart_Go, AShelfBook_Step, AShelfJar_Look, AShelfCrate_Fall)]
+[After(Tick)]
 [After(Box3D.PhysicsStages.Step)]
 system UnrealLifeSpans(UnrealLifeSpan life, Time time, mut World world)
 {

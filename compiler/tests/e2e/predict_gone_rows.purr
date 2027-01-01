@@ -1,0 +1,46 @@
+// A player takes a few of many notes. Each taken leaves a hole among the others, with the text it had then, which is long
+// gone: whether the predicted ticks are kept must not ask what it says (predict_gone_rows_test.c).
+
+settings
+{
+    maxPlayers = 2;
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+
+component Hero { int age; }
+component Note { [Position] float3 at; int id; string text; }
+component Spark { [Position] float3 at; }
+
+scene Main { }
+
+event(PlayerJoined joined) Setup()
+{
+    Spawn(Hero { }, Owner { player = joined.player });
+    for (var i = 0; i < 300; i++) Spawn(Note { at = float3(i < 4 ? 0 : 500, 0, 0), id = i, text = $"note {i}, as it was at first" });
+}
+
+system Take(Note note, without Owner)
+{
+    if (note.id < 4) this.Add(Owner { player = PlayerID(0) });
+}
+
+// Every text anew, so that what held the old ones is let go of
+system Write(mut Note note, Time time)
+{
+    note.text = $"note {note.id} on tick {time.tick}, and a longer tail that takes more room than it had";
+}
+
+system Age(mut Hero hero, Owner owner)
+{
+    hero.age += 1;
+    Spawn(Spark { at = float3(1, 0, 0) }, owner);
+}
+
+system End(with Spark)
+{
+    this.Destroy();
+}

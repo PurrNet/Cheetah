@@ -365,6 +365,12 @@ A literal whole number beside an `i32` is an `i32`; `/` of two `i32`s gives a fl
 through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`, or `x | 0` and `~~x`. A constant whose numbers are all whole goes into one as it
 is: `this.gold -= PRICES[this.item]`. `%` works on both, with JavaScript's sign: `-5 % 3` is `-2`, and `5.5 % 2` is `1.5`.
 
+`Math` works, and so do Three.js's `THREE.MathUtils.clamp`, `lerp`, `damp`, `smoothstep`, `smootherstep`, `mapLinear`, `inverseLerp`,
+`pingpong`, `euclideanModulo`, `degToRad` and `radToDeg`.
+
+A function that only reads what an interface asks for takes any object that has it: with `interface Spot { x: number; y: number }`,
+`distance(a: Spot, b: Spot)` takes `this`, another ship or `{ x: 0, y: 0 }`. One that changes `a` takes the class: `push(a: Ship)`.
+
 A method or a getter needs no return type: `isDead() { return this.hp <= 0; }` has the one TypeScript works out. A number that
 is whole each time goes into an `i32`.
 

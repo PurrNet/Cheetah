@@ -6,6 +6,7 @@
 
 import ts from "@typescript/typescript6";
 import { bare, Changes, isOf, keyOf, outer, stepOf, type At } from "./changes.js";
+import { THREE_MATHS, THREE_NUMBERS, threeMath } from "./three-math.js";
 
 /** What an expression of constants gives. */
 export type Known = number | string | boolean;
@@ -128,6 +129,12 @@ export class Outside {
         if (ts.isBinaryExpression(e)) return this.sum(e);
         const member = this.memberOf(e);
         if (member !== undefined) return member;
+        const three = threeMath(this.checker, ts.isCallExpression(e) ? e.expression : e);
+        if (three) {
+            const given = ts.isCallExpression(e) ? e.arguments.map(a => this.value(a)) : [];
+            if (!ts.isCallExpression(e)) return THREE_NUMBERS.get(three);
+            return given.every(a => typeof a === "number") ? THREE_MATHS.get(three)?.gives(...given as number[]) : undefined;
+        }
         if (ts.isPropertyAccessExpression(e) && this.isMath(e.expression)) {
             const value = (Math as unknown as Record<string, unknown>)[e.name.text];
             return typeof value === "number" ? value : undefined;

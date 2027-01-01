@@ -841,6 +841,7 @@ static type made_again(checker *c, expr *e, const type want)
     *e = *lb_expr(E_BLOCK, at);
     e->end = held->end;
     e->block = lb_block(at, &all);
+    given_take_outs(held, e->block); // (The code after the line names them)
     e->lhs = result;
     e->prechecked = true;
     return e->type = diag_error_count() == errors ? want : T_ERR;

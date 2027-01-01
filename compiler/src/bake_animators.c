@@ -252,6 +252,7 @@ static const field transition_fields[] = {
     {.key = "takes", .kind = CHOICE, .of = "Animator.Takes Part Whole Cubic"},
     {.key = "early", .kind = FLAG},
     {.key = "stops", .kind = FLAG},
+    {.key = "again", .kind = FLAG},
 };
 
 static const field machine_fields[] = {
@@ -287,6 +288,8 @@ static const field state_fields[] = {
     {.key = "joinsLate", .kind = FLAG},
     {.key = "startsOver", .kind = FLAG},
     {.key = "waits", .kind = FLAG},
+    {.key = "way", .kind = CHOICE, .of = "Animator.Way Straight None Nearest Forwards"},
+    {.key = "startsFrom", .kind = NUMBER, .fallback = -1},
 };
 
 static const field layer_fields[] = {
@@ -322,6 +325,7 @@ static const field motion_fields[] = {
     {.key = "round", .kind = WHOLE},
     {.key = "led", .kind = FLAG},
     {.key = "paces", .kind = FLAG},
+    {.key = "tells", .kind = CHOICE, .of = "Animator.Tells Each All Most None"},
 };
 
 static const field child_fields[] = {
@@ -479,7 +483,7 @@ bake_clip *bake_clip_read(baker *b, const graph_json *is)
     if (!clip->name.len) bake_fault(b, is, "a clip must have a 'name', its row's");
     const graph_json *events = bake_list(b, is, "events");
     for (int i = 0; events && i < events->count; i++) {
-        bake_known(b, events->items[i], "a clip's event", "time function float int string");
+        bake_known(b, events->items[i], "a clip's event", "time function float int string least follows");
         vec_push(clip->functions, bake_text(b, events->items[i], "function", ""));
     }
     const bool good = !b->failed;
@@ -830,6 +834,15 @@ void bake_clip_write(baker *b, const bake_clip *clip, const bool folds)
                 bake_put_float(t, number);
             }
             int_field(t, "intParameter", place_of(one, "int", 0), 0);
+            const double least = bake_number(b, one, "least", 0);
+            if (least != 0) {
+                field_name(t, "least");
+                bake_put_float(t, least);
+            }
+            if (bake_flag(b, one, "follows", false)) {
+                field_name(t, "follows");
+                sb_put(t, "true");
+            }
             row_end(t);
             vec_push(functions, function);
             vec_push(texts, bake_text(b, one, "string", ""));

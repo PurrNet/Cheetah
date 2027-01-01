@@ -19,7 +19,7 @@ int64_t b3t_filter_rows(void);
 int32_t b3t_body_filters(int64_t id, int64_t *out, int32_t room);
 
 // The ticks filters_snapshot_replay hashes, from the 4th
-#define FILTERS_HASH UINT64_C(0xaf6062dfdb668bab)
+#define FILTERS_HASH UINT64_C(0xa46f32595897a04c)
 
 static void start(purr_world *w)
 {
@@ -81,14 +81,14 @@ PURR_TEST(box3d_filters_at_rest_read_no_row)
     PURR_CHECK(filtered(&w, w.Filters.parted, 16, 2, 0) && filtered(&w, w.Filters.parted, -1, -1, 0));
     tick_to(&w, 35);
     printf("    %lld rows read by tick 5, %lld more in the 30 ticks after\n", (long long)first, (long long)(b3t_filter_rows() - first));
-    PURR_CHECK(first >= 107); // Every filter, once: 107 entities have one
+    PURR_CHECK(first >= 111); // Every filter, once: 111 entities have one
     PURR_CHECK(b3t_filter_rows() == first);
     PURR_CHECK(purr_get_Box3D_Body(&w, w.Filters.resting).position.y < 0.3f); // Landed on the floor meanwhile
     // ...and with nothing kept, every row every tick, as before
     b3t_keep(false);
     const int64_t kept = b3t_filter_rows();
     ticks(&w, 1);
-    PURR_CHECK(b3t_filter_rows() - kept >= 107);
+    PURR_CHECK(b3t_filter_rows() - kept >= 111);
     b3t_keep(true);
     purr_world_free(&w);
 }
@@ -104,7 +104,7 @@ PURR_TEST(box3d_filters_changed_in_a_tick)
     tick_to(&w, 40);
     printf("    the tick that wrote a mask read %lld rows\n", (long long)(b3t_filter_rows() - read));
     PURR_CHECK(filtered(&w, w.Filters.dropped, 4, 1, 0) && filtered(&w, w.Filters.resting, 4, 2, 0));
-    PURR_CHECK(b3t_filter_rows() - read >= 1 && b3t_filter_rows() - read <= 3); // Its run: the three balls
+    PURR_CHECK(b3t_filter_rows() - read >= 1 && b3t_filter_rows() - read <= 4); // Its run: the balls with nothing else on them
 
     tick_to(&w, 49);
     read = b3t_filter_rows();
@@ -142,6 +142,24 @@ PURR_TEST(box3d_filters_changed_in_a_tick)
            (double)purr_get_Box3D_Body(&w, w.Filters.dropped).position.y, (double)purr_get_Box3D_Body(&w, w.Filters.resting).position.y);
     PURR_CHECK(purr_get_Box3D_Body(&w, w.Filters.dropped).position.y < -2.0f);
     PURR_CHECK(purr_get_Box3D_Body(&w, w.Filters.resting).position.y > 0.2f);
+    purr_world_free(&w);
+}
+
+// A sensor hears of the ball in it, not of an unheard one, nor does an unheard sensor hear of either. An unheard ball
+// still lies on the floor. Heard from a tick on, it enters the sensor it lies in, and unheard again it leaves it
+PURR_TEST(box3d_filters_unheard)
+{
+    purr_world w = {0};
+    start(&w);
+    tick_to(&w, 94);
+    PURR_CHECK(w.Filters.entered.x == 1 && w.Filters.left.x == 0 && w.Filters.entered.y == 0 && w.Filters.left.y == 0);
+    PURR_CHECK(purr_get_Box3D_Body(&w, w.Filters.unheard).position.y > 0.2f);
+    tick_to(&w, 104);
+    PURR_CHECK(w.Filters.entered.x == 1 && w.Filters.entered.y == 1 && w.Filters.left.y == 0);
+    tick_to(&w, 114);
+    PURR_CHECK(w.Filters.entered.x == 1 && w.Filters.entered.y == 1 && w.Filters.left.x == 0 && w.Filters.left.y == 1);
+    PURR_CHECK(w.Filters.others == 0);
+    PURR_CHECK(purr_get_Box3D_Body(&w, w.Filters.unheard).position.y > 0.2f);
     purr_world_free(&w);
 }
 

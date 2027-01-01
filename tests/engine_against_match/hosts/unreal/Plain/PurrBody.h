@@ -33,6 +33,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body") bool bOverrideMaxAngularVelocity = false;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body") float MaxAngularVelocity = 3600;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body") bool bUseCCD = false;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Body") bool bStartAwake = true;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constraints") EPurrPlane Plane = EPurrPlane::Project;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constraints") bool bLockXTranslation = false;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Constraints") bool bLockYTranslation = false;

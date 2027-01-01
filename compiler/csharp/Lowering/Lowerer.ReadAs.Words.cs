@@ -2,7 +2,8 @@
 // one named `component_`: its name says nothing outside its method, so no line the lowering writes of it has to know.
 // What keeps its name (a field, an enum's member) is written `@component` where it is declared or stands alone (Word).
 // So is one with the name of a field its method reads past it (`void Set(int x) { this.x = x; }`): a value's method has
-// no `this` in the simulation's language, where the field is `x` alone, and nor has a component's property.
+// no `this` in the simulation's language, where the field is `x` alone, and nor has a component's property. And so is a
+// local of a lambda's own with the name of one around the lambda, whose lines can be written between those of the method.
 
 using System;
 using System.Collections.Generic;
@@ -54,6 +55,21 @@ namespace PurrNet.Cheetah.CSharp
                 && member.DescendantNodes().OfType<MemberAccessExpressionSyntax>().Any(m => Strip(m.Expression) is ThisExpressionSyntax && m.Name.Identifier.ValueText == name);
         }
 
+        // Whether a local of a lambda's own, `kept` in `rows.ForEach(row => { var kept = row + 1; ... })`, has the name of one around it
+        static bool HidesLocal(SyntaxNode node, string name, Func<CachedModel> m)
+        {
+            if (node is ParameterSyntax)
+                return false; // (ChainName)
+            foreach (var lambda in node.Ancestors().TakeWhile(a => !(a is MemberDeclarationSyntax)).OfType<AnonymousFunctionExpressionSyntax>())
+                if (MayHaveOutside(lambda, name) && m().LookupSymbols(lambda.SpanStart, name: name).Any(s => s is ILocalSymbol || s is IParameterSymbol))
+                    return true;
+            return false;
+        }
+
+        // ...asked of the text first: whether the lambda's method declares the name anywhere but in the lambda
+        static bool MayHaveOutside(SyntaxNode lambda, string name) =>
+            lambda.FirstAncestorOrSelf<MemberDeclarationSyntax>()?.DescendantNodes(n => n != lambda).Any(n => LocalName(n).ValueText == name) == true;
+
         // What a value's name gives the part it is of a tuple (`hp` of `(hp, 2)`), written out, as another name wouldn't give it
         static string NameGiven(IdentifierNameSyntax id, CachedModel m)
         {
@@ -74,12 +90,12 @@ namespace PurrNet.Cheetah.CSharp
                     string name = LocalName(node).ValueText;
                     if (name == null)
                         continue;
-                    bool hides = !PurrWords.Words.Contains(name);
-                    if (hides && !HidesField(node, name) || !reading.MayRun(node))
+                    bool hides = !PurrWords.Words.Contains(name), local = hides && !HidesField(node, name);
+                    if (local && !HidesLocal(node, name, () => (planner ??= reading.Planner()).ModelOf(tree)) || !reading.MayRun(node))
                         continue;
                     planner ??= reading.Planner();
                     // (an identity's method names its component: `hero.x`)
-                    if (!(planner.ModelOf(tree).GetDeclaredSymbol(node) is ISymbol symbol) || hides && IsIdentity(symbol.ContainingType) && node.FirstAncestorOrSelf<BasePropertyDeclarationSyntax>() == null)
+                    if (!(planner.ModelOf(tree).GetDeclaredSymbol(node) is ISymbol symbol) || hides && !local && IsIdentity(symbol.ContainingType) && node.FirstAncestorOrSelf<BasePropertyDeclarationSyntax>() == null)
                         continue;
                     string other = name + "_";
                     for (int n = 2; MayHave(tree, other); n++)

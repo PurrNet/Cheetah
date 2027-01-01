@@ -1,0 +1,27 @@
+// Each side has one of its own and one ghost.
+settings
+{
+    shards = true;
+    reach = 6;
+}
+
+component Marker
+{
+    [Position] float2 at;
+    int copies;
+}
+
+scene Main { }
+
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Marker { at = float2(-1, 0) });
+    Spawn(Marker { at = float2(1, 0) });
+}
+
+system Count(mut Marker marker, query (with Marker) all)
+{
+    marker.copies = 0;
+    foreach (var row in all)
+        if (!Shards.Owns(row.entity)) marker.copies++;
+}

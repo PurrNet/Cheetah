@@ -435,7 +435,7 @@ static void b2DestroyShapeInternal( b2World* world, b2Shape* shape, b2Body* body
 
 		if ( contact->shapeIdA == shapeId || contact->shapeIdB == shapeId )
 		{
-			b2DestroyContact( world, contact );
+			b2DestroyContact( world, contact, true );
 		}
 	}
 
@@ -1449,7 +1449,7 @@ static void b2ResetProxy( b2World* world, b2Shape* shape, bool destroyProxy )
 
 		if ( contact->shapeIdA == shapeId || contact->shapeIdB == shapeId )
 		{
-			b2DestroyContact( world, contact );
+			b2DestroyContact( world, contact, true );
 		}
 	}
 
@@ -1769,7 +1769,7 @@ static void b2RefilterShape( b2World* world, b2Shape* shape, bool destroyProxy )
 
 		if ( keep == false )
 		{
-			b2DestroyContact( world, contact );
+			b2DestroyContact( world, contact, true );
 		}
 	}
 

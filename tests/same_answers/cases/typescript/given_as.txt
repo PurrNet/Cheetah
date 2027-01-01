@@ -1,0 +1,69 @@
+An object of a class given where an interface asks only for values it has: `dist(this, other)` of `dist(a: Vec, b: Vec)`.
+
+### GivenAsSpots
+interface ItSpot { x: number; y: number }
+type ItSized = { x: number; y: number; r?: number; name?: string };
+function itFar(a: ItSpot, b: ItSpot): number { const dx = a.x - b.x, dy = a.y - b.y; return dx * dx + dy * dy; }
+function itSum({ x, y }: ItSpot, k: number): number { return (x + y) * k; }
+function itThrough(a: ItSpot, k: number): number { return itFar(a, { x: 1, y: 1 }) + itSum(a, k); }
+function itTouches(a: ItSized, b: ItSized): boolean { const { x, y } = a; return (x - b.x) * (x - b.x) + (y - b.y) * (y - b.y) < (a.r ?? 1) + (b.r ?? 1); }
+class ItShot { x: f32 = 4; y: f32 = 6; hp: i32 = 1; }
+export class ItBase extends Simulated { x: f32 = 2; }
+export class ItRock extends ItBase { y: i32 = 3; r: f32 = 30; }
+export class It extends Simulated {
+    out: string[] = []; x: f32 = 1; y: f32 = 2; shot = new ItShot(); shots: ItShot[] = [new ItShot(), new ItShot()]; rock: ItRock | null = null;
+    sum(a: ItSpot, k: number): number { return itSum(a, k) + itFar(this, a); }
+    @on(Events.Spawned) run() {
+        const rock = ItRock.spawn({ x: 5 }); this.rock = rock; this.shots[1]!.x = 9;
+        this.out.push(`${itFar(this, rock)} ${itFar(rock, this)} ${itFar(this.shot, this)} ${itFar(this, this.shots[1]!)} ${itFar(this.rock!, { x: 0, y: 0 })}`);
+        this.out.push(`${itSum(this, 2)} ${itSum(rock, 3)} ${itThrough(rock, 2)} ${this.sum(this.shot, 1)} ${this.sum(this, 1)}`);
+        this.out.push(`${itTouches(this, rock)} ${itTouches(this, this.shot)} ${itTouches(rock, this.shot)}`);
+        for (const s of this.shots) { s.x += 1; this.out.push(`${itFar(s, this)}`); }
+        this.x = itSum(this, 2); this.out.push(`${this.x}`); if (this.rock && itFar(this.rock, this) > 2) this.out.push("far");
+    }
+}
+
+### GivenAsOnce
+interface ItHurt { hp: number }
+function itLow(a: ItHurt, than: number): boolean { return a.hp < than; }
+function itMade(a: ItHurt): number { const at = { hp: 0 }; at.hp = a.hp * 2; at.hp += a.hp; return at.hp; }
+export class It extends Simulated {
+    out: string[] = []; hp: i32 = 3; calls: i32 = 0;
+    pick(): It { this.calls += 1; this.hp += 2; return this; }
+    next(): i32 { this.calls += 10; return 6; }
+    @on(Events.Spawned) run() {
+        this.out.push(`${itLow(this.pick(), this.next())} ${this.calls} ${this.hp}`);
+        this.out.push(`${itLow(this.pick(), 7)} ${itLow(this, this.next())} ${this.calls} ${this.hp}`);
+        this.out.push(`${itMade(this.pick())} ${itMade(this)} ${this.hp} ${this.calls}`);
+    }
+}
+
+### GivenAsPlaces
+interface ItPlace { x: number; z: number }
+function itAlong(a: ItPlace, b: ItPlace): number { return (a.x - b.x) * 2 + (a.z - b.z); }
+interface ItPlaced { at: Vec3; on: boolean }
+function itHeight(a: ItPlaced): number { return a.on ? a.at.y : a.at.add(new Vec3(0, 1, 0)).y; }
+export class It extends Simulated {
+    out: string[] = []; at = new Vec3(1, 2, 3); by = new Vec3(1, 0, 1); on = false;
+    @on(Events.Spawned) run() {
+        this.out.push(`${itAlong(this.at, this.by)} ${itAlong(this.at.add(this.by), this.at)} ${itAlong(this.at.add(this.by.scale(2)), { x: 1, z: 1 })}`);
+        this.out.push(`${itHeight(this)}`); this.on = true; this.out.push(`${itHeight(this)}`);
+    }
+}
+
+### GivenAsKinds
+interface ItSide { w: number; h: number }
+export class ItBox extends Simulated {
+    w: f32 = 2; h: f32 = 3; seen: i32 = 0;
+    fits(a: ItSide): boolean { return a.w < this.w; }
+}
+export class ItTall extends ItBox {
+    fits(a: ItSide): boolean { this.seen += 1; return a.h < this.h; }
+}
+export class It extends Simulated {
+    out: string[] = []; w: f32 = 1; h: f32 = 9;
+    @on(Events.Spawned) run() {
+        const box: ItBox = ItBox.spawn(), tall: ItBox = ItTall.spawn({ h: 10 });
+        this.out.push(`${box.fits(this)} ${tall.fits(this)} ${box.fits(box)} ${tall.fits(box)} ${box.seen} ${tall.seen}`);
+    }
+}
