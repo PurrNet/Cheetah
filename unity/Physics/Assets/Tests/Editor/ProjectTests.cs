@@ -57,8 +57,10 @@ namespace Yard.EditorTests
             Assert.AreEqual("Assets/Scenes/Physics.unity", said[0].file?.Replace('\\', '/'));
             StringAssert.Contains("MeshCollider", said[0].text);
             Assert.IsFalse(PurrBuild.Messages.Any(m => m.error), "nothing else needs fixing");
+            // (and of the Hitboxes scene's state that has no clip and leaves its bones as they were)
+            Assert.AreEqual(1, PurrBuild.Messages.Count(m => m.text.Contains("Off has Write Defaults off in the state Still, ")), "Still's");
             var physics = PurrBuild.Messages.Where(m => m.file?.Replace('\\', '/') != Hits).ToList();
-            Assert.AreEqual(1, physics.Count, "the Statue's is the only message but the Hits scene's:\n" + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
+            Assert.AreEqual(2, physics.Count, "the Statue's and Still's are the only messages but the Hits scene's:\n" + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
         }
 
         const string Hits = "Assets/Scenes/Hits.unity";
