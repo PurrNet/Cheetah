@@ -1,0 +1,50 @@
+// What a function makes is the same thing in both its forms: a buoy, which is never under anything, has its root form
+// call Launch's root form, and a turret, which is under a hull, calls both as they're written. Which shell Launch
+// makes must not go by whether the line before it made one, in either.
+
+component Hull { }
+component Turret { }
+component Buoy { }
+component Shell { int by; }
+
+singleton Seen
+{
+    bool extra;
+    Entity buoys;
+    Entity turrets;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var hull = Spawn(Transform { localPosition = float3(1, 0, 0) }, Hull { });
+    var turret = Spawn(Transform { localPosition = float3(0, 1, 0) }, Turret { });
+    turret.SetParent(hull, false);
+    Spawn(Transform { localPosition = float3(0, 0, 1) }, Buoy { });
+}
+
+Entity Launch(mut Transform transform, int by)
+{
+    transform.position = transform.position + float3(0, 1, 0);
+    return Spawn(Shell { by = by });
+}
+
+Entity Volley(mut Transform transform, bool extra)
+{
+    if (extra) Spawn(Shell { by = 1 });
+    if (extra) Launch(transform, 2);
+    return Launch(transform, 3);
+}
+
+[Tick]
+system Buoys(mut Transform transform, mut Seen seen, with Buoy)
+{
+    seen.buoys = Volley(transform, seen.extra);
+}
+
+[Tick]
+system Turrets(mut Transform transform, mut Seen seen, with Turret)
+{
+    seen.turrets = Volley(transform, seen.extra);
+}

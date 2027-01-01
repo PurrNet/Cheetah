@@ -1,4 +1,4 @@
-Two names of one array: the same place where that can be, a copy where nobody could tell, refused otherwise.
+Two names of one array, which is one array in the match too.
 
 ### alias_local
 var a: Array[int] = [1, 2]
@@ -190,7 +190,7 @@ func go() -> void:
 	c[3] = 4
 	print("ch_i ", d, b)
 
-### al_cond: refused PGD0124
+### al_cond
 var a: Array[int] = [1]
 var c: Array[int] = [2]
 func go() -> void:
@@ -198,7 +198,7 @@ func go() -> void:
 	b.append(3)
 	print("x ", c)
 
-### al_field: refused PGD0124
+### al_field
 var a: Array[int] = [1]
 var c: Array[int] = [2]
 func go() -> void:
@@ -206,7 +206,7 @@ func go() -> void:
 	a.append(3)
 	print("x ", c)
 
-### al_keep: refused PGD0124
+### al_keep
 var a: Array[int] = [1]
 func keep(l: Array[int]) -> void:
 	a = l
@@ -216,7 +216,7 @@ func go() -> void:
 	q.append(3)
 	print("x ", a)
 
-### al_given: refused PGD0124
+### al_given
 var a: Array[int] = [1]
 func get_a() -> Array[int]:
 	return a
@@ -224,7 +224,7 @@ func go() -> void:
 	get_a().append(4)
 	print("x ", a)
 
-### al_given_local: refused PGD0124
+### al_given_local
 var a: Array[int] = [1]
 func get_a() -> Array[int]:
 	return a
@@ -233,7 +233,7 @@ func go() -> void:
 	b.append(4)
 	print("x ", a)
 
-### ch_e: refused PGD0124
+### ch_e
 var a: Array[int] = [1]
 var k: Array[int] = [1]
 func keep(l: Array[int]) -> void:
@@ -244,7 +244,7 @@ func go() -> void:
 	a.append(5)
 	print("ch_e ", k, a)
 
-### ch_f: refused PGD0124
+### ch_f
 var a: Array[int] = [1]
 func go() -> void:
 	var b := a
@@ -253,7 +253,7 @@ func go() -> void:
 	c.append(2)
 	print("ch_f ", a, c)
 
-### data_ref2: refused PGD0124
+### data_ref2
 class Slot:
 	var n := 0
 var a: Slot = Slot.new()
@@ -263,7 +263,7 @@ func go() -> void:
 	b.n = 4
 	print("data_ref2 ", a.n)
 
-### sum_kept: refused PGD0124
+### sum_kept
 class Cell:
 	var hp := 3
 var a: Array[Cell] = [Cell.new()]
@@ -274,7 +274,7 @@ func go() -> void:
 	b[0].hp = 9
 	print("sum_kept ", c[1].hp)
 
-### sum_local: refused PGD0124
+### sum_local
 class Cell:
 	var hp := 3
 var a: Array[Cell] = [Cell.new()]
@@ -284,7 +284,7 @@ func go() -> void:
 	l[0].hp = 9
 	print("sum_local ", a[0].hp)
 
-### sum_returned: refused PGD0124
+### sum_returned
 class Cell:
 	var hp := 3
 var a: Array[Cell] = [Cell.new()]
@@ -296,7 +296,7 @@ func go() -> void:
 	b[0].hp = 9
 	print("sum_returned ", a[0].hp)
 
-### sum_given: refused PGD0124
+### sum_given
 class Cell:
 	var hp := 3
 var a: Array[Cell] = [Cell.new()]
@@ -307,7 +307,7 @@ func go() -> void:
 	take(a + b)
 	print("sum_given ", a[0].hp)
 
-### sum_looped: refused PGD0125
+### sum_looped
 class Cell:
 	var hp := 3
 var a: Array[Cell] = [Cell.new()]
@@ -347,6 +347,51 @@ func go() -> void:
 	a[0] = 9
 	print("sum_numbers ", b, a)
 
+### fill_in_place
+var l: Array[int] = [2, 5]
+var d: Dictionary[int, int] = {1: 10, 2: 20}
+var more: Dictionary[int, int] = {2: 7, 3: 30}
+func go() -> void:
+	var same := l
+	same.assign([7, 8, 9])
+	print("fill_in_place ", l)
+	l.assign(same)
+	print("fill_in_place ", l)
+	l.assign([1])
+	print("fill_in_place ", same)
+	same.append_array(l)
+	same.append_array(same)
+	print("fill_in_place ", l)
+	var other := d
+	other.assign(more)
+	other[4] = 40
+	print("fill_in_place ", d, more)
+	d.assign(other)
+	print("fill_in_place ", other)
+	d.merge(other, true)
+	var both := d.merged({9: 90})
+	both[2] = 0
+	print("fill_in_place ", d, both)
+	other.merge(more)
+	other.assign({})
+	print("fill_in_place ", d.size(), more)
+
+### param_changed_then_set
+var a: Array[int] = [1]
+var d: Dictionary[int, int] = {1: 1}
+func both(to: Array[int]) -> void:
+	to.append(2)
+	to = []
+	to.append(9)
+	print("in ", to.size(), " ", to[0])
+func set_first(to: Dictionary[int, int]) -> void:
+	to = {5: 5}
+	to[6] = 6
+	print("in ", to.size())
+func go() -> void:
+	both(a)
+	set_first(d)
+	print("param_changed_then_set ", a.size(), " ", d.size())
 ### hurt_by_a_name
 class Hero:
 	var hp := 30
@@ -370,7 +415,7 @@ func go() -> void:
 	turn(1, 0)
 	print("hurt_by_a_name ", party[0].hp, " ", party[1].hp, " ", party[0].power, " ", party[1].power)
 
-### swapped_with_itself: refused PGD0125
+### swapped_with_itself
 class Hero:
 	var hp := 30
 	func swap(other: Hero) -> void:
@@ -772,7 +817,7 @@ func go() -> void:
 	deck.fill_own()
 	print("a_deck_that_is_read ", hand, deck.cards)
 
-### by_two_numbers: refused PGD0125
+### by_two_numbers
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 	func take_by_numbers(other: Array[int]) -> void:
@@ -784,7 +829,7 @@ func go() -> void:
 			boxes[i].take_by_numbers(boxes[j].cards)
 	print("by_two_numbers ", boxes[0].cards, boxes[1].cards)
 
-### by_two_keys: refused PGD0125
+### by_two_keys
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 	func take_keyed(other: Array[int]) -> void:
@@ -798,7 +843,7 @@ func go() -> void:
 			by[one].take_keyed(by[two].cards)
 	print("by_two_keys ", by["a"].cards, by["b"].cards)
 
-### one_of_them_and_the_first: refused PGD0125
+### one_of_them_and_the_first
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 	func take_firsts(other: Array[int]) -> void:
@@ -809,7 +854,7 @@ func go() -> void:
 		box.take_firsts(boxes[0].cards)
 	print("one_of_them_and_the_first ", boxes[0].cards, boxes[1].cards)
 
-### a_shelf_and_one_of_its_boxes: refused PGD0125
+### a_shelf_and_one_of_its_boxes
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 class Shelf:
@@ -822,7 +867,7 @@ func go() -> void:
 	shelf.give_first(shelf.boxes[0].cards)
 	print("a_shelf_and_one_of_its_boxes ", shelf.boxes[0].cards, shelf.boxes[1].cards)
 
-### whose_box_is_taken_out: refused PGD0125
+### whose_box_is_taken_out: wrong, purrc refuses it: the list loses the box whose array is still used
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 class Shelf:
@@ -835,7 +880,7 @@ var shelf := Shelf.new()
 func go() -> void:
 	print("whose_box_is_taken_out ", shelf.drop_first(shelf.boxes[0].cards), " ", shelf.boxes.size(), shelf.boxes[0].cards)
 
-### whose_box_is_taken_out_by_its_key: refused PGD0125
+### whose_box_is_taken_out_by_its_key: wrong, purrc refuses it: the list loses the box whose array is still used
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 class Shelf:
@@ -850,7 +895,7 @@ func go() -> void:
 	shelf.by[2] = Box.new()
 	print("whose_box_is_taken_out_by_its_key ", shelf.drop_keyed(1, shelf.by[1].cards), " ", shelf.by.size(), shelf.by[2].cards)
 
-### whose_box_is_a_new_one: refused PGD0125
+### whose_box_is_a_new_one
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 class Shelf:
@@ -863,7 +908,7 @@ var shelf := Shelf.new()
 func go() -> void:
 	print("whose_box_is_a_new_one ", shelf.renew_box(shelf.box.cards), " ", shelf.box.cards.size())
 
-### whose_boxes_change_places: refused PGD0125
+### whose_boxes_change_places
 class Box:
 	var id := 0
 	var cards: Array[int] = [3, 1, 2]
@@ -879,7 +924,7 @@ func go() -> void:
 	shelf.turn_about(shelf.boxes[0].cards)
 	print("whose_boxes_change_places ", shelf.boxes[0].id, shelf.boxes[0].cards, shelf.boxes[1].id, shelf.boxes[1].cards)
 
-### handed_with_its_shelf: refused PGD0125
+### handed_with_its_shelf: wrong, purrc refuses it: the list loses the box whose array is still used
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 class Shelf:
@@ -892,7 +937,7 @@ func go() -> void:
 	drop_from(shelf, shelf.boxes[0].cards)
 	print("handed_with_its_shelf ", shelf.boxes.size(), shelf.boxes[0].cards)
 
-### a_name_that_turns_to_another: refused PGD0125
+### a_name_that_turns_to_another
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 	func longest_of(list: Array[int], other: Array[int]) -> int:
@@ -906,7 +951,7 @@ var held := Box.new()
 func go() -> void:
 	print("a_name_that_turns_to_another ", held.own_longest(), held.cards)
 
-### one_changes_and_one_is_read: refused PGD0125
+### one_changes_and_one_is_read
 class Box:
 	var a: Array[int] = [1, 2, 3]
 	var b: Array[int] = [5]
@@ -921,7 +966,7 @@ func go() -> void:
 		boxes[i].note_size(boxes[boxes[i].b.size() - 1].a, boxes[1].b)
 	print("one_changes_and_one_is_read ", boxes[0].a, boxes[0].b, boxes[1].a, boxes[1].b)
 
-### rows_with_their_own_cells: refused PGD0125
+### rows_with_their_own_cells
 class Cell:
 	var marks: Array[int] = [1]
 class Row:
@@ -941,7 +986,7 @@ func go() -> void:
 	board.mark_all()
 	print("rows_with_their_own_cells ", board.rows[0].cells[0].marks, board.rows[1].sum)
 
-### a_row_and_its_cell_by_number: refused PGD0125
+### a_row_and_its_cell_by_number
 class Cell:
 	var marks: Array[int] = [1]
 class Row:
@@ -1001,7 +1046,7 @@ var shelf := Shelf.new()
 func go() -> void:
 	print("a_name_for_a_boxs_array ", shelf.fill_first(shelf.spare), shelf.fill_first(shelf.boxes[1].cards), shelf.fill_first([1, 2, 3]), shelf.boxes[0].cards)
 
-### a_name_for_the_array_it_is_handed: refused PGD0124
+### a_name_for_the_array_it_is_handed
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 class Shelf:
@@ -1014,7 +1059,7 @@ var shelf := Shelf.new()
 func go() -> void:
 	print("a_name_for_the_array_it_is_handed ", shelf.fill_one(0, shelf.boxes[0].cards), shelf.fill_one(1, shelf.boxes[0].cards))
 
-### a_name_for_what_it_is_handed_of_a_box: refused PGD0125
+### a_name_for_what_it_is_handed_of_a_box
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 class Shelf:
@@ -1081,7 +1126,7 @@ func go() -> void:
 		add_both_sizes(box.cards, box.cards)
 	print("handed_twice_and_changed_where_it_is ", boxes[0].cards, boxes[1].cards, by["a"].cards)
 
-### handed_twice_with_a_call_beside: refused PGD0125
+### handed_twice_with_a_call_beside
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 	func add_and_count(one: Array[int], other: Array[int], by: int) -> int:
@@ -1172,7 +1217,7 @@ func go() -> void:
 		held.add_to_inner(held.inner.cards)
 		print("an_object_on_the_way_that_may_be_null ", held.inner.cards)
 
-### an_index_that_counts: refused PGD0125
+### an_index_that_counts
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 	func add_its_size(list: Array[int]) -> int:
@@ -1249,7 +1294,7 @@ func go() -> void:
 	bag.craft_plank(chest.items, bag.items)
 	print("one_dictionary_for_both ", bag.items["wood"], bag.items["plank"], bag.made, chest.items["wood"], chest.items.size())
 
-### a_loop_over_one_that_is_replaced: refused PGD0124
+### a_loop_over_one_that_is_replaced
 class Box:
 	var cards: Array[int] = [3, 1, 2]
 	var sum := 0
@@ -1355,7 +1400,7 @@ func go() -> void:
 	print("constants_beside_its_own ", bag.pay_costs(PLANK_COSTS), bag.items[5], bag.items[6], bag.add_cards(FIRST_CARDS), bag.cards)
 	print("constants_beside_its_own ", bag.own_ones(), bag.names, bag.items[5], bag.items[6], bag.cards, PLANK_COSTS[5], FIRST_CARDS.size())
 
-### a_property_that_gives_the_field_itself: refused PGD0038
+### a_property_that_gives_the_field_itself
 var pile: Array[int] = [1, 2, 3, 4]
 var top_pile: Array[int]:
 	get:
@@ -1367,7 +1412,7 @@ func go() -> void:
 	add_then_count(pile)
 	print("a_property_that_gives_the_field_itself ", add_then_count(top_pile), pile)
 
-### a_property_that_gives_what_another_gives: refused PGD0038
+### a_property_that_gives_what_another_gives
 var pile: Array[int] = [1, 2, 3, 4]
 var second_pile: Array[int]:
 	get:

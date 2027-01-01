@@ -16,19 +16,25 @@ static const field *callable_field_named(const decl *d, const str name)
     return NULL;
 }
 
-static bool holds_callable_at(const type t, const int depth)
+static bool holds_callable_in(const type t, type_walk *been)
 {
-    if (!t.decl || depth > 64) return false;
+    if (!t.decl) return false;
     if (t.decl->callable) return true;
+    if (t.kind == TY_STRUCT && t.decl->is_shared) return false;
     if (t.kind != TY_STRUCT && t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_SET
         && t.kind != TY_ARRAY && t.kind != TY_GRID && t.kind != TY_OPTIONAL) return false;
+    if (!type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {
-        if (holds_callable_at(t.decl->fields.items[i].type, depth + 1)) return true;
+        if (holds_callable_in(t.decl->fields.items[i].type, been)) return true;
     }
     return false;
 }
 
-static bool holds_callable(const type t) { return holds_callable_at(t, 0); }
+static bool holds_callable(const type t)
+{
+    type_walk been = {0};
+    return holds_callable_in(t, &been);
+}
 
 static str callable_text(const char *prefix, const int number)
 {

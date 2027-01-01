@@ -61,6 +61,7 @@ unsigned time_prelude_wanted(const char *text, size_t len);
 // shows (BakedFrame), which the engine a game runs in skins its mesh from. A
 // program that names one of its types compiles it (baked_prelude_wanted).
 #define BAKED_PRELUDE_PATH "<purr>/baked.purr"
+#define OBJECTS_PRELUDE_PATH "<purr>/objects.purr" // PurrKept<T>, which a collection is an object in (objects_check.inc)
 #define SCENES_PRELUDE_PATH "<purr>/scenes.purr" // SceneLoads, opening a match's scenes by their numbers (scene_loads.inc)
 bool text_has(const char *text, size_t len, const char *word);
 const char *baked_prelude(size_t *len);

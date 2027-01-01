@@ -37,14 +37,6 @@ games/belt/carries: differs: Unreal's own: a box that falls flat bounces off an 
 collisions/hits/a_floor: differs: Unreal's own: a box that falls flat bounces off an edge, and so lands once more in the match
 bodies/falls/slowed: differs: damping takes a little less speed away than Unreal's
 bodies/damped/by_5: differs: damping takes a little less speed away than Unreal's
-bodies/slides/half: differs: the page is silent of it: the friction of two is the root of their product, and not their average
-bodies/bounces/by_average: differs: the page says so: no Friction or Restitution Combine Mode
-bodies/slides/by_average: differs: the page says so: no Friction or Restitution Combine Mode
-bodies/bounces/by_min: differs: the page says so: no Friction or Restitution Combine Mode
-bodies/slides/by_min: differs: the page says so: no Friction or Restitution Combine Mode
-bodies/bounces/by_multiply: differs: the page says so: no Friction or Restitution Combine Mode
-bodies/slides/by_multiply: differs: the page says so: no Friction or Restitution Combine Mode
-bodies/slides/by_max: differs: the page says so: no Friction or Restitution Combine Mode
 bodies/weighs/by_default: differs: the page says so: no Raise Mass To Power
 bodies/center/spins: differs: a spin given to a body whose center of mass isn't its middle throws it sideways
 collisions/shapes/compound_in_the_air: differs: a spin given to a body whose center of mass isn't its middle throws it sideways

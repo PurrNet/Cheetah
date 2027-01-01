@@ -1,0 +1,232 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "untyped-methods";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Enemy
+{
+    int hp = 3;
+    Mood mood = Mood.Calm;
+    List<string> names = ["a", "b"];
+}
+
+component Rat
+{
+}
+
+component Den
+{
+    List<Entity<Rat>> rats;
+    int hits;
+    float worth;
+    Entity<Enemy> best;
+    string said;
+}
+
+component Words
+{
+    Holder bag = Holder { kind = 1, words = ["a"] };
+    List<int> list = [7];
+    string said;
+    int sum;
+}
+
+bool Enemy_isDead() given (Enemy purrSelf)
+{
+    return purrSelf.hp <= 0;
+}
+
+float Enemy_prize()
+{
+    return 1.0;
+}
+
+Mood Enemy_feels() given (Enemy purrSelf)
+{
+    return purrSelf.mood;
+}
+
+Object_gold_name Enemy_drop() given (Enemy purrSelf)
+{
+    return Object_gold_name { gold = purrSelf.hp * 2, name = "coin" };
+}
+
+string? Enemy_called(int i) given (Enemy purrSelf)
+{
+    return ((i >= 0 && i < purrSelf.names.count) ? purrSelf.names[i] : null);
+}
+
+int Enemy_left() given (Enemy purrSelf)
+{
+    return purrSelf.hp;
+}
+
+float Rat_prize()
+{
+    return 2.5;
+}
+
+float Rat_legs()
+{
+    return 4.0;
+}
+
+event(EarlySpawned) Den_start(with Main)
+{
+    Spawn(Den, Transform);
+}
+
+Entity<Rat> Den_nearest() given (Den purrSelf)
+{
+    return (purrSelf.rats.First(r) { return !(Enemy_isDead() at r); } ?? default);
+}
+
+float Den_legs() given (Den purrSelf)
+{
+    return purrSelf.rats.Fold<float>(0.0, sum, r) { return sum + (Rat_legs() at r); };
+}
+
+float Den_half() given (Den purrSelf)
+{
+    return float(purrSelf.hits) / 2;
+}
+
+int Den_count() given (Den purrSelf)
+{
+    return purrSelf.hits;
+}
+
+List<Entity<Rat>> Den_living() given (Den purrSelf, World purrWorld)
+{
+    return purrSelf.rats.Where(r) { return purrWorld.Get<Enemy>(Entity<Enemy>(r)).hp > 0; };
+}
+
+float3 Den_above() given (Transform purrTransform)
+{
+    return (purrTransform.localPosition + float3(0.0, 1.0, 0.0));
+}
+
+async float Den_wake()
+{
+    await Wait.Seconds(1.0);
+    return Den_legs();
+}
+
+async event(Spawned) Den_fill(mut Den purrSelf, mut Transform purrTransform, World purrWorld)
+{
+    Entity<Rat> rat = Den_nearest();
+    if (purrWorld.Exists(rat))
+    {
+        purrSelf.best = Entity<Enemy>(rat);
+    }
+    purrSelf.hits = int(Den_legs() + Den_count());
+    purrSelf.worth = Den_half() + ((purrWorld.Has<Enemy>(purrSelf.best) ? (Enemy_prize_any() at purrSelf.best) : 0.0));
+    Object_gold_name given1 = (Enemy_drop() at Spawn(Rat, Enemy, Transform));
+    int gold = given1.gold;
+    string name = given1.name;
+    purrSelf.hits += gold + Den_living().count;
+    purrSelf.said = name + (((purrWorld.Has<Rat>(rat) ? (Enemy_called(7) at rat) : null) ?? "none")) + (purrWorld.Exists(rat) ? (Enemy_called(0) at rat)! : "");
+    if (purrWorld.Exists(rat) && (Enemy_feels() at rat) == Mood.Angry)
+    {
+        purrTransform.localPosition = Den_above();
+    }
+    if (purrWorld.Exists(rat))
+    {
+        purrSelf.hits += (Enemy_left() at rat);
+    }
+    purrSelf.hits = int((await Den_wake()));
+    Send(PurrShown_Den_0 { self = this, line = 0 });
+}
+
+event(EarlySpawned) Words_start(with Main)
+{
+    Spawn(Words, Transform);
+}
+
+string? Words_first(int i) given (Words purrSelf)
+{
+    return ((i >= 0 && i < purrSelf.bag.words.count) ? purrSelf.bag.words[i] : null);
+}
+
+int Words_sure(int i) given (Words purrSelf)
+{
+    return purrSelf.list[i];
+}
+
+int? Words_last() given (Words purrSelf)
+{
+    return ((purrSelf.list.count - 1 >= 0 && purrSelf.list.count - 1 < purrSelf.list.count) ? purrSelf.list[purrSelf.list.count - 1] : null);
+}
+
+void Words_say(string? word) given (mut Words purrSelf)
+{
+    string purrOwn_word = word ?? "-";
+    purrSelf.said += purrOwn_word;
+}
+
+event(Spawned) Words_fill(mut Words purrSelf)
+{
+    Holder holder = purrSelf.bag;
+    purrSelf.said = (Words_first(3) ?? "none");
+    purrSelf.said += Words_first(0)! + ((Bag_pick(holder, 1) ?? "no"));
+    Words_say(Words_first(1));
+    if (Words_last() == null)
+    {
+        purrSelf.sum = 1;
+    }
+    purrSelf.sum += Words_sure(0) + Words_last()! + ((words_at(purrSelf.list, 4) ?? 3)) + words_at(purrSelf.list, 0)!;
+    if (Words_fill_near(3) == null)
+    {
+        purrSelf.sum += 1;
+    }
+}
+
+int? Words_fill_near(int i) given (Words purrSelf)
+{
+    return ((i >= 0 && i < purrSelf.list.count) ? purrSelf.list[i] : null);
+}
+
+/// Enemy.prize: the body that runs for the entity's class
+float Enemy_prize_any() given (Entity<Enemy> purrTarget) = Rat: Rat_prize, Enemy_prize;
+
+string? Bag_pick(Holder purrMe, int i)
+{
+    return ((i >= 0 && i < purrMe.words.count) ? purrMe.words[i] : null);
+}
+
+int? words_at(List<int> list, int i)
+{
+    return ((i >= 0 && i < list.count) ? list[i] : null);
+}
+
+/// Den's View(() => ...) in fill: sent at its line, heard by the page
+[Shown]
+event PurrShown_Den_0
+{
+    Entity self;
+    int line;
+}
+
+enum Mood
+{
+    Calm = 0,
+    Angry = 1
+}
+
+struct Object_gold_name
+{
+    int gold;
+    string name;
+}
+
+struct Holder
+{
+    /// Which it is: 1 for Bag, 0 for null. The fields are every class's, zero where its class has none
+    [Kind("Bag")] int kind;
+    List<string> words;
+}

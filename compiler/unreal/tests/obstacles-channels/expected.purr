@@ -11,6 +11,15 @@ component ATollgate
     int Steps = 0;
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
+{
+    if (body.type != Box3D.BodyType.Dynamic || body.asleep) return false;
+    return at.position.z < bounds.killZ;
+}
+
 // On an obstacle a component of an Actor's makes, which is an entity of its own and that Actor's child: the component whose
 // place and size it has, where on it at a scale of 1, and the one that says whether it cuts and as what. Form is 1 for a
 // box that a Nav Modifier has round the component, and 2 for the one it has where its Actor has no collision. Fits is off
@@ -81,6 +90,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.hitSpeed = 100;
     Box3D.SetSpinLimit(physics, 62.831852);
     physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
 }
 
 // Box3D in Unreal's units, a meter 100 of them, told before each step. As the match starts nothing calls C, so that every
@@ -177,6 +188,12 @@ event UnrealAnswers { long channels; int how; }
 event(UnrealAnswers told) UnrealAnswerRest(UnrealShapes more, mut World world)
 {
     foreach (var shape in more.all) UnrealAnswerShape(world, shape, told.channels, told.how);
+}
+
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
 }
 
 string UnrealAgentNamed(Navigation.AgentType agent)

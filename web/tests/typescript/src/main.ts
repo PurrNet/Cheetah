@@ -113,6 +113,14 @@ try {
     refused("a setter that does", "PWB0015", () => { loose.most = 3; }, "can't set Thinker's most");
     check("so do a @view and a View(() => ...)", thoughts.shown === "left is calm after 2, right is calm after 1"
         && thoughts.sent[0] === "left is calm after 2", JSON.stringify(thoughts));
+    const warm = { between: 0, wrong: 0 };
+    await frames("a field's decimals are shown between two ticks", () => {
+        const now = thinker.more[0]!.warmth, shown = thinker.left.warmth;
+        if (shown < now && shown > now - 1) warm.between++;
+        if (shown > now || shown < now - 1 || now % 1 !== 0 || thinker.named.get("gone")!.warmth !== now) warm.wrong++;
+        return warm.between >= 10;
+    });
+    check("...and those in a list and a Map are the last tick's", warm.wrong === 0, JSON.stringify([warm, thinker.left, thinker.more, [...thinker.named]]));
     const dreamer = sim.entities(Dreamer)[0]!;
     await frames("the match ran the states of a base class", () => dreamer.ticks === 9 && dreamt.sent.length === 2);
     const [doze, flight] = dreamer.all as [Doze, Flight], last = dreamer.named.get("last")!;

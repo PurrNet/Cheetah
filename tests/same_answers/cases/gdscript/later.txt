@@ -1,6 +1,6 @@
 What a line works out first, changed by what it works out later: the object it is about, or the copy a function is handed.
 
-### receiver: refused PGD0125
+### receiver
 class Slot:
 	var id := 0
 	var count := 0
@@ -30,7 +30,7 @@ func go() -> void:
 	fill()
 	print("receiver ", bag[0].plus(change()))
 
-### receiver_moved: refused PGD0125
+### receiver_moved
 class Slot:
 	var id := 0
 	var count := 0
@@ -60,7 +60,7 @@ func go() -> void:
 	fill()
 	print("receiver_moved ", bag[0].plus(change()))
 
-### receiver_local: refused PGD0125
+### receiver_local
 class Slot:
 	var id := 0
 	var count := 0
@@ -91,7 +91,7 @@ func go() -> void:
 	var b := bag[0]
 	print("receiver_local ", b.plus(change()))
 
-### later_arg: refused PGD0125
+### later_arg
 class Slot:
 	var id := 0
 	var count := 0
@@ -155,7 +155,7 @@ func go() -> void:
 	fill()
 	print("later_arg_moved ", add(bag[0], change()))
 
-### local_arg: refused PGD0125
+### local_arg
 class Slot:
 	var id := 0
 	var count := 0
@@ -188,7 +188,7 @@ func go() -> void:
 	var b := bag[0]
 	print("local_arg ", add(b, change()))
 
-### loop_named_copy: refused PGD0125
+### loop_named_copy
 class Slot:
 	var id := 0
 	var count := 0
@@ -218,7 +218,7 @@ func go() -> void:
 		print("loop_named_copy ", b.count)
 		bag[2].count = 20
 
-### loop_named_dup: refused PGD0125
+### loop_named_dup
 class Slot:
 	var id := 0
 	var count := 0
@@ -248,7 +248,7 @@ func go() -> void:
 		print("loop_named_dup ", b.count)
 		bag[2].count = 20
 
-### loop_given: refused PGD0125
+### loop_given
 class Slot:
 	var id := 0
 	var count := 0
@@ -281,7 +281,7 @@ func go() -> void:
 	fill()
 	print("loop_given ", total(bag))
 
-### loop_given_copy: refused PGD0125
+### loop_given_copy
 class Slot:
 	var id := 0
 	var count := 0
@@ -314,7 +314,7 @@ func go() -> void:
 	fill()
 	print("loop_given_copy ", total(bag.filter(func(b: Slot) -> bool: return b.count > 0)))
 
-### loop_given_dup: refused PGD0125
+### loop_given_dup
 class Slot:
 	var id := 0
 	var count := 0
@@ -380,7 +380,7 @@ func go() -> void:
 	fill()
 	print("loop_given_nums ", total(nums))
 
-### loop_given_map: refused PGD0125
+### loop_given_map
 class Slot:
 	var id := 0
 	var count := 0
@@ -444,7 +444,7 @@ func go() -> void:
 	bag[0].hit(change())
 	print("hit ", bag[0].count)
 
-### hit_moved: refused PGD0125
+### hit_moved
 class Slot:
 	var id := 0
 	var count := 0
@@ -568,37 +568,6 @@ func go() -> void:
 	by[1].hit(change())
 	print("hit_get ", by[1].count)
 
-### hit_get_gone: refused PGD0125
-class Slot:
-	var id := 0
-	var count := 0
-	func _init(i := 0, c := 0) -> void:
-		id = i
-		count = c
-	func hit(by: int) -> void:
-		count -= by
-	func plus(n: int) -> int:
-		return count + n
-	func both(a: int, b: int, c: int) -> int:
-		count += a * 100 + b * 10 + c
-		return count
-var bag: Array[Slot] = []
-var nums: Array[int] = [3, 1, 2]
-var held := Slot.new(9, 1)
-var by: Dictionary[int, Slot] = {}
-var at := 0
-var n := 0
-func fill() -> void:
-	bag.append(Slot.new(1, 2)); bag.append(Slot.new(2, 5)); bag.append(Slot.new(3, 3))
-	by[1] = Slot.new(1, 1); by[2] = Slot.new(2, 1)
-func change() -> int:
-	by.erase(1)
-	return 1
-func go() -> void:
-	fill()
-	by[1].hit(change())
-	print("hit_get_gone ", by.size())
-
 ### hit_name
 class Slot:
 	var id := 0
@@ -631,7 +600,7 @@ func go() -> void:
 	b.hit(change())
 	print("hit_name ", bag[0].count)
 
-### hit_name_moved: refused PGD0125
+### hit_name_moved
 class Slot:
 	var id := 0
 	var count := 0
@@ -663,7 +632,7 @@ func go() -> void:
 	b.hit(change())
 	print("hit_name_moved ", bag[0].count)
 
-### hit_index: refused PGD0125
+### hit_index
 class Slot:
 	var id := 0
 	var count := 0
@@ -695,7 +664,7 @@ func go() -> void:
 	print("hit_index ", bag[0].count)
 	print("hit_index ", bag[1].count)
 
-### set_index: refused PGD0125
+### set_index
 class Slot:
 	var id := 0
 	var count := 0
@@ -727,7 +696,7 @@ func go() -> void:
 	print("set_index ", bag[0].count)
 	print("set_index ", bag[1].count)
 
-### add_index: refused PGD0125
+### add_index
 class Slot:
 	var id := 0
 	var count := 0
@@ -759,7 +728,7 @@ func go() -> void:
 	print("add_index ", bag[0].count)
 	print("add_index ", bag[1].count)
 
-### add_moved: refused PGD0125
+### add_moved
 class Slot:
 	var id := 0
 	var count := 0
@@ -790,7 +759,7 @@ func go() -> void:
 	bag[0].count += change()
 	print("add_moved ", bag[0].count)
 
-### set_moved: refused PGD0125
+### set_moved
 class Slot:
 	var id := 0
 	var count := 0
@@ -1362,7 +1331,7 @@ func go() -> void:
 	print("field_new ", held.count)
 	print("field_new ", held.id)
 
-### field_new_plus: refused PGD0125
+### field_new_plus
 class Slot:
 	var id := 0
 	var count := 0
@@ -1392,7 +1361,7 @@ func go() -> void:
 	fill()
 	print("field_new_plus ", held.plus(change()))
 
-### named_set: refused PGD0125
+### named_set
 class Slot:
 	var id := 0
 	var count := 0

@@ -230,7 +230,7 @@ Sides Flags_Without(Sides from, Sides what)
     return from & ~what;
 }
 
-bool Flags_Has(Walls walls, Sides what)
+bool Flags_Has(purr_ref Walls walls, Sides what)
 {
     return (walls.open & what) == what;
 }

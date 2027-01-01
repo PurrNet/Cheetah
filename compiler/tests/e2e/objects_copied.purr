@@ -1,0 +1,42 @@
+// Types and functions of a language where '=' gives a thing another name, used by code of Purr's own, where '=' copies
+// (objects_copied_values.purr)
+
+struct Slot { int hp; List<int> mods; }
+[InPlace]
+struct Line { List<int> items; int head; mut void Put(int item) { items.Add(item); head += 1; } int Head() { return head; } }
+struct Pack { Slot held; List<Slot> slots; }
+component Hero { Task<Slot> making; Slot a; Slot b; Pack pack; Map<int, Slot> by; Map<int, Line> lines; List<int> path; Slot? found; }
+singleton Store { Slot best; Slot kept; }
+event Hurt { Slot by; }
+singleton Saw
+{
+    int assigned; int inner; int shared; int apart; int handed; int one; int given; int back; int read; int whole; int single;
+    int sent; int rows; int out_was; int is_was; int added; int missing; int got; int late; int late_list; int rounds; int spelled;
+    int param; int listed; int chosen; int typed; int pairs; int spawned; int waited; int kept; int lines; int sorted;
+}
+
+// Two places have one from here on
+void Share(mut Hero hero) { hero.b = hero.a; }
+void Put(mut Hero hero, Slot slot) { hero.a = slot; hero.b = slot; }
+Slot Held(Hero hero) { return hero.a; }
+int Bump(mut Slot slot) { slot.hp += 1; return slot.hp; }
+
+async Slot MakeLater(Slot from) { await Wait.Ticks(1); return from; }
+
+int Cost(Slot slot) { return slot.hp; }
+
+event(Hurt hurt) Keep(mut Store store) { store.best = hurt.by; store.kept = hurt.by; }
+
+// What it hands to Purr's own code, and is given, are copies, but for what's 'mut'
+event(EarlySpawned) Border(with Main, mut Saw saw)
+{
+    mut var hero = Hero { a = Slot { hp = 1, mods = [3] } };
+    hero.b = hero.a;
+    saw.read = ReadBeside(hero, hero);
+    hero.b = Same(hero.a);
+    hero.a.hp = 20;
+    saw.back = hero.b.hp;
+}
+
+scene Main { }
+// plain values:

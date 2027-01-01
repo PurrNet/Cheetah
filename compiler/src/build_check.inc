@@ -5,7 +5,7 @@
 
 // The function that makes `owner`'s value, returning `value`. It's in the owner's namespace, and named so no code
 // can name it.
-static decl *build_function(checker *c, decl *owner, type_ref *result, expr *value)
+static decl *value_function(checker *c, decl *owner, const char *prefix, type_ref *result, expr *value)
 {
     decl *fn = NEW(decl);
     fn->kind = DECL_FUNCTION;
@@ -13,7 +13,7 @@ static decl *build_function(checker *c, decl *owner, type_ref *result, expr *val
     fn->at = owner->at;
     fn->end = owner->end;
     sb name = {0};
-    sb_printf(&name, "PurrBuild_" STR_FMT, STR_ARG(owner->name));
+    sb_printf(&name, "%s_" STR_FMT, prefix, STR_ARG(owner->name));
     fn->name = str_from(name.data);
     const str ns = decl_ns(owner);
     if (ns.len) {
@@ -41,10 +41,14 @@ static decl *build_function(checker *c, decl *owner, type_ref *result, expr *val
     vec_push(body->stmts, ret);
     fn->body = body;
     fn->body_at = value->at;
-    owner->build_fn = fn;
     vec_push(c->prog->decls, fn);
-    vec_push(c->prog->build_roots, owner);
     return fn;
+}
+
+static void build_function(checker *c, decl *owner, type_ref *result, expr *value)
+{
+    owner->build_fn = value_function(c, owner, "PurrBuild", result, value);
+    vec_push(c->prog->build_roots, owner);
 }
 
 // A constant worked out by code: one whose value isn't a constant expression, like a call to a function
@@ -189,7 +193,7 @@ static void check_build_code(const checker *c)
     }
     for (int i = 0; i < c->prog->decls.count; i++) {
         const decl *root = c->prog->decls.items[i];
-        if (!root->is_build || root->kind != DECL_FUNCTION) continue;
+        if (!root->is_build || root->kind != DECL_FUNCTION || (root->build_owner && root->build_owner->match_fn == root)) continue;
         VEC(const decl *) seen = {0};
         vec_push(seen, root);
         for (int at = 0; at < seen.count; at++) {

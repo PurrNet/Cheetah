@@ -10,13 +10,13 @@ component ALookout
 {
 }
 
-bool purrFn_HasGround(float3 At)
+bool purrFn_HasGround(purr_ref float3 At)
 {
     mut float3 Ground = default;
     return UnrealBakedNearest(default, At, Ground, -1);
 }
 
-bool ALookout_Reaches(float3 From, float3 To)
+bool ALookout_Reaches(purr_ref float3 From, purr_ref float3 To)
 {
     mut List<float3> Corners = default;
     return UnrealBakedPath(default, From, To, Corners, -1) == Navigation.PathStatus.Complete;

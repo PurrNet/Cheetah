@@ -10,9 +10,17 @@
 
 #include "../../packages/box3d/box3d_limits.h"
 
+// What is written for a field: where the match keeps lists as objects, what the new one is made of
+static const expr *collider_written(const expr *e)
+{
+    while (e && e->kind == E_LITERAL && e->type.kind == TY_STRUCT && e->type.decl->is_box && e->inits.count == 1) e = e->inits.items[0].value;
+    return e;
+}
+
 // A number the values that cook to the same thing share: what is written, as the checker left it
 static uint64_t collider_key(uint64_t h, const expr *e)
 {
+    e = collider_written(e);
     if (!e) return purr_hash_more(h, "", 1);
     const int32_t kinds[3] = {(int32_t)e->kind, (int32_t)e->op, e->bool_value};
     h = purr_hash_more(h, kinds, sizeof kinds);
@@ -55,12 +63,13 @@ static double collider_cooked_bytes(const expr *e, uint64_t *key)
     for (int i = 0; i < e->inits.count; i++) {
         const field_init *init = &e->inits.items[i];
         if (str_eq_c(init->name, "friction") || str_eq_c(init->name, "bounce") || !init->value) continue;
+        const expr *const value = collider_written(init->value);
         *key = purr_hash_more(*key, init->name.ptr, (size_t)init->name.len);
-        *key = collider_key(*key, init->value);
-        const asset_value *made = init->value->bind == BIND_ASSET && init->value->constant ? init->value->constant->asset : NULL;
+        *key = collider_key(*key, value);
+        const asset_value *made = value->bind == BIND_ASSET && value->constant ? value->constant->asset : NULL;
         const double many = made && made->count == 1 && made->items[0].built ? made->items[0].count
-                          : init->value->kind == E_LIST && !init->value->sized ? init->value->args.count : 0;
-        if (str_eq_c(init->name, "baked") && init->value->bind == BIND_ASSET) baked = baked_cooked_bytes(init->value->constant);
+                          : value->kind == E_LIST && !value->sized ? value->args.count : 0;
+        if (str_eq_c(init->name, "baked") && value->bind == BIND_ASSET) baked = baked_cooked_bytes(value->constant);
         else if (str_eq_c(init->name, "vertices")) points = many;
         else if (str_eq_c(init->name, "indices")) triangles = many / 3.0;
         else if (str_eq_c(init->name, "heights")) heights = many;

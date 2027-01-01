@@ -1,0 +1,28 @@
+// Where a list or an object that two places have can't go, and a loop that names one of plain values: the hint is a copy
+struct Marks { int n; }
+asset List<byte> table = "table.bin";
+
+singleton W { List<byte> a; List<byte> b; }
+
+local worker List<Marks> Best(int n) { return [Marks { n = n }]; }
+
+local singleton Mine { Marks kept; Marks more; int started; }
+
+void Keep(mut W w, List<byte> of) { w.a = of; }
+
+[Tick]
+system Go(mut W w)
+{
+    w.b = w.a;
+    Keep(w, table);
+}
+
+async void Load(mut Mine mine)
+{
+    foreach (Marks one in await Best(3)) { mine.kept = one; mine.more = one; }
+}
+
+view See(mut Mine mine) { if (mine.started++ == 0) Load(mine); }
+
+scene Main { }
+// plain values:

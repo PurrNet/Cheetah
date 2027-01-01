@@ -1,0 +1,13 @@
+// expect: :12:55: error: this changes what 'Total' is handed before it
+// expect: work it out on a line before
+scene Main { }
+struct Item { int id; int count; }
+component Hero { int hp; int mp; Item left; Entity<Hero> other; }
+int Total(purr_ref Item it, int more) { return it.count + more; }
+int Paid(int by) given (mut Hero self) { self.mp -= by; return by; }
+int Grown(int by) given (mut Hero self) { self.left.count += by; return by; }
+system Go(mut Hero self, World world)
+{
+    self.hp = Total(world.Get<Hero>(self.other).left, Paid(3)) + Total(self.left, Grown(3)); // The place itself
+    self.hp = Total(world.Get<Hero>(self.other).left, Grown(3));
+}

@@ -344,7 +344,7 @@ namespace PurrNet.Cheetah.CSharp
                 case "Collision.contactCount":
                     return on + ".contacts.count";
                 case "Collision.contacts":
-                    return on + ".contacts";
+                    return CopiedWhereKept(on + ".contacts", m);
                 case "ContactPoint.point":
                 case "ContactPoint.normal":
                 case "ContactPoint.separation":

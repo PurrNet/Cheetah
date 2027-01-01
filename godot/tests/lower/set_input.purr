@@ -120,3 +120,5 @@ input Aim
     [Accumulate] bool reload = false;
     [Accumulate] float3 pushed;
 }
+
+// plain values: 

@@ -75,6 +75,8 @@ void unity_assets_set_meshes(const bool required)
     meshes.required = required;
 }
 
+static project *meshes_project(void) { return meshes.p; }
+
 static void meshes_begin(project *p)
 {
     meshes.p = p;
@@ -402,12 +404,11 @@ static void mesh_unsaid(const emitter *e, const node *n)
         free(why.s);
         free(named.s);
         if (reason != MESH_CARRIED) continue;
-        const physics_material m = physics_material_of(e, o);
+        const physics_material m = physics_material_of(e->p, o);
         if (m.missing) {
             physics_warn(e, n, "a MeshCollider whose Physics Material isn't in the project",
                          "so it uses Unity's default (0.6 friction, no bounce). Set it to a material in the project");
         }
-        physics_combines(e, n, o, PHYSICS_MESH, &m);
     }
     free((void *)all);
 }
@@ -443,7 +444,7 @@ static void mesh_shape(emitter *e, const node *n, const owned *o, const node *bo
         if (physics_clean((float)at[0]) != 0 || physics_clean((float)at[1]) != 0 || physics_clean((float)at[2]) != 0)
             physics_put_vector(&values, "moveOffset", at);
     }
-    const physics_material m = physics_material_of(e, o);
+    const physics_material m = physics_material_of(e->p, o);
     if (m.friction != 0.6) physics_put(&values, "friction", m.friction);
     if (m.bounce != 0) physics_put(&values, "bounce", m.bounce);
     if (mesh_convex(o)) {
@@ -665,12 +666,11 @@ static void terrain_unsaid(const emitter *e, const node *n)
         free(why.s);
         free(named.s);
         if (reason != TERRAIN_CARRIED) continue;
-        const physics_material m = physics_material_of(e, o);
+        const physics_material m = physics_material_of(e->p, o);
         if (m.missing) {
             physics_warn(e, n, "a TerrainCollider whose Physics Material isn't in the project",
                          "so it uses Unity's default (0.6 friction, no bounce). Set it to a material in the project");
         }
-        physics_combines(e, n, o, PHYSICS_TERRAIN, &m);
     }
     free((void *)all);
 }
@@ -688,7 +688,7 @@ static void terrain_shape(emitter *e, const node *n, const owned *o, const int d
     puts_(&values, "baked = UnityEngine.Meshes.");
     terrain_asset_name(x, &values);
     const size_t named = values.n;
-    const physics_material m = physics_material_of(e, o);
+    const physics_material m = physics_material_of(e->p, o);
     if (m.friction != 0.6) physics_put(&values, "friction", m.friction);
     if (m.bounce != 0) physics_put(&values, "bounce", m.bounce);
     indent(&e->out, depth);

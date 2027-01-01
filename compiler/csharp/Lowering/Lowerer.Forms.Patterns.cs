@@ -326,7 +326,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var node in aheadIn.DescendantNodesAndSelf())
                 if (node.Contains(e) ? node is AnonymousFunctionExpressionSyntax : node is ExpressionSyntax && node.SpanStart < e.SpanStart && !DoesNothing(node))
                     return false;
-            return Guards(e, aheadIn) is { Count: 0 } || !e.DescendantNodesAndSelf().Any(n => n is ElementAccessExpressionSyntax || n is BinaryExpressionSyntax sum && (sum.IsKind(SyntaxKind.DivideExpression) || sum.IsKind(SyntaxKind.ModuloExpression)));
+            return !e.AncestorsAndSelf().TakeWhile(at => at != aheadIn).Any(IsBranch) || !e.DescendantNodesAndSelf().Any(n => n is ElementAccessExpressionSyntax || n is BinaryExpressionSyntax sum && (sum.IsKind(SyntaxKind.DivideExpression) || sum.IsKind(SyntaxKind.ModuloExpression)));
         }
 
         // ---- switch expressions ----

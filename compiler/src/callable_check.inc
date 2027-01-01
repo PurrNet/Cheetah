@@ -28,7 +28,7 @@ static bool callable_matches(const decl *signature, const decl *fn)
     for (int i = 0; i < count; i++) {
         const param *p = &fn->params.items[fn->given_count + i];
         const param_mode mode = signature->call_mut & (1u << i) ? PARAM_MUT : PARAM_READ;
-        if (p->mode != mode || p->is_out || !same_type(p->type, signature->call_types.items[i])) return false;
+        if ((p->names_object ? PARAM_MUT : p->mode) != mode || p->is_out || !same_type(p->type, signature->call_types.items[i])) return false;
     }
     return true;
 }
@@ -45,13 +45,19 @@ static bool callable_given(const expr *e, const decl *fn)
 
 typedef struct callable_captures { VEC(expr *) values; } callable_captures;
 
-static bool callable_contains(const type t, const decl *signature, const int depth)
+static bool callable_contains_in(const type t, const decl *signature, type_walk *been)
 {
     if (t.decl == signature) return true;
-    if (depth > 64 || t.kind != TY_STRUCT) return false;
+    if (t.kind != TY_STRUCT || t.decl->is_shared || !type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++)
-        if (callable_contains(t.decl->fields.items[i].type, signature, depth + 1)) return true;
+        if (callable_contains_in(t.decl->fields.items[i].type, signature, been)) return true;
     return false;
+}
+
+static bool callable_contains(const type t, const decl *signature)
+{
+    type_walk been = {0};
+    return callable_contains_in(t, signature, &been);
 }
 
 // Whether a value of type `t` is one a lambda can keep
@@ -91,7 +97,7 @@ static void callable_find_captures(checker *c, expr *e, decl *fn, callable_captu
             expr *value = callable_name(e->name, e->at);
             const type t = check_expr(c, value);
             if (t.kind == TY_ERROR) return;
-            if (callable_contains(t, signature, 0)) {
+            if (callable_contains(t, signature)) {
                 diag_error_rule(e->at, "a Func can't capture a value of its own type. Pass it to a helper as an argument");
                 return;
             }
@@ -130,9 +136,9 @@ static decl *callable_instance(checker *c, decl *g, const decl *signature, const
     for (int k = 0; k < n; k++) set[k] = false;
     int clash = -1;
     for (int i = 0; i < arguments; i++) {
-        if (!infer_type(g, g->params.items[i].type_ref, signature->call_types.items[i], bound, set, &clash)) return NULL;
+        if (!infer_type(c, g, g->params.items[i].type_ref, signature->call_types.items[i], bound, set, &clash)) return NULL;
     }
-    if (!infer_type(g, g->return_type_ref, signature->call_types.items[arguments], bound, set, &clash)) return NULL;
+    if (!infer_type(c, g, g->return_type_ref, signature->call_types.items[arguments], bound, set, &clash)) return NULL;
     for (int k = 0; k < n; k++) {
         if (!set[k] || bound[k].kind == TY_ERROR) return NULL;
         const bool quiet_ok = bound[k].kind != TY_VOID && bound[k].kind != TY_OPTIONAL && bound[k].kind != TY_FAILABLE
@@ -140,7 +146,7 @@ static decl *callable_instance(checker *c, decl *g, const decl *signature, const
         if (!quiet_ok) return NULL;
     }
     if (!type_rules_met(c, g, bound, at, false)) return NULL;
-    return generic_instance(c, g, bound, at);
+    return generic_instance(c, g, bound, at, 0);
 }
 
 static type check_callable_value(checker *c, expr *e, const type want)

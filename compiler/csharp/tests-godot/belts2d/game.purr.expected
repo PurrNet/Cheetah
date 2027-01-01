@@ -1,0 +1,22 @@
+scene Main { }
+
+component Roller
+{
+    Entity<Roller> Next;
+    Entity Ground;
+}
+
+[Tick]
+system Roller_Step(Roller roller, mut World world)
+{
+    if (!world.Has<Roller>(roller.Next) || !world.Exists(roller.Ground))
+    {
+        Spawn(Roller, Box2D.Body, Box2D.Belt);
+        return;
+    }
+    world.Edit<Box2D.Belt>(this, purrEd) { purrEd.velocity = float2(120, 0); }
+    world.Edit<Box2D.Belt>(this, purrEd) { purrEd.spin += 1.0; }
+    world.Edit<Box2D.Belt>(roller.Next, purrEd) { purrEd.spin = world.Get<Box2D.Belt>(this).spin * 2.0; }
+    world.Edit<Box2D.Belt>(roller.Ground, purrEd) { purrEd.velocity = float2(world.Get<Box2D.Belt>(roller.Next).velocity.y, 0); }
+    world.Edit<Box2D.Belt>(this, purrEd) { purrEd.velocity = world.Get<Box2D.Belt>(roller.Next).velocity; }
+}

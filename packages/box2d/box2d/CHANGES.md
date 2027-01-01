@@ -11,6 +11,40 @@ them with no include path, which a game's C has none of.
 
 ## What's changed
 
+### Bodies whose surface goes while they stay (2026-12-31)
+
+Upstream's own conveyor belt is `b2SurfaceMaterial::tangentSpeed`, a speed along a shape's surface. Godot's Constant Linear and Angular Velocity are a body's
+speeds in the world, about its place, which throw what's on it as well, and code sets them from one tick to the next.
+
+- **`b2World_MoveBelts( worldId, belts, count )`** (`box2d.h`, `physics_world.c`) says which bodies are belts in the next step, and in
+  no other: `b2Belt` (`types.h`) is a body, one of its shapes or all, and the two speeds. None of the world's state: no image has it.
+- **`b2LayBelts`** (`solver.c`) gives each a `b2BodyState` of its own behind those of the awake bodies, with the body's speed and the
+  belt's. A contact of one is prepared with that state's index (`b2ContactState`, `contact_solver.c` and `contact_solver_wide.inl`) in
+  place of its body's, so the solve itself is untouched. Its mass is none there, so nothing writes it.
+- **`b2IntegratePositionsTask`** moves those states on as it does bodies, until the step ends. So a belt that goes up lifts what's
+  on it, which flies on, as in Godot 2D.
+
+What it must keep: a step with no belts has the same bits, and what it costs is a count that's 0. `purr_box2d_belts` holds it.
+
+### How two materials make one friction and one bounce (2026-12-31)
+
+Upstream mixes by the world's two callbacks alone: the square root of the two frictions' product, and the larger bounce. Engines let a material
+say how, go by the one of the two whose way ranks higher, and mix those that say nothing in a way of their own.
+
+- **`b2SurfaceMaterial::mixing`** (`types.h`) is a shape's way, `b2MixingWay`: the low byte for the friction, the byte above it
+  for the bounce. It takes what was padding, so no struct is larger.
+- **`b2MixMaterials`** (`physics_world.h`) makes the pair's two numbers wherever a contact is updated: the callbacks' as before,
+  and the later way of the two in the enum where a shape has one.
+- **`b2Shape_SetMixing`** and `b2Shape_GetMixing`. Setting it wakes what the shape touches and has each of its contacts mixed
+  again at the next step.
+
+- **`b2World_SetMixing`** says it for every shape whose own is 0, and `b2World_GetMixing` what it was told. Another way wakes every
+  body and has every contact mixed again. It is among the world's settings in an image, only where it isn't 0 (a flag says so).
+
+What it must keep: where the two shapes and the world all have 0, a pair goes the way it did, so a world that says none has the
+same bits, and its images the same bytes. `purr_box2d_mixing` holds every two ways, in a world of each, to what a sliding and a
+falling body need, across images and changes as a match runs.
+
 ### How fast a body may spin (2026-12-31)
 
 Upstream has one limit, an eighth of a turn a step (`B2_MAX_ROTATION`), where Unity's is its project's.

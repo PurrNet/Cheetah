@@ -12,12 +12,14 @@ system Boss_OnTick(mut Boss ownBoss, query (with Boss) everyBoss, query (with En
     {
         boss += 1;
     }
-    mut int count = 0;
-    foreach (var enemy in everyEnemy)
-    {
-        count += 1;
-    }
-    ownBoss.enemies = count;
+    ownBoss.enemies = purr_value {
+        mut int count = 0;
+        foreach (var enemy in everyEnemy)
+        {
+            count += 1;
+        }
+        return count;
+    };
     ownBoss.bosses = boss;
 }
 
@@ -35,55 +37,67 @@ component Enemy
 [Tick]
 system Enemy_OnTick(mut Enemy enemy, query (Enemy enemy) everyEnemy)
 {
-    mut int count = 0;
-    foreach (var enemy2 in everyEnemy)
-    {
-        count += 1;
-    }
-    enemy.left = count;
-    mut bool any = false;
-    foreach (var enemy2 in everyEnemy)
-    {
-        any = true;
-        break;
-    }
-    enemy.any = any;
-    mut Entity<Enemy> first = default;
-    foreach (var enemy2 in everyEnemy)
-    {
-        first = enemy2.entity;
-        break;
-    }
-    enemy.first = first;
-    mut int count2 = 0;
-    foreach (var e in everyEnemy)
-    {
-        if (!(e.enemy.hp > 0)) continue;
-        count2 += 1;
-    }
-    enemy.order = count2;
+    enemy.left = purr_value {
+        mut int count = 0;
+        foreach (var enemy2 in everyEnemy)
+        {
+            count += 1;
+        }
+        return count;
+    };
+    enemy.any = purr_value {
+        mut bool any = false;
+        foreach (var enemy2 in everyEnemy)
+        {
+            any = true;
+            break;
+        }
+        return any;
+    };
+    enemy.first = purr_value {
+        mut Entity<Enemy> first = default;
+        foreach (var enemy2 in everyEnemy)
+        {
+            first = enemy2.entity;
+            break;
+        }
+        return first;
+    };
+    enemy.order = purr_value {
+        mut int count2 = 0;
+        foreach (var e in everyEnemy)
+        {
+            if (!(e.enemy.hp > 0)) continue;
+            count2 += 1;
+        }
+        return count2;
+    };
     Enemy_Hurt(1);
 }
 
 command() Enemy_Look(mut Enemy enemy, PlayerID sender, query (with Enemy) everyEnemy)
 {
-    mut int count = 0;
-    foreach (var enemy2 in everyEnemy)
-    {
-        count += 1;
-    }
-    enemy.seen = count;
+    enemy.seen = purr_value {
+        mut int count = 0;
+        foreach (var enemy2 in everyEnemy)
+        {
+            count += 1;
+        }
+        return count;
+    };
 }
 
 async event(Spawned) Enemy_OnSpawned(mut Enemy enemy, query (with Enemy) everyEnemy)
 {
     await Wait.Seconds(0.1);
-    mut int count = 0;
-    foreach (var enemy2 in everyEnemy)
-    {
-        count += 1;
-    }
-    enemy.seen = count;
+    enemy.seen = purr_value {
+        mut int count = 0;
+        foreach (var enemy2 in everyEnemy)
+        {
+            count += 1;
+        }
+        return count;
+    };
 }
 
 scene Main { }
@@ -99,12 +113,14 @@ void Enemy_Hurt(int by) given (mut Enemy enemy, Entity self, query (with Enemy) 
     enemy.hp -= by;
     if (enemy.hp <= 0)
     {
-        mut int count = 0;
-        foreach (var enemy2 in everyEnemy)
-        {
-            count += 1;
-        }
-        if (count == 1) enemy.last = true;
+        if (purr_value {
+            mut int count = 0;
+            foreach (var enemy2 in everyEnemy)
+            {
+                count += 1;
+            }
+            return count;
+        } == 1) enemy.last = true;
         self.Destroy();
     }
 }

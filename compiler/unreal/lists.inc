@@ -478,11 +478,11 @@ static value list_call(lowering *l, const expr *call, const value from, const st
         char *at = last ? place_of(l, call, v, "FindLastIndex", "", NULL, item->kind == K_STRING ? in_small(made(held(l, call, 0, item), item)) : held(l, call, 0, item))
             : at_in_list(l, item, v.s, arg(l, call, 0, item));
         if (args == 1) return made(at, &t_int);
-        lent where; // Find(Item, Index): whether it's there, and where
+        value where; // Find(Item, Index): whether it's there, and where
         if (!lend_arg(l, call, 1, &t_int, &where)) return lost(l);
         const value place = read_now(l, call, at, &t_int);
-        put(l, call->at, "%s = %s;", where.name, place.s);
-        return given_back(l, call, text("%s >= 0", place.s), &t_bool, &where, 1);
+        put_change(l, call->at, where, "", text(" = %s", place.s));
+        return l->line == call ? made("", &t_void) : made(text("%s >= 0", place.s), &t_bool);
     }
     if (IS("FindByKey") && args == 1) return found_item(v, read_now(l, call, at_in_list(l, item, v.s, arg(l, call, 0, item)), &t_int).s);
     const expr *asks = args ? call->args.items[0] : NULL;

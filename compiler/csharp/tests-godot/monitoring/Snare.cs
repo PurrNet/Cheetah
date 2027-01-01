@@ -30,9 +30,19 @@ public partial class Snare : SimulatedArea3D
         Other.Monitoring = !Monitoring;
         Other.SetDeferred("monitoring", false);
         Pit.Monitoring = Heard > 5 || Pit.Monitoring;
+        Monitoring &= On;
+        Other.Monitoring |= On || Heard > 8;
+        Pit.Monitoring ^= true;
+        Next().Monitoring |= On;
         foreach (var one in FindAll<Snare>())
             if (one.Heard > 30)
                 one.Monitoring = false;
+    }
+
+    Snare Next()
+    {
+        Heard++;
+        return Other;
     }
 
     [Simulate]

@@ -158,7 +158,7 @@ namespace PurrNet.Cheetah.CSharp
                         e = access;
                         continue;
                     case AssignmentExpressionSyntax set:
-                        return set.Left == e && !(set.Parent is InitializerExpressionSyntax);
+                        return set.Left == e && !SetsMember(set);
                     case PrefixUnaryExpressionSyntax u:
                         return u.IsKind(SyntaxKind.PreIncrementExpression) || u.IsKind(SyntaxKind.PreDecrementExpression);
                     case PostfixUnaryExpressionSyntax u:

@@ -43,7 +43,7 @@ public class It
 ### RemaindersInPlace
 public class It
 {
-    public class Row { public float a; public double b; public float[] parts = new float[3]; }
+    public class Leftover { public float a; public double b; public float[] parts = new float[3]; }
     float back = 725.25f;
     float Angle { get => back; set => back = value; }
     static int calls;
@@ -59,7 +59,7 @@ public class It
         Say($"{xs[0]} {xs[1]} {xs[2]} {i} {calls}");
         Angle %= 360f;
         Say($"{Angle}");
-        var row = new Row { a = 11.5f, b = -11.5 };
+        var row = new Leftover { a = 11.5f, b = -11.5 };
         row.a %= 3f; row.b %= 3; row.parts[1] = 8.5f; row.parts[At(1)] %= By(3f);
         Say($"{row.a} {row.b} {row.parts[1]} {calls}");
         float x = 7.5f, y = 2f;

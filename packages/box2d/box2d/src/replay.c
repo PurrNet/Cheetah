@@ -262,6 +262,7 @@ b2SurfaceMaterial b2RecR_MATERIAL( b2RecReader* rdr )
 	m.tangentSpeed = b2RecR_F32( rdr );
 	m.userMaterialId = b2RecR_U64( rdr );
 	m.customColor = b2RecR_U32( rdr );
+	m.mixing = b2RecR_U32( rdr );
 	return m;
 }
 
@@ -1204,6 +1205,18 @@ static void b2RecDispatch_ShapeRefilter( const b2RecArgs_ShapeRefilter* a, b2Rec
 static void b2RecDispatch_WorldRefilterCategories( const b2RecArgs_WorldRefilterCategories* a, b2RecReader* rdr )
 {
 	b2World_RefilterCategories( rdr->replayWorldId, a->categoryBits );
+}
+
+// Purr: b2Shape_SetMixing
+static void b2RecDispatch_ShapeSetMixing( const b2RecArgs_ShapeSetMixing* a, b2RecReader* rdr )
+{
+	b2Shape_SetMixing( b2RecMakeShapeId( rdr, a->shape ), a->mixing );
+}
+
+// Purr: b2World_SetMixing
+static void b2RecDispatch_WorldSetMixing( const b2RecArgs_WorldSetMixing* a, b2RecReader* rdr )
+{
+	b2World_SetMixing( rdr->replayWorldId, a->mixing );
 }
 
 // Purr: b2Shape_ResetContacts

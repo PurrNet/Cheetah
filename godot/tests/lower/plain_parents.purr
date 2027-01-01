@@ -66,8 +66,8 @@ system Shelved__others(mut Shelved shelved, Transform transform, mut World world
     Godot.SetScaleOf(world, shelved.other, Shelved_next());
     mut Entity node__69_2 = Shelved_which();
     Godot.SetLocalPositionOf(world, node__69_2, shelved.at);
-    mut Entity node__70_2 = Shelved_which();
-    Godot.SetLocalPositionOf(world, node__70_2, Godot.LocalPositionOf(world, node__70_2) + (Shelved_next()));
+    mut Entity into__70_2 = Shelved_which();
+    Godot.SetLocalPositionOf(world, into__70_2, Godot.LocalPositionOf(world, into__70_2) + (Shelved_next()));
     shelved.at = Godot.LocalPositionOf(world, shelved.other);
     shelved.turn = Godot.Euler(Godot.RotationOf(world, shelved.other));
     shelved.size = Godot.ScaleOf(world, shelved.other);
@@ -245,3 +245,5 @@ namespace Godot
         return world.Has<Transform>(above) ? Math.Transform(Math.Inverse(world.LocalToWorld(above)), at) : at;
     }
 }
+
+// plain values: 

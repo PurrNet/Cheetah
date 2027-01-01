@@ -6,15 +6,14 @@ component Bag
     {
         get
         {
-            mut int greatest = -2147483647 - 1;
-            if (!(blades.count == 0))
-            {
+            return blades.count == 0 ? 0 : purr_value {
+                mut int greatest = -2147483647 - 1;
                 foreach (var b in blades)
                 {
                     greatest = Math.Max(greatest, b.edge);
                 }
-            }
-            return blades.count == 0 ? 0 : greatest;
+                return greatest;
+            };
         }
     }
 }

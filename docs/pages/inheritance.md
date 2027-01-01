@@ -351,6 +351,19 @@ takes no mark.
 An override of a `@simulate` or `@on(...)` method takes no mark: it is the kind of method it replaces, in the same
 order. `Pickup.spawn({...})` of an abstract class is refused; spawn a class under it, and give each field to
 `spawn` whichever class declares it (`Coin.spawn({ bonusPoints: 7 })`).
+
+A class can start a field of the class above at another value. It stays one field, set again once the constructor above has
+run:
+
+```ts web file=big_coin.ts
+import { Coin } from "./coin.js";
+
+export class BigCoin extends Coin {
+    bonusPoints = 50;                                   // an i32, as in Coin
+}
+```
+
+`declare next: Coin | null;` gives a field of the class above a narrower type, and leaves its value.
 :::
 
 :::unreal
@@ -569,7 +582,8 @@ A field, a list and a parameter can be of an interface: it's a reference to the 
 - **An override marked as another kind** (PTS0004): leave its mark out.
 - **A `@command` overridden** (PTS0004): a command is one for every class. Call a method in it that each class
   overrides.
-- **A field a class above declares, declared again** (PTS0008); **an event or an input class under another** (PTS0008).
+- **A field of a class above, declared again** as `static`, with a decorator or with another type (PTS0008).
+- **An event or an input class under another** (PTS0008).
 :::
 
 :::unreal

@@ -944,6 +944,8 @@ static void gen_shard_tasks(gen *g)
         const task_info *ti = &g->tasks.items[i];
         if (!task_table_in(ti->fn, false)) continue;
         any = true;
+        bool kept = false;
+        for (int k = 0; k < ti->frame->fields.count && !kept; k++) kept = refuse_waiting(ti->fn, ti->frame->fields.items[k].type);
         client_codec_type(codec, (type){TY_STRUCT, ti->frame});
     }
     sb_put(o, "// ---------------------------------------------------------------------------\n"

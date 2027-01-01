@@ -51,6 +51,20 @@ component Thinker
     Head head;
 }
 
+// As many fields as the list of them first has room for: the count of the one that snaps goes after them, and what the
+// spawn gives is still each one's.
+component Eight
+{
+    float a = 1;
+    float b;
+    float c;
+    float d;
+    float e;
+    float f;
+    float g;
+    float h;
+}
+
 singleton Lens
 {
     float zoom;
@@ -62,6 +76,7 @@ scene Main { }
 event(EarlySpawned) Setup(with Main)
 {
     Spawn(Fighter { since = 0.5 }, Arm { });
+    Spawn(Eight { b = 2, h = 8 });
     Spawn(Thinker { mind = Mind { kind = 1, heat = 1 }, head = Head { mind = Mind { kind = 2 } } });
 }
 
@@ -79,6 +94,12 @@ system Swing(Time time, mut Arm arm)
     if (time.tick != 1) return;
     arm.pose = Pose { angle = 100, reach = 3 };
     arm.pose.Snap();
+}
+
+system Count(Time time, mut Eight eight)
+{
+    eight.c += eight.b;
+    if (time.tick == 1) eight.h.Snap();
 }
 
 system Think(Time time, mut Thinker t)

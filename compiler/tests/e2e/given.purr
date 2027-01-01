@@ -8,7 +8,7 @@ component Foo { int v; int other; Entity<Foo> next; Task kept; }
 component Bar { int b; }
 component Lone { int z; }
 singleton Said { List<int> all; }
-singleton Bank { int gold; }
+singleton Bank { int gold; int own; }
 
 void Say(int what) given (mut Said purrSaid) { purrSaid.all.Add(what); }
 int Ticks() given (Time time) { return int(time.tick); }
@@ -198,3 +198,8 @@ async void Drive() given (Foo purrSelf)
     GoAny(100) at purrSelf.next;
     purrSelf.kept = GoAny(200) at purrSelf.next;
 }
+
+// `this` goes where an overload takes an Entity of a component the code asks for
+int Own(int by, Entity<Lone> who) given (World world) { return world.Has<Lone>(who) ? by : 0; }
+int Own(int by, string who) { return -by; }
+[Tick] system Owned(with Lone, mut Bank bank) { bank.own = Own(3, this); }

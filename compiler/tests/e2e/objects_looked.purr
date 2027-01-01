@@ -1,0 +1,291 @@
+// What a loop goes over is what the object has, as it is each round, where the code comes to the object through another
+// entity or a function: here each is changed by the other name its object has
+shared struct Inner
+{
+    List<int> list;
+}
+
+struct Row
+{
+    int n;
+    List<int> marks;
+}
+
+shared struct Bag
+{
+    List<int> list;
+    Map<int, int> map;
+    Set<int> keys;
+    int[4] four;
+    List<Row> rows;
+    Row[2] pair;
+    Inner inner;
+    int alone;
+
+    int Replaced(mut Board board)
+    {
+        mut int sum = 0;
+        foreach (var x in four)
+        {
+            sum += x;
+            board.only = Bag { four = [100, 200, 300, 400] };
+        }
+        return sum;
+    }
+}
+
+component Holder
+{
+    Bag bag;
+    List<Bag> bags;
+}
+
+singleton Board
+{
+    Bag? bag; // The one the Holder has too
+    Bag only;
+    Entity<Holder> target;
+    int asked;
+    int grown;
+    int emptied;
+    int map;
+    int keys;
+    int four;
+    int byCall;
+    int byCallFour;
+    int byChoice;
+    int inner;
+    int byIndex;
+    int rows;
+    int rowsNow;
+    int pair;
+    int kept;
+    int keptNow;
+    int keptList;
+    int keptFour;
+    int elsewhere;
+    int inMethod;
+    int handed;
+    int put;
+    int gone;
+    int same;
+    int replaced;
+    int waited;
+    int waitedMap;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Board board)
+{
+    mut var bag = Bag { list = [1, 2], four = [1, 2, 3, 4], rows = [Row { n = 1, marks = [1] }, Row { n = 2, marks = [1, 2] }] };
+    bag.map[1] = 10;
+    bag.keys.Add(1);
+    bag.pair[0].marks = [1];
+    bag.pair[1].marks = [1, 2];
+    bag.inner = Inner { list = [1, 2] };
+    board.bag = bag;
+    board.only = Bag { four = [1, 2, 3, 4] };
+    board.target = Spawn(Holder { bag = bag, bags = [Bag { list = [7] }, bag] });
+}
+
+Bag BagOf(mut Board board)
+{
+    board.asked += 1;
+    return board.bag!;
+}
+
+int One(mut Board board)
+{
+    board.asked += 1;
+    return 1;
+}
+
+void Grow(mut Board board)
+{
+    for (int k = 0; k < 40; k++) board.bag!.list.Add(1);
+}
+
+void More(mut List<int> list)
+{
+    for (int k = 0; k < 40; k++) list.Add(1);
+}
+
+void Reset(mut Board board)
+{
+    board.bag!.list = [1, 2];
+    board.bag!.four = [1, 2, 3, 4];
+    board.asked = 0;
+}
+
+int KeptRow(mut Board board, World world)
+{
+    var kept = world.Get<Holder>(board.target).bag.rows[0];
+    board.bag!.rows[0].marks.Add(1000);
+    mut int sum = 0;
+    foreach (var mark in kept.marks) sum += mark;
+    return sum;
+}
+
+int KeptList(mut Board board, World world)
+{
+    var kept = world.Get<Holder>(board.target).bag.list;
+    board.bag!.list.Add(5);
+    return kept.count;
+}
+
+int KeptFour(mut Board board, World world)
+{
+    var kept = world.Get<Holder>(board.target).bag.four;
+    board.bag!.four[2] = 300;
+    mut int sum = 0;
+    foreach (var x in kept) sum += x;
+    return sum;
+}
+
+async void Later(mut Board board, World world)
+{
+    foreach (var x in world.Get<Holder>(board.target).bag.inner.list)
+    {
+        board.waited += x;
+        await Wait.Ticks(1);
+    }
+    foreach (var e in world.Get<Holder>(board.target).bag.map)
+    {
+        board.waitedMap += e.value;
+        await Wait.Ticks(1);
+    }
+}
+
+[Tick]
+system Run(mut Board board, mut World world, Time time)
+{
+    if (time.tick == 1) board.bag!.inner.list.Add(100);
+    if (time.tick == 7) for (int k = 100; k < 140; k++) board.bag!.map[k] = 1;
+    if (time.tick != 0) return;
+
+    foreach (var x in world.Get<Holder>(board.target).bag.list)
+    {
+        if (board.grown == 0) for (int k = 0; k < 40; k++) board.bag!.list.Add(1);
+        board.grown += x; // 1 + 2 + 40
+    }
+    Reset(board);
+    foreach (var x in world.Get<Holder>(board.target).bag.list)
+    {
+        board.emptied += x; // 1
+        board.bag!.list.Clear();
+        board.only.list = [999, 888, 777, 666];
+    }
+    Reset(board);
+    foreach (var e in world.Get<Holder>(board.target).bag.map)
+    {
+        if (e.key == 1) for (int k = 2; k <= 30; k++) board.bag!.map[k] = 1;
+        board.map += e.value; // 10 + 29
+    }
+    foreach (var k in world.Get<Holder>(board.target).bag.keys)
+    {
+        if (k == 1) for (int n = 2; n <= 30; n++) board.bag!.keys.Add(n);
+        board.keys += 1; // 30
+    }
+    foreach (var x in world.Get<Holder>(board.target).bag.four)
+    {
+        board.bag!.four[2] = 300;
+        board.four += x; // 1 + 2 + 300 + 4
+    }
+
+    // Through a function, which is called once
+    Reset(board);
+    foreach (var x in BagOf(board).list)
+    {
+        if (board.byCall == 0) Grow(board);
+        board.byCall += x; // 1 + 2 + 40
+    }
+    board.byCall += board.asked * 1000;
+    Reset(board);
+    foreach (var x in BagOf(board).four)
+    {
+        board.bag!.four[2] = 300;
+        board.byCallFour += x;
+    }
+    board.byCallFour += board.asked * 1000;
+    Reset(board);
+    foreach (var x in (One(board) == 1 ? BagOf(board) : board.only).list)
+    {
+        if (board.byChoice == 0) Grow(board);
+        board.byChoice += x;
+    }
+    board.byChoice += board.asked * 1000;
+
+    // An object the object has, and one of a list
+    foreach (var x in world.Get<Holder>(board.target).bag.inner.list)
+    {
+        if (board.inner == 0) for (int k = 0; k < 40; k++) board.bag!.inner.list.Add(1);
+        board.inner += x;
+    }
+    board.bag!.inner.list = [1, 2];
+    Reset(board);
+    foreach (var x in world.Get<Holder>(board.target).bags[One(board)].list)
+    {
+        if (board.byIndex == 0) Grow(board);
+        board.byIndex += x;
+    }
+    board.byIndex += board.asked * 1000;
+
+    // What a round has is as it was when the round began, its lists too
+    foreach (var row in world.Get<Holder>(board.target).bag.rows)
+    {
+        for (int k = 0; k < 40; k++) board.bag!.rows[row.n - 1].marks.Add(5);
+        board.rows += row.marks.count; // 1 + 2
+    }
+    foreach (var row in board.bag!.rows) board.rowsNow += row.marks.count; // 41 + 42
+    mut int at = 0;
+    foreach (var row in world.Get<Holder>(board.target).bag.pair)
+    {
+        for (int k = 0; k < 40; k++) board.bag!.pair[at].marks.Add(5);
+        board.pair += row.marks.count; // 1 + 2
+        at++;
+    }
+    // ...and so is a value the code keeps
+    board.kept = KeptRow(board, world); // 1 + 40 * 5
+    board.keptNow = world.Get<Holder>(board.target).bag.rows[0].marks.count; // 42
+    Reset(board);
+    board.keptList = KeptList(board, world); // 2
+    board.keptFour = KeptFour(board, world); // 1 + 2 + 3 + 4
+
+    // A change by another name still: a method, a function handed it, an Edit
+    Reset(board);
+    var other = board.bag!;
+    foreach (var x in world.Get<Holder>(board.target).bag.list)
+    {
+        if (board.elsewhere == 0) for (int k = 0; k < 40; k++) other.list.Add(1);
+        board.elsewhere += x;
+    }
+    Reset(board);
+    foreach (var x in world.Get<Holder>(board.target).bag.list)
+    {
+        if (board.handed == 0) More(board.bag!.list);
+        board.handed += x;
+    }
+    // The object the loop began with, whichever its place has now, and with nothing left that has it
+    Reset(board);
+    foreach (var x in world.Get<Holder>(board.target).bag.list)
+    {
+        world.Edit<Holder>(board.target, h) { h.bag = Bag { list = [500, 600, 700] }; }
+        board.put += x; // 1 + 2
+    }
+    var last = Spawn(Holder { bag = Bag { list = [3, 4, 5] } });
+    foreach (var x in world.Get<Holder>(last).bag.list)
+    {
+        if (x == 3) last.Destroy();
+        board.gone += x; // 3 + 4 + 5
+    }
+    // One whose object nothing changes
+    foreach (var x in world.Get<Holder>(board.target).bag.list)
+    {
+        board.bag!.alone += 1;
+        board.same += x; // 500 + 600 + 700
+    }
+    board.replaced = board.only.Replaced(board); // 1 + 2 + 3 + 4
+    world.Edit<Holder>(board.target, h) { h.bag = board.bag!; }
+    Later(board, world);
+}

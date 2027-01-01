@@ -71,14 +71,35 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 if (MayMove(ran, holders, none, none, reachable: ran.Calls == null || RunsThrough(ran.Calls, names, null) != null) || ran.Calls != null && RunsThrough(ran.Calls, replaces, null) != null)
                 {
-                    RefuseAt(call, "PCS0536", $"`{Brief(call)}` can move `{Brief(on)}` while this statement uses it. " + CallFirst(call));
+                    var whole = OutOfLambdas(call, after.First(e => e.Span.Contains(call.Span)));
+                    RefuseAt(call, "PCS0536", $"`{Brief(whole)}` can move `{Brief(on)}` while this line uses it. " + CallFirst(whole));
                     return true;
                 }
             }
             return false;
         }
 
-        static string CallFirst(ExpressionSyntax call) => call is InvocationExpressionSyntax ? $"Put it on its own line first, `var kept = {Short(call)};`, and use `kept` here." : "Read it into a local first.";
+        // Whether what an `in` parameter is handed, `row[0]` or `unit.hp`, may have another array or object where `row` or
+        // `unit` is before the parameter is read: C# goes on reading the old one, so what it is handed is a copy
+        bool LeftBefore(ArgumentSyntax given, IMethodSymbol method)
+        {
+            var holders = Chain(Strip(given.Expression)).Skip(1).Where(part => model.GetTypeInfo(part).Type is ITypeSymbol of && (of is IArrayTypeSymbol || IsDataClass(of)))
+                .Select(part => (Of: model.GetSymbolInfo(part is ElementAccessExpressionSyntax element ? Strip(element.Expression) : part).Symbol, Element: part is ElementAccessExpressionSyntax)).Where(h => h.Of != null).ToList();
+            if (holders.Count == 0)
+                return false;
+            bool put(ExpressionSyntax into) => Strip(into) is var to && (to is TupleExpressionSyntax all ? all.Arguments.Any(a => put(a.Expression))
+                : model.GetSymbolInfo(to is ElementAccessExpressionSyntax element ? Strip(element.Expression) : to).Symbol is ISymbol named && holders.Any(h => h.Element == to is ElementAccessExpressionSyntax && Same(h.Of, named)));
+            bool puts(SyntaxNode n) => n is AssignmentExpressionSyntax { Parent: not InitializerExpressionSyntax } set ? put(set.Left)
+                : n is ArgumentSyntax handed && (handed.RefKindKeyword.IsKind(SyntaxKind.RefKeyword) || handed.RefKindKeyword.IsKind(SyntaxKind.OutKeyword)) && put(handed.Expression);
+            var after = ((BaseArgumentListSyntax)given.Parent).Arguments.SkipWhile(a => a != given).Skip(1).SelectMany(a => a.DescendantNodesAndSelf());
+            return after.Any(n => puts(n) || model.GetSymbolInfo(n).Symbol is IMethodSymbol called && RunsThrough(called, puts, null) != null) || RunsThrough(method, puts, null) != null;
+        }
+
+        // The part of `within` that a line before it can work out: `scores.Sum(s => Swap(s))` for the `Swap(s)` in it.
+        static ExpressionSyntax OutOfLambdas(ExpressionSyntax call, ExpressionSyntax within) =>
+            call.Ancestors().TakeWhile(n => within.Span.Contains(n.Span)).OfType<AnonymousFunctionExpressionSyntax>().LastOrDefault()?.Ancestors().OfType<InvocationExpressionSyntax>().FirstOrDefault(n => within.Span.Contains(n.Span)) ?? call;
+
+        static string CallFirst(ExpressionSyntax call) => call is InvocationExpressionSyntax ? $"Store it on the line before: `var kept = {Short(call)};`" : "Read it into a local first.";
 
         // The objects a call is handed as copies, changed by what is worked out after them. (Its lists: HandedBefore)
         void HandedAfter(ArgumentListSyntax arguments, IMethodSymbol method, List<DataEvent> events)

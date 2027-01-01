@@ -253,6 +253,12 @@ typedef struct b3StepContext
 	const float* spinLimits;
 	int spinLimitCount;
 
+	// Purr: the bodies that are belts in this step (b3World_MoveBelts), by body and shape. The state a contact has for each is after the
+	// bodies' own in `states`, from `beltStates` on
+	const b3Belt* belts;
+	int beltCount;
+	int beltStates;
+
 	// padding to prevent false sharing
 	char padding1[64];
 
@@ -276,6 +282,15 @@ typedef struct b3StepContext
 	// padding to prevent false sharing
 	char padding3[64];
 } b3StepContext;
+
+// Purr: which state the solve of a contact has for its body on this side, 0 or 1, the index of an awake one or null: its belt's where it is one
+// (b3LayBelts, solver.c)
+int b3FindBeltState( const b3StepContext* context, int contactId, int side, int awakeIndex );
+
+static inline int b3ContactState( const b3StepContext* context, int contactId, int side, int awakeIndex )
+{
+	return context->beltCount == 0 ? awakeIndex : b3FindBeltState( context, contactId, side, awakeIndex );
+}
 
 void b3Solve( b3World* world, b3StepContext* stepContext );
 

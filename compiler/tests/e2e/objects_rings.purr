@@ -1,0 +1,64 @@
+// Objects that hold each other, handed to Purr's own code (objects_rings_values.purr), which copies all that one leads to: each
+// object once, however many ways lead there, so what was a ring is one. And said as plain values, by the match's result, where
+// there's no such thing.
+
+struct Cell { int hp; List<Cell> near; }
+struct Chain { int n; List<Chain> next; }
+
+singleton Saw
+{
+    List<Cell> cells;
+    Cell kept;
+    Chain first;
+    int ring;       // What the copy has for a neighbour, asked the long way round
+    int there;      // What the match's own has once the copy changed
+    int copied;     // What the copy has
+    int twice;      // A list with one object twice is two values there: what its second has once its first changed
+    int web;        // The sum of a web of 400, whose objects all lead to all
+    int row;        // How long a copy of a row of 5,000 is
+}
+
+singleton End
+{
+    [MatchResult] Cell straight; // What ends is said as it is, an object two places have in each
+    [MatchResult] Cell endless;  // ...and a ring, which would never, is empty there
+}
+
+[Tick]
+system Rooms(mut Saw saw, mut End end, Time time)
+{
+    if (time.tick == 0)
+    {
+        for (mut int i = 0; i < 400; i++) saw.cells.Add(Cell { hp = i });
+        for (mut int i = 0; i < 400; i++)
+        {
+            if (i % 20 < 19) { saw.cells[i].near.Add(saw.cells[i + 1]); saw.cells[i + 1].near.Add(saw.cells[i]); }
+            if (i < 380) { saw.cells[i].near.Add(saw.cells[i + 20]); saw.cells[i + 20].near.Add(saw.cells[i]); }
+        }
+        mut var last = saw.first;
+        for (mut int i = 1; i < 5000; i++)
+        {
+            mut var more = Chain { n = i };
+            last.next.Add(more);
+            last = more;
+        }
+        return;
+    }
+    if (time.tick != 1) return;
+    saw.ring = Around(saw.cells[0]);
+    saw.there = saw.cells[1].hp;
+    saw.kept = Changed(saw.cells[0]);
+    saw.copied = saw.kept.near[0].hp;
+    mut List<Cell> both = [Cell { hp = 3 }];
+    both.Add(both[0]);
+    saw.twice = Second(both);
+    saw.web = Sum(saw.cells);
+    saw.row = Length(saw.first);
+    end.straight = Cell { hp = 4, near = [Cell { hp = 5 }] };
+    end.straight.near.Add(end.straight.near[0]);
+    end.endless = saw.cells[0];
+}
+
+scene Main { }
+event(EarlySpawned) Setup(with Main) { }
+// plain values:

@@ -91,36 +91,44 @@ system Bag_Tick(mut Bag bag)
     foreach (var pair in bag.byKind)
     {
         bag.entries += pair.key * 31 + pair.value.count;
-        mut int sum = 0;
-        foreach (var item in pair.value)
-        {
-            sum += item;
-        }
-        bag.sizes += sum;
+        bag.sizes += purr_value {
+            mut int sum = 0;
+            foreach (var item in pair.value)
+            {
+                sum += item;
+            }
+            return sum;
+        };
     }
     foreach (var pair in bag.counts)
     {
         if (!(pair.key > 2)) continue;
         bag.entries = bag.entries * 7 + pair.value;
     }
-    mut int sum2 = 0;
-    foreach (var p in bag.piles)
-    {
-        sum2 += p.amount;
-    }
-    bag.total = sum2;
-    mut int sum3 = 0;
-    foreach (var p in bag.piles)
-    {
-        sum3 += p.notes.count;
-    }
-    bag.noted = sum3;
-    mut int sum4 = 0;
-    foreach (var p in bag.fixedPiles)
-    {
-        sum4 += p.amount;
-    }
-    bag.arrayed = sum4;
+    bag.total = purr_value {
+        mut int sum2 = 0;
+        foreach (var p in bag.piles)
+        {
+            sum2 += p.amount;
+        }
+        return sum2;
+    };
+    bag.noted = purr_value {
+        mut int sum3 = 0;
+        foreach (var p in bag.piles)
+        {
+            sum3 += p.notes.count;
+        }
+        return sum3;
+    };
+    bag.arrayed = purr_value {
+        mut int sum4 = 0;
+        foreach (var p in bag.fixedPiles)
+        {
+            sum4 += p.amount;
+        }
+        return sum4;
+    };
     bag.hash = bag.hash * 31 + bag.total + bag.entries;
 }
 
@@ -235,19 +243,23 @@ system Kinds_Tick(mut Kinds kinds, KindsStatics kindsStatics)
     kinds.all = TextJoin("|", Ware_Names());
     kinds.names = Mood.Values().count + Slot_Names()[kinds.ticks % 3].length;
     kinds.values = Ware.Values().count;
-    mut int count = 0;
-    foreach (var w in Ware.Values())
-    {
-        if (int(w) > kinds.ticks % 9) count += 1;
-    }
-    kinds.kept = count;
-    mut int sum = 0;
-    foreach (var w in Ware.Values())
-    {
-        if (!(w != Ware.None)) continue;
-        sum += int(w);
-    }
-    kinds.counted = sum;
+    kinds.kept = purr_value {
+        mut int count = 0;
+        foreach (var w in Ware.Values())
+        {
+            if (int(w) > kinds.ticks % 9) count += 1;
+        }
+        return count;
+    };
+    kinds.counted = purr_value {
+        mut int sum = 0;
+        foreach (var w in Ware.Values())
+        {
+            if (!(w != Ware.None)) continue;
+            sum += int(w);
+        }
+        return sum;
+    };
     foreach (string each in Slot_Names()) kinds.every += each.length;
     if (DotNetIntTryParse(kindsStatics.Numbers[kinds.ticks % kindsStatics.Numbers.count], out int number)) kinds.numbers += kinds.ticks;
     kinds.whole = kinds.whole * 7 + number;

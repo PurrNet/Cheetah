@@ -287,7 +287,7 @@ event(Spawned) AUnit_Wake(with AUnit, without AHarvester)
     AUnit_Wake_Each();
 }
 
-void AUnit_Hear_Each(FAlarm Alarm) given (mut AUnit self)
+void AUnit_Hear_Each(purr_ref FAlarm Alarm) given (mut AUnit self)
 {
     self.Alarms += Alarm.Loud;
 }
@@ -298,7 +298,7 @@ event(FAlarm Alarm) AUnit_Hear(with AUnit, without AHarvester)
     AUnit_Hear_Each(Alarm);
 }
 
-void AUnit_Shove_Each(FShove By) given (mut AUnit self)
+void AUnit_Shove_Each(purr_ref FShove By) given (mut AUnit self)
 {
     self.Shoves += By.By;
 }

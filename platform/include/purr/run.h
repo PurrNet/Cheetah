@@ -221,6 +221,13 @@ static inline bool purr_run_local_unpack(void *local, const uint8_t *data, const
     return purr_local_unpack(local, data, size);
 }
 
+#ifdef PURR_HAS_LOCAL_LENT
+static inline void purr_run_local_lent(void *local, const void *world, const void *verified)
+{
+    purr_local_lent(local, world, verified);
+}
+#endif
+
 static inline void purr_run_rebind_resources(void *local, const bool same_memory)
 {
     purr_local_rebind_resources(local, same_memory);
@@ -298,6 +305,9 @@ static const purr_host_game purr_host_game_api = {
     .inspect = purr_game_inspect,
 #ifdef PURR_RUN_REPLAYED
     .replayed = purr_replayed,
+#endif
+#ifdef PURR_HAS_LOCAL_LENT
+    .local_lent = purr_run_local_lent,
 #endif
 #ifdef PURR_HAS_EMBED
     .layout = &purr_game_layout,

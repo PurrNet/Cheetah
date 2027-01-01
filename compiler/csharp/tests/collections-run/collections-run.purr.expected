@@ -253,12 +253,14 @@ system Stock_Items(mut Stock stock)
     {
         stock.total += x5;
     }
-    mut List<int> list = [];
-    foreach (var x in stock.items)
-    {
-        list.Add(x * 2);
-    }
-    stock.doubled = Stock_Hash(list);
+    stock.doubled = Stock_Hash(purr_value {
+        mut List<int> list = [];
+        foreach (var x in stock.items)
+        {
+            list.Add(x * 2);
+        }
+        return list;
+    });
     mut List<int> copy = []; copy.Resize(stock.items.count + 1);
     var at2 = 1;
     for (int i2 = 0; i2 < stock.items.count; i2++) copy[at2 + i2] = stock.items[i2];
@@ -330,9 +332,11 @@ system Stock_Prices(mut Stock stock)
     stock.added = 0;
     for (int k = 0; k < 3; k++)
     {
-        bool added = !stock.prices.Has((stock.ticks + k) % 6);
-        if (added) stock.prices[(stock.ticks + k) % 6] = stock.ticks * 2 + k;
-        if (added) stock.added++;
+        if (purr_value {
+            bool added = !stock.prices.Has((stock.ticks + k) % 6);
+            if (added) stock.prices[(stock.ticks + k) % 6] = stock.ticks * 2 + k;
+            return added;
+        }) stock.added++;
     }
     stock.took = MapTake(stock.prices, stock.ticks % 9, out stock.removed);
     stock.hasPrice = MapHasValue(stock.prices, stock.ticks + 3);
@@ -387,14 +391,16 @@ system Stock_Seen(mut Stock stock)
 {
     stock.seen.Add(stock.ticks % 10);
     stock.seen.Add(stock.ticks * 3 % 10);
-    var before = stock.seen.count;
-    mut List<int> gone = [];
-    foreach (var key in stock.seen)
-    {
-        if (key == stock.ticks % 4) gone.Add(key);
-    }
-    foreach (var key in gone) stock.seen.Remove(key);
-    stock.dropped = before - stock.seen.count;
+    stock.dropped = purr_value {
+        var before = stock.seen.count;
+        mut List<int> gone = [];
+        foreach (var key in stock.seen)
+        {
+            if (key == stock.ticks % 4) gone.Add(key);
+        }
+        foreach (var key in gone) stock.seen.Remove(key);
+        return before - stock.seen.count;
+    };
     Set<int> recent = [stock.ticks % 10, (stock.ticks + 1) % 10, 5];
     stock.overlaps = SetOverlaps(stock.seen, recent);
     stock.within = SetIsSubsetOf(recent, stock.seen);

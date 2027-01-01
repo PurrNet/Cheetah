@@ -197,7 +197,7 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | `CapsuleCollider2D` (Vertical or Horizontal) | A capsule, its **Size** by the object's scale; one no longer than it's wide is a circle, as in Unity |
 | `PolygonCollider2D` | Its paths, with its **Offset** and the object's scale and turn, cut into convex pieces of up to eight corners, as Unity cuts them: a path inside another is a hole, a path inside a hole an island. Each piece is one more part of the body |
 | `EdgeCollider2D` | A segment from each point to the next, solid from both sides, as Unity's; with an **Edge Radius**, a capsule of that radius on each. It weighs nothing, as in Unity: a body of edges alone falls by its **Mass** |
-| A **Physics Material 2D**, the collider's, or else its `PurrRigidbody2D`'s | Its **Friction** and **Bounciness**. Two colliders mix as Unity's defaults have them: friction as **Mean** (the square root of the two multiplied), bounciness as **Maximum** (the larger) |
+| A **Physics Material 2D**, the collider's, or else its `PurrRigidbody2D`'s | Its **Friction** and **Bounciness**, and its **Friction Combine** and **Bounce Combine**: how it mixes with the other collider's, as in Unity. Unity's defaults are **Mean** for friction (the square root of the two multiplied) and **Maximum** for bounciness |
 | Several colliders of one kind on an object | Each one: the first in the Inspector is the object's, and each after it one more part of the body |
 | A collider of several shapes: a `PolygonCollider2D` that isn't convex, an `EdgeCollider2D` of several segments, a tilemap's, a composite | One collider to your code, as in Unity: a query gives it once, at the nearest of its shapes, `hit.collider` is the same whichever of them it met, and what slides along it or falls through it hears one Enter and one Exit |
 | **Is Trigger** | A sensor: bodies pass through it. Beside a solid collider it weighs nothing, as in Unity |
@@ -210,8 +210,9 @@ aren't read. The build says nothing of one, but where it surely isn't meant:
 | The object's **Layer**, and Physics 2D's **Layer Collision Matrix** | The same: each collider meets what its layer's row meets (Layers, below) |
 | `PurrHingeJoint2D`, `PurrDistanceJoint2D`, `PurrSpringJoint2D`, `PurrFixedJoint2D`, `PurrSliderJoint2D`, `PurrWheelJoint2D`, `PurrFrictionJoint2D` | The same joint, between the same bodies or the body and the world (Joints, below) |
 
-A collider with no material, of its own or its `PurrRigidbody2D`'s, has Unity's default: a friction of 0.4 and no
-bounce. A body moves in x and y and turns about z; its object's z stays where you put it. An inactive object and a
+A collider with no material, of its own or its `PurrRigidbody2D`'s, has the project's **Default Material** (Project
+Settings > Physics 2D), or else Unity's own: a friction of 0.4 and no bounce. A body moves in x and y and turns about z; its
+object's z stays where you put it. An inactive object and a
 disabled collider are left out, and a body that isn't **Simulated** is out of the physics until its code puts it in.
 An object with `UnityOnlyPhysics` or a `Rigidbody2D` of Unity's own, and everything under it, stays Unity's own. An
 `Animator` or `Animation` of Unity's moves no collider in the match, and the build warns of one that would, as
@@ -247,7 +248,6 @@ and plays):
 | A `TargetJoint2D` | Nothing pulls the body to its Target. In its place, in a `[Simulate]` method: `rb.AddForce((target - rb.position) * pull - rb.linearVelocity * damping)` |
 | A `RelativeJoint2D` | The two bodies aren't held at their offset. Use a `PurrFixedJoint2D`, whose **Frequency** holds their turn softly |
 | A `SurfaceEffector2D`, `AreaEffector2D`, `BuoyancyEffector2D` or `PointEffector2D` | It does nothing to the bodies it touches. In its place, give the object a class that adds `other.gameObject` to a `List<GameObject>` in `OnTriggerEnter2D` (a surface: `collision.gameObject` in `OnCollisionEnter2D`), removes it in the Exit message, and in a `[Simulate]` method pushes each one's `PurrRigidbody2D` (`var rb = go.GetComponent<PurrRigidbody2D>();` then `rb.AddForce(...)`; a surface sets its `linearVelocity` along it) |
-| A Physics Material 2D whose **Friction Combine** isn't Mean, or whose **Bounce Combine** isn't Maximum | The pair mixes as Mean and Maximum. Set them so for what the simulation does |
 | A Physics Material 2D that isn't in the project (a package's) | The collider is as one with none |
 | A `BoxCollider2D` with **Auto Tiling** whose **Size** covers only part of its sprite | One box around all the tiles, where Unity has gaps between them. Set its Size to the whole sprite's, or turn Auto Tiling off and set its Size and Offset yourself |
 | A `PolygonCollider2D` with **Auto Tiling** | Its own path alone, not tiled or stretched with its sprite. Turn Auto Tiling off and draw its path around the whole sprite |
@@ -481,10 +481,11 @@ public class Skater : SimulatedIdentity
 }
 ```
 
-A `PhysicsMaterial2D` field holds the **Friction** and **Bounciness** of the material the Inspector gives it, Unity's
-default (0.4 and 0) where it gives none (it is then `null`, as in Unity); `new PhysicsMaterial2D { friction = 0, bounciness = 1 }` makes one. A collider
+A `PhysicsMaterial2D` field holds the **Friction**, the **Bounciness** and how each combines of the material the Inspector gives it, Unity's
+default (0.4 and 0) where it gives none (it is then `null`, as in Unity); `new PhysicsMaterial2D { friction = 0, bounciness = 1 }` makes one, and
+`frictionCombine = PhysicsMaterialCombine2D.Minimum` says how it combines. A collider
 given one meets others with it from the next step, mixed as above, and any code reads `collider.sharedMaterial` and
-its `friction` and `bounciness`. `collider.sharedMaterial == ice` says whether it is that material, as Unity's compares two
+its `friction`, `bounciness`, `frictionCombine` and `bounceCombine`. `collider.sharedMaterial == ice` says whether it is that material, as Unity's compares two
 objects: each `new` is a material of its own. `collider.sharedMaterial = null;` gives a collider its `Rigidbody2D`'s **Material**
 again, or Unity's default where that has none. An offset moves the collider on its body from the next step, through its object's
 scale and turn: what it touches and the body's center of mass follow, as in Unity, and its mass stays. As in Unity, a
@@ -496,7 +497,6 @@ nothing. An offset that is not a number is 0, and one past a million either way 
 |---|---|
 | `ice.friction = 0;`, a material's friction or bounciness set (PCS0533) | In Unity it changes every collider that has the material. Give the collider one made where it's set: `own.sharedMaterial = new PhysicsMaterial2D { friction = 0, bounciness = ice.bounciness };` |
 | `ice = rubber;`, a material field set (PCS0533) | Keep the materials in fields the Inspector sets, and give the collider the one it needs |
-| A `frictionCombine` other than Mean or a `bounceCombine` other than Maximum (PCS0533) | Leave them out: every two colliders mix as Mean and Maximum |
 | An offset or a size set inside an expression (PCS0533) | Set it on a line of its own: `own.offset += v;` |
 
 ### A collider's size
@@ -617,8 +617,10 @@ public class Hauler : SimulatedIdentity
 | The body's **Mass** | Spread over its solid shapes by their area |
 | **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1 and 1) plus the body's, or the body's |
 | **Linear** and **Angular Velocity**, **Gravity Scale**, **Lock Rotation**, **Continuous CD**, **Can Sleep** off, **Sleeping** | What it starts at, the same scale, no turn, swept against every body, never sleeps, starts asleep |
-| A `PhysicsMaterial`'s **Friction** and **Bounce** (with none, a friction of 1) | The same, on each shape |
+| A `PhysicsMaterial`'s **Friction**, **Bounce**, **Rough** and **Absorbent** (with none, a friction of 1) | The same, on each shape. Two bodies mix them [as in 3D](physics.md#moving-platforms-and-pushing-crates), which is Godot's way |
 | A `TileMapLayer` whose TileSet has a physics layer | A static body of that layer and mask. Where the TileSet has several, it's still one body, and each tile's shapes have the layer and mask of theirs. Tiles whose one polygon is the whole square are one surface, so nothing catches on the seams between tiles that lie flat; every other tile's polygons are their own, turned and flipped as the cell is. Simulated code can change the tiles ([Tilemaps](tilemaps.md)) |
+| A `StaticBody2D`'s or `AnimatableBody2D`'s **Constant Linear** and **Constant Angular Velocity** | The same: a conveyor belt or a turntable, which stays where it is and carries bodies and characters ([Conveyor belts](physics.md#conveyor-belts)) |
+| A tile's **Linear Velocity** in its TileSet | The same: what's on such tiles is carried along. A tile's **Angular Velocity** does nothing, and is said (PGD0092) |
 | **One Way Collision**, on a shape or a tile's polygon | A one-way shape (One-way platforms, below) |
 | **Collision Layer** and **Collision Mask** | The same, met by Godot's rule, as in [3D](physics.md) |
 
@@ -638,10 +640,9 @@ character's `linear_velocity` (PGD0015); a joint of another class, a spring of n
 which moves, a pin's limit whose lower is above its upper (PGD0075); a joint whose Node A or B isn't a body (PGD0076); a 3D query or shape in a 2D game (PGD0077,
 PGD0089); a game with 2D bodies and 3D ones (PGD0091; PGC0002 in C#).
 
-**Left out, each with a warning** (PGD0092): a `StaticBody2D`'s **Constant Linear** or **Angular Velocity** (a conveyor belt)
-and an `Area2D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea2D` in a list, and push
-each from its tick. A `PinJoint2D`'s **Softness**: a pin is stiff in the match, so use a `DampedSpringJoint2D` for a soft one.
-A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does those, set its Gravity
+**Left out, each with a warning** (PGD0092): an `Area2D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves
+a `SimulatedArea2D` in a list, and push each from its tick. A `PinJoint2D`'s **Softness**: a pin is stiff in the match, so use a `DampedSpringJoint2D` for a soft one.
+Any other setting you changed that does nothing in the match, such as **Collision Priority** or a joint's **Bias**. A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does those, set its Gravity
 Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene has it: move it from
 its own script's tick. A plain script, its own or that of a node it's under, doesn't move it either: make that script
 simulated.
@@ -1792,8 +1793,6 @@ added by code to a child collider's object.
   through a thin lift if the lift moves farther each tick than the solver can push the cargo out. Try a
   thicker platform or less travel per tick. Continuous collision detection on the cargo cannot reconstruct
   the lift's path between position writes. Test the load separately from a character riding the lift.
-- **Friction and bounce mix another way**: friction as the square root of the two multiplied (Godot's takes the
-  lesser), bounce as the greater (Godot's adds them, up to 1).
 - **A falling body is a little behind Godot's**: it has Godot's speed, but the physics takes four steps a tick. After 2
   seconds it's 12 pixels less far, whatever its Linear Damp.
 - **A body's center of mass is where its shapes are**, as Godot's Auto.

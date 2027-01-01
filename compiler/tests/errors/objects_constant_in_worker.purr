@@ -1,0 +1,29 @@
+// expect: a worker can't read the constant 'STEPS', because the match can change it
+// expect: hand it to the worker
+const List<int> STEPS = [1, 2];
+singleton Bag { List<int> steps; int n; }
+local singleton Seen { int n; }
+
+local worker int Many(int n) { return STEPS.count + n; }
+
+[Tick]
+system Fill(mut Bag bag, Time time)
+{
+    if (time.tick == 1) bag.steps = STEPS;
+    bag.steps.Add(1);
+    bag.n = STEPS.count;
+}
+
+async void Count(mut Seen seen)
+{
+    var many = await Many(1);
+    seen.n = many;
+}
+
+view Show(mut Seen seen)
+{
+    if (seen.n == 0) Count(seen);
+}
+
+scene Main;
+// plain values:

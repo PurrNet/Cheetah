@@ -140,6 +140,15 @@ component UPurrPathFollowing
     float StoodFor = 0;
 }
 
+// World Settings > World > Kill Z, which each level says as it opens
+singleton UnrealWorldBounds { float killZ = -1048575; }
+
+bool UnrealFell(World world, Entity e, Box3D.Body body, Transform at, UnrealWorldBounds bounds)
+{
+    if ((body.type != Box3D.BodyType.Dynamic || body.asleep) && !world.Has<UPurrCharacterMovement>(e)) return false;
+    return at.position.z < bounds.killZ;
+}
+
 // On an obstacle a component of an Actor's makes, which is an entity of its own and that Actor's child: the component whose
 // place and size it has, where on it at a scale of 1, and the one that says whether it cuts and as what. Form is 1 for a
 // box that a Nav Modifier has round the component, and 2 for the one it has where its Actor has no collision. Fits is off
@@ -256,7 +265,7 @@ event(FMoveCompleted Move) AVisitor_Arrived(mut AVisitor self, Time purrTime, Wo
     AVisitor_Say(!(self.CameAt != 0) ? "can't get on" : purrWorld.Has<APallet>(self.Load) ? $"went round it, {double(self.Nearest):F0} cm off, and is there" : "is there");
 }
 
-void AVisitor_Say(string What) given (AVisitor self, Transform purrPlace, Time purrTime)
+void AVisitor_Say(purr_ref string What) given (AVisitor self, Transform purrPlace, Time purrTime)
 {
     float3 At = purrPlace.localPosition;
     Debug.Log($"{self.Lane} {What} at {double(At.x):F0} {double(At.y):F0}, tick {purrTime.tick}");
@@ -876,6 +885,8 @@ event(EarlySpawned) UnrealPhysics(with Main, mut Box3D.Physics physics)
     physics.hitSpeed = 100;
     Box3D.SetSpinLimit(physics, 62.831852);
     physics.dampOnce = true;
+    physics.frictionMix = Box3D.Mix.Average;
+    physics.bounceMix = Box3D.Mix.Average;
 }
 
 // What a character stands on, from its own move to the end of the tick's methods
@@ -1369,6 +1380,12 @@ float UnrealDistSquared2D(float3 a, float3 b) { return Math.LengthSq(a.xy - b.xy
 float UnrealDist2D(float3 a, float3 b) { return Math.Distance(a.xy, b.xy); }
 float3 UnrealProjectOnToNormal(float3 v, float3 normal) { return normal * Math.Dot(v, normal); }
 float3 UnrealPlaneProject(float3 v, float3 normal) { return v - UnrealProjectOnToNormal(v, normal); }
+[After(Box3D.PhysicsStages.Step)]
+system UnrealKillZ(Box3D.Body body, Transform at, UnrealWorldBounds bounds, World world, with ASimulatedActor)
+{
+    if (UnrealFell(world, this, body, at, bounds)) this.Destroy();
+}
+
 string UnrealAgentNamed(Navigation.AgentType agent)
 {
     string name = agent.name.ToLower();

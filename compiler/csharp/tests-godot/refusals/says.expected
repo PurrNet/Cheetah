@@ -38,7 +38,7 @@ PCS0200 A simulated query's shape is a BoxShape3D, SphereShape3D or CapsuleShape
 PCS0200 always hits bodies >> Remove `CollideWithBodies`
 PCS0200 can only pass this body by >> `CollisionMask` leaves out
 PCS0200 SphereShape3D only has `Radius` >> `Margin` isn't supported
-PCS0200 always hits back faces >> Remove `HitBackFaces`
+PCS0200 Set `HitBackFaces` to `true` or `false` directly
 PCS0200 Set `HitFromInside` to `true` or `false` directly
 PCS0200 Make this query in the method that casts it >> A method that only makes one works too
 PCS0200 The build chooses the cast by the query's `Shape` >> Set it where the query is made, or make a query for each

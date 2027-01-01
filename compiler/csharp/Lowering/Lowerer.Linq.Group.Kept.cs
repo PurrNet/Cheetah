@@ -39,6 +39,10 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (!IsGroup(model.GetTypeInfo(name).Type))
                     continue;
+                // (The groups of another chain, inside a lambda of this one)
+                if (model.GetSymbolInfo(name).Symbol is IParameterSymbol { ContainingSymbol: IMethodSymbol lambda } && lambda.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax().Parent?.Parent?.Parent is InvocationExpressionSyntax of
+                    && IsLinq(model.GetSymbolInfo(of).Symbol as IMethodSymbol) && of != tail.End && !tail.Steps.Contains(of))
+                    continue;
                 if (!(name.Parent is MemberAccessExpressionSyntax member) || member.Expression != name)
                     return null;
                 if (member.Name.Identifier.ValueText == "Key")

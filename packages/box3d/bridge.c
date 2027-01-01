@@ -190,7 +190,8 @@ typedef struct physics {
     purr_list pending_hulls;
     purr_list topology;
     bool topology_changed;
-    uint8_t topology_padding[7];
+    bool mixed; // Whether a shape was ever told to mix otherwise than usual (mixing.inc)
+    uint8_t topology_padding[6];
     int64_t shard_moves; // Shards.moves as the last tick had it
     purr_map copies;     // Other shards' bodies near this one's border, by entity...
     purr_map copy_of;    // ...and whose each copy is
@@ -1687,8 +1688,11 @@ purr_entity b3t_made_entity(const int32_t index)
     return index >= 0 && index < made_count ? made[index].entity : (purr_entity){0};
 }
 
+static uint64_t shapes_made; // Shapes made, or about to be, which KeepMixing asks of (mixing.inc)
+
 static b3ShapeDef shape_def(const float density, const float friction, const float bounce, const bool sensor)
 {
+    shapes_made++;
     b3ShapeDef def = b3DefaultShapeDef();
     def.density = density;
     def.baseMaterial.friction = friction;
@@ -2314,9 +2318,17 @@ static void spins_limited(const int32_t owned)
     }
 }
 
+// How shapes mix, as Box3D takes it (b3MixingWay): a way there isn't is as usual
+static uint32_t ways_good(const uint32_t friction, const uint32_t bounce)
+{
+    return (friction <= b3_mixTaken ? friction : 0u) | (bounce <= b3_mixTaken ? bounce << 8 : 0u);
+}
+
+#include "belts.inc"
+
 int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_substeps, const purr_float3 asked_gravity, const float contact_stiffness,
                  const float contact_damping, const float contact_speed, const float bounce_speed, const float hit_speed,
-                 const bool sleeping, const bool damp_once, const bool damp_first, const float spin_limit)
+                 const bool sleeping, const bool damp_once, const bool damp_first, const float spin_limit, const int32_t friction_mix, const int32_t bounce_mix)
 {
     world *w = active;
     lost_count = 0;
@@ -2327,12 +2339,16 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     const bool turned = !same(float3(b3World_GetGravity(w->id)), gravity);
     // ...and bodies that may sleep no more, where they might: the world's own says, the same way
     const bool roused = !sleeping && b3World_IsSleepingEnabled(w->id);
+    // ...and another way for shapes that don't say how they mix (mixing.inc), which wakes them too
+    const uint32_t mixing = ways_good((uint32_t)friction_mix, (uint32_t)bounce_mix);
+    const bool remixed = b3World_GetMixing(w->id) != mixing;
     // Nothing awake, nothing done to the world since its last step, and what pulls on it as it was: a
     // step would leave it as it is. The stamp stays, which says so. The rest of how it's to step waits
     // for a step there's something to step in.
     const int32_t far = far_count;
     far_count = 0;
     const int32_t aimed = aims_taken();
+    const int32_t laid = belts_taken();
     const int32_t owned_limits = own_spin_count;
     own_spin_count = 0;
     // Weigh has been through this tick's bodies: what moves a mass from here on, it looks for in the next
@@ -2341,7 +2357,7 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     // A tick the match's time scale gives no fixed step: the world isn't stepped (held.inc)
     step_held = hold_asked;
     if (step_held) return held_step(state, w, dt);
-    if (!turned && !roused && w->stamp != 0 && w->chain == (uint64_t)w->stamp && b3World_GetAwakeBodyCount(w->id) == 0) {
+    if (!turned && !roused && !remixed && w->stamp != 0 && w->chain == (uint64_t)w->stamp && b3World_GetAwakeBodyCount(w->id) == 0) {
         measure_drop();
         return w->stamp;
     }
@@ -2359,6 +2375,7 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     note('s', &substeps, sizeof substeps);
     note('s', &gravity, sizeof gravity);
     note('s', &how, sizeof how);
+    if (remixed) note('m', &mixing, sizeof mixing);
     push_new(w, damp_first ? dt : 0);
     // The world's settings are the match's, every step: each is saved with the world's struct,
     // and the snapshot tracking follows these calls (box3d/CHANGES.md)
@@ -2373,6 +2390,7 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     // that leaves it as it is does nothing.
     if (turned || roused) b3World_EnableSleeping(w->id, false);
     b3World_EnableSleeping(w->id, sleeping);
+    b3World_SetMixing(w->id, mixing);
     // ...and then what code put to sleep this tick is: in a world whose bodies don't fall asleep by
     // themselves too, as that only says what the step does
     slept = put_to_sleep(w);
@@ -2392,6 +2410,7 @@ int64_t b3t_step(purr_resident *state, const float dt, const int32_t asked_subst
     measure_ask(w, substeps);
     if (damp_once || damp_first) b3World_DampOnce(w->id, damp_first);
     limit_spins(w, spin_limit, owned_limits);
+    move_belts(w, laid);
     b3World_Step(w->id, dt, substeps);
     spins_limited(owned_limits);
     if (measuring) step_ns += purr_time_now_ns() - began;
@@ -4065,6 +4084,7 @@ scene_bounds b3t_capsule_bounds(const capsule *shape, const purr_quaternion rota
 #include "sweep.inc"
 
 #include "shapes.inc"
+#include "mixing.inc"
 #include "pairs.inc"
 
 #include "named.inc"
