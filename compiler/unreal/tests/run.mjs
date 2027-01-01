@@ -41,7 +41,7 @@ const runs = (program, ...words) => new Promise((done) => {
 const library = join(here, "..", "..", "..", "unreal", "Purr", "Source", "Purr", "Simulated");
 // What Project Settings hand over for a fixture that shoots at the past, and the editor for one whose level attaches Actors or
 // whose classes hold themselves
-const settings = { ...Object.fromEntries(["rewind", "rewind-waits", "waits-input"].map((name) => [name, ["--max-rewind", "0.5"]])), rows: ["--attached"], "level-parents": ["--attached", "--level-parents"], "top-spin": ["--max-angular-velocity", "1440"], "constraints-asked": ["--constraints"], "avoids-asked": ["--avoidance"], "obstacles-asked": ["--obstacles"], "obstacles-channels": ["--obstacles"], "obstacles-off": ["--obstacles"], "obstacles-doors": ["--obstacles", "--avoidance"], "nav-links-asked": ["--links"], spawner: ["--library-class", "APurrPlayerSpawner"] };
+const settings = { ...Object.fromEntries(["rewind", "rewind-waits", "waits-input"].map((name) => [name, ["--max-rewind", "0.5"]])), rows: ["--attached"], "level-parents": ["--attached", "--level-parents"], "top-spin": ["--max-angular-velocity", "1440"], "constraints-asked": ["--constraints"], "avoids-asked": ["--avoidance"], "obstacles-asked": ["--obstacles"], "obstacles-channels": ["--obstacles"], "obstacles-off": ["--obstacles"], "obstacles-doors": ["--obstacles", "--avoidance"], "nav-links-asked": ["--links"], spawner: ["--library-class", "APurrPlayerSpawner"], "should-predict-delay": ["--prediction", "delay"] };
 let failed = false;
 const fail = (what, said) => {
     failed = true;
@@ -165,6 +165,7 @@ async function lower(name) {
         // ...and channels, collision-enabled, collision-sizes, joints, constraints, rescale, resize and the two tick-orders by the name or the place each says first
         const of = { channels: /^\w+/, "collision-enabled": /^\w+/, "collision-sizes": /^\w+/, joints: /^\w+/, constraints: /^\w+/, rescale: /^.*/, resize: /^.*/, "tick-order": /^(the dancer)?/, "tick-order-timers": /^the \w+/ }[name];
         if (of) said.sort((a, b) => (!a - !b) || (of.exec(a) ?? [""])[0].localeCompare((of.exec(b) ?? [""])[0], "en"));
+        if (name === "should-predict") said.sort((a, b) => (!a - !b) || parseInt(a) - parseInt(b)); // ...and by where its Actor is
         const logged = said.join("\n");
         if (!logged.trim()) return fail(name, `  it logged nothing\n${played.said}`);
         if (!same(log, logged)) return;

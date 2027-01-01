@@ -79,7 +79,8 @@
         { "name": "nav", "key": "nav", "kind": "state", "serialized": true, "shape": 9 }
       ],
       "requires": [],
-      "methods": [{ "purr": "Fixture.Quiet_Tick", "method": "Tick", "kind": "simulate", "line": 21 }],
+      "methods": [{ "purr": "Fixture.Quiet_Tick", "method": "Tick", "kind": "simulate", "line": 21 },
+        { "purr": "Fixture.Quiet_Wanted", "method": "Wanted", "kind": "predict", "line": 31 }],
       "commands": [] },
     { "name": "Fixture.Sourced", "class": "Fixture.Sourced", "file": "Others.cs", "line": 30, "transform": false,
       "fields": [

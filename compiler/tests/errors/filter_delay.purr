@@ -1,0 +1,7 @@
+// expect: 'Chases' is never asked: Prediction.Delay predicts nothing
+// expect: remove it, or set 'prediction' to 'Prediction.Rollback'
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+settings { prediction = Prediction.Delay; }
+predict Chases(Enemy enemy, PlayerID player) { return true; }

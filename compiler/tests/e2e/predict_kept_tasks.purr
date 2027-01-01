@@ -1,0 +1,69 @@
+// Predicted ticks are kept whatever the tasks of what isn't predicted do, as long as the others are the same and go on in
+// the same order (predict_kept_tasks_test.c)
+settings
+{
+    maxPlayers = 4;
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 25;
+#endif
+}
+
+component Thing { [Position] float2 at; int naps; int chores; }
+
+enum What { Nothing, Nap, NapFar, Chore, Toll, Stop, Destroy, Birth }
+struct Order { What what; int of; int until; }
+
+// What the test has the next tick do, in this order
+singleton Orders { Order[3] all; }
+singleton Things { Entity[6] all; }
+singleton Tolls { int paid; }
+
+event Nap { int until; }
+event Chore { int until; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Things things)
+{
+    for (var i = 2; i < 5; i++) things.all[i] = Spawn(Thing { at = float2(500 + i, 0) }, Owner { player = PlayerID(1) });
+    things.all[0] = Spawn(Thing { }, Owner { player = PlayerID(0) });
+    things.all[1] = Spawn(Thing { }, Owner { player = PlayerID(0) });
+    things.all[5] = Spawn(Thing { at = float2(24, 0) }); // At the edge of a range, and nobody's
+}
+
+async event(Nap nap) Doze(mut Thing thing, Time time)
+{
+    await Wait.Ticks(nap.until - time.tick);
+    thing.naps += 1;
+}
+
+async event(Chore chore) Work(mut Thing thing, Time time)
+{
+    await Wait.Ticks(chore.until - time.tick);
+    thing.chores += 1;
+}
+
+async void Toll(mut Tolls tolls, Time time, int until)
+{
+    await Wait.Ticks(until - time.tick);
+    tolls.paid += 1;
+}
+
+system Apply(mut Orders orders, Things things, mut Tolls tolls, Time time)
+{
+    for (var i = 0; i < 3; i++)
+    {
+        var order = orders.all[i];
+        var of = things.all[order.of];
+        if (order.what == What.Nap) of.Send(Nap { until = order.until });
+        if (order.what == What.NapFar) of.Send(Nap { until = order.until }); // (What one place sends, it numbers)
+        if (order.what == What.Chore) of.Send(Chore { until = order.until });
+        if (order.what == What.Toll) Toll(tolls, time, order.until);
+        if (order.what == What.Stop) Task.CancelAll(of);
+        if (order.what == What.Destroy) of.Destroy();
+        if (order.what == What.Birth) Spawn(Thing { at = float2(600, 0) }).Send(Nap { until = order.until });
+    }
+    orders = default;
+}

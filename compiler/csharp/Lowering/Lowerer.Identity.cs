@@ -524,7 +524,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (method.AttributeLists.Count == 0 || method.Parent is ClassDeclarationSyntax || !(model.GetDeclaredSymbol(method) is IMethodSymbol m))
                 return;
-            if (!(Entries.FirstOrDefault(k => Has(m, k)) is string mark))
+            if (!(MethodMarks.FirstOrDefault(k => Has(m, k)) is string mark))
                 return;
             string kind = method.Parent is InterfaceDeclarationSyntax ? "an interface" : method.Parent is StructDeclarationSyntax ? "a struct" : "a record";
             Report(method.Identifier, "PCS0039", $"`{m.Name}` is marked [{mark}], but `{m.ContainingType.Name}` is {kind}, and only a class's methods run. Move it into a static class, or into a class that derives from SimulatedIdentity.");
@@ -555,7 +555,7 @@ namespace PurrNet.Cheetah.CSharp
             var m = model.GetDeclaredSymbol(method);
             if (IsHalf(m)) // (the one with the body has its attributes too)
                 return;
-            var kinds = Entries.Where(k => Has(m, k)).ToList();
+            var kinds = MethodMarks.Where(k => Has(m, k)).ToList();
             if (kinds.Contains("Command") && Has(m, "Local"))
             {
                 // A console entry stays an ordinary host method, including on an identity.
@@ -604,6 +604,13 @@ namespace PurrNet.Cheetah.CSharp
                     Report(method.Identifier, "PCS0011", $"`{m.Name}` must be static here. Make it `static`, or move it into a class that derives from SimulatedIdentity.");
                     return;
                 }
+                if (kinds[0] == PredictMark && !OverrideKept(method, m, PredictMark))
+                    return;
+                if (kinds[0] == PredictMark) // (Identity.ShouldPredict)
+                {
+                    ShouldPredict(method, m);
+                    return;
+                }
                 if (GodotLifecycleMarked(method, m, kinds[0]))
                     return;
                 if (!IsGodotHost && UnityMessages.Contains(m.Name) && !MessageKept(method, m, kinds[0]))
@@ -626,6 +633,11 @@ namespace PurrNet.Cheetah.CSharp
                     Report(method.Identifier, "PCS0531", why);
                     return;
                 }
+            }
+            if (kinds[0] == PredictMark)
+            {
+                ShouldPredict(method, m);
+                return;
             }
             // Only a handler waits: a system and a view run to their end each tick or frame, and a command in the
             // tick it arrives in
@@ -1432,14 +1444,14 @@ namespace PurrNet.Cheetah.CSharp
                 // The script's file first, then the class's other parts by their files' names: a method of another
                 // part says which file its line is in. Its static ones too, `Class_Method` as the others: what reads a
                 // schedule names each by its C# (`Arena.Setup`)
-                var methods = FactsIn(symbol).Where(f => f.Entry && (f.Identity != null || f.Method.IsStatic) && lowered.Contains(f.Method))
+                var methods = FactsIn(symbol).Where(f => (f.Entry || f.Predicts) && (f.Identity != null || f.Method.IsStatic) && lowered.Contains(f.Method))
                     .OrderBy(f => f.Syntax.SyntaxTree == script.SyntaxTree ? 0 : 1).ThenBy(f => f.Syntax.SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(f => f.Syntax.SpanStart).ToList();
                 // A method an `Invoke` names is called by a handler written for it, the method to whoever reads a
                 // schedule (Lowerer.Identity.Clock.cs)
                 var run = methods.Where(f => !Has(f.Method, "Command")).SelectMany(f =>
                     new[] { QualifiedMethod(f.Method) }
                     .Concat(TurnedNames(f)).Select(purr => // ...and its copies for an object turned on or off (Identity.Active)
-                    (Purr: purr, Method: f.Method, Kind: Has(f.Method, "Simulate") ? "simulate" : (Has(f.Method, "On") || Has(f.Method, "OnChanged")) ? "on" : "view", f.Syntax)))
+                    (Purr: purr, Method: f.Method, Kind: f.Predicts ? "predict" : Has(f.Method, "Simulate") ? "simulate" : (Has(f.Method, "On") || Has(f.Method, "OnChanged")) ? "on" : "view", f.Syntax)))
                     .Concat(LaterHandlers(symbol).Where(l => facts.ContainsKey(l.Method)).Select(l => (l.Purr, l.Method, Kind: "on", facts[l.Method].Syntax)));
                 json.Append("      \"methods\": [").Append(string.Join(", ", run.Select(m =>
                     "{ \"purr\": " + Json(m.Purr) + ", \"method\": " + Json(m.Method.Name) + ", \"kind\": " + Json(m.Kind)
@@ -1563,11 +1575,11 @@ namespace PurrNet.Cheetah.CSharp
                 string method(IMethodSymbol m)
                 {
                     var name = ((MethodDeclarationSyntax)m.DeclaringSyntaxReferences[0].GetSyntax()).Identifier;
-                    string kind = Has(m, "Command") ? "" : ", \"kind\": " + Json(Has(m, "Simulate") ? "simulate" : Has(m, "View") ? "view" : "on");
+                    string kind = Has(m, "Command") ? "" : ", \"kind\": " + Json(Has(m, "Simulate") ? "simulate" : Has(m, "View") ? "view" : SaysPredicted(m) ? "predict" : "on");
                     return "{ \"purr\": " + Json(QualifiedMethod(m)) + ", \"method\": " + Json(m.Name) + kind
                         + (name.SyntaxTree == at.SyntaxTree ? "" : ", \"file\": " + Json(path(name.SyntaxTree.FilePath))) + ", \"line\": " + LineOf(name) + " }";
                 }
-                var run = group.Where(m => Entries.Any(k => Has(m, k))).OrderBy(m => m.DeclaringSyntaxReferences[0].SyntaxTree == at.SyntaxTree ? 0 : 1)
+                var run = group.Where(m => MethodMarks.Any(k => Has(m, k))).OrderBy(m => m.DeclaringSyntaxReferences[0].SyntaxTree == at.SyntaxTree ? 0 : 1)
                     .ThenBy(m => m.DeclaringSyntaxReferences[0].SyntaxTree.FilePath, StringComparer.Ordinal).ThenBy(m => m.DeclaringSyntaxReferences[0].Span.Start).ToList();
                 classes.Add("\n    { \"name\": " + Json(NamesOfClass(type)) + ", \"class\": " + Json(MetadataName(type)) + ", \"file\": " + Json(path(at.SyntaxTree.FilePath))
                     + ", \"line\": " + LineOf(at.Identifier) + ", \"methods\": [" + string.Join(", ", run.Where(m => !Has(m, "Command")).Select(method))

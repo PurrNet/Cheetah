@@ -9,6 +9,7 @@
 #include "EngineUtils.h"
 #include "Misc/FileHelper.h"
 #include "PurrBuild.h"
+#include "PurrFiltersTest.h"
 #include "PurrJoinTest.h"
 #include "PurrMatch.h"
 #include "PurrPassTest.h"
@@ -82,6 +83,7 @@ void CheckSecrets(UGameInstance* Game, UWorld* World, const FString& RoomFile, b
 	ABall* Ball = Put<ABall>(World, TEXT("Ball"), FVector(500, 0, 0));
 	Ball->Last.Speed = 7;
 	Ball->Last.Shout = TEXT("ready");
+	const FTrackers Trackers = PutTrackers(World);
 	UPurrMatch* Match = Game->GetSubsystem<UPurrMatch>();
 	if (!bJoins)
 	{
@@ -96,6 +98,7 @@ void CheckSecrets(UGameInstance* Game, UWorld* World, const FString& RoomFile, b
 		Until(Match, 200, [&] { return Butler->Asked == int32(EAsked::Leave) + 1; });
 		Check(Butler->Asked == int32(EAsked::Leave) + 1 && Secret->Hides == 0 && Secret->Door->IsRegistered(), TEXT("and does what the other asks"));
 		CheckPassed(Match, Ball);
+		CheckFiltered(Trackers);
 		Match->Stop();
 		return;
 	}
@@ -156,6 +159,7 @@ void CheckSecrets(UGameInstance* Game, UWorld* World, const FString& RoomFile, b
 	Check(Asks(EAsked::ShowCoaches, [&] { return Steers(Coach) && Steers(Butler->Hired) && Butler->Spare == Butler->Hired->Wheel; }) && Butler->Coach == Coach,
 		TEXT("and shown again, each has its wheel as the match has it"));
 	CheckPassing(Match, Ball);
+	CheckFilters(Match, Trackers);
 	Asks(EAsked::Leave, [&] { return Butler->Asked == int32(EAsked::Leave) + 1; });
 	Match->Leave();
 	Until(Match, 1, [] { return false; });

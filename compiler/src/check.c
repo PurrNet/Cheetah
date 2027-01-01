@@ -353,6 +353,7 @@ static field *local_field_of(const decl *d, const str name)
 
 // A name for a parameter of type `d` in a message's example: its name with a
 // small first letter.
+static bool of_package(const decl *d);
 static const char *example_name(const decl *d)
 {
     char *name = str_to_cstr(d->name);
@@ -1294,7 +1295,8 @@ static void put_own_c_suffix(sb *out, const decl *d)
 // handler, so `Heard` of a Hit and `Heard` of a Heal are two, whatever components they take.
 static bool same_trigger(const decl *a, const decl *b)
 {
-    return a->kind != DECL_SYSTEM || b->kind != DECL_SYSTEM || (a->is_handler == b->is_handler && (!a->is_handler || a->event == b->event));
+    return a->kind != DECL_SYSTEM || b->kind != DECL_SYSTEM
+        || (a->is_handler == b->is_handler && a->is_filter == b->is_filter && (!a->is_handler || a->event == b->event));
 }
 
 // Once a declaration's parameters have their types: against those before it
@@ -1344,7 +1346,7 @@ static void settle_shared_name(const program *prog, decl *d)
             sb_putn(&suffix, isalnum((unsigned char)at) ? &at : "_", 1);
         }
     } else if (!alone && d->kind == DECL_SYSTEM) {
-        sb_put(&suffix, d->is_view ? "_view" : "_system");
+        sb_put(&suffix, d->is_view ? "_view" : d->is_filter ? "_filter" : "_system");
     }
     put_own_c_suffix(&suffix, d);
     d->c_suffix = suffix.data;
@@ -8065,7 +8067,7 @@ static void settle_cameras(const checker *c)
         diag_error_rule(site->call->at, "'" STR_FMT "' reads a player's camera, so %s can't call it", STR_ARG(site->to->name), who);
         diag_note("call it in a %s", local_handler(from) ? "view" : "system");
     }
-#define MATCH_RUNS(code) (!is_local_code(code) && ((code)->match_runs || !run_by_calls(code)))
+#define MATCH_RUNS(code) (!is_local_code(code) && !(code)->is_filter && ((code)->match_runs || !run_by_calls(code)))
     for (bool changed = true; changed;) {
         changed = false;
         for (int i = 0; i < c->calls.count; i++) { // (Of async functions too)
@@ -9276,7 +9278,7 @@ static type check_task_owner_call(checker *c, expr *e)
         return T_ERR;
     }
     if (e->args.count == 2 && !task_named(c, e, e->args.items[1])) return T_ERR;
-    const char *does = count ? "counts an entity's tasks" : "ends an entity's tasks";
+    const char *does = count ? COUNTS_TASKS : "ends an entity's tasks";
     decl *from = reading_code(c);
     if (c->in_input || !from || (in_routine(c) && !inherits(c))) {
         diag_error_rule(e->at, "%s can't call Task." STR_FMT ", which is for match code",
@@ -9304,7 +9306,7 @@ static type check_task_owner_call(checker *c, expr *e)
     }
     // In the tasks' order: its system runs on one thread, after the systems before it that start tasks, and a frame
     // it ends goes back to the heap
-    if (!c->method && from->kind == DECL_SYSTEM) {
+    if (!c->method && from->kind == DECL_SYSTEM && !(from->is_filter && count)) {
         if (!from->starts_tasks) from->starts_at = e->at;
         from->starts_tasks = true;
         note_text_write(c, true, e->at, NULL, false);
@@ -13298,6 +13300,7 @@ static type check_this(const checker *c, const expr *e)
                   STR_ARG(sys->event->name), STR_ARG(sys->name));
     } else if (sys->is_handler) {
         diag_error_purr(e->at, "'" STR_FMT "' runs once per event, not for an entity, so it has no 'this'", STR_ARG(sys->name));
+    } else if (sys->is_filter) { // check_filter_params says it
     } else {
         diag_error_purr(e->at, "'" STR_FMT "' takes no components, so it runs once per %s, not for an entity, and has no 'this'",
                    STR_ARG(sys->name), sys->is_view ? "frame" : "tick");
@@ -14352,7 +14355,7 @@ static const char *code_what(const checker *c)
     if (c->method) return NULL;
     if (c->in_input) return input_code(c);
     if (!c->system) return "a default value";
-    return c->system->is_view ? "a view" : c->system->is_handler ? "an event handler" : "a system";
+    return c->system->is_view ? "a view" : c->system->is_handler ? "an event handler" : c->system->is_filter ? "a filter" : "a system";
 }
 
 // try call: its value, or its error passed on to the caller, which fails with
@@ -14641,6 +14644,8 @@ static type check_await(checker *c, expr *e)
                       STR_ARG(c->method->name));
         } else if (!c->method && c->system && c->system->is_handler) {
             diag_note("make the handler async: 'async event(...) " STR_FMT "(...)'", STR_ARG(c->system->name));
+        } else if (!c->method && c->system && c->system->is_filter) {
+            diag_note("a filter answers at once");
         } else if (!c->method && c->system && c->system->kind == DECL_SYSTEM) {
             diag_note("a %s runs every %s, so it can't wait. Start a task instead: call an async function without "
                       "'await'", c->system->is_view ? "view" : "system", c->system->is_view ? "frame" : "tick");
@@ -15397,7 +15402,9 @@ static bool check_writable(checker *c, expr *target, const decl *called, const p
         if (arg_of) diag_note("'" STR_FMT "' %s its '" STR_FMT "'", STR_ARG(called->name), arg_of->is_out ? "makes" : "changes", STR_ARG(arg_of->name));
         else if (called) diag_note("'" STR_FMT "' is a mut method, so it changes what it's called on",
                                    STR_ARG(called->name));
-        if (root->param->type.kind == TY_WORLD) {
+        if (!root->param->function_param && c->system && c->system->is_filter) {
+            diag_note("a filter can't change anything");
+        } else if (root->param->type.kind == TY_WORLD) {
             diag_note("to change entities through it, declare the parameter as 'mut World " STR_FMT "'",
                       STR_ARG(root->name));
             const fix f = {.kind = FIX_ADD_MUT, .at = root->at, .param = root->param};
@@ -16920,6 +16927,7 @@ static void logs_look(decl *d)
 // ...or through the functions it calls, as mark_roll_callers finds the ones that roll
 static void mark_log_callers(const checker *c)
 {
+    for (int i = 0; i < c->prog->filters.count; i++) logs_look(c->prog->filters.items[i]); // ...also one that calls nothing
     for (int i = 0; i < c->calls.count; i++) {
         logs_look(c->calls.items[i].from);
         logs_look(c->calls.items[i].to);
@@ -18623,7 +18631,18 @@ static void check_return(checker *c, const stmt *s)
         return;
     }
     const decl *m = c->method;
-    const type value = s->value ? check_expr_want(c, s->value, m ? m->return_type : T_ERR) : T_VOID_;
+    const bool filter = !m && !c->in_input && c->system && c->system->is_filter;
+    const type value = s->value ? check_expr_want(c, s->value, m ? m->return_type : filter ? T_BOOL_ : T_ERR) : T_VOID_;
+    if (filter) {
+        if (!s->value) {
+            diag_error_purr(s->at, "a filter must return a bool");
+            diag_note("write 'return true;' to predict the entity");
+        } else if (value.kind != TY_ERROR && value.kind != TY_BOOL) {
+            diag_error_purr(s->value->at, "a filter must return a bool, not %s", type_name(value));
+            diag_note("return whether the entity is predicted, like 'return enemy.target == player;'");
+        }
+        return;
+    }
     if (!m) {
         if (s->value) {
             if (c->in_input) diag_error_purr(s->value->at, "%s doesn't return a value; use 'return;'", input_code(c));
@@ -20128,7 +20147,15 @@ static void check_settings(checker *c)
     if (prog->predict_range > 0.0 && prog->delay_prediction) {
         diag_error_rule(prog->predict_range_at, "predictionRange needs 'prediction = Prediction.Rollback;': "
                    "Prediction.Delay predicts nothing");
-    } else if (prog->predict_range > 0.0 || prog->owned_prediction) {
+    }
+    for (int i = 0; prog->delay_prediction && i < prog->filters.count; i++) { // A package's is for games that predict too
+        const decl *f = prog->filters.items[i];
+        if (of_package(f)) continue;
+        diag_error_rule(f->at, "'" STR_FMT "' is never asked: Prediction.Delay predicts nothing", STR_ARG(f->name));
+        diag_note("remove it, or set 'prediction' to 'Prediction.Rollback'");
+    }
+    if (prog->delay_prediction) prog->filters.count = 0;
+    if (!prog->delay_prediction && (prog->predict_range > 0.0 || prog->owned_prediction || prog->filters.count)) {
         // An entity a client's predicted ticks leave out: a hidden sparse tag
         // only its predicted worlds ever have (purr_game.predict_far)
         decl *far = NEW(decl);
@@ -20136,7 +20163,8 @@ static void check_settings(checker *c)
         far->builtin = true;
         far->name = far->qualified = str_from("purr_far");
         far->c_name = "purr_far";
-        add_own_component(prog, far, prog->owned_prediction ? "'prediction = Prediction.Owned;'" : "'predictionRange'");
+        add_own_component(prog, far, prog->owned_prediction ? "'prediction = Prediction.Owned;'"
+                          : prog->predict_range > 0.0 ? "'predictionRange'" : "a 'predict' filter");
         prog->predict_far = far;
     }
 }
@@ -20150,7 +20178,7 @@ static decl *far_filter(const checker *c, const param *p, const decl *found)
     if (found || !str_eq_c(p->type_name, "Far")) return NULL;
     if (p->mode != PARAM_WITH && p->mode != PARAM_WITHOUT) {
         diag_error_purr(p->type_at.line ? p->type_at : p->at, "'Far' can only be a filter: 'with Far' or 'without Far'");
-        diag_note("it marks the entities a client doesn't predict because of 'predictionRange'");
+        diag_note("it marks the entities a client doesn't predict");
         return NULL;
     }
     program *prog = c->prog;
@@ -22998,6 +23026,11 @@ static void check_ownership(const checker *c, decl *sys, param *p)
     // A command handler's player is the one who sent it, whom the connection names: the same on every machine
     const bool command = sys->is_handler && !sys->is_local && sys->event && sys->event->is_command;
     if (!is_local_code(sys) && !command) {
+        if (sys->is_filter) {
+            diag_error_rule(p->type_at, "a filter can't ask for '%s ownership'", word);
+            diag_note("take 'Owner owner', and compare 'owner.player' with the player");
+            return;
+        }
         diag_error_rule(p->type_at, "%s can't filter by '%s ownership'", sys->is_handler ? "an event handler" : "a system",
                    word);
         diag_note("use it in a view, or for entities that have %s owner write '%s Owner'", with ? "any" : "no", word);
@@ -23216,6 +23249,10 @@ static bool check_previous_binding(const decl *sys, const param *query, param *p
         diag_error_rule(at, "%s", sys->is_view ? "a view's query can't use 'previous'" : "only the query of a system or a "
                    "match handler can use 'previous'");
         if (sys->is_view) diag_note("remove 'previous'");
+        return false;
+    }
+    if (sys->is_filter) {
+        diag_error_rule(at, "a filter's query can't use 'previous'");
         return false;
     }
     if (sys->is_async) {
@@ -23539,6 +23576,41 @@ static void check_scene_filter(const checker *c, decl *sys, param *p)
     add_scene_filter(&sys->scenes, p, never.data);
 }
 
+// What a filter takes: components, singletons, a World and queries to read, and the player whose machine asks
+static void check_filter_params(const checker *c, const decl *f)
+{
+    const param *player = NULL;
+    bool said = false;
+    for (int i = 0; i < f->params.count; i++) {
+        const param *p = &f->params.items[i];
+        const loc at = p->type_at.line ? p->type_at : p->at;
+        said |= p->type.kind == TY_ERROR;
+        if (p->mode == PARAM_SENDER) {
+            if (player) diag_error_purr(at, "a filter can only have one PlayerID");
+            player = p;
+        } else if (p->mode == PARAM_MUT) {
+            diag_error_rule(p->at, "a filter can't change anything, so '" STR_FMT "' can't be 'mut'", STR_ARG(p->name));
+            const fix remove = {.kind = FIX_REMOVE_MUT, .at = p->at, .param = p};
+            vec_push(c->prog->fixes, remove);
+        } else if (p->type.kind == TY_RECORD || p->view_time_param || p->type.kind == TY_INPUT) {
+            diag_error_rule(at, "a filter can't take '" STR_FMT "'", STR_ARG(p->type_name));
+            diag_note("it only reads the match and the player's camera, 'PurrPlayerCamera.Of(player)'");
+        } else if (c->prog->predict_far && p->type.kind == TY_COMPONENT && p->type.decl == c->prog->predict_far) {
+            diag_error_rule(at, "a filter can't ask for 'Far'");
+            diag_note("filters say what is 'Far'");
+        }
+    }
+    if (said) return;
+    if (!player) {
+        diag_error_purr(f->at, "filter '" STR_FMT "' must take a PlayerID", STR_ARG(f->name));
+        diag_note("add 'PlayerID player': the player whose machine asks");
+    }
+    if (!f->per_entity) {
+        diag_error_purr(f->at, "filter '" STR_FMT "' matches no entity: it takes no component", STR_ARG(f->name));
+        diag_note("take one, or require one: 'predict " STR_FMT "(PlayerID player, with Enemy)'", STR_ARG(f->name));
+    }
+}
+
 static void check_params(const checker *c, decl *sys)
 {
     const program *prog = c->prog;
@@ -23626,7 +23698,7 @@ static void check_params(const checker *c, decl *sys)
         }
         if (is_entity || is_local_entity) {
             diag_error_purr(p->type_at.line ? p->type_at : p->at, "%s can't take its entity as a parameter: use 'this'",
-                       sys->is_view ? "a view" : sys->is_handler ? "an event handler" : "a system");
+                       sys->is_view ? "a view" : sys->is_handler ? "an event handler" : sys->is_filter ? "a filter" : "a system");
             if (p->name.len > 0) {
                 diag_note("remove the parameter, and write 'this' in place of '" STR_FMT "'", STR_ARG(p->name));
                 const fix f = {.kind = FIX_USE_THIS, .at = p->type_at.line ? p->type_at : p->at, .param = p};
@@ -23837,7 +23909,7 @@ static void check_params(const checker *c, decl *sys)
     }
 
     if (sys->params.count > MAX_SYSTEM_PARAMS) {
-        const char *what = sys->is_view ? "view" : sys->is_handler ? "handler" : "system";
+        const char *what = sys->is_view ? "view" : sys->is_handler ? "handler" : sys->is_filter ? "filter" : "system";
         diag_error_rule(sys->at, "a %s can have at most %d parameters, and '" STR_FMT "' has %d", what, MAX_SYSTEM_PARAMS, STR_ARG(sys->name),
                    sys->params.count);
         diag_note("split it in two");
@@ -23846,7 +23918,7 @@ static void check_params(const checker *c, decl *sys)
         diag_error_rule(sys->at, "%s '" STR_FMT "' never runs: it has both 'with ownership' and 'without Owner'",
                    sys->is_view ? "view" : "handler", STR_ARG(sys->name));
     } else if (mask_intersects(sys->need_mask, sys->without_mask)) {
-        diag_error_rule(sys->at, "system '" STR_FMT "' both requires and excludes the same component", STR_ARG(sys->name));
+        diag_error_rule(sys->at, "%s '" STR_FMT "' both requires and excludes the same component", sys->is_filter ? "filter" : "system", STR_ARG(sys->name));
     }
     // A view's `verified` components and filters. With none of the world it
     // draws, the confirmed world's entities are the ones it runs for, and its
@@ -23942,7 +24014,7 @@ static void check_params(const checker *c, decl *sys)
             sys->event->needs_target = sys;
         }
     }
-
+    if (sys->is_filter) check_filter_params(c, sys);
 }
 
 // Editors offer to remove a parameter the last warning says is never used
@@ -23997,7 +24069,7 @@ static void warn_unused_params(checker *c, const decl *sys)
             diag_warning(p->name_at, "'" STR_FMT "' is never used", STR_ARG(p->name));
             if (p->verified) {
                 diag_note("to only require the component, write 'with verified " STR_FMT "'", STR_ARG(type));
-            } else if (sys->is_handler || sys->is_view) {
+            } else if (sys->is_handler || sys->is_view || sys->is_filter) {
                 diag_note("to only require the component, write 'with " STR_FMT "'", STR_ARG(type));
             } else {
                 diag_note("to only require the component, write 'with " STR_FMT "'. Other systems then don't wait for "
@@ -24007,7 +24079,7 @@ static void warn_unused_params(checker *c, const decl *sys)
             vec_push(c->prog->fixes, f);
         } else if (!p->read) {
             diag_warning(p->name_at, "'" STR_FMT "' is never used", STR_ARG(p->name));
-            if (sys->is_handler || sys->is_view) diag_note("remove it");
+            if (sys->is_handler || sys->is_view || sys->is_filter) diag_note("remove it");
             else diag_note("remove it: systems that write " STR_FMT " wait for this one because of it", STR_ARG(type));
             remove_param_fix(c, p);
         } else if (p->mode == PARAM_MUT && !p->written && !p->object_changed) {
@@ -25108,6 +25180,7 @@ static void collect_decls(program *prog)
                 break;
             case DECL_SYSTEM:
                 if (d->is_view) diag_error_purr(d->local_at, "remove 'local': views are always local");
+                else if (d->is_filter) diag_error_purr(d->local_at, "a filter can't be local: it only reads the match");
                 else diag_error_purr(d->local_at, "a system can't be local: use a view for code that runs every frame");
                 break;
             case DECL_INPUT:
@@ -25195,6 +25268,9 @@ static void collect_decls(program *prog)
             if (d->is_view) {
                 d->index = prog->views.count;
                 vec_push(prog->views, d);
+            } else if (d->is_filter) {
+                d->index = prog->filters.count;
+                vec_push(prog->filters, d);
             } else if (d->is_handler) {
                 d->index = prog->handlers.count;
                 vec_push(prog->handlers, d);
@@ -25382,6 +25458,15 @@ static bool positioned(const program *prog, const comp_mask mask)
     return false;
 }
 
+// Whether a filter can keep entities of an archetype out of a client's predicted ticks: it matches them, or something
+// they're under
+static bool filters_reach(const program *prog, const comp_mask mask, const comp_mask may)
+{
+    if (prog->filters.count && prog->hierarchy[0]) return true;
+    for (int i = 0; i < prog->filters.count; i++) if (filters_admit(prog, prog->filters.items[i], mask, &may)) return true;
+    return false;
+}
+
 // Every spawn creates an archetype, and the Adds and Removes that can reach
 // each archetype's entities (change_site) make the rest, until nothing new
 // appears.
@@ -25415,9 +25500,11 @@ static bool derive_archetypes_once(const checker *c)
         if (!prog->archetype_local.items[i]) allow_sparse(prog, i, mask_or(mask_or(bit(prog->shard_ghost), bit(prog->shard_dying)), bit(prog->shard_anchor)));
     }
     // Any of the match's entities with a position can be far from this player
-    // in a client's predicted ticks (predictionRange)
+    // in a client's predicted ticks (predictionRange), and any a filter can match
     for (int i = 0; prog->predict_far && i < prog->archetypes.count; i++) {
-        if (!prog->archetype_local.items[i] && (prog->owned_prediction || positioned(prog, mask_or(prog->archetypes.items[i], prog->possible.items[i])))) {
+        const comp_mask may = mask_or(prog->archetypes.items[i], prog->possible.items[i]);
+        if (!prog->archetype_local.items[i]
+            && (prog->owned_prediction || (prog->predict_range > 0.0 && positioned(prog, may)) || filters_reach(prog, prog->archetypes.items[i], may))) {
             allow_sparse(prog, i, bit(prog->predict_far));
         }
     }
@@ -26375,7 +26462,7 @@ static void settle_position_roots(checker *c)
 
 static const char *system_what(const decl *sys)
 {
-    return sys->is_view ? "view" : sys->is_handler ? sys->is_command ? "command" : "event handler" : "system";
+    return sys->is_view ? "view" : sys->is_handler ? sys->is_command ? "command" : "event handler" : sys->is_filter ? "filter" : "system";
 }
 
 // What fields say of shards, once every field's attributes are known: in a
@@ -27342,6 +27429,11 @@ static void check_attributes(checker *c)
         bool stage_seen = false;
         for (int a = 0; a < d->attributes.count; a++) {
             attribute *attr = &d->attributes.items[a];
+            if (d->kind == DECL_SYSTEM && d->is_filter) {
+                diag_error_purr(attr->at, "a filter can't have attributes");
+                diag_note("remove '[" STR_FMT "]'", STR_ARG(attr->name));
+                continue;
+            }
             if (str_eq_c(attr->name, "Stage")) {
                 if (stage_seen) {
                     diag_error_purr(attr->at, "'" STR_FMT "' has two Stage attributes", STR_ARG(d->name));
@@ -28876,6 +28968,10 @@ static void check_acts(checker *c)
             else diag_note("call it from a view or a local handler");
             continue;
         }
+        if (from->is_filter && tasks && to->starts_what && strcmp(to->starts_what, COUNTS_TASKS) == 0) {
+            from->asks_tasks |= to->asks_tasks; // It only looks (check_filters)
+            continue;
+        }
         from->spawns |= to->acts_spawn[0] || to->acts_spawn[1];
         for (int k = 0; to->acts_text && k < to->heap_owners.count; k++) note_heap_writer(from, at, to->heap_owners.items[k]);
         if (to->acts_text && to->heap_owners.count == 0) note_heap_writer(from, at, NULL);
@@ -29449,6 +29545,7 @@ static const char *code_kind(const decl *d)
 {
     if (d->kind == DECL_SYSTEM) {
         if (d->is_view) return "a view";
+        if (d->is_filter) return "a filter";
         if (d->is_handler) return d->is_command ? "a command handler" : d->is_local ? "a local event handler" : "an event handler";
         return "a system";
     }
@@ -29463,7 +29560,7 @@ static void put_override_start(sb *out, const decl *v)
     if (v->kind != DECL_SYSTEM) {
         sb_printf(out, "%s%s" STR_FMT, v->is_async ? "async " : "", v->is_mut_method ? "mut " : "", STR_ARG(v->return_type_name));
     } else if (!v->is_handler) {
-        sb_put(out, v->is_view ? "view" : "system");
+        sb_put(out, v->is_view ? "view" : v->is_filter ? "predict" : "system");
     } else {
         const param *trigger = &v->params.items[0];
         sb_printf(out, "%s%s%s(%s" STR_FMT, v->is_local ? "local " : "", v->is_async ? "async " : "", v->is_command ? "command" : "event",
@@ -29551,7 +29648,7 @@ static void nothing_to_override(const checker *c, const decl *o, const name_kind
 static bool override_agrees(const decl *o, const decl *v)
 {
     if (o->kind == DECL_SYSTEM) {
-        if (o->is_view != v->is_view || o->is_handler != v->is_handler) {
+        if (o->is_view != v->is_view || o->is_handler != v->is_handler || o->is_filter != v->is_filter) {
             diag_error_purr(o->at, "'%s' is %s, and this is %s", replaced_name(v), code_kind(v), code_kind(o));
             diag_note("write '%s'", override_example(o, v));
             return false;
@@ -29783,6 +29880,7 @@ static void place_overrides(const checker *c, const bool systems)
     replace_in(prog->decls.items, &prog->decls.count);
     replace_in(prog->systems.items, &prog->systems.count);
     replace_in(prog->views.items, &prog->views.count);
+    replace_in(prog->filters.items, &prog->filters.count);
     replace_in(prog->handlers.items, &prog->handlers.count);
     for (int i = 0; i < matched.count; i++) {
         decl *o = matched.items[i];
@@ -29805,6 +29903,7 @@ static void place_overrides(const checker *c, const bool systems)
     }
     for (int i = 0; i < prog->systems.count; i++) prog->systems.items[i]->index = i;
     for (int i = 0; i < prog->views.count; i++) prog->views.items[i]->index = i;
+    for (int i = 0; i < prog->filters.count; i++) prog->filters.items[i]->index = i;
     for (int i = 0; i < prog->handlers.count; i++) prog->handlers.items[i]->index = i;
     prog->by_name.first = NULL; // The names are others' now
     prog->by_c_name.first = prog->in_folders.first = NULL;
@@ -30287,6 +30386,10 @@ bool check(program *prog)
         check_stmt(&c, d->body);
         copy_objects(&c, d->body, errors);
         check_body_assigned(&c, NULL, d->body, outs, errors);
+        if (d->is_filter && diag_error_count() == errors && !always_returns(d->body)) {
+            diag_error_rule(d->at, "filter '" STR_FMT "' doesn't return on every path", STR_ARG(d->name));
+            diag_note("end it with a return, like 'return false;'");
+        }
         if (diag_error_count() == errors) vec_push(c.access_warnings, d); // Transitive Set can write a mutable binding
     }
     for (int i = replaced_before; i < prog->replaced.count; i++) check_replaced(&c, prog->replaced.items[i]);
@@ -30450,6 +30553,7 @@ bool check(program *prog)
     // Which functions are pure, once what each one does through its calls is known, and with that, which of a front end's
     // own lines are as well before the line they stand in: they're statements from here on (lines_first.h)
     infer_purity(prog);
+    if (diag_error_count() == 0) check_filters(prog); // ...and that no filter changes anything
     if (diag_error_count() == 0) settle_refs(prog); // ...and which of its names of places are more than a copy (refs.h)
     if (diag_error_count() == 0) lines_first(prog);
     for (int i = 0; i < prog->decls.count; i++) { // Once every function's effects are known
@@ -30582,7 +30686,7 @@ bool check(program *prog)
     // other shards' entities near its border, are only read (queries, World), and nothing runs for an entity whose destroy waits
     for (int i = 0; prog->shard_ghost && i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
-        if (d->kind != DECL_SYSTEM || d->is_view || d->listens || !d->per_entity || d->entity_local) continue;
+        if (d->kind != DECL_SYSTEM || d->is_view || d->is_filter || d->listens || !d->per_entity || d->entity_local) continue;
         d->without_mask = mask_or(d->without_mask, mask_or(bit(prog->shard_ghost), bit(prog->shard_dying)));
     }
     // ...and a client's predicted ticks run them for what's near its player
@@ -30592,7 +30696,7 @@ bool check(program *prog)
     // visibility presence filter (gen_extern_filtered_call).
     for (int i = 0; prog->predict_far && i < prog->decls.count; i++) {
         decl *d = prog->decls.items[i];
-        if (d->kind != DECL_SYSTEM || d->is_view || d->listens || d->is_local || !d->per_entity || d->entity_local
+        if (d->kind != DECL_SYSTEM || d->is_view || d->is_filter || d->listens || d->is_local || !d->per_entity || d->entity_local
             || mask_has(d->need_mask, prog->predict_far->index)) continue; // `with Far` asks for them
         d->without_mask = mask_or(d->without_mask, bit(prog->predict_far));
     }
@@ -30632,6 +30736,7 @@ bool check(program *prog)
     const bool whole = !prog->library; // What a library declares runs on another program's entities, and hears what that sends
     if (whole) warn_unmatched(&c, (const decl *const *)prog->systems.items, prog->systems.count);
     if (whole) warn_unmatched(&c, (const decl *const *)prog->views.items, prog->views.count);
+    if (whole) warn_unmatched(&c, (const decl *const *)prog->filters.items, prog->filters.count);
     warn_shard_singletons(prog);
     if (whole) warn_unmatched(&c, (const decl *const *)prog->handlers.items, prog->handlers.count);
     if (whole) warn_unsent(&c);

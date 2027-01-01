@@ -35,6 +35,7 @@ const PIXELS_PER_METER := 100.0
 var errors: Array[Dictionary] = []
 var _called_local := {} # Class.method already diagnosed at its simulated call
 var sides := PurrLowerSides.new()   # which side each helper is on, and what is wrong where the two meet
+var filters := PurrLowerFilters.new()   # the functions that say what a client predicts, and what is wrong with each
 var _keeping := {}   # what `angles` found this time: whose angles are kept
 var _late := []       # ...and in which scenes, of those only a scene's fields name
 var _found_changes = null   # while a function is read for what it changes of the match (first_change): [{does, line}]
@@ -573,6 +574,7 @@ static func _inherited(scripts: Array, tokens := {}) -> Dictionary:
 func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) -> bool:
 	_changed_taps.clear()
 	sides = PurrLowerSides.new()
+	filters = PurrLowerFilters.new()
 	nobody = PurrLowerNobody.new()
 	_enums = OWN_ENUMS.duplicate()
 	for type in shared_types:
@@ -650,6 +652,10 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 				ordered.append(c)
 				waiting.erase(c)
 				declared = true
+	for c in waiting:
+		if _systems.has(c.extends):
+			_file = c.file
+			_error(c.line, 1, "PGD0098", "%s can't extend %s, which is a system itself. Write `extends SimulatedSystem`, and keep what both need in a simulated node's script as a `static func`." % [c.name, c.extends])
 	# A value that names a class declared after its own, `var season := Calendar.Season.SPRING`, and one that names that one
 	var inferred := true
 	while inferred:
@@ -966,6 +972,7 @@ func host_names() -> Dictionary:
 	for own in _inputs.values():
 		for f in own.funcs:
 			names["%s_%s" % [own.name, f.name]] = "%s.%s" % [own.name, f.name]
+	names.merge(filters.names)
 	# ...and what runs a behavior tree, by the variable that holds it
 	for key: String in _behavior_trees:
 		for run: String in _behavior_trees[key].runs.values():
@@ -1161,7 +1168,7 @@ func class_of(path: String) -> String:
 static func _class_with(its: Dictionary) -> Dictionary:
 	return its.merged({"animators": {}, "agents": {}, "statics": {}, "local_statics": {}, "signals": {}, "funcs": [], "consts": {}, "enums": {},
 		"parent": "", "overridden": {}, "copies": {}, "cmd_by_class": {}, "bindings": [], "commands": [], "bound_sim": {}, "bound_local": {},
-		"cmd_names": {}, "view_calls": {}})
+		"cmd_names": {}, "view_calls": {}, "filters": {}})
 
 
 ## A type as purr tells the lowering of one (shared_type_lowered), as a script writes it
@@ -2252,13 +2259,14 @@ func _validate_bindings(c: Dictionary) -> void:
 		info.commands.append({"fn": fn_name, "dev": dev, "secret": secret, "with_sender": with_sender, "with_ownership": with_ownership, "line": cmd.line, "col": cmd.col})
 	for vc in c.get("view_calls", []):
 		_bind_view_call(c, info, vc, false)
+	filters.declare(self, c, info)
 	# Refuse callback names nothing runs (`_tick`, `_spawned`, `_player_joined`, `_player_left`, `_on_<signal>`)
 	for f in c.funcs:
 		if f.name == "_ready" or f.name == "_order" or f.get("rpc", false):
 			continue
 		if info.bound_sim.has(f.name) or info.bound_local.has(f.name) or attempted_bound.has(f.name) or _is_inherited_bound(info, f.name):
 			continue
-		if info.view_calls.has(f.name):
+		if info.view_calls.has(f.name) or info.filters.has(f.name):
 			continue
 		if f.name == "_tick":
 			_error(f.line, 1, "PGD0097", "Nothing runs `_tick`. Write `#@simulate` on the line above it to run it every tick.")
@@ -2444,7 +2452,7 @@ func _validate_system_bindings(c: Dictionary) -> void:
 			_error(b.line, b.col, "PGD0122", "%s keeps nothing of the match. Declare the static variable in a node's script, with `#@match_result` above it." % c.name)
 			continue
 		if bkind not in ["on", "local", "verified", "changed", "changed_local", "changed_verified"]:
-			_error(b.line, b.col, "PGD0097", "A SimulatedSystem's functions take `#@simulate`, `#@on(Probe.damaged)` and `#@on_changed(hp)`.")
+			_error(b.line, b.col, "PGD0097", "A SimulatedSystem's functions take `#@simulate`, `#@on(Probe.damaged)`, `#@on_changed(hp)` and `#@should_predict`.")
 			continue
 		if b.args.size() != 2:
 			_error(b.line, b.col, "PGD0097", "`Simulated.%s` needs a %s and a static function. Write `%s` above the function instead." % [bkind, "field's name" if bkind.begins_with("changed") else "signal", AS_MARK[bkind].replace("damaged", "Probe.damaged")])
@@ -2477,9 +2485,11 @@ func _validate_system_bindings(c: Dictionary) -> void:
 		sys.bound_sim[fn_name] = true
 		sys.bindings.append({"kind": resolved.kind, "purr_event": resolved.purr_event, "sig_name": resolved.sig_name,
 			"filter_cls": resolved.get("filter_cls", ""), "fn": fn_name, "order": orders, "line": b.line, "col": b.col})
+	filters.declare_static(self, c, sys)
 	# Refuse `_on_<signal>` / `_tick` / `_spawned` / `_player_*` statics on SimulatedSystem
 	for f in c.funcs:
-		if f.name == "_ready" or f.name == "_order" or f.get("rpc", false) or not f.get("static", false) or sys.bound_sim.has(f.name) or attempted_bound.has(f.name):
+		if f.name == "_ready" or f.name == "_order" or f.get("rpc", false) or not f.get("static", false) or sys.bound_sim.has(f.name) or attempted_bound.has(f.name) \
+				or c.filters.any(func(m: Dictionary) -> bool: return m.name == f.name):
 			continue
 		if f.name.begins_with("_on_") or f.name in ["_tick", "_spawned", "_player_joined", "_player_left"]:
 			_error(f.line, 1, "PGD0097", "Nothing runs `%s`. Write `%s` on the line above it." % [f.name, "#@simulate" if f.name == "_tick" else "#@on(Simulated%s)" % f.name.replace("_player", ".player") if f.name.begins_with("_player") else "#@on(Probe.%s)" % f.name.trim_prefix("_on_").trim_prefix("_")])
@@ -3369,15 +3379,19 @@ func _class(c: Dictionary) -> void:
 		_file = _classes[f.cls].file if _classes.has(f.get("cls", "")) else _file
 		_command(info, f, cmd)
 		_file = file
-	# Emit helper functions (non-`_` functions not bound as event/tick/command/local)
+	# Emit helper functions (non-`_` functions not bound as event/tick/command/local), and what calls those that say what is
+	# predicted
 	for f in c.funcs + info.copies.values():
-		if not f.read or f.name.begins_with("_") or f.get("rpc", false):
+		if not f.read or f.name.begins_with("_") and not info.filters.has(f.name) or f.get("rpc", false):
 			continue
 		if info.bound_sim.has(f.name) or info.bound_local.has(f.name):
 			continue
 		var file := _file
 		_file = _classes[f.cls].file if _classes.has(f.get("cls", "")) else _file
-		if is_worker(f, info.name):
+		if info.filters.has(f.name):
+			filters.note(self, _helper_lines(info, f), info.name, f)
+			filters.emit(self, info, f)
+		elif is_worker(f, info.name):
 			_worker(info.name, _new_ctx(info, f, "helper"), f, info.file)
 		else:
 			_helper(info, f)
@@ -4163,7 +4177,7 @@ func _pick_class(of: String, fn: String, params: Array, ret: String, cases: Arra
 
 
 static func _is_plain_helper(info: Dictionary, f: Dictionary) -> bool:
-	return f.read and not f.name.begins_with("_") and not f.get("rpc", false) \
+	return f.read and (not f.name.begins_with("_") or info.filters.has(f.name)) and not f.get("rpc", false) \
 		and not info.bound_sim.has(f.name) and not info.bound_local.has(f.name)
 
 
@@ -4195,6 +4209,7 @@ func _side_of(ctx: RefCounted, cls: String, f: Dictionary, from: int) -> void:
 		if spawns == 0 and RegEx.create_from_string("\\bSpawn\\(").search(l.text):
 			spawns = l.line
 	sides.roots.erase(ctx.side)
+	filters.note(self, ctx, cls, f)
 	sides.helpers["%s.%s" % [cls, f.name]] = {"name": f.name, "cls": cls, "f": f, "file": _file, "from": from, "to": _out.size(),
 		"errs": errors, "sites": ctx.side.sites, "viewed": ctx.side.viewed, "spawns": spawns}
 
@@ -4303,6 +4318,7 @@ func _find_levels(classes: Array) -> void:
 
 # Every function is lowered: says where the match's side and this machine's meet, and takes out what only this machine calls
 func _settle_sides() -> void:
+	filters.settle(self)
 	for tree: Dictionary in _behavior_trees.values():
 		for cls: String in tree.runs:
 			var at := {"file": tree.file, "sites": [], "viewed": []}
@@ -7115,6 +7131,8 @@ func _declare_input(c: Dictionary) -> void:
 			_error(b.line, b.col, "PGD0117", "`#@%s` is for a node's field, and %s is the player's input. Its fields take `#@absolute`, `#@dont_extrapolate`, `#@accumulate` and `#@precision(0.01)`." % [b.kind, c.name])
 			continue
 		_error(b.line, b.col, "PGD0117", "%s is the player's input, which the match only reads. Write `#@%s` in the node's script, whose function takes the input as a parameter." % [c.name, "simulate" if b.kind == "on" else AS_MARK[b.kind].trim_prefix("#@")])
+	for m in c.filters:
+		_error(m.line, m.col, "PGD0117", "%s is the player's input, and only nodes are predicted. Put `%s` in a node's script." % [c.name, PurrLowerFilters.MARK])
 	for s in c.signals:
 		_error(s.line, s.col, "PGD0117", "%s is the player's input, which sends no signals. Declare `%s` on a simulated node and emit it in the tick that reads the input." % [c.name, s.name])
 	var consts := {}
@@ -7479,7 +7497,7 @@ func _declare_system(c: Dictionary) -> void:
 		consts[k.name] = k
 	var enums := _register_enums(c)
 	_systems[c.name] = {"name": c.name, "named": c.named, "file": c.file, "line": c.line, "consts": consts, "enums": enums, "signals": signals,
-		"funcs": c.funcs, "bindings": [], "bound_sim": {}, "called_helpers": {}, "view_calls": {}}
+		"funcs": c.funcs, "bindings": [], "bound_sim": {}, "called_helpers": {}, "view_calls": {}, "filters": {}}
 	for k in c.consts:
 		if k.type == "" and k.value != null:
 			var quiet := errors.size()
@@ -7540,7 +7558,9 @@ func _system_class(c: Dictionary) -> void:
 				_system_handler(sys, f, b.purr_event, "e", fields, types, b)
 			"chunk_event":
 				_chunk_system_handler(sys, f, b.purr_event, b)
-	# Emit any unconnected static helpers on this SimulatedSystem that were called by connected functions
+	for name: String in sys.filters:
+		filters.emit_static(self, sys, _find_func_any(c.name, name))
+	# Emit any unconnected static helpers on this SimulatedSystem that were called by those
 	var emitted_helpers := {}
 	var more := true
 	while more:

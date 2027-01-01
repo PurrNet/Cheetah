@@ -1,6 +1,6 @@
 ## A player's camera as their input says, every tick: where it is, how it's turned and its lens. Every input carries
 ## the camera of the player's viewport, so simulated code reads any player's, to cull or aim by what that player sees.
-## Read it in a tick, a handler or a command with [method PlayerCamera.of].
+## Read it in any simulated code with [method PlayerCamera.of], but not in a function that waits or a worker.
 class_name PlayerCamera
 extends RefCounted
 

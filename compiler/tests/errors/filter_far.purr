@@ -1,0 +1,8 @@
+// expect: a filter can't ask for 'Far'
+// expect: filters say what is 'Far'
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+settings { predictionRange = 10; }
+component Body { [Position] float2 at; }
+predict Chases(Enemy enemy, PlayerID player, with Far) { return true; }

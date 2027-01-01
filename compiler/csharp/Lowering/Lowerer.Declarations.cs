@@ -20,7 +20,7 @@ namespace PurrNet.Cheetah.CSharp
             "SimulateAttribute", "OnAttribute", "OnChangedAttribute", "ViewAttribute", "CommandAttribute",
             "WithAttribute", "WithoutAttribute", "WithOwnershipAttribute", "WithoutOwnershipAttribute", "DefaultAttribute",
             "LocalAttribute", "VerifiedAttribute", "PreviousAttribute", "SenderAttribute", "SettingsAttribute", "AssetAttribute",
-            "LengthAttribute", "NativeAttribute", "DevAttribute", "WorkerAttribute",
+            "LengthAttribute", "NativeAttribute", "DevAttribute", "WorkerAttribute", "ShouldPredictAttribute",
         };
 
         // ---- Settings ----

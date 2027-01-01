@@ -1,0 +1,164 @@
+// A filter's own lists, maps and objects, in a file whose containers are objects: it makes and changes them as it likes, and
+// neither those nor what it counts on the match's reach the match. As in predict_reads, the first player's client predicts
+// everything here, and the second's nothing (predict_reads_test.c).
+
+settings
+{
+    maxPlayers = 2;
+#if RANGE
+    predictionRange = 10;
+#endif
+#if OWNED
+    prediction = Prediction.Owned;
+#endif
+}
+
+struct Kit
+{
+    int a = 3;
+    List<int> marks;
+    int Sum() { mut int n = 0; foreach (var m in marks) n += m; return n; }
+}
+
+component Ran { int id; int ticks; }
+component Holds
+{
+    int what;
+    PlayerID whose;
+    List<PlayerID> seen;
+    Map<PlayerID, int> hate;
+    Kit kit;
+    Kit? last;
+    List<List<int>> rows;
+}
+component Spark { int born; List<PlayerID> by; }
+
+singleton Board { PlayerID first; int joined; int bytes; }
+
+input Controls { float2 move; }
+
+scene Main { }
+
+List<int> Doubled(List<int> of)
+{
+    mut List<int> into = [];
+    foreach (var n in of) into.Add(n * 2);
+    return into;
+}
+
+void Fill(mut List<PlayerID> into, PlayerID who) { into.Add(who); }
+
+Kit Made(Kit like)
+{
+    mut Kit kit = Kit { a = like.a + 1 };
+    foreach (var m in like.marks) kit.marks.Add(m);
+    return kit;
+}
+
+predict Makes(Holds holds, Board board, Time time, PlayerID player)
+{
+    bool first = board.first == player;
+    if (holds.what == 8 && time.tick == 300) Debug.Log($"a filter asked for {player} in tick {time.tick}");
+    switch (holds.what)
+    {
+        case 0:
+        {
+            mut List<PlayerID> mine = [];
+            Fill(mine, player);
+            return mine.count == 1 && mine[0] == holds.whose;
+        }
+        case 1:
+        {
+            mut List<PlayerID> copy = holds.seen.Copy();
+            copy.Add(player);
+            copy.Add(player);
+            return copy.count == holds.seen.count + 2 && copy[0] == player;
+        }
+        case 2:
+        {
+            mut Map<PlayerID, int> count = default;
+            foreach (var who in holds.seen) count[who] = holds.hate.Has(who) ? 2 : 1;
+            return count.TryGet(player, out var n) && n == 2;
+        }
+        case 3: return holds.last != null && holds.last!.a == 7 && first;
+        case 4:
+        {
+            mut Kit own = Made(holds.kit);
+            own.marks.Add(10);
+            own.a += 1;
+            return own.Sum() == 16 && own.a == 5 && holds.kit.Sum() == 6 && holds.kit.a == 3 && first;
+        }
+        case 5:
+        {
+            mut List<int> sorted = Doubled(holds.kit.marks);
+            sorted.Sort(a, b) { return a > b; }
+            return sorted[0] == 6 && holds.kit.marks[0] == 1 && first;
+        }
+        case 6:
+        {
+            mut List<List<int>> all = [];
+            foreach (var row in holds.rows) all.Add(row); // The match's own, in a list of the filter's
+            mut List<int> mine = [];
+            mine.Add(4);
+            all.Add(mine);
+            return all.count == 3 && all[2].count == 1 && all[1][0] == 2 && first;
+        }
+        case 7: return holds.last == null || holds.last!.marks.count == 0 ? first : false; // An empty one of its own, where there's none
+        case 8:
+        {
+            mut List<string> words = [];
+            for (int i = 0; i < 20; i++) words.Add($"a word of the filter's, number {i}, too long to be kept in its place");
+            return words[19].Contains("19") && first;
+        }
+        default: return holds.seen.Contains(player);
+    }
+}
+
+// Things born in predicted ticks too, each asked as it's there
+predict Flies(Spark spark, PlayerID player)
+{
+    mut List<PlayerID> by = spark.by.Copy();
+    by.Add(player);
+    return by[0] == player;
+}
+
+event(PlayerJoined joined) Join(mut Board board)
+{
+    board.joined++;
+    if (board.joined > 1) return;
+    board.first = joined.player;
+    for (int i = 0; i < 13; i++)
+    {
+        mut Kit kit = Kit { };
+        kit.marks.Add(1);
+        kit.marks.Add(2);
+        kit.marks.Add(3);
+        mut Map<PlayerID, int> hate = default;
+        hate[joined.player] = 4;
+        mut Holds holds = Holds { what = i, whose = joined.player, kit = kit, hate = hate };
+        holds.seen.Add(joined.player);
+        holds.rows.Add([1]);
+        holds.rows.Add([2]);
+        if (i == 3) holds.last = Kit { a = 7 };
+        Spawn(Ran { id = i }, holds);
+    }
+    Spawn(Ran { id = 13 }, Spark { by = [joined.player] });
+}
+
+// A spark a tick, which goes after a second
+system Sparks(Time time, Board board)
+{
+    if (board.joined == 0) return;
+    Spawn(Spark { born = time.tick, by = [board.first] });
+}
+
+system Fade(Spark spark, Time time, without Ran, mut Board board)
+{
+    board.bytes += spark.by.count;
+    if (time.tick - spark.born > 60) this.Destroy();
+}
+
+system Count(mut Ran ran) { ran.ticks += 1; }
+
+system Drive(Controls input, mut Board board) { board.bytes += input.move.x > 0 ? 1 : 0; }
+// plain values:

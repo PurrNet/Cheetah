@@ -29,7 +29,7 @@ var _exported_here := false   # Reading an exported variable of a Resource's, wh
 
 
 ## {file, name, extends, extends_path, extends_line, line, fields, statics, funcs, signals, consts, bindings, commands,
-## misplaced_bindings, field_marks (what its attributes say of an input's fields, as PurrLower.guess_marks), ready_lines
+## filters (the functions under `#@should_predict`: [{name, line, col}]), misplaced_bindings, field_marks (what its attributes say of an input's fields, as PurrLower.guess_marks), ready_lines
 ## (`_ready`'s first and last line, none without one), errors}. `inherited_bound`:
 ## function names bound as simulated on ancestor scripts. `known`: the tokens of what was read before, by its text.
 func parse(source: String, file: String, inherited_bound := {}, known := {}) -> Dictionary:
@@ -48,7 +48,7 @@ func parse(source: String, file: String, inherited_bound := {}, known := {}) -> 
 	_nodeless = false
 	var c := {"file": file, "name": "", "named": false, "extends": "", "extends_path": "", "extends_line": 1, "line": 1,
 		"fields": [], "statics": [], "funcs": [], "signals": [], "consts": [], "enums": [], "classes": [],
-		"bindings": [], "commands": [], "view_calls": [], "field_marks": [], "misplaced_bindings": _misplaced,
+		"bindings": [], "commands": [], "view_calls": [], "filters": [], "field_marks": [], "misplaced_bindings": _misplaced,
 		"has_ready": false, "ready_static": false, "ready_lines": [], "errors": errors}
 	if not errors.is_empty():
 		return c
@@ -435,7 +435,7 @@ static func quick_bound_names(source: String, known := {}) -> Dictionary:
 	p._toks = p.read(source, known)
 	if not p.errors.is_empty():
 		return {}
-	var dummy := {"extends": "", "bindings": [], "commands": [], "view_calls": [], "field_marks": []}
+	var dummy := {"extends": "", "bindings": [], "commands": [], "view_calls": [], "filters": [], "field_marks": []}
 	p._scan_ready(dummy)
 	p._read_attributes(dummy)
 	return p._bound_sim
@@ -586,7 +586,7 @@ func _read_attributes(c: Dictionary) -> void:
 					c.bindings.append(_rec(m, m.name, [its_name], []))
 		elif its.name in GODOTS_OWN:
 			_mark_error(first, "`%s` is Godot's own, which it runs on this machine. Give `#@%s` a function of its own, like `func %s`." % [
-				its.name, first.name, "_step(delta: float)" if first.name == "simulate" else "_hurt()"])
+				its.name, first.name, {"simulate": "_step(delta: float)", "should_predict": "_near(player: int) -> bool"}.get(first.name, "_hurt()")])
 		else:
 			var heard := {}
 			for marks: Array in its.runs:
@@ -621,6 +621,10 @@ func _read_run(c: Dictionary, its_name: Dictionary, marks: Array, heard: Diction
 	if has.has("view_call"):
 		c.view_calls.append(_rec(has.view_call, "view_call_verified" if has.has("verified") else "view_call", [its_name], []))
 		_view_calls[its_name.id] = true
+		return
+	if has.has("should_predict"):
+		c.filters.append({"name": its_name.id, "line": has.should_predict.line, "col": has.should_predict.col})
+		_bound_sim[its_name.id] = true
 		return
 	var kind: String = "" if not has.has("local") else "verified" if has.has("verified") else "local"
 	for m: Dictionary in marks:

@@ -1619,6 +1619,7 @@ static bool task_touch_call(const gen *g, const expr *e);
 static void gen_task_touch(gen *g);
 
 static bool far_reads(const gen *g);
+static bool far_links(const gen *g);
 static bool far_singleton(const gen *g, const decl *d);
 static bool draw_rows_only(const gen *g);
 
@@ -1627,6 +1628,20 @@ static bool draw_rows_only(const gen *g);
 static bool predicts_near(const gen *g)
 {
     return g->prog->predict_far != NULL;
+}
+
+static int comp_stored_count(const gen *g, int c);
+
+// Whether the game's own filters can leave something out of a client's predicted ticks (filter_codegen.inc)
+static bool filters_on(const gen *g)
+{
+    return g->prog->filters.count && g->prog->predict_far && comp_stored_count(g, g->prog->predict_far->index) > 0;
+}
+
+// The first of the world's fields past what a snapshot has, or NULL where that's all of them
+static const char *world_unpacked(const gen *g)
+{
+    return predicts_near(g) && !g->prog->owned_prediction ? "purr_predicting" : filters_on(g) ? "purr_filtered" : NULL;
 }
 
 // Whether a component is sparse: a presence byte and its lanes in every
@@ -11922,7 +11937,7 @@ static void gen_default_return(gen *g)
     } else {
         indent(g, o);
         sb_put(o, "return");
-        if (g->comparing) sb_put(o, " false");
+        if (g->comparing || (!g->routine && g->code && g->code->is_filter)) sb_put(o, " false");
         else if (g->routine && g->routine->result.kind != TY_VOID) {
             sb_put(o, " ");
             gen_missing(g, o, g->routine->result);
@@ -12075,7 +12090,7 @@ static bool can_strip_mine_for(const gen *g, const stmt *s)
 // the local dies on return and already owns any lists/maps it holds.
 static bool is_moving_local_return(const gen *g, const expr *e, const type want, const char *close)
 {
-    if (!e || !g->routine->is_worker || g->task || g->frame || close) return false;
+    if (!e || !g->routine || !g->routine->is_worker || g->task || g->frame || close) return false;
     if (e->kind != E_NAME || e->bind != BIND_LOCAL || !e->local || e->local->kind != S_VAR) return false;
     return e->type.kind == want.kind && e->type.decl == want.decl;
 }
@@ -13208,17 +13223,18 @@ static void gen_stmt_now(gen *g, const stmt *s)
             line(g, o, "goto %s;", g->frame->end);
             g->frame->end_used = true;
         } else if (s->value || (g->routine && g->routine->result.kind == TY_FAILABLE)) {
-            // A function that can fail returns its value, and that it didn't.
-            const bool failable = g->routine->result.kind == TY_FAILABLE;
+            // A function that can fail returns its value, and that it didn't. A filter's is a bool.
+            const type result = g->routine ? g->routine->result : (type){TY_BOOL, NULL}, returns = g->routine ? g->routine->return_type : result;
+            const bool failable = result.kind == TY_FAILABLE;
             indent(g, o);
-            if (close) sb_printf(o, "{ %s = ", const_decl(g->routine->result, "purr_result"));
+            if (close) sb_printf(o, "{ %s = ", const_decl(result, "purr_result"));
             else sb_put(o, "return ");
-            if (failable) sb_printf(o, "(%s){", c_type(g->routine->result));
+            if (failable) sb_printf(o, "(%s){", c_type(result));
             if (failable && s->value) sb_put(o, ".value = ");
             if (s->value) {
-                if (is_moving_local_return(g, s->value, g->routine->return_type, close))
-                    gen_as(g, o, s->value, g->routine->return_type);
-                else gen_value_of(g, o, s->value, g->routine->return_type);
+                if (is_moving_local_return(g, s->value, returns, close))
+                    gen_as(g, o, s->value, returns);
+                else gen_value_of(g, o, s->value, returns);
             }
             if (failable) sb_printf(o, "%s.ok = true}", s->value ? ", " : "");
             if (close) sb_printf(o, "; %sreturn purr_result; }\n", close);
@@ -14882,6 +14898,7 @@ static void gen_header(gen *g)
     // Keep both existing snapshot headers intact. Range's new fields follow its old header.
     if (predicts_near(g) && !prog->owned_prediction)
         sb_printf(o, "    _Alignas(uint64_t) bool purr_predicting;\n    bool purr_selected[%d];\n", prog->systems.count ? prog->systems.count : 1);
+    if (filters_on(g)) sb_put(o, "    _Alignas(uint64_t) struct purr_filtered *purr_filtered; // What the game's filters say of a client's confirmed world: never copied, hashed or packed\n");
     sb_put(o, "} purr_world;\n\n");
     if (g->ix_any) sb_put(o, "// Lets go of the indexes indexed loops keep outside the worlds, before the game's library is unloaded\n"
                              "#define PURR_HAS_LOOP_INDEXES 1\nvoid purr_loop_indexes_free(void);\n\n");
@@ -18756,6 +18773,8 @@ static void gen_prelude(gen *g)
     sb_put(o, "#include <stddef.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\n");
     if (g->ix_any) sb_put(o, "#include \"purr/index.h\" // Indexed loops\n");
     if (predicts_near(g)) sb_put(o, "#include \"purr/predict_rows.h\"\n");
+    if (filters_on(g)) sb_put(o, "#include \"purr/filtered.h\"\n");
+    if (far_links(g)) sb_put(o, "#include \"purr/drawn_links.h\"\n");
     sb_put(o, "#include \"purr/shard.h\" // Shards.Owns and Shards.delay, which any game can read\n\n");
     sb_printf(o, "#define PURR_SHARDS_ON %s // Shards.on\n\n", g->prog->shards ? "true" : "false");
     sb_put(o, "// Determinism: never fuse a*b + c, whatever flags this file is built with.\n");
@@ -22077,6 +22096,9 @@ static void gen_scratch_decl(sb *o, const decl *d, const char *value, const char
 #include "shard_messages_codegen.inc"
 #include "shard_world_codegen.inc"
 static bool runs_on(const gen *g, const decl *sys, int a);
+// Which form of a system's code is written (gen_system_body_variant)
+typedef enum { BODY_SYSTEM, BODY_DESTROYING, BODY_GUARD, BODY_ROOT, BODY_QUICK, BODY_FILTER } body_variant;
+static void gen_system_body_variant(gen *g, const decl *sys, body_variant variant);
 #include "owned_prediction_codegen.inc"
 #include "predict_far_codegen.inc"
 #include "heard_reads_codegen.inc"
@@ -27298,7 +27320,6 @@ static void gen_log_local(gen *g, const decl *sys, const char *pad)
     sb_printf(&g->c, "%spurr_gather *const purr_log = purr_task_gather; // Read once: its rows are handed it\n%s(void)purr_log;\n", pad, pad);
 }
 
-typedef enum { BODY_SYSTEM, BODY_DESTROYING, BODY_GUARD, BODY_ROOT, BODY_QUICK } body_variant;
 
 // Whether a system's rows of the archetypes nothing can put under a Transform are run by its root form,
 // purr_rooted_<System> (decl.root_rows; check.c, settle_position_roots). Not one whose statements are put off:
@@ -27358,7 +27379,7 @@ static void lanes_prime(const decl *sys);
 
 static int system_ix_caches(const gen *g, const decl *sys)
 {
-    if (!g->ix_any || !sys || sys->kind != DECL_SYSTEM || sys->is_handler || sys->is_view || sys->is_local) return 0;
+    if (!g->ix_any || !sys || sys->kind != DECL_SYSTEM || sys->is_handler || sys->is_view || sys->is_filter || sys->is_local) return 0;
     return ix_stmt_count(sys->body);
 }
 
@@ -27555,7 +27576,7 @@ static void hoist_find_loops(gen *g, const decl *sys, sys_hoist *sh, const stmt 
 
 static const sys_hoist *find_system_hoist(gen *g, const decl *sys)
 {
-    if (!sys || sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_handler || sys->is_view || sys->is_local
+    if (!sys || sys->kind != DECL_SYSTEM || !sys->per_entity || sys->is_handler || sys->is_view || sys->is_filter || sys->is_local
         || sys->extern_system || sys->reaches_extern || sys->calls_c || sys->gathers || sys->starts_tasks
         || sharded(g) || !rows_alone(sys)) return NULL;
     for (int i = 0; i < g->sys_hoists.count; i++) {
@@ -27763,7 +27784,7 @@ static bool system_grid_caches(gen *g, const decl *sys)
 {
     if (g->prog->grids.count == 0 || !sys) return false;
     if (g->grids_asked != sys) {
-        g->grids_said = sys->kind == DECL_SYSTEM && sys->per_entity && !sys->is_handler && !sys->is_view && !sys->is_local
+        g->grids_said = sys->kind == DECL_SYSTEM && sys->per_entity && !sys->is_handler && !sys->is_view && !sys->is_filter && !sys->is_local
             && !sys->extern_system && grid_in_stmt(sys->body);
         g->grids_asked = sys;
     }
@@ -27812,8 +27833,8 @@ static void gen_ix_caches_local(gen *g, const decl *sys)
 static void gen_system_body_variant(gen *g, const decl *sys, const body_variant variant)
 {
     const bool destroying = variant == BODY_DESTROYING, guard = variant == BODY_GUARD, rooted = variant == BODY_ROOT;
-    const bool quick = variant == BODY_QUICK;
-    const bool direct = !guard && !destroying && !rooted && !sys->is_view && !sys->is_handler && system_direct_lanes(g, sys);
+    const bool quick = variant == BODY_QUICK, filter = variant == BODY_FILTER;
+    const bool direct = !filter && !guard && !destroying && !rooted && !sys->is_view && !sys->is_handler && system_direct_lanes(g, sys);
     g->direct_lanes = direct;
     sb *o = &g->c;
     const char *name = decl_cname(sys);
@@ -27830,7 +27851,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         gen_par_heads(g, sys);
         gen_sort_heads(g, sys, NULL, sys->body);
     }
-    sb_printf(o, "// %s " STR_FMT "%s\n", sys->is_view ? "view" : sys->is_handler ? "event handler" : "system",
+    sb_printf(o, "// %s " STR_FMT "%s\n", sys->is_view ? "view" : sys->is_handler ? "event handler" : filter ? "filter" : "system",
               STR_ARG(sys->qualified), guard ? ": the tests it starts with, true for an entity it returns for at once"
               : quick ? ", for the rows whose searches have their indexes"
               : rooted ? ", for the rows whose entities are never under a Transform: position of their own is their localPosition" : "");
@@ -27867,11 +27888,11 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         // (The quick form goes into each of the loops over its rows, which hand it a row's copies: in registers there, and
         // in memory for every row where it's called. With partial prediction, small/medium per-entity systems have both
         // filtered and cached row loops calling them, so keep them inlined into both.)
-        const bool force_inline = quick || (predicts_near(g) && (variant == BODY_SYSTEM || variant == BODY_DESTROYING)
+        const bool force_inline = quick || filter || (predicts_near(g) && (variant == BODY_SYSTEM || variant == BODY_DESTROYING)
             && sys->per_entity && !sys->extern_system && !sys->starts_tasks && stmt_cost(sys->body) <= 2000u);
         sb_printf(o, "%s%s %s purr_%s_%s(%spurr_world *purr_w", code_helper(g), force_inline ? " __attribute__((always_inline))" : "",
-                  destroying || guard ? "bool" : "void",
-                  guard ? "guard" : destroying ? "update" : rooted ? "rooted" : quick ? "quick" : "system", name, guard ? "const " : "");
+                  destroying || guard || filter ? "bool" : "void",
+                  filter ? "filter" : guard ? "guard" : destroying ? "update" : rooted ? "rooted" : quick ? "quick" : "system", name, guard ? "const " : "");
     }
     if (sys->per_entity) sb_put(o, direct ? ", const purr_entity *restrict purr_ent, const uint32_t purr_i" : ", purr_entity purr_this");
     if (sys->is_view && sys->takes_verified && sys->borrows_owner_world) sb_put(o, ", const purr_world *purr_verified");
@@ -28028,7 +28049,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         line(g, o, "purr_random *const purr_dice = &purr_rolled;");
         line(g, o, "(void)purr_dice;");
     }
-    gen_shard_system_entry(g, sys); // A sharded game's: what its shard owns, and what waits on the border
+    if (!filter) gen_shard_system_entry(g, sys); // A sharded game's: what its shard owns, and what waits on the border
     if (has_gc) {
         declare_list_caches(g, &g->c);
         line(g, o, "(void)purr_gc;");
@@ -28105,6 +28126,7 @@ static void gen_system_body_variant(gen *g, const decl *sys, const body_variant 
         line_directive(g, tail->at);
         line(g, o, "return %s;", condition_text(g, tail->cond));
     }
+    if (filter) line(g, o, "return false;"); // Every path has returned (check.c)
     causal_held(g, sys->body, body_at);
     g->reserved_send = false;
     // (Were one of a gathering system's statements written some other way than as a statement, it would run in
@@ -41462,6 +41484,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (memo) sb_put(o, "    purr_client_memo_forget(w);\n");
     if (!local && world_freezes(g)) sb_put(o, "    purr_world_thaw(w);\n");
     if (!local && rows_cache_count(g)) sb_put(o, "    purr_rows_cache_free(w->purr_rows_cache);\n    w->purr_rows_cache = NULL;\n");
+    if (!local && filters_on(g)) sb_put(o, "    purr_filtered_share(&w->purr_filtered, NULL);\n");
     if (g->ix_any) sb_put(o, "    purr_index_cache_free(w->purr_index_cache);\n    w->purr_index_cache = NULL;\n");
     if (!local && g->prog->keeps_previous) sb_put(o, "    purr_previous_release(w, true);\n");
     if (local && far_reads(g)) sb_put(o, "    for (size_t i = 0; i < sizeof w->purr_draw / sizeof *w->purr_draw; i++) purr_drop_reads(w->purr_draw[i]);\n");
@@ -41518,8 +41541,10 @@ static void gen_world_bytes(gen *g, const bool local)
     sb_put(o, "}\n\n");
 
     sb_printf(o, "uint32_t %spack(const %s *w, uint8_t *out, const uint32_t capacity)\n{\n", prefix, world);
-    const bool tail = !local && predicts_near(g) && !prog->owned_prediction;
-    const char *packed = tail ? "offsetof(purr_world, purr_predicting)" : "sizeof *w";
+    const char *from_here = local ? NULL : world_unpacked(g);
+    const bool tail = from_here != NULL;
+    char packed[64] = "sizeof *w";
+    if (tail) snprintf(packed, sizeof packed, "offsetof(purr_world, %s)", from_here);
     sb_printf(o, "    uint64_t size = %s + purr_entities_packed_size(&w->entities);\n", packed);
     if (side_arches > 0) {
         sb_printf(o, "    for (uint32_t purr_ai = 0u; purr_ai < %s; purr_ai++) {\n"
@@ -41678,6 +41703,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (local && far_reads(g)) sb_put(o, "    memset(w->purr_draw, 0, sizeof w->purr_draw);\n");
     if (!local && rows_cache_count(g)) sb_put(o, "    w->purr_rows_cache = NULL; // Never trust a pointer from a raw header, including rejected input\n");
     if (!local && predicts_near(g)) sb_put(o, "    w->purr_predicting = false;\n    memset(w->purr_selected, 0, sizeof w->purr_selected);\n");
+    if (!local && filters_on(g)) sb_put(o, "    w->purr_filtered = NULL;\n");
     if (g->ix_any) sb_put(o, "    w->purr_index_cache = NULL; // ...nor this one\n");
     if (!local && prog->keeps_previous) sb_put(o, "    w->purr_previous = NULL;\n");
     if (!local && scattered_count(prog)) sb_put(o, "    w->purr_run_keys = NULL;\n");
@@ -42037,6 +42063,7 @@ static void gen_world_copy(gen *g)
     }
     if (prog->uses_heap) sb_put(o, "    purr_heaps_copy(&to->heap, &from->heap);\n");
     if (predicts_near(g) && rows_cache_count(g)) sb_put(o, "    purr_rows_cache_share(&to->purr_rows_cache, from->purr_rows_cache);\n");
+    if (filters_on(g)) sb_put(o, "    purr_filtered_share(&to->purr_filtered, NULL); // A client's alone, of the one it asked about\n");
     if (prog->uses_shared) {
         sb_printf(o, "    for (uint32_t purr_si = 0u; purr_si < %du; purr_si++) purr_objects_copy(&to->purr_stores[purr_si], &from->purr_stores[purr_si], purr_objects_descs[purr_si]);\n",
                   prog->shared_structs.count);
@@ -43502,9 +43529,11 @@ static void gen_game_api(gen *g)
         if (input_predicts(prog)) sb_put(o, "    .predict_inputs = purr_game_predict_inputs,\n");
     }
     if (predicts_near(g)) sb_put(o, "    .predict_far = purr_game_predict_far,\n    .near_same = purr_game_near_same,\n");
-    if (predicts_near(g) && !prog->owned_prediction && comp_stored_count(g, prog->predict_far->index))
+    if (predicts_near(g) && (!prog->owned_prediction || filters_on(g)) && comp_stored_count(g, prog->predict_far->index))
         sb_put(o, "    .predict_ahead = purr_game_predict_ahead,\n");
     if (carries_singletons(g)) sb_put(o, "    .near_carry = purr_game_near_carry,\n");
+    if (filters_on(g)) sb_put(o, "    .ask_filters = purr_game_ask_filters,\n    .share_filters = purr_game_share_filters,\n    .filters_turned = purr_game_filters_turned,\n");
+    if (near_wholes(g)) sb_put(o, "    .near_whole = purr_game_near_whole,\n");
     if (predicts_near(g) && (comp_stored_count(g, prog->predict_far->index) || prediction_plan_of(g)->skips_globals))
         sb_put(o, "    .predict_born = purr_game_predict_born,\n");
     if (births_ease(g)) sb_put(o, "    .note_born = purr_game_note_born,\n");
@@ -44037,7 +44066,7 @@ static void gen_layout_world(gen *g, const layout_refs *refs, const bool local)
     if (stores) sb_printf(o, "#define PURR_LAYOUT_%s PURR_LAYOUT_%s_OF(%d, purr_layout_%s)\n", local ? "LOCAL" : "MATCH", local ? "LOCAL" : "MATCH",
                           local ? attached : prog->shared_structs.count, local ? "local_attached" : "match_stores");
     sb_printf(o, "#define PURR_LAYOUT_%s%s {", local ? "LOCAL" : "MATCH", stores ? "_OF(kept, places)" : "");
-    if (!local && predicts_near(g) && !prog->owned_prediction) sb_printf(o, "offsetof(purr_world, purr_predicting), %d, ", singletons);
+    if (!local && world_unpacked(g)) sb_printf(o, "offsetof(purr_world, %s), %d, ", world_unpacked(g), singletons);
     else sb_printf(o, "sizeof(%s), %d, ", world, singletons);
     if (singletons) sb_printf(o, "purr_layout_%s_singletons, ", side);
     else sb_put(o, "NULL, ");

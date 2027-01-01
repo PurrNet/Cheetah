@@ -67,6 +67,54 @@ The range goes around everything this player owns at once. Someone with things a
 that's between them too, so a game like that is better off with Owned. Someone who owns nothing with a place in the world,
 like a spectator, predicts everything.
 
+### Choose what is predicted yourself
+
+A range and Owned look at where things are and whose they are. Your game can know better. An enemy that chases you should
+react to you right away, however far it is, and one that chases somebody else doesn't have to.
+
+Say so on the object itself, with a method that gets a player and answers whether that player's game should predict it:
+
+```cpp
+UCLASS()
+class AEnemy : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY() FPlayerID Target;
+
+	SHOULD_PREDICT() bool ChasesMe(FPlayerID Player) const { return Target == Player; }
+};
+```
+
+In a Blueprint, override **Should Predict** (My Blueprint > Functions > Override) and connect its **Return Node**.
+
+- **It replaces the setting for this object**, whether that is a range, Owned or neither. Objects without such a method go
+  by the setting as before.
+- **It decides for what's attached to the object too**, unless that has a method of its own.
+- **One yes is enough** when an object has several.
+- **It can read everything in the match**: fields, other objects, owners, raycasts. It can't change anything.
+- **A yes counts right away, a no after a quarter of a second.** So an object at the edge doesn't switch back and forth.
+- **It counts for your own objects too.** If it says no to the owner, their input moves the object only once the host has
+  confirmed it.
+
+It can read the player's camera too. This turret is predicted for the players who have it in front of them, up to
+40 meters away:
+
+```cpp
+UCLASS()
+class ATurret : public ASimulatedActor
+{
+	GENERATED_BODY()
+public:
+	SHOULD_PREDICT() bool IsInView(FPlayerID Player) const
+	{
+		const FPlayerCamera Camera = FPlayerCamera::Of(Player);
+		const FVector Away = GetActorLocation() - Camera.Location;
+		return Away.Size() < 4000 && FVector::DotProduct(Camera.Rotation.Vector(), Away.GetSafeNormal()) > 0.7f;
+	}
+};
+```
+
 ## Other players overshoot when they stop
 
 A client guesses that another player still holds what they last held, for up to 0.15 seconds. So when they let go, you

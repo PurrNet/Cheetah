@@ -76,6 +76,8 @@ var failures := PackedStringArray()
 var heard := Heard.new()
 var walks := {}   # a walker's name: how it started
 var twins := {}
+var map_was := -1   # the iteration Godot's map was at as its agents wait for it, and since when
+var map_since := 0
 var stage := 0
 var held := 0   # the tick the plain code's change was seen refused in
 var shut: Array[bool] = []   # what the door's own node showed, in turn, and the gate's
@@ -153,9 +155,24 @@ func _process(_delta: float) -> bool:
 
 
 func _physics_process(_delta: float) -> bool:
-	for twin: Twin in twins.values():
-		twin.step()
+	if not twins.is_empty() and _map_stands():
+		for twin: Twin in twins.values():
+			twin.step()
 	return false
+
+
+# Godot makes its map anew on threads of its own, and an agent under way plans again when that's done: they set out once it
+# has stood still for a moment, however busy the machine is
+func _map_stands() -> bool:
+	if map_since < 0:
+		return true
+	var now := NavigationServer3D.map_get_iteration_id(root.find_world_3d().navigation_map)
+	if now != map_was:
+		map_was = now
+		map_since = Time.get_ticks_msec()
+	elif Time.get_ticks_msec() - map_since > 250:
+		map_since = -1
+	return map_since < 0
 
 
 func _check(is_so: bool, what: String) -> void:

@@ -164,3 +164,8 @@ event(Touched touched) Meet(mut Ball ball) { ball.met += 1; }
 [After(Meet)]
 event(Touched touched) Met(mut Stirred stirred, mut World world, Time time) { Stir(world, this, stirred, touched.other, time.tick); }
 event(Parted parted) Leave(mut Stirred stirred, mut World world, Time time) { Stir(world, this, stirred, parted.other, time.tick); }
+
+#if FILTERS
+// The game's own filters go by what changes all the time (checker.c asks the same, in says_of)
+predict Met(Ball ball, PlayerID player) { return ball.met % 3 != 0; }
+#endif

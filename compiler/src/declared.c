@@ -107,7 +107,7 @@ static const token *read_declaration(const token *t, const char *ns, const words
     static const char *const before[] = {"local", "dev", "flags", "async", "worker", "build", "cached", "virtual", "override",
                                          "tweak", "extern", NULL};
     static const char *const with_fields[] = {"struct", "event", "input", "data", NULL};
-    static const char *const no_type[] = {"prefab", "scene", "view", "asset", "command", "settings", NULL};
+    static const char *const no_type[] = {"prefab", "scene", "view", "predict", "asset", "command", "settings", NULL};
     declaration d = {.ns = ns, .usings = usings, .from = t};
     const token *const end = past(past_attributes(t));
     t = past_attributes(t);

@@ -409,6 +409,17 @@ for (const [why, says] of [[1, /^This match has gone on too long to check from i
     });
 }
 
+test("what the game's filter says no to isn't predicted, and every machine has the same match", {}, async (lay, player) => {
+    const a = player('opener', [...mode, '--host'], ['in', 'players:2', 'runs:40', 'players:3', 'runs:40', 'bumps:3', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', [...mode, '--join', code], ['in', 'runs:40', 'bump', 'players:3', 'bumps:3', 'leave']);
+    await b.line(/^did bump/);
+    const c = player('late', [...mode, '--join', code], ['in', 'runs:40', 'bump', 'bump', 'bumps:3', 'leave']);
+    await Promise.all([a.done(), b.done(), c.done()]);
+    for (const p of [a, b, c]) for (const l of p.lines.filter(l => l.startsWith('ran '))) check(/^ran [1-9]\d* steps, 0 frames/.test(l), l);
+    check(!lay.apart, `worlds differ: ${lay.apart}`);
+});
+
 test('a tick longer than a message comes in parts', { piece: 40 }, async (lay, player) => {
     const a = player('opener', [...mode, '--host'], ['in', 'players:2', 'hold', 'held:30', 'bumps:1', 'players:1', 'leave']);
     const [, code] = await a.line(/^room (\w{6})/);

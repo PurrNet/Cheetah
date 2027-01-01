@@ -195,77 +195,48 @@ static void gen_near_values(gen *g, const client_codec *types)
     }
 }
 
-// Whether two of a task's frames are the same, for each task whose owner may wait (purr_row_waits)
-static void gen_near_frames(gen *g, const client_codec *types)
+// purr_near_tasks_match(p, q, edge): whether the tasks that are predicted came out the same (purr_near_same_tasks)
+static void gen_near_tasks(gen *g, const client_codec *types, const bool stored_far, const bool waits)
 {
-    for (int i = 0; i < g->tasks.count; i++) {
-        const decl *fn = g->tasks.items[i].fn, *frame = g->tasks.items[i].frame;
-        if (!task_table_in(fn, false) || !prediction_plan_of(g)->private_tasks[i] || decl_has_shared(frame)) continue;
-        sb_printf(&g->c, "PURR_HELPER bool purr_near_same_frame_%s(const purr_world *p, const purr_world *q, const purr_task_%s *a, const purr_task_%s *b)\n{\n    (void)p; (void)q; (void)a; (void)b;\n",
-                  task_id(fn), task_id(fn), task_id(fn));
-        gen_near_same_value(g, types, frame, "a->frame", "b->frame", "    ");
-        sb_put(&g->c, "    return true;\n}\n\n");
-    }
-}
-
-static void gen_near_tasks(gen *g, const client_codec *types, bool stored_far, bool waits)
-{
+    if (!match_waits(g)) return;
     sb *o = &g->c;
+    const prediction_plan *plan = prediction_plan_of(g);
+    for (int i = 0; i < g->tasks.count; i++) {
+        const decl *fn = g->tasks.items[i].fn;
+        if (!task_waits(fn)) continue;
+        sb_printf(o, "PURR_HELPER bool purr_near_same_frame_%s(const purr_world *p, const purr_world *q, const purr_task_%s *a, const purr_task_%s *b)\n{\n    (void)p; (void)q; (void)a; (void)b;\n",
+                  task_id(fn), task_id(fn), task_id(fn));
+        gen_near_same_value(g, types, g->tasks.items[i].frame, "a->frame", "b->frame", "    ");
+        sb_put(o, "    return true;\n}\n\n");
+    }
+    sb_printf(o, "typedef struct purr_near_tasks_of { const purr_world *p, *q; uint32_t hint;%s } purr_near_tasks_of;\n\n"
+                 "static bool purr_near_task_far(void *context, const purr_entity owner)\n{\n"
+                 "    purr_near_tasks_of *const of = context;\n    (void)of; (void)owner;\n    return %s;\n}\n\n"
+                 "static bool purr_near_task_same(void *context, const uint32_t kind, const purr_task *a, const purr_task *b, const bool same)\n{\n"
+                 "    const purr_near_tasks_of *const of = context;\n    const purr_world *const p = of->p, *const q = of->q;\n    switch (kind) {\n",
+              waits ? " purr_far_edge *edge;" : "", stored_far ? "purr_has_purr_far_hinted(of->p, owner, &of->hint)" : "false");
+    for (int i = 0; i < g->tasks.count; i++) {
+        const decl *fn = g->tasks.items[i].fn;
+        if (!task_waits(fn)) continue;
+        const char *id = task_id(fn);
+        sb_printf(o, "    case %du: ", i);
+        // One that is in both but came out otherwise may wait as its owner's values may
+        if (waits && plan->private_tasks[i] && !decl_has_shared(g->tasks.items[i].frame))
+            sb_printf(o, "return (same && purr_near_same_frame_%s(p, q, (const void *)a, (const void *)b))\n"
+                         "        || (purr_entity_equal(a->owner, b->owner) && purr_entity_alive(&p->entities, a->owner) && purr_row_waits(of->edge, a->owner));\n", id);
+        else sb_printf(o, "return same && purr_near_same_frame_%s(p, q, (const void *)a, (const void *)b);\n", id);
+    }
+    sb_put(o, "    default: return same;\n    }\n}\n\nstatic const uint8_t purr_near_task_kinds[] = {");
     for (int i = 0; i < g->tasks.count; i++) {
         const decl *fn = g->tasks.items[i].fn, *frame = g->tasks.items[i].frame;
-        if (!task_table_in(fn, false)) continue;
-        const char *id = task_id(fn);
-        const bool local = stored_far && prediction_plan_of(g)->private_tasks[i], objects = decl_has_shared(frame);
-        bool plain_frame = true; // Its fields can be compared as bytes
-        for (int k = 0; k < frame->fields.count; k++)
-            plain_frame &= frame->fields.items[k].native || near_plain_bytes(frame->fields.items[k].type) > 0;
-        sb_printf(o, "    {\n        const purr_table *const x = &p->purr_tasks_%s, *const y = &q->purr_tasks_%s;\n"
-                     "        const purr_columns *const cols = &purr_columns_tasks_%s;\n"
-                     "        const uint32_t shift = cols->shift, mask = (1u << shift) - 1u;\n"
-                     "        uint32_t i = 0u, j = 0u, cx = UINT32_MAX, cy = UINT32_MAX%s;\n"
-                     "        const purr_task_%s *px = NULL, *py = NULL;\n"
-                     "        while (i < x->count || j < y->count) {\n",
-                  id, id, id, local ? ", hint = 0u" : "", id);
-        if (plain_frame) {
-            sb_put(o, "            if (i == j && (i & mask) == 0u && i < x->count && j < y->count) {\n"
-                      "                const uint32_t c = i >> shift;\n"
-                      "                const uint32_t nx = purr_table_rows(x, shift, c), ny = purr_table_rows(y, shift, c);\n"
-                      "                if (nx == ny && x->pages[(size_t)c * cols->count] == y->pages[(size_t)c * cols->count]) { i += nx; j += ny; continue; }\n"
-                      "            }\n");
-        }
-        sb_printf(o, "            const purr_task_%s *a = NULL, *b = NULL;\n"
-                     "            if (i < x->count) {\n"
-                     "                const uint32_t c = i >> shift;\n"
-                     "                if (c != cx) { cx = c; px = purr_table_column(x, cols, c, 0u); }\n"
-                     "                a = &px[i & mask];\n            }\n"
-                     "            if (j < y->count) {\n"
-                     "                const uint32_t c = j >> shift;\n"
-                     "                if (c != cy) { cy = c; py = purr_table_column(y, cols, c, 0u); }\n"
-                     "                b = &py[j & mask];\n            }\n",
-                  id);
-        if (local) {
-            // Far first: where there are many tasks most are a far thing's, and those went on in the confirmed world alone
-            sb_put(o, "            if (a && b && purr_entity_equal(a->task.owner, b->task.owner)) {\n"
-                      "                if (purr_has_purr_far_hinted(p, a->task.owner, &hint)) { i++; j++; continue; }\n");
-            if (waits && !objects) { // One that is in both but came out otherwise may wait as its owner's values may
-                sb_printf(o, "                if ((memcmp(&a->task, &b->task, sizeof a->task) || !purr_near_same_frame_%s(p, q, a, b))\n"
-                             "                    && !(a->task.order == b->task.order && purr_entity_alive(&p->entities, a->task.owner)\n"
-                             "                         && purr_row_waits(&edge, a->task.owner))) return false;\n", id);
-            } else {
-                sb_put(o, "                if (memcmp(&a->task, &b->task, sizeof a->task)) return false;\n");
-                gen_near_same_value(g, types, frame, "a->frame", "b->frame", "                ");
-            }
-            sb_put(o, "                i++; j++; continue;\n            }\n");
-            sb_put(o, "            if (a && purr_has_purr_far_hinted(p, a->task.owner, &hint)) { i++; continue; }\n"
-                      "            if (b && purr_has_purr_far_hinted(p, b->task.owner, &hint)) { j++; continue; }\n"
-                      "            return false;\n");
-        } else {
-            sb_put(o, "            if (!a || !b || memcmp(&a->task, &b->task, sizeof a->task)) return false;\n");
-            gen_near_same_value(g, types, frame, "a->frame", "b->frame", "            ");
-            sb_put(o, "            i++; j++;\n");
-        }
-        sb_put(o, "        }\n    }\n");
+        bool bytes = task_waits(fn);
+        for (int k = 0; bytes && k < frame->fields.count; k++)
+            bytes = frame->fields.items[k].native || !near_value_needs_fn(frame->fields.items[k].type);
+        sb_printf(o, "%s%s%s", i ? ", " : "", stored_far && plan->private_tasks[i] ? "PURR_NEAR_TASK_OWN | " : "", bytes ? "PURR_NEAR_TASK_BYTES" : "0");
     }
-    // A task handle or the order in which tasks resume can be observed.
-    if (world_has_tasks(g, false)) sb_put(o, "    if (p->purr_task_order != q->purr_task_order) return false;\n");
+    sb_printf(o, "};\n\nPURR_HELPER bool purr_near_tasks_match(const purr_world *p, const purr_world *q%s)\n{\n"
+                 "    purr_near_tasks_of of = {.p = p, .q = q%s};\n"
+                 "    return purr_near_same_tasks(&(purr_near_tasks){p, q, &purr_match_tasks, purr_near_task_kinds, %s, purr_near_task_far, purr_near_task_same, &of});\n}\n\n",
+              waits ? ", purr_far_edge *edge" : "", waits ? ", .edge = edge" : "",
+              sharded(g) ? "true" : "false"); // (A message a shard's task sends the others goes by when it started)
 }

@@ -1,0 +1,16 @@
+// A package's filter goes for every game that has it. One with Prediction.Delay predicts nothing, so there it is never asked.
+using Wards;
+
+#if DELAY
+settings { prediction = Prediction.Delay; }
+#endif
+
+scene Main { }
+
+event(EarlySpawned) Fill(with Main)
+{
+    Spawn(Ward {});
+    Spawn(Ward { left = true });
+}
+
+system Turn(mut Ward ward) { ward.ticks += 1; }

@@ -12,6 +12,9 @@ settings
     prediction = Prediction.Owned;
 #endif
 }
+#if FILTERS
+predict Listed(Block block, PlayerID player) { return block.at.y % 2 == 0 && block.at.y != 8; }
+#endif
 component Block { [Position] float2 at; int walked; }
 component Sign { string word; int number; }
 component Walker { [Position] float2 at; int pushed; int copies; }

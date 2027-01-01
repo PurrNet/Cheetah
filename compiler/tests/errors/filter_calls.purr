@@ -1,0 +1,7 @@
+// expect: filter 'Chases' calls 'Count', which
+// expect: and a filter can only read the match
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+bool Count(World world) { Spawn(Enemy); return true; }
+predict Chases(Enemy enemy, World world, PlayerID player) { return Count(world); }

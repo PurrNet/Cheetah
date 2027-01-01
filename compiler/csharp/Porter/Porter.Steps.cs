@@ -221,7 +221,7 @@ namespace PurrNet.Cheetah.CSharp.Porting
                 string bare = (lt >= 0 ? name.Substring(0, lt) : name).Split('.').Last();
                 if (bare.EndsWith("Attribute", StringComparison.Ordinal))
                     bare = bare.Substring(0, bare.Length - "Attribute".Length);
-                return bare == "Simulate" || bare == "On" || bare == "View" || bare == "Command";
+                return bare == "Simulate" || bare == "On" || bare == "View" || bare == "Command" || bare == "ShouldPredict";
             }
 
             // ---- The rounds ----

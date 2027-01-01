@@ -14,6 +14,11 @@ component Item { int kind; int moved; }
 input Controls { int action; }
 singleton Roster { int count; PlayerID other; }
 scene Main { }
+#if FILTERS
+// Says nothing of the items: they go by who owns them, and by what they're under
+component Sign { int read; }
+predict Signs(Sign sign, PlayerID player) { return sign.read == 0; }
+#endif
 
 event(EarlySpawned) Setup(with Main)
 {
@@ -21,15 +26,20 @@ event(EarlySpawned) Setup(with Main)
     Spawn(Item { kind = 1, moved = 0 }, Transform { });
     // kind 2: unowned item picked up by parenting under owned Hero.
     Spawn(Item { kind = 2, moved = 0 }, Transform { });
+#if FILTERS
+    Spawn(Sign { });
+#endif
 }
 
 event(PlayerJoined joined) Join(mut Roster roster)
 {
-    Spawn(Hero { acts = 0 }, Owner { player = joined.player }, Transform { });
+    var hero = Spawn(Hero { acts = 0 }, Owner { player = joined.player }, Transform { });
     if (roster.count == 0)
     {
         // First player starts with an owned item (kind 3) they can give away later.
         Spawn(Item { kind = 3, moved = 0 }, Owner { player = joined.player }, Transform { });
+        // ...and one under their hero (kind 4) they can put down.
+        Spawn(Item { kind = 4, moved = 0 }, Transform { }).SetParent(hero, false);
     }
     roster.other = joined.player;
     roster.count += 1;
@@ -47,6 +57,8 @@ system Act(Controls controls, mut Hero hero, Owner owner, Roster roster, query (
             row.entity.SetParent(this, false);
         if (controls.action == 3 && row.item.kind == 3)
             world.Edit<Owner>(row.entity, o) { o.player = roster.other; }
+        if (controls.action == 4 && row.item.kind == 4)
+            row.entity.SetParent(default, false);
     }
 }
 

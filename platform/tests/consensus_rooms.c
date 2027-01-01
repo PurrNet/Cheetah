@@ -56,6 +56,7 @@ static bool in_editor;  // `as:editor`: the program is an editor its game is mad
 static uint32_t voice;  // `talks`: the type of packet it says and hears, from that step on
 static uint32_t said;
 static int heard_said;
+static int ran_ahead, ran_apart, ran_wrong; // Frames the runner the filter says no to was drawn behind the other, and ahead of it
 static int there = -1; // How long Session.region is, as the game's view read it: below 0 with a library's (consensus_rebuild.mjs)
 
 void Seen(const int t, const int p, const int h, const int b, const int l, const int began, const int who)
@@ -73,6 +74,13 @@ void Seen(const int t, const int p, const int h, const int b, const int l, const
 void There(const int region)
 {
     there = region;
+}
+
+void Ran(const int ahead, const int left)
+{
+    ran_ahead = ahead;
+    ran_apart += left < ahead;
+    ran_wrong += left > ahead;
 }
 
 int Bumping(void)
@@ -364,6 +372,12 @@ static bool over(const char *name, const char *value, const bool began, const pu
     }
     if (strcmp(name, "players") == 0) return players == atoi(value);
     if (strcmp(name, "ticks") == 0) return ticks >= atoi(value);
+    if (strcmp(name, "runs") == 0) { // So many frames where what the game's filter leaves out was behind what it predicts
+        if (began) ran_apart = ran_wrong = 0;
+        if (ran_apart < atoi(value)) return false;
+        printf("ran %d steps, %d frames the wrong way\n", ran_ahead, ran_wrong);
+        return true;
+    }
     if (strcmp(name, "hold") == 0) return holding = true;
     if (strcmp(name, "release") == 0) return !(holding = false);
     if (strcmp(name, "held") == 0) return held >= atoi(value);

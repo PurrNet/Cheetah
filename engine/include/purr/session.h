@@ -546,6 +546,20 @@ typedef struct purr_game {
     bool (*predict_born)(void *world, const void *prev, purr_player_id player, purr_player_set *near);
     // Retagging a predicted world can also need the confirmed birth clock.
     bool (*predict_ahead)(void *world, const void *confirmed, purr_player_id player, purr_player_set *near);
+    // What the game's own filters (`predict` in .purr) say of each entity of a confirmed world, for `player`: kept beside the
+    // world, where predict_far, near_same and what's drawn read it, and nowhere else. Once for each tick a client confirms:
+    // a yes counts at once, a no after `hold` ticks of it. `before` is the last confirmed world asked, `ticks` before this
+    // one, or NULL. A world that was asked already, or is the one a client's ticks were predicted in, is left as it is.
+    // share_filters gives a copy of such a world the same answers, which copy_world doesn't, or takes them from it where
+    // `confirmed` is NULL. filters_turned: whether an answer turned to yes in the last tick of `confirmed` and `predicted`
+    // has what it's of left out. NULL without filters.
+    void (*ask_filters)(void *confirmed, const void *before, purr_player_id player, uint32_t hold, uint32_t ticks);
+    void (*share_filters)(void *copy, const void *confirmed);
+    bool (*filters_turned)(const void *predicted, const void *confirmed, purr_player_id player);
+    // Whether the confirmed world is just the predicted one: what that left out is the same too, nothing waits at the edge,
+    // and running again from the confirmed one would leave out the same. Then the predicted ticks after it are as new as if
+    // they had. NULL: can't say, and they run again for their age.
+    bool (*near_whole)(const void *predicted, const void *confirmed, const purr_player_set *near, purr_player_id player);
     // Keeps in `*born` what `world`'s last `ticks` ticks made of what views ease: over what it kept of the same entities
     // for one tick, and beside it for more, as those aren't as they began any more. It makes `*born` when there is
     // something to keep, and lets it go for a NULL world. NULL where nothing is eased.

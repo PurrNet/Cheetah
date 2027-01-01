@@ -20,6 +20,13 @@ void infer_purity(program *prog);
 // (decl.rests_still), once what is above an entity is settled (check.c, settle_position_walks).
 void infer_rests(program *prog);
 
+// What's said of code that calls Task.Count (decl.acts_what, starts_what): it keeps its order among what starts and ends
+// tasks, and changes nothing
+#define COUNTS_TASKS "counts an entity's tasks"
+
+// An error for each filter (`predict Name(...)`) that does more than read the match, itself or through what it calls.
+void check_filters(const program *prog);
+
 // Standalone calls, once attributes have been checked.
 void check_native_entries(const program *prog);
 

@@ -6,6 +6,7 @@
 ##   #@on(damaged) @local @verified                       # handles it on this machine, once the server confirms it
 ##   #@on_changed(hp)                                     # runs when a field changes (with @local and @verified too)
 ##   #@command @with_ownership                            # a command its owner sends (@sender: anyone, and it is told who)
+##   #@should_predict                                     # says whether the machine of the player it's given predicts this node
 ## These are calls, in any script:
 ##   Simulated.send_command(arena.rename, [3])            # sends a command from this machine
 ##   Simulated.local(player.damaged, _flash)              # hears a node's signal from a script that isn't simulated

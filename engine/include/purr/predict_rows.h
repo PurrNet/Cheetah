@@ -8,6 +8,7 @@
 #include "purr/list.h"
 #include "purr/player.h"
 #include "purr/table.h"
+#include "purr/tasks.h"
 
 // Engine helpers shared by generated code for partial prediction
 // (predictionRange and Prediction.Owned): byte-wise SIMD selection,
@@ -145,6 +146,11 @@ uint64_t *purr_predict_far_skip_bits(uint32_t row_count, uint32_t head, const pu
 // (box bounds for Range, direct Owner column or unowned archetype for Owned)
 // and is only emitted when no custom per-object filter overrides `purr_predict_row`.
 bool purr_predict_far_all(purr_table *t, const purr_columns *cols, uint32_t far_col);
+// By what a game's own filters say of each row (`says`, purr/filtered.h), and the rows none matches as they are: `rest` is how
+// many of those there are, for the loops here, which purr_predict_far_skip_said has leave the others out
+bool purr_predict_far_said(purr_table *t, const purr_columns *cols, uint32_t far_col, const uint8_t *says, uint32_t own_col,
+                           uint32_t own_sp, purr_player_set *near, uint32_t *rest);
+void purr_predict_far_skip_said(uint64_t *skip_bits, const uint8_t *says, uint32_t rows);
 bool purr_predict_far_all_skip(purr_table *t, const purr_columns *cols, uint32_t far_col, const uint64_t *skip_bits);
 bool purr_predict_far_owned_col(purr_table *t, const purr_columns *cols, uint32_t far_col, uint32_t own_col,
                                 uint32_t own_sp, purr_player_id player, purr_player_set *near);
@@ -164,6 +170,17 @@ bool purr_predict_far_none_skip(purr_table *t, const purr_columns *cols, uint32_
 // Tag carry-over page identity checks for Prediction.Owned.
 bool purr_predict_same_cols(const purr_table *a, const purr_table *b, const purr_columns *cols, uint32_t pres_col,
                             uint32_t first_col, uint32_t lane_count);
+// Whether chunk `c` of both has the very same rows, and pages of those columns
+static inline bool purr_predict_same_chunk(const purr_table *a, const purr_table *b, const purr_columns *cols, const uint32_t c,
+                                           const uint32_t pres_col, const uint32_t first_col, const uint32_t lane_count)
+{
+    if (c >= b->chunks || purr_table_rows(a, cols->shift, c) != purr_table_rows(b, cols->shift, c)) return false;
+    const size_t base = (size_t)c * cols->count;
+    if (a->pages[base] != b->pages[base]) return false;
+    if (pres_col != UINT32_MAX && a->pages[base + pres_col] != b->pages[base + pres_col]) return false;
+    for (uint32_t k = 0u; k < lane_count; k++) if (a->pages[base + first_col + k] != b->pages[base + first_col + k]) return false;
+    return true;
+}
 bool purr_predict_same_list(const purr_heaps *ha, purr_list a, const purr_heaps *hb, purr_list b, uint32_t elem_size);
 bool purr_near_same_list_bytes(const purr_heaps *ha, purr_list a, const purr_heaps *hb, purr_list b, uint32_t size);
 
@@ -206,6 +223,23 @@ bool purr_same_row_plain(const purr_table *x, const purr_table *y, const purr_co
                          uint32_t row_x, uint32_t row_y);
 bool purr_same_rows_plain(const purr_table *x, const purr_table *y, const purr_columns *cols, uint32_t far_col,
                           const purr_row_pair *pairs, uint32_t count);
+
+// Whether what waits in two worlds is the same but for what isn't predicted, and goes on in the same order. When a task
+// started is its world's own count of them: one of something far that started in the confirmed world alone moves those
+// after it on, which says nothing of what is near.
+#define PURR_NEAR_TASK_OWN 1u   // Changes its owner alone: one of something far went on in the confirmed world only
+#define PURR_NEAR_TASK_BYTES 2u // Its frame is the same where its bytes are
+typedef struct purr_near_tasks {
+    const void *predicted, *confirmed;
+    const purr_task_tables *tables;
+    const uint8_t *kinds; // PURR_NEAR_TASK_* of each
+    bool counted;         // When it started is used for more than the order: it has to be the same
+    bool (*far)(void *context, purr_entity owner); // Whether the predicted world has it, and far
+    // Whether the two tasks are the same, where `same` says so of all but their frames and when they started
+    bool (*same)(void *context, uint32_t kind, const purr_task *a, const purr_task *b, bool same);
+    void *context;
+} purr_near_tasks;
+bool purr_near_same_tasks(const purr_near_tasks *of);
 
 // Pieced-lane begin variant for near-filtered systems: when `!apart` and the
 // page is shared, keeps `was` so `purr_table_lanes_end_pieces` restores the

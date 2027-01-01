@@ -367,7 +367,7 @@ namespace PurrNet.Cheetah.CSharp
                             MarkedOutsideClass(method);
                             break;
                         case LocalFunctionStatementSyntax local:
-                            if (local.AttributeLists.Count > 0 && model.GetDeclaredSymbol(local) is IMethodSymbol inner && Entries.FirstOrDefault(k => Has(inner, k)) is string on)
+                            if (local.AttributeLists.Count > 0 && model.GetDeclaredSymbol(local) is IMethodSymbol inner && MethodMarks.FirstOrDefault(k => Has(inner, k)) is string on)
                                 Report(local.Identifier, "PCS0039", $"`{inner.Name}` is marked [{on}] inside another method, where nothing runs it. Make it a method of the class.");
                             break;
                         case InterfaceDeclarationSyntax interfaceDeclaration:
@@ -1031,6 +1031,10 @@ namespace PurrNet.Cheetah.CSharp
                 heldBack.Add(new LoweringDiagnostic(location, id, message, summary));
                 return;
             }
+            if (location.IsInSource && id != "PCS0621" && id != "PCS0622" && NotHere(location)) // (Identity.ShouldPredict)
+                return;
+            if (code != null && code.Predicts)
+                message = SaidWhereAsked(id, message);
             if (location.IsInSource && (IsIdentityId(id) || naming > 0)
                 && !reported.Add(id + "@" + location.SourceTree.FilePath + ":" + location.SourceSpan.Start + ":" + location.SourceSpan.Length))
                 return;

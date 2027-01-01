@@ -913,6 +913,10 @@ FString FPurrGraphWriter::Call(const UK2Node_CallFunction* Node)
 	{
 		const UClass* Base = Function->GetOwnerClass()->GetAuthoritativeClass();
 		const FName Name = Function->GetFName();
+		if (FPurrBlueprints::IsFilter(Base, Name) && Base->HasAnyClassFlags(CLASS_Native))
+		{
+			return TEXT("false"); // The plugin's own class has none to ask
+		}
 		if (!FPurrBlueprints::MayCallParent(Base, Name))
 		{
 			return Fail(Node, TEXT("In the match, what the parent does runs by itself, just before this. Delete this node."));

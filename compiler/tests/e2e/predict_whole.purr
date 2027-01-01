@@ -1,0 +1,89 @@
+// A game whose predicted ticks may leave something out, while they leave out nothing that lives, or a crowd that's never at
+// rest (CROWD; predict_whole_test.c)
+settings
+{
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 10;
+#endif
+}
+
+component Body { [Position] float2 position; int ran; int number; }
+input Controls
+{
+    float2 move;
+    float arrive; // Where something comes that is nobody's, if this isn't 0
+}
+
+// Only its own system uses it, which predicted ticks don't run
+singleton Played { int ticks; }
+
+// What the match does by itself, which a test sets
+singleton Orders { float born; int moved; float by; int gone; int put; int under; }
+
+scene Main { }
+
+event(PlayerJoined joined) Join() { Spawn(Body { }, Owner { player = joined.player }); }
+
+system Drive(Controls input, mut Body body, with Owner)
+{
+    body.position += input.move;
+    if (input.arrive != 0) Spawn(Body { position = float2(input.arrive, 0) });
+}
+
+system Run(mut Body body) { if (body.number == 0) body.ran += 1; }
+system Play(mut Played played) { played.ticks += 1; }
+
+[After(Run)]
+system Obey(with Main, Orders orders, query (Body b) bodies, mut World world)
+{
+    if (orders.born != 0) Spawn(Body { position = float2(orders.born, 0), number = int(orders.born) });
+    foreach (var row in bodies)
+    {
+        if (row.b.number == 0) continue;
+        if (row.b.number == orders.moved) world.Edit<Body>(row.entity, body) { body.position.x += orders.by; }
+        if (row.b.number == orders.gone) row.entity.Destroy();
+        if (row.b.number != orders.put) continue;
+        foreach (var to in bodies) if (to.b.number == orders.under) row.entity.SetParent(to.entity, false);
+    }
+}
+
+#if CROWD
+// Far from everyone, one in each tick begins something and waits in it, puts a thing on itself or down, and makes another
+// that has one on it
+component Crow { [Position] float2 position; int phase; int done; Entity gun; }
+component Gun { [Position] float2 position; }
+component Cub { [Position] float2 position; int left; }
+
+event(EarlySpawned) Fill(with Main)
+{
+    for (var i = 0; i < 30; i++)
+    {
+        var gun = Spawn(Gun { position = float2(500, i) });
+        Spawn(Crow { position = float2(500, i), phase = i, gun = gun });
+    }
+}
+
+async void Chore(mut Crow crow)
+{
+    await Wait.Ticks(50);
+    crow.done += 1;
+}
+
+system Work(mut Crow crow)
+{
+    crow.phase += 1;
+    if (crow.phase % 30 != 0) return;
+    Chore(crow);
+    crow.gun.SetParent(crow.phase % 60 == 0 ? this : default, false);
+    var cub = Spawn(Cub { position = crow.position, left = 20 });
+    Spawn(Cub { left = 20 }).SetParent(cub, false);
+}
+
+system Grow(mut Cub cub)
+{
+    cub.left -= 1;
+    if (cub.left <= 0) this.Destroy();
+}
+#endif

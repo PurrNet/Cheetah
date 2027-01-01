@@ -72,6 +72,47 @@ The range goes around everything this player owns at once. Someone with things a
 that's between them too, so a game like that is better off with Owned. Someone who owns nothing with a place in the world,
 like a spectator, predicts everything.
 
+### Choose what is predicted yourself
+
+A range and Owned look at where things are and whose they are. Your game can know better. An enemy that chases you should
+react to you right away, however far it is, and one that chases somebody else doesn't have to.
+
+Say so on the object itself, with a method that gets a player and answers whether that player's game should predict it:
+
+```ts
+import { noPlayer, shouldPredict, Simulated, type PlayerID } from "@purrnet/cheetah";
+
+export class Enemy extends Simulated {
+    target: PlayerID = noPlayer;
+
+    @shouldPredict chasesMe(player: PlayerID): boolean { return this.target === player; }
+}
+```
+
+- **It replaces the setting for this object**, whether that is a range, Owned or neither. Objects without such a method go
+  by the setting as before.
+- **It decides for what's attached to the object too**, unless that has a method of its own.
+- **One yes is enough** when an object has several.
+- **It can read everything in the match**: fields, other objects, owners, raycasts. It can't change anything.
+- **A yes counts right away, a no after a quarter of a second.** So an object at the edge doesn't switch back and forth.
+- **It counts for your own objects too.** If it says no to the owner, their input moves the object only once the host has
+  confirmed it.
+
+It can read the player's camera too. This turret is predicted for the players who have it in front of them, up to
+40 meters away:
+
+```ts
+import { PlayerCamera, shouldPredict, Simulated, Vec3, type PlayerID } from "@purrnet/cheetah";
+
+export class Turret extends Simulated {
+    @shouldPredict isInView(player: PlayerID): boolean {
+        const camera = PlayerCamera.of(player);
+        const away = this.position.sub(camera.position);
+        return away.length() < 40 && away.normalized().dot(camera.quaternion.rotate(new Vec3(0, 0, -1))) > 0.7;
+    }
+}
+```
+
 ## Other players overshoot when they stop
 
 A client guesses that another player still holds what they last held, for up to 0.15 seconds. So when they let go, you

@@ -1,0 +1,98 @@
+// A filter asks the physics whom a thing sees, as the match does: each eye looks at both players past a wall that slides,
+// and a client predicts the eyes that see its player (predict_seen_test.c). The filter is asked of a confirmed world,
+// between the ticks that go on from it, so the physics has to answer for that one.
+#if IN_3D
+using Box3D;
+#else
+using Box2D;
+#endif
+settings
+{
+    maxPlayers = 2;
+#if RANGE
+    predictionRange = 10;
+#endif
+}
+
+input Controls { float push; }
+
+component Eye
+{
+    int id;
+    int ran;     // Ticks it was simulated
+    int2 missed; // For how many ticks it hasn't seen each player, by the match's own ray
+}
+component Wall { }
+component Ball { }
+
+scene Main { }
+
+#if IN_3D
+float3 Place(float x, float y) { return float3(x, y, 0); }
+#else
+float2 Place(float x, float y) { return float2(x, y); }
+#endif
+
+bool Sees(Physics physics, Body eye, Body of, Entity at)
+{
+    return physics.Raycast(eye.position, of.position, out var hit, eye) && hit.entity == at;
+}
+
+predict SeesMe(with Eye, Body body, Physics physics, query(Body body, Owner owner) heroes, PlayerID player)
+{
+    foreach (var hero in heroes)
+        if (hero.owner.player == player && Sees(physics, body, hero.body, hero.entity)) return true;
+    return false;
+}
+
+event(EarlySpawned) Setup(with Main, mut Physics physics)
+{
+#if IN_3D
+    physics.gravity = float3(0);
+    Spawn(Body { type = BodyType.Kinematic, position = Place(30, 6), velocity = Place(0, -4) }, Box { size = float3(1, 5, 5) }, Wall);
+    Spawn(Body { position = Place(4, 0), velocity = Place(0, 1) }, Sphere { radius = 0.5 }, Ball);
+#else
+    physics.gravity = float2(0);
+    Spawn(Body { type = BodyType.Kinematic, position = Place(30, 6), velocity = Place(0, -4) }, Box { size = float2(1, 5) }, Wall);
+    Spawn(Body { position = Place(4, 0), velocity = Place(0, 1) }, Circle { radius = 0.5 }, Ball);
+#endif
+    for (int i = 0; i < 4; i++)
+#if IN_3D
+        Spawn(Body { type = BodyType.Static, position = Place(60, i * 4 - 6) }, Sphere { radius = 0.5 }, Eye { id = i });
+#else
+        Spawn(Body { type = BodyType.Static, position = Place(60, i * 4 - 6) }, Circle { radius = 0.5 }, Eye { id = i });
+#endif
+}
+
+event(PlayerJoined joined) Join()
+{
+#if IN_3D
+    Spawn(Body { type = BodyType.Kinematic, position = Place(0, joined.player == PlayerID(0) ? 3 : -3) }, Box { size = float3(1) }, Owner { player = joined.player });
+#else
+    Spawn(Body { type = BodyType.Kinematic, position = Place(0, joined.player == PlayerID(0) ? 3 : -3) }, Box { size = float2(1) }, Owner { player = joined.player });
+#endif
+}
+
+system Drive(Controls controls, mut Body body, with Owner)
+{
+    body.velocity.x = controls.push;
+}
+
+system Slide(mut Body body, with Wall)
+{
+    if (body.position.y < -6) body.velocity.y = 4;
+    if (body.position.y > 6) body.velocity.y = -4;
+}
+
+[After(PhysicsStages.Step)]
+system Look(mut Eye eye, Body body, Physics physics, query(Body body, Owner owner) heroes)
+{
+    eye.ran++;
+    eye.missed += int2(1, 1);
+    foreach (var hero in heroes)
+    {
+        if (!Sees(physics, body, hero.body, hero.entity)) continue;
+        if (hero.owner.player == PlayerID(0)) eye.missed.x = 0;
+        else eye.missed.y = 0;
+    }
+}
