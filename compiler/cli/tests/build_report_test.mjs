@@ -321,6 +321,48 @@ try {
     assert.equal(largeEdit.code, 0, largeEdit.said);
     assert(compiledLarge().length >= 1 && compiledLarge().length <= 2, `only the body and identity parts rebuild: ${compiledLarge()}`);
     assert(compiledLarge().every(name => partNames.includes(name)), `${compiledLarge()}`);
+
+    // Its parts go by the game's source files: a file's systems, with their loops, what runs them where a player
+    // predicts only what's near, and the functions they call, are in one. The link optimizes again each part that
+    // takes a function from a changed one, so an edit's link left none as it was where every function went by its name.
+    const fileCount = 16;
+    const fileSource = (i, add) => `component C${i} { int a; int b; }\nint Step${i}(int v) { return v * ${i + 3} + ${add}; }\n`
+        + Array.from({ length: 8 }, (_, s) => `system S${i}_${s}(mut C${i} c)\n{\n`
+            + `    c.a = Step${i}(c.a) + c.b;\n`.repeat(180) + "}\n").join("");
+    const spawns = "scene Main { }\nevent(EarlySpawned) Setup(with Main)\n{\n"
+        + Array.from({ length: fileCount }, (_, i) => `    Spawn(C${i} { a = ${i} });\n`).join("") + "}\n";
+    const partsOf = folder => {
+        const gen = join(folder, ".purr", "native-release", "gen");
+        return readFileSync(join(gen, "game_parts.txt"), "utf8").trim().split("\n").map(line => line.slice(4))
+            .map(name => ({ name, text: readFileSync(join(gen, name), "utf8") }));
+    };
+    // (One that others call is purr_split_<name>, and a declaration of another part's has its ; on the line after)
+    const definedIn = (parts, name) => parts.filter(part => new RegExp(`^PURR_\\w+[^;\\n]*\\b(?:purr_split_)?${name}\\([^;\\n]*\\)\\n(?!;)`, "m").test(part.text))
+        .map(part => part.name);
+    const files = join(root, "files");
+    put(join(files, "game.purr"), "settings { predictionRange = 25; }\n" + spawns);
+    for (let i = 0; i < fileCount; i++) put(join(files, `part${i}.purr`), fileSource(i, 1));
+    const filesBuild = await run(["build", files, "--release", "--report", largeReport]);
+    assert.equal(filesBuild.code, 0, filesBuild.said);
+    const fileParts = partsOf(files);
+    for (let i = 0; i < fileCount; i++) {
+        const of = new Set(Array.from({ length: 8 }, (_, s) => [...definedIn(fileParts, `purr_system_S${i}_${s}`),
+            ...definedIn(fileParts, `purr_rows_S${i}_${s}_0`), ...definedIn(fileParts, `purr_predict_run_S${i}_${s}`)]).flat());
+        assert.equal(definedIn(fileParts, `purr_predict_run_S${i}_0`).length, 1);
+        assert.equal(of.size, 1, `part${i}.purr's systems and their loops are in one part: ${[...of]}`);
+        assert.match([...of][0], /^game_code\d+\.c$/);
+    }
+    put(join(files, "part3.purr"), fileSource(3, 2));
+    const filesEdit = await run(["build", files, "--release", "--report", largeReport]);
+    assert.equal(filesEdit.code, 0, filesEdit.said);
+    assert.deepEqual(compiledLarge().sort(), [definedIn(fileParts, "purr_system_S3_0")[0], "game_identity.c"].sort());
+    // ...and one file with more than a part should have is in all of them, not one that a single thread compiles
+    const one = join(root, "one");
+    put(join(one, "game.purr"), spawns + Array.from({ length: fileCount }, (_, i) => fileSource(i, 1)).join(""));
+    const oneBuild = await run(["build", one, "--release"]);
+    assert.equal(oneBuild.code, 0, oneBuild.said);
+    const spread = new Set(Array.from({ length: fileCount }, (_, i) => definedIn(partsOf(one), `purr_system_S${i}_0`)).flat());
+    assert(spread.size >= 4, `one big file's systems are in several parts: ${[...spread]}`);
     delete env[thin];
 
     // A debug build's plumbing is in parts too, each an object of its own: no ThinLTO, whose link compiled every
