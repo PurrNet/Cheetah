@@ -3,7 +3,7 @@
 // its own for every value (`Price { coins = 5 }`), so the call is written: `$"costs {price.ToString()}"`. The method is
 // written into its type once the simulation's text asks for it. One that only plain C# asks isn't, as it may use what the
 // simulation hasn't. Where the simulation asks for such a one, or for an event's, which has no methods in Purr, the text
-// is Purr's own, and a warning says so (PCS0946).
+// is Purr's own, and a warning says so (PCS0946). One that changes its value is refused (PCS0157).
 
 using System;
 using System.Collections.Generic;
@@ -147,11 +147,13 @@ namespace PurrNet.Cheetah.CSharp
             if (!AnySaysItself)
                 return false;
             int before = unsaid.Count;
-            foreach (var one in cantSay)
+            // (one that changes its value stays refused: the match would go on without the change)
+            bool changes(ISymbol says) => diagnostics.Any(d => d.Id == "PCS0157" && says.Locations.Contains(d.Location));
+            foreach (var one in cantSay.Where(one => !changes(one.Key)))
                 unsaid[one.Key] = one.Value;
             // (after those: what is said where one of them is asked for is no fault of another that names the same code)
             if (unsaid.Count == before)
-                foreach (var says in queued.OfType<IMethodSymbol>().Where(method => Same(ItsToString(method.ContainingType), method)).ToList())
+                foreach (var says in queued.OfType<IMethodSymbol>().Where(method => Same(ItsToString(method.ContainingType), method) && !changes(method)).ToList())
                     if (ErrorIn(says, new HashSet<ISymbol>(SymbolEqualityComparer.Default)) is LoweringDiagnostic error)
                         unsaid[says] = error;
             return unsaid.Count > before;
