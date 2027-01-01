@@ -3428,13 +3428,13 @@ static bool goes_around(const checker *c, const expr *place, const decl *m)
 // `pools[key].Dequeue()`, `rooms[i].queue.Enqueue(x)`, as a container's own methods do (element_in_place), and any
 // struct's in a language with objects. Generated
 // code hands the method the element's slot (gen_routine_call). A method that's handed a world, something else to change
-// or an Action could move the element while it runs, so the element is a copy to it as to any other struct's. A parallel
-// loop's own element is one too: a step writes it whole, beside the list it reads.
+// or an Action could move the element while it runs, so the element is a copy to it as to any other struct's. In Purr's
+// own a parallel loop's own element is one too: a step writes it whole, beside the list it reads.
 static bool method_in_place(const checker *c, const expr *receiver, const decl *m)
 {
     if (!m->owner || m->is_extern || m->is_async) return false;
     if (!in_objects(c) && !attribute_named(m->owner, "InPlace")) return false;
-    if (c->parallel && c->parallel->value && receiver->kind == E_INDEX && same_place(receiver->object, c->parallel->value)) return false;
+    if (!in_objects(c) && c->parallel && c->parallel->value && receiver->kind == E_INDEX && same_place(receiver->object, c->parallel->value)) return false;
     for (int i = 0; i < m->params.count; i++) {
         const param *p = &m->params.items[i];
         if (p->mode == PARAM_MUT || p->type.kind == TY_WORLD || p->type.kind == TY_ACTION || p->type.kind == TY_QUERY) return false;
@@ -17904,7 +17904,8 @@ static void check_assign(checker *c, const stmt *s)
         // object in a store is handed as it is)
         if (through_element(set->object) && !set->object->type.decl->is_shared) {
             if (!element_in_place(c, set->object) || handed_its_own(c, s->target, target)) return;
-            if (c->parallel && !check_step_write(c, s->target, NULL)) return; // As a field of it: a step writes its element whole
+            // As a field of it: a step writes its element whole. (With objects, steps that change any go one after another)
+            if (c->parallel && !in_objects(c) && !check_step_write(c, s->target, NULL)) return;
             c->prog->property_slots = true;
         }
         set->property = prop;

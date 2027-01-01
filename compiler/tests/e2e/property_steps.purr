@@ -62,6 +62,8 @@ int Next(mut int turn)
     return turn;
 }
 
+Row Best(Rack r) purr_ref { return r.four[r.turn]; }
+
 void Fill(mut Rack r)
 {
     r.rows = [Row { stored = 10 }, Row { stored = 20 }, Row { stored = 30 }];
@@ -94,6 +96,10 @@ system Fields(mut ByField own)
     var before = hand;
     own.r.got += hand.cards[1]++;
     own.r.seen += before.cards[1] * 10 + hand.cards[1];
+    // An index that goes by another name of an element is read before the step changes one
+    own.r.four[3].at.x = 1;
+    purr_ref Row best = Best(own.r);
+    own.r.got += own.r.four[best.at.x].stored--;
 }
 
 system Properties(mut ByProperty own)
@@ -116,6 +122,9 @@ system Properties(mut ByProperty own)
     var before = hand;
     own.r.got += hand.second++;
     own.r.seen += before.cards[1] * 10 + hand.cards[1];
+    own.r.four[3].at.x = 1;
+    purr_ref Row best = Best(own.r);
+    own.r.got += own.r.four[best.at.x].same--;
 }
 
 // The World has the component as the code left it

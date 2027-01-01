@@ -25,7 +25,8 @@ bool receiver_in_args(const expr *e)
 static const expr *in_parts_of_expr(const walk *w, const expr *e)
 {
     const expr *found = NULL;
-    if ((found = in_expr(w, e->object)) || (found = in_expr(w, e->lhs)) || (found = in_expr(w, e->rhs)) || (found = in_expr(w, e->cond))) return found;
+    // (What sets a step's property is in the step itself, where it comes after all that's read for it)
+    if ((e->kind != E_STEP && (found = in_expr(w, e->object))) || (found = in_expr(w, e->lhs)) || (found = in_expr(w, e->rhs)) || (found = in_expr(w, e->cond))) return found;
     for (int i = 0; i < e->args.count; i++) if ((found = in_expr(w, e->args.items[i]))) return found;
     for (int i = 0; i < e->written.count; i++) if (!written_in_args(e, i) && (found = in_expr(w, e->written.items[i]))) return found;
     for (int i = 0; i < e->inits.count; i++) if ((found = in_expr(w, e->inits.items[i].value))) return found;

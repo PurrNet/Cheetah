@@ -17,6 +17,7 @@ PURR_TEST(a_propertys_step_changes_what_a_fields_does)
         PURR_CHECK(world.ByField.r.turn == 3); // Each index once
         PURR_CHECK(world.ByField.r.four.at[2].stored == tick);
         PURR_CHECK(world.ByProperty.r.four.at[2].stored == tick);
+        PURR_CHECK(world.ByProperty.r.four.at[1].stored == -tick);
     }
     purr_world_free(&world);
 }

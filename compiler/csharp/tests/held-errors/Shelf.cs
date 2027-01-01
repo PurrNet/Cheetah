@@ -57,6 +57,7 @@ public class Shelf : SimulatedIdentity
         last = Counts(); // expect: PCS0402
         Keep(bags); // expect: PCS0401
         crates[0].Beside = crates; // expect: PCS0402
+        crates[Counts()[0]].Beside = crates; // expect: PCS0402
     }
 
     // By a local: a change of the place before the local's own is read, one through the local, and what runs meanwhile

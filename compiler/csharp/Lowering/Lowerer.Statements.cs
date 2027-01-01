@@ -759,8 +759,10 @@ namespace PurrNet.Cheetah.CSharp
             if (!IsSetByCode(left) || !(Chain(left).OfType<ElementAccessExpressionSyntax>().FirstOrDefault() is ElementAccessExpressionSyntax element) || IsFixedArray(element.Expression)
                     || !(model.GetTypeInfo(element).Type is ITypeSymbol own) || !Same(type is IArrayTypeSymbol array ? array.ElementType : ((INamedTypeSymbol)type).TypeArguments.Last(), own))
                 return $". Copy it: `{left} = {copy};`";
+            // (Written out where the element can be named twice: no call in its index, and no brackets around it)
             return ", and an element's property takes no copy of it either. " + (own.TypeKind != TypeKind.Struct ? $"Give it only what it needs of {Describe(assignment.Right)}."
-                : $"Set it on a copy of the element: `var one = {element}; one{left.ToString().Substring(element.Span.End - left.SpanStart)} = {copy}; {element} = one;`");
+                : element.SpanStart != left.SpanStart || !IsPlainIndex(element) ? "Set it on a copy of the element, and put that back."
+                : $"Set it on a copy of the element: `var one = {element}; one{left.ToString().Substring(element.Span.Length)} = {copy}; {element} = one;`");
         }
 
         // Is `e` a place that holds a value (a field, an element, a parameter, a local), not a value made here?
