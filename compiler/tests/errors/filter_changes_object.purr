@@ -1,0 +1,6 @@
+// expect: filter 'Chases' can change an object the match has, and a filter can only read the match
+component Enemy { PlayerID target; List<int> marks; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, PlayerID player) { mut List<int> marks = enemy.marks; marks.Add(3); return marks.count > 2; }
+// plain values:

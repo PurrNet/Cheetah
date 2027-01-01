@@ -1,0 +1,8 @@
+// expect: filter 'Chases' calls 'Fill', which can change an object the match has, and a filter can only read the match
+component Enemy { PlayerID target; List<int> marks; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+void Fill(mut List<int> into) { into.Add(3); }
+List<int> Of(Enemy enemy) { return enemy.marks; }
+predict Chases(Enemy enemy, PlayerID player) { mut List<List<int>> all = []; all.Add(Of(enemy)); mut var one = all[0]; Fill(one); return true; }
+// plain values:
