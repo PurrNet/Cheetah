@@ -3160,6 +3160,12 @@ func _record_slot(e: Dictionary, cur_type: String, incoming: String) -> bool:
 	return true
 
 
+# An array or a dictionary, `e` of the type `type`, goes where one of players does (`other`): it holds players as well
+func _of_players_too(e: Dictionary, type: String, other: String) -> void:
+	if PurrLower.parse_generic(type).size() > 1 and PurrLower.has_player_type(other) and PurrLower.merge_player_type(type, other) != type:
+		_record_slot(e, type, other)
+
+
 # A target as the script wrote it, for a message: `seeker`, `self.seeker`, `node.seeker`
 func _gd_text(t: Dictionary) -> String:
 	match t.k:
@@ -7840,6 +7846,7 @@ func _given(e: Dictionary, f: Dictionary, cls: String) -> Array:
 		elif p_ctx == "PlayerID" and ar[1] == "int":
 			code = _as_player_id(ar)
 		else:
+			_of_players_too(e.args[ai], ar[1], p_ctx)
 			code = _kept_as(ar, p_ctx)
 		texts.append(code)
 	return texts + _defaults(e, f, cls)
@@ -9050,6 +9057,9 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 			return _as_player_id(a)
 		return _kept_as([texts[idx], a[1]], elem_ctx)
 	if name in ["append_array", "assign"] and args.size() == 1:
+		_of_players_too(e.args[0], args[0][1], arr_type)
+		if not recv_node.is_empty():
+			_of_players_too(recv_node, arr_type, args[0][1])
 		texts = [_kept_as([texts[0], args[0][1]], arr_type)]
 	if e.get("may", false):   # (of a data class, with null as what's looked for or given: purr_lower_data.gd)
 		return PurrLowerLists.may_be_null(self, recv, elem_ctx, name, texts)
