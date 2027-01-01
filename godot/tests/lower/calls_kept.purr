@@ -42,17 +42,17 @@ system Gate_make(Gate gate, mut World world)
 system Gate_look(mut Gate gate, Box3D.Physics physics)
 {
     mut float3 query__motion = float3(0.0, 0.0, 0.0);
-    mut float ball_radius = 0.5;
-    ball_radius = Gate_bump(1);
+    mut float ball__radius = 0.5;
+    ball__radius = Gate_bump(1);
     query__motion = float3(1, 0, 0) * Gate_bump(2);
     _ = Gate_bump(4);
-    physics.Overlap(Box3D.Sphere { radius = ball_radius }, float3(0.0, 0.0, 0.0), quaternion.identity, out mut var near, false);
+    physics.Overlap(Box3D.Sphere { radius = ball__radius }, float3(0.0, 0.0, 0.0), quaternion.identity, out mut var near, false);
     gate.age = near.count;
     if (gate.age > 2)
     {
         query__motion = float3(0, 1, 0);
     }
-    physics.Overlap(Box3D.Sphere { radius = ball_radius }, float3(0.0, 0.0, 0.0), quaternion.identity, out mut var above, false);
+    physics.Overlap(Box3D.Sphere { radius = ball__radius }, float3(0.0, 0.0, 0.0), quaternion.identity, out mut var above, false);
     gate.age += above.count;
     gate.marks.Add((above.count > 0 ? 1 : 0));
     if ((above.count == 0) || gate.age > Math.Max(gate.shots, above.count))
