@@ -2416,6 +2416,12 @@ static bool hears_visibility(const program *prog)
     return hears_arrivals(prog) || prog->hidden->listeners.count != 0;
 }
 
+// Whether what Shown and Hidden tell of a predicted frame can be of objects of the confirmed world, as what's far has
+static bool available_confirms(const gen *g)
+{
+    return hears_visibility(g->prog) && g->heard_objects && predicts_near(g) && !sharded(g);
+}
+
 static bool journals_clients(const program *prog)
 {
     return prog->visibility_state != NULL;
@@ -14866,6 +14872,7 @@ static void gen_header(gen *g)
         sb_put(o, "    purr_world *purr_available_predicted; // Last delivered permitted presentation endpoints, never packed\n"
                   "    purr_world *purr_available_verified;\n"
                   "    purr_event_log purr_available_causes; // Private genuine-death metadata awaiting its presentation endpoint\n");
+        if (available_confirms(g)) sb_put(o, "    purr_world *purr_available_confirmed; // ...and the objects that what's far in the first of them has (its stores and heap alone)\n");
         // A sharded game's: each world a frame drew, by its shard, predicted and verified
         if (prog->shards) sb_put(o, "    purr_kept_worlds purr_available_shards[2];\n");
     }
@@ -20435,9 +20442,10 @@ static void gen_dispatch_prototypes(gen *g)
     const program *prog = g->prog;
     sb *o = &g->c;
     if (journals_clients(prog) || hears_visibility(prog)) sb_put(o, "static void purr_client_destroyed(purr_world *w, purr_entity target);\n\n");
-    if (hears_visibility(prog)) sb_put(o, "static void purr_world_hear_availability(const purr_world *w, const purr_world *had,\n"
-                                        "                                         const purr_entity *destroyed, uint32_t destroyed_count,\n"
-                                        "                                         purr_event_log *events, bool hide, const purr_player_id *player);\n\n");
+    if (hears_visibility(prog)) sb_printf(o, "static void purr_world_hear_availability(const purr_world *w, const purr_world *had,\n"
+                                          "                                         const purr_entity *destroyed, uint32_t destroyed_count,\n"
+                                          "                                         purr_event_log *events, bool hide, const purr_player_id *player%s);\n\n",
+                                          available_confirms(g) ? ", const purr_world *confirmed" : "");
     if (world_has_tasks(g, false)) sb_put(o, "// The match's tasks go on, at the end of the tick\nstatic void purr_run_tasks(purr_world *w);\n\n");
     for (int i = 0; i < prog->events.count; i++) {
         if (event_batched(prog, prog->events.items[i])) sb_printf(o, "%s;\n", run_dispatch_signature(prog->events.items[i]));
@@ -22887,15 +22895,17 @@ static void gen_hear_arrived(gen *g)
     const program *prog = g->prog;
     sb *o = &g->c;
     if (!hears_visibility(prog)) return;
+    const bool confirms = available_confirms(g);
     sb_put(o, "PURR_HELPER int purr_available_entity_compare(const void *a, const void *b)\n{\n"
               "    const purr_entity *x = a, *y = b;\n"
 
               "    return purr_entity_compare(*x, *y);\n}\n\n"
-              "// Local availability transitions. The caller supplies actual destruction causes; absence alone is concealment.\n"
-              "static void purr_world_hear_availability(const purr_world *w, const purr_world *had,\n"
+              "// Local availability transitions. The caller supplies actual destruction causes; absence alone is concealment.\n");
+    if (confirms) sb_put(o, "// `confirmed`: the objects of what was far in `had`, or NULL\n");
+    sb_printf(o, "static void purr_world_hear_availability(const purr_world *w, const purr_world *had,\n"
               "                                         const purr_entity *destroyed, uint32_t destroyed_count,\n"
-              "                                         purr_event_log *events, bool hide, const purr_player_id *player)\n{\n"
-              "    if (!events || (!w && !had)) return;\n"
+              "                                         purr_event_log *events, bool hide, const purr_player_id *player%s)\n{\n", confirms ? ", const purr_world *confirmed" : "");
+    sb_put(o, "    if (!events || (!w && !had)) return;\n"
               "    (void)destroyed; (void)destroyed_count; (void)hide; (void)player;\n"
               "    purr_entity *ordered = destroyed_count ? purr_alloc_zeroed(destroyed_count, sizeof *ordered) : NULL;\n"
               "    if (destroyed_count) memcpy(ordered, destroyed, (size_t)destroyed_count * sizeof *ordered);\n"
@@ -22903,13 +22913,20 @@ static void gen_hear_arrived(gen *g)
               "    destroyed = ordered;\n"
               "    purr_listening = events;\n");
     if (g->heard_objects) sb_put(o, "    purr_store *const purr_stores_were = purr_active_stores;\n");
+    const bool heap = confirms && world_heap(prog, false);
+    if (confirms) sb_printf(o, "    const purr_store *const purr_confirmed_were = purr_confirmed_stores;\n%s    if (confirmed) {\n"
+                               "        purr_stores_use_confirmed(confirmed->purr_stores);\n%s    }\n",
+                            heap ? "    purr_heaps *purr_heaps_were[PURR_WORLD_HEAPS];\n    purr_text_keep(purr_heaps_were);\n" : "",
+                            heap ? "        purr_text_use_verified(&confirmed->heap);\n" : "");
     gen_hear_availability_phase(g, prog->hidden, true);
+    if (confirms) sb_printf(o, "    purr_stores_use_confirmed(purr_confirmed_were);\n%s", heap ? "    purr_text_put_back(purr_heaps_were);\n" : "");
     gen_hear_availability_phase(g, prog->shown, false);
     if (g->heard_objects) sb_put(o, "    purr_stores_use(purr_stores_were);\n");
     sb_put(o, "    purr_listening = NULL;\n    free(ordered);\n}\n\n");
     if (hears_arrivals(prog)) {
         sb_put(o, "static void purr_world_hear_arrived(const purr_world *w, const purr_world *had, purr_event_log *events)\n{\n"
-                  "    purr_world_hear_availability(w, had, NULL, 0, events, false, NULL);\n}\n\n");
+                  "    purr_world_hear_availability(w, had, NULL, 0, events, false, NULL");
+        sb_put(o, confirms ? ", NULL);\n}\n\n" : ");\n}\n\n");
     }
 }
 
@@ -41058,6 +41075,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (local && program_hears(prog)) sb_put(o, "    memset(&header->purr_heard, 0, sizeof header->purr_heard);\n");
     if (local && hears_visibility(prog)) sb_put(o, "    header->purr_available_predicted = header->purr_available_verified = NULL;\n"
                                                 "    memset(&header->purr_available_causes, 0, sizeof header->purr_available_causes);\n");
+    if (local && available_confirms(g)) sb_put(o, "    header->purr_available_confirmed = NULL;\n");
     if (local && hears_visibility(prog) && prog->shards) sb_put(o, "    memset(header->purr_available_shards, 0, sizeof header->purr_available_shards);\n");
     sb_put(o, "    memset(&header->entities, 0, sizeof header->entities);\n");
     for (int i = 0; i < resident_count; i++) { // Its pages are this machine's; its kind, stamp and digest go with the struct
@@ -41177,6 +41195,7 @@ static void gen_world_bytes(gen *g, const bool local)
     if (local && program_hears(prog)) sb_put(o, "    memset(&w->purr_heard, 0, sizeof w->purr_heard);\n");
     if (local && hears_visibility(prog)) sb_put(o, "    w->purr_available_predicted = w->purr_available_verified = NULL;\n"
                                                 "    memset(&w->purr_available_causes, 0, sizeof w->purr_available_causes);\n");
+    if (local && available_confirms(g)) sb_put(o, "    w->purr_available_confirmed = NULL;\n");
     if (local && hears_visibility(prog) && prog->shards) sb_put(o, "    memset(w->purr_available_shards, 0, sizeof w->purr_available_shards);\n");
     if (local) {
         for (int i = 0; i < prog->components.count; i++) {
@@ -42652,7 +42671,8 @@ static void gen_game_api(gen *g)
     if (hears_visibility(prog)) {
         sb_put(o, "static void purr_game_hear_visibility(const void *w, const void *had, const purr_entity *destroyed,\n"
                   "                                      uint32_t destroyed_count, purr_event_log *events)\n{\n"
-                  "    purr_world_hear_availability(w, had, destroyed, destroyed_count, events, true, NULL);\n}\n\n");
+                  "    purr_world_hear_availability(w, had, destroyed, destroyed_count, events, true, NULL");
+        sb_put(o, available_confirms(g) ? ", NULL);\n}\n\n" : ");\n}\n\n");
     }
     sb_put(o, "static void purr_game_copy(void *to, const void *from)\n{\n    purr_world_copy(to, from);\n}\n\n");
     sb_put(o, "static uint64_t purr_game_hash(const void *w)\n{\n    return purr_world_hash(w);\n}\n\n");
