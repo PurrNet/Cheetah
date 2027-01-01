@@ -3938,6 +3938,7 @@ target_include_directories(purrc_e2e_predict_whose_owned PRIVATE "${PROJECT_SOUR
 target_compile_definitions(purrc_e2e_predict_whose_owned PRIVATE OWNED)
 add_test(NAME purrc_e2e_predict_whose_owned COMMAND purrc_e2e_predict_whose_owned)
 purr_e2e_test(predict_owned)
+purr_e2e_test(verified_tree) # ...and a struct that holds others of itself
 purr_e2e_test(predict_owned_retag)
 purr_e2e_test(owned_dependencies)
 # A dense cyclic producer graph must stay data, rather than thousands of C
