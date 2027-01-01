@@ -106,7 +106,7 @@ namespace PurrNet.Cheetah.CSharp
 
         // A method called on `GetTree().CurrentScene`: this machine's tree. Null for any other call
         string GodotSceneMethod(InvocationExpressionSyntax call) =>
-            call.Expression is MemberAccessExpressionSyntax access && !(access.Name.Identifier.ValueText is "AddChild" or "AddSibling" or "CallDeferred") && IsCurrentSceneRead(access.Expression)
+            call.Expression is MemberAccessExpressionSyntax access && !(access.Name.Identifier.ValueText is "AddChild" or "AddSibling" or "CallDeferred" or "GetNode" or "GetNodeOrNull") && IsCurrentSceneRead(access.Expression)
                 ? RefuseAt(call, "PGC0009", $"`GetTree().CurrentScene.{access.Name.Identifier.ValueText}(...)` reaches the scene's nodes as this machine holds them, which the match doesn't. {CurrentSceneWords}")
                 : null;
 

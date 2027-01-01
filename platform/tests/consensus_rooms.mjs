@@ -138,6 +138,13 @@ for (const [way, options] of [['WebSocket', {}], web ? ['WebRTC', { webrtc: page
         check(paths(lay).filter(p => p === '/servers').length === 2, `asked ${paths(lay)}`); // Once each, whatever it joins
     });
 }
+test('a ticket says the region of a relay that no list names', { ...far, hosts: { far: 'far.invalid', local: 'region.invalid' }, grant: { region: 'local' } }, async (lay, player) => {
+    const a = player('opener', mode, ['open', 'in', 'region:local', 'bumps:1', 'leave', 'region:']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    await player('joiner', mode, ['join:' + code, 'in', 'region:local', 'bump', 'bumps:1', 'leave']).done();
+    await a.done();
+    check(paths(lay).filter(p => p === '/servers').length === 1, `asked ${paths(lay)}`); // By the opener alone, to choose
+});
 test('a region the balancer lists later is seen later, and nobody waits for it', { unlisted: 1 }, async (lay, player) => {
     // The region said for its rooms is still that after a match in none
     const a = player('opener', [...mode, '--region', 'local'], ['ticks:10', 'region:', 'open', 'in', 'region:local', 'players:2', 'players:1', 'leave']);

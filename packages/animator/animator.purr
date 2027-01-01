@@ -124,6 +124,9 @@ struct State
     bool waits; // ...and one that's left for good is entered where it was
     Way way;
     float startsFrom = -1; // where its Motion Time goes from as it's entered: none is where it's put
+#if PACKAGE_NAMED_lookSets
+    bool leaves; // what its clips don't set of the looks stays as it was (looks.purr)
+#endif
 }
 
 // How a state gets to where its Motion Time is put, for its events and root motion where a controller goes on: straight,
@@ -259,6 +262,12 @@ data Controller
     List<int> human; // a bone for each of Unity's HumanBodyBones, -1 where the avatar has none
     List<int> boneHashes; // each bone's name's hash, for a host whose code names bones by it (BoneOfHash)
     bool tellsClips; // whether Show tells the clips it shows (Animated.shownClips), for a host that plays what's in them
+    int hash; // ...which finds its own of them by this, its row's name's
+#if PACKAGE_NAMED_lookSets
+    List<LookSet> looks; // where a state leaves what it doesn't set as it was (State.leaves), which clip has what
+    int lookSets;
+    bool mixesLooks; // whether Show mixes them by set (TellSets), as Unity does, or tells what was left beside what plays
+#endif
     bool stacked; // whether a layer over every bone is in the place of those under it, by its weight: it moves the object
     // for them, and what it hides fires no events. Else each layer fires its own, and the first alone moves the object
     float3 forward = float3(0, 0, 1); // where the object faces: a knee bends that way, an elbow the other, and a head looks
@@ -409,6 +418,22 @@ struct ShownClip
     int layer;
     float weight;
     float time;
+    int group; // a layer's state's, the one that's left before the one it goes to
+}
+
+// ...with how far its time went in the tick
+struct ToldClip
+{
+    ShownClip clip;
+    float step;
+}
+
+// How far a view between two ticks is from the later: 0 at it, as it always is in the match
+struct ViewBetween
+{
+    float left;
+
+    ViewBetween Interpolate(ViewBetween from, ViewBetween to, float t) { return ViewBetween { left = 1 - t }; }
 }
 
 [Before(AnimatorStages.Step), After(AnimatorStages.Step)]
@@ -425,17 +450,29 @@ component Animated
     List<StateChange> changes; // this tick's
     float3 rootPosition; // how far root motion moved this tick, in the object's space
     quaternion rootRotation = quaternion.identity;
-    IK ik; // the match's goals: LocalPose, ModelPose and Poses are the pose with them solved
+    [Snap] IK ik; // the match's goals: LocalPose, ModelPose and Poses are the pose with them solved
     List<BoneSet> set; // this tick's bones code moved, over all of it, IK too (posed.purr)
+#if PACKAGE_NAMED_lookSets
+    List<KeptLook> kept; // what states that were left had of the looks, and nothing set since
+#endif
+    ViewBetween between;
     // Goals only this machine's view puts on the match's pose (Shown), set by local code; never the match's
     local IK viewIK;
     // What this machine shows, worked out each frame from what plays by the view Shown, never the match's: each
     // bone's local pose, and what a host's plain code reads (a layer's state and transition, the names it asks by)
-    local List<BonePose> pose;
+    local List<BonePose> pose; // between the last two ticks', so that it moves in every frame
+    local long poseKey; // which tick's `pose` is: 0 where it's between two, or has this machine's own goals
+    local long poseNow; // the last tick's that was shown
+    local int poseTick; // ...and that tick
+    local long poseWas; // ...and that of the one before it, 0 until a frame between the two needs it
+    local bool unseen; // said by the engine, of one that no camera draws: its pose is the last tick's
     local List<StateInfo> shownStates; // a layer each, then a layer each of the next states
     local List<TransitionInfo> shownTransitions; // a layer each
     local List<ShownClip> shownClips; // where the controller tells them
+    local List<ToldClip> toldNow; // ...and those of poseNow and of poseWas
+    local List<ToldClip> toldWas;
     local Controller shownController; // the controller the names below are of
+    local int shownHash; // ...and its hash
     local List<int> parameterHashes;
     local List<string> layerNames;
     local List<string> boneNames;
@@ -518,6 +555,7 @@ struct Playing
     List<Leaf> leaves;
     List<Leaf> added;
     List<Leaf> addedOnMesh;
+    int left; // how many of the leaves are of what's shown, and not of the state a transition goes to
     float shows;
     float adds;
     float addsOnMesh;
@@ -1256,12 +1294,18 @@ void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, 
     // Only a clock-driven exit locates a boundary inside this tick. Convert its overshoot
     // back to scaled seconds before applying the destination's own speed and length.
     mut float carry = 0;
+#if PACKAGE_NAMED_lookSets
+    mut float left = 0; // how long ago that was, in the state's own time
+#endif
     if (t.hasExitTime && scale > 0 && l.time > l.last && c.states[l.state].timeParameter < 0)
     {
         var boundary = t.exitTime < 1 ? BeforeExit(l.last, t.exitTime, l.fresh) + 1 + t.exitTime : t.exitTime;
         var speed = StateSpeed(c, a.values, l.state);
         if (speed > 0)
         {
+#if PACKAGE_NAMED_lookSets
+            left = l.time - boundary + 0.0001; // (at a loop's very end it's at its start)
+#endif
             carry = Math.Clamp(((l.time - boundary) - l.timeError) * StateLength(c, a, layer, l.state) / speed, 0, scale);
             // A surviving blend still fires through LayerLeaves. Interruptions hold a pose.
             if (!l.held && duration <= carry)
@@ -1275,6 +1319,9 @@ void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, 
     Change(a, layer, destination, true);
     if (!(duration > 0))
     {
+#if PACKAGE_NAMED_lookSets
+        Keep(c, a, layer, l, destination, left);
+#endif
         Change(a, layer, l.state, false);
         l = entered;
         return;
@@ -1294,6 +1341,9 @@ void Begin(Controller c, mut Animated a, int layer, mut LayerPlay l, int index, 
 
 void Finish(mut Animated a, int layer, mut LayerPlay l)
 {
+#if PACKAGE_NAMED_lookSets
+    Keep(a.controller, a, layer, l, l.next);
+#endif
     Change(a, layer, l.state, false);
     l.state = l.next;
     l.time = l.nextTime;
@@ -1338,6 +1388,9 @@ void Interrupt(Controller c, mut Animated a, int layer, mut LayerPlay l, int ind
     else if (weight >= 0.5)
     {
         // Held already: what it showed most is held now, the destination where it was
+#if PACKAGE_NAMED_lookSets
+        Keep(c, a, layer, l, l.next);
+#endif
         l.heldFrom = l.next;
         l.heldFromTime = Through(c, l.nextTime, l.nextPacer);
         l.heldTo = -1;
@@ -2035,6 +2088,7 @@ void LayerLeaves(Controller c, Animated a, int index, mut Playing p)
     if ((a.under.count > 0 && AnyUnder(a, SourceLayer(c, index))) || (c.goesOn && l.state == l.next))
     {
         LeavesOver(c, a, index, SourceLayer(c, index), l, p);
+        p.left = p.leaves.count;
         return;
     }
     var w = l.next >= 0 && l.duration > 0 ? Eased(c, l.transition, Math.Saturate(l.elapsed / l.duration)) : 0;
@@ -2047,6 +2101,7 @@ void LayerLeaves(Controller c, Animated a, int index, mut Playing p)
     {
         StateLeaves(c, a, index, l.state, 1 - w, l.time, l.last, l.pacer, l.fresh, p);
     }
+    p.left = p.leaves.count;
     if (l.next >= 0) StateLeaves(c, a, index, l.next, w, l.nextTime, l.nextLast, l.nextPacer, l.nextFresh, p);
 }
 
@@ -2177,8 +2232,13 @@ void FireLeading(mut Animated a, int index, List<bool> led, float part)
     }
 }
 
-// A layer's weight, from its parameter
-void Weigh(mut Animated a, int layer, int parameter) { a.weights[layer] = a.values[parameter]; }
+void Weigh(mut Animated a, int layer, float weight)
+{
+#if PACKAGE_NAMED_lookSets
+    Lowered(a, layer, weight);
+#endif
+    a.weights[layer] = weight;
+}
 
 void Step(mut Animated a, float dt)
 {
@@ -2190,7 +2250,7 @@ void Step(mut Animated a, float dt)
     a.rootRotation = quaternion.identity;
     mut List<ExitInterval> exits = [];
     for (var i = 1; i < a.layers.count; i++)
-        if (c.layers[i].weightParameter >= 0) Weigh(a, i, c.layers[i].weightParameter);
+        if (c.layers[i].weightParameter >= 0) Weigh(a, i, a.values[c.layers[i].weightParameter]);
     mut List<bool> led = [];
     if (c.goesOn) StepGoingOn(c, a, dt * a.speed, led);
     else for (var i = 0; i < a.layers.count; i++) StepLayer(c, a, i, dt, exits);
@@ -2292,6 +2352,34 @@ extern BonePose PoseCacheLocal(int bone);
 
 [NativeName("animator_pose_cache_model")]
 extern BonePose PoseCacheModel(int bone);
+
+// The poses this machine shows, each kept by a number for all that decides it until no frame shows it
+[NativeName("animator_shown_key")]
+extern long ShownKey(Controller controller, List<float> values, int valueCount, List<float> weights, int weightCount,
+    List<LayerPlay> layers, int layerCount, List<Under> under, int underCount, List<IKGoal> goals, int goalCount, in LookAt look,
+    List<BoneSet> sets, int setCount);
+
+[NativeName("animator_shown_frame")]
+extern void ShownNextFrame();
+
+[NativeName("animator_shown_has")]
+extern bool ShownHas(long key);
+
+[NativeName("animator_shown_keep")]
+extern void ShownKeep(long key, int bones, Controller controller, List<LayerPlay> layers, int layerCount); // what BuildPose made
+
+// How a pose leads to what plays now, `skipped` ticks between the two: 0 is not at all, 1 straight
+[NativeName("animator_shown_leads")]
+extern int ShownLeads(long key, Controller controller, List<LayerPlay> layers, int layerCount, int skipped);
+
+[NativeName("animator_shown_steady")]
+extern bool ShownSteady(long from, long to); // whether the same states play by the same values
+
+[NativeName("animator_shown_between")]
+extern long ShownBetween(long from, long to, float t);
+
+[NativeName("animator_shown_mix")]
+extern void ShownMix(long from, long to, float t, out List<BonePose> into);
 
 BonePose RestPose(Bone bone)
 {
@@ -3356,7 +3444,7 @@ float Value(Animated a, int parameter)
 void SetLayerWeight(mut Animated a, int layer, float weight)
 {
     Start(a);
-    if (layer > 0 && layer < a.weights.count) a.weights[layer] = weight;
+    if (layer > 0 && layer < a.weights.count) Weigh(a, layer, weight);
 }
 
 float LayerWeight(Animated a, int layer)
@@ -3383,6 +3471,9 @@ void Play(mut Animated a, int state, int layer, float normalizedTime)
     var at = PlayedLayer(c, state, layer);
     if (at < 0) return;
     var l = a.layers[at];
+#if PACKAGE_NAMED_lookSets
+    Keep(c, a, at, l, state);
+#endif
     Change(a, at, l.state, false);
     if (l.next >= 0) Change(a, at, l.next, false);
     mut var played = Entered(c, a, state, 0);
@@ -3453,6 +3544,9 @@ void Rebind(mut Animated a)
     a.weights.Clear();
     a.layers.Clear();
     a.under.Clear();
+#if PACKAGE_NAMED_lookSets
+    a.kept.Clear();
+#endif
     Start(a);
 }
 
@@ -3461,12 +3555,13 @@ void Rebind(mut Animated a)
 // What a host shows and its plain code reads of what plays, worked out on this machine each frame: every bone's
 // local pose (Poses, then this machine's viewIK on it), each layer's state, next state and transition, and the controller's names once a controller.
 // Local state: never sent, rolled back or hashed, and the same as the match's own reads of the same tick.
-void Show(mut Animated a)
+void Show(mut Animated a, Time time)
 {
     var c = a.controller;
     if (a.shownController != c)
     {
         a.shownController = c;
+        a.shownHash = c.hash;
         a.parameterHashes.Clear();
         for (var i = 0; i < c.parameters.count; i++) a.parameterHashes.Add(c.parameters[i].hash);
         a.layerNames.Clear();
@@ -3478,48 +3573,188 @@ void Show(mut Animated a)
             a.states.Add(ShownState { hash = c.states[i].hash, pathHash = c.states[i].pathHash,
                 layer = LayerOfMachine(c, c.states[i].machine) });
     }
-    if (c.bones.count == 0)
-    {
-        a.pose.Clear();
-    }
-    else
-    {
-        BuildPose(a);
-        // This machine's own goals, on the match's pose
-        if (IKActive(a.viewIK)) PoseSolveIK(a.viewIK.goals, a.viewIK.goals.count, a.viewIK.look, c.human, c.human.count, c.forward);
-        mut List<BonePose> pose = a.pose;
-        PoseFinish(out pose);
-        a.pose = pose;
-    }
-    // ...for this frame only
-    if (a.viewIK.goals.count > 0 || a.viewIK.look.weight != 0) ClearIK(a.viewIK);
+    var t = a.unseen ? 1 : 1 - a.between.left;
+    if (c.bones.count == 0) a.pose.Clear();
+    if (c.bones.count > 0 || c.tellsClips) ShowPose(a, time, t);
     a.shownStates.Clear();
     for (var i = 0; i < c.layers.count; i++) a.shownStates.Add(Info(a, i, false));
     for (var i = 0; i < c.layers.count; i++) a.shownStates.Add(Info(a, i, true));
     a.shownTransitions.Clear();
     for (var i = 0; i < c.layers.count; i++) a.shownTransitions.Add(Transitioning(a, i));
-    if (!c.tellsClips) return;
-    a.shownClips.Clear();
+}
+
+// An animator a step back, for a view between that and now: as what it plays now was then, so that nothing is mixed of what
+// it left for that (Play, a transition that takes no time, a rollback)
+Animated StepBack(Animated a, float dt)
+{
+    mut var was = a;
+    for (var i = 0; i < a.layers.count; i++)
+    {
+        mut var l = a.layers[i];
+        l.time = l.last;
+        l.nextTime = l.nextLast;
+        l.elapsed = Math.Max(l.elapsed - dt, 0);
+        was.layers[i] = l;
+    }
+    for (var i = 0; i < a.under.count; i++)
+    {
+        mut var u = a.under[i];
+        u.time = u.last;
+        if (u.transition < 0 || !a.controller.transitions[u.transition].stops) u.elapsed = Math.Max(u.elapsed - dt, 0);
+        was.under[i] = u;
+    }
+    return was;
+}
+
+// The pose of the tick before the one shown now, as far as what was shown says: 0 where that doesn't lead to it
+long PoseBefore(mut Animated a, long to, Time time)
+{
+    var ticks = time.tick - a.poseTick;
+    var leads = ticks > 0 ? ShownLeads(a.poseNow, a.controller, a.layers, a.layers.count, ticks - 1) : 0;
+    if (leads == 1)
+    {
+        if (a.controller.tellsClips) a.toldWas = a.toldNow;
+        return a.poseNow;
+    }
+    // More ticks than one since the last frame. What a clip alone moves is known a step back; what code moved goes straight
+    // from what was shown
+    if (leads == 2 && !ShownSteady(a.poseNow, to))
+    {
+        if (a.controller.tellsClips) a.toldWas = Told(a.controller, StepBack(a, time.delta * a.speed));
+        return ShownBetween(a.poseNow, to, float(ticks - 1) / ticks);
+    }
+    // A tick that's played again still comes from the same one
+    return ShownLeads(a.poseWas, a.controller, a.layers, a.layers.count, 0) == 1 ? a.poseWas : 0;
+}
+
+// The pose an animator plays, kept from the last frame where it's the same: its number
+long ShownPose(Animated a)
+{
+    var key = ShownKey(a.controller, a.values, a.values.count, a.weights, a.weights.count, a.layers, a.layers.count,
+        a.under, a.under.count, a.ik.goals, a.ik.goals.count, a.ik.look, a.set, a.set.count);
+    if (ShownHas(key)) return key;
+    BuildPose(a);
+    ShownKeep(key, a.controller.bones.count, a.controller, a.layers, a.layers.count);
+    return key;
+}
+
+// An animator's pose and clips this frame, `t` of the way from a tick's to the next's
+void ShowPose(mut Animated a, Time time, float t)
+{
+    var c = a.controller;
+    var to = ShownPose(a);
+    if (to != a.poseNow)
+    {
+        a.poseWas = PoseBefore(a, to, time);
+        a.poseNow = to;
+    }
+    a.poseTick = time.tick;
+    if (t < 1 && !ShownHas(a.poseWas))
+    {
+        var was = StepBack(a, time.delta * a.speed);
+        a.poseWas = ShownPose(was);
+        if (c.tellsClips) a.toldWas = Told(c, was);
+    }
+    if (c.tellsClips)
+    {
+        a.toldNow = Told(c, a);
+        a.shownClips = t < 1 ? ClipsBetween(a.toldWas, a.toldNow, t) : ClipsAt(a.toldNow);
+    }
+    if (c.bones.count == 0) return;
+    var from = t < 1 ? a.poseWas : to;
+    var aims = IKActive(a.viewIK);
+    if (from != to || aims || a.poseKey != to)
+    {
+        mut List<BonePose> pose = a.pose;
+        ShownMix(from, to, t, out pose);
+        // This machine's own goals, on the match's pose
+        if (aims) SolveIK(c, a.viewIK, pose);
+        a.pose = pose;
+        a.poseKey = from != to || aims ? 0 : to;
+    }
+    // ...for this frame only
+    if (a.viewIK.goals.count > 0 || a.viewIK.look.weight != 0) ClearIK(a.viewIK);
+}
+
+List<ShownClip> ClipsAt(List<ToldClip> told)
+{
+    mut List<ShownClip> clips = [];
+    foreach (var one in told) clips.Add(one.clip);
+    return clips;
+}
+
+// The clips shown between two ticks: each by its weight between the two. One that only either has comes in from nothing, or
+// goes on as it goes out to it
+List<ShownClip> ClipsBetween(List<ToldClip> was, List<ToldClip> now, float t)
+{
+    var goes = was.count > now.count;
+    mut List<ToldClip> others = goes ? now : was;
+    mut List<ShownClip> clips = [];
+    foreach (var one in goes ? was : now)
+    {
+        mut var clip = one.clip;
+        mut var at = -1;
+        for (var k = 0; k < others.count && at < 0; k++)
+        {
+            var other = others[k].clip;
+            if (other.hash == clip.hash && other.layer == clip.layer && (clip.layer >= 0 || other.group == clip.group)) at = k;
+        }
+        clip.time += one.step * (goes ? t : t - 1);
+        if (at >= 0)
+        {
+            var other = others[at];
+            others.RemoveAt(at);
+            if (goes) clip.time = other.clip.time + other.step * (t - 1);
+            clip.weight = Math.Lerp(goes ? clip.weight : other.clip.weight, goes ? other.clip.weight : clip.weight, t);
+        }
+        else clip.weight *= goes ? 1 - t : t;
+        clips.Add(clip);
+    }
+    return others.count == 0 ? clips : ClipsAt(now); // (Some went and others came: as the tick has them)
+}
+
+// The clips an animator plays
+List<ToldClip> Told(Controller c, Animated a)
+{
+    mut List<ToldClip> clips = [];
+#if PACKAGE_NAMED_lookSets
+    if (c.mixesLooks)
+    {
+        TellSets(c, a, clips);
+        return clips;
+    }
+    TellKept(a, clips);
+#endif
     mut var p = Playing { };
     for (var i = 0; i < a.layers.count; i++)
     {
         var w = (i == 0 ? 1 : Math.Saturate(a.weights[i])) * (c.stacked ? Uncovered(c, a, i) : 1);
         if (w <= 0 || c.layers[i].quiet) continue;
         LayerLeaves(c, a, i, p);
-        TellClips(a, i, p.leaves, w);
-        TellClips(a, i, p.added, w);
-        TellClips(a, i, p.addedOnMesh, w);
+        TellClips(clips, i, p.leaves, w, 0, p.left);
+        TellClips(clips, i, p.added, w, 0, p.added.count);
+        TellClips(clips, i, p.addedOnMesh, w, 0, p.addedOnMesh.count);
+    }
+    return clips;
+}
+
+// Clips of a layer, in a group each and the one after it from `left` on
+void TellClips(mut List<ToldClip> clips, int layer, List<Leaf> leaves, float w, int group, int left)
+{
+    for (var i = 0; i < leaves.count; i++)
+    {
+        var leaf = leaves[i];
+        if (leaf.weight > 0)
+            clips.Add(ToldClip { clip = ShownClip { hash = leaf.clip.hash, layer = layer, weight = leaf.weight * w, time = leaf.time,
+                group = i < left ? group : group + 1 }, step = leaf.time - leaf.last });
     }
 }
 
-void TellClips(mut Animated a, int layer, List<Leaf> leaves, float w)
-{
-    foreach (var leaf in leaves)
-        if (leaf.weight > 0) a.shownClips.Add(ShownClip { hash = leaf.clip.hash, layer = layer, weight = leaf.weight * w, time = leaf.time });
-}
+[Before(Shown)]
+view ShownFrame() { ShownNextFrame(); }
 
 // A game's view that sets goals for the frame runs before it: [Before(Animator.Shown)]
-view Shown(mut Animated a) { Show(a); }
+view Shown(mut Animated a, Time time) { Show(a, time); }
 
 // The goals the other program's own views set this frame, after Shown (a Unity [View]'s PurrAnimator.SetIKPosition,
 // which the runner writes into viewIK): solved on the pose Shown made, and let go of. The other program runs it after
@@ -3535,6 +3770,7 @@ void ShowIK(mut Animated a)
     mut List<BonePose> pose = a.pose;
     SolveIK(a.controller, a.viewIK, pose);
     a.pose = pose;
+    a.poseKey = 0;
     ClearIK(a.viewIK);
 }
 

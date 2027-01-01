@@ -167,7 +167,8 @@ static func may_name(script: Script, node: Node) -> bool:
 
 
 ## What code names by where its node is: what the build has a node of it as, by the types of a field that holds one
-const KINDS := {"ray": ["RayCast3D", "RayCast2D", "RayCast"], "obstacle": ["NavigationObstacle3D"], "region": ["NavigationRegion3D"], "link": ["NavigationLink3D"], "tilemap": ["TileMapLayer"]}
+const KINDS := {"ray": ["RayCast3D", "RayCast2D", "RayCast"], "obstacle": ["NavigationObstacle3D"], "region": ["NavigationRegion3D"], "link": ["NavigationLink3D"], "tilemap": ["TileMapLayer"],
+	"node": []}   # (any other, which the match has only as code names it by its path: PurrLowerNode)
 
 
 ## Which of those a node of a scene is; "" for any other
@@ -198,6 +199,8 @@ static func link(lower: RefCounted, nodes: Array, file: String, root := {}) -> v
 						_fill(lower, at, holder, fields[name], name, c, file)
 		for path: String in lower._linked(n):
 			named[path] = true
+		if n.has("sought"):
+			named[n.path] = true
 	settle(nodes, named, func(said: Dictionary) -> void: (lower.errors if said.severity == "error" else lower.warnings).append(said), lower.navigation, file)
 	if not lower.rays_asked:
 		unasked(all)
@@ -237,7 +240,7 @@ static func settle(nodes: Array, named: Dictionary, say: Callable, navigation: R
 		if kind == "region" and not named.has(n.path) and freed.has(n.path):
 			n.region["loses"] = true
 		var used: bool = named.has(n.path) or navigation.takes(n)
-		var stays: bool = used or not n.get("pointed", false)
+		var stays: bool = used or not n.get("pointed", false) and kind != "node"
 		if stays or (nodes + fixed).any(func(other: Dictionary) -> bool: return PurrLowerCarried.up(other) == n.path):
 			for one: Dictionary in n[kind].get("said", []) if not n[kind].has("loses") else []:   # (it's said of how one moves)
 				say.call(one)

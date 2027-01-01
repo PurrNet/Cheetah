@@ -1,0 +1,11 @@
+using PurrNet.Cheetah;
+
+// latch.gd in C#
+public partial class RigLatch : SimulatedComponent
+{
+    public int Keys = 2;
+    public int Ticks;
+
+    [Simulate]
+    void Step() => Ticks++;
+}

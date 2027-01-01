@@ -33,6 +33,8 @@ typedef struct anim_clip {
     bake_clip *is;
 } anim_clip;
 
+typedef struct anim_curve anim_curve; // unity_clip_sets.inc
+
 // A controller on an avatar as the editor exported it
 typedef struct anim_pair {
     char controller[33], avatar[33];
@@ -42,7 +44,9 @@ typedef struct anim_pair {
     bool stale;
     bool written;
     char *text; // Its .json, which `is` is read from
-    char *ignored; // Its .txt's lines of what the match makes nothing of (PurrAnimators.cs's Ignored), and its clips' curves that clip_sets_played reads
+    char *ignored; // Its .txt's lines of what the match makes nothing of (PurrAnimators.cs's Ignored), and its clips' curves...
+    anim_curve *curves; // ...once clip_curves_read has read them
+    int curve_count;
     bake_controller *is; // Its bones by their paths from the avatar's root (Armature/Hips/Spine), parents first
     int *clips; // In animators.clips
     int clip_count;
@@ -160,11 +164,15 @@ static const graph_json *anim_json(const char *path, const char *body)
 // ---------------------------------------------------------------------------
 // The exports
 
+static void clip_curves_free(anim_pair *x);                          // unity_clip_sets.inc
+static void clip_looks_take(anim_pair *x, text *map, int *listed);
+
 static void animators_begin(project *p)
 {
     animators.p = p;
     for (int i = 0; i < animators.pair_count; i++) {
         anim_pair *x = &animators.pairs[i];
+        clip_curves_free(x);
         free(x->name), free(x->text), free(x->ignored), free(x->clips);
     }
     animators.pair_count = 0;
@@ -271,8 +279,8 @@ static anim_pair *anim_pair_of(const char *controller, const int64_t controller_
     x->text = disk_read(row, NULL);
     char *said = disk_read(head, NULL);
     if (x->text || said) {
-        // Of the version this reads (`PURRANIM 5 <dependency hash>`)
-        if (x->text && said && strncmp(said, "PURRANIM 5 ", 11) == 0) {
+        // Of the version this reads (`PURRANIM 6 <dependency hash>`)
+        if (x->text && said && strncmp(said, "PURRANIM 6 ", 11) == 0) {
             const char *in = strstr(said, "\nin ");
             x->ignored = in ? dup(in + 1) : NULL;
             anim_listen();
@@ -974,15 +982,18 @@ static void animator_ignored_said(const anim_pair *x)
 }
 
 // The exports the written animators play, each once, under UnityEngine.Animators, with the system that sends their
-// clips' events: NULL for none. And each pair the bake met, for the editor to export (`wanted`, the meshes' list).
-static char *animators_take(char **wanted)
+// clips' events: NULL for none. And each pair the bake met, for the editor to export (`wanted`, the meshes' list), and
+// what each machine plays of them itself (`map`).
+static char *animators_take(char **wanted, text *map)
 {
     if (!meshes.p || !animators.p) return NULL;
     animators_wanted(wanted);
     baker *b = &animators.baker;
+    int looks = 0;
     for (int i = 0; i < animators.pair_count; i++) {
-        const anim_pair *x = &animators.pairs[i];
+        anim_pair *x = &animators.pairs[i];
         if (!x->written) continue;
+        clip_looks_take(x, map, &looks);
         anim_listen();
         bake_controller_write(b, x->is);
         diag_set_sink(NULL, NULL);
@@ -996,6 +1007,7 @@ static char *animators_take(char **wanted)
         for (int k = 0; k < x->clip_count; k++) animators.clips[x->clips[k]].written = true;
         animator_ignored_said(x);
     }
+    if (looks) puts_(map, "\n]");
     if (!b->out.len) return NULL;
     bake_clips clips = {0};
     const bake_controllers none = {0}; // (whose states send events)

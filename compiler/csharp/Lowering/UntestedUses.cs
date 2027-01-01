@@ -89,7 +89,7 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // The fields of what a Godot build finds by its path, and a local a line got it into
-        static readonly string[] GodotPaths = { "godot_ray_", "godot_shape_", "godot_obstacle_", "godot_region_", "godot_link_", "godot_tilemap_" };
+        static readonly string[] GodotPaths = { "godot_ray_", "godot_shape_", "godot_obstacle_", "godot_region_", "godot_link_", "godot_tilemap_", "godot_node_", "godotReached.at_" };
 
         static bool FoundByPath(SyntaxNode at)
         {

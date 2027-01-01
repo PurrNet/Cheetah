@@ -28,11 +28,22 @@
 // a state, a motion, a layer, a bone or an ease by its place in its list, a parameter by its name (or its place, for one
 // that has none) and a clip by its name; what a part has more of (a state's transitions, a transition's conditions, a
 // tree's children) is in it. A state's `entered` and `left` list the `clipEvents` it sends as it is, by their functions.
+//
+// Where a state `leaves` what its clips don't set of the looks as it was, `lookSets` says which clip has which, by sets of
+// values that the clips always have together: [{ "clip": "C_walk", "set": 0, "swaps": true }] (packages/animator/looks.purr).
+// That word, here and in the row made of it, is what turns the package's part on: no file says it where no state leaves any.
 
 #include "bake.h"
 
 enum { BAKE_FLAG = 4 };
 enum { BAKE_MACHINES, BAKE_STATES, BAKE_MOTIONS, BAKE_LAYERS, BAKE_BONES, BAKE_EASES, BAKE_TABLES };
+
+// A clip that has a set of the looks' values, as Animator.LookSet
+typedef struct bake_look {
+    str clip;
+    int set;
+    bool swaps;
+} bake_look;
 
 typedef struct bake_controller {
     const graph_json *is;
@@ -50,6 +61,8 @@ typedef struct bake_controller {
     VEC(int) layer_machines;
     VEC(str) bones;
     VEC(str) clips; // The rows of the clips it plays
+    VEC(bake_look) looks;
+    bool tells, mixes; // tellsClips, mixesLooks
 } bake_controller;
 typedef VEC(bake_controller *) bake_controllers;
 
@@ -80,6 +93,8 @@ typedef VEC(bake_event) bake_events;
 // NULL after saying what's wrong with what's written
 bake_controller *bake_controller_read(baker *b, const graph_json *is, bool folds);
 bake_clip *bake_clip_read(baker *b, const graph_json *is);
+// Whether one of its states leaves something its other clips set of the looks: else no row says anything of them
+bool bake_controller_leaves(const bake_controller *c);
 // Their rows, added to b->out
 void bake_controller_write(baker *b, const bake_controller *c);
 void bake_clip_write(baker *b, const bake_clip *clip, bool folds);

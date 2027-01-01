@@ -431,6 +431,9 @@ namespace PurrNet.Cheetah.CSharp
                 return Refused(call, $"Simulated code can't find a node by its path. Give {(on == null || SelfEntity(on, code) ? "this class" : $"`{model.GetTypeInfo(on).Type?.Name}`")} a field for it, `[Export] public {asked.Name} {held};`, set it in the scene, and use `{(on == null ? "" : on + ".")}{held}` here.");
             }
 
+            if (name is "GetNode" or "GetNodeOrNull" && type == "Node" && method.TypeArguments.Length == 1)
+                return Refused(call, $"The match has no {method.TypeArguments[0].Name}, only nodes with a place or a simulated class. Use it in `View(() => ...)`, a `[View]` method or `_Process`.");
+
             if (IsUnityObject(method.ContainingType))
                 return Refused(call, $"`Godot.{type}.{name}()` isn't supported in simulated code. {GodotObjectAdvice(call, method)}");
             return Refused(call, $"`Godot.{type}.{name}()` isn't supported in simulated code. Use `PurrNet.Cheetah.Math`, or move this to `[View]` or `View(() => ...)`.");

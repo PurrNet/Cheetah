@@ -50,7 +50,7 @@
 #define AGED_PAIR AGED "_9100000_" AVATAR "_9000000"
 #define JAB_CLIP JAB "_7400000_" AVATAR "_9000000"
 #define WALK_CLIP WALK "_7400000_" AVATAR "_9000000"
-#define EXPORTED "PURRANIM 5 0123456789abcdef0123456789abcdef\n" // The first line of a pair's .txt
+#define EXPORTED "PURRANIM 6 0123456789abcdef0123456789abcdef\n" // The first line of a pair's .txt
 #define TO(id, guid, type) "{fileID: " #id ", guid: " guid ", type: " #type "}"
 
 // A root GameObject of the scene, `id` its number (its documents id00, id01, ...); its PurrAnimator, and a script
@@ -414,14 +414,15 @@ PURR_TEST(unity_animators_say_what_a_controller_has_that_does_nothing)
     unity_sources_free(&s);
 }
 
-// What a clip of a PurrAnimator sets on the match's objects, as its export lists its curves: a warning at the clip, once for
-// all that play it, where the object has what it sets, on or off
-PURR_TEST(unity_animators_say_what_a_clip_sets_that_does_nothing)
-{
-    make_project(FACTS(GOOD_NAMES, HITBOX));
-#define CURVE(clip, type, property, least, most, path) "curve\t" clip "\tAssets/" clip ".anim\t" type "\t" property "\t" least "\t" most "\t" path "\n"
+// The lines an export lists its clips' curves by, those that swap a sprite or a material said so
+#define A_CURVE(clip, type, property, least, most, path, swaps) \
+    "curve\t" #clip "\tAssets/" #clip ".anim\t" type "\t" property "\t" least "\t" most "\t" path "\t" ROW_##clip "\t" swaps "\n"
+#define CURVE(clip, type, property, least, most, path) A_CURVE(clip, type, property, least, most, path, "0")
+#define ROW_Jab JAB_CLIP
+#define ROW_Walk WALK_CLIP
 #define PLAYS(curves) EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\nin Assets/Fighter.controller\n" curves
-    // Fist, saved off under Fighter and Twin's hand, with a hitbox
+
+// Fist, saved off under Fighter and Twin's hand, with a hitbox
 #define A_FIST(id, above) \
     "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n  - component: {fileID: " #id "04}\n  m_Name: Fist\n" \
     "  m_IsActive: 0\n--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n" \
@@ -432,6 +433,12 @@ PURR_TEST(unity_animators_say_what_a_clip_sets_that_does_nothing)
     "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n  m_Name: " name "\n  m_IsActive: 1\n" \
     "--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n" \
     "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children:\n  - {fileID: " #hand "01}\n  m_Father: {fileID: 0}\n"
+
+// What a clip of a PurrAnimator sets on the match's objects, as its export lists its curves: a warning at the clip, once for
+// all that play it, where the object has what it sets, on or off
+PURR_TEST(unity_animators_say_what_a_clip_sets_that_does_nothing)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX));
     static const char *const ring[] = {
         HANDED(10, "Fighter", 20) ANIMATOR(10, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1") SCRIPT(10, BRAWLER) A_FIST(20, 10),
         HANDED(11, "Twin", 21) ANIMATOR(11, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0") A_FIST(21, 11),
@@ -441,29 +448,22 @@ PURR_TEST(unity_animators_say_what_a_clip_sets_that_does_nothing)
     static const struct {
         const char *curves, *said[3];
     } cases[] = {
-        {PLAYS(CURVE("Jab", "GameObject", "m_IsActive", "0", "1", "Fist")),
+        {PLAYS(CURVE(Jab, "GameObject", "m_IsActive", "0", "1", "Fist")),
          {"Assets/Jab.anim: warning: Jab turns Fist on and off, which does nothing in the match. Turn it on and off in a [Simulate] method or with an event of the clip\n"}},
-        {PLAYS(CURVE("Jab", "BoxCollider", "m_Enabled", "0", "1", "Fist") CURVE("Jab", "Brawler", "m_Enabled", "0", "0", "")
-               CURVE("Walk", "BoxCollider", "m_Size.x", "1", "2", "Fist") CURVE("Walk", "BoxCollider", "m_Size.y", "1", "2", "Fist")),
+        {PLAYS(CURVE(Jab, "BoxCollider", "m_Enabled", "0", "1", "Fist") CURVE(Jab, "Brawler", "m_Enabled", "0", "0", "")
+               CURVE(Walk, "BoxCollider", "m_Size.x", "1", "2", "Fist") CURVE(Walk, "BoxCollider", "m_Size.y", "1", "2", "Fist")),
          {"Assets/Jab.anim: warning: Jab turns Fist's BoxCollider and 1 more on and off, which does nothing in the match. Turn them on and off in a [Simulate] method "
           "or with an event of the clip\n",
           "Assets/Walk.anim: warning: Walk changes the Size of Fist's BoxCollider, which does nothing in the match. Set it in a [Simulate] method or with an event of "
           "the clip\n"}},
-        // What no one sees either: a sprite's swaps, a renderer turned off and a script's that isn't simulated
-        {PLAYS(CURVE("Jab", "SpriteRenderer", "m_Sprite", "0", "1", "Fist") CURVE("Walk", "MeshRenderer", "m_Enabled", "0", "1", "Fist")
-               CURVE("Walk", "Game.Rig", "m_Weight", "0", "1", "Fist") CURVE("Walk", "Game.Rig", "m_Bend", "0", "1", "Fist")),
-         {"Assets/Jab.anim: warning: Jab changes the Sprite of Fist's SpriteRenderer, which a PurrAnimator doesn't play. Play it with one of Unity's own Animators\n",
-          "Assets/Walk.anim: warning: Walk turns Fist's MeshRenderer on and off and changes the Weight and Bend of Fist's Rig, which a PurrAnimator doesn't play. "
-          "Play them with one of Unity's own Animators\n"}},
-        // ...after the match's, in one warning
-        {PLAYS(CURVE("Jab", "SpriteRenderer", "m_Color.a", "0", "1", "Fist") CURVE("Jab", "SpriteRenderer", "m_Enabled", "0", "1", "Fist")
-               CURVE("Jab", "GameObject", "m_IsActive", "0", "1", "Fist")),
-         {"Assets/Jab.anim: warning: Jab turns Fist and 1 more on and off and changes the Color of Fist's SpriteRenderer, which does nothing under a PurrAnimator. "
-          "Do it with an event of the clip\n"}},
+        // ...beside what each machine shows itself
+        {PLAYS(CURVE(Jab, "SpriteRenderer", "m_Color.a", "0", "1", "Fist") CURVE(Jab, "SpriteRenderer", "m_Enabled", "0", "1", "Fist")
+               CURVE(Jab, "GameObject", "m_IsActive", "0", "1", "Fist")),
+         {"Assets/Jab.anim: warning: Jab turns Fist on and off, which does nothing in the match. Turn it on and off in a [Simulate] method or with an event of the clip\n"}},
         // None of what is as the clip has it or may be, and of what isn't there
-        {PLAYS(CURVE("Jab", "GameObject", "m_IsActive", "0", "0", "Fist") CURVE("Jab", "GameObject", "m_IsActive", "0", "1", "Foot")
-               CURVE("Jab", "Game.Rig", "m_Weight", "1", "1", "Fist") CURVE("Jab", "SphereCollider", "m_Radius", "0", "1", "Fist")
-               CURVE("Walk", "BoxCollider", "m_Size.x", "1", "1", "Fist")), {NULL}},
+        {PLAYS(CURVE(Jab, "GameObject", "m_IsActive", "0", "0", "Fist") CURVE(Jab, "GameObject", "m_IsActive", "0", "1", "Foot")
+               CURVE(Jab, "Game.Rig", "m_Weight", "1", "1", "Fist") CURVE(Jab, "SphereCollider", "m_Radius", "0", "1", "Fist")
+               CURVE(Walk, "BoxCollider", "m_Size.x", "1", "1", "Fist")), {NULL}},
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         write_export(PAIR, ".txt", cases[i].curves);
@@ -476,6 +476,61 @@ PURR_TEST(unity_animators_say_what_a_clip_sets_that_does_nothing)
         PURR_CHECK(times(said, ".anim: warning: ") == count);
         unity_sources_free(&s);
     }
+}
+
+static const char *source_of(const unity_sources *s, const char *path)
+{
+    for (int i = 0; i < s->count; i++) {
+        if (strcmp(s->items[i].path, path) == 0) return s->items[i].text;
+    }
+    return NULL;
+}
+
+// What the clips change of the looks, which each machine plays itself: the map lists it, without what's the match's, and the
+// controller tells what plays. Where a state leaves what it doesn't set, its rows say which clip has what
+PURR_TEST(unity_animators_list_the_looks_their_clips_change)
+{
+    make_project(FACTS(GOOD_NAMES, HITBOX));
+    static const char *const ring[] = {
+        HANDED(10, "Fighter", 20) ANIMATOR(10, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1") SCRIPT(10, BRAWLER) A_FIST(20, 10), NULL,
+    };
+    write_scene("Arena.unity", "a41e0000000000000000000000000100", ring);
+    write_export(PAIR, ".txt", PLAYS(A_CURVE(Jab, "SpriteRenderer", "m_Sprite", "0", "1", "Fist", "1") CURVE(Jab, "GameObject", "m_IsActive", "0", "1", "Fist")
+                                     CURVE(Jab, "SpriteRenderer", "m_Color.a", "1", "1", "Fist") CURVE(Jab, "Light", "m_Intensity", "0", "1", "Gone")
+                                     CURVE(Walk, "SpriteRenderer", "m_Color.a", "0", "1", "Fist") CURVE(Walk, "SpriteRenderer", "m_Color.r", "0", "1", "Fist")));
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, 1));
+#define FIST(property, set) "{\"path\": \"Fist\", \"type\": \"SpriteRenderer\", \"property\": \"" property "\", \"set\": " set "}"
+#define OF_PAIR "\"controller\": \"" CONTROLLER "\", \"controllerFile\": 9100000, \"avatar\": \"" AVATAR "\", \"avatarFile\": 9000000, "
+    PURR_CHECK(has(s.map, OF_PAIR "\"mixed\": false, \"curves\": [" FIST("m_Sprite", "0") ", " FIST("m_Color.a", "0") ", " FIST("m_Color.r", "0") "]}"));
+    const char *rows = source_of(&s, UNITY_ANIMATORS_PATH);
+    PURR_CHECK(has(rows, "    tellsClips = true,\n    hash = ") && lacks(rows, "LookSet") && lacks(rows, "leaves = true"));
+    unity_sources_free(&s);
+    // Jab leaves the red that Walk sets, which has no sprite to set
+    char export[4096];
+    snprintf(export, sizeof export, controller_export, PAIR, "Punch");
+    char *jab = strstr(export, "\"path\": \"Base Layer.Jab\"");
+    PURR_CHECK(jab != NULL);
+    if (!jab) return;
+    static const char leaves[] = "\"leaves\": true, ";
+    memmove(jab + sizeof leaves - 1, jab, strlen(jab) + 1);
+    memcpy(jab, leaves, sizeof leaves - 1);
+    write_export(PAIR, ".json", export);
+    PURR_CHECK(bake_saying(&s, said, sizeof said, 1));
+    PURR_CHECK(has(s.map, OF_PAIR "\"mixed\": true, \"curves\": [" FIST("m_Sprite", "0") ", " FIST("m_Color.a", "1") ", " FIST("m_Color.r", "2") "]}"));
+    rows = source_of(&s, UNITY_ANIMATORS_PATH);
+    PURR_CHECK(has(rows, "    looks = [Animator.LookSet { clip = Animator.Clip.C_" JAB_CLIP ", swaps = true }, "
+                         "Animator.LookSet { clip = Animator.Clip.C_" WALK_CLIP ", set = 1 }, Animator.LookSet { clip = Animator.Clip.C_" JAB_CLIP ", set = 1 }, "
+                         "Animator.LookSet { clip = Animator.Clip.C_" WALK_CLIP ", set = 2 }],\n    lookSets = 3,\n    mixesLooks = true,\n"));
+    PURR_CHECK(times(rows, "leaves = true") == 1);
+    unity_sources_free(&s);
+    // None of it for one whose clips change none
+    write_export(PAIR, ".txt", PLAYS(""));
+    PURR_CHECK(bake_saying(&s, said, sizeof said, 1));
+    PURR_CHECK(lacks(s.map, "\"looks\"") && lacks(source_of(&s, UNITY_ANIMATORS_PATH), "tellsClips"));
+    unity_sources_free(&s);
 }
 
 // Two parameters whose names have one hash, which code finds them by, are an error at the controller, and two clip events'

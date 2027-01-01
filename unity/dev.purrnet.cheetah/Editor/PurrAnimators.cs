@@ -23,9 +23,9 @@ namespace PurrNet.Cheetah.Editor
     // PURRCLIP) with what's said of it (<clip>.json). As PurrMeshes: before a build what is missing or stale, after one
     // what the build listed that wasn't, and the game is built again with it.
     // Nothing is said of it: the Console is for what needs fixing.
-    static class PurrAnimators
+    static partial class PurrAnimators
     {
-        const uint Version = 5; // Of the exports: purr reads this one alone (unity_animators.inc)
+        const uint Version = 6; // Of the exports: purr reads this one alone (unity_animators.inc)
         const uint SamplesVersion = 1; // ...and of a .clip's samples (animator_bridge.c)
         const string AvatarFix = "In the model's Rig tab select Generic or Humanoid, choose Create From This Model and Apply. " +
             "Assign the Avatar under that model to PurrAnimator, keeping the model separate from the gameplay prefab.";
@@ -410,6 +410,7 @@ namespace PurrNet.Cheetah.Editor
                     ("cycleOffsetParameter", Parameter(state.cycleOffsetParameterActive, state.cycleOffsetParameter, n)),
                     ("mirror", Bool(state.mirror)), ("mirrorParameter", Parameter(state.mirrorParameterActive, state.mirrorParameter, n)),
                     ("timeParameter", Parameter(state.timeParameterActive, state.timeParameter, n)),
+                    ("leaves", state.writeDefaultValues ? null : "true"),
                     ("transitions", List(Transitions(state.transitions, n)))));
             }
             // Layers: Any State's transitions (its machines' all, the root's first), a mask, a synced layer's motions
@@ -444,7 +445,7 @@ namespace PurrNet.Cheetah.Editor
                 done.Add(name);
             }
             ignored = Ignored(controller, layers, n);
-            foreach (var clip in n.clips.Select(c => c.Item1).Distinct()) Curves(clip, ignored);
+            foreach (var clip in n.clips.Select(c => c.Item1).Distinct()) Curves(clip, n.nameOf(clip, false), ignored);
             // Unity before 6.4, and a controller with Evaluate Transitions On Start off, begins in the default state
 #if UNITY_6000_4_OR_NEWER
             var asks = controller.evaluateEntryTransitionsOnStart;
@@ -512,13 +513,13 @@ namespace PurrNet.Cheetah.Editor
         }
 
         // The clip's curves that aren't a place, a turn, a size or a muscle, a line each: purr knows which of them are the match's,
-        // and says so at the clip (unity_clip_sets.inc). One that swaps a sprite or a material goes from 0 to 1
-        static void Curves(AnimationClip clip, List<string> lines)
+        // and lists the others for each machine to play itself (unity_clip_sets.inc). One of things with nothing between them (an
+        // enum's, or a sprite or a material, which goes from 0 to 1) says so: a blend shows one of the two
+        static void Curves(AnimationClip clip, string row, List<string> lines)
         {
-            void Say(EditorCurveBinding b, float least, float most)
+            void Say(EditorCurveBinding b, float least, float most, bool swaps)
             {
-                var ours = b.type.Namespace == null || (b.type.Namespace != "UnityEngine" && !b.type.Namespace.StartsWith("PurrNet.Cheetah", StringComparison.Ordinal));
-                var parts = new[] { "curve", clip.name, AssetDatabase.GetAssetPath(clip), ours ? b.type.FullName : b.type.Name, b.propertyName, Num(least), Num(most), b.path };
+                var parts = new[] { "curve", clip.name, AssetDatabase.GetAssetPath(clip), TypeName(b.type), b.propertyName, Num(least), Num(most), b.path, row, swaps ? "1" : "0" };
                 lines.Add(string.Join("\t", parts.Select(p => p.Replace('\t', ' ').Replace('\n', ' '))));
             }
             foreach (var b in AnimationUtility.GetCurveBindings(clip))
@@ -526,11 +527,31 @@ namespace PurrNet.Cheetah.Editor
                 if (b.type == null || typeof(Transform).IsAssignableFrom(b.type) || b.type == typeof(Animator)) continue; // (none: its script is gone)
                 if (b.type == typeof(GameObject) && b.propertyName != "m_IsActive") continue;
                 var keys = AnimationUtility.GetEditorCurve(clip, b)?.keys;
-                if (keys != null && keys.Length > 0) Say(b, keys.Min(k => k.value), keys.Max(k => k.value));
+                if (keys != null && keys.Length > 0) Say(b, keys.Min(k => k.value), keys.Max(k => k.value), b.isDiscreteCurve);
             }
+#if UNITY_7000_0_OR_NEWER
+            foreach (var b in Steps(clip))
+            {
+                if (b.type == null || (b.type == typeof(GameObject) && b.propertyName != "m_IsActive")) continue;
+                var keys = AnimationUtility.GetDiscreteCurve(clip, b);
+                if (keys != null && keys.Length > 0) Say(b, keys.Min(k => k.value), keys.Max(k => k.value), true);
+            }
+#endif
             foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip))
-                if (b.type != null) Say(b, 0, 1);
+                if (b.type != null) Say(b, 0, 1, true);
         }
+
+#if UNITY_7000_0_OR_NEWER
+        // Its curves of values with nothing between them (an enum, an object turned on), which Unity 7 doesn't list with the others
+        static IEnumerable<EditorCurveBinding> Steps(AnimationClip clip)
+        {
+            var others = new HashSet<(string, Type, string)>(AnimationUtility.GetCurveBindings(clip).Select(b => (b.path, b.type, b.propertyName)));
+            return AnimationUtility.GetDiscreteCurveBindings(clip).Where(b => !others.Contains((b.path, b.type, b.propertyName)));
+        }
+#endif
+
+        static string TypeName(Type of) =>
+            of.Namespace == null || (of.Namespace != "UnityEngine" && !of.Namespace.StartsWith("PurrNet.Cheetah", StringComparison.Ordinal)) ? of.FullName : of.Name;
 
         static void Referred(Motion motion, Numbers n, Action<string> say)
         {
@@ -1041,7 +1062,7 @@ namespace PurrNet.Cheetah.Editor
             if (objectOn != null)
                 Debug.LogFormat(LogType.Warning, LogOption.NoStacktrace, clip, "{0}",
                     $"purr: event \"{objectOn}\" of the clip {clip.name} ({AssetDatabase.GetAssetPath(clip)}) has an Object parameter, which isn't supported. Only its Float, Int and String are sent. Clear the Object, or pass its name or path as a String.");
-            File.WriteAllText(Path.Combine(Folder, name + ".json"), Row(("name", Text("C_" + name)), ("called", Text(clip.name)),
+            File.WriteAllText(Path.Combine(Folder, name + ".json"), Row(("name", Text("C_" + name)), ("called", Text(ObjectName(clip))), // (its hash finds its copy, PurrLooks)
                 ("file", Text($"animators/{name}.clip")), ("length", Num(clip.length)), ("loop", Bool(clip.isLooping)), ("frames", Int(frames)),
                 ("tracks", Int(tracks)), ("trackOf", List(Array.ConvertAll(trackOf, Int))), ("rooted", Bool(rooted)), ("events", List(events))) + "\n");
         }

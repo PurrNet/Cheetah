@@ -1310,7 +1310,7 @@ func _var_decl(class_level := false) -> Dictionary:
 			v.type = _toks[_i + 1].text
 		_skip_func(false)
 		return v
-	if class_level and _is(_peek(), ":=") and _nodes_of(v, 1):
+	if class_level and _is(_peek(), ":=") and (_nodes_of(v, 1) or _any_nodes_of(v, 1)):
 		return v
 	if _is(_peek(), ":") and _is(_toks[_i + 1], "="):   # `var x: = 3`
 		_i += 1
@@ -1328,6 +1328,8 @@ func _var_decl(class_level := false) -> Dictionary:
 		# initializer so `$PurrAnimator` isn't parsed as match code.
 		if class_level and v.type in PurrLower.PARTS_OF_NODE:
 			_skip_func(false)
+			return v
+		if class_level and _is(_peek(), "=") and _any_nodes_of(v, 1):
 			return v
 		if _accept("="):
 			v.value = _expr()
@@ -1485,6 +1487,43 @@ func _nodes_of(v: Dictionary, ahead: int) -> bool:
 	if maybe:
 		v["maybe"] = true
 	v["wheels" if type == "VehicleWheel3D" else "cars" if type == PurrLowerVehicle.PEDALS else "rays" if type in RAY_NODES else "navs" if NAV_MEMBERS.has(type) else "shapes"] = paths
+	_end_line()
+	return true
+
+
+# A field that holds any other node of the scene, or several, by their paths: `@onready var door: Door = $"../Door"`,
+# `[$Left, $Right]`. The paths go in the field's `nodes`, for the build to find in each scene (PurrLowerNode.link). false, with
+# nothing read, for any other value
+func _any_nodes_of(v: Dictionary, ahead: int) -> bool:
+	var from := _i
+	_i += ahead
+	var many := _accept("[")
+	var paths := []
+	var maybe := true
+	var said := ""
+	while not _is(_peek(), "]"):
+		maybe = maybe and "get_node_or_null" in [_peek().text, _peek(2).text]
+		var path := _node_path()
+		if path == "" or path.begins_with("/"):
+			_i = from
+			return false
+		paths.append(path)
+		if _accept("as"):
+			if _peek().k != "ident" or _peek().text in PurrLower.PARTS_OF_NODE or said != "" and said != _peek().text:
+				_i = from
+				return false
+			said = _next().text
+		if not many or not _accept(","):
+			break
+	if many and (paths.is_empty() or not _accept("]")) or _peek().k != "newline" or v.type != "" and v.type.begins_with("Array[") != many:
+		_i = from
+		return false
+	if v.type == "":
+		v["untyped"] = said == ""
+		v.type = ("Array[%s]" if many else "%s") % (said if said != "" else "Node")
+	v["nodes"] = paths
+	if maybe:
+		v["maybe"] = true
 	_end_line()
 	return true
 
@@ -2074,7 +2113,7 @@ func _primary() -> Dictionary:
 				_i -= 1
 				var path := _node_path()
 				if path != "":
-					return {"k": "scene_node", "text": t.text + path.trim_prefix("%"), "car": _car, "line": t.line, "col": t.col}
+					return {"k": "scene_node", "text": t.text + path.trim_prefix(t.text), "path": path, "car": _car, "line": t.line, "col": t.col}
 				if t.text == "$":
 					_i += 1
 				else:

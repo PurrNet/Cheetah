@@ -6,15 +6,15 @@
 // under whom; and heroes go by what is under the carts beside them, in its order
 
 component Cart { [Position] float2 at; float2 way; int number; int left; [Native] long tainted; }
-component Box { [Position] float2 at; int moved; [Native] long tainted; [Native] long touched; } // Its place is its cart's: `at` is on it
+component Box { [Position] float2 at; int moved; int number; [Native] long tainted; [Native] long touched; } // Its place is its cart's: `at` is on it
 component Label { [Position] float2 at; int moved; [Native] long tainted; [Native] long touched; }
 
-void Come(float2 at, float2 way, int number, int left, mut World world)
+void Come(float2 at, float2 way, int number, int left, int boxes, mut World world)
 {
     var cart = Spawn(Cart { at = at, way = way, number = number, left = left });
     for (var k = 0; k < number % 4; k++)
     {
-        var box = Spawn(Box { at = float2(k, 0) });
+        var box = Spawn(Box { at = float2(k, 0), number = boxes + k });
         box.SetParent(cart, false);
         if (k % 2 == 0) Spawn(Label { at = float2(0, 1) }).SetParent(box, false);
     }
@@ -31,7 +31,12 @@ event(EarlySpawned) Fill(with Main)
 event(EarlySpawned) Fill(with Main, mut World world)
 {
     mut var random = Random(Random.NextInt(1000000));
-    for (var i = 0; i < 14; i++) Come(Anywhere(random, 34), Anywhere(random, 0.1), i, 0, world);
+    mut var boxes = 0;
+    for (var i = 0; i < 14; i++)
+    {
+        Come(Anywhere(random, 34), Anywhere(random, 0.1), i, 0, boxes, world);
+        boxes += i % 4;
+    }
 }
 #endif
 
@@ -46,7 +51,7 @@ system Hatch(mut Nest nest, mut World world)
     if (nest.until > 0) return;
     nest.until = 60 + Random.NextInt(100);
     nest.came += 1;
-    Come(nest.at, float2(Random.NextFloat() - 0.5, Random.NextFloat() - 0.5) * 0.2, 1 + Random.NextInt(3), 60 + Random.NextInt(160), world);
+    Come(nest.at, float2(Random.NextFloat() - 0.5, Random.NextFloat() - 0.5) * 0.2, 1 + Random.NextInt(3), 60 + Random.NextInt(160), 0, world);
 }
 
 // Puts one box on another cart, or down, or on its own again, where it's the first then
@@ -137,41 +142,34 @@ system Roll(mut Cart cart)
 }
 
 #if !BROODS
-// The match's own work: now and then a box goes to another cart, or down, and a label to another box. It's the n-th of all
-// there are, and in a sharded world a neighbour's come and go (`tainted`)
+// The match's own work: now and then a box goes to another cart, or down, and a label to another box. Which is by its
+// number: how many a shard has, and in what order, is its own. In a split world it's marked: a client may not have the one
+// it goes to yet, or only a copy of it, which the code waits for
 [After(Roll)]
-system Load(mut Box box, query (with Cart) carts, World world, Time time)
+system Load(mut Box box, query (Cart c) carts, World world, Time time)
 {
     if (Random.NextInt(80) != 0) return;
-    mut var left = Random.NextInt(18);
+    var left = Random.NextInt(18);
     box.moved += 1;
 #if SHARDS
     box.tainted = time.tick + 1;
 #endif
     if (Carried(world, this)) box.touched = time.tick + 1;
     if (left > 13) this.SetParent(default, false);
-    foreach (var row in carts)
-    {
-        if (left == 0) this.SetParent(row.entity, false);
-        left -= 1;
-    }
+    foreach (var row in carts) if (row.c.number == left) this.SetParent(row.entity, false);
 }
 
 [After(Load)]
-system Stick(mut Label label, query (with Box) boxes, World world, Time time)
+system Stick(mut Label label, query (Box b) boxes, World world, Time time)
 {
     if (Random.NextInt(100) != 0) return;
-    mut var left = Random.NextInt(24);
+    var left = Random.NextInt(24);
     label.moved += 1;
 #if SHARDS
     label.tainted = time.tick + 1;
 #endif
     if (Carried(world, this)) label.touched = time.tick + 1;
-    foreach (var row in boxes)
-    {
-        if (left == 0) this.SetParent(row.entity, false);
-        left -= 1;
-    }
+    foreach (var row in boxes) if (row.b.number == left) this.SetParent(row.entity, false);
 }
 
 #endif
@@ -182,13 +180,17 @@ system Stick(mut Label label, query (with Box) boxes, World world, Time time)
 #else
 [After(Stick)]
 #endif
-system Take(Controls input, mut Hero hero, with Owner, query (with Box) boxes, mut World world, Time time)
+system Take(Controls input, mut Hero hero, with Owner, query (Box b) boxes, mut World world, Time time)
 {
     if (hero.cooling > 0) { hero.cooling -= 1; return; }
     if (!input.act) return;
     hero.cooling = 12;
+#if SHARDS
+    hero.tainted = time.tick + 1;
+#endif
     mut Entity best = default;
     mut var near = 16.0;
+    mut var number = 0;
     foreach (var row in boxes)
     {
         var on = world.Parent(row.entity);
@@ -200,7 +202,7 @@ system Take(Controls input, mut Hero hero, with Owner, query (with Box) boxes, m
         }
         if (!world.TryGet<Cart>(on, out var cart)) continue;
         var far = Math.LengthSq(cart.at - hero.at);
-        if (far < near) { near = far; best = row.entity; }
+        if (far < near || (far == near && row.b.number < number)) { near = far; best = row.entity; number = row.b.number; }
     }
     if (!world.Exists(best)) return;
     best.SetParent(this, false);

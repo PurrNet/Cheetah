@@ -2260,6 +2260,11 @@ purr_e2e_test(shards_events) # What's told to the match, heard by every region's
 purr_e2e_test(shards_flood) # ...and far more events than that: those crossing the borders don't wait behind them
 purr_e2e_test(shards_crossing) # A walker crossing into the next region in a crowd, and how long it stands still
 purr_e2e_test(shards_guess) # A tick kept by its hash, and another player's guessed input that goes on past it
+purr_e2e_test(shards_trees) # Things under things, put under others, made and destroyed across every border
+purr_add_game(purrc_e2e_shards_trees_range EMBED SOURCES e2e/shards_trees.purr NAME game DEFINES RANGE # ...with a predictionRange, for an engine
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/shards_trees_range_test.c")
+target_include_directories(purrc_e2e_shards_trees_range PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_shards_trees_range COMMAND purrc_e2e_shards_trees_range)
 purr_e2e_test(shards_visibility) # A visibility group the root keeps, read on every shard and changed from a region
 purr_e2e_test(prefabs SOURCES e2e/prefabs.purr e2e/prefabs.tprefab)
 purr_e2e_test(prefab_loose SOURCES e2e/prefab_loose.purr e2e/prefab_loose.tprefab) # Made with the tree, under nothing
@@ -3271,6 +3276,7 @@ purr_e2e_test(made_objects) # What a [Made] function makes where a look runs it
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_kept_loops) # ...and one the match has no more is said where a loop reads it, and nowhere else
+purr_e2e_test(objects_loop_writes) # ...and what one changes in an object is what it reads after that, whoever has a copy of the world
 purr_e2e_test(objects_back)    # ...of which one that goes is found again once it's back
 purr_e2e_test(objects_back_hidden) # ...also where the match hid it for a while
 purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its worlds have no heap
@@ -3682,6 +3688,11 @@ add_test(NAME purrc_many_kinds_codegen
         "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/e2e/many_kinds.purr"
         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purr/many_kinds_predict"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/many_kinds_codegen.cmake")
+# ...and a loop taken from a kind alike is the one that kind's own would be
+add_test(NAME purrc_rows_alike
+    COMMAND "${CMAKE_COMMAND}" "-DPURRC=${PURRC_PATH}" "-DPROGRAMS=${CMAKE_CURRENT_SOURCE_DIR}/e2e"
+        "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/purr/rows_alike"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/rows_alike.cmake")
 purr_e2e_test(previous NO_TEST) # `previous` query bindings: the tick's start whatever ran since, on threads one thread's world, no part of the world
 # ...and the same game with every loop gone through plainly (NO_LOOP_INDEXES), which prints the same tick by tick.
 # Both are run by purrc_previous_same alone, which fails where either fails its own checks
@@ -4359,7 +4370,8 @@ if(kept_kinds) # ...and things under others in a world cut in four, where a neig
         target_link_libraries(${target} PRIVATE purr_platform)
         target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
     endif()
-    add_test(NAME ${target} COMMAND ${target} --seed 1 --frames 300)
+    add_test(NAME ${target} COMMAND ${target} --seeds 5 --frames 300)
+    add_test(NAME ${target}_ring COMMAND ${target} --seed 7106 --frames 220) # A server once went round a ring of its own for good here
 endif()
 purr_e2e_test(predict_fields) # Attribute-only input: no custom method or repair path
 purr_e2e_test(tracked) # TrackedTransform: in steps, the same everywhere, followed on in a guess

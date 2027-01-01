@@ -1,0 +1,8 @@
+using PurrNet.Cheetah;
+
+// door.gd in C#
+public partial class RigDoor : SimulatedIdentity
+{
+    public int Turns;
+    public void Turn() => Turns++;
+}
