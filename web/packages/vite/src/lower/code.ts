@@ -5555,7 +5555,7 @@ export class Code {
 
     /** `this.hand.push(...this.deck.splice(0, 4))`: a `splice` in the middle of a line, which gives what it takes out. */
     private cutOut(node: ts.CallExpression, place: ts.Expression, of: PType, isWhole: boolean): Value {
-        const [from, some, ...put] = node.arguments, on = skipOuter(place), call = ts.isCallExpression(on) && ts.isPropertyAccessExpression(on.expression) ? on.expression.name.text : "";
+        const [from, some, ...put] = node.arguments, on = skipOuter(place), call = ts.isCallExpression(on) && ts.isPropertyAccessExpression(on.expression) && this.isList(on.expression.expression) ? on.expression.name.text : "";
         if (from && !put.length && (ts.isArrayLiteralExpression(on) || NEW_LISTS.has(call) || ORDERS.has(call) && this.sortOfCopy(on))) { // [...this.deck].sort(...).splice(0, 3)
             const list = this.expression(place);
             this.support.add("purrTaken").add("purrTakenOf");
