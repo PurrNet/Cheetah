@@ -1,0 +1,206 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+enum Seeker_Mode { WAIT = 0, CHASE = 1, FLEE = 2 }
+
+const float Seeker_REACH = 12.5;
+
+component Seeker
+{
+    float shown_from = 30.0;
+    Seeker_Mode mode = Seeker_Mode.WAIT;
+    int target = 0;
+    List<PlayerID> helpers;
+    Map<PlayerID, float> hits;
+    Entity leader;
+    bool wanted = false;
+}
+
+singleton SeekerStatics
+{
+    int hunted = 0;
+}
+
+[Tick]
+system Seeker__seek(mut Seeker seeker, World world)
+{
+    seeker.wanted = Seeker__chases_me(Godot.OwnerOf(world, this)) || Seeker_is_helper(Godot.OwnerOf(world, this));
+    if (world.Exists(seeker.leader) && (Seeker__chases_me(Godot.OwnerOf(world, this)) at seeker.leader))
+    {
+        seeker.target = world.Get<Seeker>(seeker.leader).target;
+    }
+}
+
+bool Seeker_get_near_hit__value() given (Seeker seeker)
+{
+    return seeker.target != 0;
+}
+
+bool Seeker__chases_me(PlayerID player) given (Seeker seeker)
+{
+    return Godot.PlayerOfInt(seeker.target) == player;
+}
+
+predict Seeker__chases_me_asked(PlayerID player, with Seeker)
+{
+    return Seeker__chases_me(player);
+}
+
+bool Seeker_is_helper(PlayerID player) given (Seeker seeker)
+{
+    return seeker.helpers.Contains(player) && !Seeker_get_near_hit__value();
+}
+
+predict Seeker_is_helper_asked(PlayerID player, with Seeker)
+{
+    return Seeker_is_helper(player);
+}
+
+bool Seeker__is_seen(PlayerID player) given (Seeker seeker, Box3D.Body body)
+{
+    PurrPlayerCamera cam = PurrPlayerCamera.Of(player);
+    Debug.Assert(seeker.shown_from > 0.0, "nobody would see it");
+    if (!Seeker_in_front(cam))
+    {
+        Debug.Log($"behind {Godot.NumberOf(player, 0)} at {cam.position}");
+        return false;
+    }
+    return Math.Distance(cam.position, body.position) < seeker.shown_from;
+}
+
+predict Seeker__is_seen_asked(PlayerID player, with Seeker)
+{
+    return Seeker__is_seen(player);
+}
+
+bool Seeker__by_mode(PlayerID player) given (Seeker seeker, SeekerStatics seekerStatics, World world)
+{
+    if (seeker.mode == Seeker_Mode.CHASE)
+    {
+        return (seeker.hits.Get(player) ?? 0.0) > 1.5;
+    }
+    else if (seeker.mode == Seeker_Mode.FLEE)
+    {
+        return (player != default ? true : false);
+    }
+    else
+    {
+        return player == Godot.PlayerOfInt(seekerStatics.hunted) || world.Exists(seeker.leader) && (Seeker__chases_me(player) at seeker.leader);
+    }
+}
+
+predict Seeker__by_mode_asked(PlayerID player, with Seeker)
+{
+    return Seeker__by_mode(player);
+}
+
+bool Seeker__nearest_is_theirs(PlayerID player) given (World world, query (Seeker seeker) everySeeker, Entity me)
+{
+    mut Entity nearest = default;
+    mut float far = Seeker_REACH;
+    foreach (var other in everySeeker)
+    {
+        float away = Math.Length(world.Get<Box3D.Body>(other.entity).velocity) + Math.Abs(other.seeker.shown_from);
+        if (other.entity != me && away < far)
+        {
+            far = away;
+            nearest = other.entity;
+        }
+    }
+    if (!world.Exists(nearest))
+    {
+        return false;
+    }
+    return Godot.PlayerOfInt(world.Get<Seeker>(nearest).target) == player;
+}
+
+predict Seeker__nearest_is_theirs_asked(PlayerID player, with Seeker)
+{
+    return Seeker__nearest_is_theirs(player);
+}
+
+bool Seeker__has_any(PlayerID _player) given (Seeker seeker)
+{
+    if (!(seeker.target != 0))
+    {
+        return false;
+    }
+    return seeker.target != 0;
+}
+
+predict Seeker__has_any_asked(PlayerID player, with Seeker)
+{
+    return Seeker__has_any(player);
+}
+
+bool Seeker__on_their_side(PlayerID player) given (Box3D.Body body)
+{
+    return PurrPlayerCamera.Of(player).position.x * body.position.x > 0.0;
+}
+
+predict Seeker__on_their_side_asked(PlayerID player, with Seeker)
+{
+    return Seeker__on_their_side(player);
+}
+
+bool Seeker_in_front(PurrPlayerCamera cam) given (Box3D.Body body)
+{
+    return Math.Dot((body.position - cam.position), PurrCameraLookingBack(cam.rotation) * float3(0, 0, -1)) > 0.0;
+}
+
+event(EarlySpawned) FillMain(with Main, mut Box3D.Physics physics)
+{
+    physics.gravity = float3(0.0, -9.8, 0.0);
+    physics.touchesPerBody = true;
+    physics.dampFirst = true;
+    physics.frictionMix = Box3D.Mix.Minimum;
+    physics.bounceMix = Box3D.Mix.Added;
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    PlayerID OwnerOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Owner>(e, out var o)) return o.player;
+        return default;
+    }
+    PlayerID PlayerOfInt(int id)
+    {
+        return id <= 0 ? default : PlayerID(id - 1);
+    }
+    int ToInt(string s)
+    {
+        mut int whole = 0;
+        mut int sign = 1;
+        for (mut int i = 0; i < s.length; i++)
+        {
+            string one = s.Substring(i, 1);
+            int digit = "0123456789".IndexOf(one);
+            if (one == ".") break;
+            if (digit >= 0) whole = whole * 10 + digit;
+            else if (whole == 0 && one == "-") sign = -sign;
+        }
+        return whole * sign;
+    }
+    int NumberOf(PlayerID player, int nobody)
+    {
+        return player == default ? nobody : Godot.ToInt($"{player}") + 1;
+    }
+}
+
+// plain values: 

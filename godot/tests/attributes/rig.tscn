@@ -2,6 +2,8 @@
 
 [ext_resource type="Script" path="res://tests/attributes/track.gd" id="track"]
 [ext_resource type="Script" path="res://tests/attributes/bystander.gd" id="bystander"]
+[ext_resource type="Script" path="res://tests/attributes/drone.gd" id="drone"]
+[ext_resource type="Script" path="res://tests/attributes/beacon.gd" id="beacon"]
 [ext_resource type="PackedScene" path="res://tests/attributes/racer.tscn" id="racer"]
 
 [node name="Rig" type="Node3D"]
@@ -13,3 +15,20 @@ bystander = NodePath("../Bystander")
 
 [node name="Bystander" type="Node3D" parent="."]
 script = ExtResource("bystander")
+
+[node name="Camera" type="Camera3D" parent="."]
+current = true
+
+[node name="HostsDrone" type="Node3D" parent="."]
+script = ExtResource("drone")
+
+[node name="GuestsDrone" type="Node3D" parent="."]
+script = ExtResource("drone")
+seat = 1
+
+[node name="HostsBeacon" type="Node3D" parent="."]
+script = ExtResource("beacon")
+side = -1.0
+
+[node name="GuestsBeacon" type="Node3D" parent="."]
+script = ExtResource("beacon")

@@ -39,12 +39,22 @@ class _Needs:
 	func key() -> String:
 		return "%s%d%s%s%d%s%d%s%s%s%d%s%s%s%s%d%d%d%d%d%d%s%d%d" % [inputs, comp, parents, statics, xf, time, time_scale, devices, screen, actions, world, physics, view_time, queries, me, layers, character, character3d, chunks_streaming, animator, agent, random, vehicle, angles]
 
+	## How many parts of the match it changes, its random numbers among them
+	func written() -> int:
+		return [comp, xf, angles, time_scale, world, layers, character, character3d, vehicle, chunks_streaming, animator, agent].count(2) \
+			+ parents.values().count(2) + statics.values().count(2) + int(random)
+
+	## How many of what only the code of a player's tick has: their input, and the match as they saw it
+	func of_players() -> int:
+		return inputs.size() + int(screen) + int(devices) + int(actions) + int(view_time)
+
 
 const TYPES := PurrLower.TYPES
 
 var lower: PurrLower
 var info: Dictionary
-## "system", "event", "command", "helper" (a Purr function), "const" (a field's first value)
+## "system", "event", "command", "helper" (a Purr function), "filter" (a SimulatedSystem's `#@should_predict`), "const" (a
+## field's first value)
 var command_params := {}
 var by_class := false    # a command's code as one class's function (PurrLower._command): its node is handed to it
 var input_self := ""     # in one of the input's own functions: the input, whose fields are named bare
@@ -725,7 +735,7 @@ func _block(stmts: Array, depth: int) -> Array:
 				out.append({"text": pad + "}", "line": s.line})
 			"return":
 				if s.value != null:
-					if kind != "helper":
+					if not kind in ["helper", "filter"]:
 						err(s, "PGD0010", "This function returns nothing. Write `return` alone.")
 						continue
 					var rv := expr(lower.resources.wanted(s.value, ret_type))
@@ -1454,7 +1464,8 @@ func _written_list(s: Dictionary, it: Dictionary, pad: String, out: Array) -> Ar
 # for it: an inner block's statement is met before the one holding it, and kept
 func _needs_now() -> Array:
 	return [needs.xf, needs.character + needs.character3d + needs.vehicle, needs.comp, needs.world, needs.layers, needs.animator,
-		needs.parents.size(), needs.agent]
+		needs.parents.size(), needs.agent, needs.written() + sys_params.values().filter(func(p: Dictionary) -> bool: return p.mode == 2).size() if lower.filters.any else 0,
+		needs.of_players() if lower.filters.any else 0]
 
 
 func _note_firsts(s: Dictionary, had: Array) -> void:
@@ -1468,7 +1479,7 @@ func _note_firsts(s: Dictionary, had: Array) -> void:
 				lower.note_place(info.name, firsts[key], info.file)
 
 
-const FIRSTS := ["xf", "character", "write", "world", "layers", "animator", "parents", "agent"]
+const FIRSTS := ["xf", "character", "write", "world", "layers", "animator", "parents", "agent", "changes", "of_players"]
 
 
 # ---------------------------------------------------------------------------
@@ -3149,6 +3160,12 @@ func _record_slot(e: Dictionary, cur_type: String, incoming: String) -> bool:
 	return true
 
 
+# An array or a dictionary, `e` of the type `type`, goes where one of players does (`other`): it holds players as well
+func _of_players_too(e: Dictionary, type: String, other: String) -> void:
+	if PurrLower.parse_generic(type).size() > 1 and PurrLower.has_player_type(other) and PurrLower.merge_player_type(type, other) != type:
+		_record_slot(e, type, other)
+
+
 # A target as the script wrote it, for a message: `seeker`, `self.seeker`, `node.seeker`
 func _gd_text(t: Dictionary) -> String:
 	match t.k:
@@ -3226,7 +3243,7 @@ func _kept_as(r: Array, type: String) -> String:
 		return "int(%s)" % r[0] if type == "int" and r[1] == "float" else r[0]
 	if type.begins_with("Enum:") and r[1] == "int":
 		return "%s(%s)" % [lower.purr_of_ctx(type), r[0]]
-	if type == "bool" and r[1] in ["int", "float"]:
+	if type == "bool" and r[1] in ["int", "float", "PlayerID"]:
 		return _truth(r)[0]
 	if type in ["Vector2i", "Vector3i", "Vector4i"] and r[1] == type.trim_suffix("i") or type in ["Vector2", "Vector3", "Vector4"] and r[1] == type + "i":
 		return "%s(%s)" % [lower.purr_of_ctx(type), r[0]]
@@ -5979,6 +5996,8 @@ func _called(e: Dictionary) -> Array:
 			if changes:
 				list = _changeable(on, list)
 			return PurrLowerLists.with_function(self, e, list[0], list[1], callee.name)
+		if list[1].begins_with("Query:"):
+			return _read_in_a_loop(e, list[1])
 		_ahead.resize(began)   # some other `map` or `filter`: asked again below
 		lower.errors.resize(said)
 	if callee.k == "attr" and callee.name in ["size", "keys", "values", "find_key"]:
@@ -6671,8 +6690,7 @@ func _called(e: Dictionary) -> Array:
 		lower._class_helpers[none] = "bool %s(query (with %s) rows)\n{\n    foreach (var row in rows) return false;\n    return true;\n}" % [none, q_cls]
 		return ["%s(%s)" % [none, o[0]], "bool"]
 	if o[1].begins_with("Query:"):
-		err(e, "PGD0022", "`Simulated.find_all(%s)` has `size()` and `is_empty()` in simulated code, and is read in a loop: `for %s: %s in Simulated.find_all(%s):`." % [o[1].substr(6), o[1].substr(6).to_snake_case(), o[1].substr(6), o[1].substr(6)])
-		return ["", ""]
+		return _read_in_a_loop(e, o[1])
 	if _without(e, o[1] + "." + name):
 		return ["", ""]
 	if not (e.has("makes") and o[1] == "?"):   # (a copy PurrLowerPacked wrote, of what was said to need a type)
@@ -7102,6 +7120,13 @@ func _collision_call(e: Dictionary, of: String, name: String) -> Array:
 	return ["%s.%s" % [one, m[0]], m[1] if m[1] != "" else _vec()]
 
 
+# A method that `Simulated.find_all(Enemy)` doesn't have in the match
+func _read_in_a_loop(e: Dictionary, type: String) -> Array:
+	var cls := type.substr(6)
+	err(e, "PGD0022", "`Simulated.find_all(%s)` has `size()` and `is_empty()` in simulated code, and is read in a loop: `for %s: %s in Simulated.find_all(%s):`." % [cls, cls.to_snake_case(), cls, cls])
+	return ["", ""]
+
+
 # What a condition makes of a value: a collision is whether there was one, as Godot's is null for none
 static func _there(r: Array) -> Array:
 	return [r[0] + ".there", "bool"] if r[1] == "Collision" else r
@@ -7145,7 +7170,7 @@ func _truth(r: Array, inside := false) -> Array:
 	if r[0] != "" and r[1] == "PackedScene":
 		var text := "%s >= 0" % _under(r[0], _HOLDS[">="])
 		return ["(%s)" % text if inside else text, "bool"]
-	if r[0] != "" and (r[1] in ["int", "float", "String"] or r[1].begins_with("Vector")):
+	if r[0] != "" and (r[1] in ["int", "float", "String", "PlayerID"] or r[1].begins_with("Vector")):   # (no player is 0 in a script)
 		var text := "%s != %s" % [_under(r[0], _HOLDS["=="]), {"int": "0", "float": "0.0", "String": "\"\""}.get(r[1], "default")]
 		return ["(%s)" % text if inside else text, "bool"]
 	if r[0] != "" and (r[1].begins_with("Array[") or r[1].begins_with("Dictionary[")):   # `if tags:`, true where it holds anything
@@ -7292,14 +7317,14 @@ func _own_call(e: Dictionary, name: String) -> Array:
 			if not planning:
 				lower._want_super(cls, its)
 			return _helper_call(e, its, cls, "%s_%s_Super" % [cls, name])
-		if not copy.is_empty() and not ci.cmd_names.has(name) and not name.begins_with("_") and not ci.bound_sim.has(name):
+		if not copy.is_empty() and not ci.cmd_names.has(name) and (not name.begins_with("_") or ci.filters.has(name)) and not ci.bound_sim.has(name):
 			called[name] = true
 			return _helper_call(e, copy, cls)
 		for f in ci.funcs:
 			if f.name == name and (ci.cmd_names.has(name) or f.get("rpc", false)):
 				err(e, "PGD0072", "Simulated code can't call command `%s`. Call a helper, or send it from local code with `Simulated.send_command(node.%s, [...])`." % [name, name])
 				return ["", ""]
-			if f.name == name and f.read and not name.begins_with("_") and not ci.bound_sim.has(name) and not ci.bound_local.has(name):
+			if f.name == name and f.read and (not name.begins_with("_") or ci.filters.has(name)) and not ci.bound_sim.has(name) and not ci.bound_local.has(name):
 				called[name] = true
 				return _helper_call(e, f, cls)
 	return []
@@ -7693,7 +7718,7 @@ func _other_call(e: Dictionary, o: String, other: String, name: String, texts: P
 # The helper `name` a node of `other` runs: its class's or the nearest ancestor's first, then that of each class under
 # `other` that writes it again, whose nodes run theirs, as Godot's do: [[class, function], ...], [] for none
 func _variants(other: String, name: String) -> Array:
-	if not lower._classes.has(other) or name.begins_with("_"):
+	if not lower._classes.has(other) or name.begins_with("_") and not lower._classes[other].filters.has(name):
 		return []
 	var found: Array = lower.nearest_run(other, name)
 	if found.is_empty():
@@ -7821,6 +7846,7 @@ func _given(e: Dictionary, f: Dictionary, cls: String) -> Array:
 		elif p_ctx == "PlayerID" and ar[1] == "int":
 			code = _as_player_id(ar)
 		else:
+			_of_players_too(e.args[ai], ar[1], p_ctx)
 			code = _kept_as(ar, p_ctx)
 		texts.append(code)
 	return texts + _defaults(e, f, cls)
@@ -9031,6 +9057,9 @@ func _array_method(e: Dictionary, recv: String, arr_type: String, name: String, 
 			return _as_player_id(a)
 		return _kept_as([texts[idx], a[1]], elem_ctx)
 	if name in ["append_array", "assign"] and args.size() == 1:
+		_of_players_too(e.args[0], args[0][1], arr_type)
+		if not recv_node.is_empty():
+			_of_players_too(recv_node, arr_type, args[0][1])
 		texts = [_kept_as([texts[0], args[0][1]], arr_type)]
 	if e.get("may", false):   # (of a data class, with null as what's looked for or given: purr_lower_data.gd)
 		return PurrLowerLists.may_be_null(self, recv, elem_ctx, name, texts)
@@ -9452,7 +9481,7 @@ func _sys_param_call(e: Dictionary, pid: String, name: String) -> Array:
 			lower.physics = true
 			_lets_go(e, me(), "Entity:" + sp.cls if sp.cls != "" else "Entity")
 			return ["Godot.MoveAndSlide(physics, %s, character, time.dt)" % bvar, "bool"]
-	if sp.kind == "comp" and not name.begins_with("_"):
+	if sp.kind == "comp" and (not name.begins_with("_") or lower._classes[sp.cls].filters.has(name)):
 		var chain: Array = lower._classes[sp.cls].get("chain", [sp.cls])
 		for i in range(chain.size() - 1, -1, -1):
 			var hcls: String = chain[i]
@@ -10481,6 +10510,14 @@ func _gd_src(e: Dictionary) -> String:
 			return "%s.%s" % [_gd_src(e.obj), e.name]
 		"index":
 			return "%s[%s]" % [_gd_src(e.obj), _gd_src(e.index)]
+		"data_some":
+			return _gd_src(e.e)
+		"data_get":
+			return "%s.get(%s)" % [_gd_src(e.obj), _gd_src(e.index)]
+		"data_raw":
+			return _gd_src(_kept[e.text]) if _kept.has(e.text) else "it"
+		"lambda":
+			return "func(...)"
 		"call":
 			var args := PackedStringArray()
 			for a in e.args:
@@ -10537,7 +10574,7 @@ func _camera_sent(e: Dictionary) -> String:
 
 
 # `PlayerCamera.of(player)`: any player's camera, as their input in this tick says, read in the world
-# (PurrPlayerCamera.Of). In the tick, a handler or a command, which have the world; a helper is handed the camera
+# (PurrPlayerCamera.Of). In any code of the match, which has the world; what waits or is a worker is handed the camera
 func _player_camera_call(e: Dictionary, name: String) -> Array:
 	if name != "of":
 		err(e, "PGD0022", "`PlayerCamera` has one function, `of`: `PlayerCamera.of(player)`.")
@@ -10553,8 +10590,8 @@ func _player_camera_call(e: Dictionary, name: String) -> Array:
 	if _waits:
 		err(e, "PGD0111", "`PlayerCamera.of` reads the players' inputs, which are a tick's, and `%s` waits (`await`). Read it in the node's tick and keep what you need in a field." % fname)
 		return ["", ""]
-	if kind == "helper" and not info.get("bound_sim", {}).has(fname):
-		err(e, "PGD0111", "`PlayerCamera.of` reads the players' inputs in the match, and `%s` is a helper. Read it in the tick or the handler that calls `%s`, and hand the camera on: `func %s(cam: PlayerCamera)`." % [fname, fname, fname])
+	if worker:
+		err(e, "PGD0111", "`PlayerCamera.of` reads the match, and `%s` is a worker, which has only what it is passed. Read it in the tick and keep what you need in a field." % fname)
 		return ["", ""]
 	return ["PurrPlayerCamera.Of(%s)" % _as_player_id(p), "PlayerCamera"]
 
