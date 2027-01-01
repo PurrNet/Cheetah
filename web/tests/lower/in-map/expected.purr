@@ -1,0 +1,99 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+settings
+{
+    title = "in-map";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Unit
+{
+    List<int> bag;
+    int hp;
+}
+
+component Squad
+{
+    Map<int, Entity<Unit>> byId;
+    PlayerID who;
+    int asked;
+}
+
+void Unit_constructor(int? hp) given (mut Unit purrSelf)
+{
+    int purrOwn_hp = hp ?? 1;
+    purrSelf.hp = purrOwn_hp;
+}
+
+void Unit_hit(int by) given (mut Unit purrSelf)
+{
+    purrSelf.hp -= by;
+}
+
+int Squad_next() given (mut Squad purrSelf)
+{
+    return ++purrSelf.asked;
+}
+
+event(EarlySpawned) Squad_open(with Main)
+{
+    Spawn(Squad, Transform);
+}
+
+[Tick]
+system Squad_go(mut Squad purrSelf, mut World purrWorld)
+{
+    mut Map<string, Entity<Unit>> named = default;
+    named["a"] = Unit_new(1, Spawn(Unit, Transform));
+    purrWorld.Edit<Unit>(named["a"], purrEdit2)
+    {
+        purrEdit2.hp += 5;
+    }
+    var purrOnce3 = named.Get("a");
+    var purrOn4 = purrOnce3!;
+    int purrValue5 = Squad_next();
+    purrWorld.Edit<Unit>(purrOn4, purrEdit5)
+    {
+        purrEdit5.hp = purrValue5;
+    }
+    purrWorld.Edit<Unit>(named["a"], purrEdit6)
+    {
+        purrEdit6.hp += 1;
+    }
+    Unit_hit(2) at named["a"];
+    purrWorld.Edit<Unit>(named["a"], purrEdit7)
+    {
+        purrEdit7.bag.Add(3);
+    }
+    var purrOnce8 = named.Get("a");
+    purrWorld.Edit<Unit>(purrOnce8!, purrEdit9)
+    {
+        purrEdit9.bag[0] = 4;
+    }
+    var purrOnce10 = named.Get("a");
+    float3 purrValue11 = float3(1, 1, 1);
+    purrWorld.Edit<Transform>(purrOnce10!, purrEdit11)
+    {
+        purrEdit11.position = purrValue11;
+    }
+    named["a"].Add(Owner { player = purrSelf.who });
+    named["a"].SetParent(this);
+    purrSelf.byId[3] = named["a"];
+    var purrOnce13 = purrSelf.byId.Get(Squad_next());
+    var purrOn14 = purrOnce13!;
+    var purrWas15 = purrWorld.Get<Unit>(purrOnce13!).hp;
+    int purrValue16 = purrWas15 - Squad_next();
+    purrWorld.Edit<Unit>(purrOn14, purrEdit16)
+    {
+        purrEdit16.hp = purrValue16;
+    }
+    purrSelf.byId[3].Destroy();
+}
+
+Entity<Unit> Unit_new(int? hp, Entity<Unit> purrMade)
+{
+    Unit_constructor(hp) at purrMade;
+    return purrMade;
+}

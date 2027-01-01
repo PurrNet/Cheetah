@@ -4593,6 +4593,11 @@ export class Code {
         let value = this.expression(node);
         if (value.missing) throw this.mayBeUndefined(node);
         if (value.optional && asksBefore(node)) value = found(value); // `this.path?.length`: the chain asks whether there is one (chained)
+        if (value.optional && (value.type.k === "entity" || value.type.k === "defined")) { // `this.byId.get(3)!.hp -= 1`, where skipOuter took the ! off
+            let at: ts.Node = node.parent;
+            while (ts.isParenthesizedExpression(at)) at = at.parent;
+            if (ts.isNonNullExpression(at)) return this.receiver(at);
+        }
         return value.strength === undefined ? value : { ...value, code: held(value, STRENGTH["."]), strength: undefined };
     }
 
@@ -4701,7 +4706,7 @@ export class Code {
         }
         if (ts.isNonNullExpression(node)) {
             const innerExpr = skipOuter(node.expression), done = this.done.get(innerExpr);
-            if (done) return done;
+            if (done) return done.optional ? found(done) : done;
             if (ts.isCallExpression(innerExpr) && ts.isPropertyAccessExpression(innerExpr.expression)
                 && innerExpr.expression.name.text === "get" && this.isMap(innerExpr.expression.expression)) {
                 const map = this.receiver(innerExpr.expression.expression);
