@@ -104,6 +104,9 @@ export function ownName(checker: ts.TypeChecker, symbol: ts.Symbol | undefined):
     return symbol.name;
 }
 
+/** The package's own whose use says which physics a game has. */
+const PHYSICS_NAMES: readonly string[] = ["Physics3D", "Physics2D", "PurrMeshCollider"];
+
 /** Whether holdsSimulated may find something in a file of this text. */
 export function mayHoldSimulated(text: string): boolean {
     return SIMULATED_TEXT.test(text) || /\bextends\b|@\s*[\w(/]/.test(text);
@@ -322,7 +325,7 @@ export class Classes {
         // Top-level `export const Name = defineEntity({ ... })` bundles
         for (const file of files) ts.forEachChild(file, node => this.findEntity(file, node));
         // Scan files for Physics3D/Physics2D usage (e.g. queries/joints/gravity in methods) before ordering checks
-        for (const file of files) this.scanPhysics(file);
+        for (const file of files) this.scanPhysics(file, new Set(PHYSICS_NAMES));
         for (const file of files) this.scanBodies(file);
         // Those above a class first, so an override knows what it replaces
         const depth = (c: SimClass) => { let n = 0; for (let at = c.base; at; at = at.base) n++; return n; };
@@ -1449,13 +1452,19 @@ export class Classes {
         return dim !== null && (!some || this.entities.some(ent => ent.hasBody && ent.slots.some(s => s.kind === "simulated" && s.cls === cls)));
     }
 
-    private scanPhysics(node: ts.Node): void {
-        if (ts.isIdentifier(node) && (node.text === "Physics3D" || node.text === "Physics2D" || node.text === "PurrMeshCollider")) {
+    /** The physics that `node` uses. `names`: what the file calls them. An import alone uses none. */
+    private scanPhysics(node: ts.Node, names: Set<string>): void {
+        if (ts.isImportDeclaration(node)) {
+            const named = node.importClause?.namedBindings;
+            if (named && ts.isNamedImports(named)) for (const one of named.elements) if (one.propertyName && PHYSICS_NAMES.includes(one.propertyName.text)) names.add(one.name.text);
+            return;
+        }
+        if (ts.isIdentifier(node) && names.has(node.text)) {
             const own = ownName(this.checker, this.checker.getSymbolAtLocation(node));
             if (own === "Physics3D" || own === "PurrMeshCollider") this.usePhysics(3, node);
             else if (own === "Physics2D") this.usePhysics(2, node);
         }
-        node.forEachChild(child => this.scanPhysics(child));
+        node.forEachChild(child => this.scanPhysics(child, names));
     }
 
     /** What the simulated files name of a Body that isn't its Body component's: a component the body must have to say it. */
