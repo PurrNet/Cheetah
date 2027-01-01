@@ -1,6 +1,7 @@
 // What web.mjs asks of a project's TypeScript, in a process of its own, which a hang or a crash ends alone:
 //   node take.mjs <asked.json>   { do: "look" | "mark" | "lower", folder, vite, out, chosen, purr }
-// look: its scripts with a class the match could have, and TypeScript's own errors. mark: web.mjs's marks written.
+// look: its scripts with a class the match could have, and TypeScript's own errors. mark: web.mjs's marks written, on the classes
+// that extend an engine's object.
 // lower: @purrnet/vite's lowering of it, with its Purr in the folder `purr`.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -57,7 +58,8 @@ function driven(program, all) {
 }
 
 function mark({ all: program, files }) {
-    const all = lines(files), whole = asked.chosen.includes("."), tops = new Set(all.filter((one) => one.ticks && !one.plain && (whole || asked.chosen.includes(at(one.file.fileName)))).map((one) => one.top.name));
+    const all = lines(files), isEngines = (one) => !!one.top.base && !/Simulated$/.test(one.top.base);
+    const whole = asked.chosen.includes("."), tops = new Set(all.filter((one) => one.ticks && !one.plain && isEngines(one) && (whole || asked.chosen.includes(at(one.file.fileName)))).map((one) => one.top.name));
     const taken = all.filter((one) => tops.has(one.top.name) && one.ticks), calledByAnother = driven(program, all), edits = new Map(), ported = new Map();
     for (const { node, file, base, top, name } of taken) {
         const own = edits.get(file) ?? edits.set(file, []).get(file), uses = new Set(["Simulated"]), first = top.name === name;
@@ -99,7 +101,7 @@ function mark({ all: program, files }) {
         for (const [from, to, by] of own.sort((a, b) => b[0] - a[0] || b[1] - a[1])) text = text.slice(0, from) + by + text.slice(to);
         writeFileSync(file.fileName, `import { ${[...own.uses].sort().join(", ")} } from "@purrnet/cheetah";\n${text}`);
     }
-    const plain = all.filter((one) => one.ticks && one.plain).map((one) => ({ path: at(one.file.fileName), why: `${one.name} shows things or runs the page, by its name or its base` }));
+    const plain = all.filter((one) => one.ticks && one.plain && isEngines(one)).map((one) => ({ path: at(one.file.fileName), why: `${one.name} shows things or runs the page, by its name or its base` }));
     return { ported: [...ported].map(([path, why]) => ({ path, why })), plain: plain.filter((one) => !ported.has(one.path)), changed: [...ported.keys()] };
 }
 
