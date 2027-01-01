@@ -35,6 +35,9 @@ namespace PurrNet.Cheetah.CSharp
         // them stands for any).
         void ReportThread(SyntaxNode at, string id, string message, string asks = null)
         {
+            // A [ShouldPredict] method that changes what these are about is refused for it (Identity.ShouldPredict)
+            if (code.Predicts && (id == "PCS0900" || id == "PCS0905" || id == "PCS0931"))
+                return;
             // What moves another entity after the animation moves a bone, for this tick: an event would come after the step had
             // placed it again, and the bone has no script to hear it
             if (id == "PCS0903" && code.Method != null && HasStageOrder(code.Method, "After", 2))

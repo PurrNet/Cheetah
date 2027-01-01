@@ -440,6 +440,8 @@ namespace PurrNet.Cheetah.CSharp
         // own properties, which for another node goes in a method of its class
         string GodotObjectAdvice(InvocationExpressionSyntax call, IMethodSymbol method)
         {
+            if (method.Name == "IsInstanceValid" && call.ArgumentList.Arguments.Count == 1 && IsIdentity(model.GetTypeInfo(call.ArgumentList.Arguments[0].Expression).Type))
+                return $"Write `{call.ArgumentList.Arguments[0]} != null`.";
             var receiver = ReceiverOf(call);
             bool own = receiver is null or ThisExpressionSyntax or BaseExpressionSyntax;
             if (GodotInstead(call, method) is not string line || !own && !IsIdentity(model.GetTypeInfo(receiver).Type))

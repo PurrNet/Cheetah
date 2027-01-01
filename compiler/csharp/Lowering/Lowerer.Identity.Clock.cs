@@ -119,7 +119,7 @@ namespace PurrNet.Cheetah.CSharp
                 (staticCode.ContainsKey(property) || propertiesJudged.TryGetValue(property, out var reason) && reason != null))
                 return true;
             return method != null && (lowered.Contains(method.OriginalDefinition) || queued.Contains(method.OriginalDefinition) || madeCalls.Contains(method)
-                || Entries.Any(k => Has(method, k)) && !(Has(method, "Command") && Has(method, "Local")));
+                || MethodMarks.Any(k => Has(method, k)) && !(Has(method, "Command") && Has(method, "Local")));
         }
 
         // Unity waits a frame where it is asked to wait no time, and the simulation's frame is the tick

@@ -170,6 +170,13 @@
       "notes": "A method of the host's own code, marked, that simulated code calls on its own entity, on another or statically; the call's values are sent with the tick and each machine plays the method once, or once the server confirmed it."
     },
     {
+      "id": "should-predict",
+      "tier": 2,
+      "title": "The game's own filters of what a client predicts",
+      "sharedCore": "compiler/src (predict Name(...) in .purr)",
+      "notes": "A marked method of an object, or a static one of several components, asked for the player this machine plays: whether it predicts the object, in place of the prediction settings."
+    },
+    {
       "id": "native-functions",
       "tier": 2,
       "title": "Synchronous native functions on caller-owned values and buffers",

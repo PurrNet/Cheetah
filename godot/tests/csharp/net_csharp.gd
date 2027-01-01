@@ -3,13 +3,15 @@
 ## - Local PurrLay relay (`-- relay <node> <relay_local.mjs> <relay.mjs> <port>` + optional `migrate`)
 ## Verifies both C# Player bodies spawn, client D movement replicates to host, host Arena.Restart() [Command]
 ## replicates to client ([On<Restarted>, Local] + View(() => ...)), and ticks stay verified with 0 resyncs. The packets
-## the client sends beside the match, C#'s and GDScript's, come back to it (PacketsTalk.cs).
+## the client sends beside the match, C#'s and GDScript's, come back to it (PacketsTalk.cs). Of the hunters and the banners
+## the client predicts the ones [ShouldPredict] says yes to for its player, and no other (Hunter.cs, Banner.cs).
 extends SceneTree
 
 const PORT := 45881
 const RESULT := "user://net_cs_client.json"
 const READY := "user://net_cs_client_ready"
 const LIMIT_MS := 60000
+const Client := preload("res://tests/csharp/net_client_csharp.gd")
 
 var migrate := false
 var left_match := false
@@ -90,6 +92,8 @@ func _process(_delta: float) -> bool:
 			return _finish(["couldn't start C# client Godot process"])
 		print("C# host: open at %s, client started (pid %d)" % [room, client])
 
+	current_scene.get_node("Camera").position.x = -5.0   # on the host's banner's side, and the client's on the other
+
 	# Track remote client player movement (+X) and send Arena.Restart() once it has moved
 	for p in _players(current_scene):
 		if not bool(p.call("GetIsOwner")):
@@ -141,6 +145,9 @@ func _process(_delta: float) -> bool:
 				failures.append("host: client held D and moved %.2f on host" % client_moved)
 			if not sent_restart:
 				failures.append("host: Arena.Restart() command was never sent")
+			var ages := Client.ages_of(current_scene)
+			if ages.any(func(age: int) -> bool: return age != ages[0]):
+				failures.append("host: it runs the match, so it has each hunter and banner as old as the others: %s" % [ages])
 			if helper != null:
 				var arena := current_scene.get_node("Arena")
 				var failure := str(helper.call("TallyFailure", arena, int(r.get("player", 0)), true))
