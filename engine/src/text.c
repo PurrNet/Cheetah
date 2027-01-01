@@ -32,6 +32,7 @@
 PURR_THREAD_LOCAL char **purr_scratch_slots;
 PURR_THREAD_LOCAL char *purr_pack_memory; // Set by purr_pack_use (pack_load.c)
 PURR_THREAD_LOCAL uint64_t purr_scratch_top;   // The top of the stack: an offset (purr/text.h)
+PURR_THREAD_LOCAL bool purr_scratch_rows;
 PURR_THREAD_LOCAL uint32_t purr_scratch_moves; // Resets to a mark so far (purr/text.h)
 typedef struct scratch_piece {
     uint64_t start; // Its first offset: a slot's start

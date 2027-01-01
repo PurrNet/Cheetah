@@ -28,7 +28,7 @@ static comp_mask shared_type_mask(const type t)
     return shared_type_mask_of(t, &been);
 }
 
-static comp_mask shared_decl_fields_mask(const decl *d)
+comp_mask shared_decl_fields_mask(const decl *d)
 {
     comp_mask m = mask_none();
     if (!d) return m;
