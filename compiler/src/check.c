@@ -3367,6 +3367,14 @@ static bool slots_reach(const checker *c, const expr *e)
     return true;
 }
 
+// Says that a grid's cell can't be changed where it is, and how to change it: false, for what asks whether it can
+static bool refuse_cell(const expr *target)
+{
+    diag_error_purr(target->at, "a grid's cell is a copy, so it can't be changed in place");
+    diag_note("copy it, change it, and put it back: 'mut var c = cells[p]; c.x = 5; cells[p] = c;'");
+    return false;
+}
+
 // A container that's an element of another, or in one, changed where it is:
 // `rows[i].Add(x)`, `rows[i][j] = v`, `squads[i].men[j] = v`,
 // `buckets[key].Add(e)` (which adds the key, as `buckets[key] = ...` does).
@@ -3375,6 +3383,8 @@ static bool slots_reach(const checker *c, const expr *e)
 static bool element_in_place(const checker *c, const expr *receiver)
 {
     if (slots_reach(c, receiver)) return true;
+    for (const expr *e = receiver; through_element(e); e = e->object)
+        if (e->kind == E_INDEX && e->object->type.kind == TY_GRID) return refuse_cell(receiver);
     diag_error_purr(receiver->at, "an indexed element is a copy, so what it holds can't be changed in place");
     diag_note("copy it, change it, and put it back: 'mut var e = items[i]; e.parts.Add(x); items[i] = e;'");
     return false;
@@ -3418,11 +3428,13 @@ static bool goes_around(const checker *c, const expr *place, const decl *m)
 // `pools[key].Dequeue()`, `rooms[i].queue.Enqueue(x)`, as a container's own methods do (element_in_place), and any
 // struct's in a language with objects. Generated
 // code hands the method the element's slot (gen_routine_call). A method that's handed a world, something else to change
-// or an Action could move the element while it runs, so the element is a copy to it as to any other struct's.
+// or an Action could move the element while it runs, so the element is a copy to it as to any other struct's. In Purr's
+// own a parallel loop's own element is one too: a step writes it whole, beside the list it reads.
 static bool method_in_place(const checker *c, const expr *receiver, const decl *m)
 {
     if (!m->owner || m->is_extern || m->is_async) return false;
     if (!in_objects(c) && !attribute_named(m->owner, "InPlace")) return false;
+    if (!in_objects(c) && c->parallel && c->parallel->value && receiver->kind == E_INDEX && same_place(receiver->object, c->parallel->value)) return false;
     for (int i = 0; i < m->params.count; i++) {
         const param *p = &m->params.items[i];
         if (p->mode == PARAM_MUT || p->type.kind == TY_WORLD || p->type.kind == TY_ACTION || p->type.kind == TY_QUERY) return false;
@@ -3459,11 +3471,7 @@ static bool element_path_in_place(const checker *c, const expr *target)
             why = "it's in a list or a map inside the element";
         }
     }
-    if (cell) {
-        diag_error_purr(target->at, "a grid's cell is a copy, so it can't be changed in place");
-        diag_note("copy it, change it, and put it back: 'mut var c = cells[p]; c.x = 5; cells[p] = c;'");
-        return false;
-    }
+    if (cell) return refuse_cell(target);
     if (!why) return true;
     diag_error_purr(target->at, "an indexed element is a copy, so it can't be changed in place: %s", why);
     diag_note("copy it, change it, and put it back: 'mut var e = items[i]; e.x = 5; items[i] = e;'");
@@ -17814,6 +17822,43 @@ static void share_property_place(expr *e)
     for (int i = 0; i < e->args.count; i++) share_property_place(e->args.items[i]);
 }
 
+// Whether a value of `t` can have a list, an array or a map of `item`s in it, or be one
+static bool holds_items_in(const type t, const type item, type_walk *been)
+{
+    const bool items = t.kind == TY_LIST || t.kind == TY_ARRAY || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID;
+    if (!items && !has_fields(t) && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
+    if (!type_walk_new(been, t.decl)) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        const type part = t.decl->fields.items[i].type;
+        if ((items && same_type(part, item)) || holds_items_in(part, item, been)) return true;
+    }
+    return false;
+}
+
+static bool holds_items(const type t, const type item)
+{
+    type_walk been = {0};
+    return holds_items_in(t, item, &been);
+}
+
+// A property of a list's element whose value can be the list itself: `rows[0].from = rows;`. In the languages the front ends
+// lower, the value is that very list, and shows what the setter changes. Here it's a copy from before, as Purr's values are,
+// and nothing would say so, but for a language with objects, where it is that list (objects.h). An array's element, which a
+// setter was always handed where it is, isn't asked.
+static bool handed_its_own(const checker *c, const expr *target, const type value)
+{
+    if (in_objects(c)) return false;
+    bool slot = false, own = false;
+    for (const expr *e = target->object; through_element(e); e = e->object) slot = slot || (e->kind == E_INDEX && e->object->type.kind != TY_ARRAY);
+    if (!slot || diag_host_of(target->at) == DIAG_HOST_PURR) return false;
+    for (const expr *e = target->object; through_element(e); e = e->object) own = own || (e->kind == E_INDEX && holds_items(value, e->type));
+    if (!own) return false;
+    diag_error_rule(target->at, "'" STR_FMT "' can't be set on this element where it is: its type can hold the collection the element "
+                    "is in, which it would get as it was before", STR_ARG(target->property->name));
+    diag_note("give it only what it needs of the collection, or if the element is a struct, set it on a copy and put that back");
+    return true;
+}
+
 static void check_assign(checker *c, const stmt *s)
 {
     // What an assignment writes through isn't read by it: the x of `x = 1`, `x.y += 2` and `x[i]++`
@@ -17855,8 +17900,14 @@ static void check_assign(checker *c, const stmt *s)
         set->at = s->target->at;
         set->end = s->target->end;
         set->object = s->target->object;
-        for (const expr *part = set->object; part && (part->kind == E_MEMBER || part->kind == E_INDEX); part = part->object)
-            if (part->kind == E_INDEX && part->object->type.kind == TY_ARRAY) c->prog->property_slots = true;
+        // rows[i].half = v: the setter is handed the element's slot, or none past the end, which it does nothing for. (An
+        // object in a store is handed as it is)
+        if (through_element(set->object) && !set->object->type.decl->is_shared) {
+            if (!element_in_place(c, set->object) || handed_its_own(c, s->target, target)) return;
+            // As a field of it: a step writes its element whole. (With objects, steps that change any go one after another)
+            if (c->parallel && !in_objects(c) && !check_step_write(c, s->target, NULL)) return;
+            c->prog->property_slots = true;
+        }
         set->property = prop;
         set->name = prop->name;
         decl *method = prop->set;
@@ -18024,6 +18075,7 @@ static type check_step_value(checker *c, expr *e)
     c->step_assignment = true;
     check_assign(c, e->step);
     c->step_assignment = outer_step;
+    e->object = e->step->property_set; // A property's setter is a part of the step, where all that looks for calls comes to it
     // Its value is read, where a statement's isn't
     const expr *root = e->lhs;
     while (root->kind == E_MEMBER || root->kind == E_INDEX) root = root->object;
@@ -24030,7 +24082,7 @@ static void warn_unused_locals(checker *c)
     if (c->unused.count > 1) qsort(c->unused.items, (size_t)c->unused.count, sizeof(stmt *), unused_order);
     for (int i = 0; i < c->unused.count; i++) {
         const stmt *s = c->unused.items[i];
-        if (change_handed(s)) continue;
+        if (change_handed(s) || diag_said_read(s->name_at, s->name)) continue;
         diag_warning(s->name_at, "local '" STR_FMT "' is never used", STR_ARG(s->name));
         const expr *acts = acting_call(s->value);
         fix f = {.kind = FIX_UNUSED_LOCAL, .at = s->name_at, .local = s};

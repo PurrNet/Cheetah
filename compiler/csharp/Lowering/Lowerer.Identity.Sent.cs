@@ -66,6 +66,7 @@ namespace PurrNet.Cheetah.CSharp
             // A message in the game's own names: one written in a name's place (`itOut`, `items[iAt]` for `i`) is that name.
             string Said(string message, Location location)
             {
+                message = WithoutNotes(message);
                 for (var at = location; at != null && at.IsInSource && Trees.TryGetValue(at.SourceTree, out var tree); at = Location.Create(tree.Original, Before(at.SourceTree, tree.Changes, at.SourceSpan)))
                 {
                     if (!Copies.TryGetValue(at.SourceTree, out var copies))

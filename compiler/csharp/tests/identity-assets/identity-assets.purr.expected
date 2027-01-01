@@ -155,7 +155,10 @@ int TurretBlueprint_Total(TurretBlueprint self)
 {
     mut int sum = self.cost;
     foreach (var step in self.upgradeCosts) sum += step;
+    mut int raised = 0;
+    if (sum > self.cost) raised = sum - self.cost;
     return sum;
+    //purr:read raised
 }
 
 int TurretBlueprint_CostAt(TurretBlueprint self, int level)

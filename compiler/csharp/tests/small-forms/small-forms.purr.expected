@@ -47,6 +47,22 @@ event(EarlySpawned) Rules_Setup(with Main)
     Spawn(Pack, Transform { localPosition = float3(3, 0, 0) });
 }
 
+[Tick]
+system Rules_Charge(mut Toll toll)
+{
+    toll.paid += 2;
+}
+
+[Tick]
+system Rules_Count(query (Pack pack) packs, mut Toll toll)
+{
+    foreach (var row in packs)
+    {
+        if (row.pack.asked > 1000) toll.paid++;
+    }
+    //purr:read row packs
+}
+
 component Pack
 {
     int ordered;
@@ -65,6 +81,7 @@ component Pack
     int twice;
     int near;
     int far;
+    int halved;
     List<Tuple2<int, int>> pairs = [];
     Queue<Tuple2<int, int>> line = Queue<Tuple2<int, int>> { };
     Stack<Tuple2<int, int>> pile = Stack<Tuple2<int, int>> { };
@@ -79,17 +96,35 @@ component Pack
     int named;
     int parted;
     int unnamed;
+    int loud;
+    int last;
+    int over;
     int? best;
     Side side;
     Slot slot;
+
+    int Loud
+    {
+        get
+        {
+            return loud;
+        }
+        set
+        {
+            _ = loud;
+            loud = value;
+        }
+    }
 }
 
-event(Spawned) Pack_OnSpawned(Transform transform, mut Pack pack, World world)
+event(Spawned) Pack_OnSpawned(mut Transform transform, mut Pack pack, World world)
 {
     Pack_Pairs();
     Pack_Kept();
     Pack_Friends();
+    Pack_Halves();
     Pack_Asked();
+    Pack_Unheard();
 }
 
 struct Tool
@@ -214,6 +249,11 @@ void Board_Threats() given (mut Board board)
     Board_Threats_Wake(board.foe, 50);
     Board_Threats_Again(board.foe);
     board.woken = board.foe.anger;
+}
+
+singleton Toll
+{
+    int paid;
 }
 
 enum Side
@@ -429,6 +469,18 @@ void Pack_Friends() given (Transform transform, mut Pack pack, World world, Enti
     if ((pack.aim != null ? pack.goal == null || !UnityVector3Equals(pack.aim!, pack.goal!) : pack.goal != null)) pack.near += 100000;
 }
 
+void Pack_Halves() given (mut Pack pack)
+{
+    mut var purse = Purse_New(40);
+    purse.Pay(5);
+    purse.Pay(10);
+    purse.Skip();
+    mut var sack = Sack { };
+    sack.Fill(4);
+    sack.Jolt();
+    pack.halved = purse.Worth * 100 + sack.weight * 10 + sack.shaken;
+}
+
 void Pack_Asked() given (Transform transform, mut Pack pack, World world, Entity self)
 {
     if (ValueNamed(Pack_Next(), out int first) && first < 5) pack.named += first;
@@ -485,6 +537,72 @@ void Pack_Asked() given (Transform transform, mut Pack pack, World world, Entity
     if (pack.best != null && pack.best != null && ValueNamed(pack.best!, out int got)) pack.unnamed += got * 10000;
 }
 
+void Pack_Unheard() given (mut Transform transform, mut Pack pack)
+{
+    _ = purr_value {
+        mut int first = default;
+        foreach (var id in pack.needs)
+        {
+            if (id > 1)
+            {
+                first = id;
+                break;
+            }
+        }
+        return first;
+    };
+    _ = purr_value {
+        mut int sum2 = 0;
+        foreach (var item in pack.needs)
+        {
+            sum2 += item;
+        }
+        return sum2;
+    };
+    mut bool any = false;
+    foreach (var id in pack.needs)
+    {
+        if (id > 5)
+        {
+            any = true;
+            break;
+        }
+    }
+    mut int[2] two = [1, 2];
+    two[0] = pack.loud;
+    _ = Pack_Both();
+    if (Pack_Give(out _) > 0)
+    {
+    }
+    if (pack.bag.TryGet(1, out mut var has))
+    {
+        has++;
+    }
+    {
+        mut int i = 0;
+        mut int n = 5;
+        for (; i < 2; i++) n--;
+    }
+    for (int i = 0; pack.loud < 4; i++)
+    {
+        pack.loud++;
+    }
+    if (pack.loud > 2)
+    {
+    }
+    mut int late;
+    if (pack.loud > 100) late = pack.loud;
+    mut int later;
+    later = 3;
+    pack.Loud += later;
+    Pack_Louder(10);
+    Pack_Handed();
+    Pack_Renamed();
+    Pack_Hushed(1);
+    Pack_Unheard_Each();
+    //purr:read id sum2 any two has i n late later
+}
+
 int Bag_CountOf<T>(List<T> list)
 {
     return list.count;
@@ -520,6 +638,69 @@ void Board_Threats_Again(mut Threat threat)
     Board_Threats_Wake(threat, 1);
 }
 
+struct Purse
+{
+    int gold;
+    int paid;
+
+    mut void Pay(int by)
+    {
+        _ = gold;
+        gold -= by;
+        Count();
+    }
+
+    mut void Skip()
+    {
+        Count();
+    }
+
+    int Worth
+    {
+        get
+        {
+            return gold * 10 + paid;
+        }
+    }
+
+    Purse Interpolate(Purse from, Purse to, float t)
+    {
+        return t < 0.5 ? from : to;
+    }
+
+    mut void Count()
+    {
+        paid += 1;
+    }
+}
+
+Purse Purse_New(int gold)
+{
+    return Purse { gold = gold, paid = 0 };
+}
+
+struct Sack
+{
+    int weight = 2;
+    int shaken;
+
+    mut void Fill(int by)
+    {
+        weight += by;
+        Shake();
+    }
+
+    mut void Jolt()
+    {
+        Shake();
+    }
+
+    mut void Shake()
+    {
+        shaken += 1;
+    }
+}
+
 int Pack_Next() given (mut Pack pack)
 {
     pack.asked++;
@@ -529,6 +710,93 @@ int Pack_Next() given (mut Pack pack)
 bool Pack_Odd(int v)
 {
     return ValueNamed(v, out int k) && k % 2 == 1;
+}
+
+Tuple2<int, int> Pack_Both() given (mut Pack pack)
+{
+    return Tuple2<int, int> { Item1 = ++pack.loud, Item2 = 2 };
+}
+
+int Pack_Give(out int one) given (mut Pack pack)
+{
+    one = ++pack.loud;
+    return one;
+}
+
+void Pack_Louder(int by) given (mut Transform transform, mut Pack own)
+{
+    own.Loud += by;
+    transform.localPosition += float3(0, by, 0);
+    own.last = int(transform.localPosition.y);
+    _ = own.friend;
+    _ = own.friend;
+    //purr:read own
+}
+
+void Pack_Handed() given (Pack pack)
+{
+    Slot[1] slots = [Slot { count = pack.loud }];
+    _ = Sack { };
+    _ = pack.loud;
+    List<int> all = [pack.loud]; _ = all;
+    _ = 2;
+    _ = Purse_New(5);
+    _ = MapKeys(pack.bag);
+    mut var full = Sack { };
+    full.Fill(1);
+    //purr:read slots all full
+}
+
+void Pack_Renamed() given (mut Pack pack)
+{
+    mut List<List<int>> rows = [[1], [2, 3]];
+    mut Queue<int> waiting = Queue<int> { };
+    waiting.Enqueue(5);
+    while (QueueTryDequeue(waiting, out var row)) pack.over += row;
+    if (pack.over > 90) pack.over = 0;
+    else if (pack.byId.TryGet(pack.over, out var spot)) pack.over += spot.Item1;
+    for (int i = 0; i < rows.count; i++)
+    {
+        rows[i].Add(pack.over);
+        rows[0].Add(i);
+    }
+    for (int turn = 0; pack.over % 4 != 0; turn++)
+    {
+        pack.over++;
+    }
+    int kept = pack.over * 10;
+    foreach (var of2 in rows)
+    {
+        rows[1].Add(of2.count);
+    }
+    pack.over += kept + rows[1].count;
+    List<int> all = [pack.over];
+    mut var full = Sack { };
+    full.Fill(1);
+    full.Fill(2);
+    mut int first = 0;
+    int tall = pack.over;
+    var topIndex = first++;
+    //purr:read rows row spot i turn kept all full first tall topIndex
+}
+
+void Pack_Hushed(int by)
+{
+}
+
+void Pack_Unheard_Each() given (Pack pack)
+{
+    foreach (var x2 in pack.needs)
+    {
+        mut int low = 0;
+        if (x2 > 1) low = x2;
+    }
+    //purr:read low
+}
+
+int Pack_Renamed_Twice(int tall)
+{
+    return tall * 2;
 }
 
 // .NET's int.TryParse, which allows spaces around the number and a `+` before it.
@@ -551,6 +819,14 @@ List<T> ListRange<T>(List<T> list, int index, int count)
     int to = end > list.count ? list.count : int(end);
     for (int i = from; i < to; i++) part.Add(list[i]);
     return part;
+}
+
+// .NET's Dictionary.Keys as a list (`new List<K>(map.Keys)`): in the order the keys were added.
+List<K> MapKeys<K, V>(Map<K, V> map)
+{
+    mut List<K> keys = [];
+    foreach (var entry in map) keys.Add(entry.key);
+    return keys;
 }
 
 // .NET's Queue<T>: a list, and the place of its first element beside it, so that taking one moves nothing. What
@@ -595,6 +871,19 @@ struct Queue<T>
         items.Clear();
         head = 0;
     }
+}
+
+// .NET's Queue<T>.TryDequeue: whether there was a first element, taken out into `item` (the type's zero where
+// there was none).
+bool QueueTryDequeue<T>(mut Queue<T> queue, out T item)
+{
+    if (queue.head >= queue.items.count)
+    {
+        item = default;
+        return false;
+    }
+    item = queue.Dequeue();
+    return true;
 }
 
 // .NET's Stack<T>: a list whose last element is the top. An empty stack gives the type's zero where .NET throws.

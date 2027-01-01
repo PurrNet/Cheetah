@@ -983,8 +983,8 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // A struct's method is passed what its code needs with no parameter written (the tick's clock, for one that
                 // reads Match.deltaTime), before its own; any other is given it (Identity.Given)
-                bool says = IsMember(original) && Same(OwnToString(original.ContainingType), original); // (Lowerer.Text.Own.cs)
-                if (says)
+                // (Lowerer.Text.Own.cs, Lowerer.Parts.cs)
+                if (IsMember(original) && (Same(OwnToString(original.ContainingType), original) || IsHalf(original)))
                     Reach(original);
                 if (IsMember(original))
                     return Callee(call, method) + "(" + string.Join(", ", MemberArguments(FactsOf(original), call).Concat(CallArguments(call, method))) + ")";

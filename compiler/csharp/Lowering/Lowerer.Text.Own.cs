@@ -126,31 +126,9 @@ namespace PurrNet.Cheetah.CSharp
         IEnumerable<IMethodSymbol> SaidIn(SyntaxNode code, CachedModel m) =>
             AnySaysItself ? code.DescendantNodes().OfType<ExpressionSyntax>().Select(e => SaidBy(e, m)).Where(says => says != null) : Enumerable.Empty<IMethodSymbol>();
 
-        // Where a type written before anything asked for its text has room for its `ToString`
-        readonly Dictionary<ISymbol, (StringBuilder In, int At)> textRooms = new Dictionary<ISymbol, (StringBuilder, int)>(SymbolEqualityComparer.Default);
-
         // Whether a type's method is a `ToString` that nothing has asked for so far
         bool IsUnasked(MethodDeclarationSyntax method) =>
             IsOwnToString(method) && ModelOf(method.SyntaxTree).GetDeclaredSymbol(method) is IMethodSymbol says && !(Same(OwnToString(says.ContainingType), says) && queued.Contains(says));
-
-        // One that text asks for, put at the end of its type. A type that isn't written yet is written with it
-        void Says(MethodDeclarationSyntax syntax, IMethodSymbol says)
-        {
-            var type = says.ContainingType;
-            if (!textRooms.TryGetValue(says, out var room))
-            {
-                Reach(type);
-                return;
-            }
-            textRooms.Remove(says);
-            Into(SpaceOf(type), type);
-            From(syntax);
-            int from = output.Length;
-            if (output[room.At - 2] != '{')
-                output.Append('\n');
-            Method(syntax, type, Kind(type));
-            MoveUp(from, room.At);
-        }
 
         // ---- One the simulation can't run ----
 
@@ -184,11 +162,12 @@ namespace PurrNet.Cheetah.CSharp
         {
             foreach (var syntax in code.DeclaringSyntaxReferences.Select(r => r.GetSyntax()))
             {
+                var m = ModelOf(syntax.SyntaxTree);
                 var apart = code is INamedTypeSymbol ? syntax.Under<MethodDeclarationSyntax>().Where(IsOwnToString).Select(method => method.Span).ToList() : new List<TextSpan>();
-                bool its(TextSpan at) => syntax.Span.Contains(at) && !apart.Any(method => method.Contains(at));
+                var unasked = code is INamedTypeSymbol ? syntax.Under<MemberDeclarationSyntax>().Where(member => IsOnDemand(m.GetDeclaredSymbol(member))).Select(member => member.Span).ToList() : apart;
+                bool its(TextSpan at) => syntax.Span.Contains(at) && !apart.Any(method => method.Contains(at)) && !unasked.Any(member => member.Contains(at));
                 if (diagnostics.FirstOrDefault(d => !d.IsHint && d.Location.SourceTree == syntax.SyntaxTree && its(d.Location.SourceSpan)) is LoweringDiagnostic error)
                     return error;
-                var m = ModelOf(syntax.SyntaxTree);
                 foreach (var name in syntax.Under<SimpleNameSyntax>().Where(name => its(name.Span) && !InNameOf(name)))
                 {
                     // (a type before a dot is there for a static of its own, which comes after it)
@@ -196,7 +175,7 @@ namespace PurrNet.Cheetah.CSharp
                         continue;
                     if (apart.Count == 0 && OnlyPurrRefuses(named, name, m) is string why)
                         return new LoweringDiagnostic(name.GetLocation(), "PCS0946", why);
-                    // (a struct is written whole, whatever is asked of it)
+                    // (a struct is written whole, whatever is asked of it, but for what one in parts does: Lowerer.Parts.cs)
                     bool follow = named is IMethodSymbol method && !Same(ItsToString(method.ContainingType), method) || named is IPropertySymbol || named is IFieldSymbol { IsStatic: true }
                         || named is INamedTypeSymbol type && (type.TypeKind == TypeKind.Struct || IsDataClass(type));
                     if (follow && seen.Add(named) && ErrorIn(named, seen) is LoweringDiagnostic below)
@@ -370,8 +349,8 @@ namespace PurrNet.Cheetah.CSharp
             }
         }
 
-        // Whether the match runs the code `at` is in: each method of a struct is written, also one that only plain C# calls, and
-        // so is what that calls. One that only a property, a constructor or an operator calls is written, and not reached by name
+        // Whether the match runs the code `at` is in: each method of a struct written in one place is, also one that only plain C#
+        // calls, and so is what that calls. One that only a property, a constructor or an operator calls is written, and not reached by name
         bool MatchRuns(SyntaxNode at, HashSet<ISymbol> seen)
         {
             var m = ModelOf(at.SyntaxTree);

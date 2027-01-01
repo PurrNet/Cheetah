@@ -12,6 +12,12 @@ public struct Bag
     public List<int> items;
 }
 
+public struct Crate
+{
+    public int worth;
+    public Crate[] Beside { set { worth = value.Length; } }
+}
+
 public class Shelf : SimulatedIdentity
 {
     public List<Bag> bags = new List<Bag>();
@@ -21,6 +27,7 @@ public class Shelf : SimulatedIdentity
     public List<List<int>> shown = new List<List<int>>();
     public List<int> counts = new List<int>();
     public List<int> last = new List<int>();
+    public Crate[] crates = new Crate[3];
     public int total;
 
     List<Bag> Heavy() => bags.Where(b => b.n > 5).ToList(); // expect: PCS0916
@@ -49,6 +56,8 @@ public class Shelf : SimulatedIdentity
         shown = rows.ToList(); // expect: PCS0402
         last = Counts(); // expect: PCS0402
         Keep(bags); // expect: PCS0401
+        crates[0].Beside = crates; // expect: PCS0402
+        crates[Counts()[0]].Beside = crates; // expect: PCS0402
     }
 
     // By a local: a change of the place before the local's own is read, one through the local, and what runs meanwhile

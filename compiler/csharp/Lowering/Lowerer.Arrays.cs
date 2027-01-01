@@ -117,10 +117,11 @@ namespace PurrNet.Cheetah.CSharp
         }
 
         // `costs = new int[n];`, a statement: the list emptied and made n long, each element the type's zero, as
-        // C#'s are. The length is worked out before the list is emptied (`costs = new int[costs.Length * 2]`).
+        // C#'s are. The length is worked out before the list is emptied (`costs = new int[costs.Length * 2]`). A property
+        // with a `set` of its own is handed the new list instead.
         bool ArrayMade(ExpressionSyntax e) =>
             e != null && Strip(e) is AssignmentExpressionSyntax a && a.IsKind(SyntaxKind.SimpleAssignmentExpression) && ArrayLength(Strip(a.Right)) != null
-            && model.GetTypeInfo(a.Left).Type is IArrayTypeSymbol && !IsFixedArray(a.Left);
+            && model.GetTypeInfo(a.Left).Type is IArrayTypeSymbol && !IsFixedArray(a.Left) && !IsSetByCode(a.Left);
 
         // Whether a statement is such an assignment, or returns an array made with its length: more than a line.
         bool ArrayMakes(StatementSyntax s) => AnyArrays()

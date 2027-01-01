@@ -40,6 +40,28 @@
       "requires": [],
       "methods": [{ "purr": "Names_OnTick", "method": "OnTick", "kind": "simulate", "line": 14 }],
       "commands": [] },
+    { "name": "Reader", "class": "Reader", "file": "Reader.cs", "line": 6, "transform": false,
+      "fields": [
+        { "name": "beat", "key": "beat", "kind": "unity", "serialized": false },
+        { "name": "age", "key": "age", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "readyAt", "key": "readyAt", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "asked", "key": "asked", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOn", "key": "wentOn", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOnAgain", "key": "wentOnAgain", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOnPast", "key": "wentOnPast", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOnLast", "key": "wentOnLast", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOnOther", "key": "wentOnOther", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOnEither", "key": "wentOnEither", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOnBeats", "key": "wentOnBeats", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOnTimeout", "key": "wentOnTimeout", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "timeout", "key": "timeout", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "wentOnTold", "key": "wentOnTold", "kind": "state", "serialized": true, "shape": 0 },
+        { "name": "word", "key": "word", "kind": "state", "serialized": true, "shape": 4, "default": "\"out of time\"" },
+        { "name": "other", "key": "other", "kind": "state", "serialized": true, "shape": 5 }
+      ],
+      "requires": [],
+      "methods": [{ "purr": "Reader_OnTick", "method": "OnTick", "kind": "simulate", "line": 12 }],
+      "commands": [] },
     { "name": "Rounds", "class": "Rounds", "file": "Rounds.cs", "line": 7, "transform": false,
       "fields": [
         { "name": "nulls", "key": "nulls", "kind": "state", "serialized": true, "shape": 0 },
@@ -65,7 +87,9 @@
     { "form": "number", "type": "int" },
     { "form": "list", "type": "List<int>", "element": 0 },
     { "form": "bool", "type": "bool" },
-    { "form": "literal", "type": "Task", "cs": "UnityEngine.Coroutine" }
+    { "form": "literal", "type": "Task", "cs": "UnityEngine.Coroutine" },
+    { "form": "string", "type": "string" },
+    { "form": "entity", "type": "Entity", "of": "Reader" }
   ],
   "enums": [],
   "changes": [
@@ -93,6 +117,8 @@
     { "class": "Names", "method": "Say", "file": "Names.cs", "line": 12 },
     { "class": "Names", "method": "StopsEither", "file": "Names.cs", "line": 57 },
     { "class": "Names", "method": "StopsOuter", "file": "Names.cs", "line": 40 },
+    { "class": "Reader", "method": "Ready", "file": "Reader.cs", "line": 18 },
+    { "class": "Reader", "method": "Waits", "file": "Reader.cs", "line": 30 },
     { "class": "Rounds", "method": "Insides", "file": "Rounds.cs", "line": 41 },
     { "class": "Rounds", "method": "Named", "file": "Rounds.cs", "line": 46 },
     { "class": "Rounds", "method": "NoRealSeconds", "file": "Rounds.cs", "line": 39 },

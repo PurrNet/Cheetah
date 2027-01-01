@@ -73,7 +73,8 @@ in_order(parallel_query_world_set "changes an entity through the World ('Set')")
 in_order(query_parallel "calls 'Debug.Log'")
 in_order(query_row_parallel "calls 'Debug.Log'")
 set(REFUSED
-    cached_parallel parallel_by_too_big parallel_by_unknown parallel_list_past_block parallel_not_collection
+    cached_parallel parallel_by_too_big parallel_by_unknown parallel_element_property parallel_in_place
+    parallel_list_past_block parallel_not_collection
     parallel_offset_float parallel_past_block parallel_query_by parallel_query_local_read_only
     parallel_query_typed_row parallel_query_write task_owner_function_in_parallel worker_asset_offset
     world_edit_in_parallel)

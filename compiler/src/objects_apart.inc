@@ -585,7 +585,8 @@ static int whose_value_of(whose_code *c, const expr *e)
         return !whose_has(e->type) ? 0 : is && !(is & WHOSE_MATCH) ? is : WHOSE_EITHER;
     case E_STEP:
         whose_value(c, e->lhs);
-        whose_change(c, e->lhs);
+        if (e->object) whose_value(c, e->object); // A property's: what its setter does
+        else whose_change(c, e->lhs);
         return 0;
     case E_BLOCK:
         whose_stmt(c, e->block);
