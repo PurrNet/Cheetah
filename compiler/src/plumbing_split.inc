@@ -1151,6 +1151,15 @@ static bool split_of(const char *t, const split_item *it, const char **whose, si
     return true;
 }
 
+// The number in `of` of the function `whose` says, or of that before its last _ and digits (a row loop's), or -1
+static int split_whose(const split_names *of, const char *whose, const size_t len)
+{
+    const int found = split_number(of, whose, len, split_hash(whose, len));
+    size_t end = len;
+    while (end && whose[end - 1] >= '0' && whose[end - 1] <= '9') end--;
+    return found >= 0 || end == len || end < 2 || whose[end - 1] != '_' ? found : split_number(of, whose, end - 1, split_hash(whose, end - 1));
+}
+
 // Gives what's generated for one of the game's functions on the plumbing's side (a system's row loops, its tasks) that
 // function's source file, where it has no line of its own.
 static void split_own_sources(split_cut *cut)
@@ -1167,11 +1176,9 @@ static void split_own_sources(split_cut *cut)
     for (int i = 0; i < cut->items.count && sources.count; i++) {
         split_item *it = &cut->items.items[i];
         if (it->kind != SPLIT_FUNCTION || it->source || !split_of(cut->t, it, &whose, &len)) continue;
-        int found = split_number(&of, whose, len, split_hash(whose, len));
-        size_t end = len;
-        while (end && whose[end - 1] >= '0' && whose[end - 1] <= '9') end--;
-        if (found < 0 && end < len && end > 1 && whose[end - 1] == '_')
-            found = split_number(&of, whose, end - 1, split_hash(whose, end - 1));
+        int found = split_whose(&of, whose, len);
+        const char *next = memchr(whose, '_', len);
+        if (found < 0 && next) found = split_whose(&of, next + 1, len - (size_t)(next + 1 - whose)); // purr_predict_run_Move
         if (found >= 0) it->source = sources.items[found];
     }
 }

@@ -322,9 +322,9 @@ try {
     assert(compiledLarge().length >= 1 && compiledLarge().length <= 2, `only the body and identity parts rebuild: ${compiledLarge()}`);
     assert(compiledLarge().every(name => partNames.includes(name)), `${compiledLarge()}`);
 
-    // Its parts go by the game's source files: a file's systems, with their loops and the functions they call, are in
-    // one. The link optimizes again each part that takes a function from a changed one, so an edit's link left none
-    // as it was where every function went by its name.
+    // Its parts go by the game's source files: a file's systems, with their loops, what runs them where a player
+    // predicts only what's near, and the functions they call, are in one. The link optimizes again each part that
+    // takes a function from a changed one, so an edit's link left none as it was where every function went by its name.
     const fileCount = 16;
     const fileSource = (i, add) => `component C${i} { int a; int b; }\nint Step${i}(int v) { return v * ${i + 3} + ${add}; }\n`
         + Array.from({ length: 8 }, (_, s) => `system S${i}_${s}(mut C${i} c)\n{\n`
@@ -340,14 +340,15 @@ try {
     const definedIn = (parts, name) => parts.filter(part => new RegExp(`^PURR_\\w+[^;\\n]*\\b(?:purr_split_)?${name}\\([^;\\n]*\\)\\n(?!;)`, "m").test(part.text))
         .map(part => part.name);
     const files = join(root, "files");
-    put(join(files, "game.purr"), spawns);
+    put(join(files, "game.purr"), "settings { predictionRange = 25; }\n" + spawns);
     for (let i = 0; i < fileCount; i++) put(join(files, `part${i}.purr`), fileSource(i, 1));
     const filesBuild = await run(["build", files, "--release", "--report", largeReport]);
     assert.equal(filesBuild.code, 0, filesBuild.said);
     const fileParts = partsOf(files);
     for (let i = 0; i < fileCount; i++) {
         const of = new Set(Array.from({ length: 8 }, (_, s) => [...definedIn(fileParts, `purr_system_S${i}_${s}`),
-            ...definedIn(fileParts, `purr_rows_S${i}_${s}_0`)]).flat());
+            ...definedIn(fileParts, `purr_rows_S${i}_${s}_0`), ...definedIn(fileParts, `purr_predict_run_S${i}_${s}`)]).flat());
+        assert.equal(definedIn(fileParts, `purr_predict_run_S${i}_0`).length, 1);
         assert.equal(of.size, 1, `part${i}.purr's systems and their loops are in one part: ${[...of]}`);
         assert.match([...of][0], /^game_code\d+\.c$/);
     }
