@@ -886,8 +886,8 @@ namespace PurrNet.Cheetah.CSharp
                         if (!copiedParameters.Any(known => Same(known, p)))
                             copiedParameters.Add(p);
                     }
-                    else if (IsShared(p.Type) || IsBuilder(p.Type))
-                        Report(target, "PCS0015", $"`{p.Name}` is read-only here. Take it as `ref {p.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} {p.Name}` to change the caller's, or change a copy: `var {p.Name}Copy = {(p.Type is IArrayTypeSymbol || IsBuilder(p.Type) ? p.Name : "new " + p.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) + "(" + p.Name + ")")};`");
+                    else if (IsShared(p.Type))
+                        Report(target, "PCS0015", $"`{p.Name}` is read-only here. Take it as `ref {p.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)} {p.Name}` to change the caller's, or change a copy: `var {p.Name}Copy = {(p.Type is IArrayTypeSymbol ? p.Name : IsBuilder(p.Type) ? CopyOf(p.Type, p.Name) : "new " + p.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat) + "(" + p.Name + ")")};`");
                     else
                         Report(target, "PCS0015", $"You can't assign to the parameter `{p.Name}` in simulated code. Use a local (`var {p.Name}Copy = {p.Name};`), or take it as `ref` to change the caller's.");
                 }
@@ -929,9 +929,6 @@ namespace PurrNet.Cheetah.CSharp
                     if (!copiedParameters.Any(known => Same(known, holds)))
                         copiedParameters.Add(holds);
                 }
-                else if (call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol grows && IsBuilder(grows.ContainingType) && Changes(grows)
-                    && Strip(on.Expression) is IdentifierNameSyntax given && model.GetSymbolInfo(given).Symbol is IParameterSymbol { RefKind: RefKind.None } text && Same(text.ContainingSymbol, model.GetDeclaredSymbol(body)))
-                    Report(call, "PCS0015", $"`{text.Name}` is read-only here. Take it as `ref StringBuilder {text.Name}`, and give it with `ref`, to add to the caller's text.");
             }
         }
 
@@ -961,7 +958,7 @@ namespace PurrNet.Cheetah.CSharp
         bool CopiedParameter(IParameterSymbol p, SyntaxNode body) =>
             (context == "function" || context == "method") && p.ContainingSymbol is IMethodSymbol owner
             && owner.DeclaringSyntaxReferences.Any(r => r.GetSyntax() == body)
-            && !IsShared(p.Type) && !IsBuilder(p.Type) && !IsPurr(p.Type, "Query") && !IsPurr(p.Type, "World");
+            && !IsShared(p.Type) && !IsPurr(p.Type, "Query") && !IsPurr(p.Type, "World");
 
         // Whether calling `method` on a value changes it: a list's or a map's changes, or a struct's method that writes its fields.
         // `on`, where given, is the value it is called on (read with `m`, or the model): a UnityEvent no simulated code
