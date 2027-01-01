@@ -52,7 +52,7 @@ const HARMLESS := [
 	["TileData", ["texture_origin", "modulate", "material", "z_index", "y_sort_origin", "probability", "occlusion_layer_*", "navigation_layer_*"], "how it's drawn"],
 	["AnimationMixer", ["active", "process_mode", "reset_on_save", "audio_max_polyphony", "callback_mode_*"], "how Godot plays it, and the match plays it itself, each tick"],
 	["AnimationPlayer", ["autoplay", "blend_times", "clear_cache_on_stop", "deterministic", "movie_quit_on_finish", "playback_*", "root_motion_*", "speed_scale"], "its AnimationTree plays what it has, by its own"],
-	["AnimationTree", ["advance_expression_base_node", "parameters/playback"], "Godot's own, and code asks the match's"],
+	["AnimationTree", ["advance_expression_base_node", "parameters/playback", "parameters/*/observer"], "Godot's own, and code asks the match's"],
 	["AnimationNodeStateMachine", ["allow_transition_to_self", "graph_offset", "states/*/position"], "the editor's, and what travel() does, which the match hasn't"],
 	["AnimationNode", ["filter*"], "a filter's, which those the match plays haven't"],
 	["AnimationNodeBlendSpace1D", ["sync", "sync_mode", "cyclic_length"], "the match keeps its animations in step, and one Godot would play another way is said (_texts)"],
