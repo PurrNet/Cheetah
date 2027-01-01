@@ -75,7 +75,6 @@ characters/pushes/a_crate_of_500: differs: it shoves a crate of 10 or of 500 kg 
 characters/pushes/lands_on_another: differs: it stands on another's head, which Unreal throws it off
 
 # Collisions
-collisions/shapes/compound_as_it_begins: differs: GetMass and GetCenterOfMass give 0 in the first tick
 collisions/profiles/OverlapAll: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
 collisions/profiles/OverlapAllDynamic: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume
 collisions/profiles/OverlapOnlyPawn: differs: a body doesn't hear scenery that it only overlaps, such as a plain trigger volume

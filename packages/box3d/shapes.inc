@@ -315,26 +315,39 @@ static void live_material(b3ShapeId id, float density, float friction, float bou
     if (b3Shape_GetRestitution(id) != bounce) { b3Shape_SetRestitution(id, bounce); note('r', &bounce, sizeof bounce); }
 }
 
+// Whether Box3D can take a box (kind 0), a sphere (1) or a capsule (2)
+static bool valid_primitive(const int kind, const void *data)
+{
+    if (kind == 0) {
+        const box *s = data;
+        return bounded_point(s->size) && s->size.x > 0 && s->size.y > 0 && s->size.z > 0 && bounded_point(s->offset) &&
+            sound(s->rotation) && valid_material(s->density, s->friction, s->bounce);
+    }
+    if (kind == 1) {
+        const sphere *s = data;
+        return finite1(s->radius) && s->radius > 0 && s->radius <= 1e6f && bounded_point(s->offset) &&
+            valid_material(s->density, s->friction, s->bounce);
+    }
+    const capsule *s = data;
+    return finite1(s->radius) && s->radius > 0 && s->radius <= 1e6f && finite1(s->height) && s->height >= 0 && s->height <= 1e6f &&
+        bounded_point(s->offset) && sound(s->rotation) && valid_material(s->density, s->friction, s->bounce);
+}
+
 static int64_t live_primitive(int64_t on, int64_t old, int kind, const void *data)
 {
     b3ShapeId id = shape_of(active, old);
     bool exists = b3Shape_IsValid(id);
     float density, friction, bounce;
     bool sensor;
+    if (!valid_primitive(kind, data)) return 0;
     if (kind == 0) {
         const box *s = data;
-        if (!bounded_point(s->size) || s->size.x <= 0 || s->size.y <= 0 || s->size.z <= 0 || !bounded_point(s->offset) ||
-            !sound(s->rotation) || !valid_material(s->density, s->friction, s->bounce)) return 0;
         density = s->density; friction = s->friction; bounce = s->bounce; sensor = s->sensor;
     } else if (kind == 1) {
         const sphere *s = data;
-        if (!finite1(s->radius) || s->radius <= 0 || s->radius > 1e6f || !bounded_point(s->offset) ||
-            !valid_material(s->density, s->friction, s->bounce)) return 0;
         density = s->density; friction = s->friction; bounce = s->bounce; sensor = s->sensor;
     } else {
         const capsule *s = data;
-        if (!finite1(s->radius) || s->radius <= 0 || s->radius > 1e6f || !finite1(s->height) || s->height < 0 || s->height > 1e6f ||
-            !bounded_point(s->offset) || !sound(s->rotation) || !valid_material(s->density, s->friction, s->bounce)) return 0;
         density = s->density; friction = s->friction; bounce = s->bounce; sensor = s->sensor;
     }
     if (exists && b3Shape_IsSensor(id) != sensor) { delete_native_shape(old); exists = false; }
@@ -437,21 +450,87 @@ static b3HullData *placed_of(const int32_t size)
     return (b3HullData *)(void *)(placed_memory + ((64 - (uintptr_t)placed_memory % 64) % 64));
 }
 
+static bool valid_hull(const hull_collider *s)
+{
+    const int32_t count = purr_list_count(s->vertices), baked_count = purr_list_count(s->baked);
+    return count <= BOX3D_HULL_POINTS && baked_count <= BAKED_HEAD + 24 * BOX3D_MESH_POINTS && !(count && baked_count) && finite3(s->scale) &&
+        s->scale.x != 0 && s->scale.y != 0 && s->scale.z != 0 && bounded_point(s->offset) && sound(s->rotation) &&
+        finite3(s->move_scale) && s->move_scale.x != 0 && s->move_scale.y != 0 && s->move_scale.z != 0 &&
+        bounded_point(s->move_offset) && sound(s->move_rotation) && valid_material(s->density, s->friction, s->bounce);
+}
+
+// A valid one cooked where it rests, in the system's memory, for its caller to let go of (b3DestroyHull, `cooking`): NULL
+// for points that make none
+static b3HullData *cook_hull(const hull_collider *s)
+{
+    int32_t count = purr_list_count(s->vertices);
+    const int32_t baked_count = purr_list_count(s->baked);
+    bool copied = false;
+    const uint8_t *baked = NULL;
+    if (baked_count) {
+        baked = purr_list_flatten(s->baked, 1, false, &copied);
+        int32_t indices;
+        if (!baked_mesh(baked, baked_count, &count, &indices)) count = 0;
+    }
+    b3Vec3 *points = count >= 4 ? purr_alloc((size_t)count * sizeof *points) : NULL;
+    const bool turned = !unturned(s->rotation);
+    const b3Quat q = quat(s->rotation);
+    for (int32_t i = 0; points && i < count; i++) {
+        purr_float3 v;
+        if (baked) memcpy(&v, baked + BAKED_HEAD + 12u * (size_t)i, sizeof v);
+        else v = *(const purr_float3 *)purr_list_at(s->vertices, i, sizeof v);
+        b3Vec3 p = {v.x * s->scale.x, v.y * s->scale.y, v.z * s->scale.z};
+        if (turned) p = b3RotateVector(q, p);
+        const purr_float3 point = {p.x + s->offset.x, p.y + s->offset.y, p.z + s->offset.z};
+        if (!bounded_point(point)) { free(points); points = NULL; break; }
+        points[i] = vec(point);
+    }
+    if (baked) purr_list_unflatten(s->baked, (void *)(uintptr_t)baked, 1, false, copied);
+    if (!points) return NULL;
+    bool cut = false;
+    cooking = true;
+    b3HullData *hull = b3CreateHullCut(points, count, B3_MAX_HULL_VERTICES, &cut);
+    cooking = false;
+    free(points);
+    if (hull && cut && !baked_count) {
+        // A Convex MeshCollider's is said at its object by the bake, which builds it the same; a list's own, here,
+        // once a program, whose matches may come to it at once on threads of their own
+        static atomic_flag said = ATOMIC_FLAG_INIT;
+        if (!atomic_flag_test_and_set(&said)) {
+            char line[400];
+            snprintf(line, sizeof line,
+                     "purr: Box3D: the hull of a HullCollider of %d points is over the limit of 128 corners, faces or edges, "
+                     "so it keeps only %d corners and is a little smaller. Use fewer points (44 always fit).",
+                     (int)count, hull->vertexCount);
+            purr_debug_log(line);
+        }
+    }
+    return hull;
+}
+
+static bool moved_hull(const hull_collider *s)
+{
+    return s->move_scale.x != 1 || s->move_scale.y != 1 || s->move_scale.z != 1 || !unturned(s->move_rotation) ||
+        s->move_offset.x != 0 || s->move_offset.y != 0 || s->move_offset.z != 0;
+}
+
+// The cooked hull scaled, turned and moved as a whole by its move (Box3D's b3CloneAndTransformHull), in this thread's
+// `placed`: NULL where it can't be
+static const b3HullData *move_hull(const hull_collider *s, const b3HullData *hull)
+{
+    b3HullData *placed = placed_of(hull->byteCount);
+    const b3Transform move = {vec(s->move_offset), quat(s->move_rotation)};
+    return b3TransformHullInto(hull, move, vec(s->move_scale), placed) ? placed : NULL;
+}
+
 // A hull of its points, or of the points of a mesh the editor exported (`baked`, whose triangles aren't read), not
 // both: each scaled, then turned, then moved, on the body; and the hull cooked then moved as a whole by its move,
 // where it has one. Box3D cooks it in the system's memory, as a mesh is (cook_mesh), and keeps only the hull it made.
 // A moved one's cooked hull is kept by `key` (rests), where the caller gives one, so that a move alone cooks nothing.
 static int64_t live_hull(int64_t on, int64_t old, const hull_collider *s, const shape_source *key)
 {
-    int32_t count = purr_list_count(s->vertices);
-    const int32_t baked_count = purr_list_count(s->baked);
-    if (count > BOX3D_HULL_POINTS || baked_count > BAKED_HEAD + 24 * BOX3D_MESH_POINTS || (count && baked_count) || !finite3(s->scale) ||
-        s->scale.x == 0 || s->scale.y == 0 || s->scale.z == 0 || !bounded_point(s->offset) || !sound(s->rotation) ||
-        !finite3(s->move_scale) || s->move_scale.x == 0 || s->move_scale.y == 0 || s->move_scale.z == 0 ||
-        !bounded_point(s->move_offset) || !sound(s->move_rotation) ||
-        !valid_material(s->density, s->friction, s->bounce)) return 0;
-    const bool moved = s->move_scale.x != 1 || s->move_scale.y != 1 || s->move_scale.z != 1 || !unturned(s->move_rotation) ||
-        s->move_offset.x != 0 || s->move_offset.y != 0 || s->move_offset.z != 0;
+    if (!valid_hull(s)) return 0;
+    const bool moved = moved_hull(s);
     const bool keeping_rest = moved && key;
     const uint32_t key_size = keeping_rest ? source_size(key) : 0u;
     const uint64_t key_hash = keeping_rest ? source_hash(key, key_size) : 0u;
@@ -462,63 +541,17 @@ static int64_t live_hull(int64_t on, int64_t old, const hull_collider *s, const 
     b3HullData *hull = keeping_rest ? rest_find(key, key_size, key_hash) : NULL;
     bool kept = hull != NULL;
     if (!hull) {
-        bool copied = false;
-        const uint8_t *baked = NULL;
-        if (baked_count) {
-            baked = purr_list_flatten(s->baked, 1, false, &copied);
-            int32_t indices;
-            if (!baked_mesh(baked, baked_count, &count, &indices)) count = 0;
-        }
-        b3Vec3 *points = count >= 4 ? purr_alloc((size_t)count * sizeof *points) : NULL;
-        const bool turned = !unturned(s->rotation);
-        const b3Quat q = quat(s->rotation);
-        for (int32_t i = 0; points && i < count; i++) {
-            purr_float3 v;
-            if (baked) memcpy(&v, baked + BAKED_HEAD + 12u * (size_t)i, sizeof v);
-            else v = *(const purr_float3 *)purr_list_at(s->vertices, i, sizeof v);
-            b3Vec3 p = {v.x * s->scale.x, v.y * s->scale.y, v.z * s->scale.z};
-            if (turned) p = b3RotateVector(q, p);
-            const purr_float3 point = {p.x + s->offset.x, p.y + s->offset.y, p.z + s->offset.z};
-            if (!bounded_point(point)) { free(points); points = NULL; break; }
-            points[i] = vec(point);
-        }
-        if (baked) purr_list_unflatten(s->baked, (void *)(uintptr_t)baked, 1, false, copied);
-        bool cut = false;
-        if (points) {
-            cooking = true;
-            hull = b3CreateHullCut(points, count, B3_MAX_HULL_VERTICES, &cut);
-            cooking = false;
-            free(points);
-        }
+        hull = cook_hull(s);
         if (!hull) {
             if (keeping_rest) atomic_flag_clear_explicit(&rests_lock, memory_order_release);
             return 0;
-        }
-        if (cut && !baked_count) {
-            // A Convex MeshCollider's is said at its object by the bake, which builds it the same; a list's own, here,
-            // once a program, whose matches may come to it at once on threads of their own
-            static atomic_flag said = ATOMIC_FLAG_INIT;
-            if (!atomic_flag_test_and_set(&said)) {
-                char line[400];
-                snprintf(line, sizeof line,
-                         "purr: Box3D: the hull of a HullCollider of %d points is over the limit of 128 corners, faces or edges, "
-                         "so it keeps only %d corners and is a little smaller. Use fewer points (44 always fit).",
-                         (int)count, hull->vertexCount);
-                purr_debug_log(line);
-            }
         }
         if (keeping_rest) {
             rest_keep(key, key_hash, hull);
             kept = true;
         }
     }
-    // Moved: the cooked hull scaled, turned and moved as a whole (Box3D's b3CloneAndTransformHull, into `placed`)
-    const b3HullData *made = hull;
-    if (moved) {
-        b3HullData *placed = placed_of(hull->byteCount);
-        const b3Transform move = {vec(s->move_offset), quat(s->move_rotation)};
-        made = b3TransformHullInto(hull, move, vec(s->move_scale), placed) ? placed : NULL;
-    }
+    const b3HullData *made = moved ? move_hull(s, hull) : hull;
     if (keeping_rest) atomic_flag_clear_explicit(&rests_lock, memory_order_release);
     b3ShapeId id = {0};
     if (made) {

@@ -666,11 +666,13 @@ bool UnrealIsBroken(World world, Entity e)
     return world.TryGet<UPhysicsConstraintComponent>(e, out var its) && (its.Broken || (its.Joint != default && !world.Exists(its.Joint)));
 }
 
-// How its first Actor is turned from its second, along its own axes: Unreal's twist about x, and its swings
+// How its first Actor is turned from its second, along its own axes: Unreal's twist about x, and its swings. From when it
+// was given the two on, before its joint is made too, until it breaks
 float UnrealConstraintAngle(World world, Entity e, UnrealStands self, float3 about)
 {
     Expected(e);
-    if (!world.TryGet<UPhysicsConstraintComponent>(e, out var its) || !world.Has<Box3D.Joint>(its.Joint)) return 0;
+    if (!world.TryGet<UPhysicsConstraintComponent>(e, out var its) || !its.Holds) return 0;
+    if (its.Joint == default ? its.Wrong > 0 && its.Wrong < 6 : !world.Has<Box3D.Joint>(its.Joint)) return 0;
     quaternion first = Math.Mul(UnrealStandsAt(world, its.First, self).turn, its.TurnFirst);
     quaternion second = Math.Mul(UnrealStandsAt(world, its.Second, self).turn, its.TurnSecond);
     return Box3D.TurnAbout(second, first, about);
