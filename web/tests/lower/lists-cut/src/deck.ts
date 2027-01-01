@@ -6,6 +6,7 @@ type Card = { suit: i32; worth: i32 };
 export class Deck extends Simulated {
     cards: Card[] = [];
     hand: Card[] = [];
+    kept: Map<string, Card[]> = new Map();
     marks: i32[] = [4, 5, 6, 7];
     drawn: i32 = 0;
     said = "";
@@ -23,6 +24,9 @@ export class Deck extends Simulated {
             2,
         );
         this.hand.push(...more);
+        this.kept.set("a", [{ suit: 3, worth: 1 }]);
+        const [mine] = this.kept.get("a")!.splice(0, 1);
+        if (mine) this.hand.push(mine);
         const last = this.marks.splice(this.marks.length - 1, 1)[0]!;
         const some = this.marks.splice(1, this.roll(4), 8, 9);
         const rest = this.marks.splice(2);

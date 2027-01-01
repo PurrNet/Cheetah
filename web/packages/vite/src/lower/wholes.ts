@@ -281,6 +281,12 @@ export class Wholes {
         return all && all.every(v => v !== null) ? all.flat() : null;
     }
 
+    /** Whether `list` is `["hp", 3]`, which no list of the match can be. */
+    private isMixed(list: ts.Expression | null | undefined): boolean {
+        return !!list && ts.isArrayLiteralExpression(list) && new Set(list.elements.map(e => this.checker.typeToString(this.checker.getBaseTypeOfLiteralType(this.checker.getTypeAtLocation(e))))).size > 1
+            && list.elements.some(e => isAll(this.checker.getTypeAtLocation(e), ts.TypeFlags.NumberLike | ts.TypeFlags.StringLike | ts.TypeFlags.BooleanLike));
+    }
+
     /** Why the match can't have the constant that `e` is or is a part of, and what to write instead. Null where that's no constant's fault. */
     cannot(e: ts.Expression): string | null {
         const { outside } = this.classes, constant = outside.root(e);
@@ -291,6 +297,7 @@ export class Wholes {
         const start = outside.literal(e);
         if (start && this.isData(start)) {
             const list = ts.isArrayLiteralExpression(start), named = typeNamed(name);
+            if (list && start.elements.some(i => this.isMixed(outside.literal(i)))) return `Each item of ${name} holds values of different types. Write it as an object, with a name for each.`;
             return list && !start.elements.every(i => outside.literal(i)) ? `${name} holds values of different types. Write it as an object, with a name for each.`
                 : `${name} has no type of its own. Write one: const ${name}: ${list ? `${named.replace(/s$/, "")}[] = [ ... ]` : `${named} = { ... }`}.`;
         }

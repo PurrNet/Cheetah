@@ -35,7 +35,15 @@ export function cutOf(node: ts.VariableStatement): Cut | null {
 }
 
 function isSplice({ expression: on, arguments: given, questionDotToken: maybe }: ts.CallExpression): boolean {
-    return ts.isPropertyAccessExpression(on) && !maybe && !on.questionDotToken && on.name.text === "splice" && given.length > 0 && !given.some(ts.isSpreadElement);
+    return ts.isPropertyAccessExpression(on) && !maybe && !on.questionDotToken && on.name.text === "splice" && given.length > 0 && !given.slice(0, 2).some(ts.isSpreadElement);
+}
+
+/** What the last `?.` of the chain `e` asks for: `this.near` of `this.near?.bag.splice(0, 1)`. */
+export function askedFirst(e: ts.Expression): ts.Expression | null {
+    for (let at = e; ts.isCallExpression(at) || ts.isPropertyAccessExpression(at) || ts.isElementAccessExpression(at) || ts.isNonNullExpression(at); at = at.expression) {
+        if (!ts.isNonNullExpression(at) && at.questionDotToken) return at.expression;
+    }
+    return null;
 }
 
 /** Whether the `splice` takes one item and puts none in. */

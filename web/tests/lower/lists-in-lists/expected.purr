@@ -29,6 +29,33 @@ int Board_at(float x, float y) given (Board purrSelf)
     return (((int(Math.Floor(y)) >= 0 && int(Math.Floor(y)) < purrSelf.cells.count) ? ((int(Math.Floor(x)) >= 0 && int(Math.Floor(x)) < purrSelf.cells[int(Math.Floor(y))].count) ? purrSelf.cells[int(Math.Floor(y))][int(Math.Floor(x))] : null) : null) ?? -1);
 }
 
+int Board_fill() given (mut Board purrSelf)
+{
+    mut List<List<float>> open = [[0.0, 0.0]];
+    mut int size = 0;
+    while (open.count > 0)
+    {
+        mut List<float> given1 = default;
+        given1 = open[open.count - 1];
+        open.RemoveAt(open.count - 1);
+        float x = given1[0];
+        float y = given1[1];
+        if (Board_at(x, y) != 5)
+        {
+            continue;
+        }
+        purrSelf.cells[int(y)][int(x)] = -1;
+        size += 1;
+        foreach (var given2 in purrConst_AROUND())
+        {
+            float dx = given2[0];
+            float dy = given2[1];
+            open.Add([x + dx, y + dy]);
+        }
+    }
+    return size;
+}
+
 event(EarlySpawned) Board_start(with Main)
 {
     Board_spawn(Spawn(Board { hands = default, heights = default }, Transform));
@@ -51,10 +78,10 @@ event(Spawned) Board_play(mut Board purrSelf)
             purrSelf.turn += cell;
         }
     }
-    foreach (var given1 in purrSelf.cells)
+    foreach (var given3 in purrSelf.cells)
     {
-        int first = given1[0];
-        var second = (given1.count > 1) ? given1[1] : null;
+        int first = given3[0];
+        var second = (given3.count > 1) ? given3[1] : null;
         purrSelf.turn += first * ((second ?? 1));
     }
     int purrAt6 = Board_next();
@@ -70,6 +97,14 @@ event(Spawned) Board_play(mut Board purrSelf)
     List<List<int>> next = purrSelf.cells.Select<List<int>>(r) { return r.Select<int>(v) { return v + 1; }; };
     purrSelf.cells = next;
     purrSelf.cells.Sort(a, b) { return a.count < b.count; }
+    int purrAt13 = Board_next();
+    purrSelf.cells[purrAt13].Add(5);
+    purrSelf.cells[purrAt13].Add(6);
+    mut List<List<int>> purrSorted15 = purrSelf.cells;
+    purrSorted15.Sort(a, b) { return a[0] < b[0]; }
+    List<int> lowest = purrSorted15[0];
+    purrSelf.said += " " + (purrJoinText(",", lowest.Select<string>(purrItem) { return "" + (purrItem); }));
+    purrSelf.turn = Board_fill();
 }
 
 void Board_constructor() given (mut Board purrSelf)
@@ -120,6 +155,43 @@ Entity<Board> Board_spawn(Entity<Board> purrMade)
 {
     Board_constructor() at purrMade;
     return purrMade;
+}
+
+List<List<float>> purrConst_AROUND()
+{
+    return [purrConst_AROUND_0, purrConst_AROUND_1, purrConst_AROUND_2, purrConst_AROUND_3];
+}
+
+const List<float> purrConst_AROUND_0 = [1.0, 0.0];
+
+const List<float> purrConst_AROUND_1 = [-1.0, 0.0];
+
+const List<float> purrConst_AROUND_2 = [0.0, 1.0];
+
+const List<float> purrConst_AROUND_3 = [0.0, -1.0];
+
+List<float> purrConst_AROUND_at(int i)
+{
+    return i switch
+    {
+        0 => purrConst_AROUND_0,
+        1 => purrConst_AROUND_1,
+        2 => purrConst_AROUND_2,
+        3 => purrConst_AROUND_3,
+        _ => default
+    };
+}
+
+float purrConst_AROUND_at_at(int i, int j)
+{
+    return i switch
+    {
+        0 => purrConst_AROUND_0[j],
+        1 => purrConst_AROUND_1[j],
+        2 => purrConst_AROUND_2[j],
+        3 => purrConst_AROUND_3[j],
+        _ => 0.0
+    };
 }
 
 List<List<float>> purrConst_LEVEL()

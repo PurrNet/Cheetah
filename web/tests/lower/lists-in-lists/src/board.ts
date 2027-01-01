@@ -1,8 +1,9 @@
 // Lists in lists: a grid read and changed through its field, made by literals, `map` and `Array.from`, and a place in it
-// that is worked out once, before what comes after it.
+// that is worked out once, before what comes after it. Directions with `as const`, and a fill that keeps its places in a list.
 import { Events, on, Simulated, type i32 } from "@purrnet/cheetah";
 
 const LEVEL = [[1, 0, 1], [0, 2, 0]];
+const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 type Piece = { kind: i32; hp: i32 };
 
 export class Board extends Simulated {
@@ -16,6 +17,19 @@ export class Board extends Simulated {
     next(): i32 { this.turn += 1; return this.turn % 2; }
 
     at(x: number, y: number): i32 { return this.cells[Math.floor(y)]?.[Math.floor(x)] ?? -1; }
+
+    fill(): i32 {
+        const open = [[0, 0]];
+        let size: i32 = 0;
+        while (open.length > 0) {
+            const [x, y] = open.pop()!;
+            if (this.at(x!, y!) !== 5) continue;
+            this.cells[y!]![x!] = -1;
+            size++;
+            for (const [dx, dy] of AROUND) open.push([x! + dx, y! + dy]);
+        }
+        return size;
+    }
 
     @on(Events.Started) static start(): void { Board.spawn({}); }
 
@@ -44,5 +58,9 @@ export class Board extends Simulated {
         const next = this.cells.map(r => r.map(v => v + 1));
         this.cells = next;
         this.cells.sort((a, b) => a.length - b.length);
+        this.cells[this.next()]!.push(5, 6);
+        const lowest = [...this.cells].sort((a, b) => a[0]! - b[0]!)[0]!;
+        this.said += ` ${lowest.join()}`;
+        this.turn = this.fill();
     }
 }

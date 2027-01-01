@@ -27,6 +27,7 @@ import { loadsOf, opensRooms, type Load } from "./loads.js";
 import { locksOf, type Lock } from "./locks.js";
 import { wasWritten } from "./accessors.js";
 import { oneEach } from "./symbols.js";
+import { withMethods } from "./faces.js";
 import { isReadAs, rewritten, type Written } from "./rewritten.js";
 import { DUG_TILES, markPhysics, PACKAGE, TILE_OUTLINES, TILES } from "./physics.js";
 import { Out, type Origin } from "./out.js";
@@ -191,6 +192,8 @@ export interface Lowered {
 /** A file as TypeScript parsed it, and how it was on disk then. */
 interface Parsed {
     readonly file: ts.SourceFile;
+    /** What is on the disk, where the file is read as other than that (faces.ts). */
+    readonly text: string;
     readonly time: number;
     readonly size: number;
     /** It wasn't being written as it was read: another write would have given it another time. */
@@ -256,9 +259,12 @@ export class Frontend {
             const stat = statSync(name, { throwIfNoEntry: false });
             const same = kept !== undefined && stat !== undefined
                 && kept.file.impliedNodeFormat === (typeof how === "object" ? how.impliedNodeFormat : undefined)
-                && (kept.settled && kept.time === stat.mtimeMs && kept.size === stat.size || kept.file.text === host.readFile(name));
-            const file = same ? kept.file : parse(name, how, onError, again);
-            if (file && stat) now.set(name, { file, time: stat.mtimeMs, size: stat.size, settled: stat.mtimeMs < readAt - 2000 });
+                && (kept.settled && kept.time === stat.mtimeMs && kept.size === stat.size || kept.text === host.readFile(name));
+            const own = same ? kept.file : parse(name, how, onError, again), text = same ? kept.text : own?.text ?? "";
+            const as = same || !own || own.isDeclarationFile ? null : withMethods(own);
+            // (What asks for TypeScript's errors goes by the version that the host gave it)
+            const file = as ? Object.assign(ts.createSourceFile(name, as, how), { version: (own as unknown as { version: string }).version }) : own;
+            if (file && stat) now.set(name, { file, text, time: stat.mtimeMs, size: stat.size, settled: stat.mtimeMs < readAt - 2000 });
             return file;
         };
         const program = ts.createProgram({ rootNames, options, host });

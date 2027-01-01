@@ -604,7 +604,14 @@ class Rewriter {
     /** Whether `e` is a place that is the same one once its indexes are worked out: `this.hands[i++]!.cards`. */
     private isFound(e: ts.Expression): boolean {
         while (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isElementAccessExpression(e) && !e.questionDotToken) e = e.expression;
+        if (isChoice(e)) return true;
+        if (ts.isCallExpression(e)) return !ts.isOptionalChain(e) && (!this.isGotten(e) || this.isFound(e.expression.expression));
         return this.stays(e) || ts.isPropertyAccessExpression(e) && !e.questionDotToken && !this.asksGetter(e) && this.isFound(e.expression);
+    }
+
+    /** `this.bags.get(k)` of a Map. */
+    private isGotten(e: ts.CallExpression): e is ts.CallExpression & { readonly expression: ts.PropertyAccessExpression } {
+        return ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === "get" && e.arguments.length === 1 && /^(Readonly)?Map$/.test(this.checker.getTypeAtLocation(e.expression.expression).getSymbol()?.name ?? "");
     }
 
     /**
@@ -630,34 +637,44 @@ class Rewriter {
             if (isLiteral(e) || call.arguments.indexOf(e) > lastRun) return this.bare(e);
             const name = this.name(e);
             begins();
-            all.push(...this.put(`${name} = `, e), ...this.bare(e));
-            return this.put(name, e);
+            const isMore = ts.isSpreadElement(e); // (...this.more, as it is before the next one runs)
+            all.push(...this.put(`${name} = ${isMore ? "[" : ""}`, e), ...this.bare(e), ...this.put(isMore ? "]" : "", e));
+            return this.put(`${isMore ? "..." : ""}${name}`, e);
         };
         // (`this.hands[i]!.splice(i++, 1)`: which list it is comes before all of them)
         const held = (e: ts.Expression): Piece[] => {
             if (ts.isNonNullExpression(e) || ts.isParenthesizedExpression(e)) return held(e.expression);
             if (ts.isPropertyAccessExpression(e)) return [...held(e.expression), ...this.own(e.name.getStart(this.file) - 1, e.name.end)];
-            if (!ts.isElementAccessExpression(e) || isLiteral(e.argumentExpression)) return this.bare(e);
-            const of = held(e.expression), name = this.name(e.argumentExpression);
-            begins();
-            all.push(...this.put(`${name} = `, e.argumentExpression), ...this.bare(e.argumentExpression));
-            return [...of, ...this.put(`[${name}]!`, e.argumentExpression)];
+            const gets = ts.isCallExpression(e) && this.isGotten(e), key = gets ? e.arguments[0]! : ts.isElementAccessExpression(e) ? e.argumentExpression : ts.isCallExpression(e) || isChoice(e) ? e : null;
+            if (!key) return this.bare(e);
+            const of = key === e ? [] : held((gets ? e.expression as ts.PropertyAccessExpression : e as ts.ElementAccessExpression).expression);
+            let as = this.bare(key);
+            if (!isLiteral(key)) {
+                const name = this.name(key);
+                begins();
+                all.push(...this.put(`${name} = `, key), ...as);
+                as = this.put(name, key);
+            }
+            return key === e ? as : [...of, ...this.put(gets ? ".get(" : "[", key), ...as, ...this.put(gets ? ")!" : "]!", key)];
         };
         const isCount = (e: ts.Expression | undefined): boolean => !!e && ts.isNumericLiteral(e) && Number.isInteger(Number(e.text));
         const on = lastRun < 0 && this.stays(list) ? this.bare(list) : held(list), first = keeps(from!), count = some && keeps(some), puts = more.map(keeps);
         let place = first;
         if (!isCount(from)) {
             const name = this.name(from!), near = ts.isBinaryExpression(from!) || ts.isConditionalExpression(from!) ? [...this.put("(", from!), ...first, ...this.put(")", from!)] : first;
+            const as = [...near, ...this.put(" < 0 ? Math.max(", from!), ...on, ...this.put(".length + ", from!), ...near, ...this.put(", 0) : ", from!), ...first];
             begins();
-            all.push(...this.put(`${name}: ${COUNT} = `, from!), ...near, ...this.put(" < 0 ? Math.max(", from!), ...on, ...this.put(".length + ", from!), ...near, ...this.put(", 0) : ", from!), ...first);
+            all.push(...this.put(`${name}: ${COUNT} = `, from!), ...as);
+            this.lines.push({ of: from!, as });
             place = this.put(name, from!);
         }
         begins();
         const { name } = made, type = made.type ? flat(made.type.getText(this.file)) : ts.isIdentifier(name) ? this.typeOfOwn(made) : null, kept = one ?? (ts.isIdentifier(name) ? name : null);
         let end = count ? [...place, ...this.put(" + ", some!), ...count] : null;
         if (count && !isCount(some)) {
-            const name = this.name(some!);
-            all.push(...this.put(`${name}: ${COUNT} = `, some!), ...place, ...this.put(" + Math.min(Math.max(", some!), ...count, ...this.put(", 0), ", some!), ...on, ...this.put(".length)", some!));
+            const name = this.name(some!), as = [...place, ...this.put(" + Math.min(Math.max(", some!), ...count, ...this.put(", 0), ", some!), ...on, ...this.put(".length)", some!)];
+            all.push(...this.put(`${name}: ${COUNT} = `, some!), ...as);
+            this.lines.push({ of: some!, as });
             begins();
             end = this.put(name, some!);
         }
@@ -760,7 +777,7 @@ class Rewriter {
     /** Whether each name in `pattern` is a field's or an item's: no `...rest`, no `[key]`, and no fallback for what may be null too. */
     private canRead(pattern: ts.BindingPattern): boolean {
         const type = this.typeOf(pattern), list = ts.isArrayBindingPattern(pattern), whole = this.wholeOf(pattern);
-        if (list && !this.checker.isArrayType(type) && !whole) return false;
+        if (list && !this.isList(type) && !whole) return false;
         return pattern.elements.every((e, i) => {
             if (ts.isOmittedExpression(e)) return !whole;
             if (e.dotDotDotToken || e.propertyName && !ts.isIdentifier(e.propertyName) || !ts.isIdentifier(e.name) && !this.canRead(e.name)) return false;
@@ -773,6 +790,12 @@ class Rewriter {
     private wholeOf(pattern: ts.BindingPattern): readonly ts.Expression[] | null {
         const from = ts.isArrayBindingPattern(pattern) && ts.isVariableDeclaration(pattern.parent) ? pattern.parent.initializer : undefined;
         return from && ts.isArrayLiteralExpression(from) && from.elements.length === pattern.elements.length && !from.elements.some(e => ts.isSpreadElement(e) || ts.isOmittedExpression(e)) ? from.elements : null;
+    }
+
+    /** Whether `type` is a list. One with a fixed length is too (`[[1, 0], [0, 1]] as const`), where what's in it is all of one kind. */
+    private isList(type: ts.Type): boolean {
+        return (type.isUnion() ? type.types : [type]).every(t => this.checker.isArrayType(t)
+            || this.checker.isTupleType(t) && new Set(this.checker.getTypeArguments(t as ts.TypeReference).map(of => this.isList(of) ? "list" : this.checker.typeToString(this.checker.getBaseTypeOfLiteralType(of)))).size < 2);
     }
 
     private typeOf(node: ts.Node): ts.Type {
@@ -928,8 +951,8 @@ class Rewriter {
 
     /** Whether a loop goes over lists, each with what `[a, b]` names in it. */
     private isOfLists(node: ts.ForOfStatement): boolean {
-        const each = this.kindOf(node.expression) === "list" ? this.checker.getTypeArguments(this.typeOf(node.expression) as ts.TypeReference)[0] : undefined;
-        return !!each && this.checker.isArrayType(each);
+        const each = this.kindOf(node.expression) === "list" ? this.checker.getIndexTypeOfType(this.typeOf(node.expression), ts.IndexKind.Number) : undefined;
+        return !!each && !(each.flags & ts.TypeFlags.Never) && this.isList(each);
     }
 
     /** `[key, value]`, both or one of them. */
@@ -950,7 +973,7 @@ class Rewriter {
 
     private kindOf(e: ts.Expression): Each["over"] | null {
         const type = this.typeOf(e), name = type.getSymbol()?.getName() ?? "";
-        return this.checker.isArrayType(type) ? "list" : /^(Readonly)?Map$/.test(name) ? "map" : /^(Readonly)?Set$/.test(name) ? "set" : null;
+        return this.isList(type) ? "list" : /^(Readonly)?Map$/.test(name) ? "map" : /^(Readonly)?Set$/.test(name) ? "set" : null;
     }
 
     private loop(node: ts.ForOfStatement): Piece[] {
@@ -1081,7 +1104,7 @@ class Rewriter {
         }
         if (ts.isBinaryExpression(node) && ts.isPrivateIdentifier(node.left)) return !!this.members.hash(node.left);
         if (ts.isExpressionStatement(node)) return this.lineOf(node) !== null;
-        if (ts.isPropertySignature(node)) return this.members.isFaced(node) || !!methodType(node);
+        if (ts.isPropertySignature(node)) return this.members.isFaced(node);
         const set = setIn(node);
         if (set) return !!this.members.at(set);
         if (!ts.isPropertyAccessExpression(node)) return false;
@@ -1110,11 +1133,6 @@ class Rewriter {
             return [...this.put(`${ts.isClassElement(node.parent) ? `private ${marked("#", name)}` : ""}${name[0]}`, node), ...this.close(name.slice(1), node)];
         }
         if (ts.isAccessor(node)) return this.method(node);
-        const fn = ts.isPropertySignature(node) ? methodType(node) : null;
-        if (fn && ts.isPropertySignature(node)) { // leave?: () => void; of an interface: leave?(): void;
-            const to = this.file.text.lastIndexOf("=>", fn.type.getStart(this.file));
-            return [...this.own(start, (node.questionToken ?? node.name).end), ...this.own(fn.getStart(this.file), to), { text: ":", from: to, own: false }, ...this.own(fn.type.pos, fn.end), ...this.own(node.type!.end, node.end)];
-        }
         if (ts.isPropertySignature(node)) { // up: boolean; of an interface whose classes have a setter for it
             const text = this.own(start, node.end), ended = /[;,]$/.test(node.getText(this.file));
             return [...text, ...this.close(`${ended ? "" : ";"} ${this.members.setter(node.name.getText(this.file))}(v: ${flat(node.type!.getText(this.file))}): void;`, node)];
@@ -1433,6 +1451,11 @@ function settled(e: ts.Expression): { readonly to: ts.Expression; readonly falls
     return ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsToken ? { to: e.left, falls: e.right } : { to: e };
 }
 
+/** `a ? b : c` or `a ?? b`, one of two. */
+function isChoice(e: ts.Expression): boolean {
+    return ts.isConditionalExpression(e) || ts.isBinaryExpression(e) && isEither(e.operatorToken.kind);
+}
+
 function isEither(kind: ts.SyntaxKind): boolean {
     return kind === ts.SyntaxKind.AmpersandAmpersandToken || kind === ts.SyntaxKind.BarBarToken || kind === ts.SyntaxKind.QuestionQuestionToken;
 }
@@ -1506,11 +1529,4 @@ function isStep(operator: ts.PrefixUnaryOperator): boolean {
 function isLiteral(e: ts.Expression): boolean {
     return ts.isNumericLiteral(e) || ts.isStringLiteralLike(e) || ts.isPrefixUnaryExpression(e) && ts.isNumericLiteral(e.operand)
         || [ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NullKeyword].includes(e.kind) || ts.isIdentifier(e) && e.text === "undefined";
-}
-
-/** The type of a field of an interface that is a function: the classes of it have a method there. */
-function methodType(node: ts.PropertySignature): ts.FunctionTypeNode | null {
-    let of = node.type;
-    while (of && ts.isParenthesizedTypeNode(of)) of = of.type;
-    return of && ts.isFunctionTypeNode(of) && ts.isInterfaceDeclaration(node.parent) && ts.isIdentifier(node.name) ? of : null;
 }

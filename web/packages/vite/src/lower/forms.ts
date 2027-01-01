@@ -92,7 +92,7 @@ export class Forms {
     private at(on: ts.PropertyAccessExpression, i: ts.Expression): Form | null {
         const { expression: list, questionDotToken: maybe } = on;
         const last = ts.isPrefixUnaryExpression(i) && i.operator === ts.SyntaxKind.MinusToken && ts.isNumericLiteral(i.operand) ? i.operand.text : null;
-        if (!this.isList(list, ts.isOptionalChain(on)) && !this.isAll(list, ts.TypeFlags.StringLike)) return null;
+        if (!this.isList(list, ts.isOptionalChain(on)) && !this.checker.isTupleType(this.checker.getTypeAtLocation(list)) && !this.isAll(list, ts.TypeFlags.StringLike)) return null;
         if (ts.isNumericLiteral(i)) return [list, `${maybe ? "?.[" : "["}${Number.isInteger(+i.text) ? "" : AT}`, i, "]"];
         if (!this.stays(list)) return last === "1" ? [list, maybe ? "?.slice(-1)[0]" : ".slice(-1)[0]"] : null;
         const count: Form = [list, maybe ? "!.length" : ".length"], open: Form = [list, maybe ? "?.[" : "["];
