@@ -124,6 +124,14 @@ export class Needs {
         const mut = (access: Access) => access === 2 ? "mut " : "";
         return [
             ...componentsOf(this, owner).map(([c, access]) => `${mut(access)}${c.name} ${componentName(c, owner)}`),
+            ...this.place(),
+        ];
+    }
+
+    /** Where that entity is, and what of its body the code reads: a static tick's too, by the components it takes. */
+    place(): string[] {
+        const mut = (access: Access) => access === 2 ? "mut " : "";
+        return [
             ...this.transform ? [`${mut(this.transform)}Transform purrTransform`] : [],
             ...this.body ? [`${mut(this.body)}${PACKAGE}Body purrBody`] : [],
             ...this.capsule ? [`${mut(this.capsule)}${PACKAGE}Capsule purrCapsule`] : [],
@@ -1728,6 +1736,7 @@ export class Code {
             return;
         }
         if (!cls) {
+            this.expression(iterated); // (Where something else is wrong with it, that is said)
             throw this.refuse("PTS0002", iterated, "for ... of only works on a list, Map, Set or Runner.findAll()");
         }
         if (!ts.isVariableDeclarationList(node.initializer) || node.initializer.declarations.length !== 1
@@ -2992,7 +3001,7 @@ export class Code {
                 if (local.componentParam.kind === "simulated" && local.type.k === "entity" && local.type.of) {
                     const cls = local.type.of;
                     if (name === "position" || name === "rotation") {
-                        return this.selfPoseTarget(name, node);
+                        return this.selfPoseTarget(name, node, this.method.isStatic ? cls : this.owner);
                     }
                     const { field, owner } = this.instanceField(cls, name, node);
                     if (owner === cls) {
@@ -3615,15 +3624,15 @@ export class Code {
     }
 
     /** Pose target (`this.position` / `this.rotation`) on the current entity: Body when 3D physics-backed, else Transform. */
-    private selfPoseTarget(name: "position" | "rotation", node: ts.Node): Target {
+    private selfPoseTarget(name: "position" | "rotation", node: ts.Node, of = this.owner): Target {
         const type = name === "position" ? VEC3 : QUAT;
-        if (!this.bodyParamName && this.classes.bodyOnSome(this.owner)) return this.eitherPose(name, this.self(), node, this.owner);
-        if (this.classes.bodyDimFor(this.owner) === 2) throw this.body2dPose(node, "Set");
+        if (!this.bodyParamName && this.classes.bodyOnSome(of)) return this.eitherPose(name, this.self(), node, of);
+        if (this.classes.bodyDimFor(of) === 2) throw this.body2dPose(node, "Set");
         if (this.bodyParamName && this.classes.physics === 3) {
             this.needs.param(this.bodyParamName, 2);
             return { kind: "plain", code: `${this.purrName(this.bodyParamName)}.${name}`, type };
         }
-        if (this.classes.bodyDimFor(this.owner) === 3) {
+        if (this.classes.bodyDimFor(of) === 3) {
             this.needs.body = 2;
             return { kind: "plain", code: `purrBody.${name}`, type };
         }
@@ -3633,10 +3642,10 @@ export class Code {
     }
 
     /** Pose read (`this.position` / `this.rotation`) on the current entity: Body when physics-backed, else Transform. */
-    private selfPoseRead(name: "position" | "rotation", node: ts.Node): Value {
+    private selfPoseRead(name: "position" | "rotation", node: ts.Node, of = this.owner): Value {
         const type = name === "position" ? VEC3 : QUAT;
-        if (!this.bodyParamName && this.classes.bodyOnSome(this.owner)) return this.eitherPoseRead(name, this.self(), node, this.owner);
-        if (this.classes.bodyDimFor(this.owner) === 2) {
+        if (!this.bodyParamName && this.classes.bodyOnSome(of)) return this.eitherPoseRead(name, this.self(), node, of);
+        if (this.classes.bodyDimFor(of) === 2) {
             if (name === "rotation") throw this.body2dPose(node, "Read");
             let body = "purrBody";
             if (this.bodyParamName) {
@@ -3649,7 +3658,7 @@ export class Code {
             this.needs.param(this.bodyParamName, 1);
             return { code: `${this.purrName(this.bodyParamName)}.${name}`, type };
         }
-        if (this.classes.bodyDimFor(this.owner) === 3) {
+        if (this.classes.bodyDimFor(of) === 3) {
             this.needs.body = Math.max(this.needs.body, 1) as Access;
             return { code: `purrBody.${name}`, type };
         }
@@ -6362,7 +6371,7 @@ export class Code {
                 }
                 if (local.componentParam.kind === "simulated" && local.type.k === "entity" && local.type.of) {
                     const cls = local.type.of;
-                    if (name === "position" || name === "rotation") return this.selfPoseRead(name, node);
+                    if (name === "position" || name === "rotation") return this.selfPoseRead(name, node, this.method.isStatic ? cls : this.owner);
                     if (name === "owner") {
                         this.needs.world = Math.max(this.needs.world, 1) as Access;
                         return { code: `purrWorld.Get<Owner>(${this.self()}).player`, type: PLAYER };

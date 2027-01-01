@@ -52,12 +52,21 @@ export class Van extends Simulated {
             this.n = 3.5; // expect: PTS0005 includes: 3.5 may be a fraction
         }
         while (this.el) this.n = 4.5; // expect: PTS0002 PTS0005 // expect: PTS0005 includes: 4.5 may be a fraction
-        for (const c of this.el!.children) { // expect: PTS0002 includes: for ... of only works on a list
+        for (const c of this.el!.children) { // expect: PTS0002 includes: update can't use el
             c.remove();
             this.n = 5.5; // expect: PTS0005 includes: 5.5 may be a fraction
         }
         switch (this.el) { // expect: PTS0002 includes: update can't use el
             case null: this.n = 6.5; break; // expect: PTS0005 includes: 6.5 may be a fraction
         }
+    }
+}
+
+export class Gate extends Simulated {
+    n: i32 = 0;
+    el: HTMLElement | null = null;
+    @simulate open(cars: Car[]) { // expect: PTS0004 includes: @simulate can't take cars: a list of Cars. Loop over Car.findAll() instead.
+        for (const car of cars) this.n += car.n;
+        for (const child of this.el!.children) if (child.id) this.n++; // expect: PTS0002 includes: open can't use el
     }
 }

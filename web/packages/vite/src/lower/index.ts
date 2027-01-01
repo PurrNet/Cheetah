@@ -1322,7 +1322,7 @@ class Writer {
             params.push(...needs.entitys(cls));
         } else if (method.event === "Started") {
             params.push("with Main");
-        }
+        } else params.push(...needs.place());
         // Sibling / ECS component parameters (`body: Physics3D.Body`, `crate: CrateState`, etc.)
         for (const p of method.params) {
             if (!p.component) continue;

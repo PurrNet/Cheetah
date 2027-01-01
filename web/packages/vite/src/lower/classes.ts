@@ -3436,7 +3436,7 @@ export class Classes {
             if (kind === "simulate" || kind === "on" || kind === "sample") {
                 const evtLabel = eventOf ? event : eventPhysics ? `Physics${eventPhysics}D.${event}` : `Events.${event}`;
                 this.problems.push(problemAt("PTS0004", p, kind === "simulate"
-                    ? `@simulate can't take ${p.name.text}: ${spoken(type)}. Use a component or player input, or remove the parameter.`
+                    ? `@simulate can't take ${p.name.text}: ${spoken(type)}. ` + (type.k === "list" && type.of.k === "entity" && type.of.of ? `Loop over ${type.of.of.name}.findAll() instead.` : "Use a component or player input, or remove the parameter.")
                     : kind === "on" ? `@on can't take ${p.name.text}: ${spoken(type)}. Use e: ${evtLabel} first or pass a component.`
                     : "sample can only take devices: Devices"));
                 params.push({ name: p.name.text, node: p, type }); // (What the method does with it can be said all the same)
