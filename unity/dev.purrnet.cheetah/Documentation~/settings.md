@@ -95,6 +95,28 @@ The attribute has seven more fields, for games built by `purr` with no engine: `
 app ID and version are its Player Settings, the match starts in the first simulated scene of the Scene List
 ([Scenes](scenes.md)), and the match's ticks run on Unity's frames.
 
+## Predict less in a big world
+
+When a client guessed wrong, it runs the last few ticks again, with everything in the world. In a big world that's mostly
+work for things this player can't see. Two settings make a wrong guess cheaper:
+
+- **Predict only what's near**: `predictionRange = 40`. What's within 40 units of this player's objects reacts to them
+  right away. Everything farther away is shown as the host last confirmed it.
+- **Predict only what's yours**: `prediction = Prediction.Owned`. Everything else is shown slightly in the past, also right
+  beside you.
+
+Which one to use:
+
+- **Most of the world is near each player** (an arena, a small map): keep the default. A range costs more there than it
+  saves.
+- **Players are spread out, and touch what's around them**: a range, a bit larger than the farthest thing a player can
+  push, hit or pick up.
+- **Players mostly move only their own things**: Owned. It's the cheapest.
+
+With a range, a few things are always predicted: what has no position, like a score or a team, and the state the whole
+match shares. So keep big lists that change all the time, like one of every item in the world, out of that shared state:
+each change to one makes the client predict again.
+
 ## Other players overshoot when they stop
 
 A client guesses that another player still holds what they last held, for up to 0.15 seconds. So when they let go, you

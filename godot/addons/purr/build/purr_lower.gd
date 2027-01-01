@@ -162,6 +162,9 @@ var max_rewind := 0.0
 ## How clients keep up with the match (Project Settings > Cheetah > Prediction): which of Purr's Prediction, in its order
 const PREDICTIONS: Array[String] = ["Rollback", "Delay", "Owned"]
 var prediction := 0
+## How far from this player's nodes a client predicts with Rollback, in the world's own units (Project Settings > Cheetah >
+## Prediction Range; 0 predicts everything)
+var prediction_range := 0.0
 ## Whether players hear each other's inputs before their ticks (Project Settings > Cheetah > Early Inputs)
 var early_inputs := true
 ## Compiled view lambdas for godot.json: {"Godot.Views.V0": {fn, params, body, verified}}
@@ -714,7 +717,7 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 		(" timeout = %d;" % clampi(timeout, 2, 3600)) if timeout != DEFAULT_TIMEOUT else "",
 		late_join_setting(late_joiners, late_join_limit),
 		(" maxRewind = %s;" % _float(max_rewind)) if max_rewind > 0.0 else "",
-		prediction_setting(prediction),
+		prediction_setting(prediction, prediction_range),
 		"" if early_inputs else " earlyInputs = false;",
 		world_settings(flat_places)], "", 0)
 	_emit("scene Main { }", "", 0)
@@ -6908,9 +6911,12 @@ static func pixels(is_flat: bool) -> int:
 	return int(PIXELS_PER_METER) if is_flat else 0
 
 
-# What the game's settings say of its prediction: nothing where it's rollback, which it is by default
-static func prediction_setting(which: int) -> String:
-	return " prediction = Prediction.%s;" % PREDICTIONS[which] if which > 0 and which < PREDICTIONS.size() else ""
+# What the game's settings say of its prediction: nothing where it's rollback of everything, which it is by default. The
+# range is Rollback's alone
+static func prediction_setting(which: int, within: float) -> String:
+	if which > 0 and which < PREDICTIONS.size():
+		return " prediction = Prediction.%s;" % PREDICTIONS[which]
+	return " predictionRange = %s;" % _float(within) if within > 0.0 and is_finite(within) else ""
 
 
 # ...and of how players join late: nothing where it's Checked for as long as it is by default

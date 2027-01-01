@@ -34,6 +34,8 @@ const LATE_JOIN_LIMIT := "cheetah/late_join_limit"
 const MAX_REWIND := "cheetah/max_rewind"
 ## Project Settings > Cheetah > Prediction: how clients keep up with the match, one of PurrLower.PREDICTIONS
 const PREDICTION := "cheetah/prediction"
+## Project Settings > Cheetah > Prediction Range: how far from its player a client predicts with Rollback (0: everything)
+const PREDICTION_RANGE := "cheetah/prediction_range"
 ## Project Settings > Cheetah > Early Inputs: players hear each other's inputs a little before their ticks
 const EARLY_INPUTS := "cheetah/early_inputs"
 ## The autoload that runs the game (PurrRunner), and its script
@@ -756,6 +758,7 @@ static func _project_settings(lower: PurrLower) -> void:
 	lower.late_join_limit = int(ProjectSettings.get_setting(PurrBuild.LATE_JOIN_LIMIT, PurrLower.DEFAULT_LATE_JOIN_LIMIT))
 	lower.max_rewind = float(ProjectSettings.get_setting(PurrBuild.MAX_REWIND, 0.0))
 	lower.prediction = int(ProjectSettings.get_setting(PurrBuild.PREDICTION, 0))
+	lower.prediction_range = float(ProjectSettings.get_setting(PurrBuild.PREDICTION_RANGE, 0.0))
 	lower.early_inputs = ProjectSettings.get_setting(PurrBuild.EARLY_INPUTS, true)
 
 
