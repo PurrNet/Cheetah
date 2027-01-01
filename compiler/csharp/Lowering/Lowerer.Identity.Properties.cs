@@ -136,12 +136,11 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // The first thing it reaches, and of what starts at one place the innermost: `other` of `other.hp`
                 (SyntaxNode At, string Why) first = default;
-                // (nothing of a call that C# leaves out: Lowerer.Parts.cs)
-                foreach (var node in body.DescendantNodesAndSelf(within => !CallsLeftOut().Contains(within)).Where(node => !CallsLeftOut().Contains(node)))
+                foreach (var node in body.DescendantNodesAndSelf())
                     if ((first.At == null || node.SpanStart == first.At.SpanStart) && Beyond(node, m) is string beyond)
                         first = (node, beyond);
                 if (get)
-                    foreach (var target in Writes(body).Where(target => !InCallLeftOut(target)))
+                    foreach (var target in Writes(body))
                     {
                         var root = Root(target);
                         var written = m.GetSymbolInfo(root).Symbol;

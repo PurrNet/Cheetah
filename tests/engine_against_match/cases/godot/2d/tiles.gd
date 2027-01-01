@@ -6,7 +6,7 @@ const NEAR := {"place": {"within": 10.0, "ticks": 2}}
 
 
 # A row of tiles, their top at y = 0: each kind's cells, by x
-func _tiles(kinds: Dictionary) -> TileMapLayer:
+func _tiles(kinds: Dictionary, name := "Tiles") -> TileMapLayer:
 	var set := TileSet.new()
 	set.tile_size = Vector2i(64, 64)
 	set.add_physics_layer()
@@ -21,7 +21,7 @@ func _tiles(kinds: Dictionary) -> TileMapLayer:
 		tile.add_collision_polygon(0)
 		tile.set_collision_polygon_points(0, 0, [Vector2(-32, -32), Vector2(32, -32), Vector2(32, 32), Vector2(-32, 32)])
 		tile.set_constant_linear_velocity(0, SPEEDS[i])
-	var layer := add(TileMapLayer.new(), "Tiles") as TileMapLayer
+	var layer := add(TileMapLayer.new(), name) as TileMapLayer
 	layer.tile_set = set
 	for kind: int in kinds:
 		for x: int in kinds[kind]:
@@ -63,6 +63,10 @@ func cases() -> void:
 		scenario("character_walks_onto_tiles_that_carry" + by_code, 2.5, "A character walks from plain tiles onto those that go back.")
 		row.call({0: range(-10, 3), 2: range(3, 40)})
 		watch(walker(Vector2(0, -3), {"run": 200.0}), "place floor")
+	scenario("crate_over_tiles_that_are_off", 1.0, "A crate falls past the tiles of a layer that's off, onto those of one that's on.", NEAR)
+	_tiles({0: range(-10, 10)}, "Off").enabled = false
+	_tiles({0: range(-10, 10)}).position.y = 100.0
+	watch(_crate(Vector2(0, -75)), "place")
 	scenario("character_on_tiles_laid_under_it", 2.0, "Code puts tiles that carry in the place of plain ones, under a character.", {"place": {"within": 5.0, "ticks": 2}})
 	script(add(Node2D.new(), "Painter"), "painter", {"tiles": _tiles({0: range(-10, 12)}), "at": 30, "to": 1})
 	watch(walker(Vector2(0, -3)), "place floor")

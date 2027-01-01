@@ -286,7 +286,7 @@ static func _area(points: Array) -> float:
 # {} where it collides with nothing.
 static func _tiles(root: Node, layer: TileMapLayer) -> Dictionary:
 	var set := layer.tile_set
-	if set == null or not layer.collision_enabled:
+	if set == null or not layer.enabled or not layer.collision_enabled:
 		return {}
 	var frame := _frame(root, layer)
 	var local := frame.affine_inverse() * world_of(root, layer)

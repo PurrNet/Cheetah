@@ -736,7 +736,6 @@ namespace PurrNet.Cheetah.CSharp
             // Run reaches leaves through the field initializer. Both the generator and full lowering
             // need those call edges before Learn visits a caller, including helpers below each leaf.
             DiscoverBehaviorTrees();
-            lambdasApart.UnionWith(CallsLeftOut()); // (Lowerer.Parts.cs)
             helpersKnown = !porting; // (Identity.Helpers)
             var entries = new List<Facts>();
             foreach (var tree in GameTrees())

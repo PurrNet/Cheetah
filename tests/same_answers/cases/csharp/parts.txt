@@ -488,3 +488,126 @@ public class It
         Say($"{count} {things[0].n} {things[1].n}");
     }
 }
+
+### NoBodyMoved: refused PCS0536
+public class ItSlot : object { public int count; }
+public class It
+{
+    List<ItSlot> slots = new List<ItSlot> { new ItSlot { count = 1 }, new ItSlot { count = 5 }, new ItSlot { count = 2 } };
+    partial void Seen(ItSlot of);
+    void Run()
+    {
+        var slot = slots[1];
+        slots.RemoveAt(0);
+        Seen(slot);
+        slot.count += 10;
+        Say($"{slots[0].count} {slots[1].count}");
+    }
+}
+
+### NoBodyStored: refused PCS0534
+public class ItThing : object { public int n; }
+public class It
+{
+    List<ItThing> things = new List<ItThing>();
+    partial void Seen(ItThing of);
+    void Run()
+    {
+        var one = new ItThing { n = 1 };
+        if (things.Count == 0) things.Add(one);
+        Seen(one);
+        one.n += 10;
+        Say($"{things[0].n} {one.n}");
+    }
+}
+
+### NoBodyTaken: refused PCS0403
+public class It
+{
+    List<List<int>> rows = new List<List<int>> { new List<int> { 1, 2 }, new List<int> { 3 } };
+    partial void Took(bool did);
+    List<int> Row() => rows[0];
+    void Run()
+    {
+        var row = Row();
+        Took(row.Remove(1));
+        row.Add(5);
+        Say($"{rows[0].Count} {rows[1].Count}");
+    }
+}
+
+### NoBodyGiven: refused PCS0401
+public struct ItBag { public List<int> gems; }
+public class It
+{
+    ItBag bag = new ItBag { gems = new List<int> { 1, 2 } };
+    static partial void Left(int count);
+    static int Drop(List<int> of) { of.RemoveAt(0); return of.Count; }
+    static void Earn(ItBag it) { Left(Drop(it.gems)); it.gems.Add(5); }
+    void Run() { Earn(bag); Say($"{bag.gems.Count}"); }
+}
+
+### NoBodyHeads
+public class It
+{
+    int count = 1;
+    partial void Seen(int by);
+    int Next(out int left) { left = ++count; return left; }
+    void Run()
+    {
+        for (Seen(Next(out int left)), left = 3; left > 0; left--, Seen(Next(out int _))) count += left;
+        for (int i = 0, n = 5; i < 2; i++, Seen(n)) n--;
+        var (a, b) = (count, 2);
+        Seen(a + b);
+        if (count > 90) for (int i = 0; i < 2; Seen(Next(out int _)), i++) count += 100;
+        else count += 10;
+        Say($"{count}");
+    }
+}
+
+### NoBodyDiscarded
+public class ItPair : object
+{
+    public int a, b;
+    public (int, int) Both() { a += 1; return (a, b); }
+}
+public class It
+{
+    List<ItPair> pairs = new List<ItPair> { new ItPair { a = 1, b = 2 } };
+    int count = 5;
+    partial void Seen(int by);
+    void Run()
+    {
+        if (count > 3) var (_, _) = pairs[0].Both();
+        if (count > 9) var (_, _) = pairs[0].Both();
+        else count += 1;
+        if (count > 3) { var (_, more) = pairs[0].Both(); Seen(more); }
+        Say($"{pairs[0].a} {count}");
+    }
+}
+
+### NoBodyInside
+public partial struct ItPrice
+{
+    public int gold;
+    static partial void Said(int by);
+    public ItPrice(int gold) { Said(gold); this.gold = gold; Said(this.gold); }
+    public override string ToString() { Said(gold); return $"{gold} gold"; }
+}
+public class It
+{
+    Dictionary<int, List<int>> byKey = new Dictionary<int, List<int>>();
+    partial void Seen(int by);
+    void Put(int key, int value)
+    {
+        if (!byKey.TryGetValue(key, out var list)) { Seen(key); list = new List<int>(); Seen(value); byKey[key] = list; }
+        Seen(list.Count);
+        list.Add(value);
+    }
+    void Run()
+    {
+        Put(1, 2);
+        Put(1, 3);
+        Say($"{new ItPrice(5)} {byKey[1].Count} {byKey[1][1]}");
+    }
+}

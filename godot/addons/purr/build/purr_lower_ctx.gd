@@ -3392,8 +3392,16 @@ func nobody_key(e: Dictionary) -> String:
 # What a script's constant is by its name in the match (`Rules_NOBODY`) where it's a whole number, null for anything else
 func _constant_named(text: String) -> Variant:
 	if text.is_valid_identifier():
-		for cls: String in lower._classes.keys() + lower._systems.keys():
-			var n = PurrLowerNobody.constant(lower, cls, text.trim_prefix(cls + "_")) if text.begins_with(cls + "_") else null
+		var owners := []   # the classes whose name it starts with
+		var at := text.find("_")
+		while at >= 0:
+			if lower._classes.has(text.substr(0, at)) or lower._systems.has(text.substr(0, at)):
+				owners.append(text.substr(0, at))
+			at = text.find("_", at + 1)
+		if owners.size() > 1:   # (in the classes' order)
+			owners = (lower._classes.keys() + lower._systems.keys()).filter(func(cls: String) -> bool: return cls in owners)
+		for cls: String in owners:
+			var n = PurrLowerNobody.constant(lower, cls, text.trim_prefix(cls + "_"))
 			if n is int:
 				return n
 	return null
@@ -6619,7 +6627,7 @@ func _called(e: Dictionary) -> Array:
 				return ["", ""]
 			err(e, "PGD0071", "`%s` has no function `%s()` simulated code can call on another node. Write the function in `%s`'s script, or change the node's fields." % [target, name, target])
 			return ["", ""]
-		elif lower._classes.values().any(func(c): return c.funcs.any(func(f): return f.name == name)):
+		elif not lower.functions_named(name).is_empty():
 			err(e, "PGD0071", "Can't call `%s()` without the node's class. Write `(node as Target).%s()` or type the variable (`var t: Target`)." % [name, name])
 			return ["", ""]
 		err(e, "PGD0071", "`%s()` can't be called on another node in simulated code. Type the node with its simulated class and call a function its script has, or change its fields." % name, _godots(name))
@@ -7130,9 +7138,7 @@ func _freed(entity: String, type: String) -> Array:
 		return ["%s.Destroy()" % entity, "void"]
 	var parts: Array = lower._classes[cls].chain.duplicate()
 	parts.reverse()
-	for other: String in lower._classes:
-		if other != cls and cls in lower._classes[other].chain:
-			parts.append(other)
+	parts.append_array(lower.under(cls))
 	return ["%s.Remove(%s)" % [entity, ", ".join(parts)], "void"]
 
 
@@ -7699,10 +7705,8 @@ func _variants(other: String, name: String) -> Array:
 	if found.is_empty():
 		return []
 	var variants := [found]
-	for c in lower._classes:
-		var below: Array = lower._classes[c].get("chain", [])
-		if c == other or not below.has(other):
-			continue
+	for c: String in lower.under(other):
+		var below: Array = lower._classes[c].chain
 		var own: Array = lower.nearest_run(c, name)
 		if below.find(own[0]) > below.find(other) and not variants.any(func(v: Array) -> bool: return v[0] == own[0]):
 			variants.append(own)
@@ -8526,7 +8530,7 @@ func _view_call_target(e: Dictionary) -> Array:
 			err(e, "PGD0108", "`%s` plays on a node. Call it on one (`knight.%s(...)`), or make it a `static func`." % [name, name])
 			return [named, ""]
 		return [named, "default"]
-	if not lower._classes.values().any(func(c): return c.view_calls.has(name)):
+	if not lower.functions_named(name).any(func(of: Array) -> bool: return lower._classes[of[0]].view_calls.has(name)):
 		return []
 	var o := expr(callee.obj)
 	var other: String = "" if PurrLower.native_body(o[1].trim_prefix("Entity:")) else o[1].substr(7) if o[1].begins_with("Entity:") else o[1].substr(4) if o[1].begins_with("Row:") else ""

@@ -183,7 +183,7 @@ func import_libraries() -> bool:
 	if exe == "" or not FileAccess.file_exists(exe):
 		return true # The normal build waits for the toolchain.
 	diagnostics.clear()
-	_backed.clear()
+	_alike.clear()
 	# A C# project's lowering, said as the addon starts rather than after its first `dotnet build`
 	if not PurrBuildCSharp.find_scripts("res://").is_empty() and PurrBuildCSharp.find_purr_cs(exe) == "":
 		_general(PurrBuildCSharp.missing_purr_cs(exe))
@@ -248,7 +248,7 @@ func begin(full: bool) -> bool:
 	_full = full
 	_debug_inputs.clear()
 	diagnostics.clear()
-	_backed.clear()
+	_alike.clear()
 	hints.clear()
 	texts.clear()
 	output = ""
@@ -563,6 +563,7 @@ func publish_server(server: String, release := false, system := "") -> bool:
 func lower_project(plain := {}) -> PurrLower:
 	var errors_before := _errors()
 	var said := diagnostics.size()
+	_alike.clear()
 	_navigation = PurrBuildNavigation.new()
 	var scripts := []
 	var lower := PurrLower.new()
@@ -877,14 +878,14 @@ static func _sort_scripts(all: Array, out: Array, plain: Variant) -> void:
 			if not simulated.has(s.path) and simulated.has(_parent_path(s.header, names)):
 				simulated[s.path] = true
 				found = true
-	var simulated_names := names.keys().filter(func(name: String) -> bool: return simulated.has(names[name]))
+	var simulated_names := PurrLowerNames.new(names.keys().filter(func(name: String) -> bool: return simulated.has(names[name])))
 	for s in all:
 		if PurrSchema.node_component(s.path) != "":
 			continue   # a .purr component's, whose class the lowering has of purr (_declare_components)
 		if simulated.has(s.path):
 			out.append(s)
 		elif plain != null and (s.text.contains("worker") or s.text.contains("native") or PurrGDAttributes.may_have(s.text) or PurrLower.has_physics_read(s.text)
-				or simulated_names.any(func(name: String) -> bool: return s.text.contains(name))):
+				or simulated_names.any_in(s.text)):
 			plain.append(s)
 
 
@@ -1330,12 +1331,8 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 		_warn(root, "%s does nothing: the `%s` autoload already runs the match. Delete the node from the scene." % [_named(root, node), AUTOLOAD])
 	for said in PurrBuildAnimator.never_taken(node):
 		_warn(root, said)
-	if node is PinJoint2D and node.softness != 0.0 and not d.is_empty():
-		_warn(root, "%s's Softness does nothing in the match, where a pin is stiff. Set it to 0, or use a DampedSpringJoint2D." % _named(root, node))
-	if node is TileMapLayer and not d.get("body", {}).is_empty() and node.tile_set != null and PurrBuildTiles.spins(node.tile_set):
-		_warn(root, "Tiles of %s have an Angular Velocity, which does nothing in the match. Set it to 0." % PurrBuildTiles.called(node.tile_set))
 	_unplayed_top_level(root, node, d)
-	_unplayed_backs(root, node, d)
+	_unplayed_settings(root, node, d, simulated)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
 	var path := _named(root, node)
@@ -1372,23 +1369,64 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 		at = at.get_parent()
 
 
-var _backed := {}   # a scene: [what was said of its meshes, how many bodies it's of]
+var _alike := {}   # [a scene, what's said]: {of: [the names of what it's of], warning}; a TileSet: its settings; a kind of PurrBuildSettings.PROJECT: what's said
 
 
-# A mesh that's solid from behind too, in Godot. A scene's are said once, with how many there are
-func _unplayed_backs(root: Node, node: Node, d: Dictionary) -> void:
-	var body: Dictionary = d.get("body", {})
-	if not (body.get("shapes", []) + body.get("shapes_off", [])).any(func(s: Dictionary) -> bool: return s.has("backs")):
+# The settings of a node, its shapes and its animations that aren't Godot's defaults and do nothing in the match (PurrBuildSettings): what
+# one has in one warning, and all of a scene that have the same in one, with how many there are
+func _unplayed_settings(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> void:
+	if d.is_empty():
 		return
-	const SAID := "Backface Collision on, which does nothing in the match. Turn it off."
-	var scene := root.get_instance_id()
-	if not _backed.has(scene):
-		_warn(root, "%s's mesh has %s" % [_named(root, node), SAID])
-		_backed[scene] = [diagnostics.back(), _named(root, node), 0]
-		return
-	var said: Array = _backed[scene]
-	said[2] += 1
-	said[0].message = "The meshes of %s and %d more have %s" % [said[1], said[2], SAID]
+	var who := _named(root, node)
+	var of := {who: [node]}
+	for shape in node.get_children() if node is CollisionObject3D or node is CollisionObject2D else []:
+		if shape is CollisionShape3D or shape is CollisionShape2D or shape is CollisionPolygon3D or shape is CollisionPolygon2D:
+			of[_named(root, shape)] = [shape, shape.get("shape")]
+	if node is GridMap and node.mesh_library != null:
+		for item: int in node.mesh_library.get_item_list():
+			of["%s's mesh %s" % [who, node.mesh_library.get_item_name(item)]] = node.mesh_library.get_item_shapes(item).filter(func(one: Variant) -> bool: return one is Shape3D)
+	of.merge(PurrBuildAnimator.parts_of(node, who))
+	var script := node.get_script() as Script
+	var ticks := script != null and simulated.has(script.resource_path)
+	for name: String in of:
+		var found := []
+		for one: Object in of[name].filter(func(one: Object) -> bool: return one != null):
+			found.append_array(PurrBuildSettings.changed(one, is_jolt()).filter(func(its: Array) -> bool:
+				return ticks and one == node or its[0].name != "process_physics_priority"))
+		_say_settings(root, name, found)
+	var apart := PurrBuildAnimator.out_of_step(node, who)
+	for state: String in apart:
+		_say_alike(root, state, apart[state])
+	if node is TileMapLayer and node.tile_set != null and not d.get("body", {}).is_empty():
+		if not _alike.has(node.tile_set):
+			_alike[node.tile_set] = PurrBuildTiles.settings_changed(node.tile_set)
+		_say_settings(root, "Tiles of " + PurrBuildTiles.called(node.tile_set), _alike[node.tile_set], true)
+	var kind := "" if d.get("body", {}).is_empty() else "2d" if node is Node2D else "jolt" if is_jolt() else "3d"
+	if kind != "" and not _alike.has(kind):
+		_alike[kind] = PurrBuildSettings.said_of_project(kind)
+		if _alike[kind] != "":
+			_say({"file": "res://project.godot", "line": 0, "col": 0, "severity": "warning", "code": "PGD0092", "message": _alike[kind], "notes": []})
+
+
+func _say_settings(root: Node, who: String, changed: Array, many := false) -> void:
+	var own := changed.filter(func(one: Array) -> bool: return one[2] != "")
+	for some: Array in own.map(func(one: Array) -> Array: return [one]) + [changed.filter(func(one: Array) -> bool: return one[2] == "")]:
+		if some.is_empty():
+			continue
+		var what := PurrBuildSettings.said(some)
+		if "%s" in what:   # (how a tick is ordered, which each language writes its own way)
+			what = what % ("`[Before]` or `[After]`" if fields_held.is_valid() else "`#@before` or `#@after`")
+		_say_alike(root, who, what, many)
+
+
+func _say_alike(root: Node, who: String, what: String, many := false) -> void:
+	var key := [root.scene_file_path if root.scene_file_path != "" else str(root.get_instance_id()), what]
+	if not _alike.has(key):
+		_warn(root, "%s %s %s" % [who, "have" if many else "has", what])
+		_alike[key] = {"of": [who], "warning": diagnostics.back()}
+	elif not who in _alike[key].of:
+		_alike[key].of.append(who)
+		_alike[key].warning.message = "%s and %d more have %s" % [_alike[key].of[0], _alike[key].of.size() - 1, what]
 
 
 # A body that a script moves which isn't simulated, its own or that of a node it goes along with: the match has the body, and
@@ -2015,11 +2053,13 @@ static func _joint(root: Node, j: Joint3D) -> Dictionary:
 	var t := _world_of(root, j)
 	var d := {"kind": "", "a": _joint_end(root, j, j.node_a), "b": _joint_end(root, j, j.node_b),
 		"position": t.origin, "rotation": t.basis.get_rotation_quaternion(), "collide": not j.exclude_nodes_from_collision}
-	# A joint of one body, whichever slot it's in: GodotPhysics takes it for A, Jolt for B
+	# A joint of one body, whichever slot it's in: GodotPhysics takes it for A, and Jolt has the world where the project says, at A
+	# unless it does
 	if (d.a == "") != (d.b == ""):
 		var body: String = d.a + d.b
-		d.a = "" if is_jolt() else body
-		d.b = body if is_jolt() else ""
+		var second := is_jolt() and int(ProjectSettings.get_setting("physics/jolt_physics_3d/joints/world_node", 0)) == 0
+		d.a = "" if second else body
+		d.b = body if second else ""
 	if j is PinJoint3D:
 		d.kind = "Pin"
 	elif j is HingeJoint3D:
@@ -2145,6 +2185,22 @@ static func is_jolt() -> bool:
 	return str(ProjectSettings.get_setting("physics/3d/physics_engine", "")).containsn("jolt")
 
 
+## How slow a 3D body is that may fall asleep, in meters a second, where the project doesn't leave that as Godot has it; -1 where it
+## does, and 0 where it lets none sleep. One going straight sleeps in Jolt at up to twice the project's speed: Jolt asks whether it
+## stayed in a ball that has that speed for its radius
+static func sleep_speed_3d() -> float:
+	if is_jolt() and not ProjectSettings.get_setting("physics/jolt_physics_3d/simulation/allow_sleep", true):
+		return 0.0
+	var name := "physics/jolt_physics_3d/simulation/sleep_velocity_threshold" if is_jolt() else "physics/3d/sleep_threshold_linear"
+	var speed := float(ProjectSettings.get_setting(name, -1.0))
+	return speed * (2.0 if is_jolt() else 1.0) if speed >= 0.0 and not is_equal_approx(speed, float(ProjectSettings.property_get_revert(name))) else -1.0
+
+
+## How fast two 3D bodies meet that bounce, in meters a second: Box3D's own, which is Jolt's too, unless the project says another
+static func bounce_speed_3d() -> float:
+	return float(ProjectSettings.get_setting("physics/jolt_physics_3d/simulation/bounce_velocity_threshold", 1.0)) if is_jolt() else 1.0
+
+
 ## How fast the project lets a 3D body spin, in radians a second (Project Settings > Physics > Jolt Physics 3D > Limits), or
 ## -1 with GodotPhysics, which has no limit
 static func top_spin_3d() -> float:
@@ -2171,7 +2227,7 @@ static func _body(node: Node) -> Dictionary:
 		var damp := dampings(r, "3d", 0.1)
 		b = {"type": "Dynamic", "mass": r.mass, "gravity_scale": r.gravity_scale, "linear_damp": damp[0],
 			"angular_damp": damp[1], "velocity": r.linear_velocity, "spin": r.angular_velocity, "can_sleep": r.can_sleep,
-			"sleeping": r.sleeping, "continuous": r.continuous_cd, "inertia": r.inertia.length(),
+			"sleep_speed": sleep_speed_3d(), "sleeping": r.sleeping, "continuous": r.continuous_cd, "inertia": r.inertia.length(),
 			"pushed": r.constant_force != Vector3.ZERO or r.constant_torque != Vector3.ZERO}
 		if r.center_of_mass_mode == RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM:
 			b["center"] = r.center_of_mass

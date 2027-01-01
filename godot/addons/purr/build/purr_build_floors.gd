@@ -25,10 +25,7 @@ static func shape(of: Shape3D) -> Dictionary:
 				points.append(Vector3(cos(a) * cy.radius, y, sin(a) * cy.radius))
 		return {"kind": "Hull", "points": points}
 	if of is ConcavePolygonShape3D:
-		var mesh := {"kind": "Mesh", "faces": (of as ConcavePolygonShape3D).get_faces()}
-		if (of as ConcavePolygonShape3D).backface_collision:   # (only the front of a face is met in the match: PurrBuild._unplayed_backs)
-			mesh["backs"] = true
-		return mesh
+		return {"kind": "Mesh", "faces": (of as ConcavePolygonShape3D).get_faces()}
 	if of is HeightMapShape3D:
 		var h := of as HeightMapShape3D
 		return {"kind": "HeightField", "columns": h.map_width, "rows": h.map_depth, "heights": h.map_data}
@@ -109,7 +106,6 @@ static func _cells(grid: GridMap) -> Array:
 	var out := []
 	var boxes: Array[AABB] = []
 	var faces := PackedVector3Array()
-	var backs := false
 	var known := {}   # an item: its shapes, [shape, where] each
 	for cell in grid.get_used_cells():
 		var item := grid.get_cell_item(cell)
@@ -126,7 +122,6 @@ static func _cells(grid: GridMap) -> Array:
 			var there: Transform3D = at * (one[1] as Transform3D)
 			if of.kind == "Mesh":
 				faces.append_array(there * (of.faces as PackedVector3Array))
-				backs = backs or of.has("backs")
 			elif of.kind == "Box" and _square_on(there.basis):
 				boxes.append(there * AABB(-of.size / 2.0, of.size))
 			else:
@@ -134,7 +129,7 @@ static func _cells(grid: GridMap) -> Array:
 	for box in _merged(boxes):
 		out.push_front(placed({"kind": "Box", "size": box.size}, Transform3D(Basis.IDENTITY, box.get_center())))
 	if not faces.is_empty():
-		out.append(placed({"kind": "Mesh", "faces": faces}.merged({"backs": true} if backs else {}), Transform3D.IDENTITY))
+		out.append(placed({"kind": "Mesh", "faces": faces}, Transform3D.IDENTITY))
 	return out
 
 

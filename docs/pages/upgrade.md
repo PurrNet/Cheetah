@@ -297,6 +297,17 @@ wall, as in Godot, where the next body of the floor stopped them before.
 **Constant Linear** and **Constant Angular Velocity** of a static or animatable body, and a tile's **Linear Velocity**, now work:
 what's on it is carried, as in Godot. If your code pushed what's on a belt to make up for it, take that out, or it goes twice
 as fast.
+
+**A `Skeleton3D`'s Motion Scale**, a bone that's off and **Show Rest Only** now count in the match, as in Godot. A hitbox on a
+bone goes where you see the bone, and root motion goes as far.
+
+**A `TileMapLayer` that's off** no longer has a body in the match.
+
+**The project's sleep speed**, and with Jolt Physics its **Allow Sleep**, **Bounce Velocity Threshold** and **World Node**, now count.
+With World Node set to **Node B**, a joint to the world has its limits the other way around than before, as in Godot.
+
+**The build now warns of every setting you changed that does nothing in the match** (PGD0092), such as **Collision Priority**.
+Nothing plays differently.
 :::
 
 :::unreal

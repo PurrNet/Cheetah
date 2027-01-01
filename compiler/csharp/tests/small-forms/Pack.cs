@@ -185,6 +185,8 @@ public partial class Pack : SimulatedIdentity
         return one;
     }
 
+    (int, int) Both() => (++loud, 2);
+
     // What only a call that C# leaves out reads: each is a local in C#, however it gets its value
     void Unheard()
     {
@@ -196,6 +198,8 @@ public partial class Pack : SimulatedIdentity
         Counted(two);
         var (a, b) = (needs.Count, 2);
         Heard(a + b);
+        var (e, f) = Both();
+        Heard(e + f);
         if (Give(out int given) > 0) Heard(given);
         if (bag.TryGetValue(1, out var has)) { has++; Heard(has); }
         for (int i = 0, n = 5; i < 2; i++, Heard(n)) n--;

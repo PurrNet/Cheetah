@@ -105,7 +105,7 @@ static int timed(lowering *l, method *m)
         method *calls = NEW(method);
         *calls = (method){.name = timers_name(d), .at = m->at, .owner = d, .returns = &t_void, .mark = M_SIMULATE, .mark_at = m->at, .from = &none,
             .parsed = true, .reached = true, .times = ++l->timer_classes};
-        vec_push(d->methods, calls);
+        cpp_add_method(&l->prog, d, calls);
     }
     vec_push(d->timed, m);
     l->grew = true;

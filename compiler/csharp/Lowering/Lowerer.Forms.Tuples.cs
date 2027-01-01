@@ -127,6 +127,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (!IsDeconstruction(e))
                 return false;
+            int had = wrote;
             var a = (AssignmentExpressionSyntax)e;
             var target = TargetOf(a.Left);
             var places = Leaves(target).Where(l => l.Place != null).ToList();
@@ -172,6 +173,8 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth, line);
             foreach (var x in assigns)
                 TupleAssigned(x, depth);
+            if (wrote == had)
+                Because("nothing reads it");
             foreach (var index in indexes)
                 chainKept.Remove(index);
             return true;
@@ -231,10 +234,16 @@ namespace PurrNet.Cheetah.CSharp
             {
                 if (IsPlainRead(value) && !Mentions(value, roots))
                     text = Expression(value);
-                else
+                else if (Leaves(target).Any(IsRead))
                 {
                     text = FormLocal(value, "values");
                     before.Add(KeptIn(text, value, Expression(value)));
+                }
+                else // `var (_, _) = Both();`
+                {
+                    text = "_";
+                    if (Dropped(value) is string line)
+                        before.Add(line);
                 }
             }
             if (type is INamedTypeSymbol tuple && tuple.IsTupleType && tuple.TupleElements.Length == target.Parts.Count)
@@ -255,6 +264,9 @@ namespace PurrNet.Cheetah.CSharp
                 : $"A `{type?.ToDisplayString() ?? "value"}` can't be deconstructed in simulated code. Read its parts by name: `var a = value.a;`");
             return false;
         }
+
+        // Whether what a target is given goes anywhere
+        bool IsRead(TupleTarget target) => target.Place != null || target.Declared != null && NamedAfter(target.Declared, target.At);
 
         // One target given its value.
         void TupleAssigned(TupleAssign x, int depth)
@@ -280,7 +292,7 @@ namespace PurrNet.Cheetah.CSharp
             var local = target.Declared;
             if (local == null)
                 return;
-            if (!NamedAfter(local, target.At))
+            if (!IsRead(target))
             {
                 unread();
                 return;

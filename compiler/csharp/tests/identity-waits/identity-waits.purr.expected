@@ -362,8 +362,7 @@ async void Reader_Waits() given (mut Reader reader, World world, Entity self)
         if (reader.age >= reader.timeout && reader.word == "out of time") break;
     }
     reader.wentOnTimeout = reader.age;
-    int told = reader.age * 10;
-    Reader_Told(told);
+    _ = reader.age * 10;
     await Wait.Ticks(1);
     reader.wentOnTold = reader.age;
 }
@@ -644,10 +643,6 @@ Entity<Reader> Reader_Other() given (Reader reader)
 int Reader_Past() given (Reader reader)
 {
     return reader.age - reader.wentOnOther;
-}
-
-void Reader_Told(int what)
-{
 }
 
 [Coroutine]
