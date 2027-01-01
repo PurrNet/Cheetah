@@ -68,6 +68,7 @@ export class Ship extends Simulated {
   Three.js clock gives seconds, so `dt` is `Match.deltaTime`. Phaser and `requestAnimationFrame` give milliseconds, so it is
   `Match.deltaTime * 1000`. PixiJS's `deltaTime` counts frames, so it is `Match.deltaTime * 60`. Where nothing says which, the
   parameter stays and is listed for you.
+- **Names.** `Simulated` has an `alive` already, so your class's own `alive` becomes `isAlive` in the whole project.
 - **Types**, where the values say which: `hp: any = 10` becomes `hp: i32 = 10`, and `target!: string` becomes `target?: string`
   where your code asks whether it's `undefined`.
 
@@ -83,6 +84,9 @@ A file it can't read whole is never changed, and running it again changes nothin
 
 - **Your page's calls.** The match runs each tick and creates each object. So take `ship.update(dt)` out of your page, and move
   `new Ship()` into simulated code: `@on(Events.Started) static open() { new Ship(); }` ([Spawning](spawning.md)).
+- **Keys.** A class that listens to the keyboard becomes one that extends `Input`, and the tick takes it:
+  `@simulate update(keys: Keys)` ([Input](input.md)).
+- **What your page handed the tick**, like the car in `coin.update(dt, car)`. Loop over `Car.findAll()` in the tick instead.
 - **A method your page calls less often**, like `setInterval(() => snake.tick(), 150)`. The match calls it every tick, so count
   the time in it: `this.waited += Match.deltaTime; if (this.waited < 0.15) return; this.waited -= 0.15;`.
 - **A class that extends Phaser's or Three.js's object.** Put its game part in a class that extends `Simulated`, and give that
