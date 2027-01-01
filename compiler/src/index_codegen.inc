@@ -2246,8 +2246,8 @@ static void gen_ix_bucket(gen *g, const stmt *s, const ix_query *x, const ix_dir
             line(g, o, "    purr_xstop = purr_xhead - 1u;");
             line(g, o, "    if (purr_xpl[purr_xstop].next != purr_xstop) {");
             line(g, o, "        uint32_t purr_xrn = 0u;");
-            line(g, o, "        purr_xring = purr_ix_ring_ordered_dense(%s, &purr_xq_c[%d], purr_xhead, purr_xfew, &purr_xrn);",
-                 x->world, d->slot);
+            line(g, o, "        const purr_ix_quick purr_xqr = purr_xq%d; // purr_xq_c's own may be gone: a bucket before had most rows", d->slot);
+            line(g, o, "        purr_xring = purr_ix_ring_ordered_dense(%s, &purr_xqr, purr_xhead, purr_xfew, &purr_xrn);", x->world);
             line(g, o, "        purr_xpl = purr_xring; if (purr_xring == purr_xfew) purr_xring = NULL;");
             line(g, o, "        purr_xstop = 0u; purr_xrun = purr_xrn != 0u;");
             line(g, o, "    }");
@@ -2283,8 +2283,9 @@ static void gen_ix_bucket(gen *g, const stmt *s, const ix_query *x, const ix_dir
             line(g, o, "    purr_xstop = purr_xhead - 1u;");
             line(g, o, "    if (purr_xpl[purr_xstop].next != purr_xstop) {");
             line(g, o, "        uint32_t purr_xrn = 0u;");
-            line(g, o, "        purr_xring = purr_ix_ring_ordered(%s, &purr_xq_c[%d], purr_xhead, purr_xhv, %s, purr_xfew, &purr_xrn);",
-                 x->world, d->slot, d->two ? "purr_xeq" : "NULL");
+            line(g, o, "        const purr_ix_quick purr_xqr = purr_xq%d; // As above", d->slot);
+            line(g, o, "        purr_xring = purr_ix_ring_ordered(%s, &purr_xqr, purr_xhead, purr_xhv, %s, purr_xfew, &purr_xrn);",
+                 x->world, d->two ? "purr_xeq" : "NULL");
             line(g, o, "        purr_xpl = purr_xring; if (purr_xring == purr_xfew) purr_xring = NULL;");
             line(g, o, "        purr_xstop = 0u; purr_xcheck = false; purr_xrun = purr_xrn != 0u;%s",
                  d->two ? " purr_xpw = NULL; // Those with the key alone" : "");
