@@ -10,6 +10,9 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Actor.h"
 #include "Interfaces/IProjectManager.h"
+#include "LandscapeHeightfieldCollisionComponent.h"
+#include "LandscapeLayerInfoObject.h"
+#include "LandscapeProxy.h"
 #include "Misc/PackageName.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -104,6 +107,8 @@ namespace
 	const FRow OnLinear[] = { { TEXT("ConstraintInstance.ProfileInstance.LinearLimit.Restitution"), TEXT("Linear Limits > Restitution") }, { TEXT("ConstraintInstance.ProfileInstance.LinearLimit.ContactDistance"), TEXT("Linear Limits > Contact Distance") } };
 	const FRow OnCone[] = { { TEXT("ConstraintInstance.ProfileInstance.ConeLimit.Restitution"), TEXT("Swing Limits > Restitution") }, { TEXT("ConstraintInstance.ProfileInstance.ConeLimit.ContactDistance"), TEXT("Swing Limits > Contact Distance") } };
 	const FRow OnTwist[] = { { TEXT("ConstraintInstance.ProfileInstance.TwistLimit.Restitution"), TEXT("Twist Limits > Restitution") }, { TEXT("ConstraintInstance.ProfileInstance.TwistLimit.ContactDistance"), TEXT("Twist Limits > Contact Distance") } };
+	const FRow OnLayer[] = { { TEXT("PhysMaterial") } };
+	const FRow OnLandscape[] = { { TEXT("SimpleCollisionMipLevel") } };
 	const FRow OnSkin[] = { { TEXT("bEnablePerPolyCollision") } };
 	const FRow OnAnimated[] = { { TEXT("bPauseAnims") }, { TEXT("bEnableAnimation") }, { TEXT("bNoSkeletonUpdate") } };
 	const FRow OnHeard[] = { { TEXT("bSuppressNotifyEventDispatch") } };
@@ -443,6 +448,34 @@ void FPurrIgnored::OfMesh(const UBodySetup* Of, bool bTriangles, TArray<FOne>& O
 	}
 }
 
+void FPurrIgnored::OfGround(const ULandscapeHeightfieldCollisionComponent& Of, TArray<FOne>& Out)
+{
+	const TCHAR* const Fix = TEXT("Set the Landscape's Default Phys Material instead.");
+	const ALandscapeProxy* const Proxy = Of.GetLandscapeProxy();
+	const FString Who = Proxy ? Proxy->GetActorNameOrLabel() : Of.GetName();
+	if (Of.SimpleCollisionSizeQuads > 0) // It's above the Collision Mip Level, here or for this component alone
+	{
+		Out.Add({ Who, { { TEXT("Simple Collision Mip Level"), FSet::EIs::Set, TEXT("0") } } });
+	}
+	for (const ULandscapeLayerInfoObject* Layer : Of.ComponentLayerInfos)
+	{
+		TArray<FSet> Sets;
+		bool bOfClass = true;
+		if (Layer && !IsTheirs(*Layer))
+		{
+			Changed(*Layer, OnLayer, Sets, bOfClass, [Fix](const FRow&, FSet& One) { One.Fix = Fix; return true; });
+		}
+		if (Sets.Num())
+		{
+			Out.Add({ Layer->GetName(), MoveTemp(Sets) });
+		}
+	}
+	if (Of.PhysicalMaterialRenderObjects.Num())
+	{
+		Out.Add({ Who + TEXT("'s material"), {}, FString::Printf(TEXT("a Landscape Physical Material Output, which does nothing in the match. %s"), Fix) });
+	}
+}
+
 void FPurrIgnored::OfConstraint(const UPhysicsConstraintComponent& Of, bool bSample, TArray<FOne>& Out)
 {
 	const FConstraintInstance& Is = Of.ConstraintInstance;
@@ -621,6 +654,8 @@ TArray<FString> FPurrIgnored::All()
 	{
 		Add(USkeletalMeshComponent::StaticClass(), Rows);
 	}
+	Add(ULandscapeLayerInfoObject::StaticClass(), OnLayer);
+	Add(ALandscapeProxy::StaticClass(), OnLandscape);
 	Add(UAnimSequenceBase::StaticClass(), OnNotify);
 	Add(UAnimGraphNode_Base::StaticClass(), OnNode);
 	Add(UAnimGraphNode_StateResult::StaticClass(), OnState);

@@ -16,6 +16,7 @@
 #include "GameFramework/Pawn.h"
 #include "Hash/xxhash.h"
 #include "LandscapeHeightfieldCollisionComponent.h"
+#include "LandscapeLayerInfoObject.h"
 #include "LandscapeProxy.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -974,6 +975,12 @@ void FPurrBodies::Read(AActor* Actor, FScenery& Out)
 			const ALandscapeProxy* Proxy = Land->GetLandscapeProxy();
 			const UPhysicalMaterial* Is = Proxy && Proxy->DefaultPhysMaterial ? ToRawPtr(Proxy->DefaultPhysMaterial) : ToRawPtr(GEngine->DefaultPhysMaterial);
 			From(Is);
+			for (const ULandscapeLayerInfoObject* Layer : Land->ComponentLayerInfos)
+			{
+				From(Layer);
+			}
+			FPurrIgnored::OfMaterial(Is, false, false, Out.Ignored);
+			FPurrIgnored::OfGround(*Land, Out.Ignored);
 			FPurrGroundPart Part;
 			FString Said;
 			if (FPurrGroundPart::Read(Land, FString::Printf(TEXT("friction = %s, bounce = %s }, Box3D.CollisionFilter { category = %lld, mask = %lld }%s"), *Number(Is ? Is->Friction : 0.7),

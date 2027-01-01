@@ -4,6 +4,7 @@
 
 class UActorComponent;
 class UBodySetup;
+class ULandscapeHeightfieldCollisionComponent;
 class UEdGraphNode;
 class UPhysicalMaterial;
 class UPhysicsConstraintComponent;
@@ -45,6 +46,8 @@ public:
 	static void OfMaterial(const UPhysicalMaterial* Of, bool bFalls, bool bWeighs, TArray<FOne>& Out);
 	/** bTriangles: it collides by its triangles. */
 	static void OfMesh(const UBodySetup* Of, bool bTriangles, TArray<FOne>& Out);
+	/** What a Landscape has for its ground there, and what that's painted with. */
+	static void OfGround(const ULandscapeHeightfieldCollisionComponent& Of, TArray<FOne>& Out);
 	static void OfConstraint(const UPhysicsConstraintComponent& Of, bool bSample, TArray<FOne>& Out);
 	/** A class that the match makes Actors of. */
 	static void OfClass(const UClass& Of, TArray<FOne>& Out);
