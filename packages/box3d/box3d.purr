@@ -2995,9 +2995,16 @@ extern long ReturningBody(int index);
 [NativeName("b3t_bring_back")]
 extern void BringBack(long body, float3 velocity, float3 angularVelocity, mut Resident state);
 
+// Nothing asks what keeps a far body out in a client's predicted ticks: one that's out stays out, as it was confirmed
+[NativeName("b3t_any_out")]
+extern bool AnyOut();
+[NativeName("b3t_stay_out")]
+extern void StayOut(long body);
+
 [Stage(PhysicsStages.Step, 19)]
-system TurnOn(World world, mut Physics physics)
+system TurnOn(World world, mut Physics physics, query (Body body, with Far) far)
 {
+    if (AnyOut()) foreach (var row in far) StayOut(row.body.id);
     int count = Returning();
     for (int i = 0; i < count; i++)
     {

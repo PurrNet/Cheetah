@@ -103,6 +103,21 @@ event(PlayerJoined joined) Join(Told told)
     Spawn(Floor(30, 6), Sized(100, 1), Whose(true), Opens);
     Put(5, 6, true);
     Put(60, 6, false);
+    // -1 and -2: a far wall that's out of the world all along, where a near thing stands
+    for (int lane = -2; lane < 0; lane++)
+    {
+        Spawn(Floor(30, lane), Sized(100, 1), Whose(true));
+        Put(5, lane, true);
+    }
+    mut var wall = Body { type = BodyType.Static, position = At(50, 0.5, -1) };
+    Spawn(wall, Sized(100, 1), Off);
+    wall.position = At(50, 0.5, -2);
+#if IN_3D
+    Spawn(wall, Sized(100, 1), BodySettings { enabled = false });
+#else
+    wall.paused = true;
+    Spawn(wall, Sized(100, 1));
+#endif
 }
 
 #if IN_3D
