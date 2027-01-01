@@ -111,6 +111,7 @@
 #     and simulated nodes on its bones: where the pose has them in the match and on the screen, and what the bake refuses
 #   purr_godot_looks, purr_godot_csharp_looks: what a PurrAnimator's animations change that the match doesn't have (looks/:
 #     sprites, colours, lights, blend shapes, a script's own), beside twins that Godot's own AnimationTree plays
+#   purr_godot_spaces: blend spaces in each Sync Mode and Blend Mode (spaces/), beside such twins
 #   purr_godot_attributes: what each `#@...` above a function runs (attributes/), on two machines (attributes_host.gd)
 #   purr_godot_vehicles, purr_godot_csharp_vehicles: a VehicleBody3D and its VehicleWheel3D nodes (vehicles/) in the
 #     match, held to the same scene on Godot's own (twin_vehicles.gd): off, a turn and the brakes; a car code makes, and a
@@ -331,6 +332,10 @@ if(PURR_TEST_INSTALLATION)
         COMMAND ${purr_godot_run} -DMODE=looks "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/looks" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
     set_tests_properties(purr_godot_looks PROPERTIES TIMEOUT 400 LABELS godot)
+    add_test(NAME purr_godot_spaces
+        COMMAND ${purr_godot_run} -DMODE=spaces "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
+            "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/spaces" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")
+    set_tests_properties(purr_godot_spaces PROPERTIES TIMEOUT 400 LABELS godot)
     add_test(NAME purr_godot_physics2d
         COMMAND ${purr_godot_run} -DMODE=physics2d "-DPURR=${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
             "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/physics2d" -P "${CMAKE_CURRENT_SOURCE_DIR}/run.cmake")

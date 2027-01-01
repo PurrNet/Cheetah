@@ -28,9 +28,9 @@ back and replayed with the match, it follows the match's time scale, and the bon
    **Triggers** lists the parameters that reset once a transition uses them (those your code sets with a trigger call
    are added for you).
 
-Godot's own playback is turned off for these nodes, and the bones follow the match. A blend space's animations go in step, as
-with Godot's **Sync Mode: Cyclic Mutable**. Where their lengths differ, set it to that, so the
-editor's preview plays them the same way: the build warns until you do.
+Godot's own playback is turned off for these nodes, and the bones follow the match. A blend space's animations go on as its
+**Sync Mode** and **Blend Mode** say. For a walk and a run of different lengths, set Sync Mode to **Cyclic Mutable** (Godot 4.7
+and later), which keeps their steps together.
 
 **What else an animation changes** shows on every machine as Godot's `AnimationTree` shows it: a sprite's frame, a colour, a
 light, a blend shape. Simulated code can't read it. Sounds don't play this way: start them on a
