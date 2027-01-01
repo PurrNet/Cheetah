@@ -194,9 +194,9 @@ static func _godots(ctx: PurrLowerCtx, e: Dictionary) -> String:
 		"paren":
 			return _godots(ctx, e.e)
 		"name":
-			return _part(_native(ctx.info.get("base", "")), e.id)
+			return _part(native(ctx.info.get("base", "")), e.id)
 		"attr":
-			return _part(_native(ctx.info.get("base", "")) if e.obj.k == "name" and e.obj.id == "self" else _type(ctx, e.obj), e.name)
+			return _part(native(ctx.info.get("base", "")) if e.obj.k == "name" and e.obj.id == "self" else _type(ctx, e.obj), e.name)
 		"call":
 			var named := full_name(ctx, e)
 			var of := named.get_slice(".", 0)
@@ -223,15 +223,15 @@ static func _said(value: Dictionary) -> String:
 const NODES := ["Node3D", "Node2D", "CharacterBody3D", "RigidBody3D", "AnimatableBody3D", "VehicleBody3D", "Area3D", "CharacterBody2D", "RigidBody2D", "AnimatableBody2D", "Area2D"]
 
 
-# Godot's class under one of Cheetah's: CharacterBody3D of SimulatedCharacterBody3D
-static func _native(cls: String) -> String:
+## Godot's class under one of Cheetah's: CharacterBody3D of SimulatedCharacterBody3D
+static func native(cls: String) -> String:
 	var godots := cls.trim_prefix("Simulated")
 	return godots if ClassDB.class_exists(godots) else {"SimulatedIdentity": "Node3D", "SimulatedIdentity2D": "Node2D", "SimulatedComponent": "Node"}.get(cls, "")
 
 
 # `member` of a node of the class `cls`, by the class of Godot's that has it: `Node.get_parent`. Of any node's where `cls` is ""
 static func _of_node(cls: String, member: String) -> String:
-	var godots := _native(cls)
+	var godots := native(cls)
 	var from: Array = [godots] if godots != "" else NODES
 	for of: String in from:
 		if ClassDB.class_has_method(of, member):

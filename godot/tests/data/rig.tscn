@@ -3,6 +3,8 @@
 [ext_resource type="Script" path="res://tests/data/pack.gd" id="pack"]
 [ext_resource type="Script" path="res://tests/data/land.gd" id="land"]
 [ext_resource type="Script" path="res://tests/data/nobody.gd" id="nobody"]
+[ext_resource type="Script" path="res://tests/data/blocks.gd" id="blocks"]
+[ext_resource type="Script" path="res://tests/data/part.gd" id="part"]
 
 [node name="World" type="Node3D"]
 
@@ -14,3 +16,18 @@ script = ExtResource("land")
 
 [node name="Nobody" type="Node3D" parent="."]
 script = ExtResource("nobody")
+
+[node name="Blocks" type="Node3D" parent="."]
+script = ExtResource("blocks")
+
+[node name="Label" type="Label3D" parent="Blocks"]
+
+[node name="Badge" type="Node3D" parent="Blocks"]
+unique_name_in_owner = true
+
+[node name="Deep down" type="Node3D" parent="Blocks"]
+
+[node name="Mark" type="Node3D" parent="Blocks/Deep down"]
+
+[node name="Part" type="Node" parent="Blocks"]
+script = ExtResource("part")
