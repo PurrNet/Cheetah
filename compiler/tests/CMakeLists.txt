@@ -4179,7 +4179,7 @@ endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
 # They read their game's C, which a phone's build leaves on this machine.
-set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps carried)
+set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps carried broods chores pauses)
 if(PURR_ANDROID OR PURR_IOS)
     set(kept_kinds)
 endif()
@@ -4196,6 +4196,14 @@ foreach(kind IN LISTS kept_kinds)
     if(kind STREQUAL "naps") # The bags' again, with tasks that have some
         set(game bags)
         set(defines NAPS)
+    endif()
+    if(kind STREQUAL "broods") # What is carried again, of carts that come with all that's on them and end with it
+        set(game carried)
+        set(defines BROODS)
+    endif()
+    if(kind STREQUAL "pauses") # The chores' again, where nothing else goes on most of the time
+        set(game chores)
+        set(defines PAUSES)
     endif()
     if(kind STREQUAL "shards") # The crowd's again, in a world cut in four
         set(game crowd)
