@@ -569,6 +569,9 @@ namespace PurrNet.Cheetah.CSharp
         {
             if (e == null)
                 return f.Identity != null;
+            // (A comparer's, which a sort writes in its own place: InlineCompare)
+            if (e.SyntaxTree != f.Model.SyntaxTree)
+                return false;
             e = Strip(e);
             if (e is ThisExpressionSyntax || e is BaseExpressionSyntax)
                 return f.Identity != null;

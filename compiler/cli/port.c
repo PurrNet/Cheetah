@@ -5,7 +5,7 @@
 // Unity 7) the .NET Unity's compiler runs on and the package the project has, and runs the porter there with the
 // arguments as they were given. purr brings no .NET of its own and needs none installed: a project Unity has compiled
 // has both, and the porter that runs is the project's own package's, of the same lowering as the analyzer that compiles
-// its scripts.
+// its scripts. A web game's TypeScript has a porter of its own (port_web.c).
 
 #include "port.h"
 
@@ -17,6 +17,7 @@
 
 #include "common.h"
 #include "json.h"
+#include "port_web.h"
 #include "say.h"
 #include "sys.h"
 
@@ -395,8 +396,21 @@ int purr_port(const int argc, char **argv)
         }
     }
     if (!first) {
-        say_error("port needs scripts or folders to convert, like `purr port Assets/Scripts/Player.cs`\n%s", usage);
+        say_error("port needs scripts or folders to convert, like `purr port Assets/Scripts/Player.cs` or `purr port src/player.ts`\n%s", usage);
         return 2;
+    }
+    char *named = path_absolute(project_named ? project_named : first), *unity = project_above(named);
+    char *web = port_web_project(project_named ? project_named : first, apply && !project_named, unity != NULL);
+    free(unity);
+    free(named);
+    if (web) {
+        const int code = port_web(web, argc, argv);
+        free(web);
+        return code;
+    }
+    if (port_is_typescript(first)) {
+        say_error("%s isn't in a TypeScript project (a folder with a tsconfig.json)", first);
+        return 1;
     }
     char *project = NULL;
     if (project_named) {
@@ -413,7 +427,7 @@ int purr_port(const int argc, char **argv)
         }
     }
     if (!project) {
-        say_error("%s isn't in a Unity project (a folder with Assets and ProjectSettings)", first);
+        say_error("%s isn't in a Unity project (a folder with Assets and ProjectSettings) or a web one (a folder with a tsconfig.json)", first);
         return 1;
     }
     const size_t length = strlen(project);

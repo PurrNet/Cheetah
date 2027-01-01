@@ -3367,6 +3367,14 @@ static bool slots_reach(const checker *c, const expr *e)
     return true;
 }
 
+// Says that a grid's cell can't be changed where it is, and how to change it: false, for what asks whether it can
+static bool refuse_cell(const expr *target)
+{
+    diag_error_purr(target->at, "a grid's cell is a copy, so it can't be changed in place");
+    diag_note("copy it, change it, and put it back: 'mut var c = cells[p]; c.x = 5; cells[p] = c;'");
+    return false;
+}
+
 // A container that's an element of another, or in one, changed where it is:
 // `rows[i].Add(x)`, `rows[i][j] = v`, `squads[i].men[j] = v`,
 // `buckets[key].Add(e)` (which adds the key, as `buckets[key] = ...` does).
@@ -3375,6 +3383,8 @@ static bool slots_reach(const checker *c, const expr *e)
 static bool element_in_place(const checker *c, const expr *receiver)
 {
     if (slots_reach(c, receiver)) return true;
+    for (const expr *e = receiver; through_element(e); e = e->object)
+        if (e->kind == E_INDEX && e->object->type.kind == TY_GRID) return refuse_cell(receiver);
     diag_error_purr(receiver->at, "an indexed element is a copy, so what it holds can't be changed in place");
     diag_note("copy it, change it, and put it back: 'mut var e = items[i]; e.parts.Add(x); items[i] = e;'");
     return false;
@@ -3418,11 +3428,13 @@ static bool goes_around(const checker *c, const expr *place, const decl *m)
 // `pools[key].Dequeue()`, `rooms[i].queue.Enqueue(x)`, as a container's own methods do (element_in_place), and any
 // struct's in a language with objects. Generated
 // code hands the method the element's slot (gen_routine_call). A method that's handed a world, something else to change
-// or an Action could move the element while it runs, so the element is a copy to it as to any other struct's.
+// or an Action could move the element while it runs, so the element is a copy to it as to any other struct's. In Purr's
+// own a parallel loop's own element is one too: a step writes it whole, beside the list it reads.
 static bool method_in_place(const checker *c, const expr *receiver, const decl *m)
 {
     if (!m->owner || m->is_extern || m->is_async) return false;
     if (!in_objects(c) && !attribute_named(m->owner, "InPlace")) return false;
+    if (!in_objects(c) && c->parallel && c->parallel->value && receiver->kind == E_INDEX && same_place(receiver->object, c->parallel->value)) return false;
     for (int i = 0; i < m->params.count; i++) {
         const param *p = &m->params.items[i];
         if (p->mode == PARAM_MUT || p->type.kind == TY_WORLD || p->type.kind == TY_ACTION || p->type.kind == TY_QUERY) return false;
@@ -3459,11 +3471,7 @@ static bool element_path_in_place(const checker *c, const expr *target)
             why = "it's in a list or a map inside the element";
         }
     }
-    if (cell) {
-        diag_error_purr(target->at, "a grid's cell is a copy, so it can't be changed in place");
-        diag_note("copy it, change it, and put it back: 'mut var c = cells[p]; c.x = 5; cells[p] = c;'");
-        return false;
-    }
+    if (cell) return refuse_cell(target);
     if (!why) return true;
     diag_error_purr(target->at, "an indexed element is a copy, so it can't be changed in place: %s", why);
     diag_note("copy it, change it, and put it back: 'mut var e = items[i]; e.x = 5; items[i] = e;'");
@@ -17815,6 +17823,43 @@ static void share_property_place(expr *e)
     for (int i = 0; i < e->args.count; i++) share_property_place(e->args.items[i]);
 }
 
+// Whether a value of `t` can have a list, an array or a map of `item`s in it, or be one
+static bool holds_items_in(const type t, const type item, type_walk *been)
+{
+    const bool items = t.kind == TY_LIST || t.kind == TY_ARRAY || t.kind == TY_MAP || t.kind == TY_SET || t.kind == TY_GRID;
+    if (!items && !has_fields(t) && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) return false;
+    if (!type_walk_new(been, t.decl)) return false;
+    for (int i = 0; i < t.decl->fields.count; i++) {
+        const type part = t.decl->fields.items[i].type;
+        if ((items && same_type(part, item)) || holds_items_in(part, item, been)) return true;
+    }
+    return false;
+}
+
+static bool holds_items(const type t, const type item)
+{
+    type_walk been = {0};
+    return holds_items_in(t, item, &been);
+}
+
+// A property of a list's element whose value can be the list itself: `rows[0].from = rows;`. In the languages the front ends
+// lower, the value is that very list, and shows what the setter changes. Here it's a copy from before, as Purr's values are,
+// and nothing would say so, but for a language with objects, where it is that list (objects.h). An array's element, which a
+// setter was always handed where it is, isn't asked.
+static bool handed_its_own(const checker *c, const expr *target, const type value)
+{
+    if (in_objects(c)) return false;
+    bool slot = false, own = false;
+    for (const expr *e = target->object; through_element(e); e = e->object) slot = slot || (e->kind == E_INDEX && e->object->type.kind != TY_ARRAY);
+    if (!slot || diag_host_of(target->at) == DIAG_HOST_PURR) return false;
+    for (const expr *e = target->object; through_element(e); e = e->object) own = own || (e->kind == E_INDEX && holds_items(value, e->type));
+    if (!own) return false;
+    diag_error_rule(target->at, "'" STR_FMT "' can't be set on this element where it is: its type can hold the collection the element "
+                    "is in, which it would get as it was before", STR_ARG(target->property->name));
+    diag_note("give it only what it needs of the collection, or if the element is a struct, set it on a copy and put that back");
+    return true;
+}
+
 static void check_assign(checker *c, const stmt *s)
 {
     // What an assignment writes through isn't read by it: the x of `x = 1`, `x.y += 2` and `x[i]++`
@@ -17856,8 +17901,14 @@ static void check_assign(checker *c, const stmt *s)
         set->at = s->target->at;
         set->end = s->target->end;
         set->object = s->target->object;
-        for (const expr *part = set->object; part && (part->kind == E_MEMBER || part->kind == E_INDEX); part = part->object)
-            if (part->kind == E_INDEX && part->object->type.kind == TY_ARRAY) c->prog->property_slots = true;
+        // rows[i].half = v: the setter is handed the element's slot, or none past the end, which it does nothing for. (An
+        // object in a store is handed as it is)
+        if (through_element(set->object) && !set->object->type.decl->is_shared) {
+            if (!element_in_place(c, set->object) || handed_its_own(c, s->target, target)) return;
+            // As a field of it: a step writes its element whole. (With objects, steps that change any go one after another)
+            if (c->parallel && !in_objects(c) && !check_step_write(c, s->target, NULL)) return;
+            c->prog->property_slots = true;
+        }
         set->property = prop;
         set->name = prop->name;
         decl *method = prop->set;
@@ -18025,6 +18076,7 @@ static type check_step_value(checker *c, expr *e)
     c->step_assignment = true;
     check_assign(c, e->step);
     c->step_assignment = outer_step;
+    e->object = e->step->property_set; // A property's setter is a part of the step, where all that looks for calls comes to it
     // Its value is read, where a statement's isn't
     const expr *root = e->lhs;
     while (root->kind == E_MEMBER || root->kind == E_INDEX) root = root->object;
@@ -24043,7 +24095,7 @@ static void warn_unused_locals(checker *c)
     if (c->unused.count > 1) qsort(c->unused.items, (size_t)c->unused.count, sizeof(stmt *), unused_order);
     for (int i = 0; i < c->unused.count; i++) {
         const stmt *s = c->unused.items[i];
-        if (change_handed(s)) continue;
+        if (change_handed(s) || diag_said_read(s->name_at, s->name)) continue;
         diag_warning(s->name_at, "local '" STR_FMT "' is never used", STR_ARG(s->name));
         const expr *acts = acting_call(s->value);
         fix f = {.kind = FIX_UNUSED_LOCAL, .at = s->name_at, .local = s};
@@ -25187,6 +25239,14 @@ static bool through_admits(const program *prog, const decl *of, const comp_mask 
     return !of || mask_has(prog->sparse_mask, of->index) || mask_has(mask, of->index);
 }
 
+// ...and whether one of `row`'s, a query's, can be: each is of an archetype its filters admit as the loop comes to it.
+// What changes it from then on, in the same tick or over a task's waits, is a site that reaches that archetype or one
+// it leads to, and what an archetype could still have done is the next one's as well (expand_archetypes)
+static bool row_admits(const program *prog, const param *row, const comp_mask mask)
+{
+    return !row || (mask_subset(solid(prog, row->query_need_mask), mask) && !mask_intersects(mask, solid(prog, row->query_without_mask)));
+}
+
 // The components the sites that reach archetype `mask` add, or remove.
 // Sparse components in a site's filters don't tell it apart from the
 // archetype (its entities may or may not have them), so they're not asked.
@@ -25198,7 +25258,7 @@ static comp_mask reaching(const program *prog, const change_sites *sites, const 
         if (s->local != local) continue;
         if (s->spawn && !mask_eq(mask, solid(prog, s->spawn->spawn_mask))) continue;
         if (s->from && !filters_admit(prog, s->from, mask, NULL)) continue;
-        if (!through_admits(prog, s->of, mask)) continue;
+        if (!through_admits(prog, s->of, mask) || !row_admits(prog, s->row, mask)) continue;
         all = mask_or(all, s->comps);
     }
     return all;
@@ -25369,7 +25429,7 @@ static void derive_archetypes(const checker *c)
         next->sparse_fallback = true;
     }
     diag_error_rule((loc){1, 1, 0}, "the game can create more than %d different component combinations", MAX_ARCHETYPES);
-    diag_note("adding or removing components on an Entity from a field, a list or a query multiplies them: use 'this', or an "
+    diag_note("adding or removing components on an Entity from a field or a list multiplies them: use 'this', a query's row or an "
               "entity the code has just spawned, there or in a function it's passed to");
     diag_note("or mark components that are often added and removed '[Sparse]'");
 }
@@ -25407,7 +25467,7 @@ static bool bits_meet(const arch_bits *a, const arch_bits *b)
 // The archetypes one side of a parent_site can be in, when it's given the parent and from then on: those its
 // entity is in as the code says it (as `reaching` asks of an Add's), and every one `to` says they move to
 static arch_bits site_side(const program *prog, const arch_bits *to, const decl *from, const expr *spawn, const decl *of,
-                           const bool local)
+                           const param *row, const bool local)
 {
     arch_bits all = {{0}};
     for (int a = 0; a < prog->archetypes.count; a++) {
@@ -25416,6 +25476,7 @@ static arch_bits site_side(const program *prog, const arch_bits *to, const decl 
         if (spawn && !mask_eq(mask, solid(prog, spawn->spawn_mask))) continue;
         if (from && !filters_admit(prog, from, mask, NULL)) continue;
         if (!through_admits(prog, of, mask)) continue; // An Entity<T>'s: an archetype that holds T
+        if (!row_admits(prog, row, mask)) continue;    // A query's row's: one the query asks for
         bits_or(&all, &to[a]);
     }
     return all;
@@ -25577,7 +25638,8 @@ bool takes_owner(const program *prog, const comp_mask mask)
 
 static bool same_site(const change_site *a, const change_site *b)
 {
-    return a->local == b->local && a->from == b->from && a->of == b->of && mask_eq(a->comps, b->comps) && !a->spawn == !b->spawn
+    return a->local == b->local && a->from == b->from && a->of == b->of && a->row == b->row
+        && mask_eq(a->comps, b->comps) && !a->spawn == !b->spawn
         && (!a->spawn || mask_eq(a->spawn->spawn_mask, b->spawn->spawn_mask));
 }
 
@@ -25620,8 +25682,8 @@ static void derive_owned(const checker *c)
         }
         for (int s = 0; s < sites; s++) {
             const parent_site *site = &prog->parent_sites.items[s];
-            children[s] = site_side(prog, to, site->child_from, site->child_spawn, site->child_of, site->local);
-            parents[s] = site_side(prog, to, site->parent_from, site->parent_spawn, site->parent_of, site->local);
+            children[s] = site_side(prog, to, site->child_from, site->child_spawn, site->child_of, site->child_row, site->local);
+            parents[s] = site_side(prog, to, site->parent_from, site->parent_spawn, site->parent_of, site->parent_row, site->local);
         }
         bool fresh = false;
         for (bool again = true; again;) {
@@ -25634,7 +25696,8 @@ static void derive_owned(const checker *c)
                 bool takes = false;
                 for (int a = 0; a < n && !takes; a++) takes = bits_has(&children[s], a) && takes_owner(prog, mask_or(prog->archetypes.items[a], prog->possible.items[a]));
                 if (!takes) continue;
-                const change_site change = {.comps = bit(prog->owner), .from = site->child_from, .spawn = site->child_spawn, .of = site->child_of};
+                const change_site change = {.comps = bit(prog->owner), .from = site->child_from, .spawn = site->child_spawn, .of = site->child_of,
+                                            .row = site->child_row};
                 if (given) fresh |= add_site(&prog->adds, change);
                 if (taken) fresh |= add_site(&prog->removes, change);
             }
@@ -25686,8 +25749,8 @@ static void derive_under(program *prog)
     arch_bits *children = arena_alloc(sizeof(arch_bits) * ((size_t)sites + 1u)), *parents = arena_alloc(sizeof(arch_bits) * ((size_t)sites + 1u));
     for (int s = 0; s < sites; s++) {
         const parent_site *site = &prog->parent_sites.items[s];
-        children[s] = site_side(prog, to, site->child_from, site->child_spawn, site->child_of, site->local);
-        parents[s] = site_side(prog, to, site->parent_from, site->parent_spawn, site->parent_of, site->local);
+        children[s] = site_side(prog, to, site->child_from, site->child_spawn, site->child_of, site->child_row, site->local);
+        parents[s] = site_side(prog, to, site->parent_from, site->parent_spawn, site->parent_of, site->parent_row, site->local);
     }
     for (bool again = true; again;) {
         again = false;

@@ -67,13 +67,14 @@ static bool kept_admits(const comp_mask need, const comp_mask without, const kep
 // Whether a site said by `from` and `spawn` (change_site) can be of an instance's entity: `made` is the instance's
 // Spawn or Scene.Load, which a local set to it names the root of.
 // `of`: with neither, the T of the Entity<T> the site reads its entity through, which is then one that can have T.
-static bool kept_site_reaches(const decl *from, const expr *spawn, const decl *of, const expr *made, const bool root,
+// `row`: ...and the query it's a row's of, whose filters admit it.
+static bool kept_site_reaches(const decl *from, const expr *spawn, const decl *of, const param *row, const expr *made, const bool root,
                               const kept_reach *r, const comp_mask sparse)
 {
     if (spawn) return root && spawn == made;
     if (from) return kept_admits(from->need_mask, from->without_mask, r, sparse);
-    if (of) return mask_has(sparse, of->index) || mask_has(r->may, of->index);
-    return true;
+    if (row && !kept_admits(row->query_need_mask, row->query_without_mask, r, sparse)) return false;
+    return !of || mask_has(sparse, of->index) || mask_has(r->may, of->index);
 }
 
 // Where a site's entity can come from, each of the places its handle does (kept_from)
@@ -326,7 +327,7 @@ static kept_reach kept_reach_of(const program *prog, const comp_mask own, const 
             const change_sites *sites = pass ? &prog->removes : &prog->adds;
             for (int i = 0; i < sites->count; i++) {
                 const change_site *s = &sites->items[i];
-                if (s->local != local || !kept_site_reaches(s->from, s->spawn, s->of, made, root, &r, sparse)) continue;
+                if (s->local != local || !kept_site_reaches(s->from, s->spawn, s->of, s->row, made, root, &r, sparse)) continue;
                 const comp_mask next = pass ? mask_andnot(r.must, s->comps) : mask_or(r.may, s->comps);
                 if (mask_eq(next, pass ? r.must : r.may)) continue;
                 if (pass) r.must = next;

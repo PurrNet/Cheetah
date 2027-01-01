@@ -42,7 +42,7 @@ typedef struct anim_pair {
     bool stale;
     bool written;
     char *text; // Its .json, which `is` is read from
-    char *ignored; // Its .txt's lines of what the match makes nothing of (PurrAnimators.cs's Ignored)
+    char *ignored; // Its .txt's lines of what the match makes nothing of (PurrAnimators.cs's Ignored), and its clips' curves that clip_sets_played reads
     bake_controller *is; // Its bones by their paths from the avatar's root (Armature/Hips/Spine), parents first
     int *clips; // In animators.clips
     int clip_count;
@@ -271,8 +271,8 @@ static anim_pair *anim_pair_of(const char *controller, const int64_t controller_
     x->text = disk_read(row, NULL);
     char *said = disk_read(head, NULL);
     if (x->text || said) {
-        // Of the version this reads (`PURRANIM 3 <dependency hash>`)
-        if (x->text && said && strncmp(said, "PURRANIM 3 ", 11) == 0) {
+        // Of the version this reads (`PURRANIM 4 <dependency hash>`)
+        if (x->text && said && strncmp(said, "PURRANIM 4 ", 11) == 0) {
             const char *in = strstr(said, "\nin ");
             x->ignored = in ? dup(in + 1) : NULL;
             anim_listen();

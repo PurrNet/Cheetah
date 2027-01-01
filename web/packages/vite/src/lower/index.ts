@@ -37,6 +37,7 @@ import { packetsOf, type PacketBinding } from "./packets.js";
 import { Tree, type Dispatch, type Picked, type Region, type Variant } from "./tree.js";
 import { Helpers, MATCH_CLOCKS } from "./helpers.js";
 import { Sharing } from "./sharing.js";
+import { Taken } from "./taken.js";
 import { isWheel, WHEEL_CHANGES, WHEEL_COMPONENT } from "./wheels.js";
 
 // These Match getters throw as soon as the page reads them, even without a call.
@@ -226,6 +227,8 @@ export class Frontend {
     private readonly errors = new Errors();
     /** The files that were last read as others, as TypeScript parsed what they're read as. */
     private readonly others = new Map<string, ts.SourceFile>();
+    /** Files read as these texts and not as they are on the disk, by their paths as TypeScript has them: what `purr port` would write. */
+    readonly instead = new Map<string, string>();
 
     /** `root`: the project's folder, where its tsconfig.json is. */
     constructor(root: string) {
@@ -255,6 +258,11 @@ export class Frontend {
         this.finds = foundBy(host, options);
         const parse = host.getSourceFile;
         host.getSourceFile = (name, how, onError, again) => {
+            const other = this.instead.get(name);
+            if (other !== undefined) {
+                const written = ts.createSourceFile(name, other, how), as = withMethods(written);
+                return Object.assign(as ? ts.createSourceFile(name, as, how) : written, { version: ts.sys.createHash?.(other) ?? other });
+            }
             const kept = last.get(name), readAt = Date.now();
             const stat = statSync(name, { throwIfNoEntry: false });
             const same = kept !== undefined && stat !== undefined
@@ -295,16 +303,20 @@ export class Frontend {
                 ...lowered.assetSources];
     }
 
-    lower(settings: Settings, shared: Shared = editorShared(this.root)): Lowered {
-        const configPath = ts.sys.fileExists(`${this.root}/tsconfig.json`) ? `${this.root}/tsconfig.json` : undefined;
-        if (!configPath) {
-            return failed(`${this.root}`, "PTS0010", "The project has no tsconfig.json. Add one that includes your TypeScript files.");
-        }
+    /** The project's program, as TypeScript reads it now, or why it can't be read. */
+    read(shared: Shared = editorShared(this.root)): { readonly program: ts.Program; readonly options: ts.CompilerOptions } | Problem {
+        const configPath = `${this.root}/tsconfig.json`;
+        if (!ts.sys.fileExists(configPath)) return unread(this.root, "The project has no tsconfig.json. Add one that includes your TypeScript files.");
         const read = ts.readConfigFile(configPath, ts.sys.readFile);
-        if (read.error) return failed(configPath, "PTS0010", flatten(read.error.messageText));
-        const config = ts.parseJsonConfigFileContent(read.config, ts.sys, dirname(configPath), undefined, configPath);
-        const own = this.programOf(shared.file ? [...new Set([...config.fileNames, shared.file])] : config.fileNames,
-                                   { ...config.options, noEmit: true });
+        if (read.error) return unread(configPath, flatten(read.error.messageText));
+        const { fileNames, options } = ts.parseJsonConfigFileContent(read.config, ts.sys, dirname(configPath), undefined, configPath);
+        return { program: this.programOf(shared.file ? [...new Set([...fileNames, shared.file])] : fileNames, { ...options, noEmit: true }), options };
+    }
+
+    lower(settings: Settings, shared: Shared = editorShared(this.root)): Lowered {
+        const read = this.read(shared);
+        if ("code" in read) return failed(read.file, read.code, read.message);
+        const { program: own, options } = read;
         this.program = own;
         const ownChecker = own.getTypeChecker(); // (Which gives what TypeScript parsed its parents, that conflict asks)
         const conflict = shared.conflict(own);
@@ -316,7 +328,7 @@ export class Frontend {
         const said = new Places(written, program);
         const checker = oneEach(program.getTypeChecker()), sources = written.size ? sourcesOf(program) : ownSources;
         const files = written.size ? ownFiles.map(f => program.getSourceFile(f.fileName)!) : ownFiles;
-        const classes = new Classes(checker, files, shared, sources, definesFields(config.options), config.options);
+        const classes = new Classes(checker, files, shared, sources, definesFields(options), options);
         addConstructors(classes);
         const withClasses = new Set([...classes.all.map(c => c.file), ...classes.entities.map(e => e.file)]);
         const refusals = sources.filter(file => withClasses.has(file) || shared.named(file.text)).flatMap(file => shared.refusals(checker, file));
@@ -324,8 +336,13 @@ export class Frontend {
         const problems: Problem[] = [...classes.problems];
         // TypeScript's own errors in a file with simulated classes or defined entities: the lowering reads what TypeScript worked out
         const typeScripts = new Set<Problem>(), errors = this.errors.in(own), addTypeScriptErrors = ({ fileName }: ts.SourceFile) => {
-            for (const d of errors(own.getSourceFile(fileName)!)) {
-                if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined || !d.file) continue;
+            const file = own.getSourceFile(fileName)!, all = errors(file), taken = new Taken(ownChecker, file, all);
+            for (const problem of taken.problems) {
+                typeScripts.add(problem);
+                problems.push(problem);
+            }
+            for (const d of all) {
+                if (d.category !== ts.DiagnosticCategory.Error || d.start === undefined || !d.file || taken.says(d)) continue;
                 const { line, character } = d.file.getLineAndCharacterOfPosition(d.start);
                 // Where the lowering said what to write, its word is the one said
                 if (classes.problems.map(p => said.problem(p)).some(p => p.file === d.file!.fileName && p.line === line + 1
@@ -541,7 +558,8 @@ class Places {
     constructor(private readonly written: ReadonlyMap<string, Written>, private readonly program: ts.Program) {}
 
     problem(p: Problem): Problem {
-        const as = this.written.get(p.file);
+        const as = this.written.get(p.file), on = p.declare && this.written.get(p.declare.file);
+        if (p.declare && on) p = { ...p, declare: { ...p.declare, ...this.at(on, p.declare.file, p.declare.line, p.declare.column) } };
         return as ? { ...p, ...this.at(as, p.file, p.line, p.column), message: as.named(p.message, this.placeOf(as, p.file, p.line, p.column)) } : p;
     }
 
@@ -587,6 +605,10 @@ function moved<T>(of: T, as: Written): T {
     if (!of || typeof of !== "object" || Object.getPrototypeOf(of) !== Object.prototype) return of;
     return Object.fromEntries(Object.entries(of).map(([key, x]) => [key, key === "values" ? x : typeof x !== "number" ? moved<unknown>(x, as) // (An enum may name one of its values `end`)
         : key === "start" || key === "brace" ? as.place(x) : key === "end" || key === "body" ? as.place(x - 1) + 1 : x])) as T;
+}
+
+function unread(file: string, message: string): Problem {
+    return { code: "PTS0010", file, line: 1, column: 1, message };
 }
 
 function failed(file: string, code: string, message: string, line = 1, column = 1): Lowered {
@@ -741,7 +763,7 @@ class Writer {
                 else if (method.kind === "helper") {
                     // Its own class's body; the bodies of the classes under it whose calls resolve otherwise, where called
                     if (method.signature && this.helpers.lowered(method)) this.problems.push(...method.signature);
-                    else if (this.helpers.lowered(method) && (method.isStatic || !this.tree.abstractIn(method, cls))) {
+                    if ((!method.signature || method.refused) && this.helpers.lowered(method) && (method.isStatic || !this.tree.abstractIn(method, cls))) {
                         this.function(this.tree.variant(method, cls, "function"));
                     }
                 } else if (method.isStatic || method.kind === "command") {
@@ -1119,7 +1141,7 @@ class Writer {
         if (this.written.has(variant.key)) return;
         this.written.add(variant.key);
         const method = variant.method;
-        if (method.signature || this.helpers.side(method) === "page") return; // Said where it's declared, or where it's called
+        if (method.signature && !method.refused || this.helpers.side(method) === "page") return; // Said where it's declared, or where it's called
         const body = new Out();
         const code = this.code(method, body, this.problems, this.compileOf(variant));
         if (!this.lowered(code, body, 1)) return;
@@ -1300,7 +1322,7 @@ class Writer {
             params.push(...needs.entitys(cls));
         } else if (method.event === "Started") {
             params.push("with Main");
-        }
+        } else params.push(...needs.place());
         // Sibling / ECS component parameters (`body: Physics3D.Body`, `crate: CrateState`, etc.)
         for (const p of method.params) {
             if (!p.component) continue;

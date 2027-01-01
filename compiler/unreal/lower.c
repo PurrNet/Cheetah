@@ -294,6 +294,7 @@ struct lowering {
     bool holds_timers; // It has an FTimerHandle
     decl *life_span; // UnrealLifeSpan, as a class whose fields a method reaches (lifespans.inc)
     bool lives, sets_lives; // An Actor may have one, and simulated code sets it
+    bool after_ticks, ticks; // Something runs when the tick's methods are done, and there are such methods
     VEC(struct actor_tag {
         char *literal; // "\"Enemy\"", as the code first has it
         char *field;   // Tag_Enemy
@@ -361,7 +362,6 @@ static bool is_tree_type(const type *t)
 // What code reaches
 
 static bool has_body(method *m); // versions.inc
-static void put_run_names(const lowering *l, sb *out, const method *m);
 
 static bool has(decl *const *items, const int count, const decl *d)
 {
@@ -6705,6 +6705,8 @@ static void put_tick(lowering *l, const method *m)
         NOTE(l, "keep Before = Stages::Tick or After = Stages::Tick");
     }
     put(l, (loc){0}, "[Tick%s]", first ? "(First)" : last ? "(Last)" : "");
+    if (!l->ticks) l->ticks = l->grew = true;
+    if (l->after_ticks) put(l, (loc){0}, "[Stage(UnrealStages.Ticks)]");
 }
 
 static void put_order(lowering *l, const method *m)
@@ -7886,6 +7888,7 @@ static void put_helpers(lowering *l)
     for (int i = 0; unreal_sum_code(&l->sums, i); i++) put_code(l, unreal_sum_code(&l->sums, i));
     put_timers(l);
     put_life_spans_end(l);
+    put_ticks_stage(l);
     put_kill_z_end(l);
     put_own(l);
     put_tables(l);

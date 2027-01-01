@@ -678,7 +678,7 @@ export class Helpers {
         const found: ts.Node[] = [], waited = !kept || !!this.whileWaiting(kept, least, undefined, path);
         for (const n of this.changersIn(root)) if (ts.isAwaitExpression(n) ? waited : kept && (least ? this.changedIn(n, kept, path) >= least : this.gives(n, kept))) found.push(n);
         if (!kept) return found;
-        const { plain, named } = this.read(root, root), called = (n: ts.Node) => ts.isCallExpression(n.parent.parent) && n.parent.parent.expression === n.parent ? n.parent.parent : n;
+        const { plain, named } = this.doings(root), called = (n: ts.Node) => ts.isCallExpression(n.parent.parent) && n.parent.parent.expression === n.parent ? n.parent.parent : n;
         for (const p of plain) if (this.reachesIn(p.to, kept, least, path)) found.push(called(p.node));
         for (const n of named) if (n.to.kind === "helper" && !n.value && this.bodiesOf(n.to).some(m => this.reachesIn(m, kept, least, path))) found.push(called(n.node));
         return found.sort((a, b) => a.pos - b.pos);
@@ -689,7 +689,7 @@ export class Helpers {
         const found: ts.Node[] = [];
         const waited = kept.some(k => !!(k.flags & ts.SymbolFlags.Property) && this.changesOf(k).some(c => !c.setsUp && is(c.at)));
         for (const n of this.changersIn(root)) if (ts.isAwaitExpression(n) ? waited : is(n)) found.push(n);
-        const { plain, named } = this.read(root, root), called = (n: ts.Node) => ts.isCallExpression(n.parent.parent) && n.parent.parent.expression === n.parent ? n.parent.parent : n;
+        const { plain, named } = this.doings(root), called = (n: ts.Node) => ts.isCallExpression(n.parent.parent) && n.parent.parent.expression === n.parent ? n.parent.parent : n;
         for (const p of plain) if (this.runs(p.to, is)) found.push(called(p.node));
         for (const n of named) if (n.to.kind === "helper" && !n.value && this.bodiesOf(n.to).some(m => this.runs(m, is))) found.push(called(n.node));
         return found.sort((a, b) => a.pos - b.pos);
@@ -1316,6 +1316,15 @@ export class Helpers {
         const to = this.named(at);
         // (Unit.prototype.tick, as @after names it, is an order and no call)
         if (to) into.push({ node: at, to, value: !(ts.isCallExpression(n.parent) && n.parent.expression === n) });
+    }
+
+    private readonly parts = new Map<ts.Node, Body>();
+
+    /** What the line `root` does, or another part of a method: read once, as each place that an object goes asks what its lines do. */
+    private doings(root: ts.Node): Body {
+        let body = this.parts.get(root);
+        if (!body) this.parts.set(root, body = this.read(root, root));
+        return body;
     }
 
     /** What `root` does: a method's body, or a part of `method`'s. */

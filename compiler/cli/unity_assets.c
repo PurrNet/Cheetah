@@ -659,6 +659,7 @@ static struct {
     bool switches_3d, switches_2d; // Turned off or on, or made a trigger or solid ("switchesEveryCollider", "...2D")
     bool apart_3d, apart_2d;       // ...or asked what one of an object's several is ("collidersApart", "collidersApart2D")
     bool shapes_2d;                // A 2D one's offset or material set ("shapesEveryCollider2D")
+    bool mixes_2d;                 // ...any's material, an object's own too, which says how it mixes ("givesMaterials2D")
     bool sizes_3d, sizes_2d;       // A box's, a sphere's or a capsule's own size set or read ("sizesEveryCollider", "...2D")
     bool platforms_2d;             // A PlatformEffector2D turned, or its offset read ("turnsEveryPlatform2D")
     bool marked;                   // The text has UnityColliderPart, the mark of an object's further ones ("namesColliderParts")
@@ -716,7 +717,7 @@ static void read_layers(project *p, const json *facts)
         bool *kept;
     } colliders[] = {{"switchesEveryCollider", &every_collider.switches_3d}, {"switchesEveryCollider2D", &every_collider.switches_2d},
                      {"collidersApart", &every_collider.apart_3d}, {"collidersApart2D", &every_collider.apart_2d},
-                     {"shapesEveryCollider2D", &every_collider.shapes_2d}, {"turnsEveryPlatform2D", &every_collider.platforms_2d},
+                     {"shapesEveryCollider2D", &every_collider.shapes_2d}, {"givesMaterials2D", &every_collider.mixes_2d}, {"turnsEveryPlatform2D", &every_collider.platforms_2d},
                      {"namesColliderParts", &every_collider.marked}, {"namesCollider2DKinds", &every_collider.kinds_2d},
                      {"sizesEveryCollider", &every_collider.sizes_3d}, {"sizesEveryCollider2D", &every_collider.sizes_2d}};
     for (size_t i = 0; i < sizeof colliders / sizeof colliders[0]; i++) {
@@ -5713,6 +5714,7 @@ static bool entity_itself(const node *n) { return entity_besides(n) || obstacle_
 #include "unity_hints.inc"
 #include "unity_referenced.inc"
 #include "unity_hides.inc"
+#include "unity_clip_sets.inc"
 #include "unity_animated.inc"
 #include "unity_navmeshes.inc"
 #include "unity_links.inc"
@@ -6759,6 +6761,7 @@ static bool bake_assets(const project *of, const unity_package *packages, const 
     }
     meshes_begin(&p); // What the MeshColliders it reads name (unity_meshes.inc)
     animators_begin(&p); // ...and the PurrAnimators (unity_animators.inc)
+    clip_sets_told.n = 0;
     navmeshes_begin(&p); // ...and the NavMeshSurfaces (unity_navmeshes.inc)
     tilemaps_begin(&p); // ...and the Tilemaps (unity_tilemaps.inc)
     if (!unity_mappings_read(packages, package_count, &p.mappings)) p.failed = true;
