@@ -17,6 +17,9 @@
 #define PURR_ROWS_CACHE_CAP 256u
 #define PURR_NEAR_ROWS_CACHE_ABI 2u
 
+// Read-only zero bytes for archetypes without purr_far in a shared system archetype table.
+extern const uint8_t purr_zero_bytes[4096];
+
 typedef struct purr_rows_filter {
     uint32_t column, need;
 } purr_rows_filter;

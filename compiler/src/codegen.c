@@ -33411,6 +33411,7 @@ typedef struct sys_arch_table {
     bool canonical;
     bool cached;
     bool live; // In entity order, it first marks the rows its guard lets through (rows_live)
+    bool far_opt; // Some entries lack purr_far (pres == UINT16_MAX, read from purr_zero_bytes)
     int rep;
     // Both set only when the chunk layout is shared by two different Transform walks.
     const struct rows_set *rooted, *general;
@@ -34217,13 +34218,17 @@ static void gen_rows_count(gen *g, const decl *sys, const int a, const char *pad
                      "%suint32_t purr_pass = 0u;\n"
                      "%sif (purr_cache_rare) purr_pass = purr_selected_to - purr_selected_from;\n"
                      "%selse if (purr_cached && purr_from == 0u && purr_to == purr_cached->rows) purr_pass = purr_cached->pass;\n"
-                     "%selse for (uint32_t purr_i = purr_from; purr_i < purr_to; purr_i++) purr_pass += ",
+                     "%s%selse for (uint32_t purr_i = purr_from; purr_i < purr_to; purr_i++) purr_pass += ",
                   pad,
                   predicts_near(g) ? "purr_cached && purr_cached->pass <= PURR_ROWS_CACHE_CAP && purr_cached->pass < purr_cached->rows && purr_cached->pass * 2u <= purr_cached->rows"
                                    : "purr_cached && purr_cached->pass < (purr_cached->rows + 15u) / 16u",
-                  pad, pad, pad, pad, pad, pad, pad);
+                  pad, pad, pad, pad, pad, pad, pad,
+                  sat && sat->far_opt && sat->pres_count == 1 && !scene_filtered(g, sys, a)
+                      ? "else if (purr_pres_purr_far == purr_zero_bytes) purr_pass = purr_to - purr_from;\n" : "");
     } else {
-        sb_printf(o, "%suint32_t purr_pass = 0u;\n%sfor (uint32_t purr_i = purr_from; purr_i < purr_to; purr_i++) purr_pass += ", pad, pad);
+        sb_printf(o, "%suint32_t purr_pass = 0u;\n%s%sfor (uint32_t purr_i = purr_from; purr_i < purr_to; purr_i++) purr_pass += ", pad, pad,
+                  sat && sat->far_opt && sat->pres_count == 1 && !scene_filtered(g, sys, a)
+                      ? "if (purr_pres_purr_far == purr_zero_bytes) purr_pass = purr_to - purr_from;\n    else " : "");
     }
     gen_rows_pass(g, sys, a, "purr_i", "purr_scenes");
     sb_put(o, ";\n");
@@ -34240,8 +34245,13 @@ static void gen_rows_presence(gen *g, const decl *sys, const int a, const char *
         if (!mask_has(sys->need_mask, c) && !mask_has(sys->without_mask, c)) continue;
         char pe[64];
         sat_pres_expr(pe, sizeof pe, g, sat, a, c);
-        sb_printf(&g->c, "%sconst uint8_t *purr_pres_%s = purr_table_column(purr_t, %s, purr_c, %s);\n", pad,
-                  type_cname(prog->components.items[c]), columns, pe);
+        if (sat && sat->far_opt && prog->predict_far && c == prog->predict_far->index) {
+            sb_printf(&g->c, "%sconst uint8_t *purr_pres_%s = (%s) == UINT16_MAX ? purr_zero_bytes : purr_table_column(purr_t, %s, purr_c, %s);\n",
+                      pad, type_cname(prog->components.items[c]), pe, columns, pe);
+        } else {
+            sb_printf(&g->c, "%sconst uint8_t *purr_pres_%s = purr_table_column(purr_t, %s, purr_c, %s);\n", pad,
+                      type_cname(prog->components.items[c]), columns, pe);
+        }
     }
     // ...and each row's scene, for a system that filters by it
     if (scene_filtered(g, sys, a)) {
@@ -35541,11 +35551,17 @@ static void gen_canonical_lanes(gen *g, const decl *sys, const bool done, const 
         if (far && arch_stores(g, a, far->index) && mask_has(sys->without_mask, far->index)) {
             char pe[64];
             sat_pres_expr(pe, sizeof pe, g, sat, a, far->index);
-            sb_printf(o, "            { const uint8_t *far = purr_table_column(t, purr_cols, chunk, %s);\n"
-                         "                const uint32_t n = purr_table_rows(t, purr_cols->shift, chunk);\n"
-                         "                bool all_far = true;\n"
-                         "                for (uint32_t i = 0; i < n; i++) if (!far[i]) { all_far = false; break; }\n"
-                         "                if (all_far) continue;\n            }\n", pe);
+            if (sat->far_opt) {
+                sb_printf(o, "            if ((%s) != UINT16_MAX) { const uint8_t *far = purr_table_column(t, purr_cols, chunk, %s);\n"
+                             "                const uint32_t n = purr_table_rows(t, purr_cols->shift, chunk);\n"
+                             "                if (purr_bytes_all_nonzero(far, n)) continue;\n            }\n", pe, pe);
+            } else {
+                sb_printf(o, "            { const uint8_t *far = purr_table_column(t, purr_cols, chunk, %s);\n"
+                             "                const uint32_t n = purr_table_rows(t, purr_cols->shift, chunk);\n"
+                             "                bool all_far = true;\n"
+                             "                for (uint32_t i = 0; i < n; i++) if (!far[i]) { all_far = false; break; }\n"
+                             "                if (all_far) continue;\n            }\n", pe);
+            }
         }
         for (int c = 0; c < g->prog->components.count; c++) {
             if (!arch_stores(g, a, c) || !changes_component(sys, c, false)) continue;
@@ -35709,8 +35725,13 @@ static void gen_canonical_live_shared(gen *g, const decl *sys, const int whole, 
         if (!mask_has(sys->need_mask, c) && !mask_has(sys->without_mask, c)) continue;
         char pe[64];
         sat_pres_expr(pe, sizeof pe, g, sat, a, c);
-        sb_printf(o, "            const uint8_t *purr_pres_%s = purr_table_column(purr_t, purr_cols, purr_c, %s);\n",
-                  type_cname(prog->components.items[c]), pe);
+        if (sat->far_opt && prog->predict_far && c == prog->predict_far->index) {
+            sb_printf(o, "            const uint8_t *purr_pres_%s = (%s) == UINT16_MAX ? purr_zero_bytes : purr_table_column(purr_t, purr_cols, purr_c, %s);\n",
+                      type_cname(prog->components.items[c]), pe, pe);
+        } else {
+            sb_printf(o, "            const uint8_t *purr_pres_%s = purr_table_column(purr_t, purr_cols, purr_c, %s);\n",
+                      type_cname(prog->components.items[c]), pe);
+        }
     }
     for (int c = 0; c < prog->components.count; c++) { // Where its lanes are now: the walk finds them again, after those it changes are begun
         if (!rows_take(g, sys, a, c)) continue;
@@ -36511,29 +36532,47 @@ static bool build_sys_arch_table(gen *g, const decl *sys, const rows_set *rows, 
         if (runs_on(g, sys, a)) arches[count++] = a;
     }
     if (count < 2) return false;
+    const decl *far = prog->predict_far;
     int rep = arches[0]; // One that keeps the rows that pass, where any does: what the others do is part of what it does
+    if (predicts_near(g) && far && comp_sparse(g, far->index) && mask_has(sys->without_mask, far->index) && !mask_has(sys->need_mask, far->index)) {
+        for (int i = count; i-- > 0;) {
+            if (arch_stores(g, arches[i], far->index)) rep = arches[i];
+        }
+    }
     for (int i = count; i-- > 0;) {
         if (rows_cacheable(g, sys, arches[i])) rep = arches[i];
     }
     const rows_set *rooted = NULL, *general = NULL;
+    bool need_rooted = false, need_general = false;
     const bool rep_part = rows_part(g, sys, rep);
     const bool rep_filt = rows_filtered(g, sys, rep);
     const bool rep_scene_filt = scene_filtered(g, sys, rep);
     const bool rep_scene_col = arch_scene_column(g, rep);
-    const decl *far = prog->predict_far;
     const bool rep_far = canonical && far && arch_stores(g, rep, far->index) && mask_has(sys->without_mask, far->index);
     if (rep_far && !comp_sparse(g, far->index)) return false;
+    const bool allow_far_opt = predicts_near(g) && far && comp_sparse(g, far->index)
+        && mask_has(sys->without_mask, far->index) && !mask_has(sys->need_mask, far->index)
+        && arch_stores(g, rep, far->index);
+    bool far_opt = false;
     for (int i = 0; i < count; i++) {
         const int a = arches[i];
         if (rows_batched(g, sys, a)) return false;
         if (canonical && rows_live(g, sys, a) != rows_live(g, sys, rep)) return false;
-        const rows_set **group = uses_root_rows(g, sys, a) ? &rooted : &general;
-        if (*group && !rows_set_alike(rows[a], **group)) return false;
-        if (!*group || rows[a].place_cached >= 0) *group = &rows[a];
+        const bool no_far = allow_far_opt && !arch_stores(g, a, far->index);
+        if (no_far) {
+            if (arch_shift(g, a) > 12) return false;
+            far_opt = true;
+            if (uses_root_rows(g, sys, a)) need_rooted = true;
+            else need_general = true;
+        } else {
+            const rows_set **group = uses_root_rows(g, sys, a) ? &rooted : &general;
+            if (*group && !rows_set_alike(rows[a], **group)) return false;
+            if (!*group || rows[a].place_cached >= 0 || rows[a].place_cached_cow >= 0) *group = &rows[a];
+        }
         if (a == rep) continue;
-        if (rows_part(g, sys, a) != rep_part || rows_filtered(g, sys, a) != rep_filt
+        if (rows_part(g, sys, a) != rep_part || (!no_far && rows_filtered(g, sys, a) != rep_filt)
             || scene_filtered(g, sys, a) != rep_scene_filt || arch_scene_column(g, a) != rep_scene_col) return false;
-        if (canonical && far) {
+        if (canonical && far && !no_far) {
             const bool af = arch_stores(g, a, far->index) && mask_has(sys->without_mask, far->index);
             if (af != rep_far) return false;
         }
@@ -36547,11 +36586,13 @@ static bool build_sys_arch_table(gen *g, const decl *sys, const rows_set *rows, 
             const bool ca = arch_stores(g, a, c) && changes_component(sys, c, false);
             const bool cr = arch_stores(g, rep, c) && changes_component(sys, c, false);
             if (ca != cr) return false;
+            if (no_far && c == far->index) continue;
             const bool fa = comp_sparse(g, c) && arch_stores(g, a, c) && (mask_has(sys->need_mask, c) || mask_has(sys->without_mask, c));
             const bool fr = comp_sparse(g, c) && arch_stores(g, rep, c) && (mask_has(sys->need_mask, c) || mask_has(sys->without_mask, c));
             if (fa != fr) return false;
         }
     }
+    if ((need_rooted && !rooted) || (need_general && !general)) return false;
     memset(out, 0, sizeof *out);
     if (rooted && general && !rows_set_alike(*rooted, *general)) {
         out->rooted = rooted;
@@ -36560,6 +36601,7 @@ static bool build_sys_arch_table(gen *g, const decl *sys, const rows_set *rows, 
     out->canonical = canonical;
     out->live = canonical && rows_live(g, sys, rep);
     out->cached = rows_cacheable(g, sys, rep);
+    out->far_opt = far_opt;
     out->rep = rep;
     out->arch_count = count;
     out->arches = arches;
@@ -36608,8 +36650,9 @@ static bool build_sys_arch_table(gen *g, const decl *sys, const rows_set *rows, 
             sb_put(o, ", {");
             for (int k = 0; k < out->pres_count; k++) {
                 const int of = out->pres_comp[k];
-                if (out->cached) sb_printf(o, "%s{%du, %du}", k ? ", " : "", arch_presence(g, a, of), mask_has(sys->need_mask, of) ? 1 : 0);
-                else sb_printf(o, "%s%du", k ? ", " : "", arch_presence(g, a, of));
+                const uint32_t pcol = (far_opt && of == far->index && !arch_stores(g, a, of)) ? UINT16_MAX : (uint32_t)arch_presence(g, a, of);
+                if (out->cached) sb_printf(o, "%s{%uu, %du}", k ? ", " : "", pcol, mask_has(sys->need_mask, of) ? 1 : 0);
+                else sb_printf(o, "%s%uu", k ? ", " : "", pcol);
             }
             sb_put(o, "}");
         }

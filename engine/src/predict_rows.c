@@ -7,6 +7,8 @@
 
 // See purr/predict_rows.h.
 
+const uint8_t purr_zero_bytes[4096] = {0};
+
 uint32_t purr_bytes_select(const uint8_t *const bytes, const uint32_t n, const bool nonzero, uint16_t *const out,
                            const uint32_t cap)
 {
