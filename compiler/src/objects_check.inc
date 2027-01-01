@@ -553,7 +553,9 @@ static bool has_operator(const type t, const tok_kind op)
 // changes
 static void keep_operands(checker *c, const tok_kind op, expr *lhs, type *l, expr *rhs, type *r)
 {
-    if (!c->prog->objects || (!has_operator(*l, op) && !(rhs && has_operator(*r, op)))) return;
+    // (A new one is no other: `Row { } == held` asks that too)
+    const bool same = rhs && (op == T_EQ || op == T_NE) && (is_kept(*l) || is_kept(*r) || same_type(*l, *r)) && l->kind == TY_STRUCT;
+    if (!c->prog->objects || (!same && !has_operator(*l, op) && !(rhs && has_operator(*r, op)))) return;
     if (c->constants_only && !is_kept(*l) && !(rhs && is_kept(*r))) return;
     if (!objects_unit(c->prog, c->unit)) {
         if (lhs && is_kept(*l) && !is_box(*l)) *l = open_object(c, lhs);

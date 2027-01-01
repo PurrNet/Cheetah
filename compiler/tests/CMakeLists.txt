@@ -3247,6 +3247,7 @@ purr_e2e_test(objects_back_hidden) # ...also where the match hid it for a while
 purr_e2e_test(objects_no_heap)    # No text, list or map in the game, so its worlds have no heap
 purr_e2e_test(objects_local_heap) # ...and only what a machine keeps of the match's state has some
 purr_e2e_test(objects_same)    # ...and which of all of them are one
+purr_e2e_test(objects_new_same) # ...and that a new one is none of them
 purr_e2e_test(objects_sorted)  # ...and lists of them put in order by what is in them, in each kind of code
 purr_e2e_test(objects_last_shown) # ...and what Hidden tells of one that has changed or gone since the last frame
 purr_e2e_test(objects_glide)   # What a frame shows of one a field holds, and of the same one in a list
