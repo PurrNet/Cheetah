@@ -243,7 +243,7 @@ static void gen_client_objects(gen *g)
         const decl *d = prog->shared_structs.items[s];
         const char *name = type_cname(d);
         sb_printf(o, "    case %du: {\n        purr_store *const st = &w->purr_stores[%d];\n        (void)st;\n", s, s);
-        if (shared_drops(g, d)) sb_printf(o, "        purr_sdrop_%s(w, id);\n", name);
+        if (shared_drops(g, d)) sb_printf(o, "        purr_sdrop_%s(w->purr_stores, id);\n", name);
         for (int i = 0; i < d->fields.count; i++) {
             const field *f = &d->fields.items[i];
             if (store_field(d, i)) continue;

@@ -1,5 +1,6 @@
 #include "purr/store.h"
 #include "purr/debug.h"
+#include "purr/jobs.h"
 #include "purr/text.h"
 
 #include <stdio.h>
@@ -156,6 +157,62 @@ static void make_room(purr_store *st, const purr_objects_desc *desc, const uint3
     st->room = room;
 }
 
+// Chunk `c`, where no object is, has the store's empty pages from here on: one for each column, which all such chunks have.
+// They're shared pages as any, so the first object there gets the chunk pages of its own. Only beside other chunks: one
+// that's alone can be smaller, and the last always has an object.
+static void chunk_empty(purr_store *st, const purr_objects_desc *desc, const uint32_t c)
+{
+    const uint32_t tc = desc->total_cols;
+    if (!st->none) {
+        st->none = purr_alloc(tc * sizeof *st->none);
+        for (uint32_t k = 0; k < tc; k++) {
+            st->none[k] = purr_page_new(col_page_bytes(desc, k, PURR_STORE_CHUNK));
+            (void)purr_page_hash(st->none[k], st->none[k]->size);
+        }
+    }
+    for (uint32_t k = 0; k < tc; k++) {
+        purr_page **const at = &st->pages[(size_t)c * tc + k];
+        if (*at == st->none[k]) continue;
+        if (*at) purr_page_release(*at, 1u);
+        purr_page_retain(st->none[k]);
+        *at = st->none[k];
+        st->rcols[k][c] = (uint8_t *)purr_page_data(*at);
+        st->wcols[k][c] = NULL;
+    }
+    st->chunk_free_mask[c] = UINT16_MAX;
+    st->has_free[c >> 6] |= UINT64_C(1) << (c & 63u);
+}
+
+static bool chunk_is_empty(const purr_store *st, const purr_objects_desc *desc, const uint32_t c)
+{
+    return st->none && st->pages[(size_t)c * desc->total_cols + desc->data_cols] == st->none[desc->data_cols];
+}
+
+// ...which are `from`'s, where it has any: the two can share every page then
+static void share_empty(purr_store *to, const purr_store *from, const purr_objects_desc *desc)
+{
+    if (!from->none || (to->none && to->none[0] == from->none[0])) return;
+    if (!to->none) to->none = purr_alloc_zeroed(desc->total_cols, sizeof *to->none);
+    for (uint32_t k = 0; k < desc->total_cols; k++) {
+        purr_page_retain(from->none[k]);
+        if (to->none[k]) purr_page_release(to->none[k], 1u);
+        to->none[k] = from->none[k];
+    }
+}
+
+static const uint64_t *chunk_alive(const purr_store *st, const purr_objects_desc *desc, const uint32_t c)
+{
+    return (const uint64_t *)(const void *)st->rcols[desc->data_cols][c];
+}
+
+// Whether no object is in chunk `c`, which isn't the last
+static bool chunk_has_none(const purr_store *st, const purr_objects_desc *desc, const uint32_t c)
+{
+    const uint64_t *const bits = chunk_alive(st, desc, c);
+    for (uint32_t w = 0; w < PURR_STORE_BITMAP_WORDS; w++) if (bits[w]) return false;
+    return true;
+}
+
 static void rebuild_free_index(purr_store *st, const purr_objects_desc *desc)
 {
     const uint32_t groups = (st->room + 63u) >> 6;
@@ -274,8 +331,466 @@ static void grow_store(purr_store *st, const purr_objects_desc *desc)
     if (st->first_free_chunk > c) st->first_free_chunk = c;
 }
 
+// ---- A system's runs on threads (purr/store.h)
+
+// Beside the count of an object a run's row made, until the row is done: only its own row can have got to it, so its count
+// is changed where it is.
+#define MADE 0x40000000u
+#define COUNTED (MADE - 1u)
+
+#define RUN_ROWS (PURR_STORE_CHUNK / PURR_HEAP_RUNS) // The places side by side that are one run's
+#define RUN_CHUNKS 16u                             // ...in each of so many chunks. Whole chunks are after those
+
+typedef struct purr_objects_run {
+    uint32_t *log; // What its rows gave to places and took from them of the objects that were there: twice the place, and 1 more
+                   // for one that was given
+    uint32_t log_count, log_room;
+    uint32_t *bits, *counts; // The RUN_ROWS places it takes from now: where the store says which have an object, and their counts.
+                             // NULL until there's one to make
+    uint32_t place;          // ...the first of them
+    uint32_t have;           // ...and which have one, by now: the store is told once it takes from others, or ends. What it says of
+                             // 16 runs is side by side, and threads that write there at once wait for each other
+    uint32_t from; // The first of its rows of RUN_ROWS places that may have a free one
+    uint32_t top;  // 1 + the highest place it made one in
+    uint32_t live, twice;
+    uint64_t apart[8]; // (The next run is another thread's)
+} purr_objects_run;
+
+struct purr_store_runs {
+    purr_objects_run run[PURR_HEAP_RUNS];
+    const purr_store *match;
+    purr_page **pages; // [chunk * total_cols + col] The pages of the chunks where a run made one: the match's own where it could
+                       // write them, or new ones
+    uint8_t *some;     // [chunk] Whether one that was made there is the match's, as each task says at its end (its
+                       // `chunk_free_mask` has it until then)
+    uint32_t room, chunks;
+    uint32_t lock;
+};
+
+static void runs_free(struct purr_store_runs *all)
+{
+    if (!all) return;
+    for (uint32_t r = 0; r < PURR_HEAP_RUNS; r++) free(all->run[r].log);
+    free(all->pages);
+    free(all->some);
+    free(all);
+}
+
+// The first place of a run's row `row` of its own, and which of its rows a place is in
+static uint32_t run_place(const uint32_t run, const uint32_t row)
+{
+    if (row < RUN_CHUNKS) return row << PURR_STORE_SHIFT | run * RUN_ROWS;
+    const uint32_t more = row - RUN_CHUNKS, each = PURR_STORE_CHUNK / RUN_ROWS;
+    return (RUN_CHUNKS + run + more / each * PURR_HEAP_RUNS) << PURR_STORE_SHIFT | more % each * RUN_ROWS;
+}
+
+static uint32_t run_row(const uint32_t place)
+{
+    const uint32_t c = place >> PURR_STORE_SHIFT;
+    if (c < RUN_CHUNKS) return c;
+    return RUN_CHUNKS + (c - RUN_CHUNKS) / PURR_HEAP_RUNS * (PURR_STORE_CHUNK / RUN_ROWS) + (place & PURR_STORE_MASK) / RUN_ROWS;
+}
+
+static purr_objects_run *run_now(const purr_store *view)
+{
+    return &view->runs->run[purr_heap_run_where >> PURR_WHERE_RUN_SHIFT];
+}
+
+// Tables of its own for a task's store, for `chunks` chunks at least
+static void view_tables(purr_store *view, const purr_objects_desc *desc, const uint32_t chunks)
+{
+    const uint32_t tc = desc->total_cols, had = view->room;
+    uint32_t room = had ? had : RUN_CHUNKS;
+    while (room < chunks) room *= 2u;
+    uint8_t **const r = purr_alloc_zeroed(room, tc * 2u * sizeof *r + sizeof *view->chunk_free_mask), **const w = r + (size_t)tc * room;
+    uint16_t *const some = (uint16_t *)(void *)(w + (size_t)tc * room);
+    if (had) memcpy(some, view->chunk_free_mask, had * sizeof *some);
+    for (uint32_t k = 0; k < tc; k++) {
+        if (had) {
+            memcpy(r + (size_t)k * room, view->rcols[k], had * sizeof *r);
+            memcpy(w + (size_t)k * room, view->wcols[k], had * sizeof *w);
+        }
+        view->rcols[k] = r + (size_t)k * room;
+        view->wcols[k] = w + (size_t)k * room;
+    }
+    free(view->rslab);
+    view->rslab = r;
+    view->chunk_free_mask = some;
+    view->room = room;
+}
+
+static void runs_lock(struct purr_store_runs *all)
+{
+    for (uint32_t spins = 1u; __atomic_exchange_n(&all->lock, 1u, __ATOMIC_ACQUIRE); spins++) if (!(spins % 64u)) purr_yield();
+}
+
+static void runs_unlock(struct purr_store_runs *all) { __atomic_store_n(&all->lock, 0u, __ATOMIC_RELEASE); }
+
+// Chunk `c` is one where runs make objects from here on, and this task writes what its own run makes there. The pages it has
+// for them are the match's own where nothing else has those, or copies, or new ones
+static void runs_open(purr_store *view, const purr_objects_desc *desc, const uint32_t c)
+{
+    struct purr_store_runs *const all = view->runs;
+    const purr_store *const match = all->match;
+    const uint32_t tc = desc->total_cols;
+    if (c >= view->room) view_tables(view, desc, c + 1u);
+    runs_lock(all);
+    if (c >= all->room) {
+        uint32_t room = all->room ? all->room * 2u : RUN_CHUNKS;
+        while (room <= c) room *= 2u;
+        all->pages = purr_realloc(all->pages, (size_t)all->room * tc * sizeof *all->pages, (size_t)room * tc * sizeof *all->pages);
+        memset(all->pages + (size_t)all->room * tc, 0, (size_t)(room - all->room) * tc * sizeof *all->pages);
+        all->some = purr_realloc(all->some, all->room, room);
+        memset(all->some + all->room, 0, room - all->room);
+        all->room = room;
+    }
+    purr_page **const pages = all->pages + (size_t)c * tc;
+    if (!pages[0]) {
+        const bool there = c < match->chunks && !chunk_is_empty(match, desc, c);
+        for (uint32_t k = 0; k < tc; k++) {
+            purr_page *const p = there ? match->pages[(size_t)c * tc + k] : NULL;
+            if (!p) pages[k] = purr_page_new(col_page_bytes(desc, k, PURR_STORE_CHUNK));
+            else if (match->wcols[k][c] || purr_page_refs(p) == 1u) pages[k] = p;
+            else pages[k] = purr_page_copy(p, 1u, p->size); // (Other tasks can be reading it, so it's let go of once all are done)
+            purr_page_dirty(pages[k]);
+        }
+        if (c >= all->chunks) all->chunks = c + 1u;
+    }
+    const uint32_t counts = desc->data_cols + 1u;
+    for (uint32_t k = 0; k < tc; k++) {
+        view->rcols[k][c] = (uint8_t *)purr_page_data(pages[k]);
+        if (k != counts) view->wcols[k][c] = view->rcols[k][c]; // (Counts there can be of objects that were there before)
+    }
+    runs_unlock(all);
+}
+
+static uint32_t *view_count(const purr_store *view, const purr_objects_desc *desc, const uint32_t idx)
+{
+    return &((uint32_t *)(void *)view->rcols[desc->data_cols + 1u][idx >> PURR_STORE_SHIFT])[idx & PURR_STORE_MASK];
+}
+
+// The 32 places from `place` on, a bit for each that has an object: read and written by the one run they're of
+static uint32_t *view_alive(const purr_store *view, const purr_objects_desc *desc, const uint32_t place)
+{
+    const uint32_t c = place >> PURR_STORE_SHIFT;
+    uint8_t *const bits = c < view->room ? view->rcols[desc->data_cols][c] : NULL;
+    return bits ? &((uint32_t *)(void *)bits)[(place & PURR_STORE_MASK) / RUN_ROWS] : NULL;
+}
+_Static_assert(RUN_ROWS == 32u, "a run's places side by side are 32 bits");
+
+// The store is told what there is at the places a run takes from, and it goes on elsewhere
+static void run_told(purr_objects_run *run)
+{
+    if (run->bits) *run->bits = run->have;
+    run->bits = NULL;
+}
+
+// The next places a run has one free in (a run's rows are all one task's)
+static PURR_STORE_COLD void run_next(purr_store *view, const purr_objects_desc *desc, purr_objects_run *run)
+{
+    run_told(run);
+    const uint32_t which = (uint32_t)(run - view->runs->run);
+    for (;; run->from++) {
+        run->place = run_place(which, run->from);
+        const uint32_t *const bits = view_alive(view, desc, run->place);
+        if (!bits || *bits != UINT32_MAX) break;
+    }
+    const uint32_t c = run->place >> PURR_STORE_SHIFT;
+    if (c >= view->room || !view->wcols[desc->data_cols][c]) runs_open(view, desc, c);
+    run->bits = view_alive(view, desc, run->place);
+    run->have = *run->bits;
+    run->counts = view_count(view, desc, run->place);
+}
+
+uint32_t purr_objects_alloc_run(purr_store *view, const purr_objects_desc *desc, const uint32_t count)
+{
+    purr_objects_run *const run = run_now(view);
+    if (!run->bits || run->have == UINT32_MAX) run_next(view, desc, run);
+    const uint32_t bit = (uint32_t)__builtin_ctz(~run->have), idx = run->place | bit;
+    run->have |= 1u << bit;
+    run->counts[bit] = count | MADE;
+    if (idx >= view->count) view->count = idx + 1u;
+    if (idx >= run->top) run->top = idx + 1u;
+    run->live++;
+    purr_objects_zct_push(view, idx);
+    return idx + 1u;
+}
+
+static void run_logs(purr_objects_run *run, const uint32_t what)
+{
+    if (run->log_count == run->log_room) {
+        const uint32_t room = run->log_room ? run->log_room * 2u : 64u;
+        run->log = purr_realloc(run->log, run->log_room * sizeof *run->log, room * sizeof *run->log);
+        run->log_room = room;
+    }
+    run->log[run->log_count++] = what;
+}
+
+void purr_objects_count_slow(purr_store *st, const purr_objects_desc *desc, const uint32_t idx, const uint32_t count)
+{
+    if (!st->runs) (void)purr_objects_own_col(st, desc, desc->data_cols + 1u, idx >> PURR_STORE_SHIFT);
+    *view_count(st, desc, idx) = st->runs ? count | MADE : count;
+}
+
+void purr_objects_retain_slow(purr_store *st, const purr_objects_desc *desc, const uint32_t idx)
+{
+    if (!st->runs) {
+        (void)purr_objects_own_col(st, desc, desc->data_cols + 1u, idx >> PURR_STORE_SHIFT);
+        purr_objects_retain(st, desc, idx + 1u);
+        return;
+    }
+    uint32_t *const r = view_count(st, desc, idx);
+    if (!(*r & MADE)) run_logs(run_now(st), idx << 1u | 1u);
+    else if ((*r)++ == (PURR_STORE_FRESH | MADE)) purr_objects_keep(st, idx);
+}
+
+void purr_objects_release_slow(purr_store *st, const purr_objects_desc *desc, const uint32_t idx, const bool now)
+{
+    if (!st->runs) {
+        (void)purr_objects_own_col(st, desc, desc->data_cols + 1u, idx >> PURR_STORE_SHIFT);
+        if (now) purr_objects_release_now(st, desc, idx + 1u);
+        else purr_objects_release(st, desc, idx + 1u);
+        return;
+    }
+    // (One that's gone by then goes as its row ends, or the system: its row may have it still)
+    uint32_t *const r = view_count(st, desc, idx);
+    if (!(*r & MADE)) run_logs(run_now(st), idx << 1u);
+    else if (*r & COUNTED && !(--*r & COUNTED)) purr_objects_zct_push(st, idx);
+}
+
+static void runs_start(purr_store *st)
+{
+    if (!st->runs_kept) st->runs_kept = purr_alloc_zeroed(1, sizeof *st->runs_kept);
+    struct purr_store_runs *const all = st->runs_kept;
+    for (uint32_t r = 0; r < PURR_HEAP_RUNS; r++) {
+        purr_objects_run *const run = &all->run[r];
+        *run = (purr_objects_run){.log = run->log, .log_room = run->log_room};
+    }
+    all->match = st;
+    st->in_runs = true;
+}
+
+void purr_stores_runs_begin(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part)
+{
+    for (uint32_t i = 0; i < part->make_count; i++) {
+        purr_objects_settle(&stores[part->makes[i]], hooks[part->makes[i]].desc); // A run's places go by chunks of one size
+        runs_start(&stores[part->makes[i]]);
+    }
+    for (uint32_t i = 0; i < part->count_count; i++) runs_start(&stores[part->counts[i]]);
+}
+
+purr_store *purr_stores_run_enter(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part)
+{
+    purr_store *const views = purr_alloc_zeroed(part->stores, sizeof *views); // (Empty, those it has no business with)
+    for (uint32_t i = 0; i < part->read_count; i++) {
+        purr_store *const view = &views[part->reads[i]];
+        *view = stores[part->reads[i]];
+        view->last_room = PURR_STORE_CHUNK; // (It makes none there, so no address changes)
+    }
+    for (uint32_t i = 0; i < part->make_count + part->count_count; i++) {
+        const bool makes = i < part->make_count;
+        const uint32_t s = makes ? part->makes[i] : part->counts[i - part->make_count];
+        const purr_store *const st = &stores[s];
+        const purr_objects_desc *const desc = hooks[s].desc;
+        const uint32_t tc = desc->total_cols;
+        purr_store *const view = &views[s];
+        *view = (purr_store){.count = st->count, .chunks = st->chunks, .last_room = PURR_STORE_CHUNK, .first_free_chunk = UINT32_MAX,
+                           .now = st->now, .runs = st->runs_kept};
+        view->rcols = purr_alloc((size_t)tc * 2u * sizeof *view->rcols);
+        view->wcols = view->rcols + tc;
+        view_tables(view, desc, st->chunks);
+        for (uint32_t k = 0; k < tc && st->chunks; k++) {
+            memcpy(view->rcols[k], st->rcols[k], st->chunks * sizeof *st->rcols[k]);
+            // (Every change of a count is a run's to log, and who's there its to say)
+            if (k < desc->data_cols) memcpy(view->wcols[k], st->wcols[k], st->chunks * sizeof *st->wcols[k]);
+        }
+    }
+    return views;
+}
+
+void purr_stores_run_leave(purr_store *views, const purr_objects_part *part)
+{
+    for (uint32_t i = 0; i < part->make_count + part->count_count; i++) {
+        purr_store *const view = &views[i < part->make_count ? part->makes[i] : part->counts[i - part->make_count]];
+        struct purr_store_runs *const all = view->runs;
+        if (i < part->make_count) {
+            runs_lock(all);
+            for (uint32_t c = 0; c < view->room; c++) if (view->chunk_free_mask[c]) all->some[c] = 1u;
+            runs_unlock(all);
+        }
+        free(view->rslab);
+        free(view->rcols);
+        free(view->zct);
+        free(view->kept);
+    }
+    free(views);
+}
+
+// A place no object is in is all zeroes. (Its pages are this store's to write)
+static void clear_fields(const purr_store *st, const purr_objects_desc *desc, const uint32_t idx)
+{
+    const uint32_t c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;
+    for (uint32_t k = 0; k < desc->data_cols; k++) {
+        const uint32_t size = desc->col_sizes[k];
+        if (size == 4u) ((uint32_t *)(void *)st->wcols[k][c])[in] = 0u;
+        else if (size == 8u) ((uint64_t *)(void *)st->wcols[k][c])[in] = 0u;
+        else memset(st->wcols[k][c] + (size_t)in * size, 0, size);
+    }
+}
+
+void purr_stores_run_row(purr_store *views, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part)
+{
+    // What's kept of its own objects is the match's, with what only they have (purr_stores_land)
+    for (bool again = true; again;) {
+        again = false;
+        for (uint32_t i = 0; i < part->make_count; i++) {
+            const uint32_t s = part->makes[i];
+            purr_store *const st = &views[s];
+            for (uint32_t k = 0; k < st->kept_count; k++) {
+                uint32_t *const r = view_count(st, hooks[s].desc, st->kept[k]);
+                if (!(*r & PURR_STORE_FRESH) || !(*r & COUNTED)) continue; // Taken in already, or let go of again
+                *r &= ~PURR_STORE_FRESH;
+                hooks[s].land_fields(views, st->kept[k] + 1u);
+                again = true;
+            }
+            st->kept_count = 0u;
+        }
+    }
+    // What nothing has goes, and what only that had: each is in `zct` once more as its last place lets go of it
+    bool left = false;
+    for (bool again = true; again;) {
+        again = false;
+        for (uint32_t i = 0; i < part->make_count; i++) {
+            const uint32_t s = part->makes[i];
+            purr_store *const st = &views[s];
+            if (st->kept_count == st->zct_count) continue;
+            const purr_objects_desc *const desc = hooks[s].desc;
+            purr_objects_run *const run = run_now(st);
+            for (; st->kept_count < st->zct_count; st->kept_count++) { // (Which ones were looked at, as none is to be kept now)
+                const uint32_t idx = st->zct[st->kept_count];
+                uint32_t *const r = view_count(st, desc, idx);
+                if (!(*r & MADE) || *r & COUNTED) {
+                    left = true;
+                    continue;
+                }
+                const bool fresh = *r & PURR_STORE_FRESH; // Its fields never counted for anything
+                *r = 0u;
+                if (run->bits && idx - run->place < RUN_ROWS) {
+                    run->have &= ~(1u << idx % RUN_ROWS);
+                } else {
+                    *view_alive(st, desc, idx & ~(RUN_ROWS - 1u)) &= ~(1u << idx % RUN_ROWS);
+                    const uint32_t row = run_row(idx);
+                    if (row < run->from) {
+                        run->from = row;
+                        run_told(run);
+                    }
+                }
+                run->live--;
+                if (!fresh && hooks[s].drop_fields) {
+                    hooks[s].drop_fields(views, idx + 1u);
+                    again = true;
+                }
+                clear_fields(st, desc, idx);
+            }
+        }
+    }
+    for (uint32_t i = 0; i < part->make_count; i++) {
+        const uint32_t s = part->makes[i];
+        purr_store *const st = &views[s];
+        for (uint32_t k = 0; left && k < st->zct_count; k++) {
+            uint32_t *const r = view_count(st, hooks[s].desc, st->zct[k]);
+            if (!(*r & MADE)) continue;
+            *r &= ~MADE;
+            if (*r > 1u) run_now(st)->twice++;
+            st->chunk_free_mask[st->zct[k] >> PURR_STORE_SHIFT] = 1u;
+        }
+        st->zct_count = st->kept_count = 0u;
+    }
+}
+
+// The pages of the chunks where runs made objects that are still there are the match's now
+static void runs_take_in(purr_store *st, const purr_objects_desc *desc, struct purr_store_runs *all)
+{
+    const uint32_t tc = desc->total_cols;
+    uint32_t chunks = st->chunks, top = 0u;
+    for (uint32_t c = all->chunks; c-- > chunks;) if (all->some[c]) chunks = c + 1u;
+    for (uint32_t r = 0; r < PURR_HEAP_RUNS; r++) {
+        run_told(&all->run[r]);
+        st->live_count += all->run[r].live;
+        st->twice += all->run[r].twice;
+        if (all->run[r].top > top) top = all->run[r].top;
+    }
+    make_room(st, desc, chunks);
+    for (uint32_t c = 0; c < all->chunks; c++) {
+        purr_page **const pages = all->pages + (size_t)c * tc, **const at = st->pages + (size_t)c * tc;
+        if (!pages[0]) continue;
+        for (uint32_t k = 0; k < tc; k++) {
+            if (c < chunks && pages[k] == at[k]) {
+                st->wcols[k][c] = st->rcols[k][c];
+            } else if (!all->some[c]) { // All that was made there went: the chunk is as it was
+                purr_page_release(pages[k], 1u);
+            } else {
+                if (at[k]) purr_page_release(at[k], 1u);
+                at[k] = pages[k];
+                st->rcols[k][c] = st->wcols[k][c] = (uint8_t *)purr_page_data(pages[k]);
+            }
+            pages[k] = NULL;
+        }
+        if (!all->some[c]) continue;
+        all->some[c] = 0u;
+        const uint64_t *const bits = chunk_alive(st, desc, c);
+        uint16_t mask = 0u;
+        for (uint32_t w = 0; w < PURR_STORE_BITMAP_WORDS; w++) mask |= (uint16_t)((bits[w] != UINT64_MAX) << w);
+        st->chunk_free_mask[c] = mask;
+        if (mask) st->has_free[c >> 6] |= UINT64_C(1) << (c & 63u);
+        else st->has_free[c >> 6] &= ~(UINT64_C(1) << (c & 63u));
+    }
+    all->chunks = 0u;
+    for (uint32_t c = st->chunks; c < chunks; c++) if (!st->pages[(size_t)c * tc]) chunk_empty(st, desc, c);
+    st->chunks = chunks;
+    if (chunks) st->last_room = PURR_STORE_CHUNK;
+    st->first_free_chunk = chunks;
+    for (uint32_t g = 0; g < (chunks + 63u) >> 6; g++) {
+        if (!st->has_free[g]) continue;
+        st->first_free_chunk = g << 6 | (uint32_t)__builtin_ctzll(st->has_free[g]);
+        break;
+    }
+    if (top > chunks << PURR_STORE_SHIFT) top = chunks << PURR_STORE_SHIFT;
+    if (top <= st->count) return;
+    st->count = top;
+    purr_objects_trim_slow(st, desc);
+}
+
+// The counts of the match's objects are changed by what the runs gave to places and took from them, in the runs' order
+static void runs_count(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part)
+{
+    for (uint32_t i = 0; i < part->make_count + part->count_count; i++) {
+        const uint32_t s = i < part->make_count ? part->makes[i] : part->counts[i - part->make_count];
+        purr_store *const st = &stores[s];
+        st->in_runs = false;
+        for (uint32_t r = 0; r < PURR_HEAP_RUNS; r++) {
+            const purr_objects_run *const run = &st->runs_kept->run[r];
+            for (uint32_t k = 0; k < run->log_count; k++) {
+                const uint32_t id = (run->log[k] >> 1u) + 1u;
+                if (run->log[k] & 1u) purr_objects_retain(st, hooks[s].desc, id);
+                else purr_objects_release(st, hooks[s].desc, id);
+            }
+        }
+    }
+}
+
+void purr_stores_runs_end(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part)
+{
+    for (uint32_t i = 0; i < part->make_count; i++) {
+        purr_store *const st = &stores[part->makes[i]];
+        runs_take_in(st, hooks[part->makes[i]].desc, st->runs_kept);
+    }
+    runs_count(stores, hooks, part);
+}
+
 uint32_t purr_objects_alloc_slow(purr_store *st, const purr_objects_desc *desc, const bool push_zct)
 {
+    if (st->runs) return purr_objects_alloc_run(st, desc, 0u);
     if (st->first_free_chunk >= st->chunks) {
         grow_store(st, desc);
     } else {
@@ -336,12 +851,35 @@ void purr_objects_trim_slow(purr_store *st, const purr_objects_desc *desc)
     if (st->first_free_chunk > st->chunks) st->first_free_chunk = st->chunks;
 }
 
+// Object `slot`, which nothing has, isn't there any more
+static inline void mark_gone(purr_store *st, const purr_objects_desc *desc, const uint32_t slot)
+{
+    const uint32_t c = slot >> PURR_STORE_SHIFT, in = slot & PURR_STORE_MASK, w = in >> 6;
+    uint8_t *alive = st->wcols[desc->data_cols][c];
+    if (!alive) alive = purr_objects_own_col(st, desc, desc->data_cols, c);
+    ((uint64_t *)(void *)alive)[w] &= ~(UINT64_C(1) << (in & 63u));
+    st->live_count--;
+    st->chunk_free_mask[c] |= (uint16_t)(1u << w);
+    st->has_free[c >> 6] |= UINT64_C(1) << (c & 63u);
+    if (c < st->first_free_chunk) st->first_free_chunk = c;
+}
+
+// Objects of it went: the store ends with the last that's there, and a chunk where none is (`emptied`, if any can be) takes no memory
+static void some_gone(purr_store *st, const purr_objects_desc *desc, const bool emptied)
+{
+    purr_objects_trim_slow(st, desc);
+    for (uint32_t c = 0; emptied && c + 1u < st->chunks; c++) {
+        if (st->chunk_free_mask[c] == UINT16_MAX && !chunk_is_empty(st, desc, c) && chunk_has_none(st, desc, c)) chunk_empty(st, desc, c);
+    }
+}
+
 void purr_objects_reclaim_slow(purr_store *st, const purr_objects_desc *desc,
                              void (*drop_fields)(void *ctx, uint32_t id), void *ctx)
 {
     const uint32_t alive_col = desc->data_cols;
     const uint32_t rc_col = desc->data_cols + 1u;
     bool freed_any = false;
+    bool emptied = false; // Whether a chunk has no object in it any more
     for (uint32_t i = 0; i < st->zct_count; i++) {
         const uint32_t slot = st->zct[i];
         if (slot >= st->count) continue;
@@ -350,19 +888,10 @@ void purr_objects_reclaim_slow(purr_store *st, const purr_objects_desc *desc,
         const uint32_t rc = ((const uint32_t *)(const void *)st->rcols[rc_col][c])[in];
         const bool fresh = rc == PURR_STORE_FRESH; // Its row's own to its end: it has nothing to let go of
         if (rc != 0u && !fresh) continue;
-        const uint64_t *rbits = (const uint64_t *)(const void *)st->rcols[alive_col][c];
         const uint32_t w = in >> 6;
-        const uint64_t bit = UINT64_C(1) << (in & 63u);
-        if (!(rbits[w] & bit)) continue; // Already freed earlier in this pass
+        if (!(((const uint64_t *)(const void *)st->rcols[alive_col][c])[w] >> (in & 63u) & 1u)) continue; // Already freed earlier in this pass
 
-        // Mark dead first so recursive drops cannot double-free.
-        uint8_t *abase = st->wcols[alive_col][c];
-        if (!abase) abase = purr_objects_own_col(st, desc, alive_col, c);
-        ((uint64_t *)(void *)abase)[w] &= ~bit;
-        st->live_count--;
-        st->chunk_free_mask[c] |= (uint16_t)(1u << w);
-        st->has_free[c >> 6] |= UINT64_C(1) << (c & 63u);
-        if (c < st->first_free_chunk) st->first_free_chunk = c;
+        mark_gone(st, desc, slot); // First, so recursive drops cannot double-free
         freed_any = true;
 
         if (fresh) ((uint32_t *)(void *)st->wcols[rc_col][c])[in] = 0u; // (Written as it was made, so this store's own)
@@ -376,9 +905,10 @@ void purr_objects_reclaim_slow(purr_store *st, const purr_objects_desc *desc,
             if (sz == 4u) memset(dbase + (size_t)in * 4u, 0, 4u);
             else memset(dbase + (size_t)in * sz, 0, sz);
         }
+        if (!emptied && c + 1u < st->chunks && !((const uint64_t *)(const void *)st->rcols[alive_col][c])[w]) emptied = chunk_has_none(st, desc, c);
     }
     st->zct_count = 0u;
-    if (freed_any) purr_objects_trim_slow(st, desc);
+    if (freed_any) some_gone(st, desc, emptied);
 }
 
 void purr_stores_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hooks, const uint16_t *which, const uint32_t count, void *ctx)
@@ -394,6 +924,88 @@ void purr_stores_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hoo
     }
 }
 
+// What goes at the end of a system's runs, by the run that lets go of what it had
+typedef struct gone_object { uint32_t store, idx; } gone_object;
+typedef struct runs_gone {
+    purr_store *stores;
+    const purr_objects_cycle_hooks *hooks;
+    const purr_objects_part *part;
+    const purr_objects_heaps *heaps;
+    gone_object *objects;
+    uint32_t from[PURR_HEAP_RUNS + 1u]; // The first of each run's
+} runs_gone;
+#define GONE_TASKS 8u
+
+// The run a place is one of
+static uint32_t place_run(const uint32_t idx)
+{
+    const uint32_t c = idx >> PURR_STORE_SHIFT;
+    return c < RUN_CHUNKS ? (idx & PURR_STORE_MASK) / RUN_ROWS : (c - RUN_CHUNKS) % PURR_HEAP_RUNS;
+}
+
+static void gone_task(void *context, const uint32_t task)
+{
+    const runs_gone *const all = context;
+    const uint32_t first = PURR_HEAP_RUNS / GONE_TASKS * task, end = first + PURR_HEAP_RUNS / GONE_TASKS;
+    if (all->from[first] == all->from[end]) return;
+    purr_store *const before = purr_active_stores;
+    purr_store *const views = purr_stores_run_enter(all->stores, all->hooks, all->part);
+    purr_stores_use(views);
+    for (uint32_t run = first; run < end; run++) {
+        if (all->from[run] == all->from[run + 1u]) continue;
+        const uint32_t was = purr_heap_run_enter(run);
+        for (uint32_t i = all->from[run]; i < all->from[run + 1u]; i++) {
+            const gone_object one = all->objects[i];
+            const purr_objects_desc *const desc = all->hooks[one.store].desc;
+            if (all->hooks[one.store].drop_fields) all->hooks[one.store].drop_fields(views, one.idx + 1u);
+            clear_fields(&all->stores[one.store], desc, one.idx);
+        }
+        all->heaps->flush(all->heaps->world);
+        purr_heap_run_leave(was);
+    }
+    purr_stores_use(before);
+    purr_stores_run_leave(views, all->part);
+}
+
+void purr_stores_runs_reclaim(purr_store *stores, const purr_objects_cycle_hooks *hooks, const purr_objects_part *part,
+                              const purr_objects_heaps *heaps, const uint16_t *which, const uint32_t count)
+{
+    runs_gone all = {.stores = stores, .hooks = hooks, .part = part, .heaps = heaps};
+    for (;;) {
+        uint32_t most = 0u, n = 0u;
+        for (uint32_t i = 0; i < count; i++) most += stores[which[i]].zct_count;
+        if (most < PURR_OBJECTS_GONE_RUNS) break;
+        gone_object *const found = purr_alloc((size_t)most * 2u * sizeof *found);
+        uint32_t at[PURR_HEAP_RUNS + 1u] = {0};
+        for (uint32_t i = 0; i < count; i++) {
+            purr_store *const st = &stores[which[i]];
+            const purr_objects_desc *const desc = hooks[which[i]].desc;
+            for (uint32_t k = 0; k < st->zct_count; k++) {
+                const uint32_t idx = st->zct[k], c = idx >> PURR_STORE_SHIFT, in = idx & PURR_STORE_MASK;
+                if (idx >= st->count || ((const uint32_t *)(const void *)st->rcols[desc->data_cols + 1u][c])[in]
+                    || !(((const uint64_t *)(const void *)st->rcols[desc->data_cols][c])[in >> 6] >> (in & 63u) & 1u)) continue;
+                mark_gone(st, desc, idx);
+                for (uint32_t f = 0; f < desc->data_cols; f++) if (!st->wcols[f][c]) (void)purr_objects_own_col(st, desc, f, c);
+                found[n++] = (gone_object){which[i], idx};
+                at[place_run(idx) + 1u]++;
+            }
+            st->zct_count = 0u;
+        }
+        for (uint32_t r = 0; r < PURR_HEAP_RUNS; r++) at[r + 1u] += at[r];
+        memcpy(all.from, at, sizeof at);
+        all.objects = found + most;
+        for (uint32_t k = 0; k < n; k++) all.objects[at[place_run(found[k].idx)]++] = found[k];
+        // What they had goes as what a row lets go of does: of another object each run keeps it for the end
+        for (uint32_t i = 0; i < part->make_count; i++) runs_start(&stores[part->makes[i]]);
+        for (uint32_t i = 0; i < part->count_count; i++) runs_start(&stores[part->counts[i]]);
+        purr_parallel_for(GONE_TASKS, gone_task, &all, (uint64_t)n * PURR_OBJECTS_GONE_COST);
+        heaps->join(heaps->world);
+        runs_count(stores, hooks, part);
+        for (uint32_t i = 0; i < count; i++) some_gone(&stores[which[i]], hooks[which[i]].desc, true); // (Not before, as they have pages till then)
+        free(found);
+    }
+    purr_stores_reclaim(stores, hooks, which, count, stores);
+}
 
 void purr_stores_rows(purr_store *stores, const uint16_t *rows, const uint32_t row_count, const uint16_t *later, const uint32_t later_count,
                       const bool on)
@@ -438,10 +1050,11 @@ void purr_stores_apart(purr_store *stores, const purr_objects_desc *const *descs
             st->was_room = desc->total_cols;
         }
         st->was[k] = was;
+        st->was_chunks = st->chunks;
         for (uint32_t c = 0; c < st->chunks; c++) {
             purr_page *const p = st->pages[(size_t)c * desc->total_cols + k];
             was[c] = NULL;
-            if (st->wcols[k][c]) continue;
+            if (st->wcols[k][c] || chunk_is_empty(st, desc, c)) continue;
             if (purr_page_refs(p) != 1u) {
                 purr_page_retain(p); // The one that others have: kept until it's known whether this one is any other
                 was[c] = p;
@@ -459,7 +1072,7 @@ void purr_stores_together(purr_store *stores, const purr_objects_desc *const *de
         purr_store *const st = &stores[lanes[i].store];
         purr_page **const was = st->was[k];
         st->was[k] = NULL;
-        for (uint32_t c = 0; c < st->chunks; c++) {
+        for (uint32_t c = 0; c < st->was_chunks; c++) { // (One whose runs made objects can have more by now)
             purr_page *const p = was[c];
             if (!p) continue;
             purr_page **const at = &st->pages[(size_t)c * desc->total_cols + k];
@@ -496,8 +1109,11 @@ void purr_objects_free(purr_store *st, const purr_objects_desc *desc)
     free(st->zct);
     free(st->kept);
     free(st->was);
+    runs_free(st->runs_kept);
     free(st->lent);
     free(st->origins);
+    for (uint32_t k = 0; st->none && k < desc->total_cols; k++) purr_page_release(st->none[k], 1u);
+    free(st->none);
     while (st->blank) {
         purr_objects_blank *const before = st->blank->before;
         free(st->blank);
@@ -530,6 +1146,7 @@ void purr_objects_copy(purr_store *to, const purr_store *from, const purr_object
         }
     }
     make_room(to, desc, new_chunks);
+    share_empty(to, from, desc);
     const uint32_t shared = old_chunks < new_chunks ? old_chunks : new_chunks;
     purr_page *drop[64];
     uint32_t dropped = 0u;
@@ -631,85 +1248,147 @@ void purr_objects_unnamed(purr_store *st, const purr_objects_desc *desc)
     }
 }
 
-uint32_t purr_objects_packed_size(const purr_store *st, const purr_objects_desc *desc)
+// Packed, a store is its objects alone: how far their numbers go, which chunks have any where there are several (a bit
+// each, and the last's always), which places there do, then each column's values, one after the other. So how far apart
+// their numbers are costs next to nothing. (Platform's migrate.c reads and writes the same.)
+
+static uint32_t chunk_bits_bytes(const uint32_t chunks) { return chunks > 1u ? ((chunks + 63u) >> 6) * 8u : 0u; }
+
+static uint64_t rows_word(const uint64_t *alive, const uint32_t rows, const uint32_t w)
 {
-    uint64_t total = 8u; // count, collect_at
-    for (uint32_t c = 0; c < st->chunks; c++) {
-        const uint32_t rows = purr_objects_chunk_rows(st, c);
-        total += purr_objects_bitmap_bytes(rows);
-        for (uint32_t k = 0; k < desc->data_cols; k++) {
-            total += (uint64_t)rows * desc->col_sizes[k];
-        }
-    }
-    return bytes_of(total);
+    const uint32_t left = rows - (w << 6);
+    return left >= 64u ? alive[w] : alive[w] & ((UINT64_C(1) << left) - 1u);
 }
 
-// What a chunk of `cap` rows takes beside what's read of it: its references, and its marks. An object with no fields is
-// a bit in what's read
-static uint64_t made_bytes(const purr_objects_desc *desc, const uint32_t cap)
+static uint32_t rows_alive(const uint64_t *alive, const uint32_t rows)
 {
-    return (uint64_t)(desc->total_cols - desc->data_cols - 1u) * (sizeof(purr_page) + col_page_bytes(desc, desc->data_cols + 1u, cap));
+    uint32_t n = 0u;
+    for (uint32_t w = 0; w << 6 < rows; w++) n += (uint32_t)__builtin_popcountll(rows_word(alive, rows, w));
+    return n;
+}
+
+// The next of a chunk's rows, from `*to` on, that have an object with no empty place in between
+static bool rows_next(const uint64_t *alive, const uint32_t rows, uint32_t *from, uint32_t *to)
+{
+    uint32_t at = *to;
+    while (at < rows) {
+        const uint64_t word = rows_word(alive, rows, at >> 6) >> (at & 63u);
+        if (word) {
+            at += (uint32_t)__builtin_ctzll(word);
+            break;
+        }
+        at = (at | 63u) + 1u;
+    }
+    if (at >= rows) return false;
+    *from = at;
+    while (at < rows) {
+        const uint32_t in = at & 63u;
+        const uint64_t gaps = ~(rows_word(alive, rows, at >> 6) >> in);
+        const uint32_t run = gaps ? (uint32_t)__builtin_ctzll(gaps) : 64u;
+        if (run < 64u - in) {
+            at += run;
+            break;
+        }
+        at = (at | 63u) + 1u;
+    }
+    *to = at;
+    return true;
+}
+
+static bool chunk_packed(const purr_store *st, const purr_objects_desc *desc, const uint32_t c)
+{
+    return c + 1u == st->chunks || rows_alive(chunk_alive(st, desc, c), PURR_STORE_CHUNK);
+}
+
+uint32_t purr_objects_packed_size(const purr_store *st, const purr_objects_desc *desc)
+{
+    uint64_t total = 8u + chunk_bits_bytes(st->chunks), each = 0u;
+    for (uint32_t k = 0; k < desc->data_cols; k++) each += desc->col_sizes[k];
+    for (uint32_t c = 0; c < st->chunks; c++) {
+        const uint32_t rows = purr_objects_chunk_rows(st, c);
+        if (chunk_packed(st, desc, c)) total += purr_objects_bitmap_bytes(rows) + rows_alive(chunk_alive(st, desc, c), rows) * each;
+    }
+    return bytes_of(total);
 }
 
 void purr_objects_pack(const purr_store *st, const purr_objects_desc *desc, purr_writer *w)
 {
     purr_write_u32(w, st->count);
     purr_write_u32(w, st->collect_at);
-    const uint32_t alive_col = desc->data_cols;
+    for (uint32_t c = 0; st->chunks > 1u && c < st->chunks; c += 64u) {
+        uint64_t some = 0u;
+        for (uint32_t n = 0; n < 64u && c + n < st->chunks; n++) some |= (uint64_t)chunk_packed(st, desc, c + n) << n;
+        purr_write_u64(w, some);
+    }
     for (uint32_t c = 0; c < st->chunks; c++) {
-        const uint32_t rows = purr_objects_chunk_rows(st, c);
-        purr_write_bytes(w, st->rcols[alive_col][c], purr_objects_bitmap_bytes(rows));
+        if (chunk_packed(st, desc, c)) purr_write_bytes(w, st->rcols[desc->data_cols][c], purr_objects_bitmap_bytes(purr_objects_chunk_rows(st, c)));
     }
     for (uint32_t k = 0; k < desc->data_cols; k++) {
+        const uint32_t size = desc->col_sizes[k];
         for (uint32_t c = 0; c < st->chunks; c++) {
             const uint32_t rows = purr_objects_chunk_rows(st, c);
-            purr_write_bytes(w, st->rcols[k][c], rows * desc->col_sizes[k]);
+            for (uint32_t from, to = 0u; rows_next(chunk_alive(st, desc, c), rows, &from, &to);) {
+                purr_write_bytes(w, st->rcols[k][c] + (size_t)from * size, (to - from) * size);
+            }
         }
     }
+}
+
+// What a chunk of `cap` rows takes beside its objects' data: its references, and its marks. An object with no fields is
+// a bit in what's read
+static uint64_t made_bytes(const purr_objects_desc *desc, const uint32_t cap)
+{
+    return (uint64_t)(desc->total_cols - desc->data_cols - 1u) * (sizeof(purr_page) + col_page_bytes(desc, desc->data_cols + 1u, cap));
 }
 
 bool purr_objects_unpack(purr_store *st, const purr_objects_desc *desc, purr_reader *r)
 {
     const uint32_t count = purr_read_u32(r);
     const uint32_t collect_at = purr_read_u32(r);
-    if (r->failed) return false;
-    const uint32_t chunks = (uint32_t)(((uint64_t)count + PURR_STORE_CHUNK - 1u) >> PURR_STORE_SHIFT);
-    uint64_t need = 0u;
-    for (uint32_t c = 0; c < chunks; c++) {
-        const uint32_t base = c << PURR_STORE_SHIFT;
-        const uint32_t rows = count - base < PURR_STORE_CHUNK ? count - base : PURR_STORE_CHUNK;
-        need += purr_objects_bitmap_bytes(rows);
-        for (uint32_t k = 0; k < desc->data_cols; k++) need += (uint64_t)rows * desc->col_sizes[k];
-    }
-    if (need > r->size - r->at) return false;
-    const uint32_t tc = desc->total_cols;
+    if (r->failed || count >= PURR_STORE_KEPT) return false; // (More than a number has room for)
+    const uint32_t chunks = (count + PURR_STORE_CHUNK - 1u) >> PURR_STORE_SHIFT;
+    const uint32_t bits = chunk_bits_bytes(chunks);
+    if (bits > r->size - r->at) return false;
+    const uint8_t *const some = purr_read_bytes(r, bits);
+    const uint32_t tc = desc->total_cols, alive_col = desc->data_cols;
     const uint32_t room = chunks ? room_for(count) : 0u;
-    if (chunks && !purr_budget_take((uint64_t)(chunks - 1u) * made_bytes(desc, PURR_STORE_CHUNK) + made_bytes(desc, room))) return false;
+    // What's read of it pays for its objects, and for nothing that's between them
+    if (!purr_budget_take((uint64_t)chunks * tc * (sizeof *st->pages + 2u * sizeof *st->rslab))) return false;
     make_room(st, desc, chunks);
+    st->count = count;
+    st->collect_at = collect_at;
+    st->last_room = room;
     for (uint32_t c = 0; c < chunks; c++) {
-        const uint32_t cap = c + 1u == chunks ? room : PURR_STORE_CHUNK;
+        const uint32_t cap = c + 1u == chunks ? room : PURR_STORE_CHUNK, rows = purr_objects_chunk_rows(st, c);
+        if (bits && !(some[c >> 3] >> (c & 7u) & 1u)) {
+            if (c + 1u == chunks) return false;
+            chunk_empty(st, desc, c);
+            st->chunks = c + 1u;
+            continue;
+        }
+        uint64_t takes = made_bytes(desc, cap);
+        for (uint32_t k = 0; k <= alive_col; k++) takes += sizeof(purr_page) + col_page_bytes(desc, k, cap);
+        if (purr_objects_bitmap_bytes(rows) > r->size - r->at || !purr_budget_take(takes)) return false;
         for (uint32_t k = 0; k < tc; k++) {
             purr_page *p = purr_page_new(col_page_bytes(desc, k, cap));
             st->pages[(size_t)c * tc + k] = p;
             st->rcols[k][c] = (uint8_t *)purr_page_data(p);
             st->wcols[k][c] = NULL;
         }
-    }
-    st->count = count;
-    st->collect_at = collect_at;
-    st->chunks = chunks;
-    st->last_room = room;
-    const uint32_t alive_col = desc->data_cols;
-    for (uint32_t c = 0; c < chunks; c++) {
-        const uint32_t rows = purr_objects_chunk_rows(st, c);
+        st->chunks = c + 1u;
         const uint32_t bytes = purr_objects_bitmap_bytes(rows);
         memcpy(st->rcols[alive_col][c], purr_read_bytes(r, bytes), bytes);
     }
     for (uint32_t k = 0; k < desc->data_cols; k++) {
+        const uint32_t size = desc->col_sizes[k];
         for (uint32_t c = 0; c < chunks; c++) {
             const uint32_t rows = purr_objects_chunk_rows(st, c);
-            const uint32_t bytes = rows * desc->col_sizes[k];
-            memcpy(st->rcols[k][c], purr_read_bytes(r, bytes), bytes);
+            for (uint32_t from, to = 0u; rows_next(chunk_alive(st, desc, c), rows, &from, &to);) {
+                const uint32_t bytes = (to - from) * size;
+                const uint8_t *const at = purr_read_bytes(r, bytes);
+                if (r->failed) return false;
+                memcpy(st->rcols[k][c] + (size_t)from * size, at, bytes);
+            }
         }
     }
     if (r->failed) return false;
@@ -753,6 +1432,7 @@ bool purr_objects_unpack_delta(purr_store *st, const purr_store *base, const pur
     if (pages > (uint64_t)(base ? base->chunks * hashed_cols : 0u) + (d->bytes.size - d->bytes.at)) return false;
     if (!purr_budget_take((uint64_t)chunks * tc * sizeof *st->pages * 2u)) return false;
     make_room(st, desc, chunks);
+    if (base) share_empty(st, base, desc);
     const uint32_t room = chunks ? room_for(count) : 0u;
     st->count = count;
     st->collect_at = collect_at;
@@ -786,6 +1466,7 @@ bool purr_objects_unpack_delta(purr_store *st, const purr_store *base, const pur
             st->wcols[k][c] = (uint8_t *)purr_page_data(rp);
         }
         st->chunks = c + 1u;
+        if (c + 1u < chunks && chunk_has_none(st, desc, c)) chunk_empty(st, desc, c);
     }
     if (!purr_delta_closed(d)) return false;
     rebuild_free_index(st, desc);
@@ -1542,6 +2223,7 @@ void purr_objects_reset_refs(purr_store *st, const purr_objects_desc *desc)
     const uint32_t tc = desc->total_cols;
     st->twice = 0u;
     for (uint32_t c = 0; c < st->chunks; c++) {
+        if (chunk_is_empty(st, desc, c)) continue;
         const uint32_t cap = purr_objects_chunk_cap(st, c);
         const uint32_t bytes = col_page_bytes(desc, rc_col, cap);
         purr_page *p = st->pages[(size_t)c * tc + rc_col];
