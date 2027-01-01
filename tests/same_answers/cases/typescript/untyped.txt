@@ -1831,3 +1831,406 @@ export class It extends Simulated {
     @on(Events.Spawned) run() { this.m.set("a", 3); this.out.push(this.txt()); this.out.push(`${this.txt().length} ${this.txt()[0]}`);
     }
 }
+
+### NoTypeCount1
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.next()]} ${this.deck[this.next()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount2
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.n = 2; this.out.push(`${this.deck[this.down()]} ${this.deck[this.down()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount3
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.both()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount4
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.neg()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount5
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.half() / 2}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount6
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.sum()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount7
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.pick()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount8
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.set()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount9
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.add()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount10
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.addHalf() / 2}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount11
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.key()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount12
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.len() - 1]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount13
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.idx()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount14
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.item()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount15
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.cell()]} ${this.rows[1]!.join()}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount16
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.times()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount17
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.div()}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount18
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.bit()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount19
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.tr()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount20
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.chain()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount21
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.loc()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount22
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.mapd()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount23
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.par()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount24
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.nn()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount25
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.as()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount26
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        const two = () => this.n++; this.out.push(`${this.deck[two()]} ${this.deck[two()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount27
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.nn() / 4} ${this.deck[Math.floor(this.nn())]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount28: refused PTS0002
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.best() - 1]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount29
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.mul()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount30
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.mod()]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}
+
+### NoTypeCount31
+export class It extends Simulated {
+    out: string[] = []; deck: i32[] = [1, 2, 3, 4]; n: i32 = 0; x: f32 = 1.5; m?: i32; by = new Map<string, i32>([["a", 1]]); rows: i32[][] = [[1, 2], [3, 4]];
+    next() { return this.n++; } down() { return --this.n; } both() { if (this.n > 2) return this.n++; return this.n; } neg() { return -this.n; } half() { return this.x++; }
+    sum() { return this.n + 1; } pick() { return this.n > 1 ? this.n++ : 0; } set() { return this.n = 3; } add() { return this.n += 2; } addHalf() { return this.x += 1; } key() { return this.by.get("a")!; } len() { return this.deck.length; } idx() { return this.deck.indexOf(3); } item() { return this.deck[0]!; } cell() { return this.rows[1]![0]++; } setX() { return this.x = 2; }
+    times() { return this.n * 2; } div() { return this.n / 2; } bit() { return this.x | 0; } tr() { return Math.trunc(this.x); } chain() { return this.next(); } loc() { const at = this.n++; return at; } mapd() { return this.by.get("a") ?? 0; } par() { return (this.n++); } nn() { return this.x = this.n; } best() { return this.m ??= 4; } mul() { return this.n *= 2; } mod() { return this.n && this.n--; } two() { return [this.n++, this.n]; } as() { return this.n++ as number; }
+    @on(Events.Spawned) run() {
+        
+        this.out.push(`${this.deck[this.two()[1]!]}`);
+        this.out.push(`${this.n} ${this.x}`);
+    }
+}

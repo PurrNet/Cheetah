@@ -1,0 +1,644 @@
+A flood fill, `const [x, y] = open.pop()!` and `open.push([x + 1, y])`, where every number stays whole, and whole numbers that may be missing: `const x = row[0]; if (x !== undefined) this.n = x;`.
+
+### Flood1
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0]]; while (open.length > 0) { const [x, y] = open.pop()!; if (this.at(x!, y!) !== 1) continue; this.grid[y!]![x!] = 2; t++; open.push([x! + 1, y!], [x! - 1, y!], [x!, y! + 1], [x!, y! - 1]); }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood2
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0]]; while (open.length > 0) { const [x, y] = open.shift()!; if (this.at(x!, y!) !== 1) continue; this.grid[y!]![x!] = 2; t++; for (const [dx, dy] of ItA) open.push([x! + dx, y! + dy]); }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood3
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0]]; while (open.length) { const at = open.pop()!; const x = at[0]!, y = at[1]!; if (this.at(x, y) !== 1) continue; this.grid[y]![x] = 2; t++; open.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]); }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood4
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open: i32[][] = [[0, 0]]; while (open.length) { const [x, y] = open.pop()!; if (this.at(x!, y!) !== 1) continue; this.grid[y!]![x!] = 2; t++; open.push([x! + 1, y!], [x! - 1, y!], [x!, y! + 1], [x!, y! - 1]); }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood5: refused PTS0005
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open: number[][] = [[0, 0]]; while (open.length) { const [x, y] = open.pop()!; if (this.at(x!, y!) !== 1) continue; this.grid[y!]![x!] = 2; t++; open.push([x! + 1, y!], [x! - 1, y!], [x!, y! + 1], [x!, y! - 1]); }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood6
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0]]; open.push([0.5, 1]); const [x] = open.pop()!; this.x = x!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood7: refused PTS0005
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0]]; open.push([0.5, 1]); const [x] = open.pop()!; t = x!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood8: refused PTS0005
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0], [1, 2]]; open.at(-1)![0] = 0.5; const [x] = open.pop()!; t = x!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood9: refused PTS0005
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0], [1, 2]]; const row = open.pop()!; row[0] = 0.5; t = row[0]!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood10
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0], [1, 2]]; const row = open.find(r => r[0] === 1)!; t = row[1]!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood11
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0], [1, 2]]; const row = open.at(-1)!; t = row[1]!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood12
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0], [1, 2]]; const row = open.pop()!; row.push(this.next()); t = row[2]! + row.length;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood13
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0], [1, 2]]; const row = open.shift()!; row.push(7.5); this.x = row[2]!; t = open[0]![1]!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood14
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0]]; for (let i = 0; i < 3; i++) { const [x, y] = open[open.length - 1]!; open.push([x! + 1, y! + x!]); } t = open[3]![0]! * 10 + open[3]![1]!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood15
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[1, 2]]; const [x = 5, y = 6, z = 7] = open.pop()!; t = x * 100 + y * 10 + z;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood16
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[1, 2]]; const got = open.pop(); if (got) { const [x, y] = got; t = x! * 10 + y!; }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood17
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[0, 0]]; let got = open.pop(); while (got) { const [x, y] = got; if (x! < 3) open.push([x! + 1, y! + 2]); t = t * 10 + y!; got = open.pop(); }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood18
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const open = [[this.next(), 0]]; const [x, y] = open.pop()!; open.push([x! + this.next(), y! + this.next()]); const [z, w] = open.pop()!; t = z! * 10 + w!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood19
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const seen = new Set<string>(); const open = [[0, 0]]; while (open.length) { const [x, y] = open.pop()!; const key = `${x},${y}`; if (seen.has(key) || this.at(x!, y!) === 0) continue; seen.add(key); open.push([x! + 1, y!], [x!, y! + 1]); } t = seen.size; this.text = [...seen].join(" ");
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood20
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const path = [[0, 0]]; path.unshift([3, 4]); const [x, y] = path[0]!; t = x! * 10 + y! + path.length;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood21
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const rows = [[1, 2], [3, 4]]; const row = rows[1]!; row.push(5); t = row[2]! * 10 + rows[1]!.length;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood22: refused PTS0005
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const rows = [[1, 2], [3, 4]]; const row = rows[1]!; row.push(0.5); t = rows[0]![0]!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood23
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const rows = [[1, 2], [3, 4]]; const row = rows.at(-1)!; row[0] = this.next(); t = rows[1]![0]! + row[1]!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood24
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const rows = [[1, 2], [3, 4]]; for (const row of rows) { row[0] += 2; t += row[0]!; } t = t * 10 + rows[1]![0]!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood25
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const rows = [[1, 2], [3, 4]]; const row = rows.find(r => r[0]! > 2); if (row) t = row[0]! + row[1]!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood26
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const rows = [[1, 2], [3, 4]]; for (const row of rows) { row[0] = 0.5; this.x += row[1]!; }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood27
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const rows = [[1, 2], [3, 4]]; for (const row of rows) { row.push(this.next()); t += row[2]!; }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### Flood28
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const rows = [[1, 2], [3, 4]]; for (const row of rows) { row.push(0.5); this.x += row[2]!; } t = rows.length;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing1
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [1, 2]; const x = a[0]; const k = `${x}`; t = x!; this.text = k;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing2
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [1, 2]; const x = a[0]; if (x !== undefined) t = x;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing3
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [1, 2]; const x = a[this.next()]; t = x ?? 7;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing4
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [1, 2]; const x = a.pop(); const k = `${x}`; t = x!; this.text = k;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing5
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [[1, 2]]; const [x] = a[0]!; const k = `${x}`; t = x!; this.text = k;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing6
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [[1, 2]]; const x = a.pop()![0]; const k = `${x}`; t = x!; this.text = k;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing7
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [[1, 2]]; const g = a.pop()!; const x = g[0]; const k = `${x}`; t = x!; this.text = k;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing8
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [[1, 2]]; const g = a[0]!; const x = g[0]; const k = `${x}`; t = x!; this.text = k;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing9
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [1, 2]; const x = a[0]; if (x) t = x;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing10: refused PTS0005
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [1, 2.5]; const x = a[0]; if (x !== undefined) t = x;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing11: refused PTS0005
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [1, 2]; a[1] = 0.5; const x = a[1]; if (x !== undefined) t = x;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing12
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [1, 2]; let x = a[1]; if (x !== undefined) { x = 0.5; this.x = x; }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing13: refused PTS0005
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [1, 2]; let x = a[1]; if (x !== undefined) { x++; t = x; }
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing14
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [1, 2]; const x = a.find(v => v > 1); if (x !== undefined) t = x;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing15
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [1, 2]; const x = a[5]; t = x ?? 7;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing16
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const a = [1, 2]; const x = a[this.next()] ?? a[0]; t = x!;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### WholeMissing17: refused PTS0005
+const ItA = [[1, 0], [0, 1], [-1, 0], [0, -1]] as const;
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[1, 1, 0], [0, 1, 1], [1, 0, 1]]; n: i32 = 1; x: f32 = 0; text = "";
+    next(): i32 { return this.n++; }
+    at(x: i32, y: i32): i32 { return this.grid[y]?.[x] ?? 0; }
+    @on(Events.Spawned) run() {
+        let t: i32 = 0;
+        
+        const m = new Map([["a", 1]]); const x = m.get("a"); if (x !== undefined) t = x;
+        this.out.push(`${t} ${this.n} ${this.x} ${this.text}`);
+    }
+}
+
+### FloodWhole
+export class It extends Simulated {
+    out: string[] = []; grid: i32[][] = [[0, 0, 1], [1, 0, 1], [0, 1, 0]];
+    @on(Events.Spawned) run() {
+        const open = [[0, 0]]; let seen: i32 = 0;
+        while (open.length > 0) {
+            const [x, y] = open.pop()!; if (this.grid[y!]?.[x!] !== 0) continue;
+            this.grid[y!]![x!] = 2; seen++; open.push([x! + 1, y!], [x! - 1, y!], [x!, y! + 1], [x!, y! - 1]);
+        }
+        this.out.push(`${seen} ${this.grid.map(r => r.join("")).join("/")}`);
+    }
+}

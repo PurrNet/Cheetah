@@ -1,0 +1,761 @@
+A value that may be missing, `this.names[9]!`, in a place whose type says it is always there: asked for later, it is refused, and the same place with `| undefined` has it as TypeScript does.
+
+### Unsaid1: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts[9]!; this.out.push(t ?? "none");
+    }
+}
+
+### Unsaid2: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts[9]!; this.out.push(`${t?.length}`);
+    }
+}
+
+### Unsaid3: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts[9]!; if (t === undefined) this.out.push("none"); else this.out.push("there");
+    }
+}
+
+### Unsaid4: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts[9]!; if (t !== undefined) this.out.push("there"); else this.out.push("none");
+    }
+}
+
+### Unsaid5: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts[9]!; if (t == null) this.out.push("none"); else this.out.push("there");
+    }
+}
+
+### Unsaid6
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts[9]!; if (!t) this.out.push("none"); else this.out.push("there");
+    }
+}
+
+### Unsaid7: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts[0]!; this.out.push(t ?? "none");
+    }
+}
+
+### Unsaid8: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: i32 = this.l[9]!; this.out.push(`${t ?? 7}`);
+    }
+}
+
+### Unsaid9: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: i32 = this.l[9]!; if (t === undefined) this.out.push("none"); else this.out.push("there");
+    }
+}
+
+### Unsaid10: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: ItS = this.ss[9]!; this.out.push(`${t?.hp ?? 7}`);
+    }
+}
+
+### Unsaid11: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: ItS = this.ss[9]!; if (t) this.out.push("there"); else this.out.push("none");
+    }
+}
+
+### Unsaid12: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: ItS = this.ss[9]!; if (t === undefined) this.out.push("none"); else this.out.push("there");
+    }
+}
+
+### Unsaid13: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: i32 = this.m.get("z")!; this.out.push(`${t ?? 7}`);
+    }
+}
+
+### Unsaid14: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: i32 = this.m.get("z")!; if (t === undefined) this.out.push("none"); else this.out.push("there");
+    }
+}
+
+### Unsaid15
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: i32[] = this.g[9]!; this.out.push(`${t?.length ?? 7}`);
+    }
+}
+
+### Unsaid16
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: i32[] = this.g[9]!; if (t === undefined) this.out.push("none"); else this.out.push("there");
+    }
+}
+
+### Unsaid17
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t = this.ts[9]!; this.out.push(t ?? "none");
+    }
+}
+
+### Unsaid18
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t = this.ts[9]!; if (t === undefined) this.out.push("none"); else this.out.push("there");
+    }
+}
+
+### Unsaid19: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        let t: string = this.ts[9]!; this.out.push(t ?? "none"); t = "b"; this.out.push(t ?? "none");
+    }
+}
+
+### Unsaid20: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        let t: string = "b"; t = this.ts[9]!; this.out.push(t ?? "none");
+    }
+}
+
+### Unsaid21: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts.find(x => x === "q")!; this.out.push(t ?? "none");
+    }
+}
+
+### Unsaid22: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts.pop()!; const u: string = this.ts.pop()!; this.out.push(`${t ?? "none"} ${u ?? "none"}`);
+    }
+}
+
+### Unsaid23: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts.at(-2)!; this.out.push(t ?? "none");
+    }
+}
+
+### Unsaid24: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts[9] as string; this.out.push(t ?? "none");
+    }
+}
+
+### Unsaid25: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.first(); this.out.push(t ?? "none");
+    }
+}
+
+### Unsaid26: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.take(this.ts[9]!));
+    }
+}
+
+### Unsaid27: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        this.out.push(this.held ?? "none");
+    }
+}
+
+### Unsaid28: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const o: ItS = { id: this.l[9]!, hp: 1 }; this.out.push(`${o.id ?? 7}`);
+    }
+}
+
+### Unsaid29
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const [t]: string[] = []; this.out.push(t ?? "none");
+    }
+}
+
+### Unsaid30
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string | undefined = this.ts[9]; this.out.push(t ?? "none");
+    }
+}
+
+### Unsaid31: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: boolean = this.bs[9]!; this.out.push(`${t ?? "none"}`);
+    }
+}
+
+### Unsaid32: refused PTS0002
+type ItS = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItS[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); other: It | null = null; g: i32[][] = [[1]]; bs: boolean[] = [true]; held: string = this.ts[9]!;
+    first(): string { const t: string = this.ts[9]!; return t; }
+    take(t: string): string { return t ?? "none"; }
+    @on(Events.Spawned) run() {
+        const t: string = this.n > 0 ? "x" : this.ts[9]!; this.out.push(t ?? "none");
+    }
+}
+
+### UnsaidPut1
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const t: string | undefined = this.ts[9]!; this.out.push(t ?? "none");
+    }
+}
+
+### UnsaidPut2
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const t: string | undefined = this.ts[9]!; this.out.push(`${t?.length}`);
+    }
+}
+
+### UnsaidPut3
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const t: i32 | undefined = this.m.get("z")!; if (t === undefined) this.out.push("none"); else this.out.push("there");
+    }
+}
+
+### UnsaidPut4
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const t: ItR | undefined = this.ss[9]!; if (t) this.out.push("there"); else this.out.push("none");
+    }
+}
+
+### UnsaidPut5
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const t: i32[] | undefined = this.g[9]!; this.out.push(`${t?.length ?? 7}`);
+    }
+}
+
+### UnsaidPut6
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        this.out.push(this.first() ?? "none"); this.out.push(this.take(this.ts[9]!)); this.out.push(this.held ?? "none");
+    }
+}
+
+### UnsaidPut7
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const o: ItS = { id: this.l[9]!, hp: 1 }; this.out.push(`${o.id ?? 7}`);
+    }
+}
+
+### UnsaidPut8
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        this.out.push(this.plain("q")); this.out.push(this.plain(this.name)); this.out.push(this.name ?? "no");
+    }
+}
+
+### UnsaidPut9
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const k: i32 = this.max(); this.out.push(`${k ?? 3} ${this.l.length ?? 2}`);
+    }
+}
+
+### UnsaidPut10
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const k: i32 = Math.min(1, 2); const s: string = this.ts.join(); this.out.push(`${k ?? 3} ${s ?? "q"}`);
+    }
+}
+
+### UnsaidPut11
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const b: ItR = this.kept!; this.out.push(`${b.hp}`);
+    }
+}
+
+### UnsaidPut12
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        if (this.kept) { const b: ItR = this.kept; this.out.push(`${b?.hp ?? 1}`); }
+    }
+}
+
+### UnsaidPut13
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        if (this.best) { const b: ItR = this.best; this.out.push(`${b?.hp ?? 1}`); } else this.out.push("no");
+    }
+}
+
+### UnsaidPut14: refused PTS0002
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const b: ItR = this.best!; if (b === null) this.out.push("none"); else this.out.push("there");
+    }
+}
+
+### UnsaidPut15: refused PTS0002
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const b: ItR = this.best ?? this.ss[0]!; if (b) this.out.push("there");
+    }
+}
+
+### UnsaidPut16
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        for (const t of this.ts) this.out.push(t ?? "none");
+    }
+}
+
+### UnsaidPut17
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const o: It = this.os[3]!; if (o) this.out.push("there"); else this.out.push("none");
+    }
+}
+
+### UnsaidPut18
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const o: It = this.os[3]!; this.out.push(`${o?.n ?? 4}`);
+    }
+}
+
+### UnsaidPut19
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const o: It = this.other!; if (o === null) this.out.push("none"); else this.out.push("there");
+    }
+}
+
+### UnsaidPut20
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts[0]!; if (t === "a") this.out.push("y"); if (t) this.out.push("z"); if (!t) this.out.push("q"); this.out.push(`${t || "w"}`);
+    }
+}
+
+### UnsaidPut21
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const t: i32 = this.l[9]!; this.out.push(`${t || 5}`);
+    }
+}
+
+### UnsaidPut22
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const t: string = this.ts[9]!; this.out.push(t || "none");
+    }
+}
+
+### UnsaidPut23
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        let t: string = this.ts[9]!; t ||= "none"; this.out.push(t);
+    }
+}
+
+### UnsaidPut24: refused PTS0002
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        let t: string = this.ts[9]!; t ??= "none"; this.out.push(t);
+    }
+}
+
+### UnsaidPut25
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const s = this.ss.map(r => r.hp ?? 3).join(); this.out.push(s);
+    }
+}
+
+### UnsaidPut26
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const t: i32 = this.ss.reduce((a, r) => a + (r.hp ?? 1), 0); this.out.push(`${t ?? 1}`);
+    }
+}
+
+### UnsaidPut27
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        this.out.push(this.take(this.ts[9]!)); this.out.push(this.take(this.ts.pop()!)); this.out.push(this.take(this.ts.pop()!)); this.out.push(this.take(this.ts.find(x => x === "q")!));
+    }
+}
+
+### UnsaidPut28
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        this.held = this.ts[9]!; this.out.push(this.held ?? "none"); this.held = this.ts[0]!; this.out.push(this.held ?? "none"); this.held = this.ts.pop()!; this.held = this.ts.pop()!; this.out.push(`${this.held}`);
+    }
+}
+
+### UnsaidPut29
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        this.best = this.ss[9]!; if (this.best) this.out.push("there"); else this.out.push("none"); this.best = { ...this.ss[0]! }; if (this.best) this.out.push("there");
+    }
+}
+
+### UnsaidPut30
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        this.best = this.kept!; if (this.best) this.out.push("there"); this.kept = null;
+    }
+}
+
+### UnsaidPut31
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const t: string | undefined = this.held!; this.out.push(`${t ?? "none"}`);
+    }
+}
+
+### UnsaidPut32
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const t: string | null = this.ts[9]!; this.out.push(`${t ?? "none"}`);
+    }
+}
+
+### UnsaidPut33
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const o: ItS = { id: this.m.get("z")!, hp: 1 }; this.out.push(`${o.id ?? 7}`); o.id = this.l[0]!; this.out.push(`${o.id ?? 7}`); o.id = this.l[8]!; this.out.push(`${o.id ?? 7}`);
+    }
+}
+
+### UnsaidPut34
+type ItS = { id: i32 | undefined; hp: i32 }; type ItR = { id: i32; hp: i32 };
+export class It extends Simulated {
+    n: i32 = 0; out: string[] = []; ts: string[] = ["a"]; l: i32[] = [4]; ss: ItR[] = [{ id: 1, hp: 2 }]; m = new Map<string, i32>([["a", 1]]); g: i32[][] = [[1]]; held: string | undefined = this.ts[9]!; best: ItR | null = null; kept: ItR | null = { id: 3, hp: 4 }; name: string = "x"; at: Vec3 = Vec3.zero; other: It | null = null; os: It[] = [];
+    first(): string | undefined { const t: string | undefined = this.ts[9]!; return t; }
+    take(t: string | undefined): string { return t ?? "none"; }
+    plain(t: string): string { return t ?? "none"; } max(): i32 { return Math.max(0, ...this.l); }
+    @on(Events.Spawned) run() {
+        const t: string | undefined = this.n > 0 ? "x" : this.ts[9]!; this.out.push(t ?? "none");
+    }
+}

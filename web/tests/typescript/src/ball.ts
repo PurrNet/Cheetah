@@ -195,6 +195,7 @@ export class Ball extends Simulated {
     waitSteps: i32 = 0;
     ownerBumps: i32 = 0;
     sortedNames: string[] = [];
+    named: string[][] = [[], ["none"]];
     static names: string[] = ["first"];
     /** A list of references: the page reads each as its Ball. */
     static all: Ball[] = [];
@@ -317,6 +318,7 @@ export class Ball extends Simulated {
         const list: string[] = ["c", "a", "b"];
         list.sort();
         this.sortedNames = [...list];
+        this.named[0]!.push(...list);
         const prev = this.scores.get("second") ?? 0;
         this.scores.set("second", prev + 2);
         this.scores.set("first", 1);

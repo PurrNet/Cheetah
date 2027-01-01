@@ -5,6 +5,7 @@ import ts from "@typescript/typescript6";
 import type { Classes } from "./classes.js";
 import { bare } from "./changes.js";
 import { floatText, intText, madeOf, maker, maySkip, purrText, typedZero, zeroOf } from "./code.js";
+import { pairsIn } from "./filled.js";
 import { LINK_PART, linkInfo } from "./links.js";
 import { namesNone, nothing } from "./maybe.js";
 import { OWN_ENUMS, ownEnumNames, problemAt, purrWord, sameType, type Problem, type PType, type SimPlain } from "./model.js";
@@ -133,6 +134,16 @@ export class Constants {
             }
             return items.length ? `[${items.join(", ")}]` : null;
         };
+        const entries = (list: ts.ArrayLiteralExpression, key: PType, value: PType): string | null => {
+            const items = outside.items(list), pairs = items && pairsIn(items, e => outside.literal(e)), written: string[] = [];
+            if (!pairs || pairs.some(([, v]) => sharesOne(v))) return refuse("constant pairs, like [[\"a\", 1]]");
+            for (const pair of pairs) {
+                const before = this.problems.length, [k, v] = [key, value].map((of, i) => this.constant(pair[i]!, of, names) ?? zeroOf(of));
+                if (this.problems.length !== before) return null;
+                written.push(`${k}: ${v}`);
+            }
+            return written.length ? `[${written.join(", ")}]` : null;
+        };
         switch (type.k) {
         case "enum": {
             const member = this.classes.enumMember(named);
@@ -174,9 +185,10 @@ export class Constants {
         case "map": {
             if (ts.isNewExpression(at) && ts.isIdentifier(at.expression) && at.expression.text === "Map") {
                 if (!at.arguments || at.arguments.length === 0) return null;
-                return refuse("an empty Map");
+                const of = outside.literal(at.arguments[0]!);
+                if (at.arguments.length === 1 && of && ts.isArrayLiteralExpression(of)) return entries(of, type.key, type.value);
             }
-            return refuse("an empty Map");
+            return refuse("constant pairs, like new Map([[\"a\", 1]])");
         }
         case "set": {
             if (ts.isNewExpression(at) && ts.isIdentifier(at.expression) && at.expression.text === "Set") {

@@ -32,6 +32,10 @@ void Guard_give(Order order) given (mut Guard purrSelf, Entity<Guard> purrEntity
         Walk_end(purrSelf.order, purrEntity, 1);
     }
     purrSelf.order = order;
+    if (order.purrKind == 2)
+    {
+        Walk_begin(order, purrEntity);
+    }
 }
 
 /// One of its own, made here.
@@ -141,6 +145,14 @@ void Walk_end(Order purrMe, Entity<Guard> guard, int why) given (mut World purrW
     purrWorld.Edit<Guard>(guard, purrEdit1)
     {
         purrEdit1.why = why;
+    }
+}
+
+void Walk_begin(Order purrMe, Entity<Guard> guard) given (mut World purrWorld)
+{
+    purrWorld.Edit<Guard>(guard, purrEdit1)
+    {
+        purrEdit1.why = 0;
     }
 }
 

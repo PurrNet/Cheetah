@@ -33,6 +33,7 @@ export class Squad extends Simulated {
             });
         const [first, last] = [this.guns[0]!.weight, this.guns[this.guns.length - 1]!.weight];
         [this.heavy.weight, this.total] = [this.total, first + last];
+        ({ most: this.total, weight: this.heavy.weight } = { most: Math.max(first, last), weight: this.total });
         View(() => { [this.total].forEach(total => console.log(total)); });
     }
 
