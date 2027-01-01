@@ -7229,13 +7229,20 @@ static bool in_object(const expr *e)
     return true;
 }
 
+static bool is_count(const expr *e) // `rows.count`
+{
+    if (e->kind != E_MEMBER || e->field) return false;
+    const type_kind of = e->object->type.kind;
+    return of == TY_LIST || of == TY_MAP || of == TY_SET || of == TY_ARRAY || of == TY_STRING || of == TY_GRID || of == TY_QUERY;
+}
+
 // Whether what goes to a front end's other name of a place (refs.h) is no place, or one of another type: a copy does
 static bool takes_copy(const param *p, const expr *arg)
 {
     const expr *of = arg;
     while (of->kind == E_MEMBER || of->kind == E_INDEX) of = of->object;
     return p->ref && p->mode == PARAM_MUT
-        && (of->kind == E_METHOD || of->kind == E_CALL || (!addressable(arg) && !is_slot(arg) && !in_object(arg)) || arg->kept || arg->type.kind != p->type.kind || arg->type.decl != p->type.decl);
+        && (is_count(arg) || of->kind == E_METHOD || of->kind == E_CALL || (!addressable(arg) && !is_slot(arg) && !in_object(arg)) || arg->kept || arg->type.kind != p->type.kind || arg->type.decl != p->type.decl);
 }
 
 static void gen_routine_call(gen *g, sb *o, const expr *e)
@@ -10889,6 +10896,7 @@ static void hoist_block(gen *g, const expr *e, const char *name)
     for (int i = 0; i < e->block->stmts.count; i++) gen_stmt(g, e->block->stmts.items[i]);
     memcpy(g->qrow_known, known, sizeof known);
     if (gives) {
+        hoist_spawns(g, e->lhs); // (Last in the block, as it's of what the lines before made)
         indent(g, &g->c);
         sb_printf(&g->c, "%s = ", name);
         gen_expr(g, &g->c, e->lhs);
@@ -12300,6 +12308,41 @@ static void gen_world_edit(gen *g, const expr *e)
     line(g, o, "}");
 }
 
+// `name`, a `mut` parameter of a function written into its caller (gen_inline), for an argument that's an element of a
+// list, a map or an array or in one, `Fill(rows[0]) { ... }`, or for a copy of one that has no place (takes_copy): as a
+// call takes them (gen_routine_call)
+static void gen_inline_slot(gen *g, sb *o, gen_frame *frame, const param *p, expr *arg, const type want, const bool copied, const char *name)
+{
+    const bool words = p->type.kind == TY_STRING;
+    const char *const at = made_up(g, "at"), *const none = made_up(g, "none"), *const where = made_up(g, "where");
+    indent(g, o);
+    if (copied) {
+        sb_printf(o, "%s %s = ", c_type(want), none);
+        gen_value_of(g, o, arg, want);
+        sb_put(o, ";\n");
+        line(g, o, "const uint32_t %s = PURR_IN_SCRATCH;", where);
+        if (words) line(g, o, "const purr_textref %s = {NULL, &%s, %s};", name, none, where);
+        else line(g, o, "%s *const %s = (%s *)&%s;", c_type(p->type), name, c_type(p->type), none);
+    } else {
+        sb_printf(o, "%s *const %s = ", elem_ctype(p->type), at);
+        gen_slot(g, o, arg);
+        sb_put(o, ";\n");
+        line(g, o, "%s %s;", elem_ctype(p->type), none);
+        line(g, o, "if (!%s) memset(&%s, 0, sizeof %s);", at, none, none);
+        line(g, o, "const uint32_t %s = %s ? %s : PURR_IN_SCRATCH;", where, at, place_where(g, arg));
+        if (words) line(g, o, "const purr_textref %s = {%s ? %s : &%s, NULL, %s};", name, at, at, none, where);
+        else line(g, o, "%s *const %s = %s ? %s : &%s;", c_type(p->type), name, at, at, none);
+    }
+    line(g, o, "(void)%s;", where);
+    if (!takes_where(p)) return;
+    gen_frame *const caller = g->frame;
+    g->frame = frame;
+    const char *const own = where_name(g, p->name);
+    g->frame = caller;
+    line(g, o, "const uint32_t %s = %s;", own, where);
+    line(g, o, "(void)%s;", own);
+}
+
 // Foldout("Audio", menu.audioOpen) { ... }: a function that takes an Action is
 // copied into the call. Its parameters are locals, a mut one pointing at the
 // caller's variable, and its body runs the block where it calls `content()`.
@@ -12370,8 +12413,18 @@ static void gen_inline(gen *g, const expr *e)
             line(g, o, "(void)%s; (void)%s;", names[i], previous);
             continue;
         }
-        indent(g, o);
-        if (p->mode == PARAM_MUT && p->type.kind == TY_STRING) {
+        const bool copied = takes_copy(p, e->args.items[i]);
+        stored_places places = {0};
+        if (p->mode == PARAM_MUT && !copied) { // In an object of a store: what the block does may make more of any type
+            sb taken = {0};
+            const comp_mask makes = every_store(g);
+            if (stored_place(g, &taken, e->args.items[i], &places, &makes)) line(g, o, "%s", taken.data);
+        }
+        const bool in_slot = p->mode == PARAM_MUT && (copied || is_slot(e->args.items[i]));
+        if (!in_slot) indent(g, o);
+        if (in_slot) {
+            gen_inline_slot(g, o, &frame, p, e->args.items[i], e->arg_want.items[i], copied, names[i]);
+        } else if (p->mode == PARAM_MUT && p->type.kind == TY_STRING) {
             sb_printf(o, "const purr_textref %s = ", names[i]);
             gen_text_ref(g, o, e->args.items[i]);
             sb_put(o, ";\n");
@@ -12400,6 +12453,7 @@ static void gen_inline(gen *g, const expr *e)
             else gen_value_of(g, o, e->args.items[i], e->arg_want.items[i]);
             sb_put(o, ";\n");
         }
+        stored_place_done(&places);
         line(g, o, "(void)%s;", names[i]);
         if (has_fields_ptr(p)) { // Its local fields, where the caller's are
             gen_frame *caller_frame = g->frame;
@@ -14313,6 +14367,17 @@ static void untyped_entry(gen *g, const decl *entry, const size_t from, const si
     }
 }
 
+// What a foreach over a map gives, its key and its value: once (`done`, by the map's index)
+static void gen_entry_type(gen *g, sb *o, const int map, bool *done)
+{
+    decl *const entry = g->prog->maps.items[map]->entry;
+    if (!entry || done[map]) return;
+    done[map] = true;
+    const size_t at = o->len;
+    gen_type(g, o, entry);
+    untyped_entry(g, entry, at, o->len);
+}
+
 static void gen_header_type(gen *g, sb *o, const decl *d)
 {
     const size_t from = o->len;
@@ -14460,8 +14525,15 @@ static void gen_header(gen *g)
     bool *struct_done = arena_alloc(sizeof(bool) * (size_t)(prog->structs.count + 1));
     memset(struct_done, 0, sizeof(bool) * (size_t)(prog->structs.count + 1));
     gen_array_types(g, o, array_done, struct_done); // Of built-in types and enums
+    bool *const entry_done = arena_alloc(sizeof(bool) * (size_t)(prog->maps.count + 1));
+    memset(entry_done, 0, sizeof(bool) * (size_t)(prog->maps.count + 1));
     if (prog->structs.count > 0) sb_put(o, "// Structs, each after the ones it contains\n\n");
     for (int i = 0; i < prog->structs.count; i++) {
+        for (int k = 0; k < prog->structs.items[i]->fields.count; k++) { // A map's entry, which a lambda took
+            const type held = prog->structs.items[i]->fields.items[k].type;
+            if (held.kind != TY_STRUCT || !held.decl->map_entry) continue;
+            for (int m = 0; m < prog->maps.count; m++) if (prog->maps.items[m]->entry == held.decl) gen_entry_type(g, o, m, entry_done);
+        }
         const size_t struct_at = o->len;
         // Random is purr/random.h's, and some are in generated C only for a game that names them
         if (prog->structs.items[i] != prog->random && prog->structs.items[i]->skin_kind != SKIN_TRANSFORM
@@ -14483,12 +14555,10 @@ static void gen_header(gen *g)
     }
     for (int i = 0; i < prog->maps.count; i++) { // What a foreach over a map gives: its key and its value
         if (!prog->maps.items[i]->entry) continue;
-        size_t at = o->len;
+        const size_t at = o->len;
         if (i == 0 || !prog->maps.items[i - 1]->entry) sb_put(o, "// Maps' entries\n\n");
         if (o->len > at) vec_push(g->untyped, ((header_span){at, o->len}));
-        at = o->len;
-        gen_type(g, o, prog->maps.items[i]->entry);
-        untyped_entry(g, prog->maps.items[i]->entry, at, o->len);
+        gen_entry_type(g, o, i, entry_done);
     }
 
     sb_put(o, "// Events: what Send sends and handlers receive\n\n");

@@ -1,0 +1,98 @@
+// Lines that take more than one of C's: each of these once gave C that doesn't compile. Built twice, as written and with
+// every struct an object in a store (OBJECTS_STORED).
+struct Row { int n; string name; List<int> nums; int[2] pair; }
+shared struct Card { int n; List<int> nums; int[2] pair; }
+
+scene Main { }
+
+singleton Seen
+{
+    List<Row> rows;
+    List<Card> cards;
+    List<List<int>> lists;
+    List<int[2]> pairs;
+    Map<int, Row> byKey;
+    Map<int, int> counts;
+    List<string> names;
+    int got0; int got1; int got2; int got3; int got4; int got5; int got6; int got7; int got8; int got9; int got10;
+}
+
+int Next(mut int n) { n++; return n; }
+int Took(out List<int> nums) { nums = [7, 8]; return nums.count; }
+List<Row> Gave(out Row one, int more) { one = Row { n = 4 + more }; return [Row { n = 1 }, Row { n = more }]; }
+int Twice(int a, out int b) { b = a * 2; return a; }
+void AddTo(mut int n, Action content) { n += 10; content(); n += 100; }
+void AddText(mut string text, Action content) { text += "b"; content(); text += "c"; }
+void Fill(mut List<int> nums, Action content) { nums.Add(1); content(); nums.Add(2); }
+int Count(purr_ref int n) { return n * 2; }
+void Show(purr_ref List<int> nums, Action content) { content(); }
+
+void Values(mut Seen seen)
+{
+    mut int i = 1;
+    seen.got0 = purr_value { i += 3; return i++; }; // 4
+    seen.got0 += purr_value { i += 3; return purr_value { i++; return i switch { 9 => 100, _ => 1 }; }; }; // 104
+    List<int> nums = purr_value { List<int> some = [1, 2, 3]; List<int> two = [some.Count(n) { return n > 1; }, i--]; return two; };
+    seen.got1 = nums[0] * 10 + nums[1] + i * 100; // 829
+}
+
+void Places(mut Seen seen)
+{
+    AddTo(seen.rows[1].n) { seen.names.Add("x"); }
+    AddTo(seen.rows[1].pair[1]) { seen.rows.Add(Row { }); } // (Its slot is where it was once the rows move)
+    AddTo(seen.rows[9].n) { }
+    Fill(seen.lists[0]) { seen.got2++; }
+    Fill(seen.byKey[3].nums) { seen.got2++; }
+    AddText(seen.names[0]) { }
+    seen.got3 = seen.rows[1].n; // 112
+    seen.got4 = seen.lists[0].count * 10 + seen.byKey[3].nums.count; // 32
+    seen.got5 = seen.names[0].length; // 3
+}
+
+void Loops(mut Seen seen)
+{
+    foreach (purr_ref var card in seen.cards) { // (Read where it is in its list, which is the same for no round of it)
+        foreach (var each in [1, 2]) card.n += each;
+        card.nums = [card.n];
+        _ = Twice(5, out card.pair[0]);
+        seen.got6 += card.nums[0] + card.pair[0]; // 4 + 10 + 5 + 10
+    }
+    foreach (purr_ref var list in seen.lists) {
+        foreach (var n in list) seen.got7 += n + Count(list.count); // [5, 1, 2]: 8 + 18
+        Show(list) { seen.names.Add("y"); }
+    }
+    foreach (var n in seen.pairs[1]) seen.got8 += n; // 7
+}
+
+void Outs(mut Seen seen)
+{
+    List<int> after = [1, 2, 3, 4];
+    int of = after[Took(out var nums)];
+    seen.got9 = of * 10 + nums[1]; // 38
+    List<Row> rows = Gave(out var one, Gave(out var two, 3)[1].n);
+    seen.got10 = rows[1].n * 100 + one.n * 10 + two.n; // 377
+}
+
+view Taken(Seen seen)
+{
+    foreach (var entry in seen.counts) { // (An entry's type comes before the function's, which has one)
+        Func<int, int> more = (int n) => n + entry.key + entry.value;
+        if (more(1) != 1 + entry.key + entry.value) Debug.Log("wrong");
+    }
+}
+
+[Tick]
+system Run(mut Seen seen)
+{
+    seen.rows = [Row { n = 1 }, Row { n = 2 }];
+    seen.lists = [[5]];
+    seen.pairs = [[1, 2], [3, 4]];
+    seen.byKey = [3: Row { n = 6 }];
+    seen.names = ["a"];
+    seen.cards = [Card { n = 1 }, Card { n = 2 }];
+    seen.counts = [1: 2];
+    Values(seen);
+    Places(seen);
+    Loops(seen);
+    Outs(seen);
+}

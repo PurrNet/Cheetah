@@ -3192,6 +3192,13 @@ purr_e2e_test(objects_prefabs) # ...and a constant a prefab gives to more than o
 purr_e2e_test(objects_helpers) # The match's functions, called by this machine's own code
 purr_e2e_test(objects_parted) # `x = x.Copy();`: another list for one of two names
 purr_e2e_test(objects_compared) # Which of two objects one is, and a loop through a copy of a list
+purr_e2e_test(lines_apart) # Lines that take more than one of C's, each of which once gave C that doesn't compile
+purr_add_game(purrc_e2e_lines_apart_stored OBJECTS_STORED SOURCES e2e/lines_apart.purr NAME game
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/lines_apart_test.c")
+target_include_directories(purrc_e2e_lines_apart_stored PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purrc_e2e_lines_apart_stored COMMAND purrc_e2e_lines_apart_stored)
+purr_e2e_test(lines_apart_front) # ...and as a front end writes them
+purr_e2e_test(made_objects) # What a [Made] function makes where a look runs it
 purr_e2e_test(objects_own)     # This machine's own objects: its state, components, local fields, tasks and events
 purr_e2e_test(objects_kept)    # ...and those of the match's it keeps
 purr_e2e_test(objects_kept_loops) # ...and one the match has no more is said where a loop reads it, and nowhere else
