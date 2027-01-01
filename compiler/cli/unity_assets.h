@@ -143,7 +143,9 @@ void unity_assets_walk_end(void);
 // in a source of its own, UNITY_DATA_PATH, in the order of the files' GUIDs and then the objects' IDs in the file,
 // with the values Unity saved, read as a simulated class's are. A row's name is its asset's (m_Name) made a Purr name,
 // with _2, _3 and on after it where an earlier row of the type has it. A field that names an asset of a data type, a
-// simulated class's, a struct's or a row's own, is the asset's row, `Game.Item.Sword`, or `default` for none. The map's
+// simulated class's, a struct's or a row's own, is the asset's row, `Game.Item.Sword`, or `default` for none.
+// Classes that extend one another are one data type, the root's: a class's facts say it ("row") and its number and the last of
+// those under it, a row its class's number (`purrClass`), and a field of a class under the root its name there ("said"). The map's
 // "data" lists each type's rows in that order, a value being its row's place from 1 (0 is none), for Unity's side to
 // find the asset a value names. The class has to be the one its file is named after, as Unity makes an asset of no other.
 #define UNITY_DATA_PATH "Library/Purr/Data.purr"
@@ -236,6 +238,7 @@ void unity_assets_set_meshes(bool required);
 #define PURR_MESH_COLLIDER_GUID "7b3c8d42e6a94520b11f3d7e9c5a2b43" // PurrMeshCollider.cs.meta's (Runtime/Api)
 #define PURR_CHUNK_VIEWER_GUID "5f8a2b75d9e14842b33f5a9b2e7c4d65"  // PurrChunkViewer.cs.meta's (Runtime/Api)
 #define PURR_CAR_GUID "495488126f3542dea596692d50ce9fc0"           // PurrCar.cs.meta's (Runtime/Api)
+#define PURR_CHARACTER_CONTROLLER_2D_GUID "6eafe05dfc6a4bef958fdc6d931fd461" // PurrCharacterController2D.cs.meta's (Runtime/Api)
 #define PURR_NAVMESH_AGENT_GUID "6a499d28b63948818e3ca02520449402" // PurrNavMeshAgent.cs.meta's (Runtime/Api)
 
 // The packages that come with purr the scenes and prefabs in `assets` ask for, by their lines' names in a purr.packages

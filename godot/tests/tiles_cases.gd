@@ -21,6 +21,7 @@ func _initialize() -> void:
 	_with_none_to_hit()
 	_flipped()
 	_layered()
+	_carry()
 	_joined()
 	_data()
 	_data_refused()
@@ -190,13 +191,35 @@ func _layered() -> void:
 	var ice := PhysicsMaterial.new()
 	ice.friction = 0.1
 	ice.bounce = 0.5
+	ice.absorbent = true
 	set.set_physics_layer_physics_material(1, ice)
 	_solid(_tile(set, 1), FULL, 1)
 	_solid(_tile(set, 1), TOP, 0, true)
 	var s := _script(DIGS)
 	_case("two physics layers and a one-way tile", _lower(_root([_node(Node2D.new(), "Digger", s, [_layer("Ground", set, {Vector2i(0, 0): 0})])], true), [s]), [
 		"Spawn(Box2D.Part { of = body_1 }, Box2D.Pieces { friction = 1.0 }, Tiles.TileColliders { all = [Tiles.TileSource { layer = 1, map = body_1 }], join = Tiles.TileJoin.Rows, margin = 2.56 }, Box2D.OneWay {",
-		"Spawn(Box2D.Part { of = body_1 }, Box2D.Pieces { friction = 0.1, bounce = 0.5 }, Tiles.TileColliders { all = [Tiles.TileSource { layer = 2, map = body_1 }], join = Tiles.TileJoin.Solid, margin = 2.56 }, Box2D.CollisionFilter {"], [], ["@@"])
+		"Spawn(Box2D.Part { of = body_1 }, Box2D.Pieces { friction = 0.1, bounce = 0.5 }, Tiles.TileColliders { all = [Tiles.TileSource { layer = 2, map = body_1 }], join = Tiles.TileJoin.Solid, margin = 2.56 }, Box2D.Mixing { bounce = Box2D.Mix.Taken }, Box2D.CollisionFilter {"], [], ["@@"])
+
+
+# Tiles with a Linear Velocity are a part of the body for each speed, in a match that has the tiles and in one where they're scenery
+func _carry() -> void:
+	var set := _tiles_of([[FULL], [FULL], [FULL], [TOP]])
+	for each: Array in [[1, Vector2(50, 0)], [2, Vector2(-20, 0)], [3, Vector2(50, 0)]]:
+		_tile(set, each[0]).set_constant_linear_velocity(0, each[1])
+	var cells := {Vector2i(0, 0): 0, Vector2i(1, 0): 1, Vector2i(2, 0): 1, Vector2i(3, 0): 2, Vector2i(4, 0): 3}
+	var s := _script(DIGS)
+	_case("tiles that carry what's on them", _lower(_root([_node(Node2D.new(), "Digger", s, [_layer("Ground", set, cells)])], true), [s]), [
+		"Box2D.Pieces { friction = 1.0 }, Tiles.TileColliders { all = [Tiles.TileSource { layer = 0 }], join = Tiles.TileJoin.Solid, margin = 2.56 }, ",
+		"Tiles.TileColliders { all = [Tiles.TileSource { layer = 0, speed = 1, map = body_1 }], join = Tiles.TileJoin.Solid, margin = 2.56 }, Box2D.Belt { velocity = float2(50.0, 0.0), spin = 0.0 }",
+		"Tiles.TileColliders { all = [Tiles.TileSource { layer = 0, speed = 2, map = body_1 }], join = Tiles.TileJoin.Solid, margin = 2.56 }, Box2D.Belt { velocity = float2(-20.0, 0.0), spin = 0.0 }"], [], ["speed = 3", "@@"])
+	var plain := _script("extends SimulatedIdentity2D\n\nvar seen := 0" + TICKS + "\tseen += 1\n")
+	var painted := _lower(_root([_node(Node2D.new(), "Digger", plain, [_layer("Ground", set, cells)])], true), [plain])
+	_case("painted tiles that do", painted, ["Box2D.Belt { velocity = float2(50.0, 0.0), spin = 0.0 }", "Box2D.Belt { velocity = float2(-20.0, 0.0), spin = 0.0 }", "Box2D.Chain { points = "], [], ["Tiles.TileColliders", "@@"])
+	var all := _tiles_of([[FULL]])
+	_tile(all, 0).set_constant_linear_velocity(0, Vector2(0, -50))
+	_case("...and where every tile does", _lower(_root([_node(Node2D.new(), "Digger", s, [_layer("Ground", all, {Vector2i(0, 0): 0})])], true), [s]), [
+		"Tiles.TileColliders { all = [Tiles.TileSource { layer = 0, speed = 1, map = body_1 }], join = Tiles.TileJoin.Solid, margin = 2.56 }, Box2D.Belt { velocity = float2(0.0, -50.0), spin = 0.0 }"])
+	_case("...painted", _lower(_root([_node(Node2D.new(), "Digger", plain, [_layer("Ground", all, {Vector2i(0, 0): 0})])], true), [plain]), ["Box2D.Belt { velocity = float2(0.0, -50.0), spin = 0.0 }"])
 
 
 # Outlines that touch are one, with a hole where they leave one

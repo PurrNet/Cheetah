@@ -171,7 +171,11 @@ system Check(mut Results r, mut Board board)
     float real = 'd';
     Expect(r, sum == 98 && widened == 98 && wide == 99L && real == 100.0 && char(sum) == 'b');
     Expect(r, '9' - '0' == 9 && Digit('7') == 7 && Digit('x') == -1 && LETTERS == 26 && -'a' == -97 && ('a' & 1) == 1);
-    Expect(r, 'a' == 97 && 97 == 'a' && 'a' < 98 && 'a' * 2 == 194 && 'a' + 0.5 == 97.5 && Math.Max('a', 'b') == 98);
+    mut var place = float3(1, 2, 3);
+    place += '\n';
+    Expect(r, 'a' == 97 && 97 == 'a' && 'a' < 98 && 'a' * 2 == 194 && 'a' + 0.5 == 97.5 && Math.Max('a', 'b') == 98
+        && place == float3(11, 12, 13) && 'a' * int2(1, 2) == int2(97, 194) && Math.Max(float2(9, 11), '\n') == float2(10, 11)
+        && Math.Min(Color(1, 200, 3, 4), 'a') == Color(1, 97, 3, 4) && double2(1, 2) * '\t' == double2(9, 18));
 
     // A text's characters, counted as its length counts them
     var text = "héllo€";

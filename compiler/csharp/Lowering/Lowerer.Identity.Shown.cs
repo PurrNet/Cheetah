@@ -336,7 +336,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             "Position", "GlobalPosition", "Quaternion", "Rotation", "RotationDegrees", "Basis", "Scale", "GlobalRotation", "GlobalRotationDegrees", "GlobalBasis",
             "Reparent", "GetParent", "GetChildCount", "GetChild",
-            "LinearVelocity", "AngularVelocity", "Velocity", "CollisionLayer", "CollisionMask", "Monitoring",
+            "LinearVelocity", "AngularVelocity", "Velocity", "ConstantLinearVelocity", "ConstantAngularVelocity", "CollisionLayer", "CollisionMask", "Monitoring",
             "QueueFree", "ApplyCentralImpulse", "ApplyImpulse", "ApplyCentralForce", "ApplyForce",
             "ApplyTorque", "ApplyTorqueImpulse", "MoveAndSlide", "IsOnFloor", "IsOnWall", "IsOnCeiling",
             "IsOnFloorOnly", "IsOnWallOnly", "IsOnCeilingOnly", "GetFloorNormal", "GetWallNormal", "GetPlatformVelocity",
@@ -464,10 +464,13 @@ namespace PurrNet.Cheetah.CSharp
             if (symbol is IMethodSymbol { TypeArguments: { Length: 1 } searched } search && ApiOf(search) == Api.FindAll && IsKeptBody(searched[0]))
                 return Wants.Nothing;
             // `CollisionShape3D.PropertyName.Disabled`, which SetDeferred is given (Godot.Shapes), `Node.PropertyName.ProcessMode` and `Area3D.PropertyName.Monitoring`
-            if (symbol?.ContainingType is { Name: "PropertyName" } names && (IsGodotShape(names.ContainingType) || symbol.Name is "ProcessMode" or "Monitoring" && IsGodot(names.ContainingType)))
+            if (symbol?.ContainingType is { Name: "PropertyName" } names && (IsGodotShape(names.ContainingType) || (symbol.Name is "ProcessMode" or "Monitoring" || IsGodotBeltName(symbol.Name)) && IsGodot(names.ContainingType)))
                 return Wants.Nothing;
             // ...and every scene of a class (`Match.Scenes<Item>()`)
             if (IsGodotHost && GodotLists(e.Parent is InvocationExpressionSyntax lists && lists.Expression == e ? lists : e, m, out _))
+                return Wants.Nothing;
+            // ...and a Resource of the game's by its path (Godot.Resources)
+            if (IsGodotHost && GodotLoadsRow(WithCasts(e.Parent is InvocationExpressionSyntax row && row.Expression == e ? row : e), m, out _, out _))
                 return Wants.Nothing;
             // A scene by its path is the prefab the build makes of it (Godot.Prefabs)
             if (IsGodotHost && (e.Parent is InvocationExpressionSyntax calls && calls.Expression == e ? calls : e) is var load && IsGodotLoad(load, m, out _) && IsGodotPackedScene(m.GetTypeInfo(WithCasts(load)).Type))
@@ -824,7 +827,7 @@ namespace PurrNet.Cheetah.CSharp
             if (IsAssetClass(named))
             {
                 reader = "Row<" + named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat) + ">";
-                return Qualified(named);
+                return Qualified(AssetRoot(named));
             }
             return null;
         }

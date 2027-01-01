@@ -303,6 +303,7 @@ The field is mutable match state.
   Use `ZoneKind` for a helper that takes or returns a zone. Where the signature says `int`, pass or return
   `int(ZoneKind.REPAIR)` to use its number.
 - Other simulated nodes, `SimulatedIdentity` for one of any script.
+- A `Resource` class of yours (see [Read-only data assets](scriptable-objects.md)).
 - Data classes: a `class Slot:` written in a simulated script (see [Collections](collections.md)), with its functions
   (see [Logic that several scripts share](modules.md)).
 - Typed arrays (`Array[Player]`), `Packed*Array`s and typed dictionaries (`Dictionary[String, int]`) of those (see
@@ -319,6 +320,7 @@ An `int` and a `float` of the match have 32 bits, where Godot's have 64:
 | `big * big` of 100000, `t += t` of 2000000000 | `10000000000`, `4000000000` | goes round to the other end past 2147483647: `1410065408`, `-294967296` |
 | `3000000000`, `0xFFFFFFFF`, `1 << 40` | the number | refused (PGD0103): keep a big count in a `float`, or in smaller units |
 | `9999999.0 + 0.6`, `float(16777217)` | exact | `10000000`, `16777216`: a `float` keeps about 7 digits |
+| `INF` | past every number, and prints as `inf` | the largest `float`, `3.4028235e38`: `var far := INF`, `far == INF` |
 | `a / b` and `a % b` of `int`s where `b` is 0 as it runs | an error, and the function stops | `0` |
 
 A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.

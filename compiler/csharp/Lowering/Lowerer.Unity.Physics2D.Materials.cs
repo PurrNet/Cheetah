@@ -1,6 +1,6 @@
 // Unity's PhysicsMaterial2D and a 2D collider's own shape in the simulation's code. A
 // material is a value of the simulation's, UnityPhysicsMaterial2D: the friction and bounciness a collider meets others
-// with, not Unity's object. A field of one is baked from the asset the Inspector names (its shape, Material2DShape:
+// with and how each combines with the other's, not Unity's object. A field of one is baked from the asset the Inspector names (its shape, Material2DShape:
 // the bake reads the .physicsMaterial2D by its guid), `new PhysicsMaterial2D { ... }` is one made in code, and
 // `collider.sharedMaterial = m;` writes a collider's shape with it, the object's own or another's. A material says which it
 // is by a number, `which`, that `==` compares as Unity's compares two objects: an asset's is the build's, of its guid, and
@@ -28,9 +28,16 @@ namespace PurrNet.Cheetah.CSharp
 
         static bool IsPhysicsMaterial2D(ITypeSymbol type) => type is INamedTypeSymbol n && n.Name == "PhysicsMaterial2D" && IsUnity(n);
 
-        // `x.sharedMaterial` or `x.offset` of a Collider2D (Unity's Collider2D's own): its name. Null for any other member
+        // Unity's PhysicsMaterialCombine2D, a number as Unity numbers its modes: Average 0, Mean 1, Multiply 2, Minimum 3 and
+        // Maximum 4, by which the later of two materials' modes counts
+        static bool IsMaterialCombine2D(ITypeSymbol type) => type is INamedTypeSymbol n && n.Name == "PhysicsMaterialCombine2D" && n.TypeKind == TypeKind.Enum && IsUnity(n);
+
+        static bool IsCombineMember(string name) => name == "frictionCombine" || name == "bounceCombine";
+
+        // `x.sharedMaterial`, `x.offset`, or how its material combines (`x.frictionCombine`, `x.bounceCombine`), of a
+        // Collider2D (Unity's Collider2D's own): its name. Null for any other member
         static string Collider2DShapeMember(MemberAccessExpressionSyntax m, CachedModel model) =>
-            model.GetSymbolInfo(m).Symbol is IPropertySymbol p && (p.Name == "sharedMaterial" || p.Name == "offset") && IsCollider2DItself(p.ContainingType) ? p.Name : null;
+            model.GetSymbolInfo(m).Symbol is IPropertySymbol p && (p.Name == "sharedMaterial" || p.Name == "offset" || IsCombineMember(p.Name)) && IsCollider2DItself(p.ContainingType) ? p.Name : null;
 
         // ---- A material: a value ----
 
@@ -48,16 +55,16 @@ namespace PurrNet.Cheetah.CSharp
                 string part = name.Identifier.ValueText;
                 if (part == "friction" || part == "bounciness")
                     parts.Add(part + " = " + Material2DNumber(part, set.Right));
-                else if (part == "name")
-                    continue;
-                else if (Material2DCombine(part, set.Right) is string refused)
-                    return refused;
-                else if (part != "frictionCombine" && part != "bounceCombine")
-                    return RefuseAt(set, "PCS0533", $"`PhysicsMaterial2D.{part}` has no simulated version. Only `friction` and `bounciness` are used.");
+                else if (IsCombineMember(part))
+                    parts.Add(part + " = " + Expression(set.Right));
+                else if (part != "name")
+                    return RefuseAt(set, "PCS0533", $"`PhysicsMaterial2D.{part}` has no simulated version. {Material2DMembersSaid}");
             }
             parts.Add("which = " + Material2DMade(creation, type));
             return Material2DType() + " { " + string.Join(", ", parts) + " }";
         }
+
+        const string Material2DMembersSaid = "Use `friction`, `bounciness`, `frictionCombine` or `bounceCombine`.";
 
         // Which a material made in code is: another each time the line runs, as each `new` is an object of its own in Unity.
         // A field's default and a static's run no code of the match, so one there is by its place in the source
@@ -133,22 +140,7 @@ namespace PurrNet.Cheetah.CSharp
             return null;
         }
 
-        // A combine mode set where a material is made: Unity's default (Mean for friction, Maximum for bounciness) is how
-        // the simulation mixes every two colliders, and nothing; another mode is refused. Null for that default
-        string Material2DCombine(string part, ExpressionSyntax value)
-        {
-            if (part != "frictionCombine" && part != "bounceCombine")
-                return null;
-            bool friction = part == "frictionCombine";
-            string mode = model.GetSymbolInfo(Strip(value)).Symbol is IFieldSymbol f && f.ContainingType?.TypeKind == TypeKind.Enum ? f.Name : null;
-            if (mode == (friction ? "Mean" : "Maximum"))
-                return null;
-            return RefuseAt(value, "PCS0533", friction
-                ? "Simulated physics always combines friction with Mean. Remove `frictionCombine`, or set it to `PhysicsMaterialCombine2D.Mean`."
-                : "Simulated physics always combines bounciness with Maximum. Remove `bounceCombine`, or set it to `PhysicsMaterialCombine2D.Maximum`.");
-        }
-
-        // `m.friction`, `m.bounciness` of a material, read. Written, an asset's member is refused: Unity's asset is every
+        // `m.friction`, `m.bounciness` and how each combines, of a material, read. Written, an asset's member is refused: Unity's asset is every
         // collider's that has it, which a change would reach. Null for what isn't a PhysicsMaterial2D's
         string Material2DMember(MemberAccessExpressionSyntax m, ISymbol symbol)
         {
@@ -160,12 +152,11 @@ namespace PurrNet.Cheetah.CSharp
             {
                 case "friction":
                 case "bounciness":
-                    return Primary(Expression(m.Expression)) + "." + symbol.Name;
                 case "frictionCombine":
                 case "bounceCombine":
-                    return RefuseAt(m, "PCS0533", $"`PhysicsMaterial2D.{symbol.Name}` can't be read in simulated code. Friction always uses Mean, and bounciness uses Maximum.");
+                    return Primary(Expression(m.Expression)) + "." + symbol.Name;
             }
-            return RefuseAt(m, "PCS0533", $"`PhysicsMaterial2D.{symbol.Name}` has no simulated version. Only `friction` and `bounciness` are used.");
+            return RefuseAt(m, "PCS0533", $"`PhysicsMaterial2D.{symbol.Name}` has no simulated version. {Material2DMembersSaid}");
         }
 
         // `ice = rubber;` of a simulated class's material field: its material is the asset the Inspector named, which
@@ -183,8 +174,8 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- A collider's material and offset ----
 
-        // `collider.sharedMaterial`, `collider.offset`, read: what its shape meets others with, of any collider; where
-        // the object's own is on its body. Null for any other member
+        // `collider.sharedMaterial`, `collider.offset` and how its material combines, read: what its shape meets others with,
+        // of any collider; where the object's own is on its body. Null for any other member
         string Collider2DShapeRead(MemberAccessExpressionSyntax m)
         {
             string member = Collider2DShapeMember(m, model);
@@ -193,6 +184,8 @@ namespace PurrNet.Cheetah.CSharp
             // (one set as a statement of its own is Collider2DShapeSet's)
             if (IsWritten(m))
                 return RefuseAt(m, "PCS0533", $"Set `{m}` in its own statement: `{m} = ...;`");
+            if (IsCombineMember(member))
+                return "(" + Collider2DCombinesHelper() + "(" + TheWorld(m) + ", " + Expression(m.Expression) + ")" + (member == "frictionCombine" ? " & 7)" : " >> 3)");
             return (member == "offset" ? Collider2DOffsetHelper() : Material2DNumberRead(m) ? Collider2DMaterialHelper() : Collider2DSharedMaterialHelper()) + "(" + TheWorld(m) + ", " + Expression(m.Expression) + ")";
         }
 
@@ -240,13 +233,15 @@ namespace PurrNet.Cheetah.CSharp
         string Material2DType() => Use("UnityPhysicsMaterial2D",
             "// Unity's PhysicsMaterial2D: the friction and bounciness a 2D collider meets others with, a value of the\n" +
             "// simulation's. A new one is Unity's default, a friction of 0.4 and no bounce; the build bakes an asset's from its\n" +
-            "// file. Every two colliders mix as Unity's defaults do: the square root of the product of their frictions, and the\n" +
-            "// larger bounciness. `which` says which material it is: an asset's number above 0, one made in code's below, and 0\n" +
-            "// for none, a null in the C#.\n" +
+            "// file. How each combines with the other collider's is Unity's number for the mode: Mean (1) for the friction and\n" +
+            "// Maximum (4) for the bounciness unless it says another. `which` says which material it is: an asset's number above\n" +
+            "// 0, one made in code's below, and 0 for none, a null in the C#.\n" +
             "struct UnityPhysicsMaterial2D\n" +
             "{\n" +
             "    float friction = 0.4;\n" +
             "    float bounciness;\n" +
+            "    int frictionCombine = 1;\n" +
+            "    int bounceCombine = 4;\n" +
             "    long which;\n" +
             "}\n");
 
@@ -304,8 +299,26 @@ namespace PurrNet.Cheetah.CSharp
                 "UnityPhysicsMaterial2D UnityCollider2DSharedMaterial(World world, Entity collider)\n" +
                 "{\n" +
                 "    mut var material = UnityCollider2DMaterial(world, collider);\n" +
-                "    material.which = world.TryGet<UnityCollider2DShape>(collider, out var shape) ? shape.material : 0;\n" +
+                "    if (world.TryGet<UnityCollider2DShape>(collider, out var shape))\n" +
+                "    {\n" +
+                "        material.which = shape.material;\n" +
+                "        material.frictionCombine = shape.combines & 7;\n" +
+                "        material.bounceCombine = shape.combines >> 3;\n" +
+                "    }\n" +
                 "    return material;\n" +
+                "}\n");
+        }
+
+        string Collider2DCombinesHelper()
+        {
+            Collider2DShapeType();
+            return Use("UnityCollider2DCombines", said: "Collider2D.frictionCombine", code:
+                "// How a collider's material combines with the other's (Unity's Collider2D.frictionCombine and bounceCombine): Unity's\n" +
+                "// number for the friction's mode, and 8 times the bounciness's\n" +
+                "int UnityCollider2DCombines(World world, Entity collider)\n" +
+                "{\n" +
+                "    Expected(collider);\n" +
+                "    return world.TryGet<UnityCollider2DShape>(collider, out var shape) ? shape.combines : 33;\n" +
                 "}\n");
         }
 
@@ -320,27 +333,65 @@ namespace PurrNet.Cheetah.CSharp
                 "{\n" +
                 "    return x >= 0 ? Math.Min(x, 1000000) : 0;\n" +
                 "}\n");
+            Use("UnityCombines2D",
+                "// The modes a material combines its friction and its bounciness by, as one number (UnityCollider2DShape.combines): a\n" +
+                "// number that's none of Unity's modes is its default\n" +
+                "int UnityCombines2D(int friction, int bounce)\n" +
+                "{\n" +
+                "    return (friction >= 0 && friction <= 4 ? friction : 1) | (bounce >= 0 && bounce <= 4 ? bounce : 4) << 3;\n" +
+                "}\n");
+            Use("UnityMixing2D",
+                "// ...and as the Box2D package's Mixing, whose Mix has Unity's modes one further on and Unity's defaults as Usual\n" +
+                "Box2D.Mixing UnityMixing2D(int combines)\n" +
+                "{\n" +
+                "    return Box2D.Mixing\n" +
+                "    {\n" +
+                "        friction = (combines & 7) == 1 ? Box2D.Mix.Usual : Box2D.Mix((combines & 7) + 1),\n" +
+                "        bounce = combines >> 3 == 4 ? Box2D.Mix.Usual : Box2D.Mix((combines >> 3) + 1)\n" +
+                "    };\n" +
+                "}\n");
             var text = new System.Text.StringBuilder(
                 "    mut float friction = UnityMaterialNumber2D(material.friction);\n" +
                 "    mut float bounce = UnityMaterialNumber2D(material.bounciness);\n" +
+                "    mut int combines = UnityCombines2D(material.frictionCombine, material.bounceCombine);\n" +
                 "    if (material.which == 0)\n" +
                 "    {\n" +
                 "        friction = 0.4;\n" +
                 "        bounce = 0;\n" +
+                "        combines = 33;\n" +
                 "    }\n" +
+                "    mut int had = world.Has<Box2D.Mixing>(collider) ? -1 : 33;\n" +
                 "    if (world.TryGet<UnityCollider2DShape>(collider, out var shape))\n" +
                 "    {\n" +
                 "        if (material.which == 0)\n" +
                 "        {\n" +
                 "            friction = shape.friction;\n" +
                 "            bounce = shape.bounce;\n" +
+                "            combines = UnityCombines2D(shape.frictionCombine, shape.bounceCombine);\n" +
                 "        }\n" +
-                "        if (shape.material != material.which)\n" +
+                "        had = shape.combines;\n" +
+                "        if (shape.material != material.which || had != combines)\n" +
                 "        {\n" +
                 "            world.Edit<UnityCollider2DShape>(collider, kept)\n" +
                 "            {\n" +
                 "                kept.material = material.which;\n" +
+                "                kept.combines = combines;\n" +
                 "            }\n" +
+                "        }\n" +
+                "    }\n" +
+                "    if (combines != had)\n" +
+                "    {\n" +
+                "        Box2D.Mixing mixing = UnityMixing2D(combines);\n" +
+                "        if (world.Has<Box2D.Mixing>(collider))\n" +
+                "        {\n" +
+                "            world.Edit<Box2D.Mixing>(collider, kept)\n" +
+                "            {\n" +
+                "                kept = mixing;\n" +
+                "            }\n" +
+                "        }\n" +
+                "        else\n" +
+                "        {\n" +
+                "            collider.Add(mixing);\n" +
                 "        }\n" +
                 "    }\n");
             foreach (var shape in Shapes2DBaked)
@@ -351,7 +402,7 @@ namespace PurrNet.Cheetah.CSharp
             }
             return EachColliderShape("UnityCollider2DSetMaterial", "Collider2D.sharedMaterial",
                 "// Unity's Collider2D.sharedMaterial set: the collider's shape meets others with the material's friction and\n" +
-                "// bounciness from the next step, as Unity's does; with none, its Rigidbody2D's, or Unity's default. A shape that\n" +
+                "// bounciness, combined as it says, from the next step, as Unity's does; with none, its Rigidbody2D's, or Unity's default. A shape that\n" +
                 "// has them already isn't written.\n",
                 "UnityPhysicsMaterial2D material", "material", text.ToString());
         }
@@ -359,8 +410,9 @@ namespace PurrNet.Cheetah.CSharp
         string Collider2DShapeType() => Use(Collider2DShapeNeed,
             "// Unity's Collider2D some code changes the shape of (its offset, its material): its Offset as Unity has\n" +
             "// it, in the object's space, and the object's x and y axes on its body, by which a new Offset moves the shape there;\n" +
-            "// which material of its own it has, 0 for none, and the friction and bounciness it has without one, its Rigidbody2D's material's\n" +
-            "// or Unity's default. The build writes it from the Inspector beside each of the collider's shapes.\n" +
+            "// which material of its own it has, 0 for none, and the friction and bounciness it has without one, and how they combine, its\n" +
+            "// Rigidbody2D's material's or Unity's default; and how what it has now combines, Unity's number for the friction's mode and\n" +
+            "// 8 times the bounciness's. The build writes it from the Inspector beside each of the collider's shapes.\n" +
             "component UnityCollider2DShape\n" +
             "{\n" +
             "    float2 offset;\n" +
@@ -368,6 +420,9 @@ namespace PurrNet.Cheetah.CSharp
             "    float2 y = float2(0, 1);\n" +
             "    float friction = 0.4;\n" +
             "    float bounce;\n" +
+            "    int frictionCombine = 1;\n" +
+            "    int bounceCombine = 4;\n" +
+            "    int combines = 33;\n" +
             "    long material;\n" +
             "}\n");
 

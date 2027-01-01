@@ -159,42 +159,116 @@ target_link_libraries(purr_platform_migrate PRIVATE purr_platform)
 add_test(NAME purr_platform_migrate COMMAND purr_platform_migrate)
 
 # ...and what a game's lists, maps, sets, arrays and grids hold: one game built twice, its enums and structs changed in
-# between. The first keeps its match in a file, and the second goes on with it.
-foreach(build before after)
-    purr_add_game(purr_platform_held_${build} SOURCES tests/held/${build}.purr tests/held/held.purr NAME game LAYOUT
-        HOST tests/held/held.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
-    target_include_directories(purr_platform_held_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
-    target_link_libraries(purr_platform_held_${build} PRIVATE purr_platform)
-    if(PURR_ANDROID) # Each program runs in a device folder of its own: the match goes through this folder (run_android.mjs)
-        add_test(NAME purr_platform_held_${build} COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} --fixture held.kept
-            "$<TARGET_FILE:purr_platform_held_${build}>" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
-    else()
-        add_test(NAME purr_platform_held_${build} COMMAND purr_platform_held_${build}
-            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+# between. The first keeps its match in a file, and the second goes on with it. And the same of a game whose places share
+# objects, some of which only one of the builds shares; and a build after that also hides some of that match from players.
+foreach(game held objects)
+    set(before before)
+    set(after after)
+    if(game STREQUAL "objects")
+        set(before objects_before)
+        set(after objects_after objects_hides)
     endif()
-    set_tests_properties(purr_platform_held_${build} PROPERTIES TIMEOUT 120)
+    foreach(build ${before} ${after})
+        set(sources tests/held/${build}.purr)
+        if(build STREQUAL "objects_hides")
+            set(sources tests/held/objects_after.purr tests/held/objects_hides.purr)
+        endif()
+        purr_add_game(purr_platform_held_${build} SOURCES ${sources} tests/held/${game}.purr NAME game LAYOUT
+            HOST tests/held/held.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+        target_include_directories(purr_platform_held_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_link_libraries(purr_platform_held_${build} PRIVATE purr_platform)
+        target_compile_definitions(purr_platform_held_${build} PRIVATE "HELD_KEPT=\"${game}.kept\"")
+        if(PURR_ANDROID) # Each program runs in a device folder of its own: the match goes through this folder (run_android.mjs)
+            add_test(NAME purr_platform_held_${build} COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} --fixture ${game}.kept
+                "$<TARGET_FILE:purr_platform_held_${build}>" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        else()
+            add_test(NAME purr_platform_held_${build} COMMAND purr_platform_held_${build}
+                WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        endif()
+        set_tests_properties(purr_platform_held_${build} PROPERTIES TIMEOUT 400) # 25 s with sanitizers on Linux, over 120 on Windows
+    endforeach()
+    target_compile_definitions(purr_platform_held_${before} PRIVATE HELD_BEFORE)
+    set_tests_properties(purr_platform_held_${before} PROPERTIES FIXTURES_SETUP purr_${game}_match)
+    foreach(build ${after})
+        set_tests_properties(purr_platform_held_${build} PROPERTIES FIXTURES_REQUIRED purr_${game}_match)
+    endforeach()
 endforeach()
-target_compile_definitions(purr_platform_held_before PRIVATE HELD_BEFORE)
-set_tests_properties(purr_platform_held_before PROPERTIES FIXTURES_SETUP purr_held_match)
-set_tests_properties(purr_platform_held_after PROPERTIES FIXTURES_REQUIRED purr_held_match)
+target_compile_definitions(purr_platform_held_objects_hides PRIVATE HELD_HIDES)
+# ...and each kind of value from a build that keeps it one way to a build that keeps it another: as it is, or as an object
+# that says nothing of itself, when it was made, which one it is, or both. Each goes on with the match of every one
+file(READ tests/held/kinds.purr kinds)
+string(REGEX REPLACE "// plain values:[^\n]*" "// Every one is a plain value" kinds "${kinds}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/held/kinds.purr")
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/kinds_plain/kinds.purr" CONTENT "${kinds}" @ONLY NEWLINE_STYLE LF)
+if(NOT PURR_ANDROID) # (A program has a device folder of its own there, and gets one file: see above)
+    foreach(build plain stored lent plain_hides hides hides_lent)
+        set(sources tests/held/kinds.purr)
+        set(stored OBJECTS_STORED)
+        if(build MATCHES "plain")
+            set(sources "${CMAKE_CURRENT_BINARY_DIR}/kinds_plain/kinds.purr")
+            set(stored)
+        endif()
+        foreach(part lent hides)
+            if(build MATCHES "${part}")
+                list(APPEND sources tests/held/kinds_${part}.purr)
+            endif()
+        endforeach()
+        purr_add_game(purr_platform_kinds_${build} ${stored} SOURCES ${sources} NAME game LAYOUT
+            HOST tests/held/kinds.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+        target_include_directories(purr_platform_kinds_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+        target_link_libraries(purr_platform_kinds_${build} PRIVATE purr_platform)
+        target_compile_definitions(purr_platform_kinds_${build} PRIVATE "KINDS_BUILD=\"${build}\"")
+        add_test(NAME purr_platform_kinds_${build}_keeps COMMAND purr_platform_kinds_${build} keeps
+            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        add_test(NAME purr_platform_kinds_${build} COMMAND purr_platform_kinds_${build} carried
+            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        set_tests_properties(purr_platform_kinds_${build}_keeps PROPERTIES FIXTURES_SETUP purr_kinds TIMEOUT 60)
+        set_tests_properties(purr_platform_kinds_${build} PROPERTIES FIXTURES_REQUIRED purr_kinds TIMEOUT 60)
+    endforeach()
+endif()
 
 # ...and the numbers a build gives its assets, what is in them and its scenes, the same way: the second numbers them otherwise
-foreach(build before after)
-    purr_add_game(purr_platform_numbered_${build} SOURCES tests/numbered/${build}.purr tests/numbered/numbered.purr NAME game LAYOUT
+# ...also where they're in an object of the match's: objects_before and objects_after keep every class's value as one,
+# objects_from_plain goes on with the match of a build that keeps none so, and plain_from_objects the other way round
+file(READ tests/numbered/numbered.purr numbered)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tests/numbered/numbered.purr")
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/numbered_objects/numbered.purr" CONTENT "${numbered}// plain values:\n" @ONLY NEWLINE_STYLE LF)
+foreach(build before after objects_before objects_after objects_from_plain plain_from_objects)
+    set(game tests/numbered/numbered.purr)
+    set(numbers after)
+    set(kept numbered.kept)
+    set(stored)
+    set(defines)
+    if(build MATCHES "before")
+        set(numbers before)
+        set(defines NUMBERED_BEFORE)
+    endif()
+    if(build MATCHES "^objects")
+        set(game "${CMAKE_CURRENT_BINARY_DIR}/numbered_objects/numbered.purr")
+        set(stored OBJECTS_STORED)
+        list(APPEND defines NUMBERED_OBJECTS)
+    endif()
+    if(build MATCHES "objects_before|objects_after|from_objects")
+        set(kept numbered_objects.kept)
+    endif()
+    purr_add_game(purr_platform_numbered_${build} ${stored} SOURCES tests/numbered/${numbers}.purr ${game} NAME game LAYOUT
         HOST tests/numbered/numbered.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+    target_compile_definitions(purr_platform_numbered_${build} PRIVATE ${defines} "KEPT=\"${kept}\"")
     target_include_directories(purr_platform_numbered_${build} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
     target_link_libraries(purr_platform_numbered_${build} PRIVATE purr_platform)
     if(PURR_ANDROID)
-        add_test(NAME purr_platform_numbered_${build} COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} --fixture numbered.kept
+        add_test(NAME purr_platform_numbered_${build} COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} --fixture ${kept}
             "$<TARGET_FILE:purr_platform_numbered_${build}>" WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     else()
         add_test(NAME purr_platform_numbered_${build} COMMAND purr_platform_numbered_${build}
             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     endif()
+    if(build MATCHES "before")
+        set_tests_properties(purr_platform_numbered_${build} PROPERTIES FIXTURES_SETUP purr_${kept})
+    else()
+        set_tests_properties(purr_platform_numbered_${build} PROPERTIES FIXTURES_REQUIRED purr_${kept})
+    endif()
 endforeach()
-target_compile_definitions(purr_platform_numbered_before PRIVATE NUMBERED_BEFORE)
-set_tests_properties(purr_platform_numbered_before PROPERTIES FIXTURES_SETUP purr_numbered_match)
-set_tests_properties(purr_platform_numbered_after PROPERTIES FIXTURES_REQUIRED purr_numbered_match)
 
 # The watching page's reloads (web/purr.js), with fetch and instantiation the test's: Node alone
 if(PURR_NODE)
@@ -327,6 +401,16 @@ target_link_libraries(purr_platform_embed_result PRIVATE purr_platform)
 if(NOT PURR_WEB)
     add_test(NAME purr_platform_embed_result COMMAND purr_platform_embed_result)
     set_tests_properties(purr_platform_embed_result PROPERTIES TIMEOUT 60)
+endif()
+
+# One match right after another: nothing this machine kept of the first one's objects is the next one's
+purr_add_game(purr_platform_embed_next SOURCES tests/embed_next.purr NAME game EMBED
+    HOST tests/embed_next.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+target_include_directories(purr_platform_embed_next PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_platform_embed_next PRIVATE purr_platform)
+if(NOT PURR_WEB)
+    add_test(NAME purr_platform_embed_next COMMAND purr_platform_embed_next)
+    set_tests_properties(purr_platform_embed_next PROPERTIES TIMEOUT 60)
 endif()
 
 # Code of the game's that never comes to an end, in a development build: the match ends and the program goes on (purr/endless.h)
@@ -488,6 +572,25 @@ if(NOT PURR_WEB AND NOT PURR_IOS AND NOT PURR_ANDROID)
     add_test(NAME purr_platform_embed_work_one_core COMMAND purr_platform_embed_work_one_core
         "${CMAKE_CURRENT_BINARY_DIR}/purr_platform_embed_work_one_core-run" ${rebuilds})
     set_tests_properties(purr_platform_embed_work_one_core PROPERTIES TIMEOUT 120)
+    # Objects two places have, which a new build of the game takes over as its match goes on: one with a field more in
+    # them, one with a type less, one where a type is a plain value, and back; and one that can't be
+    add_executable(purr_platform_embed_objects_reload tests/embed_objects_reload.c)
+    target_link_libraries(purr_platform_embed_objects_reload PRIVATE purr_platform)
+    set(rebuilds "")
+    foreach(build first more less plain many)
+        set(defines "")
+        if(NOT build STREQUAL "first")
+            string(TOUPPER "${build}" change)
+            set(defines DEFINES ${change})
+        endif()
+        purr_add_game(purr_platform_embed_objects_${build} SOURCES tests/embed_objects_reload.purr NAME game EMBED LIBRARY
+            HOST tests/embed_work_library.c ${defines})
+        target_link_libraries(purr_platform_embed_objects_${build} PRIVATE purr_platform)
+        list(APPEND rebuilds $<TARGET_FILE:purr_platform_embed_objects_${build}>)
+    endforeach()
+    add_test(NAME purr_platform_embed_objects_reload COMMAND purr_platform_embed_objects_reload
+        "${CMAKE_CURRENT_BINARY_DIR}/purr_platform_embed_objects_reload-run" ${rebuilds})
+    set_tests_properties(purr_platform_embed_objects_reload PROPERTIES TIMEOUT 120)
 endif()
 
 # A game in a library of its own, whose code runs on that library's copy of the engine: what a host sets for it reaches

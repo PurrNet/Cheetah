@@ -1,0 +1,190 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+enum BladeArm_Edge { DULL = 0, SHARP = 1 }
+
+component ArmHolder
+{
+    Arm held;
+    Arm spare;
+    List<Arm> rack;
+    int hurt = 0;
+    float far = 0.0;
+    string id = "x";
+}
+
+[Tick]
+system ArmHolder__step(mut ArmHolder armHolder)
+{
+    if (armHolder.held == default)
+    {
+        return;
+    }
+    armHolder.hurt = Arm_hit__any(armHolder.held, 2) + Arm_twice(armHolder.held, 1);
+    armHolder.far = Arm_reach__any(armHolder.held);
+    Arm_land__any(armHolder.held, this, 1);
+    Arm_land__any(armHolder.held, this, 3);
+    if (RowIs_BladeArm(armHolder.held))
+    {
+        armHolder.hurt += int(armHolder.held.BladeArm_edge) + BladeArm_cut(RowAs_BladeArm(armHolder.held)) + armHolder.held.damage;
+        armHolder.spare = RowAs_BladeArm(armHolder.held);
+    }
+    if (!(RowIs_BowArm(armHolder.held)))
+    {
+        armHolder.hurt += 1;
+    }
+    Arm great = RowAs_GreatBlade(armHolder.held);
+    if (great != default)
+    {
+        armHolder.far += great.GreatBlade_weight + great.BladeArm_length + GreatBlade_reach(great);
+    }
+    armHolder.held = armHolder.spare;
+    if (armHolder.spare != default && !RowIs_GreatBlade(armHolder.spare))
+    {
+        armHolder.hurt += Arm_hit__any(armHolder.spare, 1);
+    }
+    foreach (var arm in armHolder.rack)
+    {
+        if (RowIs_BowArm(arm))
+        {
+            armHolder.hurt += (RowAs_BowArm(arm)).BowArm_length;
+        }
+    }
+    armHolder.rack.Add(armHolder.spare);
+    Arm best = (armHolder.hurt > 3 ? armHolder.held : armHolder.spare);
+    armHolder.hurt += best.damage;
+    armHolder.spare = GodotResources.BladeArm(("res://great_blade/" + armHolder.id + ".tres"));
+    armHolder.held = Arm.Row_great_blade__first;
+    armHolder.held = GodotResources.Arm(("res://arm/" + armHolder.id + ".tres"));
+    armHolder.spare = GodotResources.GreatBlade(("res://arm/" + armHolder.id + ".tres"));
+}
+
+command(Arm blade) ArmHolder_pick(mut ArmHolder armHolder, with ownership)
+{
+    armHolder.spare = blade;
+}
+
+int Arm_hit__any(Arm self__, int level)
+{
+    if (RowIs_BowArm(self__))
+    {
+        return BowArm_hit(RowAs_BowArm(self__), level);
+    }
+    if (RowIs_GreatBlade(self__))
+    {
+        return GreatBlade_hit(RowAs_GreatBlade(self__), level);
+    }
+    if (RowIs_BladeArm(self__))
+    {
+        return BladeArm_hit(RowAs_BladeArm(self__), level);
+    }
+    return default;
+}
+
+int Arm_twice(Arm self__, int level)
+{
+    return Arm_hit__any(self__, level) * Arm_BASE;
+}
+
+float Arm_reach__any(Arm self__)
+{
+    if (RowIs_GreatBlade(self__))
+    {
+        return GreatBlade_reach(RowAs_GreatBlade(self__));
+    }
+    return Arm_reach(self__);
+}
+
+void Arm_land__any(Arm self__, Entity on, int times)
+{
+    if (RowIs_GreatBlade(self__))
+    {
+        GreatBlade_land(RowAs_GreatBlade(self__), on, times);
+        return;
+    }
+    Arm_land(self__, on, times);
+}
+
+int BladeArm_cut(Arm self__)
+{
+    return (self__.BladeArm_edge == BladeArm_Edge.SHARP ? self__.BladeArm_length : 0);
+}
+
+float GreatBlade_reach(Arm self__)
+{
+    return Arm_reach(self__) + self__.GreatBlade_weight + self__.BladeArm_length;
+}
+
+int BowArm_hit(Arm self__, int _level)
+{
+    return self__.BowArm_length;
+}
+
+int GreatBlade_hit(Arm self__, int level)
+{
+    return BladeArm_hit(self__, level) + Arm_BASE;
+}
+
+int BladeArm_hit(Arm self__, int level)
+{
+    return self__.damage + self__.BladeArm_length * level;
+}
+
+float Arm_reach(Arm self__)
+{
+    return 1.0;
+}
+
+void GreatBlade_land(Arm self__, Entity on, int times) given (mut World world)
+{
+    Arm_land(self__, on, times);
+    world.Edit<ArmHolder>(on, edited) { edited.hurt += 1; }
+}
+
+void Arm_land(Arm self__, Entity on, int times) given (mut World world)
+{
+    world.Edit<ArmHolder>(on, edited) { edited.hurt += self__.damage * times; }
+}
+const int Arm_BASE = 2;
+
+data Arm
+{
+    int purrClass;
+    int damage;
+    Arm next;
+    BladeArm_Edge BladeArm_edge;
+    int BladeArm_length;
+    float GreatBlade_weight;
+    int BowArm_length;
+}
+
+bool RowIs_BladeArm(Arm row) { return row.purrClass >= 2 && row.purrClass <= 3; }
+
+Arm RowAs_BladeArm(Arm row) { return row.purrClass >= 2 && row.purrClass <= 3 ? row : default; }
+
+bool RowIs_BowArm(Arm row) { return row.purrClass == 4; }
+
+Arm RowAs_GreatBlade(Arm row) { return row.purrClass == 3 ? row : default; }
+
+bool RowIs_GreatBlade(Arm row) { return row.purrClass == 3; }
+
+Arm RowAs_BowArm(Arm row) { return row.purrClass == 4 ? row : default; }
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// plain values: 

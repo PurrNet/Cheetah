@@ -26,7 +26,7 @@ export type Indexed = {
 export type Holds = {
     when: Date; // expect: PTS0001
     mesh: Geometry.Mesh; // expect: PTS0001
-    spot: { x: i32 }; // expect: PTS0001
+    spot: { [name: string]: i32 }; // expect: PTS0001 includes: The match can't have [name: string] in an object. Use a Map.
     maybe: Date | null; // expect: PTS0001
     cells: Set<Cell>; // expect: PTS0001
     "two words": i32; // expect: PTS0001

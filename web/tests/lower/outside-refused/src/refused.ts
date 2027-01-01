@@ -3,21 +3,22 @@ import { Simulated, simulate, type i32 } from "@purrnet/cheetah";
 
 interface Stat { hp: i32; name: string }
 const STATS: Stat[] = [{ hp: 3, name: "rat" }];
-const LIMITS = { low: 1, high: 4 };
-const ROWS = [{ low: 1 }, { low: 2 }];
+const LIMITS = { low: 1, high: 4, none: null };
+const ROWS = [{ low: 1 }, { low: 2, top: 3 }];
 const PAIR = ["a", 3] as const;
 type Key = "low" | "high";
 const MIXED = { low: 1, high: "two" };
-const LOOSE = { low: { hp: 1 }, high: { hp: 2 } };
+const LOOSE = { low: { hp: 1 }, high: { hp: 2, armor: 3 } };
 const DEEP: Partial<Record<Key, Partial<Record<Key, number>>>> = { low: { high: 2 } };
 const RATIO = window.devicePixelRatio;
-const ENDLESS = Infinity;
+const ENDLESS = NaN;
 const canvas = document.createElement("canvas");
 const TUNED = { speed: 3 };
 let score = 0;
 export function onSlide(to: number) { TUNED.speed = to; score += 1; }
 
 export class Game extends Simulated {
+    most: i32 = Infinity; // expect: PTS0002 includes: An i32 has no Infinity. Use 2147483647.
     level: i32 = 0; sum = 0; name = ""; stat: Stat = { hp: 1, name: "" }; key: Key = "low";
     next(): Key { this.level += 1; return "high"; }
 
@@ -31,7 +32,8 @@ export class Game extends Simulated {
     }
     @simulate page() {
         this.sum = RATIO; // expect: PTS0003 includes: RATIO is worked out on the page. Write its value out.
-        this.sum = ENDLESS; // expect: PTS0002 includes: ENDLESS is Infinity, which the match has no number for. Use a finite number.
+        this.sum = ENDLESS; // expect: PTS0002 includes: ENDLESS is NaN, which the match has no number for. Use a finite number.
+        const least: i32 = -Infinity; // expect: PTS0002 includes: An i32 has no Infinity. Use -2147483648.
         this.sum = canvas.width; // expect: PTS0003 includes: canvas belongs to the page. Use it in View(() => ...).
     }
     @simulate changed() {

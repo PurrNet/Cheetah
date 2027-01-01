@@ -361,6 +361,8 @@ namespace PurrNet.Cheetah.CSharp
                         switch (name)
                         {
                             case "Length": return "Math.Length(" + recv + ")";
+                            // A whole vector's is a whole number
+                            case "LengthSquared" when type == "Vector2I" || type == "Vector3I": return "Godot.LengthSq(" + recv + ")";
                             case "LengthSquared": return "Math.LengthSq(" + recv + ")";
                             case "Normalized": return "Math.Normalize(" + recv + ")";
                             case "Dot": return "Math.Dot(" + recv + ", " + args[0] + ")";

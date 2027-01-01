@@ -272,6 +272,80 @@ static void b3IntegrateVelocitiesTask( b3SolverBlock block, b3StepContext* conte
 	b3TracyCZoneEnd( integrate_velocity );
 }
 
+// Purr: a state for each belt (b3World_MoveBelts) past those of the bodies that are awake, which no body has: a contact's solve
+// reads it in place of the belt's own, or of the none a static body has. So the belt pushes and rubs as one that moves, and is
+// itself moved by nothing of it.
+static void b3LayBelts( b3StepContext* context, b3SolverSet* awakeSet )
+{
+	int base = awakeSet->bodyStates.count;
+	context->beltStates = base;
+	if ( context->beltCount == 0 )
+	{
+		return;
+	}
+	int count = base + context->beltCount;
+	if ( awakeSet->bodyStates.capacity < count )
+	{
+		b3Array_Reserve( awakeSet->bodyStates, count + count / 2 );
+	}
+	b3Touch( awakeSet->bodyStates.data + base, (size_t)context->beltCount * sizeof( b3BodyState ) );
+	const b3Body* bodies = context->world->bodies.data;
+	for ( int i = 0; i < context->beltCount; ++i )
+	{
+		const b3Belt* belt = context->belts + i;
+		B3_ASSERT( 0 <= belt->body && belt->body < context->world->bodies.count );
+		B3_ASSERT( i == 0 || context->belts[i - 1].body < belt->body || ( context->belts[i - 1].body == belt->body && context->belts[i - 1].shape < belt->shape ) );
+		const b3Body* body = bodies + belt->body;
+		b3BodyState* state = awakeSet->bodyStates.data + base + i;
+		*state = b3_identityBodyState;
+		if ( body->setIndex == b3_awakeSet && body->type == b3_kinematicBody )
+		{
+			*state = awakeSet->bodyStates.data[body->localIndex];
+		}
+		state->linearVelocity = b3Add( state->linearVelocity, belt->velocity );
+		state->angularVelocity = b3Add( state->angularVelocity, belt->spin );
+	}
+}
+
+// The first of the belts that isn't before this body's shape, by which they're in order
+static int b3BeltFrom( const b3StepContext* context, int body, int shape )
+{
+	int from = 0, to = context->beltCount;
+	while ( from < to )
+	{
+		int middle = ( from + to ) / 2;
+		const b3Belt* belt = context->belts + middle;
+		if ( belt->body < body || ( belt->body == body && belt->shape < shape ) )
+		{
+			from = middle + 1;
+		}
+		else
+		{
+			to = middle;
+		}
+	}
+	return from;
+}
+
+static bool b3IsBelt( const b3StepContext* context, int at, int body, int shape )
+{
+	return at < context->beltCount && context->belts[at].body == body && context->belts[at].shape == shape;
+}
+
+int b3FindBeltState( const b3StepContext* context, int contactId, int side, int awakeIndex )
+{
+	const b3Contact* contact = context->world->contacts.data + contactId;
+	int body = contact->edges[side].bodyId;
+	int all = b3BeltFrom( context, body, -1 );
+	if ( all == context->beltCount || context->belts[all].body != body )
+	{
+		return awakeIndex;
+	}
+	int shape = side == 0 ? contact->shapeIdA : contact->shapeIdB;
+	int own = b3BeltFrom( context, body, shape );
+	return b3IsBelt( context, own, body, shape ) ? context->beltStates + own : b3IsBelt( context, all, body, -1 ) ? context->beltStates + all : awakeIndex;
+}
+
 static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* context )
 {
 	b3TracyCZoneNC( integrate_positions, "IntPos", b3_colorDarkSeaGreen, true );
@@ -335,6 +409,18 @@ static void b3IntegratePositionsTask( b3SolverBlock block, b3StepContext* contex
 		state->angularVelocity = spin;
 		state->deltaPosition = b3MulAdd( state->deltaPosition, h, v );
 		state->deltaRotation = b3IntegrateRotation( state->deltaRotation, b3MulSV( h, w ) );
+	}
+
+	// Purr: the state of a belt that goes along itself goes with the body's (b3LayBelts), and only that far
+	for ( int i = 0; i < context->beltCount; ++i )
+	{
+		const b3Body* body = bodies + context->belts[i].body;
+		int index = body->localIndex;
+		if ( body->setIndex == b3_awakeSet && block.startIndex <= index && index < block.startIndex + block.count )
+		{
+			states[context->beltStates + i].deltaPosition = states[index].deltaPosition;
+			states[context->beltStates + i].deltaRotation = states[index].deltaRotation;
+		}
 	}
 
 	b3TracyCZoneEnd( integrate_positions );
@@ -1960,6 +2046,7 @@ void b3Solve( b3World* world, b3StepContext* stepContext )
 		b3GraphColor* colors = graph->colors;
 
 		stepContext->sims = awakeSet->bodySims.data;
+		b3LayBelts( stepContext, awakeSet );
 		stepContext->states = awakeSet->bodyStates.data;
 
 		// count contacts, joints, and colors

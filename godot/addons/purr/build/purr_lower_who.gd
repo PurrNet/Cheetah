@@ -24,6 +24,7 @@ var _typed: Dictionary
 var _classes := {}   # the components of the code
 var _fields := {}    # "<Class>.<field>": its type
 var _given := {}     # a name: whether code gives it something past where it's declared
+var _places := {}    # each word of the code: where it is (_places_of)
 var _swaps := false  # whether any function gives a node back in one of its parameters
 var _space := ""     # the namespace the entered code is in
 var _head := ""      # its signature
@@ -158,7 +159,7 @@ func _declared(line: String, deep: int) -> void:
 			its = _is(value)
 			many = many or not value.ends_with("]") and its.get("who", {}).get("fields", []).any(func(field: String) -> bool: return _fields[field].begins_with("List<"))
 		var typed := _of_type(type)
-		if _is_given(name, many) or its.is_empty() or typed.has("who") and not its.get("who", {}).has("fields"):
+		if its.is_empty() or typed.has("who") and not its.get("who", {}).has("fields") or _is_given(name, many):
 			its = typed   # (which is what it is whatever it's given)
 		if _names.has(name) and _names[name].deep < deep:
 			its = {}   # (past this one the name is the outer one's again)
@@ -263,8 +264,22 @@ func _named(name: String) -> Array:
 func _is_given(name: String, many: bool) -> bool:
 	var key := name + ("[]" if many else "")
 	if not _given.has(key):
-		_given[key] = RegEx.create_from_string("(?<!\\w)%s(?!\\w)" % name).search_all(_code).any(func(m: RegExMatch) -> bool: return _gives(m.get_start(), m.get_end(), many))
+		_given[key] = _places_of(name).any(func(at: int) -> bool: return _gives(at, at + name.length(), many))
 	return _given[key]
+
+
+# Where the code has this name. A few hundred are found quicker each by itself than where every word is
+func _places_of(name: String) -> Array:
+	if _places.is_empty() and _given.size() < 200:
+		return RegEx.create_from_string("(?<!\\w)%s(?!\\w)" % name).search_all(_code).map(func(m: RegExMatch) -> int: return m.get_start())
+	if _places.is_empty():
+		var words := RegEx.create_from_string("\\w+")
+		var start := 0
+		for line in _code.split("\n"):
+			for m in words.search_all(line):
+				_places.get_or_add(m.get_string(), []).append(start + m.get_start())
+			start += line.length() + 1
+	return _places.get(name, [])
 
 
 func _gives(from: int, to: int, many: bool) -> bool:

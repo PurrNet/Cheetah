@@ -39,6 +39,7 @@ typedef struct heard_way {
         HEARD_MOVING,   // heard_set_moving
         HEARD_STEPPING, // heard_set_stepping
         HEARD_DOUBLING, // heard_set_doubling
+        HEARD_UNREAD,   // heard_tick_unread
         HEARD_KINDS
     } kind;             // What the game does with an input
     uint8_t forms;      // What the welcome says of the room's: 3 where nothing is said here
@@ -123,6 +124,7 @@ static void heard_sample(void *user, uint32_t tick, void *input)
 {
     const heard_room *room = user;
     uint8_t held[HEARD_INPUT] = {(uint8_t)(tick / 11u % 3u), (uint8_t)(tick / 29u % 2u), 0};
+    if (room && room->way.kind == HEARD_UNREAD) held[2] = (uint8_t)tick;
     if (room && room->game.spend_input) held[2] = tick % 3u != 0;
     if (room && room->way.kind == HEARD_STEPPING) held[1] = 0; // The others' alone are what's tried
     memcpy(input, held, HEARD_INPUT);
@@ -158,7 +160,8 @@ static void heard_open(heard_room *room, const uint32_t dice, const heard_way wa
         g->set_input = way.kind == HEARD_MOVING ? heard_set_moving : heard_set_stepping;
     }
     if (way.kind == HEARD_DOUBLING) g->set_input = heard_set_doubling;
-    static void (*const sanitizes[HEARD_KINDS])(void *) = {NULL, heard_sanitize_moving, heard_sanitize_stepping, heard_sanitize_doubling};
+    if (way.kind == HEARD_UNREAD) g->tick = heard_tick_unread, g->hash_world = heard_hash_unread, g->give_unread = heard_give_unread;
+    static void (*const sanitizes[HEARD_KINDS])(void *) = {NULL, heard_sanitize_moving, heard_sanitize_stepping, heard_sanitize_doubling, NULL};
     if (way.sanitizes) g->sanitize_input = sanitizes[way.kind];
     room->s = purr_session_create(&(purr_session_desc){.game = g, .sample = heard_sample, .user = room,
                                                        .now_ns = way.slow ? heard_clock : NULL, .guess_seconds = way.guess});
@@ -378,7 +381,7 @@ static void heard_close_tick(heard_room *room, const uint32_t at, uint32_t late,
         if (!(room->settled >> p & 1u)) room->past[tick % HEARD_KEPT][p][0] = 255; // None to differ from
     }
     room->game.tick(&room->world, NULL);
-    room->hashes[tick] = room->world.mix;
+    room->hashes[tick] = room->game.hash_world(&room->world);
     room->told[tick % HEARD_KEPT] = room->once[tick % HEARD_KEPT] = 0; // For the tick that has their place next
     room->closed++;
     if (tail) heard_write_waiting(room, &w);
@@ -409,6 +412,7 @@ static heard_played heard_match(const uint32_t dice, heard_way way)
         for (uint32_t p = 1; p < HEARD_PLAYERS; p++) {
             if (!heard_roll(&room, 15)) room.now[p][heard_roll(&room, HEARD_INPUT)] = (uint8_t)heard_roll(&room, 3);
             if (way.kind == HEARD_MOVING) room.now[p][2] = (uint8_t)heard_roll(&room, 2);
+            if (way.kind == HEARD_UNREAD && step / 40u % 3u) room.now[p][2] = (uint8_t)step; // It walks, and stands at times
             uint8_t input[HEARD_INPUT];
             memcpy(input, room.now[p], HEARD_INPUT);
             const bool broken = heard_roll(&room, 100) < way.broken;
@@ -478,7 +482,7 @@ static heard_played heard_match(const uint32_t dice, heard_way way)
 
 PURR_TEST(early_inputs_never_change_a_closed_tick)
 {
-    for (uint32_t i = 0; i < 256; i++) {
+    for (uint32_t i = 0; i < 320; i++) {
         const heard_way way = {
             .told = i % 5 == 0 ? 100 : 30 + i % 70, .replaced = i % 3 ? i % 20 : 0, .broken = i % 4 ? i % 5 : 0,
             .relay_late = i % 7 ? i % 9 : 0, .uneven = i % 6, .deltas = i % 2, .slow = i / 2 % 2, .leaves = i / 4 % 2,
@@ -520,12 +524,75 @@ static void heard_run(heard_room *room, const uint32_t ticks)
     PURR_CHECK(room->reports == room->closed && !room->wrong && !room->closes);
 }
 
+// What no tick reads is another in every tick of theirs, and no tick runs again for it: told early or only with its tick,
+// told and then not had by its tick, or replaced. Each newest tick still shows the last there was of it.
+PURR_TEST(early_inputs_nobody_reads_run_nothing_again)
+{
+    for (uint32_t i = 0; i < 8; i++) {
+        static heard_room room;
+        heard_open(&room, i + 3u, (heard_way){.kind = HEARD_UNREAD, .deltas = i % 2});
+        heard_run(&room, 50);
+        const uint32_t again = purr_session_status_of(room.s).client.again_ticks;
+        uint8_t closed[HEARD_PLAYERS] = {0};
+        for (uint32_t step = 50; step < 250; step++) {
+            uint32_t late = 0;
+            for (uint32_t p = 1; p < HEARD_PLAYERS; p++) {
+                room.now[p][2] = (uint8_t)(step * (p + 1u));
+                heard_play(&room, p, step + 2u, room.now[p]);
+                if (i / 2 % 2) heard_tell(&room, p, step + 2u);
+                if (i / 4 && !heard_roll(&room, 4)) late |= 1u << p; // It was told in vain
+            }
+            heard_tell_now(&room, step);
+            heard_close_tick(&room, step, late, 0, false);
+            for (uint32_t p = 1; p < HEARD_PLAYERS; p++) closed[p] = room.world.inputs[p][2];
+            room.step = step;
+            purr_session_update(room.s, heard_at(step));
+            const heard_world *shown = purr_session_world(room.s);
+            PURR_REQUIRE(shown->tick > step + 3u);
+            for (uint32_t p = 1; p < HEARD_PLAYERS; p++) {
+                PURR_CHECK(shown->inputs[p][2] == (i / 2 % 2 ? (uint8_t)(step * (p + 1u)) : closed[p]));
+            }
+        }
+        PURR_CHECK(room.reports == room.closed && !room.wrong && !room.closes);
+        PURR_CHECK(purr_session_status_of(room.s).client.again_ticks == again);
+        purr_session_destroy(room.s);
+    }
+}
+
 // Player `p`'s input of `tick` comes to the relay and is told at once
 static void heard_news(heard_room *room, const uint32_t p, const uint32_t tick, const uint8_t input[HEARD_INPUT])
 {
     heard_play(room, p, tick, input);
     PURR_CHECK(heard_tell(room, p, tick));
     heard_tell_now(room, room->step);
+}
+
+// A tick was predicted with an input that another then came for, and closed with none: it runs again without either, also
+// where the two only differ in what no tick reads, or the tick closes in the very update the second comes in
+PURR_TEST(early_inputs_replaced_and_then_not_had_run_again)
+{
+    for (uint32_t i = 0; i < 8; i++) {
+        static heard_room room;
+        heard_open(&room, i + 3u, (heard_way){.kind = i % 2 ? HEARD_UNREAD : HEARD_PLAIN});
+        heard_run(&room, 50);
+        const uint32_t tick = purr_session_status_of(room.s).client.predicted_tick - 1u;
+        PURR_REQUIRE(tick > room.closed);
+        heard_news(&room, 1, tick, (const uint8_t[HEARD_INPUT]){1, 0, 10});
+        for (uint32_t step = 50; step <= tick; step++) {
+            if (step + (i / 4 ? 0u : 1u) == tick) {
+                PURR_CHECK(((const heard_world *)purr_session_world(room.s))->inputs[1][0] == 1);
+                room.once[tick % HEARD_KEPT] = 0;
+                room.step = step;
+                heard_news(&room, 1, tick, (const uint8_t[HEARD_INPUT]){i / 2 % 2 ? 2 : 1, 0, 20});
+            }
+            for (uint32_t p = 1; p < HEARD_PLAYERS; p++) if (p != 1 || step != tick) heard_play(&room, p, step, room.now[p]);
+            heard_close_tick(&room, step, step == tick ? 1u << 1 : 0u, 0, false);
+            room.step = step;
+            purr_session_update(room.s, heard_at(step));
+        }
+        heard_run(&room, 20);
+        purr_session_destroy(room.s);
+    }
 }
 
 // It shows at once, stays through the ticks after it, and the closed tick that has it runs nothing again

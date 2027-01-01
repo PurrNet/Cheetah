@@ -113,3 +113,5 @@ Entity Ogre_as(World world, Entity e)
 {
     return world.Has<Ogre>(e) ? e : default;
 }
+
+// plain values: 

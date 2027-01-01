@@ -1,0 +1,178 @@
+// `purr_ref`, a front end's word for another name of a place (compiler/src/refs.h): what's read by one after the place
+// changed is what the place has now, as in the languages that have such names. Board.said is what each read, in order,
+// which named_places_test.c has from the same code in C++.
+scene Main { }
+
+struct Item { int id; int count; List<int> tags; }
+
+component Hero {
+    int hp;
+    int mp;
+    int slot;
+    float3 at;
+    List<Item> items;
+    Map<int, Item> known;
+    Item left;
+    Item right;
+    Entity<Hero> other;
+}
+
+singleton Board { List<int> said; }
+
+void Say(int n, mut Board board) { board.said.Add(n); }
+
+// ...a parameter's, which its own code changes, or code it calls
+void Heal(purr_ref int by) given (mut Hero self) { self.hp += by; self.hp += by; }
+void Hurt(purr_ref int by) given (mut Hero self) { self.hp -= by; self.mp -= by; self.hp -= by; }
+void Use(purr_ref Item it, mut Board board) given (mut Hero self) { self.items[0].count += 5; self.left.count += 1; Say(it.count, board); }
+void Through(purr_ref Item it, mut Board board) given (mut Hero self) { Use(it, board); Say(it.count + 1000, board); }
+int Before(purr_ref Item it) given (mut Hero self) { int was = it.count; self.items[0].count = 1; return was; }
+int Give(purr_ref Item it, int more) given (mut Hero self) { self.items[0].count += 5; return it.count + more; }
+void Merge(mut Item self, purr_ref Item from) { self.count += from.count; self.id += from.count; }
+int Total(purr_ref Item it, int more) { return it.count + more; }
+void Spend(int by) given (mut Hero self) { self.mp -= by; }
+int Paid(int by) given (mut Hero self) { Spend(by); self.slot = 0; return by; }
+int Tags(purr_ref Item it) given (mut Hero self) { self.items[1].tags.Add(9); return it.tags.count; }
+
+// Two that are one place, both changed
+void Both(mut int a, mut int b) { a += 1; b += 10; a += b; }
+void Swap(mut Item a, mut Item b) { var kept = a; a = b; b = kept; }
+void Find(int n, out int at) { at = n * 2; }
+
+// A function that gives one
+Item Best(Hero self) purr_ref { return self.items[self.slot]; }
+Item More(purr_ref Item a, purr_ref Item b) purr_ref { return a.count > b.count ? a : b; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    var other = Spawn(Hero { hp = 9, items = [Item { count = 70 }, Item { count = 71 }] });
+    Spawn(Hero { hp = 100, mp = 50, items = [Item { id = 1, count = 5, tags = [1] }, Item { id = 2, count = 7, tags = [2, 3] }],
+                 left = Item { id = 8, count = 1 }, right = Item { id = 9, count = 2 }, other = other });
+}
+
+system Go(mut Hero self, mut Board board, mut World world)
+{
+    if (self.hp != 100 || board.said.count > 0) return;
+    self.known[4] = Item { id = 4, count = 40 };
+
+    // A local's: read before the change alone it's a copy, and after it the place
+    purr_ref Item was = self.items[0];
+    Say(was.count, board);
+    self.items[0].count = 6;
+    purr_ref Item whole = self.items[1];
+    purr_ref int some = whole.count;
+    self.items[1].count = 21;
+    Say(some, board);
+    mut int i = 0;
+    purr_ref Item first = self.items[i]; // Found once
+    i = 1;
+    self.items[0].count += i;
+    Say(first.count, board);
+    purr_ref float x = self.at.x;
+    self.at = float3(3, 4, 5);
+    Say(int(x), board);
+
+    // One of two places, picked once
+    purr_ref int least = self.hp > 30 ? self.hp : self.mp;
+    self.hp = 20;
+    Say(least, board);
+    purr_ref Item one = self.slot > 5 ? self.items[self.slot + 9] : self.right;
+    self.right.count = 77;
+    Say(one.count, board);
+    Hurt(self.hp > 5 ? self.hp : self.mp);
+    Say(self.hp, board);
+    Say(self.mp, board);
+    self.hp = 20;
+
+    // A loop's
+    foreach (purr_ref var item in self.items) {
+        if (item.id == 1) { self.items[1].count = 30; continue; }
+        Say(item.count, board);
+    }
+    foreach (purr_ref var e in self.known) { self.known[4].count += e.key; Say(e.value.count, board); }
+    for (mut int n = 0; n < 3; n += 1) {
+        purr_ref Item now = self.items[n % 2];
+        if (n == 1) { self.items[n].count = 90; continue; }
+        Say(now.count, board);
+    }
+    self.items.Sort(a, b) { return a.count > b.count; }
+    Say(first.count, board);
+
+    // A parameter's
+    Heal(self.hp);
+    Say(self.hp, board);
+    Use(self.items[0], board);
+    Through(self.items[0], board);
+    Use(self.items[1], board);
+    Say(Before(self.items[0]), board);
+    Merge(self.left, self.left);
+    Say(self.left.count, board);
+    Say(self.left.id, board);
+    Merge(self.items[0], self.items[0]);
+    Say(self.items[0].count, board);
+    Say(Tags(self.items[1]), board);
+    Say(Give(self.slot == 0 ? self.items[self.slot] : self.left, 100) + Give(self.slot == 1 ? self.items[0] : self.left, 200), board);
+    if (self.hp > 0 && Give(self.slot == 0 ? self.items[self.slot] : self.left, 0) > 5) Say(self.items[0].count, board);
+
+    // Elements handed to change
+    Both(self.hp, self.hp);
+    Say(self.hp, board);
+    Both(self.items[0].count, self.items[1].count);
+    Say(self.items[0].count, board);
+    Both(self.items[self.slot].count, self.items[0].count);
+    Say(self.items[0].count, board);
+    Swap(self.items[0], self.items[1]);
+    Say(self.items[0].id, board);
+    Find(4, out self.items[1].count);
+    Say(self.items[1].count, board);
+
+    // What a function gives, before anything changes
+    purr_ref Item best = Best(self);
+    Say(best.count, board);
+    self.items[0].count = 3;
+    purr_ref Item more = More(self.items[0], self.items[1]);
+    Say(more.count, board);
+
+    // Another entity's
+    Heal(world.Get<Hero>(self.other).hp) at self.other;
+    Say(world.Get<Hero>(self.other).hp, board);
+    Use(world.Get<Hero>(self.other).items[0], board) at self.other;
+    Say(world.Get<Hero>(self.other).items[0].count, board);
+    Say(Total(world.Get<Hero>(self.other).items[0], Paid(3)), board); // (What's paid is no item of any Hero's)
+}
+
+// Elements handed to change in a loop, whose lists are looked up once before it
+struct Adder { int by; void Raise(mut int to) { to += by; } }
+singleton Rounds { List<int> row = [1, 2, 3]; List<int> was; Adder adder = Adder { by = 5 }; int[4] four; int count; bool ran; }
+
+int Doubled(mut int to) { to = to * 2 + 1; return to; }
+bool Nine(out int to) { to = 9; return true; }
+
+system Round(mut Rounds rounds)
+{
+    if (rounds.ran) return;
+    rounds.ran = true;
+    while (Doubled(rounds.row[2]) < 90) rounds.count += 1;
+    for (mut int i = 0; i < 3; i += 1) { rounds.row[i] += 1; Doubled(rounds.row[i]); }
+    for (mut int i = 0; i < 4; i += 1) Doubled(rounds.four[i]);
+    rounds.was = rounds.row; // One list in memory, until one of them changes
+    for (mut int i = 0; i < 3; i += 1) rounds.adder.Raise(rounds.row[i]);
+    if (Nine(out rounds.row[1])) Nine(out rounds.four[2]);
+}
+
+// What a function only reads is as it was handed, also where another argument is a part of it that changes
+singleton Table { List<List<int>> rows = [[1, 2, 3], [4], [5]]; List<int> alone = [1, 2, 3]; bool ran; }
+
+void Copy(mut List<int> row, List<List<int>> rows) { row.Add(1); row.Add(rows[0].count); }
+void Same(mut List<int> row, List<int> same) { row.Add(1); row.Add(same.count); }
+void Whole(mut List<int> row, Table table) { row.Add(1); row.Add(table.rows[0].count); }
+
+system Order(mut Table table)
+{
+    if (table.ran) return;
+    table.ran = true;
+    Copy(table.rows[0], table.rows);
+    Whole(table.rows[0], table);
+    Same(table.rows[1], table.rows[1]);
+    Same(table.alone, table.alone);
+}

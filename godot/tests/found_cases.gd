@@ -57,6 +57,20 @@ func _initialize() -> void:
 		["deep/bow", "great_sword", "sword", "wrong"], ["return [0, 1, 2];"], ["PGD0087 "])
 	_case("...as is one whose shapes the match hasn't", MAKES, ["deep/bow", "great_sword", "sword", "wrong"], ["damage = 9"], ["PGD0087 "], ["(path == \"res://tests/found_case/wrong.tscn\")"])
 
+	# A field may hold a Resource of a class that extends the one it names: its row says which, and one whose script has no name is said
+	_write(DIR + "blade.gd", "extends Resource\n\n@export var damage := 1\n")
+	_write(DIR + "long_blade.gd", "extends \"%sblade.gd\"\n" % DIR)
+	var rows := PurrBuildResources.new([{"name": "Blade", "file": DIR + "blade.gd", "fields": []}], func(_value: Variant, _shape: int) -> String: return "")
+	for script: String in ["blade", "long_blade"]:
+		_check("the row of a " + script, rows.row(_held(script)), "default" if script == "long_blade" else "Blade.Row_tests__found_case__blade")
+	_check("...and one whose script has no class name is said", rows.problems.size(), 1)
+	_check("...with what to do", rows.problems.size() == 1 and rows.problems[0].message.contains("long_blade.tres") and rows.problems[0].message.contains("extends Blade"), true)
+	rows = PurrBuildResources.new([{"name": "Blade", "file": DIR + "blade.gd", "row": "Blade", "number": 1, "last": 2, "fields": []},
+		{"name": "LongBlade", "file": DIR + "long_blade.gd", "row": "Blade", "number": 2, "last": 2, "fields": []}], func(_value: Variant, _shape: int) -> String: return "")
+	for script: String in ["blade", "long_blade"]:
+		_check("the row of a named " + script, rows.row(_held(script)), "Blade.Row_tests__found_case__" + script)
+	_check("a path of the first class gives either, and one of the second its own", [rows.text(["Blade"]).count("if (path =="), rows.text(["LongBlade"]).count("if (path ==")], [2, 1])
+
 	var scenes := ["res://a/sword.tscn", "res://b/bow.tscn"]
 	_check("an export of everything has them", PurrExport.left_out(scenes, 0, [], "", ""), [])
 	_check("one of chosen scenes lacks the others", PurrExport.left_out(scenes, 1, ["res://a/sword.tscn"], "", ""), ["res://b/bow.tscn"])
@@ -64,6 +78,8 @@ func _initialize() -> void:
 	_check("...nor what its filter adds", PurrExport.left_out(scenes, 1, [], "b/*, *.json", ""), ["res://a/sword.tscn"])
 	_check("one that leaves chosen files out lacks those", PurrExport.left_out(scenes, 3, ["res://a/sword.tscn"], "", ""), ["res://a/sword.tscn"])
 	_check("...and what a filter leaves out", PurrExport.left_out(scenes, 0, [], "", "*bow.tscn"), ["res://b/bow.tscn"])
+	_check("what the match's code loads", PurrExport.loaded_in({"scenes": [{"path": "res://a.tscn", "found": true}, {"path": "res://b.tscn"},
+		{"path": "res://c.tscn", "found": true, "unfit": true}], "rows_loaded": ["res://knife.tres"]}), ["res://a.tscn", "res://knife.tres"])
 	print("%d of %d scenes found by their paths as they should be" % [cases - failed, cases])
 	quit(1 if failed > 0 else 0)
 
@@ -134,3 +150,11 @@ func _case(name: String, body: String, made: Array, want := [], problems := [], 
 		var out := OS.get_cmdline_user_args()[0]
 		DirAccess.make_dir_recursive_absolute(out)
 		_write(out.path_join("%d.purr" % cases), lower.text)
+
+
+# One of a script's, as a file would have it
+func _held(script: String) -> Resource:
+	var one := Resource.new()
+	one.set_script(load(DIR + script + ".gd"))
+	one.take_over_path(DIR + script + ".tres")
+	return one

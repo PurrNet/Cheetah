@@ -1,0 +1,14 @@
+// expect: :12:25: error: 'best' may be gone after this change
+// expect: read what you need of it first
+scene Main { }
+struct Item { int id; int count; }
+component Hero { int slot; List<Item> items; Item left; }
+Item Best(Hero self) purr_ref { return self.items[self.slot]; }
+system Go(mut Hero self)
+{
+    purr_ref Item first = Best(self); // Read before anything changes
+    self.left.count = first.count;
+    purr_ref Item best = Best(self);
+    self.items[0].count = 7;
+    self.left.count = best.count;
+}

@@ -27,16 +27,20 @@ component Rocks
 [Tick]
 system Rocks_Count(mut Rocks rocks, query (with Rock) everyRock)
 {
-    mut int count = 0;
-    foreach (var rock in everyRock)
-    {
-        count += 1;
-    }
-    rocks.rocks = count;
-    mut int count2 = 0;
-    foreach (var rock in everyRock)
-    {
-        count2 += 1;
-    }
-    if (count2 > 3) rocks.many = true;
+    rocks.rocks = purr_value {
+        mut int count = 0;
+        foreach (var rock in everyRock)
+        {
+            count += 1;
+        }
+        return count;
+    };
+    if (purr_value {
+        mut int count2 = 0;
+        foreach (var rock in everyRock)
+        {
+            count2 += 1;
+        }
+        return count2;
+    } > 3) rocks.many = true;
 }

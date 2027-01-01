@@ -13,6 +13,19 @@
 #if PACKAGE_NAMED_Pieces || PACKAGE_TILES || PACKAGE_DECLARED
 #define PIECES
 #endif
+// How shapes mix their friction and bounce (Mixing), only in a game where one of them says how
+#if PACKAGE_NAMED_Mixing
+#define MIXES
+#endif
+// ...and how the others do (Physics.frictionMix, bounceMix), only in one that says so, as most engines' bakes do
+#if PACKAGE_NAMED_frictionMix || PACKAGE_NAMED_bounceMix
+#define WORLD_MIXES
+#endif
+// Bodies whose surface goes while they stay where they are (Belt), only in a game that has one
+#if PACKAGE_NAMED_Belt
+#define BELTS
+#endif
+
 namespace Box2D;
 
 // Where the package's systems are in a tick: all of them are one stage, in
@@ -337,6 +350,7 @@ singleton Physics
     [Native] Map<Entity, Fixtures> fixtures;
     [Native] List<byte> topology;
     [Native] bool topologyChanged; // Entities changed, or came or went: what's Box2D's is looked over
+    [Native] bool mixed; // A shape was told to mix otherwise than usual (Mixing) at some time
     [Native] long shardMoves; // How many entities came to this shard or left it, as the last tick had it (purr_shard_moves_now)
     // In a sharded world: Box2D's copies of other shards' bodies near this
     // one's border, by entity, and whose each copy is (CopyBodies)
@@ -355,6 +369,12 @@ singleton Physics
 #if PACKAGE_NAMED_engineTurnLimit // Only in a game that has one, which only an engine's bake writes
     // Unity's Max Rotation Speed: how far a body turns in a step at most, in degrees, where maxSpin is negative
     float engineTurnLimit = -1; // The package's own
+#endif
+#if WORLD_MIXES
+    // How two shapes that say nothing of it themselves (Mixing) mix, for a host whose engine mixes otherwise than Box2D. A
+    // change wakes every body
+    Mix frictionMix;
+    Mix bounceMix;
 #endif
 
     // A prepared, read-only scene: opted-in bodies at the presented time,
@@ -1543,7 +1563,7 @@ extern float LengthUnits();
 
 [NativeName("b2t_step")]
 extern long StepWorld(float dt, int substeps, float2 gravity, float contactStiffness, float contactDamping, float contactSpeed, float bounceSpeed,
-                      float hitSpeed, bool sleeping, bool dampFirst, float spinLimit);
+                      float hitSpeed, bool sleeping, bool dampFirst, float spinLimit, Mix frictionMix, Mix bounceMix);
 
 [NativeName("b2t_image")]
 extern int WriteImage(out List<byte> image);
@@ -1868,6 +1888,9 @@ struct CopyPart
 // The shapes an entity has, on a copy
 void CopyShapes(World world, Entity entity, long body)
 {
+#if MIXES
+    int had = CountCopied(body);
+#endif
     if (world.TryGet<Box>(entity, out var box) && !box.off) CopyBox(body, box);
     if (world.TryGet<Circle>(entity, out var circle) && !circle.off) CopyCircle(body, circle);
     if (world.TryGet<Capsule>(entity, out var capsule) && !capsule.off) CopyCapsule(body, capsule);
@@ -1881,6 +1904,9 @@ void CopyShapes(World world, Entity entity, long body)
         CollisionFilter open = default;
         MakePieces(default, body, group.points, group.points.count, group.all, group.all.count, none, LikeOf(pieces), open, false, out _);
     }
+#endif
+#if MIXES
+    if (world.TryGet<Mixing>(entity, out var mixing)) MixCopied(body, had, mixing);
 #endif
 }
 
@@ -2458,6 +2484,16 @@ float SpinLimit(Physics physics, float dt)
     return -1;
 }
 
+// How the friction, or the bounce, of shapes that don't say it mixes in the step
+Mix StepMix(Physics physics, bool bounce)
+{
+#if WORLD_MIXES
+    return bounce ? physics.bounceMix : physics.frictionMix;
+#else
+    return Mix.Usual;
+#endif
+}
+
 // The step, and Box2D's state after it into the match. It isn't named Step,
 // so that a game's [Before(Step)] is an error and not a place in the middle of
 // these, after what code wrote has gone to Box2D: the stage is what to name.
@@ -2466,7 +2502,7 @@ system Simulate(Time time, mut Physics physics)
 {
     long stamp = StepWorld(time.dt, physics.substeps, physics.gravity, physics.contactStiffness, physics.contactDamping,
                            physics.contactSpeed, physics.bounceSpeed, physics.hitSpeed, physics.sleeping, physics.dampFirst,
-                           SpinLimit(physics, time.dt));
+                           SpinLimit(physics, time.dt), StepMix(physics, false), StepMix(physics, true));
     physics.moved = stamp != physics.stamp;
     if (!physics.moved) return;
     physics.stamp = stamp;
@@ -3766,6 +3802,41 @@ component CollisionFilter
 // none): the step has it say what the body's entity's says. A part without this has a filter of its own.
 [Sparse]
 component FiltersAsBody { }
+// How the friction, or the bounce, of two shapes that touch becomes one. Where the two ask for different ways, the later
+// here counts, as in Unity's 2D physics.
+enum Mix
+{
+    // As the world has it (Physics.frictionMix, bounceMix), and where that is Usual too, Mean for friction and Maximum for
+    // bounce, and it ranks as they do
+    Usual,
+    Average,
+    Mean, // The square root of the one times the other
+    Multiply,
+    Minimum,
+    Maximum,
+    Added, // The two together, 1 at most (Godot's bounce)
+    Own, // This shape's, whatever the other's is: the larger where both ask for it (Godot's Rough)
+    Taken // This shape's taken from the other's, from 0 to 1, and none where both ask for it (Godot's Absorbent)
+}
+
+// How the entity's shapes mix with those they touch, where it isn't as usual. A Part's shapes go by the Part's own.
+[Before(PhysicsStages.Step)]
+component Mixing
+{
+    Mix friction;
+    Mix bounce;
+}
+
+// The surface of a static or a kinematic body goes this fast, and the body doesn't: a conveyor belt, a turntable. What touches it
+// is rubbed, held and pushed as by a body that moves so, on top of how fast this one does. It wakes nothing: what fell asleep on it
+// before it started stays as it is till something else wakes it. A Part's own is for its shapes alone, in place of its body's.
+[Before(PhysicsStages.Step)]
+component Belt
+{
+    float2 velocity; // Along the world's axes, whichever way the body is turned
+    float spin; // Around the body's place, in radians a second
+}
+
 // A one-way platform (Unity's PlatformEffector2D): the entity's shapes are solid to a shape that touches them from
 // within `arc` about their up, which is their body's up turned `angle` (both in radians, counterclockwise), edges
 // included; one that comes at them from anywhere else passes through, and goes on passing through for as long as it
@@ -3992,6 +4063,79 @@ extern system ConfigureBodies(Body body, mut Physics physics);
 [Stage(PhysicsStages.Step, 19)]
 [NativeName("b2t_keep_one_way")]
 extern system KeepOneWay(OneWay oneWay, mut Physics physics);
+
+#if BELTS
+[NativeName("b2t_lay_belt")]
+extern void LayBelt(Entity entity, long body, long shape, float2 velocity, float spin, mut long stamp);
+
+bool Goes(Belt belt) { return !(belt.velocity == float2(0, 0) && belt.spin == 0); }
+
+// The body of an entity this step has, which is a copy of another shard's
+long SteppedBody(Entity entity, long own, Physics physics)
+{
+    if (!Shards.on || Shards.Owns(entity)) return own;
+    return physics.copies.TryGet(entity, out var copy) ? copy.body : 0;
+}
+
+// The step's belts, of which it's told anew each time (belts.inc)
+[Stage(PhysicsStages.Step, 19)]
+system LayBelts(World world, mut Physics physics, query (Belt belt, Body body) belts, query (Belt belt, Part part) parts)
+{
+    foreach (var row in belts)
+    {
+        long body = SteppedBody(row.entity, row.body.id, physics);
+        if (body != 0 && Goes(row.belt)) LayBelt(row.entity, body, 0, row.belt.velocity, row.belt.spin, physics.stamp);
+    }
+    foreach (var row in parts)
+    {
+        Entity of = row.part.of;
+        if (!world.TryGet<Body>(of, out var on) || !Goes(row.belt) && !world.Has<Belt>(of)) continue;
+        long body = SteppedBody(of, on.id, physics);
+        if (body == 0) continue;
+        if (physics.fixtures.TryGet(row.entity, out var held))
+        {
+            foreach (var kind in held.shapes) foreach (long shape in kind.shapes) LayBelt(row.entity, body, shape, row.belt.velocity, row.belt.spin, physics.stamp);
+        }
+        else if (physics.copiedParts.TryGet(row.entity, out var copied))
+        {
+            foreach (long shape in copied.shapes) LayBelt(row.entity, body, shape, row.belt.velocity, row.belt.spin, physics.stamp);
+        }
+    }
+}
+#endif
+
+#if MIXES
+// Each shape told how it mixes before the step: written only where it isn't so already (mixing.inc)
+[Stage(PhysicsStages.Step, 19)]
+[ByChunk]
+[NativeName("b2t_keep_mixing")]
+extern system KeepMixing(Mixing mixing, mut Physics physics);
+
+[NativeName("b2t_mixes")]
+extern bool Mixes(long shape);
+[NativeName("b2t_unmix")]
+extern void Unmix(long shape, mut long stamp);
+[NativeName("b2t_mix_copied")]
+extern void MixCopied(long body, int had, in Mixing mixing);
+
+// ...and the usual way again, where the entity's Mixing was taken away
+[Stage(PhysicsStages.Step, 19)]
+system ForgetMixing(World world, mut Physics physics)
+{
+    if (!physics.mixed || !physics.topologyChanged) return;
+    foreach (var entry in physics.fixtures)
+    {
+        if (world.Has<Mixing>(entry.key)) continue;
+        foreach (var fixture in entry.value.shapes)
+        {
+            foreach (long shape in fixture.shapes)
+            {
+                if (Mixes(shape)) Unmix(shape, physics.stamp);
+            }
+        }
+    }
+}
+#endif
 
 // The body of an entity that's off out of the world (off.inc): seen by TurnOff every tick its entity is off, and taken
 // out the first, after what code wrote has gone to Box2D. Taking it out changes C's world, which the world's stamp is
@@ -4263,6 +4407,231 @@ system SpendTargets(mut Target target)
     if (!(target.moves || target.turns)) return;
     target.moves = false;
     target.turns = false;
+}
+
+// ---------------------------------------------------------------------------
+// A character that runs along the ground by its own code (Unity's PurrCharacterController2D): beside a kinematic Body, its
+// shapes and a Target, SimpleMove(character, speed) runs it at `speed` along whatever ground it's on, to the right above 0,
+// in this tick's step. It follows ground that turns under it up to `slopeLimit` at a time, so one that runs fast enough
+// goes up a wall and around a loop, and what turns more sharply than that is a wall. Off the ground it falls. A tick that
+// doesn't call it leaves it where it is.
+// ---------------------------------------------------------------------------
+[Before(PhysicsStages.Step)]
+component CharacterController
+{
+    float slopeLimit = 45; // In degrees: the steepest ground it stands on, and the sharpest corner it runs over
+    float stickSpeed = 5; // Slower than this, it falls off ground steeper than slopeLimit
+    float gravityScale = 1;
+    int layerMask = -1; // The layers it walks on and is stopped by, of those its CollisionFilter meets
+    float2 velocity; // Set to go off the ground, it does (a jump)
+    float2 groundNormal = float2(0, 1); // The way out of the ground it's on, or up
+    float groundSpeed; // How fast it goes along the ground, to the right above 0; in the air, along x
+    bool isGrounded;
+    float asked; // The package's own: the speed SimpleMove was given, until the step has taken it
+    bool moves;
+}
+
+void SimpleMove(mut CharacterController character, float speed)
+{
+    character.asked = speed;
+    character.moves = true;
+}
+
+const float CharacterSkin = 0.015; // How far it's kept from what it touches: over Box2D's slop, so that no cast starts in it
+const float CharacterPiece = 0.15; // How far it goes along the ground before it looks for it again
+const float CharacterLeaves = 0.01; // A velocity off the ground faster than this takes it off
+
+// One on its way through a step
+struct Walk
+{
+    float2 at;
+    float angle;
+    float2 normal;
+    float2 velocity;
+    float time; // Of the step, left
+    bool grounded;
+}
+
+float2 AlongGround(float2 normal) { return float2(normal.y, -normal.x); }
+
+// The first of what its body meets on `way`, turned as it is: what it touches and goes along or away from isn't in it
+bool CharacterMeets(Physics physics, Body body, QueryFilter filter, float2 at, float angle, float2 way, out RayHit hit)
+{
+    physics.CastAll(body, at, angle, way, out var hits, filter);
+    foreach (var each in hits)
+    {
+        if (Math.Dot(each.normal, way) >= -0.00001) continue;
+        hit = each;
+        return true;
+    }
+    hit = default;
+    return false;
+}
+
+// Out of what it starts in: a floor that rose, or a wall it was put in or turned into
+void TakeOut(Physics physics, Body body, QueryFilter filter, mut Walk walk)
+{
+    for (int i = 0; i < 4; i++)
+    {
+        physics.CastAll(body, walk.at, walk.angle, walk.normal * -0.001, out var hits, filter);
+        mut float2 most = float2(0);
+        foreach (var each in hits)
+        {
+            if (Math.LengthSq(each.normal) > 0.5) continue; // (it's beside it, not in it)
+            var apart = physics.Distance(body, walk.at, walk.angle, each.part);
+            if (!apart.valid) continue;
+            float2 out_ = (apart.overlapped ? -apart.normal : apart.normal) * (CharacterSkin - apart.distance);
+            if (apart.distance < CharacterSkin && Math.LengthSq(out_) > Math.LengthSq(most)) most = out_;
+        }
+        if (Math.LengthSq(most) < 0.0000001) return;
+        walk.at += most;
+    }
+}
+
+// Whether one at `at`, on its way over `corner`, has ground past it that doesn't turn away too sharply: a round shape touches a
+// corner at every angle in turn, so what's asked is the ground past it, under the body's middle. At an edge there is none.
+bool OverCorner(Physics physics, Body body, QueryFilter filter, float level, bool sticks, float2 at, float2 corner, float2 normal)
+{
+    float2 from = at - normal * (Math.Dot(at - corner, normal) - CharacterPiece);
+    float2 to = from - normal * (CharacterPiece * (1.2 + Math.Min(1 / level, 6)));
+    return physics.Raycast(from, to, out var past, body, filter) && (!sticks || Math.Dot(past.normal, normal) >= level);
+}
+
+// Down onto the ground from a little over it, turned with it: false where there is none as near, or it turns away too sharply
+bool OntoGround(Physics physics, Body body, QueryFilter filter, float level, float speed, bool sticks, mut Walk walk)
+{
+    for (int i = 0; i < 3; i++)
+    {
+        mut float lift = CharacterPiece;
+        if (CharacterMeets(physics, body, filter, walk.at, walk.angle, walk.normal * lift, out var above)) lift = Math.Max(lift * above.fraction - CharacterSkin, 0);
+        float2 from = walk.at + walk.normal * lift;
+        float2 down = walk.normal * -(lift + CharacterPiece + CharacterSkin);
+        if (!CharacterMeets(physics, body, filter, from, walk.angle, down, out var ground) || Math.Dot(ground.normal, walk.normal) < level) return false;
+        float2 at = from + down * ground.fraction;
+        if (Math.Dot(ground.normal, AlongGround(walk.normal)) * speed > 0.001
+            && !OverCorner(physics, body, filter, level, sticks, at, ground.point, walk.normal)) return false;
+        walk.at = at + ground.normal * CharacterSkin;
+        bool turned = Math.Dot(ground.normal, walk.normal) < 0.99999;
+        walk.normal = ground.normal;
+        if (!body.fixedRotation) walk.angle = Math.Atan2(-walk.normal.x, walk.normal.y);
+        if (!turned || body.fixedRotation) return true;
+    }
+    return true;
+}
+
+void RunAlong(Physics physics, Body body, QueryFilter filter, float level, float stickSpeed, mut Walk walk)
+{
+    mut float speed = Math.Dot(walk.velocity, AlongGround(walk.normal));
+    for (int i = 0; i < 256; i++)
+    {
+        bool sticks = Math.Abs(speed) >= stickSpeed;
+        if (!OntoGround(physics, body, filter, level, speed, sticks, walk) || !sticks && walk.normal.y < level)
+        {
+            walk.grounded = false;
+            walk.velocity = AlongGround(walk.normal) * speed;
+            return;
+        }
+        walk.velocity = AlongGround(walk.normal) * speed;
+        float left = Math.Abs(speed) * walk.time;
+        if (left < 0.00001) break;
+        float piece = Math.Min(left, CharacterPiece);
+        float2 along = AlongGround(walk.normal) * (speed > 0 ? 1.0 : -1.0);
+        mut float goes = piece;
+        if (CharacterMeets(physics, body, filter, walk.at, walk.angle, along * (piece + CharacterSkin * 4), out var hit))
+        {
+            float into = -Math.Dot(hit.normal, along);
+            goes = Math.Clamp(hit.fraction * (piece + CharacterSkin * 4) - CharacterSkin / Math.Max(into, 0.25), 0, piece);
+            if (goes < piece)
+            {
+                // Ground that rises ahead of it is the ground it goes on along, and any other a wall
+                bool rises = Math.Dot(hit.normal, walk.normal) >= level && (sticks || hit.normal.y >= level);
+                if (rises) walk.normal = hit.normal;
+                else speed = 0;
+            }
+        }
+        walk.at += along * goes;
+        walk.time -= speed == 0 ? walk.time : goes / Math.Abs(speed);
+    }
+    walk.velocity = AlongGround(walk.normal) * speed;
+    walk.time = 0;
+}
+
+void FlyOn(Physics physics, Body body, QueryFilter filter, float level, mut Walk walk)
+{
+    for (int i = 0; i < 6; i++)
+    {
+        float2 way = walk.velocity * walk.time;
+        float length = Math.Length(way);
+        if (length < 0.00001) break;
+        float2 looks = way * (1 + CharacterSkin * 4 / length);
+        if (!CharacterMeets(physics, body, filter, walk.at, walk.angle, looks, out var hit))
+        {
+            walk.at += way;
+            break;
+        }
+        float into = -Math.Dot(hit.normal, looks) / Math.Length(looks);
+        float share = Math.Saturate((hit.fraction * Math.Length(looks) - CharacterSkin / Math.Max(into, 0.25)) / length);
+        walk.at += way * share;
+        if (share >= 1) break;
+        walk.time *= 1 - share;
+        if (hit.normal.y >= level)
+        {
+            walk.grounded = true;
+            walk.normal = hit.normal;
+            walk.velocity = AlongGround(hit.normal) * Math.Dot(walk.velocity, AlongGround(hit.normal));
+            return;
+        }
+        // Too steep to stand on: a wall, so what takes it into that takes it no higher
+        if (hit.normal.y > 0 && walk.velocity.x * hit.normal.x < 0) walk.velocity.x = 0;
+        walk.velocity -= hit.normal * Math.Min(Math.Dot(walk.velocity, hit.normal), 0);
+    }
+    walk.time = 0;
+}
+
+// Each character that was told to move, sent where it gets to (its Target), ahead of the step: through the world as the
+// last one left it
+[Stage(PhysicsStages.Step, 1)]
+system MoveCharacters(Time time, Physics physics, World world, Body body, mut CharacterController character, mut Target target, without Off)
+{
+    if (!character.moves || body.id == 0) return;
+    character.moves = false;
+    if (body.paused) return;
+    mut QueryFilter filter = QueryFilter { mask = character.layerMask, oneWay = true, pieces = true };
+    if (world.TryGet<CollisionFilter>(this, out var own))
+    {
+        filter.category = own.category;
+        filter.mask = own.mask & character.layerMask;
+    }
+    float level = Math.Cos(Math.Radians(Math.Clamp(character.slopeLimit, 0, 89) + 0.1));
+    mut Walk walk = Walk { at = target.moves ? target.position : body.position, angle = body.angle, normal = character.groundNormal,
+                           velocity = character.velocity, time = time.dt, grounded = character.isGrounded };
+    if (walk.grounded && Math.Dot(walk.velocity, walk.normal) > CharacterLeaves) walk.grounded = false; // It jumps, as fast along as it went
+    else if (walk.grounded) walk.velocity = AlongGround(walk.normal) * character.asked;
+    else walk.velocity.x = character.asked;
+    bool fell = !walk.grounded;
+    if (fell) walk.velocity += physics.gravity * (character.gravityScale * time.dt);
+    TakeOut(physics, body, filter, walk);
+    for (int i = 0; i < 4 && (walk.time > 0 || i == 0); i++)
+    {
+        if (walk.grounded) RunAlong(physics, body, filter, level, character.stickSpeed, walk);
+        else
+        {
+            walk.normal = float2(0, 1);
+            if (!body.fixedRotation) walk.angle = 0;
+            FlyOn(physics, body, filter, level, walk);
+        }
+    }
+    character.isGrounded = walk.grounded;
+    character.groundNormal = walk.grounded ? walk.normal : float2(0, 1);
+    character.velocity = walk.velocity;
+    character.groundSpeed = walk.grounded ? Math.Dot(walk.velocity, AlongGround(walk.normal)) : walk.velocity.x;
+    target.position = walk.at;
+    target.moves = true;
+    if (!body.fixedRotation)
+    {
+        target.angle = walk.angle;
+        target.turns = true;
+    }
 }
 
 // `turn` under what is scaled by `scale`, as Unity has it (Transform.rotation): an axis that's flipped mirrors it

@@ -1,0 +1,348 @@
+### EffectsGetter
+var a: Array[int] = [1]
+var n := 0
+var deep: bool:
+	get:
+		n += 1
+		return true
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var c := a.duplicate(deep)
+	print("EffectsGetter ", n, " ", c)
+
+### EffectsProp
+var a: Array[int] = [1]
+var n := 0
+var deep: bool:
+	get:
+		n += 1
+		return true
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var c := a.duplicate(self.deep)
+	print("EffectsProp ", n, " ", c)
+
+### EffectsCall
+var a: Array[int] = [1]
+var n := 0
+var deep: bool:
+	get:
+		n += 1
+		return true
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var c := a.duplicate(decide())
+	print("EffectsCall ", n, " ", c)
+
+### EffectsClosure
+var a: Array[int] = [1]
+var n := 0
+var deep: bool:
+	get:
+		n += 1
+		return true
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var f := func() -> bool: return decide()
+	var c := a.duplicate(f.call())
+	print("EffectsClosure ", n, " ", c)
+
+### EffectsAnd
+var a: Array[int] = [1]
+var n := 0
+var deep: bool:
+	get:
+		n += 1
+		return true
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var c := a.duplicate(n == 0 and decide())
+	print("EffectsAnd ", n, " ", c)
+
+### EffectsTern
+var a: Array[int] = [1]
+var n := 0
+var deep: bool:
+	get:
+		n += 1
+		return true
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var c := a.duplicate(decide() if n == 0 else false)
+	print("EffectsTern ", n, " ", c)
+
+### EffectsPop
+var a: Array[int] = [1]
+var n := 0
+var deep: bool:
+	get:
+		n += 1
+		return true
+func decide() -> bool:
+	n += 1
+	return true
+func go() -> void:
+	var d: Array[bool] = [true]
+	var c := a.duplicate(d.pop_back())
+	n = d.size()
+	print("EffectsPop ", n, " ", c)
+
+### EffectsDirect
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	a.insert(-1, a.pop_front())
+	print("EffectsDirect ", a)
+
+### EffectsPrint
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	print("EffectsPrint ", str(b,a.pop_back()))
+
+### EffectsPlus
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	print("EffectsPlus ", b + [a.pop_back()])
+
+### EffectsComp
+func go() -> void:
+	var a: Array[int] = [1,2,3]
+	var b := a
+	b[0] += a.pop_front()
+	print("EffectsComp ", a)
+
+### EffectsMap
+func go() -> void:
+	var a: Dictionary[int,int] = {1:2}
+	var b := a
+	print("EffectsMap ", str(b,a.erase(1)))
+
+### PropertyPlus
+var a: Array[int] = [1]
+var i := 0
+var step: int:
+	get:
+		i += 1
+		a = [9]
+		return 2
+func read(x: int,y: int) -> int:
+	return x*10+y
+func pair(x: Array[int], y: int) -> int:
+	return x[0]*10+y
+func go() -> void:
+	var old := a
+	var r := i + step
+	print("PropertyPlus ", i, " ", a, " ", old, " ", r)
+
+### PropertyPlusSelf
+var a: Array[int] = [1]
+var i := 0
+var step: int:
+	get:
+		i += 1
+		a = [9]
+		return 2
+func read(x: int,y: int) -> int:
+	return x*10+y
+func pair(x: Array[int], y: int) -> int:
+	return x[0]*10+y
+func go() -> void:
+	var old := a
+	var r := self.i + self.step
+	print("PropertyPlusSelf ", i, " ", a, " ", old, " ", r)
+
+### PropertyRead
+var a: Array[int] = [1]
+var i := 0
+var step: int:
+	get:
+		i += 1
+		a = [9]
+		return 2
+func read(x: int,y: int) -> int:
+	return x*10+y
+func pair(x: Array[int], y: int) -> int:
+	return x[0]*10+y
+func go() -> void:
+	var old := a
+	var r := read(i,step)
+	print("PropertyRead ", i, " ", a, " ", old, " ", r)
+
+### PropertyArray
+var a: Array[int] = [1]
+var i := 0
+var step: int:
+	get:
+		i += 1
+		a = [9]
+		return 2
+func read(x: int,y: int) -> int:
+	return x*10+y
+func pair(x: Array[int], y: int) -> int:
+	return x[0]*10+y
+func go() -> void:
+	var old := a
+	var r := pair(a,step)
+	print("PropertyArray ", i, " ", a, " ", old, " ", r)
+
+### PropertyList
+var a: Array[int] = [1]
+var i := 0
+var step: int:
+	get:
+		i += 1
+		a = [9]
+		return 2
+func read(x: int,y: int) -> int:
+	return x*10+y
+func pair(x: Array[int], y: int) -> int:
+	return x[0]*10+y
+func go() -> void:
+	var old := a
+	var r: Array[int] = [i,step]
+	print("PropertyList ", i, " ", a, " ", old, " ", r)
+
+### PropertyAppend
+var a: Array[int] = [1]
+var i := 0
+var step: int:
+	get:
+		i += 1
+		a = [9]
+		return 2
+func read(x: int,y: int) -> int:
+	return x*10+y
+func pair(x: Array[int], y: int) -> int:
+	return x[0]*10+y
+func go() -> void:
+	var old := a
+	a.append(step)
+	print("PropertyAppend ", i, " ", a, " ", old)
+
+### PropertyInsert
+var a: Array[int] = [1]
+var i := 0
+var step: int:
+	get:
+		i += 1
+		a = [9]
+		return 2
+func read(x: int,y: int) -> int:
+	return x*10+y
+func pair(x: Array[int], y: int) -> int:
+	return x[0]*10+y
+func go() -> void:
+	var old := a
+	a.insert(0,step)
+	print("PropertyInsert ", i, " ", a, " ", old)
+
+### PropertyIndex
+var a: Array[int] = [1]
+var i := 0
+var step: int:
+	get:
+		i += 1
+		a = [9]
+		return 2
+func read(x: int,y: int) -> int:
+	return x*10+y
+func pair(x: Array[int], y: int) -> int:
+	return x[0]*10+y
+func go() -> void:
+	var old := a
+	a[0] += step
+	print("PropertyIndex ", i, " ", a, " ", old)
+
+### PropertyNegative
+var a: Array[int] = [1]
+var i := 0
+var step: int:
+	get:
+		i += 1
+		a = [9]
+		return 2
+func read(x: int,y: int) -> int:
+	return x*10+y
+func pair(x: Array[int], y: int) -> int:
+	return x[0]*10+y
+func go() -> void:
+	var old := a
+	a[-1] = step
+	print("PropertyNegative ", i, " ", a, " ", old)
+
+### PropertyMatch
+var a: Array[int] = [1]
+var i := 0
+var step: int:
+	get:
+		i += 1
+		a = [9]
+		return 2
+func read(x: int,y: int) -> int:
+	return x*10+y
+func pair(x: Array[int], y: int) -> int:
+	return x[0]*10+y
+func go() -> void:
+	var old := a
+	match a:
+		[var x] when step > 0:
+			print("PropertyMatch ", x)
+	print("PropertyMatch ", i, " ", a, " ", old)
+
+### PropertyLiteral
+var a: Array[int] = [1]
+var i := 0
+var step: int:
+	get:
+		i += 1
+		a = [9]
+		return 2
+func read(x: int,y: int) -> int:
+	return x*10+y
+func pair(x: Array[int], y: int) -> int:
+	return x[0]*10+y
+func go() -> void:
+	var old := a
+	var r := a + [step]
+	print("PropertyLiteral ", i, " ", a, " ", old, " ", r)
+
+### PropertyPrint
+var a: Array[int] = [1]
+var i := 0
+var step: int:
+	get:
+		i += 1
+		a = [9]
+		return 2
+func read(x: int,y: int) -> int:
+	return x*10+y
+func pair(x: Array[int], y: int) -> int:
+	return x[0]*10+y
+func go() -> void:
+	var old := a
+	print("PropertyPrint ", a, " ", step)
+	print("PropertyPrint ", i, " ", a, " ", old)
+
+### PropertyDup
+var i := 0
+var deep: bool:
+	get:
+		i += 1
+		return true
+func go() -> void:
+	var a: Array[int] = [1]
+	var b := a.duplicate(deep)
+	print("PropertyDup ", i, " ", b.size())

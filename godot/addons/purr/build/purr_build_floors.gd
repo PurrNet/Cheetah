@@ -37,6 +37,27 @@ static func placed(of: Dictionary, at: Transform3D) -> Dictionary:
 	return of.merged({"offset": at.origin, "rotation": at.basis.get_rotation_quaternion(), "scale": at.basis.get_scale()})
 
 
+## What a shape's body rubs and bounces with, in 3D and 2D: its PhysicsMaterial's, and without one what Godot has, a Friction of 1
+static func rubs(of: Dictionary, material: PhysicsMaterial) -> void:
+	of["friction"] = material.friction if material else 1.0
+	if material and material.bounce != 0.0:
+		of["bounce"] = material.bounce
+	if material and (material.rough or material.absorbent):
+		of["mixing"] = [material.rough, material.absorbent]
+
+
+## ...and what says its Rough and Absorbent, one of the components of the shape's entity: none where neither is on
+static func mixing(of: Dictionary, box: String) -> Array:
+	if not of.has("mixing"):
+		return []
+	var says := PackedStringArray()
+	if of.mixing[0]:
+		says.append("friction = %s.Mix.Own" % box)
+	if of.mixing[1]:
+		says.append("bounce = %s.Mix.Taken" % box)
+	return ["%s.Mixing { %s }" % [box, ", ".join(says)]]
+
+
 ## A CollisionPolygon3D's shapes, as Godot makes them: a hull for each convex piece, as deep as it is
 static func polygon(node: CollisionPolygon3D) -> Array:
 	var out := []
@@ -71,9 +92,7 @@ static func body(node: Node) -> Dictionary:
 		return {}
 	for s: Dictionary in shapes:
 		s["from"] = node.get_class()
-		if material:
-			s["friction"] = material.friction
-			s["bounce"] = material.bounce
+		rubs(s, material)
 	return {"type": "Static", "native_class": node.get_class(), "layer": node.get("collision_layer"), "mask": node.get("collision_mask"),
 		"shapes": shapes, "shapes_off": []}
 

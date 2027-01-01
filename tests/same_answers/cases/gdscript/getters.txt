@@ -1,0 +1,139 @@
+A property with only a getter that gives an array or an object: the object itself, so a change through the property is one to it.
+
+### get_through
+class Unit:
+	var n := 1
+	var marks: Array[int] = []
+var units: Array[Unit] = [Unit.new(), Unit.new()]
+var at := 1
+var backing: Array[int] = [1, 2]
+var by: Dictionary[int, int] = {1: 1}
+var active: Unit:
+	get:
+		return units[at]
+var view_arr: Array[int]:
+	get:
+		return backing
+var view_by: Dictionary[int, int]:
+	get:
+		return by
+func go() -> void:
+	active.n += 2
+	active.marks.append(4)
+	view_arr.append(3)
+	view_arr[0] = 9
+	view_arr[1] += 5
+	view_by[7] = 2
+	view_by.erase(1)
+	print("ng ", units[0].n, " ", units[1].n, " ", units[1].marks, " ", backing, " ", by)
+	at = 0
+	self.active.n = 8
+	print("ng2 ", units[0].n, " ", active.n, " ", active == units[0])
+
+### get_more
+class Unit:
+	var n := 1
+	var marks: Array[int] = [5, 3]
+	func hit(by: int) -> int:
+		n += by
+		return n
+var units: Array[Unit] = [Unit.new(), Unit.new()]
+var at := 0
+var runs := 0
+var active: Unit:
+	get:
+		return units[at]
+var all: Array[Unit]:
+	get:
+		return units
+func other() -> int:
+	at = 1
+	runs += 1
+	return 7
+func grow(list: Array[Unit], one: Unit) -> void:
+	list.append(one)
+	one.n += 1
+func go() -> void:
+	print("ng4 ", active.hit(3), " ", units[0].n)
+	active.n = other()
+	print("ng5 ", units[0].n, " ", units[1].n, " ", at)
+	active.marks.sort()
+	all[0].marks[0] += 4
+	all[0].marks.sort_custom(func(a, b): return a > b)
+	grow(all, active)
+	all.back().n = 50
+	print("ng6 ", units.size(), " ", units[0].marks, " ", units[1].marks, " ", units[1].n, " ", units[2] == active, " ", runs)
+	for u in all:
+		u.n -= 1
+	for m in active.marks:
+		at = 0
+	active.marks.clear()
+	print("ng7 ", units[0].n, " ", units[1].n, " ", units[0].marks, " ", units[1].marks)
+	all.reverse()
+	all.pop_back()
+	print("ng8 ", units.size(), " ", units[0].n)
+
+### get_maybe
+class Unit:
+	var n := 1
+var units: Array[Unit] = [Unit.new()]
+var sel := -1
+var kept: Array[Unit] = []
+var chosen: Unit:
+	get:
+		return units[sel] if sel >= 0 else null
+func go() -> void:
+	print("ng10 ", chosen == null, " ", kept.has(chosen))
+	sel = 0
+	print("ng11 ", chosen == null, " ", chosen == units[0])
+	if chosen != null:
+		chosen.n += 4
+	if chosen:
+		chosen.n += 1
+	var one := chosen
+	if one != null:
+		kept.append(one)
+	print("ng12 ", units[0].n, " ", kept.size(), " ", kept.has(chosen))
+
+### get_calls
+var backing: Array[int] = [1, 2]
+var by: Dictionary[int, int] = {1: 1}
+func view_arr() -> Array[int]:
+	return backing
+func view_by() -> Dictionary[int, int]:
+	return by
+func go() -> void:
+	view_arr().append(3)
+	view_arr()[0] = 9
+	view_arr()[1] += 5
+	view_by()[7] = 2
+	view_by().erase(1)
+	print("nc ", backing, " ", by)
+
+### get_set: refused PGD0038
+var backing: Array[int] = [1]
+var view_arr: Array[int]:
+	get:
+		return backing
+func go() -> void:
+	view_arr = [2]
+	print("g ", backing)
+
+### get_vector_set: refused PGD0038
+var place := Vector3(1, 2, 3)
+var seen: Vector3:
+	get:
+		return place
+func go() -> void:
+	seen.x = 4.0
+	print("g ", place == Vector3(1, 2, 3))
+
+### is_its_class
+class A:
+	var n := 1
+var a := A.new()
+func go() -> void:
+	if a is A:
+		print("is")
+	var b := a as A
+	print(b.n)

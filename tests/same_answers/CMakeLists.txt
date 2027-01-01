@@ -10,19 +10,28 @@ if(NOT PURR_TEST_INSTALLATION)
     return()
 endif()
 
+# NAME: the test's, where a host has more than one
 function(purr_same_answers host)
-    add_test(NAME purr_same_answers_${host}
+    cmake_parse_arguments(PARSE_ARGV 1 same "" "NAME" "")
+    if(NOT same_NAME)
+        set(same_NAME ${host})
+    endif()
+    add_test(NAME purr_same_answers_${same_NAME}
         COMMAND "${PURR_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/run.mjs" --host ${host}
             --purr "${PURR_TEST_INSTALLATION}/bin/purr${CMAKE_EXECUTABLE_SUFFIX}"
-            --work "${CMAKE_CURRENT_BINARY_DIR}/${host}" ${ARGN})
-    set_tests_properties(purr_same_answers_${host} PROPERTIES TIMEOUT 900 LABELS conformance)
+            --work "${CMAKE_CURRENT_BINARY_DIR}/${same_NAME}" ${same_UNPARSED_ARGUMENTS})
+    set_tests_properties(purr_same_answers_${same_NAME} PROPERTIES TIMEOUT 900 LABELS conformance)
 endfunction()
 
 if(PURR_DOTNET)
     purr_same_answers(csharp --dotnet "${PURR_DOTNET}")
     purr_same_answers(godot-csharp --dotnet "${PURR_DOTNET}")
+    # The written cases where two names are one object, which is off (compiler/csharp/Lowering/Lowerer.Sharing.cs)
+    purr_same_answers(csharp NAME csharp-shared --shared yes --dotnet "${PURR_DOTNET}")
+    purr_same_answers(godot-csharp NAME godot-csharp-shared --shared yes --dotnet "${PURR_DOTNET}")
     # Each builds purr-cs, whose intermediate files are beside its source: one at a time
-    set_tests_properties(purr_same_answers_csharp purr_same_answers_godot-csharp PROPERTIES RESOURCE_LOCK purr_csharp_build)
+    set_tests_properties(purr_same_answers_csharp purr_same_answers_godot-csharp purr_same_answers_csharp-shared
+        purr_same_answers_godot-csharp-shared PROPERTIES RESOURCE_LOCK purr_csharp_build)
 endif()
 if(PURR_GODOT)
     purr_same_answers(gdscript --godot "${PURR_GODOT}")

@@ -512,10 +512,15 @@ static func _written(one: Dictionary, head: String, pad: String) -> PackedString
 ## The name of the prefab a scene is, by its file: letters and digits as they are, `/` as `__`, anything else by its code, and
 ## a `_` that could be read as one of those too, so that no two files have one name (Lowerer.Godot.Prefabs.cs has the same)
 static func prefab_of(path: String) -> String:
+	return name_of(path, "Scene_", ".tscn")
+
+
+## The same of any file: a name that begins with `starts`, and leaves out the file's usual ending, `ends`
+static func name_of(path: String, starts: String, ends: String) -> String:
 	const PLAIN := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 	const HEX := "0123456789abcdef"
-	var its := path.trim_prefix("res://").trim_suffix(".tscn")
-	var out := "Scene_"
+	var its := path.trim_prefix("res://").trim_suffix(ends)
+	var out := starts
 	for i in its.length():
 		var c := its[i]
 		var between: bool = i > 0 and i + 1 < its.length() and its[i - 1] in PLAIN and its[i + 1] in PLAIN
@@ -557,17 +562,23 @@ static func pixels(lower: RefCounted) -> String:
 
 
 ## What the main scene's fill says to the world: Godot's gravity (a Vector2's already in pixels), that a touch is a node's,
-## once whatever CollisionShapes it has, as `body_entered` is, that a body is damped as the step starts, in 3D how fast it
-## may spin where the project has a limit, and in 2D the world's speeds, Box2D's own a meter
+## once whatever CollisionShapes it has, as `body_entered` is, that a body is damped as the step starts, that two materials rub
+## by the lower Friction and bounce by both together, in 3D how fast it may spin and must meet another to bounce, where the project
+## says, and in 2D the world's speeds, Box2D's own a meter
 static func world(lower: RefCounted, gravity: Variant, top_spin := -1.0) -> PackedStringArray:
-	if gravity is Vector3:
-		var out: PackedStringArray = ["physics.gravity = %s;" % lower._float3(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;"]
+	var flat := gravity is Vector2
+	var mix := "Box2D.Mix" if flat else "Box3D.Mix"
+	var out: PackedStringArray = ["physics.gravity = %s;" % (lower._float2(gravity) if flat else lower._float3(gravity)), "physics.touchesPerBody = true;",
+		"physics.dampFirst = true;", "physics.frictionMix = %s.Minimum;" % mix, "physics.bounceMix = %s.Added;" % mix]
+	if not flat:
 		if top_spin >= 0.0:
 			out.append("Box3D.SetSpinLimit(physics, %s);" % lower._float(top_spin))
+		if not is_equal_approx(PurrBuild.bounce_speed_3d(), 1.0):
+			out.append("physics.bounceSpeed = %s;" % lower._float(PurrBuild.bounce_speed_3d()))
 		return out
 	var meter: String = lower._float(lower.PIXELS_PER_METER)
-	return ["physics.gravity = %s;" % lower._float2(gravity), "physics.touchesPerBody = true;", "physics.dampFirst = true;", "physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER),
-		"physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter]
+	out.append_array(["physics.contactSpeed = %s;" % lower._float(3.0 * lower.PIXELS_PER_METER), "physics.bounceSpeed = %s;" % meter, "physics.hitSpeed = %s;" % meter])
+	return out
 
 
 ## What the scene at `path` has of its own to be walked, before anything of it is spawned: a node's code may ask as it spawns

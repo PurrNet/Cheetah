@@ -12,6 +12,7 @@ var output := ""
 var _compiled := []   # what compile_scripts was called with
 var _kept: Variant = null   # whose angles the bake found the match keeps, null before it has
 var _lower_again := false   # ...which isn't what the C# was lowered with
+var _animators := {}   # The animators of the match by their controllers' names (PurrBuildAnimator.apart)
 var _unmet := {}   # [class, field]: what's said of a `GetNodeOrNull` that finds none in the scenes so far; {} once one has
 
 
@@ -125,6 +126,7 @@ static func _find_godot_api(root: String) -> String:
 ## PurrBuild, which names it, so neither is kept alive by the other at exit)
 func compile_scripts(purr_cs: String, purr_path: String, out_dir: String, src_dir: String) -> bool:
 	diagnostics.clear()
+	_animators.clear()
 	output = ""
 	_plain = _plain_before(out_dir)
 	if purr_cs == "":
@@ -256,9 +258,24 @@ func _bake(out_dir: String, src_dir: String, data: Dictionary) -> bool:
 	_node_ids.clear()
 	_ids_taken.clear()
 	var said := _errors()
+	var identities: Dictionary = manifest.get("identities", {})
+	var shapes: Array = identities.get("shapes", [])
+	_resources = PurrBuildResources.new(identities.get("data", []), func(value: Variant, shape: int) -> String: return _purr_literal(value, shape, shapes))
+	_resources.find()
 	var godot_json := _bake_scenes(manifest, game_text, scene_purr)
+	var resources := _resources
+	_resources = null   # (it holds the game's scripts)
+	diagnostics.append_array(resources.problems + resources.missing(manifest.get("rows", [])))
 	if _errors() > said:
 		return false
+	var rows_purr := src_dir.path_join(PurrBuildResources.FILE)
+	if resources.paths.is_empty():
+		_remove_if_exists(rows_purr)
+	else:
+		godot_json["rows"] = resources.paths
+		godot_json["rows_loaded"] = resources.loaded(manifest.get("rows", []), manifest.get("rowsFound", []))
+		if not _write_out(rows_purr, resources.text(manifest.get("rowsFound", []))):
+			return false
 	if _lower_again:   # with the angles kept that its scenes need (_angles_kept)
 		_lower_again = false
 		return compile_scripts.callv(_compiled) and _bake(out_dir, src_dir, data)
@@ -623,6 +640,7 @@ func _bake_scenes(manifest: Dictionary, game_text: String, scene_purr_path: Stri
 	var progress := true
 	while progress:
 		progress = false
+		_resources_hold(level_paths, made, holds)
 		for path: String in named.keys() + level_paths.keys():
 			if path == main_path or level_scenes_read.has(path) or not ResourceLoader.exists(path):
 				continue
@@ -863,6 +881,22 @@ func _scenes_held(root: Node, nodes: Array, levels: Dictionary, made: Dictionary
 			made[spawns] = true
 
 
+# ...and those the game's Resources hold, of the ones read so far
+func _resources_hold(levels: Dictionary, made: Dictionary, holds: Dictionary) -> void:
+	if _resources == null:
+		return
+	for key: String in _resources.holds:
+		var level: String = _level_fields.get(key, "")
+		holds.get_or_add(key, []).append_array(_resources.holds[key])
+		for held: Array in _resources.holds[key]:
+			for path: String in held[2]:
+				if level != "":
+					levels[path] = true
+				if level != "only":
+					made[path] = true
+	_resources.holds.clear()
+
+
 # The classes each scene code makes has at its root, by the scene's path
 static func _roots_of(resolved: Array) -> Dictionary:
 	var roots := {}
@@ -981,7 +1015,7 @@ func _made_scene(path: String, by_path: Dictionary, by_name: Dictionary, shapes:
 				"position": sroot.position, "angle": sroot.rotation}, true)
 		elif sroot is Node3D:
 			sdesc.merge({"body": _build()._body(sroot), "scale": sroot.scale, "position": sroot.position, "rotation": sroot.quaternion}, true)
-		sdesc["animator_desc"] = PurrBuildAnimator.describe(sroot, path)
+		sdesc["animator_desc"] = PurrBuildAnimator.apart(PurrBuildAnimator.describe(sroot, path), _animators)
 		_read_scene(sroot, by_path, by_name, shapes, sdesc.nodes, sdesc.fixed, sdesc.joints)
 		_scenes_held(sroot, sdesc.nodes, levels, made, holds)
 		_check_unresolved_links(sp, sdesc.nodes)
@@ -1535,7 +1569,7 @@ func _read_scene(root: Node, by_path: Dictionary, by_name: Dictionary, shapes: A
 		if not n.has("position"):   # Godot's own: a wheel under no car
 			continue
 		var reqs := {}
-		n.merge({"id": _node_id(n.path), "name": n.path.get_file(), "class": str(ident.get("name", "")), "animator_desc": n.get("animator", {}),
+		n.merge({"id": _node_id(n.path), "name": n.path.get_file(), "class": str(ident.get("name", "")), "animator_desc": PurrBuildAnimator.apart(n.get("animator", {}), _animators),
 			"flat": n.get("flat", false),
 			"chain_comps": _read_chain(root, node, ident, by_path, by_name, shapes, reqs) if not ident.is_empty() else []}, true)
 		n["components"] = n.get("components", []).map(func(c: Dictionary) -> Dictionary:
@@ -1587,6 +1621,7 @@ func _emit_scene_purr(game_text: String, scene_nodes: Array, fixed_nodes: Array,
 	_mesh_files.clear()
 	_shapes_sized = PurrLowerShape.sizes(game_text)
 	_rigid = _rigid_asked(game_text)
+	_belts = game_text.contains("Box3D.Belt>(") or game_text.contains("Box2D.Belt>(")
 	_links = PurrLower.new()
 	_keeps_beside_owner = game_text.contains("Godot.KeepBesideOwner(")
 	_asks_owner = _keeps_beside_owner or ["PutOwned", "OwnerOf", "PutBesideOwner", "AboveOwner"].any(func(does: String) -> bool: return game_text.contains("Godot.%s(" % does))
@@ -1905,6 +1940,7 @@ static func _writer() -> PurrLower:
 	lower.tiles = _tiles
 	lower.shapes_sized = _shapes_sized
 	lower._body_tags = _rigid
+	lower.belts = _belts
 	lower.turns = _turns
 	lower.sharded = _sharded
 	lower.asks_owner = _asks_owner
@@ -2127,7 +2163,7 @@ static func place_problems(nodes: Array, scene: String, by_name: Dictionary) -> 
 				lower._place_asked[ident.name] = true
 				lower._place_lines[ident.name] = {"file": str(place.get("file", "")), "line": int(place.get("line", 0)), "col": 0}
 			ident = by_name.get(str(ident.get("base", "")), {})
-		lower._classes[cls] = {"base": "SimulatedIdentity2D" if n.flat else "SimulatedIdentity", "chain": chain, "file": ""}
+		lower.add_class(cls, {"base": "SimulatedIdentity2D" if n.flat else "SimulatedIdentity", "chain": chain, "file": ""})
 		lower._on_a_body(n, scene)
 	for e in lower.errors:
 		e.merge({"severity": "error", "notes": []})
@@ -2167,6 +2203,8 @@ static func _struct_literal(node: Node, path: String, shape: int, shapes: Array,
 
 static func _purr_literal(val, shape: int, shapes: Array = []) -> String:
 	var of: Dictionary = shapes[shape] if shape >= 0 and shape < shapes.size() else {}
+	if str(of.get("form", "")) == "data":   # a Resource of the game's, by its row
+		return _resources.row(val as Resource) if _resources != null else ""
 	if str(of.get("form", "")) == "prefab":   # a scene code makes, by its prefab
 		return "GodotScenes." + PurrLowerScene.prefab_of(val.resource_path) if val is PackedScene and val.resource_path != "" else "default"
 	if val is Dictionary:
@@ -2225,10 +2263,12 @@ static func _field_double(v: float) -> String:
 	return String.num_scientific(v) + "d" if is_finite(v) else PurrLower._float(v)
 
 
+static var _resources: PurrBuildResources   # The rows of the game's own Resources, while it is baked
 static var _gives := false   # Whether code puts a node there is under another (PurrLowerCarried.moves)
 static var _parts_hold := false   # Whether a node under a made root has others go with it (PurrLower.parts_hold)
 static var _turns := false   # Whether a node of the match is ever disabled, by code or as its scene is saved (PurrLowerOff)
 static var _shapes_sized := false   # Whether the game's code moves or resizes a collision shape
+static var _belts := false   # ...or reads or sets how fast what is on a body is carried (PurrLowerBelt)
 var _links := PurrLower.new()   # Whose link events a build's scenes send (_link_lines)
 var _link_types := {}           # What the game's components hold nodes as (_node_field_types)
 

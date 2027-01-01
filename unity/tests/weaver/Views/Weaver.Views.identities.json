@@ -91,7 +91,13 @@
       "requires": ["Box3D.Car"],
       "methods": [],
       "commands": [],
-      "views": [{ "method": "Turns", "kind": "view", "takes": ["own"], "line": 46 }] }
+      "views": [{ "method": "Turns", "kind": "view", "takes": ["own"], "line": 46 }] },
+    { "name": "Views.Dash", "class": "Views.Dash", "file": "Tread.cs", "line": 50, "transform": false,
+      "fields": [{ "name": "at", "key": "at", "kind": "unity", "serialized": true }],
+      "requires": ["Box2D.CharacterController"],
+      "methods": [],
+      "commands": [],
+      "views": [{ "method": "Runs", "kind": "view", "takes": ["own"], "line": 54 }] }
   ],
   "shapes": [
     { "form": "number", "type": "int" },

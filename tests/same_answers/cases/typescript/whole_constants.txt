@@ -1,0 +1,52 @@
+A constant whose numbers are all whole goes into an i32 by a key that's worked out, whatever it's typed as: `this.gold -= PRICES[item]`.
+
+### WholeByKey
+const ItPrices = { bow: 3, sword: 5 };
+const ItCosts: Record<string, number> = { bow: 3, sword: -5, big: 16777216 };
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; l: i32[] = [7]; name: "bow" | "sword" = "bow"; other = "none";
+    on(): boolean { this.n += 1; return this.n < 5; }
+    @on(Events.Spawned) run() {
+        this.n = ItPrices[this.name]; this.out.push(`${this.n}`); this.n -= ItPrices.sword; this.n += ItCosts[this.name]; this.out.push(`${this.n}`);
+        this.n = ItCosts[this.other] ?? 9; this.out.push(`${this.n}`); this.name = "sword"; this.n = ItCosts[this.name] ?? 9; this.out.push(`${this.n}`); this.n = ItCosts.big; this.out.push(`${this.n}`); this.n = 0;
+        this.l.push(ItPrices[this.name], ItPrices.bow); this.l[0] = ItCosts[this.name]; this.out.push(this.l.join()); this.l = [ItPrices[this.name]]; this.out.push(this.l.join());
+        this.n = this.on() ? ItPrices[this.name] : 4; this.out.push(`${this.n}`); this.n = Math.max(ItPrices[this.name], this.n) * 2 + ItPrices[this.name]; this.out.push(`${this.n}`);
+        let v = ItPrices[this.name]; v += 0.5; this.out.push(`${v} ${ItPrices[this.name] / 2}`); let w = ItPrices[this.name]; w += 2; this.n = w; this.out.push(`${this.n}`);
+        for (const k in ItPrices) this.n += ItPrices[k as "bow"]; for (const v of Object.values(ItPrices)) this.n += v; for (const [k, v] of Object.entries(ItPrices)) this.n += k.length * v; this.out.push(`${this.n}`);
+        this.n = [1, 2].reduce((a, v) => a + v * ItPrices[this.name], 0); this.out.push(`${this.n}`);
+    }
+}
+
+### WholeRows
+type ItStat = { hp: number; by: number };
+type ItWave = { count: number; at: number };
+const ItStats: Record<string, ItStat> = { rat: { hp: 1, by: 0.5 }, orc: { hp: 3, by: 1 } };
+const ItWaves: ItWave[] = [{ count: 3, at: 0.5 }, { count: 4, at: 2 }];
+const ItRow = [4, 5, 6];
+const ItMap = [[1, 2], [3, 4]];
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; name = "orc";
+    next(): i32 { this.n += 1; return this.n; }
+    @on(Events.Spawned) run() {
+        this.n = ItStats[this.name].hp; this.out.push(`${this.n}`); const s = ItStats[this.name]; this.n += s.hp; this.out.push(`${this.n} ${s.by}`); const { hp, by } = ItStats.rat; this.n = hp; this.out.push(`${this.n} ${by}`);
+        for (const w of ItWaves) { this.n += w.count; this.out.push(`${w.at} ${this.n}`); } for (const { count } of ItWaves) this.n += count; const f = ItWaves.find(w => w.at > 1); if (f) this.n += f.count; this.out.push(`${this.n}`); this.n = -1;
+        this.n = ItWaves[this.next()]!.count + ItRow[1]!; this.out.push(`${this.n}`); this.n = 0; this.n = ItMap[this.next()]![0]!; this.out.push(`${this.n}`);
+        for (const row of ItMap) for (const v of row) this.n += v; const row = ItMap[1]!; this.n += row[0]!; for (const v of row) this.n += v; this.out.push(`${this.n}`);
+        for (let y = 0; y < ItMap.length; y++) for (let x = 0; x < 2; x++) this.n += ItMap[y]![x]!; ItMap.forEach(row => row.forEach(v => { this.n += v; })); for (const v of ItRow) this.n -= v; this.out.push(`${this.n} ${ItRow.reduce((a, b) => a + b, 0)}`);
+    }
+}
+
+### WholeByNoKey: refused PTS0005
+const ItHalf = { bow: 0.5, sword: 5 };
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0; name: "bow" | "sword" = "sword";
+    @on(Events.Spawned) run() { this.n = ItHalf[this.name]; this.out.push(`${this.n}`); }
+}
+
+### WholeInNoRow: refused PTS0005
+type ItWave = { count: number; at: number };
+const ItWaves: ItWave[] = [{ count: 3, at: 0.5 }, { count: 4, at: 2 }];
+export class It extends Simulated {
+    out: string[] = []; n: i32 = 0;
+    @on(Events.Spawned) run() { for (const w of ItWaves) this.n += w.at; }
+}

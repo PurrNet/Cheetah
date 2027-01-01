@@ -202,22 +202,28 @@ system Depots_Maps(mut Depot depot)
     foreach (var entry in depot.stock) depot.keyOrder = depot.keyOrder * 10 + entry.key;
     depot.valueOrder = 0;
     foreach (var entry2 in depot.stock) depot.valueOrder = depot.valueOrder * 10 + entry2.value;
-    mut int sum = 0;
-    foreach (var entry3 in depot.stock)
-    {
-        sum += entry3.value;
-    }
-    mut int count = 0;
-    foreach (var entry4 in depot.stock)
-    {
-        if (entry4.key > 1) count += 1;
-    }
-    mut int count2 = 0;
-    foreach (var e in depot.stock)
-    {
-        if (e.value > 6) count2 += 1;
-    }
-    depot.chained = sum * 100 + count * 10 + count2;
+    depot.chained = purr_value {
+        mut int sum = 0;
+        foreach (var entry3 in depot.stock)
+        {
+            sum += entry3.value;
+        }
+        return sum;
+    } * 100 + purr_value {
+        mut int count = 0;
+        foreach (var entry4 in depot.stock)
+        {
+            if (entry4.key > 1) count += 1;
+        }
+        return count;
+    } * 10 + purr_value {
+        mut int count2 = 0;
+        foreach (var e in depot.stock)
+        {
+            if (e.value > 6) count2 += 1;
+        }
+        return count2;
+    };
     depot.pairs = 0;
     foreach (var pair in depot.stock) depot.pairs += pair.key * pair.value;
 }

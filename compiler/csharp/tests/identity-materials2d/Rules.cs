@@ -11,7 +11,9 @@
 // - a Mover at (50, 0), a dynamic body with no gravity, its box on Offset (1, 0), moved to (-1, 0) at its tenth tick;
 // - four Shifters at x 60, 70, 80 and 90, a circle, a capsule, a polygon and a segment on static bodies, each moved by
 //   (0, 1) at its fifth tick; the polygon's object scaled by 2 (its shape's axes (2, 0) and (0, 2));
-// - a Bare box at (100, 0), a body with no gravity, its collider given a material and none by turns.
+// - a Bare box at (100, 0), a body with no gravity, its collider given a material and none by turns;
+// - three Combiners at (110, 0.5), (120, 0.5) and (130, 0.5), boxes on a floor, given a material that combines friction by
+//   Minimum, by Maximum, and by Minimum and then as Unity's default in one tick.
 
 using PurrNet.Cheetah;
 using PurrNet.Cheetah.Game.Box2D;
@@ -47,5 +49,10 @@ public static class Rules
             new Polygon { points = new System.Collections.Generic.List<float2> { new float2(-1, -1), new float2(1, -1), new float2(0, 1) }, friction = 0.4f });
         Spawn(new Shifter(), new Body { type = BodyType.Static, position = new float2(90, 0) }, new Segment { a = new float2(-1, 0), b = new float2(1, 0), friction = 0.4f });
         Spawn(new Bare(), new Body { position = new float2(100, 0), gravityScale = 0 }, new Box { friction = 0.9f, bounce = 0.3f });
+
+        Spawn(new Body { type = BodyType.Static, position = new float2(120, -0.5f) }, new Box { size = new float2(28, 1), friction = 0.4f });
+        Spawn(new Combiner { mode = UnityEngine.PhysicsMaterialCombine2D.Minimum }, new Body { position = new float2(110, 0.5f) }, new Box { friction = 0.4f });
+        Spawn(new Combiner { mode = UnityEngine.PhysicsMaterialCombine2D.Maximum }, new Body { position = new float2(120, 0.5f) }, new Box { friction = 0.4f });
+        Spawn(new Combiner { mode = UnityEngine.PhysicsMaterialCombine2D.Minimum, twice = true }, new Body { position = new float2(130, 0.5f) }, new Box { friction = 0.4f });
     }
 }

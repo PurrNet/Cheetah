@@ -30,8 +30,9 @@ namespace Identities.Editor
             AssetDatabase.Refresh();
 
             // The blueprints first, which the prefabs name, and then what each makes
-            var basic = Blueprint(BasicPath, 100, 20, 40);
-            var missile = Blueprint(MissilePath, 150, 60);
+            var basic = Blueprint<TurretBlueprint>(BasicPath, 100, 20, 40);
+            var missile = Blueprint<RocketBlueprint>(MissilePath, 150, 60);
+            missile.warhead = 35;
             basic.upgrade = missile;
             basic.prefab = Prefab("Gun", GunPath, basic, 0);
             missile.prefab = Prefab("Cannon", CannonPath, missile, 2);
@@ -42,7 +43,7 @@ namespace Identities.Editor
             // A new scene unloads what no scene uses: the blueprints are loaded again after it is made
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             basic = AssetDatabase.LoadAssetAtPath<TurretBlueprint>(BasicPath);
-            missile = AssetDatabase.LoadAssetAtPath<TurretBlueprint>(MissilePath);
+            missile = AssetDatabase.LoadAssetAtPath<RocketBlueprint>(MissilePath);
             var home = new GameObject("Builder");
             var builder = home.AddComponent<Builder>();
             builder.turretToBuild = basic;
@@ -54,9 +55,9 @@ namespace Identities.Editor
             AssetDatabase.SaveAssets();
         }
 
-        static TurretBlueprint Blueprint(string path, int cost, params int[] upgradeCosts)
+        static T Blueprint<T>(string path, int cost, params int[] upgradeCosts) where T : TurretBlueprint
         {
-            var made = ScriptableObject.CreateInstance<TurretBlueprint>();
+            var made = ScriptableObject.CreateInstance<T>();
             made.cost = cost;
             made.upgradeCosts = upgradeCosts;
             AssetDatabase.CreateAsset(made, path);

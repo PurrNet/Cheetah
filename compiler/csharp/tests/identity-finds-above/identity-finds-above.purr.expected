@@ -1,0 +1,200 @@
+component Body
+{
+    int hp;
+
+    bool Dead
+    {
+        get
+        {
+            return hp <= 2;
+        }
+    }
+}
+
+component Elf { }
+
+component Healer
+{
+    int healed;
+    int before;
+}
+
+[Tick]
+system Healer_Heal(mut Healer healer, query (with Orc) everyOrc, query (with Elf) everyElf, mut World world)
+{
+    foreach (var orc in everyOrc)
+    {
+        healer.before += world.Get<Body>(orc.entity).hp;
+        if (world.Get<Body>(orc.entity).Dead)
+        {
+            world.Edit<Body>(orc.entity, body)
+            {
+                body.hp += 5;
+            }
+            world.Edit<Orc>(orc.entity, otherOrc)
+            {
+                otherOrc.rage++;
+            }
+            healer.healed++;
+        }
+        else if ((Orc_Worth_any() at orc.entity) > 12)
+        {
+            world.Edit<Body>(orc.entity, body)
+            {
+                body.hp -= 1;
+            }
+        }
+    }
+    mut List<Entity<Orc>> weak = [];
+    foreach (var o in everyOrc)
+    {
+        if (!(world.GetPrevious<Body>(o.entity).hp < 9)) continue;
+        weak.Add(o.entity);
+    }
+    weak.Sort(a, b)
+    {
+        return world.Get<Body>(a).hp > world.Get<Body>(b).hp;
+    }
+    foreach (var orc in weak)
+    {
+        world.Edit<Body>(orc, body)
+        {
+            body.hp += 1;
+        }
+    }
+    var elf = purr_value {
+        mut Entity<Elf> first = default;
+        foreach (var e in everyElf)
+        {
+            if (!world.Get<Body>(e.entity).Dead)
+            {
+                first = e.entity;
+                break;
+            }
+        }
+        return first;
+    };
+    if (world.Has<Elf>(elf))
+    {
+        world.Edit<Body>(elf, body)
+        {
+            body.hp += weak.count;
+        }
+    }
+    mut int n = 0;
+    mut List<Entity<Orc>> orcSorted = [];
+    foreach (var o in everyOrc)
+    {
+        orcSorted.Add(o.entity);
+    }
+    orcSorted.Sort(a2, b2)
+    {
+        return world.Get<Body>(a2).hp < world.Get<Body>(b2).hp;
+    }
+    foreach (var orc in orcSorted)
+    {
+        world.Edit<Orc>(orc, otherOrc)
+        {
+            otherOrc.rage += n++;
+        }
+    }
+}
+
+component Orc
+{
+    int rage;
+}
+
+scene Main { }
+
+event(EarlySpawned) Rules_Setup(with Main)
+{
+    for (int i = 0; i < 4; i++) Spawn(Orc { rage = i }, Body { hp = 10 - i * 3 });
+    Spawn(Elf, Body { hp = 3 });
+    Spawn(Watcher);
+    Spawn(Healer);
+}
+
+component Watcher
+{
+    int sum;
+    int alive;
+    int weakest;
+    int best;
+    int twice;
+    int most;
+}
+
+[Tick]
+system Watcher_Look(mut Watcher watcher, query (Orc orc) everyOrc, World world)
+{
+    watcher.sum = 0;
+    foreach (var orc in everyOrc) watcher.sum += world.Get<Body>(orc.entity).hp + orc.orc.rage;
+    watcher.alive = purr_value {
+        mut int count = 0;
+        foreach (var o in everyOrc)
+        {
+            if (!world.Get<Body>(o.entity).Dead) count += 1;
+        }
+        return count;
+    };
+    watcher.weakest = world.Get<Orc>(purr_value {
+        mut bool firstTaken = false;
+        mut int firstKey = default;
+        mut int firstKey2 = default;
+        mut Entity<Orc> first = default;
+        foreach (var o in everyOrc)
+        {
+            if (!(world.Get<Body>(o.entity).hp > 1)) continue;
+            var key = world.Get<Body>(o.entity).hp;
+            var tie = o.orc.rage;
+            if (!firstTaken || key < firstKey || key == firstKey && tie < firstKey2)
+            {
+                firstTaken = true;
+                firstKey = key;
+                firstKey2 = tie;
+                first = o.entity;
+            }
+        }
+        return first;
+    }).rage;
+    watcher.best = purr_value {
+        mut int sum = 0;
+        foreach (var o in everyOrc)
+        {
+            if (!(!world.Get<Body>(o.entity).Dead)) continue;
+            sum += (Orc_Worth_any() at o.entity);
+        }
+        return sum;
+    };
+    watcher.twice = purr_value {
+        mut int sum2 = 0;
+        foreach (var o in everyOrc)
+        {
+            sum2 += (Orc_Twice_any() at o.entity);
+        }
+        return sum2;
+    };
+    mut Entity<Orc> top = default;
+    foreach (var orc in everyOrc)
+    {
+        if (!world.Has<Orc>(top) || world.Get<Body>(orc.entity).hp > world.Get<Body>(top).hp) top = orc.entity;
+    }
+    watcher.most = (world.Has<Orc>(top) ? world.Get<Body>(top).hp : -1);
+}
+
+int Orc_Worth() given (Orc orc, Body body)
+{
+    return body.hp + orc.rage;
+}
+
+int Body_Twice() given (Body body)
+{
+    return body.hp * 2;
+}
+
+// `Orc.Worth` called for an entity: the body that runs for its class
+int Orc_Worth_any() given (Entity<Orc> self) = Orc_Worth;
+
+// `Orc.Twice` called for an entity: the body that runs for its class
+int Orc_Twice_any() given (Entity<Orc> self) = Body_Twice;

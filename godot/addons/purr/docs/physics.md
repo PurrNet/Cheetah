@@ -68,12 +68,14 @@ other code of Godot's own, a body's `position` is that too.
 | The body's **Mass**, **Center of Mass** (Custom), **Linear** and **Angular Velocity**, **Gravity Scale**, locked axes | The same |
 | **Linear** and **Angular Damp**, Combine or Replace | The project's default (0.1) plus the body's, or the body's |
 | **Continuous CD**, **Can Sleep** off, **Sleeping** | Swept against every body, never sleeps, starts asleep |
+| A `StaticBody3D`'s or `AnimatableBody3D`'s **Constant Linear** and **Constant Angular Velocity** | The same: a conveyor belt or a turntable, which stays where it is and carries bodies and characters ([Conveyor belts](#conveyor-belts)) |
 | A frozen `RigidBody3D` | A static or kinematic body by its **Freeze Mode** |
 | The project's **Default Gravity** and **Default Gravity Vector** | The match's gravity |
 | With Jolt Physics, the project's **Max Angular Velocity** (**Jolt Physics 3D > Limits**) | How fast a body spins, up to a quarter of a turn a tick |
+| The project's **Sleep Threshold Linear**, or with Jolt Physics its **Allow Sleep**, **Sleep Velocity Threshold**, **Bounce Velocity Threshold** and **World Node** | The same |
 | `CollisionShape3D` children: `BoxShape3D`, `SphereShape3D`, `CapsuleShape3D` | A box, a sphere, a capsule |
 | `ConvexPolygonShape3D`; `CylinderShape3D` | A convex hull; a cylinder as a hull of its two rims, 16 points each |
-| `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field |
+| `ConcavePolygonShape3D`, `HeightMapShape3D` on a `StaticBody3D` | A triangle mesh; a height field. Solid from the front only: what comes from behind goes through |
 | `CollisionPolygon3D` | A convex hull for each convex piece of it |
 | A CSG shape with **Use Collision** on, a `GridMap` | A static body: the shape's triangles; the shapes of the grid's tiles, boxes side by side joined into one |
 | A second shape of a kind | One more part of the body |
@@ -93,10 +95,10 @@ or a height map in a scene code instantiates (PGD0088: use a convex shape on wha
 code (PGD0015; PGC0003 in C#: scale a node it's under). A game has 2D physics or 3D, not both (PGD0091 in GDScript,
 PGC0002 in C#).
 
-**Left out, each with a warning** (PGD0092): a `StaticBody3D`'s **Constant Linear** or **Angular Velocity** (a conveyor belt)
-and an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves a `SimulatedArea3D` in a list, and push
-each from its tick. A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does
-those, set its Gravity Scale to 0 and both its Damp Modes to Replace. A body an `AnimationPlayer` moves stays where the scene
+**Left out, each with a warning** (PGD0092): an `Area3D`'s **Gravity** or **Damp Space Override**: keep what enters and leaves
+a `SimulatedArea3D` in a list, and push each from its tick. A rigid body's **Custom Integrator**: gravity and damping still move it, so where its script does
+those, set its Gravity Scale to 0 and both its Damp Modes to Replace. Any other setting you changed that does nothing in the match,
+such as **Collision Priority**, or a mesh's **Backface Collision** (make a thin wall a box). A body an `AnimationPlayer` moves stays where the scene
 has it: move it from its own script's tick. A plain script, its own or that of a node it's under, doesn't move it either:
 make that script simulated.
 
@@ -230,8 +232,7 @@ A ray is Godot's: `PhysicsRayQueryParameters3D.create(from, to[, mask])` cast by
 `direct_space_state.intersect_ray`, in the function that casts it. Its hit reads `position`, `normal` and `collider` (as
 a key, `hit["position"]`, or an attribute), and is empty where it met nothing. Set on the query `exclude = [self]` to
 pass this body, `collide_with_areas = true` to meet areas, and `hit_from_inside = true` to meet what it starts in,
-there, with a normal of zero. A concave shape's and a height map's faces are met from both sides, as Godot's
-`hit_back_faces` default has it.
+there, with a normal of zero. Rays meet the front of a concave shape's and a height map's faces, never the back.
 
 ### A `RayCast3D` node
 
@@ -310,7 +311,7 @@ func _probe(_delta: float) -> void:
 
 **Refused, each with what to write:** a ray or shape query cast on anything but the world's space state, or with its
 query made elsewhere (PGD0077, PGD0089: make the query in the function that casts it); a mask that isn't a number
-written there, an `exclude` of another node, `collide_with_bodies = false`, `hit_back_faces = false`, another query
+written there, an `exclude` of another node, `collide_with_bodies = false`, another query
 property (PGD0078); a hit's key other than `position`, `normal`, `collider`, or a hit written (PGD0079); a shape query
 whose shape isn't a box, sphere or capsule made in the function, `cast_motion` with no `motion`, another transform, or
 a result used for anything but `size()`, `is_empty()`, `if` and `for` (PGD0089). In C#, a query of another form is
@@ -577,9 +578,9 @@ To check determinism, compare the same crate at the same tick across peers or re
 identical decks can tip differently after a reversal. To compare scripted and scriptless decks, keep
 the crate's position and scene order fixed between runs and change only the deck script.
 
-The build copies **Friction** and **Bounce** from the override. Without one, Box3D uses friction 0.6 and bounce 0.
-Box3D combines friction by taking the square root of the product and uses the larger bounce. Godot's **Rough**
-and **Absorbent** flags have no effect in the match.
+Two bodies that touch mix their materials as in Godot. The lower **Friction** counts, or a **Rough** body's own, and the
+higher of the two where both are Rough. Their **Bounce** adds up, to 1 at the most, and an **Absorbent** body's is taken
+away. A body with no material has a friction of 1 and no bounce.
 
 A platform is a `SimulatedAnimatableBody3D` (or `2D`) that its own tick moves. A character standing on it rides
 along, and its `get_platform_velocity()` is the platform's speed:
@@ -602,6 +603,26 @@ func _move(delta: float) -> void:
 		travelled = 0.0
 		direction = -direction
 ```
+
+#### Conveyor belts
+
+Set a `StaticBody3D`'s (or `2D`'s) **Constant Linear Velocity** in the Inspector, and it carries the bodies and characters on it
+while it stays where it is. **Constant Angular Velocity** makes it a turntable. A tile's **Linear Velocity** in a TileSet
+works the same way. Simulated code can change a body's, such as a lever that starts a belt:
+
+```gdscript
+class_name Lever
+extends SimulatedIdentity
+
+@export var belt: StaticBody3D
+
+
+func pull() -> void:
+	var on := belt.constant_linear_velocity != Vector3.ZERO
+	belt.constant_linear_velocity = Vector3.ZERO if on else Vector3(2.0, 0.0, 0.0)
+```
+
+In 2D, a crate that sleeps on a belt stays put when the belt starts, as in Godot. Turn its **Can Sleep** off.
 
 A crate is a rigid body with a collision shape (the `Crate` above; one with no script is in the match too).
 As in Godot, a character stops at a crate it walks into and doesn't move it. To push it, give what it slid into an

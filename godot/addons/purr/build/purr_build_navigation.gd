@@ -483,6 +483,8 @@ func problems(csharp: bool, scenes: Variant = null) -> Array:
 				_of[key].size(), areas.size(), AREAS])
 	out.append_array(_of_obstacles(csharp, scenes))
 	out.append_array(_of_links(csharp, scenes))
+	if not _used.is_empty() and PurrBuildSettings.said_of_project("navigation") != "":
+		out.append({"file": "res://project.godot", "line": 0, "col": 0, "severity": "warning", "code": "PGD0092", "message": PurrBuildSettings.said_of_project("navigation"), "notes": []})
 	# Where there's no NavigationRegion3D at all, purr says to add one: a 2D game has its regions already
 	if asked and not _used.keys().any(func(key: String) -> bool: return _of[key].any(_baked)):
 		for path: String in _flat:

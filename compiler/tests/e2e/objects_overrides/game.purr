@@ -1,0 +1,99 @@
+// Methods of a package's classes that the game replaces, on objects the match has in two places: objects_overrides_test.c
+using Base;
+
+const int STEP = 10;
+
+int Marked(int worth)
+{
+    return worth + 200;
+}
+
+override mut void Base.Card.Bump()
+{
+    worth += STEP;
+    seen.Add(worth);
+}
+
+override mut void Base.Card.Bump(int by)
+{
+    worth += by * STEP;
+    foreach (var card in after) card.Bump(by);
+}
+
+override int Base.Card.Read()
+{
+    return Marked(worth);
+}
+
+override mut Card Base.Card.Give(Card other)
+{
+    mut var given = other;
+    given.worth += worth;
+    after.Add(given);
+    return given;
+}
+
+override int Base.Weigh(Card card)
+{
+    return card.Read() * 1000;
+}
+
+// ...and one of the game's own, which the package replaces a method of
+struct Deck
+{
+    int size;
+
+    virtual mut void Grow()
+    {
+        size += 1;
+    }
+}
+
+singleton Board
+{
+    Deck deck;
+    Deck held;
+    int size;
+    Card a;
+    Card b;
+    Card other;
+    Card given;
+    Card alone; // In no other place
+    int worth;
+    int read;
+    int kept;
+    int twice;
+    int seen;
+    int weighed;
+    int otherWorth;
+    int aloneRead;
+}
+
+scene Main { }
+
+[Tick]
+system Run(mut Board board, Time time)
+{
+    if (time.tick != 0) return;
+    board.a = Card { worth = 5 };
+    board.b = board.a;
+    board.other = Card { worth = 3 };
+    board.a.Bump();
+    board.worth = board.b.worth; // 15
+    board.read = board.b.Read(); // 215
+    board.kept = board.b.Kept(); // 22
+    board.given = board.a.Give(board.other); // The same card: 3 + 15
+    board.twice = board.b.Twice(); // 15 + 10 + 20, read: 245; and 20 more for the next one
+    board.otherWorth = board.other.worth; // 38
+    board.given.worth++;
+    board.weighed = WeighTwice(board.other); // (39 + 200) * 1000 * 2
+    board.seen = board.b.seen.count; // 2
+    board.deck = Deck { size = 2 };
+    board.held = board.deck;
+    board.held.Grow();
+    board.size = board.deck.size; // 2 * 3
+    board.alone = Card { worth = 1 };
+    board.alone.Bump();
+    board.aloneRead = board.alone.Read(); // 211
+}
+// plain values:

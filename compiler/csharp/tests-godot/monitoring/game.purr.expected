@@ -32,6 +32,12 @@ system Snare_Step(mut Godot.Layers layers, mut Box3D.CollisionFilter filter, mut
     Godot.SetMonitoring(world, snare.Other, !!layers.deaf);
     Godot.SetMonitoring(world, snare.Other, false);
     Godot.SetMonitoring(world, snare.Pit, snare.Heard > 5 || Godot.Monitoring(world, snare.Pit));
+    layers.deaf = !(!layers.deaf & (snare.On));
+    Godot.SetFilter(filter, layers.layer, Godot.Hears(layers), true);
+    Godot.SetMonitoring(world, snare.Other, Godot.Monitoring(world, snare.Other) | (snare.On || snare.Heard > 8));
+    Godot.SetMonitoring(world, snare.Pit, Godot.Monitoring(world, snare.Pit) ^ (true));
+    var whose = Snare_Next();
+    Godot.SetMonitoring(world, whose, Godot.Monitoring(world, whose) | (snare.On));
     foreach (var one in everySnare)
     {
         if (one.snare.Heard > 30)
@@ -47,6 +53,12 @@ system Snare_Make(Snare snare, mut World world)
     if (snare.Heard != 3) return;
     Entity<Snare> made = Spawn(snare.Scene);
     Godot.SetMonitoring(world, made, false);
+}
+
+Entity<Snare> Snare_Next() given (mut Snare snare)
+{
+    snare.Heard++;
+    return snare.Other;
 }
 
 // Which PackedScene an instantiated simulated node stands for (synced by PurrRunner)

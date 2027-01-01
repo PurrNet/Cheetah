@@ -8,7 +8,7 @@ import { bare } from "./changes.js";
 import { ownName, type Classes } from "./classes.js";
 import { zeroOf, type SupportLines } from "./code.js";
 import { Constants } from "./constants.js";
-import { isAll } from "./literals.js";
+import { isAll, listed } from "./literals.js";
 import { FLOAT, INT, purrType, sameType, type Problem, type PType, type SimStruct } from "./model.js";
 import { type Constant } from "./outside.js";
 import { Tables } from "./tables.js";
@@ -132,7 +132,11 @@ export class Wholes {
 
     /** The type written for a constant: `const STEPS: i32[] = ...`, `... satisfies i32[]`. */
     typeNode({ node, start }: Constant): ts.TypeNode | undefined {
-        if ((ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) && node.type) return node.type;
+        return (ts.isVariableDeclaration(node) || ts.isPropertyDeclaration(node)) && node.type || this.saidOf(start);
+    }
+
+    /** ...for what is in one: `{ waves: [ ... ] as Wave[] }`. */
+    saidOf(start: ts.Expression): ts.TypeNode | undefined {
         for (let at = start; ts.isParenthesizedExpression(at) || ts.isAsExpression(at) || ts.isSatisfiesExpression(at); at = at.expression) {
             if (!ts.isParenthesizedExpression(at) && !ts.isConstTypeReference(at.type)) return at.type;
         }
@@ -141,16 +145,14 @@ export class Wholes {
 
     /** A constant's type as written, which may say that nothing changes it: `readonly i32[]`. */
     written(node: ts.TypeNode): PType | null {
-        const list = (of: ts.TypeNode): PType | null => {
-            const type = this.written(of);
+        const of = listed(node);
+        if (of) {
+            const type = this.written(of); // (Lists of lists too, which only a constant has)
             return type && { k: "list", of: type };
-        };
-        if (ts.isParenthesizedTypeNode(node) || ts.isTypeOperatorNode(node) && node.operator === ts.SyntaxKind.ReadonlyKeyword) return this.written(node.type);
-        if (ts.isArrayTypeNode(node)) return list(node.elementType);
-        const of = ts.isTypeReferenceNode(node) && node.typeArguments?.length === 1 ? node.typeArguments[0]! : null, name = of && (node as ts.TypeReferenceNode).typeName.getText();
-        if (of && name === "Readonly") return this.written(of);
-        if (of && (name === "ReadonlyArray" || name === "Array")) return list(of);
-        return this.classes.typeQuietly(node);
+        }
+        if (ts.isParenthesizedTypeNode(node)) return this.written(node.type);
+        const plain = ts.isTypeReferenceNode(node) && node.typeName.getText() === "Readonly" ? node.typeArguments?.[0] : undefined;
+        return plain ? this.written(plain) : this.classes.typeQuietly(node);
     }
 
     constant(at: ts.Expression, type: PType): string | null {
@@ -235,6 +237,27 @@ export class Wholes {
         if (!ts.isBinaryExpression(e)) return false;
         const op = e.operatorToken.getText();
         return /^(?:<<|>>>?|[|&^])$/.test(op) || /^[-+*%]$/.test(op) && (this.isWhole(e.left) || this.isWhole(e.right));
+    }
+
+    /** Whether `e` is a whole number, or a list of those: an i32 takes them, whatever type they're written with. */
+    hasWhole(e: ts.Expression): boolean {
+        const { outside } = this.classes, at = outside.follow(e), value = outside.value(at), items = ts.isArrayLiteralExpression(at) ? outside.items(at) : undefined;
+        return items ? items.length > 0 && items.every(i => this.hasWhole(i)) : typeof value === "number" && Number.isInteger(value) && Math.abs(value) <= 2 ** 24;
+    }
+
+    /** ...or is one wherever it's read: `STATS[this.kind].hp`, `wave.count` of `for (const wave of WAVES)`. */
+    readsWhole(e: ts.Expression): boolean {
+        const from = this.classes.outside.source(e), all = from && this.reached(from.constant.start, from.at);
+        return !!all?.length && all.every(v => this.hasWhole(v));
+    }
+
+    /** All that the way `at` into `of` may lead to, null where that isn't known. */
+    private reached(of: ts.Expression, [step, ...rest]: readonly (string | null)[]): ts.Expression[] | null {
+        if (step === undefined) return [of];
+        const { outside } = this.classes, at = outside.literal(of), fields = at && !ts.isArrayLiteralExpression(at) ? outside.fields(at) : undefined;
+        const next = !at ? undefined : ts.isArrayLiteralExpression(at) ? outside.items(at) : fields && (step === null ? [...fields.values()] : fields.has(step) ? [fields.get(step)!] : []);
+        const all = next?.map(v => this.reached(v, rest));
+        return all && all.every(v => v !== null) ? all.flat() : null;
     }
 
     /** Why the match can't have the constant that `e` is or is a part of, and what to write instead. Null where that's no constant's fault. */

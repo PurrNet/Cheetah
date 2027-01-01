@@ -1,0 +1,3 @@
+Camp.cs(37): 'Camp_Hire' changes the list this is in, and then uses 'hp'
+Camp.cs(38): 'Camp_Fire' changes the list this is in, and then uses 'hp'
+Camp.cs(39): 'Camp_Hire' changes the list this is in, and then uses 'hp'

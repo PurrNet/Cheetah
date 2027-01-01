@@ -1,0 +1,174 @@
+// Loops over a cached list in a system that runs for many entities: the list, and what the loop reads of each in it, are
+// worked out once for all the rows a task runs (codegen's system_hoist). Each stands beside a loop over the query itself,
+// which has nothing kept for it, and the two have to agree to the bit. loop_reads_test.c says how many there are to go through
+
+component Runner { int number; }
+component Score { int worth; } // Some runners have none
+component Mirror { int worth; } // What Score would be, had its loop not gone through a cached list
+component Cart { int number; }
+component Fan
+{
+    int number;
+    float3 sum;
+    float3 plainSum;
+    int seen;
+    int plainSeen;
+    float3 first;
+    float3 plainFirst;
+    int carts;
+    int plainCarts;
+}
+singleton Orders { int runners; }
+singleton Probe
+{
+    int made;
+    Entity[5] carts;
+    int wrong;
+    int checked;
+}
+scene Main { }
+
+event(EarlySpawned) Setup(with Main, mut Probe probe)
+{
+    for (var i = 0; i < 1500; i++) Spawn(Fan { number = i });
+    for (var i = 0; i < 5; i++)
+    {
+        probe.carts[i] = Spawn(Transform { localPosition = float3(i, 0.3 * i, -i), localRotation = quaternion(0.1 * i, 0.2, 0.3, 0.9) }, Cart { number = i });
+    }
+    probe.carts[3].SetParent(probe.carts[1], false); // One of the plain entities gone through is under another
+}
+
+system Arrive(mut Probe probe, Orders orders)
+{
+    for (var n = probe.made; n < orders.runners; n++)
+    {
+        var at = Transform { localPosition = float3(n * 0.37, 1.1 - n, n % 11) };
+        var runner = n % 4 == 1 ? Spawn(at, Runner { number = n }) : Spawn(at, Runner { number = n }, Score { worth = n * 7 % 23 }, Mirror { worth = n * 7 % 23 });
+        if (n % 3 == 0) runner.SetParent(probe.carts[n % 5], false);
+    }
+    probe.made = orders.runners;
+}
+
+system Leave(Runner runner, Orders orders)
+{
+    if (runner.number >= orders.runners) this.Destroy();
+}
+
+system Drive(mut Transform transform, Cart cart)
+{
+    transform.localPosition += float3(0.013, 0.02 * cart.number, -0.4);
+}
+
+system Run(mut Transform transform, Runner runner)
+{
+    transform.localPosition.x += 0.11 * (runner.number % 5);
+}
+
+cached List<Entity<Runner>> Runners(query (with Runner) rows)
+{
+    mut List<Entity<Runner>> found = [];
+    foreach (var row in rows) found.Add(row.entity);
+    return found;
+}
+
+cached List<Entity> Carts(query (with Cart) rows)
+{
+    mut List<Entity> found = [];
+    foreach (var row in rows) found.Add(row.entity);
+    return found;
+}
+
+system Cheer(mut Fan fan, World world, query (with Runner) rows)
+{
+    mut var sum = float3(0, 0, 0);
+    mut var seen = fan.number;
+    foreach (var runner in Runners(rows))
+    {
+        var at = world.LocalToWorld(runner).c3.xyz;
+        if (world.Get<Score>(runner).worth % 5 == fan.number % 5) continue;
+        sum += at * (1 + fan.number % 3);
+        seen = seen * 31 + world.Get<Score>(runner).worth + world.Get<Runner>(runner).number;
+        if (seen % 97 == 13) break;
+    }
+    fan.sum = sum;
+    fan.seen = seen;
+}
+
+system CheerPlain(mut Fan fan, World world, query (with Runner) rows)
+{
+    mut var sum = float3(0, 0, 0);
+    mut var seen = fan.number;
+    foreach (var row in rows)
+    {
+        var at = world.LocalToWorld(row.entity).c3.xyz;
+        if (world.Get<Score>(row.entity).worth % 5 == fan.number % 5) continue;
+        sum += at * (1 + fan.number % 3);
+        seen = seen * 31 + world.Get<Score>(row.entity).worth + world.Get<Runner>(row.entity).number;
+        if (seen % 97 == 13) break;
+    }
+    fan.plainSum = sum;
+    fan.plainSeen = seen;
+}
+
+// Two lists, one of them only gone through by some, and a way out of the middle of the other
+system Find(mut Fan fan, World world, query (with Runner) rows, query (with Cart) carts)
+{
+    fan.carts = 0;
+    if (fan.number % 3 == 0) foreach (var cart in Carts(carts))
+    {
+        var at = world.LocalToWorld(cart).c3.xyz;
+        fan.carts = fan.carts * 7 + world.Get<Cart>(cart).number + int(at.x * 3 + at.y * 5 + at.z * 7);
+    }
+    fan.first = float3(-1, 0, 0);
+    foreach (var runner in Runners(rows))
+    {
+        if (world.Get<Runner>(runner).number % 70 != fan.number % 71) continue;
+        fan.first = world.LocalToWorld(runner).c3.xyz;
+        return;
+    }
+}
+
+system FindPlain(mut Fan fan, World world, query (with Runner) rows, query (with Cart) carts)
+{
+    fan.plainCarts = 0;
+    if (fan.number % 3 == 0) foreach (var row in carts)
+    {
+        var at = world.LocalToWorld(row.entity).c3.xyz;
+        fan.plainCarts = fan.plainCarts * 7 + world.Get<Cart>(row.entity).number + int(at.x * 3 + at.y * 5 + at.z * 7);
+    }
+    fan.plainFirst = float3(-1, 0, 0);
+    foreach (var row in rows)
+    {
+        if (world.Get<Runner>(row.entity).number % 70 != fan.number % 71) continue;
+        fan.plainFirst = world.LocalToWorld(row.entity).c3.xyz;
+        return;
+    }
+}
+
+// What it reads of the others is what it changes: each has what the ones before it made of theirs
+system Trade(mut Score score, Runner self, World world, query (with Runner) rows)
+{
+    mut var sum = self.number;
+    foreach (var runner in Runners(rows)) sum = (sum * 3 + world.Get<Score>(runner).worth) % 1009;
+    score.worth = sum % 23;
+}
+
+system TradePlain(mut Mirror mirror, Runner self, World world, query (with Runner) rows)
+{
+    mut var sum = self.number;
+    foreach (var row in rows) sum = (sum * 3 + world.Get<Mirror>(row.entity).worth) % 1009;
+    mirror.worth = sum % 23;
+}
+
+bool Same(float3 a, float3 b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+
+system Check(mut Probe probe, Fan fan)
+{
+    probe.checked += 1;
+    if (!Same(fan.sum, fan.plainSum) || fan.seen != fan.plainSeen || !Same(fan.first, fan.plainFirst) || fan.carts != fan.plainCarts) probe.wrong += 1;
+}
+
+system CheckTrade(mut Probe probe, Score score, Mirror mirror)
+{
+    if (score.worth != mirror.worth) probe.wrong += 1;
+}

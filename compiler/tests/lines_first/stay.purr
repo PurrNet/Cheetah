@@ -1,0 +1,45 @@
+component Squad { int alive; int total; bool any; List<int> scores; }
+
+int Take(mut Squad squad) { squad.total += 1; return squad.total; }
+
+system Stay(mut Squad squad)
+{
+    squad.any = squad.alive > 0 && purr_value { // It may not come to it
+        mut bool one = false;
+        foreach (var s in squad.scores) { if (s > 7) one = true; }
+        return one;
+    };
+    squad.total = squad.any ? purr_value {
+        mut int two = 0;
+        foreach (var s in squad.scores) { two += s; }
+        return two;
+    } : 5;
+    squad.alive = Take(squad) + purr_value { // What comes first does something
+        mut int three = 0;
+        foreach (var s in squad.scores) { if (s > squad.total) three += 1; }
+        return three;
+    };
+    squad.alive = squad.total * 10 + purr_value { // They change what the line has read
+        mut int four = 0;
+        foreach (var s in squad.scores) { four += s; squad.total += 1; }
+        return four;
+    };
+    while (purr_value { // Again each round
+        mut int five = 0;
+        foreach (var s in squad.scores) { five += s; }
+        return five;
+    } + squad.total < 40) squad.total += 9;
+    if (squad.any) {
+        mut int six = 1;
+        squad.alive += six;
+    } else {
+        squad.alive = purr_value { // One of its names is another line's too
+            mut int six = 0;
+            foreach (var s in squad.scores) { six += s; }
+            return six;
+        };
+    }
+}
+
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Squad { scores = [3, 9, 4, 3] }); }

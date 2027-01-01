@@ -10,7 +10,7 @@ import { animatorAssets } from "./animator.js";
 import { Shared, editorShared } from "../shared.js";
 import { Classes, holdsSimulated, ownName } from "./classes.js";
 import {
-    Code, floatText, intText, maker, SUPPORT, zeroOf, type Compile, type Context,
+    Code, floatText, intText, maker, saysCopies, SUPPORT, zeroOf, type Compile, type Context,
     type SupportLines,
 } from "./code.js";
 import {
@@ -197,6 +197,11 @@ interface Parsed {
     readonly settled: boolean;
 }
 
+/** `file` as it was parsed: a program that has two copies of a package keeps the second as a stand-in for the first. */
+function parsed(file: (ts.SourceFile & { readonly redirectInfo?: { readonly unredirected: ts.SourceFile } }) | undefined): ts.SourceFile | undefined {
+    return file?.redirectInfo?.unredirected ?? file;
+}
+
 /** Has `host` keep what each import is in `cache`, where another program finds it with no look at the disk. */
 function foundBy(host: ts.CompilerHost, options: ts.CompilerOptions,
                  cache = ts.createModuleResolutionCache(host.getCurrentDirectory(), host.getCanonicalFileName, options)): ts.ModuleResolutionCache {
@@ -269,7 +274,7 @@ export class Frontend {
         foundBy(host, options, this.finds);
         host.getSourceFile = (name, how, onError, again) => {
             const as = written.get(name), last = this.others.get(name);
-            if (!as) return program.getSourceFile(name) ?? parse(name, how, onError, again);
+            if (!as) return parsed(program.getSourceFile(name)) ?? parse(name, how, onError, again);
             const file = last?.text === as.text && last.impliedNodeFormat === (typeof how === "object" ? how.impliedNodeFormat : undefined) ? last : ts.createSourceFile(name, as.text, how);
             this.others.set(name, file);
             isReadAs(file, as);
@@ -499,7 +504,7 @@ export class Frontend {
         const assets = animatorAssets(classes.animatorControllers, classes.playedAnimators(), [...classes.animatorUses.values()]);
         const assetSources = classes.animatorControllers.flatMap(ctrl => ctrl.sources);
         for (const [name, { file }] of written) if (texts.has(name)) texts.set(name, file.text);
-        return { purr: out.text(), assets, assetSources, map: said.map(out.map()), problems: each, files: said.bindings(bindings), texts, families, unset: unsetOf(checker, classes, writer.shown),
+        return { purr: out.text() + (saysCopies ? "\n// plain values: \n" : ""), assets, assetSources, map: said.map(out.map()), problems: each, files: said.bindings(bindings), texts, families, unset: unsetOf(checker, classes, writer.shown),
                  empty: classes.all.length === 0 && classes.entities.length === 0, loads: loadsOf(own),
                  opensRooms: opensRooms(own) };
     }
@@ -531,7 +536,7 @@ class Places {
 
     problem(p: Problem): Problem {
         const as = this.written.get(p.file);
-        return as ? { ...p, ...this.at(as, p.file, p.line, p.column), message: as.named(p.message) } : p;
+        return as ? { ...p, ...this.at(as, p.file, p.line, p.column), message: as.named(p.message, this.placeOf(as, p.file, p.line, p.column)) } : p;
     }
 
     range(node: ts.Node): Range {
@@ -540,8 +545,12 @@ class Places {
     }
 
     private at(as: Written, file: string, line: number, column: number): { line: number; column: number } {
-        const at = as.place(this.program.getSourceFile(file)!.getPositionOfLineAndCharacter(line - 1, column - 1)), own = as.file.getLineAndCharacterOfPosition(at);
+        const at = this.placeOf(as, file, line, column), own = as.file.getLineAndCharacterOfPosition(at);
         return { line: own.line + 1, column: own.character + 1 };
+    }
+
+    private placeOf(as: Written, file: string, line: number, column: number): number {
+        return as.place(this.program.getSourceFile(file)!.getPositionOfLineAndCharacter(line - 1, column - 1));
     }
 
     /** The Purr's map (Out.map). */
@@ -1119,7 +1128,7 @@ class Writer {
         }
         for (const { type, of: p, name: more } of handsOf(this.tree, method)) {
             // A component of the entity's, which super.drive(body) hands on: one that is a part goes as its own entity
-            if (!p?.component) params.push(`${purrType(type)} ${p ? name(p.name) : more}`);
+            if (!p?.component) params.push(`${p && code.handedBack.has(p.name) ? "mut " : ""}${purrType(type)} ${p ? name(p.name) : more}`);
             else if (p.part) params.push(`${p.type.k === "physicsComp" ? `Entity<${purrType(p.type)}>` : purrType(p.type)} ${name(p.name)}`);
             else if (needs.paramAccess.get(p.name)) own.push(`${needs.paramAccess.get(p.name) === 2 ? "mut " : ""}${asked(p)} ${name(p.name)}`);
         }

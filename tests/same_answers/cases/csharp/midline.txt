@@ -1,0 +1,379 @@
+What a line changes while it's being worked out, and what a method changes that it was handed a part of: `in` and `ref` elements,
+queries with side effects in an index, an argument or a condition.
+
+### InChangedByNextArg
+public class It
+{
+    public int hp = 1;
+    int Bump() { hp = 10; return 2; }
+    static int Pair(in int x, int y) => x + y;
+    void Run()
+    {
+        Say($"{Pair(in hp, Bump())} {hp}");
+    }
+}
+
+### InChangedByNextArgArr
+public class It
+{
+    public int[] row = { 1, 2, 3 };
+    int Bump() { row[0] = 50; return 7; }
+    static int Pair(in int x, int y) => x + y;
+    void Run()
+    {
+        Say($"{Pair(in row[0], Bump())} {row[0]}");
+    }
+}
+
+### InChangedByRefSibling
+public class It
+{
+    public int hp = 3;
+    static int Take(in int a, ref int b) { b = 40; return a + b; }
+    void Run()
+    {
+        int loc = 5;
+        Say($"{Take(in hp, ref hp)} {Take(in loc, ref loc)} {hp} {loc}");
+    }
+}
+
+### InRelayTwoLevels
+public class It
+{
+    public int a = 1, b = 2;
+    int ReadAfter(in int x) { a = 10; b = 20; return x; }
+    int Relay(in int x) => ReadAfter(in x);
+    void Run()
+    {
+        Say($"{Relay(in a)} {Relay(in b)}");
+    }
+}
+
+### RefSwapAndNested
+public struct ItBox { public int a, b; }
+public class It
+{
+    public int[] row = { 10, 20, 30 };
+    public ItBox[] boxes = { new ItBox { a = 1, b = 2 }, new ItBox { a = 3, b = 4 } };
+    static void Swap(ref int x, ref int y) { int t = x; x = y; y = t; }
+    static void BumpBoth(ref int x, ref int y) { x += 5; y += x; }
+    void Run()
+    {
+        Swap(ref row[0], ref row[2]);
+        BumpBoth(ref boxes[0].a, ref boxes[0].a);
+        BumpBoth(ref boxes[0].b, ref boxes[1].a);
+        Say($"{row[0]} {row[2]} {boxes[0].a} {boxes[0].b} {boxes[1].a}");
+    }
+}
+
+### RefElemOutAndSideEffect
+public class It
+{
+    public int[] row = { 1, 2, 3 };
+    public int idx;
+    int Next() => ++idx;
+    static void SetOut(int v, out int dst) { dst = v * 10; }
+    static void Add(ref int x, int by) { x += by; }
+    void Run()
+    {
+        SetOut(Next(), out row[Next()]);
+        Add(ref row[idx - 1], Next());
+        Say($"{row[0]} {row[1]} {row[2]} {idx}");
+    }
+}
+
+### ElemListPassedMutated
+public struct ItHand { public List<int> cards; }
+public class It
+{
+    public List<ItHand> hands = new List<ItHand> { new ItHand { cards = new List<int> { 1, 2 } }, new ItHand { cards = new List<int> { 3 } } };
+    public Dictionary<int, List<int>> byKey = new Dictionary<int, List<int>> { [1] = new List<int> { 5 } };
+    static void PushTwice(List<int> xs, int v) { xs.Add(v); xs.Add(v + 1); }
+    void Run()
+    {
+        PushTwice(hands[0].cards, 10);
+        PushTwice(byKey[1], 20);
+        Say($"{hands[0].cards.Count} {hands[0].cards[3]} {byKey[1].Count} {byKey[1][2]}");
+    }
+}
+
+### ElemMethodSelfGrow: refused PCS0528
+public struct ItBox { public List<int> xs; }
+public class It
+{
+    public List<ItBox> boxes = new List<ItBox> { new ItBox { xs = new List<int> { 1 } } };
+    void GrowAndPush(List<int> target)
+    {
+        for (int i = 0; i < 20; i++) boxes.Add(new ItBox { xs = new List<int>() });
+        target.Add(99);
+    }
+    void Run()
+    {
+        GrowAndPush(boxes[0].xs);
+        Say($"{boxes.Count} {boxes[0].xs.Count}");
+    }
+}
+
+### QueryMidLineNewArray: refused PCS0536
+public class It
+{
+    public int[] row = { 1, 2, 3 };
+    public List<int> scores = new List<int> { 2, 3 };
+    int Swap(int s) { row = new int[] { 10, 20, 30 }; return s; }
+    void Run()
+    {
+        int i = 0;
+        row[i] = scores.Sum(s => Swap(s));
+        Say($"{row[0]}");
+    }
+}
+
+### QueryMidLineAndIndex
+public class It
+{
+    public int[] row = { 1, 2, 3 };
+    public List<int> scores = new List<int> { 4, 5, 6 };
+    public int idx;
+    int Bump(int s) { idx = 1; return s; }
+    void Run()
+    {
+        row[idx] = scores.Count(s => Bump(s) > 4);
+        Say($"{row[0]} {row[1]} {idx}");
+    }
+}
+
+### QueryInArgAndCond
+public class It
+{
+    public List<int> scores = new List<int> { 1, 5, 2, 8 };
+    public int acc;
+    int Touch(int x) { acc += x; return x; }
+    static int Combine(int a, int b, int c) => a * 100 + b * 10 + c;
+    void Run()
+    {
+        int r1 = Combine(acc, scores.Where(s => Touch(s) > 3).Count(), acc);
+        int r2 = acc > 100 ? scores.Sum(s => Touch(s)) : scores.First(s => Touch(s) > 4);
+        Say($"{r1} {r2} {acc}");
+    }
+}
+
+### QueryInSwitchAndCoalesce
+public class It
+{
+    public List<int> scores = new List<int> { 2, 7, 4 };
+    public int hits;
+    int Mark(int x) { hits += 1; return x; }
+    void Run()
+    {
+        int a = scores.Count(s => Mark(s) > 3) switch { 2 => hits * 10 + scores.Max(s => Mark(s)), _ => -1 };
+        int? none = null;
+        int b = none ?? scores.Where(s => Mark(s) > 2).Sum();
+        Say($"{a} {b} {hits}");
+    }
+}
+
+### InSwitchExprMutate
+public class It
+{
+    public int hp = 1;
+    int Bump() { hp = 99; return 2; }
+    int ReadInSwitch(in int x) => Bump() switch { 2 => x, _ => 0 };
+    void Run()
+    {
+        Say($"{ReadInSwitch(in hp)} {hp}");
+    }
+}
+
+### InChangedByOutSibling
+public class It
+{
+    public int hp = 1;
+    static int WriteOut(out int dst) { dst = 42; return 1; }
+    static int ReadIn(in int x, int dummy) => x + dummy;
+    void Run()
+    {
+        int loc = 5;
+        Say($"{ReadIn(in hp, WriteOut(out hp))} {ReadIn(in loc, WriteOut(out loc))}");
+    }
+}
+
+### RefPassedToOtherEntity: refused PCS0528
+public class ItOther { public int hp = 5; }
+public class It
+{
+    static void Add(ref int x, int by) { x += by; }
+    static int ReadWith(in int x, ItOther o) { o.hp = 99; return x; }
+    void Run()
+    {
+        var o = Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        Add(ref o.hp, 3);
+        int v = ReadWith(in o.hp, o);
+        Say($"{o.hp} {v}");
+    }
+}
+
+### ElemResizeLeftBehind: wrong in both, refs.c in_function
+public class It
+{
+    public int[] row = { 1, 2, 3 };
+    void ResizeAndSet(ref int x)
+    {
+        Array.Resize(ref row, 10);
+        x = 99;
+    }
+    void Run()
+    {
+        ResizeAndSet(ref row[0]);
+        Say($"{row.Length} {row[0]}");
+    }
+}
+
+### ElemListRemoveLeftBehind
+public class It
+{
+    public List<int> nums = new List<int> { 1, 2 };
+    void ClearAndAdd(List<int> xs) { nums.Clear(); xs.Add(9); }
+    void Run()
+    {
+        ClearAndAdd(nums);
+        Say($"{nums.Count}");
+    }
+}
+
+### QueryInRefArg
+public class It
+{
+    public int[] row = { 1, 2, 3 };
+    public List<int> scores = new List<int> { 2, 3 };
+    int Add(ref int x, int by) { x += by; return x; }
+    void Run()
+    {
+        int r = Add(ref row[0], scores.Where(s => s > 1).Sum());
+        Say($"{r} {row[0]}");
+    }
+}
+
+### QueryInNewArray
+public class It
+{
+    public int[] row = { 1, 2, 3 };
+    int Swap() { row = new int[] { 10, 20 }; return 100; }
+    static int Pair(in int x, int y) => x + y;
+    void Run() { Say($"{Pair(in row[0], Swap())} {row[0]}"); }
+}
+
+### QueryInNewArrayInside
+public class It
+{
+    public int[] row = { 1, 2, 3 };
+    int Pair(in int x) { row = new int[] { 10, 20 }; return x; }
+    void Run() { Say($"{Pair(in row[0])} {row[0]}"); }
+}
+
+### QueryInNewObject
+public class ScUnit { public int hp = 1; }
+public class It
+{
+    public ScUnit unit = new ScUnit();
+    int Swap() { unit = new ScUnit { hp = 50 }; return 100; }
+    static int Pair(in int x, int y) => x + y;
+    void Run() { Say($"{Pair(in unit.hp, Swap())} {unit.hp}"); }
+}
+
+### QueryInMore
+public class ScBody { public int hp = 1; public int[] parts = { 7, 8 }; }
+public class It
+{
+    public List<ScBody> units = new List<ScBody> { new ScBody() };
+    public ScBody unit = new ScBody();
+    public int[] row = { 1, 2 };
+    static int Pair(in int x, int y) => x + y;
+    int Swap() { units[0] = new ScBody { hp = 50 }; return 100; }
+    int Parts() { unit.parts = new int[] { 70, 80 }; return 100; }
+    int InPlace() { unit.hp += 9; row[1] = 22; return 100; }
+    void Make(out int[] to) { to = new int[] { 5, 6 }; }
+    int Made() { Make(out row); return 100; }
+    int Inside(in int x, int y) { Swap(); Parts(); return x + y; }
+    void Run()
+    {
+        Say($"{Pair(in units[0].hp, Swap())} {units[0].hp}");
+        Say($"{Pair(in unit.parts[1], Parts())} {unit.parts[1]}");
+        Say($"{Pair(in unit.hp, InPlace())} {Pair(in row[1], InPlace())} {unit.hp}");
+        Say($"{Pair(in row[0], Made())} {row[0]}");
+        Say($"{Inside(in unit.parts[0], 1)} {Inside(in units[0].hp, 1)} {Inside(in unit.hp, 1)}");
+    }
+}
+
+### AssignedInAValue
+public class It
+{
+    public int n, r, log;
+    public int[] row = { 1, 2, 3 };
+    int Next(int k) { log = log * 10 + k; n++; return k; }
+    void Run()
+    {
+        var made = new List<int> { (r = Next(1)), Next(2), (r += Next(3)) };
+        Say($"{made[0]} {made[1]} {made[2]} {r} {log}");
+        var by = new Dictionary<int, int> { { 1, r = Next(4) }, { 2, row[1] = Next(5) } };
+        Say($"{by[1]} {by[2]} {r} {row[1]} {log}");
+        log = 0;
+        int got = Next(2) switch { 1 => r = Next(6), 2 => r = Next(7), _ => r = Next(8) };
+        Say($"{got} {r} {log}");
+        Say($"{new[] { n = 5, n + 1, n += 2 }.Sum()} {n}");
+    }
+}
+
+### AskedForWhatItDoes
+public class It
+{
+    public List<int> list = new List<int> { 1, 2, 3 };
+    public int n;
+    bool Fire(int k) { n = n * 10 + k; return k == 2; }
+    void Run()
+    {
+        list.Exists(x => Fire(x));
+        Say($"{n}");
+        list.FindAll(x => Fire(x));
+        Say($"{n}");
+        list.TrueForAll(x => !Fire(x));
+        list.Find(x => Fire(x + 5));
+        Say($"{n} {list.Count}");
+    }
+}
+
+### AskedOnceOfAnother
+public class ItOther
+{
+    public int hp = 1;
+    public int Hit(int by, int more = 2) { hp += by; return hp + more; }
+}
+public class It
+{
+    public ItOther other;
+    public int n, r, log;
+    ItOther Found(int k) { log = log * 10 + k; return k == 1 ? other : null; }
+    int Next(int k) { log = log * 10 + k; return k; }
+    void Run()
+    {
+        other = Match.Spawn(new ItOther()).GetComponent<ItOther>();
+        Found(1)?.Hit((r += Next(2)));
+        Say($"{log} {r} {other.hp}");
+        Found(3)?.Hit((r += Next(4)));
+        Say($"{log} {r} {other.hp}");
+        n = Found(1)?.Hit(r = Next(5), r += 1) ?? 0;
+        Say($"{log} {r} {n} {other.hp}");
+    }
+}
+
+### NegatedDefault
+public struct Two3 { public int a; public float b; public static Two3 operator -(Two3 p) { return new Two3 { a = -p.a, b = -p.b }; } }
+public class It
+{
+    void Run()
+    {
+        var x = -default(Two3); Say($"{x.b} {x.a}");
+        Two3 y = -default(Two3); Say($"{y.b}");
+        Two3 z = -(default(Two3)); Say($"{z.a}");
+        Two3 w = -new Two3 { a = 3 }; Say($"{w.a}");
+    }
+}

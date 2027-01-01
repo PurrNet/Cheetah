@@ -663,6 +663,8 @@ if (web) refusal('a hosted game that belongs to a project', { unlinked: false },
 refusal('a secret key', {}, mode, { PURR_PROJECT_KEY: 'sk_' + 'a1'.repeat(32) }, ['open'], /isn't a public one/, 0);
 refusal('a relay with no Consensus', {}, mode, { PURR_RELAY: 'ws://127.0.0.1:9' }, ['open'], /has no Consensus/, 0);
 refusal('a project PurrLay does not know', { projects: [] }, mode, {}, ['open'], /doesn't know this game's project key/);
+for (const [what, step] of [['opening', 'open'], ['joining', 'join:FRXDAY']])
+    refusal(`a build its owner blocked, ${what} a room`, { blocked: true }, mode, {}, [step], /^This version of the game is out of date\. Update the game\./);
 refusal('no region has it', { without: ['local'] }, mode, {}, ['open'], /^No region this project can use has Consensus/);
 refusal('a room that is not there', {}, mode, {}, ['join:ZZZZZZ'], /^No room with the code ZZZZZZ/, 1);
 refusal('a pass to no match of the project', {}, mode, {}, ['join:' + pass(0)], /^This pass is not for a match of this game\./, 1);

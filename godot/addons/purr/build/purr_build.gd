@@ -183,6 +183,7 @@ func import_libraries() -> bool:
 	if exe == "" or not FileAccess.file_exists(exe):
 		return true # The normal build waits for the toolchain.
 	diagnostics.clear()
+	_alike.clear()
 	# A C# project's lowering, said as the addon starts rather than after its first `dotnet build`
 	if not PurrBuildCSharp.find_scripts("res://").is_empty() and PurrBuildCSharp.find_purr_cs(exe) == "":
 		_general(PurrBuildCSharp.missing_purr_cs(exe))
@@ -247,6 +248,7 @@ func begin(full: bool) -> bool:
 	_full = full
 	_debug_inputs.clear()
 	diagnostics.clear()
+	_alike.clear()
 	hints.clear()
 	texts.clear()
 	output = ""
@@ -389,6 +391,11 @@ static func _baked_inputs(inputs: Dictionary) -> void:
 		for key in ["scenes", "levels"]:
 			for entry in data.get(key, []):
 				_resource(inputs, str(entry.get("path", "")))
+		if data.has("rows"):   # The game's own Resources, and which there are
+			for type: String in data.rows:
+				for path: String in data.rows[type].values():
+					_resource(inputs, path)
+			inputs["the project's Resources"] = "\n".join(PurrBuildResources.files()).sha256_text()
 		if data.get("finds", false):   # A scene that came or went may be one that code loads by its path
 			var paths := []
 			_scene_files("res://", paths, SCENE_KINDS)
@@ -556,6 +563,7 @@ func publish_server(server: String, release := false, system := "") -> bool:
 func lower_project(plain := {}) -> PurrLower:
 	var errors_before := _errors()
 	var said := diagnostics.size()
+	_alike.clear()
 	_navigation = PurrBuildNavigation.new()
 	var scripts := []
 	var lower := PurrLower.new()
@@ -592,6 +600,9 @@ func lower_project(plain := {}) -> PurrLower:
 	lower.pedals_finder = _scenes_have_pedals
 	lower.kind_finder = _kind_in_scenes
 	lower.tile_sets_finder = tile_sets
+	lower.resource_scripts = resource_scripts(all)
+	lower.resource_reader = _resource_class
+	lower.resource_finder = func(types: Array, literal: Callable) -> PurrBuildResources: return PurrBuildResources.new(types, literal)
 	_project_settings(lower)
 	lower.events_scripts = _events_scripts(all)
 	lower.actions_added = _adds_actions(all)
@@ -631,6 +642,8 @@ func lower_project(plain := {}) -> PurrLower:
 			func(file: String, name: String, sig: String, own: bool) -> String: return lower.sides.wired(lower, file, name, sig, own)))
 	diagnostics.append_array(_navigation.problems(false, lower.met.get("scenes")))
 	diagnostics.append_array(lower.tiles.problems)
+	if lower.resources.rows != null:
+		diagnostics.append_array(lower.resources.rows.problems)
 	if not lower.errors.is_empty() or _errors() > errors_before:   # or a scene's node in the wrong place
 		return null
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SOURCE))
@@ -669,6 +682,15 @@ func lower_project(plain := {}) -> PurrLower:
 			its.scripts = _scripts_in(load(its.path))
 	if lower.finds_scenes():
 		shown.finds = true
+	var resources := lower.resources.rows
+	if resources == null:
+		if FileAccess.file_exists(SOURCE.path_join(PurrBuildResources.FILE)):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(SOURCE.path_join(PurrBuildResources.FILE)))
+	else:
+		shown.rows = resources.paths
+		shown.rows_loaded = resources.loaded(lower.resources.loads, lower.resources.found.keys())
+		if not _write(SOURCE.path_join(PurrBuildResources.FILE), resources.text(lower.resources.found.keys())):
+			return null
 	shown.removed = removed_in(lower.text, shown)
 	_write(OUT.path_join("godot.json"), JSON.stringify(shown, "  "))
 	return lower
@@ -759,6 +781,8 @@ func lower_texts(given: Dictionary) -> PurrLower:
 	lower.tile_sets_finder = tile_sets
 	_project_settings(lower)
 	lower.events_scripts = _events_scripts(all)
+	lower.resource_scripts = resource_scripts(all)
+	lower.resource_reader = _resource_class
 	lower.actions_added = _adds_actions(all)
 	lower.lower(scripts, [], _input_actions(), "Game")
 	return lower
@@ -854,15 +878,42 @@ static func _sort_scripts(all: Array, out: Array, plain: Variant) -> void:
 			if not simulated.has(s.path) and simulated.has(_parent_path(s.header, names)):
 				simulated[s.path] = true
 				found = true
-	var simulated_names := names.keys().filter(func(name: String) -> bool: return simulated.has(names[name]))
+	var simulated_names := PurrLowerNames.new(names.keys().filter(func(name: String) -> bool: return simulated.has(names[name])))
 	for s in all:
 		if PurrSchema.node_component(s.path) != "":
 			continue   # a .purr component's, whose class the lowering has of purr (_declare_components)
 		if simulated.has(s.path):
 			out.append(s)
 		elif plain != null and (s.text.contains("worker") or s.text.contains("native") or PurrGDAttributes.may_have(s.text) or PurrLower.has_physics_read(s.text)
-				or simulated_names.any(func(name: String) -> bool: return s.text.contains(name))):
+				or simulated_names.any_in(s.text)):
 			plain.append(s)
+
+
+## The project's own Resource classes, of its scripts (as `_find_scripts` read them): those with a `class_name` that extend
+## Resource, or another that does (one whose script has no name too, which the lowering says)
+static func resource_scripts(all: Array) -> Array:
+	var names := {}   # class name: path
+	for s: Dictionary in all:
+		if s.header.name != "":
+			names[s.header.name] = s.path
+	var out := {}     # path: the script
+	var found := true
+	while found:
+		found = false
+		for s: Dictionary in all:
+			if not out.has(s.path) and (s.header.extends == "Resource" or out.has(_parent_path(s.header, names))):
+				out[s.path] = s
+				found = true
+	return all.filter(func(s: Dictionary) -> bool: return s.header.name != "" and out.has(s.path))
+
+
+# The class of the Resource at a path: the project's own by its name, or Godot's, "" where there's none
+static func _resource_class(path: String) -> String:
+	var its := load(path) as Resource if ResourceLoader.exists(path) else null
+	if its == null:
+		return ""
+	var script := its.get_script() as Script
+	return str(script.get_global_name()) if script != null and script.get_global_name() != &"" else its.get_class()
 
 
 # The project's events autoloads: each script that extends SimulatedEvents, with the name Project Settings' Autoload
@@ -1280,18 +1331,14 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 		_warn(root, "%s does nothing: the `%s` autoload already runs the match. Delete the node from the scene." % [_named(root, node), AUTOLOAD])
 	for said in PurrBuildAnimator.never_taken(node):
 		_warn(root, said)
-	if node is PinJoint2D and node.softness != 0.0 and not d.is_empty():
-		_warn(root, "%s's Softness does nothing in the match, where a pin is stiff. Set it to 0, or use a DampedSpringJoint2D." % _named(root, node))
 	_unplayed_top_level(root, node, d)
+	_unplayed_settings(root, node, d, simulated)
 	if not (node is CollisionObject3D or node is CollisionObject2D):
 		return
 	var path := _named(root, node)
 	var dim := "2D" if node is Node2D else "3D"
 	if (node is RigidBody3D or node is RigidBody2D) and node.custom_integrator and d.get("body", {}).get("type", "") == "Dynamic":
 		_warn(root, "%s has Custom Integrator on, which does nothing in the match: gravity and damping move it all the same. Turn it off, and if its script does those, set its Gravity Scale to 0 and its Damp Modes to Replace." % path)
-	if node is StaticBody3D and (node.constant_linear_velocity != Vector3.ZERO or node.constant_angular_velocity != Vector3.ZERO) \
-			or node is StaticBody2D and (node.constant_linear_velocity != Vector2.ZERO or node.constant_angular_velocity != 0.0):
-		_warn(root, "%s has a Constant Linear or Angular Velocity, which the match doesn't apply: what's on it stays put. Set it to 0 and put a SimulatedArea%s over it: keep what enters and leaves that in a list, and push each from its tick." % [path, dim])
 	if (node is Area3D or node is Area2D) and (node.gravity_space_override != Area3D.SPACE_OVERRIDE_DISABLED
 			or node.linear_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED or node.angular_damp_space_override != Area3D.SPACE_OVERRIDE_DISABLED):
 		_warn(root, "%s has a Gravity or Damp Space Override, which the match doesn't apply: what's inside falls as it does everywhere. Set it to Disabled and make it a SimulatedArea%s: keep what enters and leaves it in a list, and push each from its tick." % [path, dim])
@@ -1320,6 +1367,66 @@ func _unplayed(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> 
 		if at == root or at.get("top_level"):
 			return
 		at = at.get_parent()
+
+
+var _alike := {}   # [a scene, what's said]: {of: [the names of what it's of], warning}; a TileSet: its settings; a kind of PurrBuildSettings.PROJECT: what's said
+
+
+# The settings of a node, its shapes and its animations that aren't Godot's defaults and do nothing in the match (PurrBuildSettings): what
+# one has in one warning, and all of a scene that have the same in one, with how many there are
+func _unplayed_settings(root: Node, node: Node, d: Dictionary, simulated: Dictionary) -> void:
+	if d.is_empty():
+		return
+	var who := _named(root, node)
+	var of := {who: [node]}
+	for shape in node.get_children() if node is CollisionObject3D or node is CollisionObject2D else []:
+		if shape is CollisionShape3D or shape is CollisionShape2D or shape is CollisionPolygon3D or shape is CollisionPolygon2D:
+			of[_named(root, shape)] = [shape, shape.get("shape")]
+	if node is GridMap and node.mesh_library != null:
+		for item: int in node.mesh_library.get_item_list():
+			of["%s's mesh %s" % [who, node.mesh_library.get_item_name(item)]] = node.mesh_library.get_item_shapes(item).filter(func(one: Variant) -> bool: return one is Shape3D)
+	of.merge(PurrBuildAnimator.parts_of(node, who))
+	var script := node.get_script() as Script
+	var ticks := script != null and simulated.has(script.resource_path)
+	for name: String in of:
+		var found := []
+		for one: Object in of[name].filter(func(one: Object) -> bool: return one != null):
+			found.append_array(PurrBuildSettings.changed(one, is_jolt()).filter(func(its: Array) -> bool:
+				return ticks and one == node or its[0].name != "process_physics_priority"))
+		_say_settings(root, name, found)
+	var apart := PurrBuildAnimator.out_of_step(node, who)
+	for state: String in apart:
+		_say_alike(root, state, apart[state])
+	if node is TileMapLayer and node.tile_set != null and not d.get("body", {}).is_empty():
+		if not _alike.has(node.tile_set):
+			_alike[node.tile_set] = PurrBuildTiles.settings_changed(node.tile_set)
+		_say_settings(root, "Tiles of " + PurrBuildTiles.called(node.tile_set), _alike[node.tile_set], true)
+	var kind := "" if d.get("body", {}).is_empty() else "2d" if node is Node2D else "jolt" if is_jolt() else "3d"
+	if kind != "" and not _alike.has(kind):
+		_alike[kind] = PurrBuildSettings.said_of_project(kind)
+		if _alike[kind] != "":
+			_say({"file": "res://project.godot", "line": 0, "col": 0, "severity": "warning", "code": "PGD0092", "message": _alike[kind], "notes": []})
+
+
+func _say_settings(root: Node, who: String, changed: Array, many := false) -> void:
+	var own := changed.filter(func(one: Array) -> bool: return one[2] != "")
+	for some: Array in own.map(func(one: Array) -> Array: return [one]) + [changed.filter(func(one: Array) -> bool: return one[2] == "")]:
+		if some.is_empty():
+			continue
+		var what := PurrBuildSettings.said(some)
+		if "%s" in what:   # (how a tick is ordered, which each language writes its own way)
+			what = what % ("`[Before]` or `[After]`" if fields_held.is_valid() else "`#@before` or `#@after`")
+		_say_alike(root, who, what, many)
+
+
+func _say_alike(root: Node, who: String, what: String, many := false) -> void:
+	var key := [root.scene_file_path if root.scene_file_path != "" else str(root.get_instance_id()), what]
+	if not _alike.has(key):
+		_warn(root, "%s %s %s" % [who, "have" if many else "has", what])
+		_alike[key] = {"of": [who], "warning": diagnostics.back()}
+	elif not who in _alike[key].of:
+		_alike[key].of.append(who)
+		_alike[key].warning.message = "%s and %d more have %s" % [_alike[key].of[0], _alike[key].of.size() - 1, what]
 
 
 # A body that a script moves which isn't simulated, its own or that of a node it goes along with: the match has the body, and
@@ -1946,11 +2053,13 @@ static func _joint(root: Node, j: Joint3D) -> Dictionary:
 	var t := _world_of(root, j)
 	var d := {"kind": "", "a": _joint_end(root, j, j.node_a), "b": _joint_end(root, j, j.node_b),
 		"position": t.origin, "rotation": t.basis.get_rotation_quaternion(), "collide": not j.exclude_nodes_from_collision}
-	# A joint of one body, whichever slot it's in: GodotPhysics takes it for A, Jolt for B
+	# A joint of one body, whichever slot it's in: GodotPhysics takes it for A, and Jolt has the world where the project says, at A
+	# unless it does
 	if (d.a == "") != (d.b == ""):
 		var body: String = d.a + d.b
-		d.a = "" if is_jolt() else body
-		d.b = body if is_jolt() else ""
+		var second := is_jolt() and int(ProjectSettings.get_setting("physics/jolt_physics_3d/joints/world_node", 0)) == 0
+		d.a = "" if second else body
+		d.b = body if second else ""
 	if j is PinJoint3D:
 		d.kind = "Pin"
 	elif j is HingeJoint3D:
@@ -2076,6 +2185,22 @@ static func is_jolt() -> bool:
 	return str(ProjectSettings.get_setting("physics/3d/physics_engine", "")).containsn("jolt")
 
 
+## How slow a 3D body is that may fall asleep, in meters a second, where the project doesn't leave that as Godot has it; -1 where it
+## does, and 0 where it lets none sleep. One going straight sleeps in Jolt at up to twice the project's speed: Jolt asks whether it
+## stayed in a ball that has that speed for its radius
+static func sleep_speed_3d() -> float:
+	if is_jolt() and not ProjectSettings.get_setting("physics/jolt_physics_3d/simulation/allow_sleep", true):
+		return 0.0
+	var name := "physics/jolt_physics_3d/simulation/sleep_velocity_threshold" if is_jolt() else "physics/3d/sleep_threshold_linear"
+	var speed := float(ProjectSettings.get_setting(name, -1.0))
+	return speed * (2.0 if is_jolt() else 1.0) if speed >= 0.0 and not is_equal_approx(speed, float(ProjectSettings.property_get_revert(name))) else -1.0
+
+
+## How fast two 3D bodies meet that bounce, in meters a second: Box3D's own, which is Jolt's too, unless the project says another
+static func bounce_speed_3d() -> float:
+	return float(ProjectSettings.get_setting("physics/jolt_physics_3d/simulation/bounce_velocity_threshold", 1.0)) if is_jolt() else 1.0
+
+
 ## How fast the project lets a 3D body spin, in radians a second (Project Settings > Physics > Jolt Physics 3D > Limits), or
 ## -1 with GodotPhysics, which has no limit
 static func top_spin_3d() -> float:
@@ -2102,7 +2227,7 @@ static func _body(node: Node) -> Dictionary:
 		var damp := dampings(r, "3d", 0.1)
 		b = {"type": "Dynamic", "mass": r.mass, "gravity_scale": r.gravity_scale, "linear_damp": damp[0],
 			"angular_damp": damp[1], "velocity": r.linear_velocity, "spin": r.angular_velocity, "can_sleep": r.can_sleep,
-			"sleeping": r.sleeping, "continuous": r.continuous_cd, "inertia": r.inertia.length(),
+			"sleep_speed": sleep_speed_3d(), "sleeping": r.sleeping, "continuous": r.continuous_cd, "inertia": r.inertia.length(),
 			"pushed": r.constant_force != Vector3.ZERO or r.constant_torque != Vector3.ZERO}
 		if r.center_of_mass_mode == RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM:
 			b["center"] = r.center_of_mass
@@ -2145,9 +2270,9 @@ static func _body(node: Node) -> Dictionary:
 			}
 		}
 	elif node is AnimatableBody3D:
-		b = {"type": "Kinematic", "synced": (node as AnimatableBody3D).sync_to_physics}
+		b = {"type": "Kinematic", "synced": (node as AnimatableBody3D).sync_to_physics, "belt": PurrLowerBelt.of(node)}
 	elif node is StaticBody3D:
-		b = {"type": "Static"}
+		b = {"type": "Static", "belt": PurrLowerBelt.of(node)}
 	elif node is Area3D:
 		b = {"type": "Area", "deaf": not (node as Area3D).monitoring}
 	else:
@@ -2164,9 +2289,7 @@ static func _body(node: Node) -> Dictionary:
 	for child in node.get_children():
 		if child is CollisionPolygon3D:
 			for s in PurrBuildFloors.polygon(child):
-				if material:
-					s["friction"] = material.friction
-					s["bounce"] = material.bounce
+				PurrBuildFloors.rubs(s, material)
 				shapes.append(s)
 		var c := child as CollisionShape3D
 		if c == null or c.shape == null:
@@ -2177,9 +2300,7 @@ static func _body(node: Node) -> Dictionary:
 		s.merge(PurrBuildFloors.shape(c.shape))
 		if s.kind == "Unsupported":
 			s["path"] = str(c.name)
-		if material:
-			s["friction"] = material.friction
-			s["bounce"] = material.bounce
+		PurrBuildFloors.rubs(s, material)
 		(shapes_off if c.disabled else shapes).append(s)
 	b["shapes"] = shapes
 	b["shapes_off"] = shapes_off

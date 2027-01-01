@@ -434,6 +434,20 @@ PURR_TEST(jobs_a_small_tick_goes_to_the_threads_its_quickest_on)
         }
     }
     PURR_CHECK(whole >= 75u);
+
+    // One thread is so slow that its trial is over at its first tick, and isn't had again before a rest
+    static const purr_system_tasks on_most[1] = {{.count = few_count, .run = run_few, .splits = true, .name = "most"}};
+    few_ns = 6000000u;
+    const purr_tick_systems most = {on_most, 1, NULL, &queue, &entities};
+    uint32_t alone = 100u;
+    for (uint32_t i = 0; i < 20u && alone > 5u; i++) {
+        alone = 0u;
+        for (uint32_t t = 0; t < 200u; t++) {
+            purr_run_systems(NULL, &most, &timed);
+            alone += pieces_seen[0] == 1u;
+        }
+    }
+    PURR_CHECK(alone <= 5u);
     purr_queue_free(&queue);
     purr_entities_free(&entities);
 }

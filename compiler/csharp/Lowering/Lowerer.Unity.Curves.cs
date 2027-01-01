@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CSharp
                     case "length": return Primary(receiver()) + ".keys.count";
                     // (Unity's `keys` is a copy, so a key set through it changes nothing; the simulation's would change
                     // the curve)
-                    case "keys": return Through(m) ? CurveChanged(m, "A key set through `keys`") : Primary(receiver()) + ".keys";
+                    case "keys": return Through(m) ? CurveChanged(m, "A key set through `keys`") : CopiedWhereKept(Primary(receiver()) + ".keys", m);
                 }
                 return CurveUnread(m, $"`AnimationCurve.{symbol.Name}` can't be read in simulated code. Store what you need in a field, like `public bool loops;`.");
             }

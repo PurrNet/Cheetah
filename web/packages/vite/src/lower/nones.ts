@@ -26,7 +26,11 @@ export class Nones {
     private readonly strict: boolean;
     /** The lines that ask for one of the two alone: `=== undefined`. */
     private readonly asked: { readonly word: Word; readonly of: Flow }[] = [];
+    /** All that what is asked for a word may have come from, by the word. */
+    private readonly asksOf = new Map<Word, ReadonlySet<Flow>>();
     private isRead = false;
+    /** Whether any file has the word `undefined`. */
+    private says: boolean | undefined;
 
     /** `sources`: every file of the project's own. */
     constructor(private readonly checker: ts.TypeChecker, private readonly sources: readonly ts.SourceFile[], options: ts.CompilerOptions) {
@@ -43,10 +47,18 @@ export class Nones {
 
     /** Whether the page has to read the field `place` as undefined where it names nothing: some line asks for that, and none for null. */
     onPage(place: ts.Node): boolean {
-        if (!this.sources.some(f => f.text.includes("undefined"))) return false;
+        this.says ??= this.sources.some(f => f.text.includes("undefined"));
+        if (!this.says) return false;
         this.readAll();
-        const to = this.at({ place }), asks = new Set(this.asked.filter(({ of }) => behind(of).has(to)).map(({ word }) => word));
-        return asks.has("undefined") && !asks.has("null") && this.wordOf(to) === "undefined";
+        const to = this.at({ place });
+        return this.isAsked("undefined", to) && !this.isAsked("null", to) && this.wordOf(to) === "undefined";
+    }
+
+    /** Whether some line asks for `word` alone of what may have come from `flow`. */
+    private isAsked(word: Word, flow: Flow): boolean {
+        let asks = this.asksOf.get(word);
+        if (!asks) this.asksOf.set(word, asks = behind(...this.asked.filter(a => a.word === word).map(a => a.of)));
+        return asks.has(flow);
     }
 
     private readAll(): void {
@@ -249,9 +261,9 @@ export class Nones {
     }
 }
 
-/** `flow`, and all that it may have come from. */
-function behind(flow: Flow): Set<Flow> {
-    const seen = new Set<Flow>([flow]);
+/** `flows`, and all that they may have come from. */
+function behind(...flows: readonly Flow[]): Set<Flow> {
+    const seen = new Set<Flow>(flows);
     for (const of of seen) for (const from of of.from) seen.add(from);
     return seen;
 }

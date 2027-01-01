@@ -34,7 +34,7 @@ input FAimInput
     bool bFire = false;
 }
 
-float FMoveInput_Forward(FMoveInput self)
+float FMoveInput_Forward(purr_ref FMoveInput self)
 {
     return self.Direction.y;
 }

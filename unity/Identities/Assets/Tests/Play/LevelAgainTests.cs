@@ -76,7 +76,7 @@ namespace Identities.Tests
             var old = Keeper();
             var was = old.gameObject.scene;
             Open(next);
-            yield return Until(() => Keeper() != null && Keeper() != old && !was.isLoaded, "the next level alone");
+            yield return Until(() => Keeper() != null && Keeper() != old && !was.isLoaded && SceneManager.sceneCount == 1, "the next level alone");
             for (var i = 0; i < 5; i++) yield return null;
             CollectionAssert.AreEqual(new[] { "destroyed", "awake", "start" }, Sign.Heard);
             Alone(next);

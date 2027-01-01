@@ -77,14 +77,15 @@ static void gen_build_constants(gen *g)
         const build_value *v = d->built;
         if (t.kind == TY_LIST) continue; // The pack's: a hidden asset (build_code.c, build_code_apply)
         if (t.kind == TY_STRING) {
-            sb_printf(o, "static const purr_str purr_const_%s = {", name);
+            sb_printf(o, "static const purr_str purr_const_%s __attribute__((unused)) = {", name);
             gen_c_raw_literal(o, (str){v && v->size ? (const char *)v->data : "", v ? (int)v->size : 0});
             sb_printf(o, ", %d, %d}; // " STR_FMT "\n", v ? (int)v->size : 0, v ? (int)v->chars : 0, STR_ARG(d->qualified));
             continue;
         }
         // A plain value: its bytes, as build code left them, which C reads as its type while compiling
         const int size = type_layout(t).size;
-        sb_printf(o, "static const union { uint8_t bytes[%d]; %s value; } purr_const_%s = {{", size > 0 ? size : 1, c_type(t), name);
+        // (Nothing may read it: a match makes its own object of one that has another constant's in it, decl.match_fill)
+        sb_printf(o, "static const union { uint8_t bytes[%d]; %s value; } purr_const_%s __attribute__((unused)) = {{", size > 0 ? size : 1, c_type(t), name);
         if (v && (int)v->size == size) put_c_bytes(o, v->data, v->size);
         else put_c_bytes(o, NULL, 0);
         sb_printf(o, "}}; // " STR_FMT "\n", STR_ARG(d->qualified));
@@ -162,23 +163,32 @@ static void gen_build_main(gen *g)
     sb_put(o, "    static purr_heaps purr_build_heap;\n    purr_text_use(&purr_build_heap, NULL);\n");
     if (prog->assets.count) sb_put(o, "    purr_pack_use();\n");
     sb_put(o, "    purr_build_out = fopen(argv[2], \"wb\");\n    if (!purr_build_out) return 2;\n");
+    if (prog->uses_shared) { // What its code makes objects in, and the game's constants' ones, each root's once it's made
+        sb_printf(o, "    static purr_stores_alone purr_alone;\n    purr_stores_alone_begin(&purr_alone, %du, purr_objects_descs, %s);\n"
+                     "    purr_store *const purr_stores = purr_active_stores;\n    (void)purr_stores;\n", prog->shared_structs.count, prog->local_objects ? "true" : "false");
+        if (prog->object_constants) sb_put(o, "    purr_constants_alone(&purr_alone);\n");
+    }
     for (int i = 0; i < prog->build_roots.count; i++) {
         const decl *d = prog->build_roots.items[i];
         const decl *fn = d->build_fn;
         if (!fn) continue;
         const type t = fn->return_type;
-        const char *call = routine_cname(fn);
+        sb called = {0};
+        sb by = {0};
+        sb_printf(&by, "UINT64_C(%d)", i + 1);
+        sb_printf(&called, "%s(%s)", routine_cname(fn), takes_cause(fn) ? by.data : "");
+        const char *call = called.data;
         sb_printf(o, "    { // " STR_FMT "\n", STR_ARG(d->qualified));
         sb_printf(o, "        const uint32_t purr_index = %du;\n        fwrite(&purr_index, sizeof purr_index, 1, purr_build_out);\n", i);
         if (d->kind == DECL_CONST) {
             if (t.kind == TY_STRING) {
-                sb_printf(o, "        const purr_str purr_v = %s();\n        purr_build_put(purr_v.ptr, (uint64_t)purr_v.bytes);\n"
+                sb_printf(o, "        const purr_str purr_v = %s;\n        purr_build_put(purr_v.ptr, (uint64_t)purr_v.bytes);\n"
                              "        purr_build_put(NULL, 0);\n", call);
             } else if (t.kind == TY_LIST) {
-                sb_printf(o, "        const purr_list purr_v = %s();\n        purr_build_list(purr_v, (uint32_t)sizeof(%s));\n"
+                sb_printf(o, "        const purr_list purr_v = %s;\n        purr_build_list(purr_v, (uint32_t)sizeof(%s));\n"
                              "        purr_build_put(NULL, 0);\n", call, c_type(list_elem(t.decl)));
             } else {
-                sb_printf(o, "        %s purr_v;\n        memset(&purr_v, 0, sizeof purr_v);\n        purr_v = %s();\n", c_type(t), call);
+                sb_printf(o, "        %s purr_v;\n        memset(&purr_v, 0, sizeof purr_v);\n        purr_v = %s;\n", c_type(t), call);
                 text_places texts = {0};
                 build_texts_of(t, "purr_v", &texts);
                 if (!texts.count) sb_put(o, "        purr_build_put(&purr_v, sizeof purr_v);\n        purr_build_put(NULL, 0);\n");
@@ -191,20 +201,33 @@ static void gen_build_main(gen *g)
                                  "        purr_v = purr_all;\n", texts.count);
                 }
             }
-            sb_printf(o, "        purr_const_%s = purr_v;\n    }\n", decl_cname(d));
+            sb_printf(o, "        purr_const_%s = purr_v;\n", decl_cname(d));
+            if (d->match_fill) {
+                const bool active = g->stores_active;
+                g->stores_active = true;
+                g->constants_own = prog->local_objects;
+                g->indent = 2;
+                const made_by was = gen_by_given(g, by.data);
+                gen_stmt(g, d->match_fill);
+                g->by = was;
+                g->indent = 0;
+                g->stores_active = active;
+                g->constants_own = false;
+            }
+            sb_put(o, "    }\n");
             continue;
         }
         const char *global = asset_cname(d);
         switch (d->asset_kind) {
         case ASSET_TEXT:
-            sb_printf(o, "        const purr_str purr_v = %s();\n        purr_build_put(purr_v.ptr, (uint64_t)purr_v.bytes);\n"
+            sb_printf(o, "        const purr_str purr_v = %s;\n        purr_build_put(purr_v.ptr, (uint64_t)purr_v.bytes);\n"
                          "        %s = purr_v;\n", call, global);
             break;
         case ASSET_BYTES:
-            sb_printf(o, "        const purr_list purr_v = %s();\n        purr_build_list(purr_v, 1u);\n        %s = purr_v;\n", call, global);
+            sb_printf(o, "        const purr_list purr_v = %s;\n        purr_build_list(purr_v, 1u);\n        %s = purr_v;\n", call, global);
             break;
         case ASSET_GRID:
-            sb_printf(o, "        const purr_grid purr_v = %s();\n        purr_build_grid(purr_v, &%s);\n        %s = purr_v;\n", call,
+            sb_printf(o, "        const purr_grid purr_v = %s;\n        purr_build_grid(purr_v, &%s);\n        %s = purr_v;\n", call,
                       grid_shape_name(t.decl), global);
             break;
         case ASSET_MESH: {
@@ -214,7 +237,7 @@ static void gen_build_main(gen *g)
                 sb_put(o, "        purr_build_put(NULL, 0);\n        purr_build_put(NULL, 0);\n        purr_build_put(NULL, 0);\n    }\n");
                 continue;
             }
-            sb_printf(o, "        const %s purr_v = %s();\n        const purr_mesh_lists purr_m = purr_resolve_%s(purr_v);\n"
+            sb_printf(o, "        const %s purr_v = %s;\n        const purr_mesh_lists purr_m = purr_resolve_%s(purr_v);\n"
                          "        purr_build_list(purr_m.vertices, (uint32_t)sizeof(%s));\n        purr_build_list(purr_m.indices, 4u);\n",
                       c_type(t), call, type_cname(ref), type_cname(vertex));
             if (build_levels_table) sb_put(o, "        purr_build_levels(purr_build_levels_of(purr_v.id));\n");

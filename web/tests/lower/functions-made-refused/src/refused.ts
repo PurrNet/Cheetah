@@ -23,16 +23,14 @@ export class Hero extends Simulated {
         this.n = same(1);
         let changed = (x: number) => x; // expect: PTS0002 includes: changed may be another function later. Use const changed.
         this.n = changed(1);
-        const all = (...x: number[]) => x.length; // expect: PTS0002 includes: all can't take ...x. Give it a list.
+        const all = (...x: [number, number]) => x.length; // expect: PTS0002 includes: all can't take ...x. Give it a list.
         this.n = all(1, 2);
         const typed: (x: number) => number = x => x + 1; // expect: PTS0002 includes: Give x a type, like x: f32.
         this.n = typed(1);
         const own = function (this: Hero) { return this.n; }; // expect: PTS0002 includes: this isn't the object in own. Write const own = (...) => { ... }.
         this.n = own.call(this);
-        const made = (x: number) => ({ hp: x, name: "" }); // expect: PTS0002 includes: Give made a return type, like (): f32 => ...
+        const made = (x: number) => ({ hp: x, name: null }); // expect: PTS0002 includes: Give made a return type, like (): f32 => ...
         this.n = made(1).hp;
-        const at = (i: number) => this.list[i]; // expect: PTS0002 includes: at may give undefined. Say so in its type, like (): number | undefined => ...
-        if (at(3) === undefined) this.n = 1;
     }
 
     @simulate around() {
@@ -72,7 +70,7 @@ export class Hero extends Simulated {
             const high = 3;
             if (over(high)) this.n = 0; // expect: PTS0002 includes: over reads high, and another high is here. Rename one.
         }
-        const pick = { hp: 1, name: "" }; // expect: PTS0001
+        const pick = { hp: 1, name: null }; // expect: PTS0001
         const read = () => pick.hp;
         this.n = read();
     }

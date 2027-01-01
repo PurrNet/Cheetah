@@ -52,7 +52,7 @@ component AWriter
     Entity Cart;
 }
 
-List<int> FSheet_Op_at(mut FSheet self, int At)
+List<int> FSheet_Op_at(mut FSheet self, int At) purr_ref
 {
     if (At > self.Marks.count)
     {
@@ -61,13 +61,13 @@ List<int> FSheet_Op_at(mut FSheet self, int At)
     return self.Marks;
 }
 
-List<int> ASack_Held() given (mut ASack self)
+List<int> ASack_Held() given (mut ASack self) purr_ref
 {
     self.Opened++;
     return self.Load;
 }
 
-List<int> ASack_Seen() given (ASack self)
+List<int> ASack_Seen() given (ASack self) purr_ref
 {
     return self.Load;
 }
@@ -197,7 +197,7 @@ void ASack_Mend_ABag() given (mut ASack self, Entity purrMe, mut World purrWorld
     }
 }
 
-void ASack_Tell(string What) given (ASack self)
+void ASack_Tell(purr_ref string What) given (ASack self)
 {
     mut string All = "";
     foreach (var One in ASack_Seen())
@@ -207,7 +207,7 @@ void ASack_Tell(string What) given (ASack self)
     Debug.Log($"{What}:{All}, opened {self.Opened}");
 }
 
-void ASack_Tell_APurse(string What) given (ASack self)
+void ASack_Tell_APurse(purr_ref string What) given (ASack self)
 {
     mut string All = "";
     foreach (var One in APurse_Seen())
@@ -217,7 +217,7 @@ void ASack_Tell_APurse(string What) given (ASack self)
     Debug.Log($"{What}:{All}, opened {self.Opened}");
 }
 
-void ASack_Tell_ABag(string What) given (ASack self)
+void ASack_Tell_ABag(purr_ref string What) given (ASack self)
 {
     mut string All = "";
     foreach (var One in ABag_Seen())
@@ -227,7 +227,7 @@ void ASack_Tell_ABag(string What) given (ASack self)
     Debug.Log($"{What}:{All}, opened {self.Opened}");
 }
 
-List<int> ABag_Held() given (ABag self, mut ASack self_ASack)
+List<int> ABag_Held() given (ABag self, mut ASack self_ASack) purr_ref
 {
     self_ASack.Opened += 2;
     if (self_ASack.Opened > 4)
@@ -237,23 +237,23 @@ List<int> ABag_Held() given (ABag self, mut ASack self_ASack)
     return self.Pocket;
 }
 
-List<int> ABag_Seen() given (ABag self, ASack self_ASack)
+List<int> ABag_Seen() given (ABag self, ASack self_ASack) purr_ref
 {
     return (self_ASack.Opened > 4) ? self_ASack.Load : self.Pocket;
 }
 
-List<int> APurse_Held() given (APurse self, mut ASack self_ASack, Entity purrMe)
+List<int> APurse_Held() given (APurse self, mut ASack self_ASack, Entity purrMe) purr_ref
 {
     self_ASack.Opened += 100;
     return self.Coins;
 }
 
-List<int> APurse_Seen() given (APurse self, Entity purrMe)
+List<int> APurse_Seen() given (APurse self, Entity purrMe) purr_ref
 {
     return self.Coins;
 }
 
-List<int> UBasket_All() given (mut UBasket self)
+List<int> UBasket_All() given (mut UBasket self) purr_ref
 {
     self.Asked++;
     return self.Fruit;
@@ -270,7 +270,7 @@ void UBasket_Ripen() given (mut UBasket self)
     }
 }
 
-List<int> ACart_Kept() given (mut UBasket self_UBasket, Entity purrMe)
+List<int> ACart_Kept() given (mut UBasket self_UBasket, Entity purrMe) purr_ref
 {
     self_UBasket.Asked += 10;
     return self_UBasket.Fruit;
@@ -288,7 +288,7 @@ void ACart_Load() given (Entity purrMe, mut World purrWorld)
     UBasket_Ripen();
 }
 
-List<int> ACrate_Kept() given (mut ASack self_ASack)
+List<int> ACrate_Kept() given (mut ASack self_ASack) purr_ref
 {
     self_ASack.Opened += 1000;
     if (self_ASack.Load.count > 3)
@@ -299,7 +299,7 @@ List<int> ACrate_Kept() given (mut ASack self_ASack)
     return self_ASack.Load;
 }
 
-Entity AWriter_Which(Entity Next) given (mut AWriter self, World purrWorld)
+Entity AWriter_Which(Entity Next) given (mut AWriter self, World purrWorld) purr_ref
 {
     if (purrWorld.Has<ASack>(Next))
     {
@@ -1008,7 +1008,7 @@ void AWriter_Change() given (mut AWriter self, Time purrTime, mut World purrWorl
 
 List<int> ASack_Held_any() given (Entity<ASack> purrTarget) = APurse: APurse_Held, ABag: ABag_Held, ASack_Held;
 
-void ASack_Tell_any(string What) given (Entity<ASack> purrTarget) = APurse: ASack_Tell_APurse, ABag: ASack_Tell_ABag, ASack_Tell;
+void ASack_Tell_any(purr_ref string What) given (Entity<ASack> purrTarget) = APurse: ASack_Tell_APurse, ABag: ASack_Tell_ABag, ASack_Tell;
 
 List<int> ASack_Seen_any() given (Entity<ASack> purrTarget) = APurse: APurse_Seen, ABag: ABag_Seen, ASack_Seen;
 

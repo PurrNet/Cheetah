@@ -51,11 +51,11 @@ namespace PurrNet.Cheetah.CSharp
             id != null && id.Length == 7 && id.StartsWith("PCS09", StringComparison.Ordinal) && id != "PCS0999";
 
         // ...and one that is a warning: the code lowers as it is, and won't do what it reads as (a simulated object turned
-        // off on this machine only: Identity.Active.Plain; a value of the match's that plain C# never gets: Identity.Unshown;
+        // off, moved or made on this machine only: Identity.Active.Plain, Identity.Moved.Plain; a value of the match's that plain C# never gets: Identity.Unshown;
         // text of a value whose own `ToString` the match can't run: Text.Own)
         public bool IsWarning => IsWarningId(Id);
 
-        public static bool IsWarningId(string id) => id is "PCS0944" or "PCS0946" or Lowerer.UnshownId;
+        public static bool IsWarningId(string id) => id is "PCS0944" or "PCS0946" or "PCS0948" or Lowerer.UnshownId;
 
         public override string ToString()
         {
@@ -394,6 +394,9 @@ namespace PurrNet.Cheetah.CSharp
                         case IMethodSymbol says when syntax is MethodDeclarationSyntax s && IsOwnToString(s) && Same(OwnToString(says.ContainingType), says):
                             Says(s, says);
                             break;
+                        case IMethodSymbol method when syntax is MethodDeclarationSyntax m && !method.IsStatic && IsAssetClass(method.ContainingType):
+                            AssetMethod(m, method);
+                            break;
                         case IMethodSymbol method when syntax is MethodDeclarationSyntax m:
                             Function(m, method);
                             break;
@@ -492,6 +495,7 @@ namespace PurrNet.Cheetah.CSharp
                 text.Append(AnglesNamed(text.ToString())); // The component a node's angles are kept in, where no other line names it (Godot.Angles)
             if (LinesIn(text) > own)
                 sources[own + 1] = null;
+            text.Append(PlainValues()); // (Lowerer.Sharing.cs)
             return Unmarked(text.ToString()).Replace("\r\n", "\n");
         }
 
@@ -540,7 +544,7 @@ namespace PurrNet.Cheetah.CSharp
                 return symbol.Name;
             if (NodeOf(symbol) is string component) // (Lowerer.Godot.Components.cs)
                 return component;
-            symbol = Import(symbol);
+            symbol = Import(symbol is INamedTypeSymbol asset ? AssetRoot(asset) : symbol); // (one type with the classes it extends)
             var of = SpaceOf(symbol);
             return of.Length == 0 || of == space ? PurrName(symbol) : of + "." + PurrName(symbol);
         }
@@ -586,7 +590,7 @@ namespace PurrNet.Cheetah.CSharp
             // An identity is lowered where its class is, whatever reaches it
             if (symbol is INamedTypeSymbol reached && IsIdentity(reached))
                 return;
-            symbol = Import(symbol);
+            symbol = Import(symbol is INamedTypeSymbol asset ? AssetRoot(asset) : symbol);
             if (queued.Add(symbol))
                 pending.Enqueue(symbol);
         }
@@ -668,13 +672,17 @@ namespace PurrNet.Cheetah.CSharp
                 capture.Add(new Captured { Depth = depth, Text = text, Here = here });
                 return;
             }
-            if (here != null)
+            // (a line with a value of several of its own, ValueOf, is one until here: a block that is one call is told by it)
+            foreach (var part in text.Split('\n'))
             {
-                if (!lineSources.TryGetValue(space, out var list))
-                    lineSources[space] = list = new List<KeyValuePair<int, Location>>();
-                list.Add(new KeyValuePair<int, Location>(LinesIn(output), here));
+                if (here != null)
+                {
+                    if (!lineSources.TryGetValue(space, out var list))
+                        lineSources[space] = list = new List<KeyValuePair<int, Location>>();
+                    list.Add(new KeyValuePair<int, Location>(LinesIn(output), here));
+                }
+                output.Append(' ', depth * 4).Append(part).Append('\n');
             }
-            output.Append(' ', depth * 4).Append(text).Append('\n');
         }
 
         // Text already written, written otherwise: the lines after it move with the C# each came from

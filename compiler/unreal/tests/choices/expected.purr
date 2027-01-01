@@ -33,7 +33,7 @@ system AChooser_Step(mut AChooser self, World purrWorld, without ABigChooser)
         return;
     }
     AChooser_Work();
-    foreach (var One in self.Said)
+    foreach (purr_ref var One in self.Said)
     {
         Debug.Log($"{One}");
     }
@@ -52,7 +52,7 @@ system ABigChooser_Step(mut AChooser self, with ABigChooser, World purrWorld)
         return;
     }
     AChooser_Work_ABigChooser();
-    foreach (var One in self.Said)
+    foreach (purr_ref var One in self.Said)
     {
         Debug.Log($"{One}");
     }
@@ -368,7 +368,7 @@ int AChooser_Spend()
     return 1;
 }
 
-void AChooser_Say(string What) given (mut AChooser self)
+void AChooser_Say(purr_ref string What) given (mut AChooser self)
 {
     self.Said.Add(What);
 }

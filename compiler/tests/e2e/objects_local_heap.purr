@@ -1,0 +1,59 @@
+// Only this machine's part of the match's state has lists (objects_local_heap_test.c), so it has a heap where the match has none
+
+shared struct Box { int x; Box? next; }
+
+singleton State
+{
+    int tick;
+    Box? last;
+    bool turned;
+    Box? one;
+    Box? two;
+    local List<Box> kept;     // Of the match's
+    local List<Box> own;      // ...and this machine's
+    local Map<int, Box> named;
+    local int sum;
+    local int owns;
+    local Box? keptOne;
+    local Box? keptTwo;
+    local int both;
+    local bool same;
+}
+
+system Emit(mut State state)
+{
+    state.tick += 1;
+    if (state.last is Box) state.last!.x += 100;
+    if (state.tick % 3 == 1) state.last = Box { x = state.tick };
+    if (state.tick == 1)
+    {
+        for (int i = 0; i < 2; i++) // Which of the two is made first is what `turned` says
+        {
+            if ((i == 0) != state.turned) state.one = Box { x = 1 };
+            else state.two = Box { x = 2 };
+        }
+    }
+}
+
+view Keep(mut State state)
+{
+    if (state.last is Box last && state.tick % 3 == 1) state.kept.Add(last);
+    state.own.Add(Box { x = state.tick, next = Box { x = 1000 } });
+    if (state.own.count > 3) state.own.RemoveAt(0); // Its next goes with it
+    state.named[state.tick % 2] = state.own[state.own.count - 1];
+    state.sum = 0;
+    foreach (var one in state.kept) state.sum += one.x;
+    state.owns = 0;
+    foreach (var one in state.own) if (one.next is Box next) state.owns += one.x + next.x;
+    state.owns += state.named.count;
+}
+
+view Both(mut State state)
+{
+    if (state.keptOne == null) { state.keptOne = state.one; state.keptTwo = state.two; }
+    state.both = 0;
+    if (state.keptOne is Box one && state.keptTwo is Box two) state.both = one.x * 10 + two.x;
+    state.same = state.keptOne! == state.one! && state.keptTwo! == state.two!;
+}
+
+scene Main { }

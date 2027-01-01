@@ -52,7 +52,7 @@ namespace PurrNet.Cheetah.CSharp
         // Godot physics state detected across the compilation
         bool godotHas3D;
         bool godotHas2D;
-        bool godotHasLayers, godotQueriesPick;
+        bool godotHasLayers, godotQueriesPick, godotHasBelts;
 
         public static SimulationHost DetectHost(Compilation compilation)
         {
@@ -150,7 +150,7 @@ namespace PurrNet.Cheetah.CSharp
                 case IArrayTypeSymbol array:
                     return IsGodotOwn(array.ElementType);
                 case INamedTypeSymbol named:
-                    if (IsIdentity(named) || IsIdentityBase(named))
+                    if (IsIdentity(named) || IsIdentityBase(named) || IsAssetClass(named))
                         return false;
                     if (named.TypeKind == TypeKind.Class && (NamespaceUnder(named.ContainingNamespace, "Godot") || IsGodotObject(named)))
                         return true;
@@ -181,7 +181,8 @@ namespace PurrNet.Cheetah.CSharp
                     or "IsOnWallOnly" or "IsOnCeilingOnly" or "GetFloorNormal" or "GetWallNormal" or "GetPlatformVelocity";
                 bool car = GodotSaid.ContainsKey(name) || GodotWheelStates.ContainsKey(name) || name == "GetContactBody";
                 bool ray = GodotRayMet.ContainsKey(name);
-                if (!contact && !car && !ray && !(name is "Velocity" or "LinearVelocity" or "AngularVelocity")) continue;
+                bool belt = IsGodotBeltName(name);
+                if (!contact && !car && !ray && !belt && !(name is "Velocity" or "LinearVelocity" or "AngularVelocity")) continue;
                 ExpressionSyntax access = id;
                 ITypeSymbol receiver = method.ContainingType;
                 if (id.Parent is MemberAccessExpressionSyntax member && member.Name == id)
@@ -215,6 +216,12 @@ namespace PurrNet.Cheetah.CSharp
                         Report(id, "PGC0010", $"`{name}` is what Godot's own physics has here, which the match doesn't use. Save the match value in a simulated field in [Simulate] (`Sample = {(IsGodotWheel(receiver) ? on + "." : "")}{name}{(symbol is IMethodSymbol ? "()" : "")};`) and read that field here.");
                     continue;
                 }
+                if (belt)
+                {
+                    if (GodotSetsBelts() && (on == null || on is ThisExpressionSyntax ? IsIdentity(method.ContainingType) : GodotRayRead(on, model)))
+                        Report(id, "PGC0010", $"`{name}` is what this machine's node has, not what the match set. Save the match value in a simulated field in [Simulate] (`Sample = {access};`) and read that field here.");
+                    continue;
+                }
                 string kind = GodotBodyKind(receiver);
                 if (contact || name == "Velocity" ? !(kind is "Character2D" or "Character3D")
                                                   : !(kind is "Dynamic2D" or "Dynamic3D")) continue;
@@ -243,6 +250,7 @@ namespace PurrNet.Cheetah.CSharp
                 bool state = set.Name is "Position" or "GlobalPosition" or "Rotation" or "GlobalRotation" or "RotationDegrees" or "GlobalRotationDegrees"
                         or "Quaternion" or "Basis" or "GlobalBasis" or "Transform" or "GlobalTransform" or "Scale"
                     || GodotBodyKind(node) != "" && set.Name is "Velocity" or "LinearVelocity" or "AngularVelocity" or "CollisionLayer" or "CollisionMask" or "Monitoring"
+                        or "ConstantLinearVelocity" or "ConstantAngularVelocity"
                     || GodotSaid.ContainsKey(set.Name) && IsGodotCar(node);
                 if (state)
                     Report(target, "PCS0506", $"`{place}` is the match's, and {(MovedToPlain(method) ? ViewKind(method) : $"`{name}`, which runs on this machine only,")} can't change it. Set it in a [Simulate], [On<T>] or [Command] method."

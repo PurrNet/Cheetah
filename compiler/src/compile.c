@@ -17,6 +17,9 @@
 #include "indexing.h"
 #include "bake.h"
 #include "lines_map.h"
+#include "objects.h"
+#include "plain.h"
+#include "mentions.h"
 #include "graph.h"
 #include "script_api.h"
 #include "unreal_api.h"
@@ -277,14 +280,15 @@ static bool add_embed_players(program *prog)
 
 // Whether a file names PurrPlayerCamera: the types add_player_camera declares, which a game not built for another
 // program has only then (its C# lowered for a test, or a host that writes no camera, where every camera is zeros)
-// 1 where a file names PurrPlayerCamera, 2 where it reads a camera through PurrCamera's helpers (its input then
-// carries the camera, an embed host's or not)
+// 1 where a file names PurrPlayerCamera, 2 where it reads a camera through PurrCamera's helpers or its input's own
+// (Unreal's GetControlRotation, which needs no helper): its input then carries the camera, an embed host's or not
 static int names_player_camera(const char *const *texts, const size_t *lens, const int count)
 {
-    static const char word[] = "PurrPlayerCamera", helper[] = "PurrCamera";
+    static const char word[] = "PurrPlayerCamera", helper[] = "PurrCamera", sent[] = ".purrCamera";
     int named = 0;
     for (int i = 0; i < count; i++) {
         for (size_t at = 0; texts[i] && at + sizeof helper - 1 <= lens[i]; at++) {
+            if (texts[i][at] == '.' && at + sizeof sent - 1 <= lens[i] && memcmp(texts[i] + at, sent, sizeof sent - 1) == 0) named |= 2;
             if (texts[i][at] != 'P') continue;
             if (at + sizeof word - 1 <= lens[i] && memcmp(texts[i] + at, word, sizeof word - 1) == 0) named |= 1;
             if (memcmp(texts[i] + at, helper, sizeof helper - 1) == 0) named |= 2;
@@ -546,10 +550,15 @@ static bool compile_inputs_impl(const compile_input *inputs, const int count, co
 static bool compile_program(const compile_input *inputs, const int count, const codegen_options *opts, sb *schedule, sb helpers,
                             const bool components_only, const call_picks *picks)
 {
-    if (picks) diag_reset_again();
+    if (picks || opts->again) diag_reset_again();
     else diag_reset();
     diag_phase(NULL);
     program *prog = program_new();
+    // (Every object in a store: what can't have one there is still an error where the game needs it to)
+    prog->objects_proved = !opts->again && opts->objects != OBJECTS_VALUES;
+    prog->objects = prog->objects_proved ? OBJECTS_VALUES : opts->objects;
+    prog->stored_types = opts->stored_types;
+    prog->of_objects = opts->objects || opts->sharing || opts->again;
     prog->picks = picks;
     prog->startup_name = opts->scene;
     compile_symbols(inputs, count, opts);
@@ -558,6 +567,7 @@ static bool compile_program(const compile_input *inputs, const int count, const 
     unsigned scenes = 0; // ...or opens the match's scenes by their numbers
     unsigned timed = 0; // A file names the match's time scale, which is Purr's own code too
     const char **texts = arena_alloc(sizeof(char *) * (size_t)(count ? count : 1)); // ...or a fill's, which are too
+    sb plain = {0}; // The structs the files say are plain values in their languages, with commas between them
     size_t *lens = arena_alloc(sizeof(size_t) * (size_t)(count ? count : 1));
     int lost = 0; // Statements a front end gave no Purr and no reason for
     for (int i = 0; i < count; i++) {
@@ -585,12 +595,16 @@ static bool compile_program(const compile_input *inputs, const int count, const 
         if (graph_is_path(src->path) && !graph_lower(src)) return false;
         // Content an engine's editor authored, as the rows it is (bake.h)
         if (bake_is_path(src->path) && !bake_lower(src, true)) return false;
-        web |= web_prelude_wanted(src->text, src->len);
-        stored |= storage_prelude_wanted(src->text, src->len);
-        scenes |= scene_loads_wanted(src->text, src->len);
-        timed |= time_prelude_wanted(src->text, src->len);
         texts[i] = src->text;
         lens[i] = src->len;
+        const char *said = objects_said(src->text, &lens[i]); // (A type that line lists isn't one the game names)
+        web |= web_prelude_wanted(src->text, lens[i]);
+        stored |= storage_prelude_wanted(src->text, lens[i]);
+        scenes |= scene_loads_wanted(src->text, lens[i]);
+        timed |= time_prelude_wanted(src->text, lens[i]);
+        src->objects = said != NULL;
+        prog->objects_said |= said != NULL;
+        if (said && *said) sb_printf(&plain, "%s%s", plain.len ? "," : "", said);
 
         if (!opts->declarations_only) lost += diag_lost_lines(src->file); // (A file's declarations stand while its code is mended)
         if (!parse_batch_file(prog, src)) return false;
@@ -625,6 +639,28 @@ static bool compile_program(const compile_input *inputs, const int count, const 
         source *src = NEW(source);
         src->path = BAKED_PRELUDE_PATH;
         src->text = baked_prelude(&src->len);
+        diag_add_source(src);
+        token *toks = lex(src);
+        if (!toks || !parse_file(prog, src, toks, false)) return false;
+    }
+    prog->plain_values = plain.data;
+    const bool tells = schedule && (opts->unreal_api || opts->outline || opts->local_uses); // The game's types as they're written
+    const bool writes = !opts->declarations_only && !opts->csharp_data && !opts->bindings && !tells; // C, whose lists and classes are places or numbers
+    if (prog->objects_said && writes && !opts->objects && !opts->no_objects && !opts->sharing && !opts->again) prog->objects_proved = true;
+    prog->of_objects |= prog->objects_said;
+    prog->objects_compared = prog->objects_said && (prog->objects_proved || !writes);
+    if (prog->objects) {
+        source *src = NEW(source);
+        src->path = OBJECTS_PRELUDE_PATH;
+        // (Its type parameters have names no game's type has: one can be called T, or Error)
+        src->text = "shared struct PurrKept<PurrOf> { PurrOf value; }\nshared struct PurrConstantObjects { }\n"
+                    "struct PurrRowMaybe<PurrOf> { PurrOf? value; }\n"
+                    "PurrTo PurrRemade<PurrFrom, PurrTo>(PurrFrom from) { return default; }\n"
+                    "PurrTo PurrRemadeOr<PurrFrom, PurrTo, PurrError>(PurrFrom from) fails PurrError { return default; }\n"
+                    "PurrOf PurrWhole<PurrOf>(PurrOf from) { return default; }\n"
+                    "PurrOf PurrParts<PurrOf>(PurrOf from) { return default; }\n"
+                    "PurrOf PurrEntry<PurrKey, PurrOf>(mut Map<PurrKey, PurrOf> map, PurrKey key) { if (!map.Has(key)) map[key] = default; return map[key]; }\n";
+        src->len = strlen(src->text);
         diag_add_source(src);
         token *toks = lex(src);
         if (!toks || !parse_file(prog, src, toks, false)) return false;
@@ -675,12 +711,24 @@ static bool compile_program(const compile_input *inputs, const int count, const 
     prog->library = opts->csharp_data || opts->bindings;
     prog->embedding = opts->embed || opts->embed_players;
     prog->calls_as_written = opts->no_call_merging;
+    const sharing_options types = {0};
+    prog->sharing = opts->sharing || !prog->objects_proved ? opts->sharing : &types;
     prog->keep_transforms = opts->keep_transforms;
     compile_progress("Checking Purr", NULL, 0, 0);
     if (!check(prog)) {
         if (!prog->finds_picks) return false;
         diag_phase("finding what calls mean");
         return compile_program(inputs, count, opts, schedule, helpers, components_only, &prog->found);
+    }
+    // Some types' objects are in the store, or a call changes an element that it may move: the game again, with the places of
+    // those types keeping objects, and those elements put back
+    if (prog->objects_proved && (prog->stored->types.count || prog->goes_around || opts->objects == OBJECTS_STORED)) {
+        codegen_options again = *opts;
+        again.objects = opts->objects == OBJECTS_STORED ? OBJECTS_STORED : OBJECTS_TYPES;
+        again.stored_types = prog->stored;
+        again.sharing = NULL; // (Written already)
+        again.again = true;
+        return compile_inputs_impl(inputs, count, &again, schedule);
     }
     for (int i = 0; i < prog->packed_constants.count; i++) vec_push(prog->assets, prog->packed_constants.items[i]);
     // What build code makes (build_code.h): found, or made by running it and then found as the game compiles again
@@ -699,6 +747,14 @@ static bool compile_program(const compile_input *inputs, const int count, const 
             again_depth--;
             return ok;
         }
+    }
+
+    // What an engine or a dev build's inspector is given of the objects the match keeps in more places than one
+    bool inspected = false;
+    for (int i = 0; i < prog->events.count; i++) inspected |= prog->events.items[i]->inspect_set;
+    if (prog->uses_shared && prog->objects != OBJECTS_VALUES && !opts->declarations_only && !opts->build_program && (opts->embed || inspected)) {
+        plain_settle(prog, opts->embed);
+        if (diag_error_count()) return false;
     }
 
     // The uses of a reference nothing tested, for the schedule's list of them and the C that says them

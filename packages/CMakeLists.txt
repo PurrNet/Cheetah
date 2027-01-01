@@ -526,6 +526,14 @@ target_link_libraries(purr_box2d_one_way_rollback PRIVATE purr_box2d)
 add_test(NAME purr_box2d_one_way_rollback COMMAND purr_box2d_one_way_rollback)
 set_tests_properties(purr_box2d_one_way_rollback PROPERTIES TIMEOUT 120)
 
+# Characters that code runs along the ground: slopes, walls, loops, jumps (CharacterController; box2d/test/characters2d.purr)
+purr_add_game(purr_box2d_characters SOURCES box2d/bridge.c box2d/test/characters2d.purr NAME characters2d PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/characters2d_test.c)
+target_include_directories(purr_box2d_characters PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_characters PRIVATE purr_box2d)
+add_test(NAME purr_box2d_characters COMMAND purr_box2d_characters)
+set_tests_properties(purr_box2d_characters PROPERTIES TIMEOUT 120)
+
 # Bodies out of the world while their entity has Off (Unity's object turned off): out and moved by nothing, found by
 # no query, parted, saying no speed, a Target sent them spent where they are; back where their component says, awake
 # and still, touching again; and a match set back to a snapshot with a body out the same tick by tick
@@ -645,6 +653,20 @@ purr_add_game(purr_box2d_spin_limits SOURCES box2d/bridge.c box2d/test/spin_limi
 target_include_directories(purr_box2d_spin_limits PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_spin_limits PRIVATE purr_box2d)
 add_test(NAME purr_box2d_spin_limits COMMAND purr_box2d_spin_limits)
+
+# Bodies whose surface goes while they stay where they are (box2d/test/belts_test.c)
+purr_add_game(purr_box2d_belts SOURCES box2d/bridge.c box2d/test/belts.purr NAME belts PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/belts_test.c)
+target_include_directories(purr_box2d_belts PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_belts PRIVATE purr_box2d)
+add_test(NAME purr_box2d_belts COMMAND purr_box2d_belts)
+
+# How the friction and the bounce of two shapes become one, where they say how (box2d/test/mixing_test.c)
+purr_add_game(purr_box2d_mixing SOURCES box2d/bridge.c box2d/test/mixing.purr NAME mixing PACKAGES Box2D box2d/box2d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/mixing_test.c)
+target_include_directories(purr_box2d_mixing PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_mixing PRIVATE purr_box2d)
+add_test(NAME purr_box2d_mixing COMMAND purr_box2d_mixing)
 
 # A part turned off on its own, and with its body (box2d/test/parts_off_test.c)
 purr_add_game(purr_box2d_parts_off SOURCES box2d/bridge.c box2d/test/parts_off.purr NAME parts_off PACKAGES Box2D box2d/box2d.purr
@@ -1175,6 +1197,20 @@ purr_add_game(purr_box3d_spin_limits SOURCES box3d/bridge.c box3d/test/spin_limi
 target_include_directories(purr_box3d_spin_limits PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box3d_spin_limits PRIVATE purr_box3d)
 add_test(NAME purr_box3d_spin_limits COMMAND purr_box3d_spin_limits)
+
+# Bodies whose surface goes while they stay where they are (box3d/test/belts_test.c)
+purr_add_game(purr_box3d_belts SOURCES box3d/bridge.c box3d/test/belts.purr NAME belts PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/belts_test.c)
+target_include_directories(purr_box3d_belts PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_belts PRIVATE purr_box3d)
+add_test(NAME purr_box3d_belts COMMAND purr_box3d_belts)
+
+# How the friction and the bounce of two shapes become one, where they say how (box3d/test/mixing_test.c)
+purr_add_game(purr_box3d_mixing SOURCES box3d/bridge.c box3d/test/mixing.purr NAME mixing PACKAGES Box3D box3d/box3d.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box3d/test/mixing_test.c)
+target_include_directories(purr_box3d_mixing PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box3d_mixing PRIVATE purr_box3d)
+add_test(NAME purr_box3d_mixing COMMAND purr_box3d_mixing)
 
 # How much a floor slows a ball that bounces on it with friction (box3d/test/bounces_test.c)
 purr_add_game(purr_box3d_bounces SOURCES box3d/bridge.c box3d/test/bounces.purr NAME bounces PACKAGES Box3D box3d/box3d.purr

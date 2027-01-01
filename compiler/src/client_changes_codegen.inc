@@ -121,13 +121,18 @@ static void gen_client_changes(gen *g)
     const bool heapy = client_hash_heapy(g);
     const char *hasher_type = heapy ? "purr_client_hasher *" : "purr_writer *";
     const bool waits = waits_told(g), handles = handles_told(g);
+    // A match of objects that says which each is (client_objects_codegen.inc): what goes through the places of those
+    const bool keyed = objects_keyed(prog);
+    const char *objects_param = keyed ? ", purr_client_objects *objects" : "", *objects_arg = keyed ? ", objects" : "";
+    const char *values_back = keyed ? "    purr_value_by = values_by;\n" : "";
     int *deniable = malloc(((size_t)prog->components.count + 1u) * sizeof *deniable);
     if (!deniable) abort();
 
     // What every such repair starts with, as a projection does: whose it is, the clock, the singletons, the inputs
     sb_put(o, "PURR_HELPER void purr_client_put_shared(purr_writer *out_, const purr_world *w, const purr_player_id recipient)\n{\n"
-              "    purr_writer out = *out_;\n"
-              "    purr_write_u32(&out, recipient.id);\n    purr_write_u64(&out, w->purr_identity_clock);\n"
+              "    purr_writer out = *out_;\n");
+    gen_client_values_by(g, o, "w", "PURR_VALUE_KEYS", "    ");
+    sb_put(o, "    purr_write_u32(&out, recipient.id);\n    purr_write_u64(&out, w->purr_identity_clock);\n"
               "    for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) purr_write_u64(&out, w->purr_lifecycle_occurrences[i]);\n"
               "    purr_write_u64(&out, w->purr_main_occurrence);\n");
     for (int i = 0; i < prog->singletons.count; i++) {
@@ -159,19 +164,22 @@ static void gen_client_changes(gen *g)
                   "        if (slot != (uint32_t)purr_player_index(recipient)) previous = current;\n");
         sb_printf(o, "        purr_client_put%d(&out, &current, 0);\n        purr_client_put%d(&out, &previous, 0);\n    }\n", input, input);
     }
-    sb_put(o, "    *out_ = out;\n}\n\n");
+    sb_printf(o, "%s    *out_ = out;\n}\n\n", values_back);
 
-    // One entity's record
+    // One entity's record, or an object's
     sb_put(o, "PURR_HELPER void purr_client_put_record(purr_writer *out, const purr_world *w, const purr_entity e, const uint32_t archetype,\n"
               "                                        const uint32_t row, const purr_player_id recipient)\n{\n"
-              "    (void)row;\n    (void)recipient;\n    switch (archetype) {\n");
+              "    (void)row;\n    (void)recipient;\n");
+    if (keyed) sb_put(o, "    if (archetype >= PURR_CLIENT_ARCHETYPES) { purr_client_put_object(out, w, archetype - PURR_CLIENT_ARCHETYPES, row + 1u); return; }\n");
+    gen_client_values_by(g, o, "w", "PURR_VALUE_KEYS", "    ");
+    sb_put(o, "    switch (archetype) {\n");
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
         sb_printf(o, "    case %d: {\n", a);
         gen_client_put_row(g, &codec, a);
         sb_put(o, "        break;\n    }\n");
     }
-    sb_put(o, "    default: break;\n    }\n}\n\n");
+    sb_printf(o, "    default: break;\n    }\n%s}\n\n", values_back);
 
     // For tests (a build that says PURR_CLIENT_CHANGES_STATS): the repairs worked out from the rows written down, those
     // that walked every row, and the rows the first looked at
@@ -184,12 +192,13 @@ static void gen_client_changes(gen *g)
               "    if (l->count == l->room) {\n        l->room = l->room ? l->room * 2u : 256u;\n"
               "        l->items = realloc(l->items, (size_t)l->room * sizeof *l->items);\n        if (!l->items) purr_out_of_memory();\n    }\n"
               "    l->items[l->count++] = (purr_client_seen){e, hash, archetype, row};\n}\n\n");
+    gen_client_objects_seen(g);
     // One row, read where it is: who may have it and each component that can be denied, through the walk's views
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
         const int n = client_deniable(g, a, deniable);
         sb_printf(o, "PURR_HELPER void purr_client_see_row%d(const purr_world *w, const purr_player_id recipient, const uint32_t row, %shs,\n"
-                     "                                      purr_visibility_walk *walk, purr_client_seen_list *seen)\n{\n", a, hasher_type);
+                     "                                      purr_visibility_walk *walk%s, purr_client_seen_list *seen)\n{\n", a, hasher_type, objects_param);
         sb_printf(o, "    const purr_entity e = *%s;\n    const purr_location loc = {%du, row};\n",
                   arch_cell(g, "w", a, 0, "purr_entity", "row", false), a);
         sb_put(o, "    Visibility policy = {0};\n    bool has_policy = false;\n    int64_t groups[2];\n"
@@ -208,7 +217,13 @@ static void gen_client_changes(gen *g)
             sb_printf(o, "    if (!client && ((mask >> %d) & 1u) && !purr_audience_contains(purr_visibility_denied_at(w, &policy, has_policy, base, %du), recipient))\n"
                          "        sum -= terms[%d];\n", k, (unsigned)deniable[k], k);
         }
-        sb_printf(o, "    purr_client_seen_push(seen, e, %du, row, purr_client_mix(sum));\n}\n\n", a);
+        if (keyed && arch_refers(g, a)) {
+            sb_put(o, "    uint64_t refs = 0; // Which objects it refers to, as it is in the hash (gen_client_objects_hashes)\n");
+            gen_client_row_objects(g, a, deniable, n, false, "    ");
+            sb_printf(o, "    purr_client_seen_push(seen, e, %du, row, purr_client_mix(sum) + refs);\n}\n\n", a);
+            continue;
+        }
+        sb_printf(o, "%s    purr_client_seen_push(seen, e, %du, row, purr_client_mix(sum));\n}\n\n", keyed ? "    (void)objects;\n" : "", a);
     }
     // The rows to look at where only some are (`bits`, a bit a row for each archetype): the first at or after `from`,
     // or `end`
@@ -219,23 +234,23 @@ static void gen_client_changes(gen *g)
               "        if ((from | 63u) == UINT32_MAX) return end;\n"
               "        from = (from | 63u) + 1u;\n    }\n"
               "    return end;\n}\n\n");
-    sb_printf(o, "PURR_HELPER void purr_client_see(const purr_world *w, const purr_player_id recipient, %shs, purr_client_seen_list *seen,\n"
+    sb_printf(o, "PURR_HELPER void purr_client_see(const purr_world *w, const purr_player_id recipient, %shs%s, purr_client_seen_list *seen,\n"
                  "                                 uint64_t *const *bits)\n{\n"
-                 "    purr_visibility_walk walk = {0};\n    purr_map_view_none(&walk.groups);\n", hasher_type);
+                 "    purr_visibility_walk walk = {0};\n    purr_map_view_none(&walk.groups);\n", hasher_type, objects_param);
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_local(g, a)) continue;
         sb_printf(o, "    for (uint32_t row = 0; row < w->%s.count; row++) {\n", arch_name(g, a));
         sb_printf(o, "        if (bits && (row = purr_client_bit_from(bits[%d], row, w->%s.count)) >= w->%s.count) break;\n", a, arch_name(g, a), arch_name(g, a));
         sb_printf(o, "        if (purr_row_gone(%s)) continue; // A hole (purr_table_remove)\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
-        sb_printf(o, "        purr_client_see_row%d(w, recipient, row, hs, &walk, seen);\n    }\n", a);
+        sb_printf(o, "        purr_client_see_row%d(w, recipient, row, hs, &walk%s, seen);\n    }\n", a, objects_arg);
     }
     sb_put(o, "}\n\n");
     if (heapy) {
         // The world the tick's check last hashed, with what it kept of each row (client_spans_codegen.inc): who may
         // have it and the terms of its sum, read rather than worked out again. A row with nothing kept is read.
-        sb_put(o, "PURR_HELPER void purr_client_see_kept(const purr_world *w, const purr_player_id recipient, struct purr_client_kept *kept,\n"
-                  "                                      purr_client_hasher *hs, purr_client_seen_list *seen, uint64_t *const *bits)\n{\n"
-                  "    purr_visibility_walk walk = {0};\n    purr_map_view_none(&walk.groups);\n");
+        sb_printf(o, "PURR_HELPER void purr_client_see_kept(const purr_world *w, const purr_player_id recipient, struct purr_client_kept *kept,\n"
+                     "                                      purr_client_hasher *hs%s, purr_client_seen_list *seen, uint64_t *const *bits)\n{\n"
+                     "    purr_visibility_walk walk = {0};\n    purr_map_view_none(&walk.groups);\n", objects_param);
         for (int a = 0; a < prog->archetypes.count; a++) {
             if (arch_local(g, a)) continue;
             const int n = client_deniable(g, a, deniable);
@@ -247,7 +262,7 @@ static void gen_client_changes(gen *g)
             sb_printf(o, "            if (bits && (row = purr_client_bit_from(bits[%d], row, w->%s.count)) >= w->%s.count) break;\n", a, arch_name(g, a), arch_name(g, a));
             sb_printf(o, "            if (purr_row_gone(%s)) continue;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
             sb_printf(o, "            if (row >= r->room || r->parts != %du || (r->flags[row] & (PURR_CLIENT_HASHED | PURR_CLIENT_SEEN)) != (PURR_CLIENT_HASHED | PURR_CLIENT_SEEN)) {\n"
-                         "                purr_client_see_row%d(w, recipient, row, hs, &walk, seen);\n                continue;\n            }\n", (unsigned)m, a);
+                         "                purr_client_see_row%d(w, recipient, row, hs, &walk%s, seen);\n                continue;\n            }\n", (unsigned)m, a, objects_arg);
             sb_put(o, "            if (!purr_audience_contains(r->audience[row], recipient)) continue;\n"
                       "            uint64_t sum = r->has[row * 2u + 1u];\n");
             for (int k = 0; k < n; k++) {
@@ -255,8 +270,13 @@ static void gen_client_changes(gen *g)
                              "                sum -= r->terms[(size_t)row * %du + %du];\n",
                           k, (unsigned)n, (unsigned)k, (unsigned)m, (unsigned)client_part_of(g, a, deniable[k]));
             }
-            sb_printf(o, "            purr_client_seen_push(seen, *%s, %du, row, purr_client_mix(sum));\n        }\n    }\n",
-                      arch_cell(g, "w", a, 0, "purr_entity", "row", false), a);
+            const bool refers = keyed && arch_refers(g, a);
+            if (refers) {
+                sb_printf(o, "            const purr_entity e = *%s;\n            uint64_t refs = 0;\n", arch_cell(g, "w", a, 0, "purr_entity", "row", false));
+                gen_client_row_objects(g, a, deniable, n, true, "            ");
+            }
+            sb_printf(o, "            purr_client_seen_push(seen, *%s, %du, row, purr_client_mix(sum)%s);\n        }\n    }\n",
+                      arch_cell(g, "w", a, 0, "purr_entity", "row", false), a, refers ? " + refs" : "");
         }
         sb_put(o, "}\n\n");
     }
@@ -332,6 +352,8 @@ static void gen_client_changes(gen *g)
               "    (void)lineage;\n    (void)walk;\n    *found = false;\n    memset(out, 0, sizeof *out);\n"
               "    if (w->purr_visibility_state.client != b->purr_visibility_state.client) return false;\n"
               "    purr_client_seen_list ln = {0}, lb = {0};\n");
+    gen_client_values_by(g, o, "w", "PURR_VALUE_NONE", "    ");
+    if (keyed) sb_put(o, "    purr_client_objects objects;\n");
     if (heapy) {
         sb_printf(o, "    // Both worlds are one match's, sharing their pages: one memo, the match's own (the world it ticks), read and\n"
                      "    // not written, so the server can read several players' repairs at once (each on its own thread)\n"
@@ -356,25 +378,33 @@ static void gen_client_changes(gen *g)
                      "        marks = calloc(words ? words : 1u, sizeof *marks);\n        if (!marks) purr_out_of_memory();\n"
                      "        words = 0;\n"
                      "        for (uint32_t a = 0; a < %du; a++) {\n            bits[a] = marks + words;\n            words += (rows[a] + 63u) >> 6;\n        }\n"
-                     "        if (upto > after) purr_client_journal_mark(&memo->rows->journal, after, upto, recipient, bits, rows);\n"
-                     "        *found = true;\n"
+                     "        if (upto > after) purr_client_journal_mark(&memo->rows->journal, after, upto, recipient, bits, rows);\n",
+                  archetypes, archetypes);
+        // An object isn't in a row, and one the recipient has is one some place they have leads to: those are all looked at
+        for (int a = 0; keyed && a < prog->archetypes.count; a++) {
+            if (!arch_local(g, a) && arch_refers(g, a)) sb_printf(o, "        if (rows[%d]) memset(bits[%d], 0xff, (size_t)((rows[%d] + 63u) >> 6) * sizeof *marks);\n", a, a, a);
+        }
+        sb_put(o,    "        *found = true;\n"
                      "#if defined(PURR_CLIENT_COUNTS) || defined(PURR_CLIENT_CHANGES_STATS)\n"
                      "        uint64_t looked = 0;\n        for (size_t i = 0; i < words; i++) looked += (uint64_t)__builtin_popcountll(marks[i]);\n#endif\n"
                      "#ifdef PURR_CLIENT_COUNTS\n        __atomic_add_fetch(&purr_client_counts[26], looked, __ATOMIC_RELAXED);\n#endif\n"
                      "#ifdef PURR_CLIENT_CHANGES_STATS\n        __atomic_add_fetch(&purr_client_changes_stats[2], looked, __ATOMIC_RELAXED);\n#endif\n"
                      "    }\n"
-                     "    uint64_t *const *const some = *found ? bits : NULL;\n",
-                  archetypes, archetypes);
-        sb_put(o, "    purr_text_use((purr_heaps *)&b->heap, NULL);\n"
-                  "    hs->heaps = (purr_heaps *)(uintptr_t)&b->heap;\n    purr_client_see(b, recipient, hs, &lb, some);\n"
-                  "    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
+                     "    uint64_t *const *const some = *found ? bits : NULL;\n");
+        sb_put(o, "    purr_text_use((purr_heaps *)&b->heap, NULL);\n");
+        const char *see_objects = keyed ? ", &objects" : "";
+        if (keyed) sb_put(o, "    purr_client_objects_begin(&objects, b, false);\n");
+        sb_printf(o, "    hs->heaps = (purr_heaps *)(uintptr_t)&b->heap;\n    purr_client_see(b, recipient, hs%s, &lb, some);\n", see_objects);
+        if (keyed) sb_put(o, "    purr_client_see_objects(&objects, &lb);\n    purr_client_objects_begin(&objects, w, false);\n");
+        sb_printf(o, "    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
                   "    hs->heaps = (purr_heaps *)(uintptr_t)&w->heap;\n"
                   "    // The world the match ticks, as this tick's check left it: what it kept of each row. Kept at another tick\n"
                   "    // (no check since the world last ticked), what it kept is of another world, and each row is read\n"
-                  "    if (current) purr_client_see_kept(w, recipient, memo->rows, hs, &ln, some);\n"
-                  "    else purr_client_see(w, recipient, hs, &ln, some);\n"
+                  "    if (current) purr_client_see_kept(w, recipient, memo->rows, hs%s, &ln, some);\n"
+                  "    else purr_client_see(w, recipient, hs%s, &ln, some);\n%s"
                   "    free(marks);\n"
-                  "    purr_client_memo_unshare(memo);\n    free(hs->out.data);\n    free(hs->reach);\n");
+                  "    purr_client_memo_unshare(memo);\n    free(hs->out.data);\n    free(hs->reach);\n", see_objects, see_objects,
+                  keyed ? "    purr_client_see_objects(&objects, &ln);\n" : "");
     } else {
         sb_put(o, "    purr_writer scratch = {.grows = true};\n"
                   "    purr_text_use((purr_heaps *)&b->heap, NULL);\n    purr_client_see(b, recipient, &scratch, &lb, NULL);\n"
@@ -402,6 +432,10 @@ static void gen_client_changes(gen *g)
               "    free(table);\n"
               "    *out = (purr_client_compared){.now = ln, .was = lb, .kind = kind, .match = match, .left = left, .records = records, .had = had, .gone = gone};\n");
     gen_client_waits_compared(g);
+    if (keyed) {
+        sb_put(o, values_back);
+        gen_client_stores(g, o, "w", "    ");
+    }
     sb_put(o, "    return true;\n}\n\n"
               "// A sum for each group of the entities that aren't the same (purr_client_sums, purr/session.h)\n"
               "PURR_HELPER void purr_client_sum_up(const purr_client_compared *c, purr_client_sums *sums)\n{\n"
@@ -412,11 +446,15 @@ static void gen_client_changes(gen *g)
               "    for (uint32_t i = 0; i < c->was.count; i++) {\n        if (c->left[i]) continue;\n"
               "        of[purr_client_group(c->was.items[i].e, sums->count)] += purr_client_mix(purr_client_name(c->was.items[i].e) ^ 0x676f6e6521ull);\n    }\n");
     if (waits) sb_put(o, "    purr_client_waits_sum(&purr_client_wait_game_of, &c->waits, of, sums->count);\n");
-    sb_put(o, ""
+    sb_printf(o, ""
               "    for (uint32_t i = 0; i < sums->count; i++) sums->of[i] = of[i] ? (uint16_t)purr_client_mix(of[i]) : 0u;\n}\n\n"
-              "// Leaves out what isn't in a group marked `apart`, as if it were the same in both\n"
-              "PURR_HELPER void purr_client_compared_keep(purr_client_compared *c, const uint8_t *apart, const uint32_t groups)\n{\n"
-              "    for (uint32_t i = 0; i < c->now.count; i++) {\n"
+              "// Leaves out what isn't in a group marked `apart`, as if it were the same in both%s\n"
+              "PURR_HELPER void purr_client_compared_keep(purr_client_compared *c, const uint8_t *apart, const uint32_t groups%s)\n{\n"
+              "    for (uint32_t i = 0; i < c->now.count; i++) {\n%s",
+              // One that's gone on both machines is in no such group, and what's put back can say it till the server's plan is taken
+              keyed ? ". But, going `back`, no object the machine hasn't got:\n// what's put back can have one that the server's plan, taken next, takes from it again" : "",
+              keyed ? ", const bool back" : "", keyed ? "        if (back && c->kind[i] == 2u && c->now.items[i].archetype >= PURR_CLIENT_ARCHETYPES) continue;\n" : "");
+    sb_put(o, ""
               "        if (!c->kind[i] || purr_client_group_apart(apart, purr_client_group(c->now.items[i].e, groups))) continue;\n"
               "        c->had -= c->kind[i] == 1u;\n        c->records--;\n        c->kind[i] = 0;\n    }\n"
               "    for (uint32_t i = 0; i < c->was.count; i++) {\n"
@@ -424,6 +462,29 @@ static void gen_client_changes(gen *g)
               "        c->left[i] = 1u;\n        c->gone--;\n    }\n");
     if (waits) sb_put(o, "    purr_client_waits_keep(&purr_client_wait_game_of, &c->waits, apart, groups);\n");
     sb_put(o, "}\n\n");
+    if (keyed) sb_put(o, "// One of the objects a plan says, and where the comparison has it\n"
+                         "typedef struct purr_client_told {\n    purr_client_seen seen;\n    uint32_t match;\n    uint8_t kind;\n} purr_client_told;\n\n"
+                         "static int purr_client_told_order(const void *x, const void *y)\n{\n"
+                         "    const purr_client_seen *a = &((const purr_client_told *)x)->seen, *b = &((const purr_client_told *)y)->seen;\n"
+                         "    if (a->archetype != b->archetype) return a->archetype < b->archetype ? -1 : 1;\n"
+                         "    return a->e.lineage < b->e.lineage ? -1 : a->e.lineage > b->e.lineage ? 1 : 0;\n}\n\n"
+                         "// An object goes with the last place that has it, so a plan says none of those that left. The others it says by\n"
+                         "// their keys: the order the machine has them in says what else was made and let go\n"
+                         "PURR_HELPER void purr_client_compared_objects(purr_client_compared *c)\n{\n"
+                         "    uint32_t from = 0, n = 0;\n"
+                         "    while (from < c->now.count && c->now.items[from].archetype < PURR_CLIENT_ARCHETYPES) from++;\n"
+                         "    for (uint32_t i = from; i < c->now.count; i++) n += c->kind[i] != 0u;\n"
+                         "    if (n > 1u) {\n"
+                         "        purr_client_told *told = malloc((size_t)n * sizeof *told);\n        if (!told) purr_out_of_memory();\n"
+                         "        n = 0;\n"
+                         "        for (uint32_t i = from; i < c->now.count; i++) if (c->kind[i]) told[n++] = (purr_client_told){c->now.items[i], c->match[i], c->kind[i]};\n"
+                         "        qsort(told, n, sizeof *told, purr_client_told_order);\n        n = 0;\n"
+                         "        for (uint32_t i = from; i < c->now.count; i++) {\n            if (!c->kind[i]) continue;\n"
+                         "            c->now.items[i] = told[n].seen;\n            c->match[i] = told[n].match;\n            c->kind[i] = told[n++].kind;\n        }\n"
+                         "        free(told);\n    }\n"
+                         "    for (uint32_t i = 0; i < c->was.count; i++) {\n"
+                         "        if (c->left[i] || c->was.items[i].archetype < PURR_CLIENT_ARCHETYPES) continue;\n"
+                         "        c->left[i] = 1u;\n        c->gone--;\n    }\n}\n\n");
     // The plan: how many bytes a name has, the records in runs of one archetype, had or new, and those that left. An
     // entity both machines have goes by its name, as few of its bytes as tell it from every other of `of` entities (but
     // once in 65,536 repairs, which the recipient refuses, and has its world again); a new one by its identity. `of` is
@@ -454,9 +515,10 @@ static void gen_client_changes(gen *g)
               "            i = end;\n        }\n    }\n"
               "    purr_write_varint(plan, c->gone);\n"
               "    for (uint32_t i = 0; i < c->was.count; i++) if (!c->left[i]) purr_client_put_name(plan, c->was.items[i].e, bytes);\n}\n\n");
-    // The recipient's side: how many entities it has, for the server to name them by
+    // The recipient's side: how many entities it has, and objects of the match's, for the server to name them by
     sb_put(o, "static uint64_t purr_game_client_rows(const void *world)\n{\n    const purr_world *w = world;\n    uint64_t rows = 1u;\n    (void)w;\n");
     for (int a = 0; a < prog->archetypes.count; a++) if (!arch_local(g, a)) sb_printf(o, "    rows += w->%s.count;\n", arch_name(g, a));
+    if (keyed) sb_put(o, "    for (uint32_t s = 0; s < PURR_CLIENT_OBJECT_TYPES; s++) rows += w->purr_stores[s].count;\n");
     sb_put(o, "    return rows;\n}\n\n");
     sb_put(o, "static bool purr_client_changes_work(const void *world, const void *before, const void *lineage, const purr_player_id recipient,\n"
               "                                     const uint64_t rows, const purr_client_sums *own, uint8_t *apart, purr_writer *plan_out, purr_writer *now_out,\n"
@@ -470,8 +532,10 @@ static void gen_client_changes(gen *g)
               "        purr_client_sums sums = {.count = own->count};\n        purr_client_sum_up(&c, &sums);\n"
               "        memset(apart, 0, PURR_CLIENT_GROUPS_MOST / 8u);\n"
               "        for (uint32_t i = 0; i < sums.count; i++) if (sums.of[i] != own->of[i]) apart[i >> 3] |= (uint8_t)(1u << (i & 7u));\n"
-              "        purr_client_compared_keep(&c, apart, sums.count);\n    }\n"
-              "    // Into the caller's writers, from their starts, in the room they have\n"
+              "        purr_client_compared_keep(&c, apart, sums.count");
+    sb_put(o, keyed ? ", false);\n    }\n" : ");\n    }\n");
+    if (keyed) sb_put(o, "    purr_client_compared_objects(&c);\n");
+    sb_put(o, "    // Into the caller's writers, from their starts, in the room they have\n"
               "    purr_writer plan = *plan_out, nw = *now_out, ws = *was_out;\n"
               "    purr_writer en = ends_out ? *ends_out : (purr_writer){0};\n"
               "    plan.size = nw.size = ws.size = en.size = 0;\n    plan.overflow = nw.overflow = ws.overflow = en.overflow = false;\n"
@@ -508,6 +572,7 @@ static void gen_client_changes(gen *g)
                   "    purr_client_put_ended(&nw, w, recipient, &noted, &known);\n"
                   "    purr_client_handles_free(&noted);\n    purr_client_handles_free(&had);\n    purr_client_handles_free(&known);\n");
     }
+    gen_client_stores(g, o, "w", "    ");
     sb_put(o, ""
               "    purr_text_use((purr_heaps *)&w->heap, NULL);\n"
               "    purr_client_compared_free(&c);\n"
@@ -542,8 +607,8 @@ static void gen_client_changes(gen *g)
     // The recipient's side: a plan read, its names found among a world's entities (to free(); NULL for bytes that
     // aren't one, or a name no entity it has goes by, or two do). Each entity's name is looked up among the plan's,
     // as those are few and the world's entities many
-    sb_put(o, "typedef struct purr_client_planned { purr_entity e; uint32_t archetype; bool had; } purr_client_planned;\n\n"
-              "static bool purr_client_find_names(const purr_world *w, purr_client_planned *items, const uint64_t *names, const uint32_t count,\n"
+    sb_printf(o, "typedef struct purr_client_planned { purr_entity e; uint32_t archetype%s; bool had; } purr_client_planned;\n\n", keyed ? ", row" : "");
+    sb_put(o, "static bool purr_client_find_names(const purr_world *w, purr_client_planned *items, const uint64_t *names, const uint32_t count,\n"
               "                                   const uint32_t bytes)\n{\n"
               "    (void)w;\n    uint32_t wanted = 0, found = 0;\n    for (uint32_t i = 0; i < count; i++) wanted += items[i].had;\n"
               "    if (!wanted) return true;\n"
@@ -566,6 +631,19 @@ static void gen_client_changes(gen *g)
                   "            purr_client_planned *const item = &items[table[s] - 1u];\n"
                   "            if (!purr_entity_is_null(item->e)) ok = false;\n            item->e = e;\n            found++;\n            break;\n"
                   "        }\n    }\n");
+    }
+    if (keyed) {
+        sb_put(o, "    for (uint32_t s = 0; s < PURR_CLIENT_OBJECT_TYPES; s++) {\n"
+                  "        for (uint32_t id = 1; ok && id <= w->purr_stores[s].count; id++) {\n"
+                  "            if (!purr_objects_is_alive(&w->purr_stores[s], purr_objects_descs[s], id)) continue;\n"
+                  "            const purr_entity e = {.birth = 0, .lineage = purr_client_object_key(w, s, id)};\n"
+                  "            const uint64_t name = purr_client_name(e) & mask;\n"
+                  "            for (uint64_t at = name & (slots - 1u); table[at]; at = (at + 1u) & (slots - 1u)) {\n"
+                  "                if (names[table[at] - 1u] != name) continue;\n"
+                  "                purr_client_planned *const item = &items[table[at] - 1u];\n"
+                  "                if (!purr_entity_is_null(item->e) || item->archetype != PURR_CLIENT_ARCHETYPES + s) ok = false;\n"
+                  "                item->e = e;\n                item->row = id - 1u;\n                found++;\n                break;\n"
+                  "            }\n        }\n    }\n");
     }
     sb_put(o, "    free(table);\n    return ok && found == wanted;\n}\n\n");
     gen_client_waits_find(g);
@@ -611,9 +689,10 @@ static void gen_client_changes(gen *g)
               "    if (ends_out) { purr_write_u32(&en, records); purr_write_u32(&en, ws.size); }\n"
               "    for (uint32_t i = 0; i < records; i++) {\n"
               "        if (ends_out) { purr_write_u32(&en, planned[i].archetype); purr_write_u8(&en, planned[i].had ? 1u : 0u); }\n"
-              "        if (!planned[i].had) continue;\n"
-              "        const purr_location loc = purr_entity_location(&w->entities, planned[i].e);\n"
-              "        purr_client_put_record(&ws, w, planned[i].e, loc.archetype, loc.row, recipient);\n"
+              "        if (!planned[i].had) continue;\n");
+    sb_printf(o, "        const purr_location loc = %spurr_entity_location(&w->entities, planned[i].e);\n",
+              keyed ? "planned[i].archetype >= PURR_CLIENT_ARCHETYPES ? (purr_location){planned[i].archetype, planned[i].row}\n            : " : "");
+    sb_put(o, "        purr_client_put_record(&ws, w, planned[i].e, loc.archetype, loc.row, recipient);\n"
               "        if (ends_out) purr_write_u32(&en, ws.size);\n    }\n"
               "    free(planned);\n");
     if (prog->hierarchy[0]) sb_put(o, "    purr_client_put_hierarchy(&ws, w, recipient);\n");
@@ -630,7 +709,7 @@ static void gen_client_changes(gen *g)
         sb_printf(o, "    case %d: {\n", a);
         for (int c = 0; c < prog->components.count; c++) {
             const decl *comp = prog->components.items[c];
-            if (!arch_stores(g, a, c) || !decl_has_text(comp)) continue;
+            if (!arch_stores(g, a, c) || !decl_needs_own(comp)) continue;
             if (comp_sparse(g, c)) sb_printf(o, "        if (%s)", presence_cell(g, "w", a, c, "loc.row", false));
             else sb_put(o, "       ");
             sb_printf(o, " {\n            %s purr_old;\n            %s;\n", type_cname(comp), comp_take(g, "w", a, c, "loc.row", "purr_old"));
@@ -657,22 +736,33 @@ static void gen_client_changes(gen *g)
     }
     // ...and its world, a copy of the one it confirmed, becoming the world the server says it has now. Not `whole`: its
     // own run of the ticks, a part of it put back (client_changes_back), which a plan of the server's is then taken over
-    sb_printf(o, "static bool purr_client_take_changes(purr_world *next, const uint8_t *plan, const uint32_t plan_size, const uint8_t *now,\n"
+    sb_put(o, "static bool purr_client_take_changes(purr_world *next, const uint8_t *plan, const uint32_t plan_size, const uint8_t *now,\n"
               "                                     const uint32_t now_size, const uint8_t *was, const uint32_t was_size, const bool whole)\n{\n"
-              "    if (!next->purr_visibility_state.client) return false;\n"
-              "%s"
-              "    purr_text_use(&next->heap, NULL);\n    uint64_t budget = SIZE_MAX;\n"
+              "    if (!next->purr_visibility_state.client) return false;\n");
+    // Rows taken in and dropped: its handles' collector goes through them at its next tick (task_trace_codegen.inc)
+    if (prog->task_slots[0]) sb_put(o, "    next->purr_task_seen = 0;\n");
+    sb_put(o, "    purr_text_use(&next->heap, NULL);\n    uint64_t budget = SIZE_MAX;\n"
               "    uint32_t records = 0, gone = 0;\n"
-              "    purr_client_planned *planned = purr_client_read_plan(next, plan, plan_size, &records, &gone);\n    if (!planned) return false;\n"
-              "    purr_reader in = {now, now_size, 0, false}, old = {was, was_size, 0, false};\n"
+              "    purr_client_planned *planned = purr_client_read_plan(next, plan, plan_size, &records, &gone);\n    if (!planned) return false;\n");
+    gen_client_values_by(g, o, "next", "PURR_VALUE_KEYS", "    ");
+    if (keyed) sb_put(o, "    purr_object_keys keys = {0};\n    purr_value_keys = &keys;\n    purr_object_keys_of(&keys, next->purr_stores, purr_objects_descs, PURR_CLIENT_OBJECT_TYPES);\n");
+    sb_put(o, "    purr_reader in = {now, now_size, 0, false}, old = {was, was_size, 0, false};\n"
               "    if (purr_read_u32(&in) != (uint32_t)next->purr_visibility_state.client || purr_read_u32(&old) != (uint32_t)next->purr_visibility_state.client) goto invalid;\n"
               "    const uint64_t clock = purr_read_u64(&in);\n    if (!clock || purr_read_u64(&old) != next->purr_identity_clock) goto invalid;\n"
-              "    next->purr_identity_clock = clock;\n"
+              "    next->purr_identity_clock = clock;\n");
+    if (keyed) gen_store_clock(g, o, "    ", "next");
+    sb_put(o, ""
               "    for (uint32_t i = 0; i < PURR_GAME_PLAYERS; i++) {\n        next->purr_lifecycle_occurrences[i] = purr_read_u64(&in);\n        (void)purr_read_u64(&old);\n    }\n"
               "    next->purr_main_occurrence = purr_read_u64(&in);\n    (void)purr_read_u64(&old);\n"
-              "    if (in.failed || old.failed) goto invalid;\n",
-              // Rows taken in and dropped: its handles' collector goes through them at its next tick (task_trace_codegen.inc)
-              prog->task_slots[0] ? "    next->purr_task_seen = 0;\n" : "");
+              "    if (in.failed || old.failed) goto invalid;\n");
+    if (keyed) sb_put(o, "    // The objects that came into its sight, with nothing in them yet, so whatever has one finds it. (Its own ticks can\n"
+                         "    // have made one the server's did too)\n"
+                         "    for (uint32_t i = 0; i < records; i++) {\n        if (planned[i].had || planned[i].archetype < PURR_CLIENT_ARCHETYPES) continue;\n"
+                         "        const uint32_t s = planned[i].archetype - PURR_CLIENT_ARCHETYPES;\n"
+                         "        if (s >= PURR_CLIENT_OBJECT_TYPES || planned[i].e.birth || !purr_client_budget(&budget, 64u)) goto invalid;\n"
+                         "        uint32_t id = purr_object_keys_find(&keys, planned[i].e.lineage, s);\n"
+                         "        if (!id) purr_object_keys_add(&keys, planned[i].e.lineage, s, id = purr_client_new_object(next, s, planned[i].e.lineage));\n"
+                         "        planned[i].row = id - 1u;\n    }\n");
     if (box3d) sb_put(o, "    const bool reset_box3d = next->Box3D_Physics.stamp != 0;\n");
     for (int i = 0; i < prog->singletons.count; i++) {
         const decl *d = prog->singletons.items[i];
@@ -686,7 +776,7 @@ static void gen_client_changes(gen *g)
         char place[256];
         snprintf(place, sizeof place, "next->%s", name);
         if (box3d && !strcmp(name, "Box3D_Physics")) sb_put(o, "            purr_resident_free(&next->Box3D_Physics.state);\n");
-        if (decl_has_text(d)) gen_client_release(g, d, place, "            ");
+        if (decl_needs_own(d)) gen_client_release(g, d, place, "            ");
         sb_printf(o, "            memset(&next->%s, 0, sizeof next->%s);\n"
                      "            purr_reader one = {now, in.at, from, false};\n"
                      "            if (!purr_client_get%d(&one, &next->%s, %s, 0, &budget) || one.at != in.at) goto invalid;\n"
@@ -699,8 +789,11 @@ static void gen_client_changes(gen *g)
                      "            || !purr_client_get%d(&in, &next->previous_inputs[slot], PURR_IN_MATCH, 0, &budget)) goto invalid;\n    }\n",
                   input, input);
     }
-    sb_put(o, "    for (uint32_t i = 0; i < records; i++) {\n        const purr_entity e = planned[i].e;\n"
-              "        // Its old row goes: the one it had, or one this machine's own ticks made that the server hid from it; and\n"
+    sb_put(o, "    for (uint32_t i = 0; i < records; i++) {\n        const purr_entity e = planned[i].e;\n");
+    if (keyed) sb_put(o, "        if (planned[i].archetype >= PURR_CLIENT_ARCHETYPES) {\n"
+                         "            if (!purr_client_take_object(next, planned[i].archetype - PURR_CLIENT_ARCHETYPES, planned[i].row + 1u, &in, &budget)) goto invalid;\n"
+                         "            continue;\n        }\n");
+    sb_put(o, "        // Its old row goes: the one it had, or one this machine's own ticks made that the server hid from it; and\n"
               "        // where those destroyed it, what says so\n"
               "        if (purr_entity_alive(&next->entities, e)) purr_client_drop(next, e);\n"
               "        else if (planned[i].had) goto invalid;\n"
@@ -734,6 +827,9 @@ static void gen_client_changes(gen *g)
         sb_put(o, "    }\n");
     }
     if (waits) sb_put(o, "        if (!purr_client_take_waits(next, &in, false) || in.at != in.size) goto invalid;\n");
+    // (What nothing has any more stays for the server's plan, which says nothing of one that's the same on both machines)
+    const char *taken = keyed ? "    purr_object_keys_free(&keys);\n    purr_value_keys = NULL;\n    purr_value_by = values_by;\n" : "";
+    if (keyed) sb_put(o, taken);
     sb_put(o, "        purr_heaps_flush(&next->heap);\n        purr_text_use(&next->heap, NULL);\n        return true;\n    }\n"
               "    // What this machine's own ticks made that the server hides from it goes, as it does when a whole\n"
               "    // projection loads: the world is what the server says it has, and nothing else. A scene's members first, while\n"
@@ -757,10 +853,12 @@ static void gen_client_changes(gen *g)
     }
     if (waits) sb_put(o, "    if (!purr_client_take_waits(next, &in, false) || in.at != in.size) goto invalid;\n");
     if (match_waits(g)) sb_put(o, "    purr_client_end_passed(next);\n");
+    if (keyed) sb_put(o, "    purr_reclaim_all_stores(next);\n");
     sb_put(o, "    purr_heaps_flush(&next->heap);\n");
     if (sharded(g)) sb_put(o, "    if (!purr_shard_words_valid(next)) goto invalid;\n");
-    sb_put(o, "    purr_text_use(&next->heap, NULL);\n    return true;\n"
-              "invalid:\n    free(planned);\n    purr_text_use(&next->heap, NULL);\n    return false;\n}\n\n"
+    sb_printf(o, "%s    purr_text_use(&next->heap, NULL);\n    return true;\n"
+                 "invalid:\n%s    free(planned);\n    purr_text_use(&next->heap, NULL);\n    return false;\n}\n\n", taken, taken);
+    sb_put(o, ""
               "static bool purr_game_apply_client_changes(void *world, const uint8_t *plan, const uint32_t plan_size, const uint8_t *now,\n"
               "                                           const uint32_t now_size, const uint8_t *was, const uint32_t was_size)\n{\n"
               "    return purr_client_take_changes(world, plan, plan_size, now, now_size, was, was_size, true);\n}\n\n");
@@ -860,7 +958,9 @@ static void gen_client_changes(gen *g)
               "    if (!w->purr_visibility_state.client || !groups || groups > PURR_CLIENT_GROUPS_MOST || (groups & (groups - 1u))) return false;\n"
               "    const void *memo_of = (const void *)(uintptr_t)(uint32_t)w->purr_visibility_state.client;\n"
               "    if (!purr_client_compare(b, w, memo_of, recipient, false, &found, &c)) return false;\n"
-              "    purr_client_compared_keep(&c, apart, groups);\n");
+              "    purr_client_compared_keep(&c, apart, groups");
+    sb_put(o, keyed ? ", true);\n" : ");\n");
+    if (keyed) sb_put(o, "    purr_client_compared_objects(&c);\n");
     if (waits) sb_put(o, "    purr_client_waits_keep_told(&c.waits);\n");
     if (match_waits(g)) sb_put(o, "    purr_client_doubt_waits(w, b, recipient, apart, groups, NULL);\n");
     if (handles) sb_put(o, "    purr_client_handles noted = {0};\n    purr_client_noting = &noted;\n");

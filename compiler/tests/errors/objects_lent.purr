@@ -1,0 +1,29 @@
+// expect: 'of' is an asset, so nothing else can hold it
+// expect: 'of' is an asset, handed over on line 21. Hand it a copy there, with '.Copy()'
+// expect: 'of' is an asset, handed over on line 22. Hand it a copy there, with '.Copy()'
+
+// A function that's handed an asset reads it where it is, so one that keeps it is an error where it does, and so is a line that
+// keeps what a local or a loop only names: each place would have a list of its own, without a word
+asset List<byte> table = "../e2e/assets/table.bin";
+asset List<List<byte>> tables = "../e2e/assets/*.bin";
+
+singleton W { List<byte> a; List<byte> b; int n; }
+
+int Read(List<byte> of) { return of.count; }
+void Keep(mut W w, List<byte> of) { w.a = of; }
+List<byte> Give(List<byte> of) { return of; }
+
+[Tick]
+system Go(mut W w)
+{
+    w.b = w.a;
+    w.n = Read(table);
+    Keep(w, table);
+    w.b = Give(table);
+    var mine = table;
+    w.a = mine;
+    foreach (var one in tables) w.a = one;
+}
+
+scene Main;
+// plain values:

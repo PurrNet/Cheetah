@@ -9973,8 +9973,10 @@ static bool same_predicted_input(const purr_game *g, uint8_t *theirs, const uint
 // machine's too). A tick it sampled no input for was predicted with the one
 // before kept, which is what the server ran it with: that it says the tick had
 // no input of this machine's is as predicted. So was one without another's:
-// theirs stays, unless what came of it early was something else.
-static bool as_predicted(const purr_client *c, const pending_frame *f)
+// theirs stays, unless what came of it early was something else. And so was one
+// with another's that only differs in what no code of the match reads, which
+// the predicted ticks are given here (purr_game.give_unread).
+static bool as_predicted(purr_client *c, const pending_frame *f)
 {
     if (f->edits_size) return false;
     purr_reader r = {f->data, f->size, 0, false};
@@ -9990,13 +9992,15 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
     purr_player_set mine = none;
     purr_players_add(&mine, (uint32_t)c->player);
     if (c->server_input_mine) purr_players_add(&mine, c->players);
+    const purr_game *g = c->game;
     const early_tick *early = early_at(c, f->tick);
-    if (!(early && early->count) && players_beyond(&mask, &mine)) return false;
+    const bool gives = g->give_unread && g->world_input;
+    const bool knows = gives || (early && early->count); // Something of the others' inputs, but that they stay
+    if (!knows && players_beyond(&mask, &mine)) return false;
     uint32_t own_size = 0;
     const uint8_t *own = own_input(c, f->tick, &own_size);
-    if (!own && (players_meet(&mask, &mine) || !(early && early->count))) return !purr_players_any(&mask);
+    if (!own && (players_meet(&mask, &mine) || !knows)) return !purr_players_any(&mask);
     if (own && players_meet(&late, &mine)) return false; // The one it sampled came too late
-    const purr_game *g = c->game;
     // A held input has no bytes in this frame. Without a world reader
     // there is no evidence it matches the prediction and no server hash
     // to catch a bad guess, so run the tick from its verified base.
@@ -10018,9 +10022,13 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
         // Another's: as it came early, or not at all
         const bool others = !purr_players_has(&mine, slot);
         const early_input *in = others ? early_of(c, early, slot) : NULL;
-        const bool used = in && in->used;
-        if (others && (purr_players_has(&mask, slot) ? !used : used && !in->same)) return false;
+        const bool used = in && in->used, guessed = others && !used;
+        if (others && (purr_players_has(&mask, slot) ? guessed && !gives : in && (in->other || (used && !in->same)))) return false;
         if (!purr_players_has(&mask, slot)) {
+            if (guessed && in && gives) { // One that came for a tick that hasn't it left something of it there
+                g->world_input(world_at(c, f->tick), slot, theirs);
+                give_unread(c, f->tick, slot, theirs);
+            }
             if (others || !own) continue;
             // None means the tick had what the world was left with, which our sample
             // may not come to: the server can have rejected an old view timestamp, and
@@ -10034,6 +10042,21 @@ static bool as_predicted(const purr_client *c, const pending_frame *f)
                 if (kept) g->world_input(world_at(c, f->tick + 1u), slot, base);
                 if (memcmp(theirs, kept ? base : c->input, g->input_size) != 0) return false;
             }
+            continue;
+        }
+        if (guessed) {
+            const uint32_t size = packed_bits ? 0u : purr_read_varint(&r);
+            const uint8_t *bytes = packed_bits ? NULL : purr_read_bytes(&r, size);
+            g->world_input(world_at(c, f->tick), slot, base);
+            if (packed_bits) g->read_input_delta_bits(&ib, base, theirs);
+            else if (!bytes || !(deltas ? g->read_input_delta(bytes, size, base, theirs) : g->read_input(bytes, size, theirs))) return false;
+            if (ib.overflow) return false;
+            if (g->sanitize_input) g->sanitize_input(theirs);
+            give_unread(c, f->tick, slot, theirs);
+            const void *ran = early_ran_in(c, f->tick, slot);
+            if (!ran) return false;
+            g->world_input(ran, slot, base);
+            if (memcmp(theirs, base, g->input_size) != 0) return false;
             continue;
         }
         const uint8_t *given = others ? early_bytes(c, in) : own;
@@ -14610,6 +14633,10 @@ purr_packet_result purr_session_send_packet(purr_session *s, const uint32_t type
         consensus_send_packet(c, type, to, count, data, size);
         return PURR_PACKET_SENT;
     }
+    // The host's own: its server is here, and over the loopback would pass it on an update later. A tick that runs beside
+    // the frame meanwhile has the world alone, nothing of the connections (tick_run)
+    connection *here = s->server && !s->shards && (uint32_t)c->player < s->server->players ? &s->server->connections[c->player] : NULL;
+    if (here && !(here->used && here->local && here->greeted)) here = NULL;
     uint32_t next = 0;
     do {
         // Whom it's for, as many as one datagram names: a match of thousands may need another for the rest
@@ -14625,11 +14652,15 @@ purr_packet_result purr_session_send_packet(purr_session *s, const uint32_t type
         uint8_t packet[PURR_NET_MTU];
         purr_writer w = {packet, sizeof packet, 0, false, false};
         authenticated_header(&w, MSG_PACKET, c->cookie, c->nonce);
+        const uint32_t head = w.size;
         purr_write_u32(&w, type);
         purr_write_varint(&w, n);
         purr_write_bytes(&w, names, named.size);
         purr_write_bytes(&w, data, size);
-        send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
+        if (here) {
+            purr_reader r = {packet, w.size, head, false};
+            on_packet(s->server, here, &r);
+        } else send_packet(&c->desc.transport, c->desc.server, &w, &c->traffic);
     } while (to && next < count);
     return PURR_PACKET_SENT;
 }

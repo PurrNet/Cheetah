@@ -250,7 +250,7 @@ static int physics_kind_named(const map_component *c)
 static bool physics_component(const map_component *c)
 {
     return physics_kind_named(c) >= 0 || c == &animator_component || c == &mesh_collider_component
-           || c == &chunk_viewer_component || c == &car_component || c == &agent_component || c == &obstacle_component || link_component(c) || c == &tilemap_component || c == &grid_component
+           || c == &chunk_viewer_component || c == &car_component || c == &controller_2d_component || c == &agent_component || c == &obstacle_component || link_component(c) || c == &tilemap_component || c == &grid_component
            || navmesh_place(c) >= 0 // (each baked like physics)
            || animated_component(c); // (and these two not at all)
 }
@@ -696,6 +696,8 @@ typedef struct physics_laid {
 } physics_laid;
 
 static const owned *physics_controller(const node *n);
+static int physics_mixed(const node *n, const owned *o);
+static project *meshes_project(void); // The bake's (unity_meshes.inc)
 
 // The object's, by kind, or in the Inspector's order where each is an entity of its own, into `out` (freed by the
 // caller): how many
@@ -727,6 +729,13 @@ static int physics_lay(const node *n, physics_laid **out)
             a->collider += other < place || (other == place && j < i);
         }
         if (apart) a->own = a->collider == 0;
+    }
+    // An entity's Mixing is all its shapes', so a collider that mixes otherwise than its first is a part of its own
+    int mixed = -1;
+    for (int i = 0; !apart && i < count; i++) {
+        const int as = (*out)[i].own ? physics_mixed(n, (*out)[i].o) : -1;
+        if (mixed < 0) mixed = as;
+        else if (as >= 0 && as != mixed) (*out)[i].own = false;
     }
     for (int i = 1; apart && i < count; i++) {
         const physics_laid moved = (*out)[i];
@@ -1006,60 +1015,88 @@ static double physics_material_value(const yaml_document *d, const char *now, co
     return yaml_number(d->body, now, yaml_number(d->body, before, otherwise));
 }
 
-// Unity's default where a collider names none: a friction of 0.6 (static and dynamic), no bounce, both averaged
-static physics_material physics_material_of(const emitter *e, const owned *o)
+static yaml_node *physics_settings_read(const project *p, const char *file, yaml_file *f);
+
+// The project's Default Material of 3D physics, or of 2D's, which a collider has where it names none: its asset's guid, or
+// NULL, where the project names none either and Unity's own default is meant
+static const char *physics_default_material(project *p, const bool flat, int64_t *id)
 {
-    physics_material m = {0.6, 0, PHYSICS_AVERAGE, PHYSICS_AVERAGE, NULL, false};
-    const int64_t id = (int64_t)physics_number(o, "m_Material.fileID", 0);
-    const char *guid = get_flat(o, "m_Material.guid");
-    if (id == 0) return m;
-    asset *a = guid ? asset_of_kind(e->p, guid, META_MATERIAL) : NULL;
-    const yaml_file *f = a ? yaml_of(e->p, a) : NULL;
+    struct default_material *m = &p->default_materials[flat];
+    if (!m->read) {
+        yaml_file f;
+        const yaml_node *named = yaml_get(physics_settings_read(p, flat ? "Physics2DSettings.asset" : "DynamicsManager.asset", &f), "m_DefaultMaterial");
+        m->id = strtoll(yaml_text(named, "fileID", "0"), NULL, 10);
+        snprintf(m->guid, sizeof m->guid, "%s", yaml_text(named, "guid", ""));
+        yaml_free(&f);
+        m->read = true;
+    }
+    *id = m->id;
+    return m->id && m->guid[0] ? m->guid : NULL;
+}
+
+// The Physics Material that is object `id` of the asset `guid`, into `m`: whether it's in the project
+static bool physics_material_at(project *p, const char *guid, const int64_t id, physics_material *m)
+{
+    asset *a = guid ? asset_of_kind(p, guid, META_MATERIAL) : NULL;
+    const yaml_file *f = a ? yaml_of(p, a) : NULL;
     const yaml_document *d = f ? document(f, id) : NULL;
     // Unity 6 writes a PhysicsMaterial, Unity 2022 a PhysicMaterial
-    if (!d || !d->type || (strcmp(d->type, "PhysicsMaterial") != 0 && strcmp(d->type, "PhysicMaterial") != 0)) {
+    if (!d || !d->type || (strcmp(d->type, "PhysicsMaterial") != 0 && strcmp(d->type, "PhysicMaterial") != 0)) return false;
+    m->friction = physics_material_value(d, "m_DynamicFriction", "dynamicFriction", 0.6);
+    m->bounce = physics_material_value(d, "m_Bounciness", "bounciness", 0);
+    m->friction_combine = (int)physics_material_value(d, "m_FrictionCombine", "frictionCombine", PHYSICS_AVERAGE);
+    m->bounce_combine = (int)physics_material_value(d, "m_BounceCombine", "bounceCombine", PHYSICS_AVERAGE);
+    m->name = yaml_text(d->body, "m_Name", "");
+    return true;
+}
+
+// A collider's own material, else the project's Default Material, else Unity's: a friction of 0.6 (static and dynamic), no
+// bounce, both averaged
+static physics_material physics_material_of(project *p, const owned *o)
+{
+    physics_material m = {0.6, 0, PHYSICS_AVERAGE, PHYSICS_AVERAGE, NULL, false};
+    int64_t id = (int64_t)physics_number(o, "m_Material.fileID", 0);
+    if (id != 0) {
+        if (physics_material_at(p, get_flat(o, "m_Material.guid"), id, &m)) return m;
         m.missing = true;
-        return m;
     }
-    m.friction = physics_material_value(d, "m_DynamicFriction", "dynamicFriction", 0.6);
-    m.bounce = physics_material_value(d, "m_Bounciness", "bounciness", 0);
-    m.friction_combine = (int)physics_material_value(d, "m_FrictionCombine", "frictionCombine", PHYSICS_AVERAGE);
-    m.bounce_combine = (int)physics_material_value(d, "m_BounceCombine", "bounceCombine", PHYSICS_AVERAGE);
-    m.name = yaml_text(d->body, "m_Name", "");
+    const char *guid = physics_default_material(p, false, &id);
+    if (guid) physics_material_at(p, guid, id, &m);
     return m;
 }
 
-// What a material's Minimum or Multiply makes of a pair where Box3D's mixing (the square root of the product of the
-// two frictions, the larger bounce) makes another: said where, against a collider with Unity's default material
-// (which the material's mode then decides, as it ranks above Average), the two are more than 0.1 apart
-static void physics_combines(const emitter *e, const node *n, const owned *o, const physics_kind kind, const physics_material *m)
+// How an entity's shapes mix their friction and bounce with what they touch (the package's Mixing), each by its name in the
+// package's Mix, NULL for Unity's default way, which is written nowhere: a game all of whose materials have it names no
+// Mixing. Where only one of two that touch has one, the other's counts as Unity's default, below it.
+static void mixing_put(emitter *e, const char *package, const char *friction, const char *bounce, const int depth)
 {
-    static const char *const modes[] = {"Average", "Multiply", "Minimum", "Maximum"};
-    char what[256], why[512];
-    const int f = m->friction_combine, b = m->bounce_combine;
-    if (f == PHYSICS_MINIMUM || f == PHYSICS_MULTIPLY) {
-        const double unity = f == PHYSICS_MINIMUM ? fmin(m->friction, 0.6) : m->friction * 0.6;
-        const double box3d = sqrt(fmax(m->friction, 0) * 0.6);
-        if (fabs(unity - box3d) > 0.1) {
-            snprintf(what, sizeof what, "a %s whose Physics Material %s combines friction by %s", physics_keys[kind], m->name,
-                     modes[f]);
-            snprintf(why, sizeof why, "which the simulation doesn't support. Friction against Unity's default material "
-                                      "is %.3g instead of %.3g. Set Dynamic Friction to %.3g to match Unity, or Friction "
-                                      "Combine to Average",
-                     box3d, unity, unity * unity / 0.6);
-            physics_warn(e, n, what, why);
-        }
-    }
-    if ((b == PHYSICS_MINIMUM || b == PHYSICS_MULTIPLY) && m->bounce > 0.1) {
-        snprintf(what, sizeof what, "a %s whose Physics Material %s combines bounciness by %s", physics_keys[kind], m->name,
-                 modes[b]);
-        snprintf(why, sizeof why, "which the simulation doesn't support. It bounces by %.3g against Unity's default "
-                                  "material, where Unity doesn't bounce. Set Bounciness to 0 to match Unity, or Bounce "
-                                  "Combine to Maximum",
-                 m->bounce);
-        physics_warn(e, n, what, why);
-    }
-    (void)o;
+    if (!friction && !bounce) return;
+    indent(&e->out, depth);
+    putf(&e->out, "%s.Mixing { ", package);
+    if (friction) putf(&e->out, "friction = %s.Mix.%s", package, friction);
+    if (bounce) putf(&e->out, "%sbounce = %s.Mix.%s", friction ? ", " : "", package, bounce);
+    puts_(&e->out, " };\n");
+}
+
+// ...a Physics Material's combine mode by that name
+static const char *physics_mix(const int combine)
+{
+    return combine == PHYSICS_MULTIPLY ? "Multiply" : combine == PHYSICS_MINIMUM ? "Minimum" : combine == PHYSICS_MAXIMUM ? "Maximum" : NULL;
+}
+
+// The two modes of a collider's material as one number, 0 for Unity's default; -1 for a trigger, which stops nothing (but
+// where code may make it solid: physics_apart)
+static int physics_mixed(const node *n, const owned *o)
+{
+    if (physics_number(o, "m_IsTrigger", 0) != 0 && !physics_apart(n)) return -1;
+    const physics_material m = physics_material_of(meshes_project(), o);
+    return (physics_mix(m.friction_combine) ? m.friction_combine : 0) | (physics_mix(m.bounce_combine) ? m.bounce_combine << 2 : 0);
+}
+
+static void physics_mixing(emitter *e, const node *n, const owned *o, const int depth)
+{
+    const int mixed = physics_mixed(n, o);
+    if (mixed > 0) mixing_put(e, "Box3D", physics_mix(mixed & 3), physics_mix(mixed >> 2), depth);
 }
 
 static void physics_joints_unsaid(const emitter *e, const node *n);
@@ -1105,13 +1142,12 @@ static void physics_unsaid(const emitter *e, const node *n)
                                    "rotate it under them");
                 continue;
             }
-            const physics_material m = physics_material_of(e, o);
+            const physics_material m = physics_material_of(e->p, o);
             if (m.missing) {
                 char what[96];
                 snprintf(what, sizeof what, "a %s whose Physics Material isn't in the project", physics_keys[k]);
                 physics_warn(e, n, what, "so it uses Unity's default (0.6 friction, no bounce). Set it to a material in the project");
             }
-            physics_combines(e, n, o, (physics_kind)k, &m);
         }
         free((void *)all);
     }
@@ -1258,7 +1294,7 @@ static void physics_shape(emitter *e, const node *n, const owned *o, const physi
     }
     if (placed.offset[0] != 0 || placed.offset[1] != 0 || placed.offset[2] != 0) physics_put_vector(&values, "offset", placed.offset);
     if (turns) physics_put_turn(&values, "rotation", placed.q);
-    const physics_material m = physics_material_of(e, o);
+    const physics_material m = physics_material_of(e->p, o);
     if (m.friction != 0.6) physics_put(&values, "friction", m.friction);
     if (m.bounce != 0) physics_put(&values, "bounce", m.bounce);
     if (mass && solid && !physics_switchable(n) && physics_weightless(o))
@@ -1528,6 +1564,7 @@ static void physics_more_part(emitter *e, node *n, const physics_laid *laid, con
     if (body != n) physics_part_hears(e, n, o, "Box3D", true, depth + 1, true); // A part's second of a kind
     if (body != n) active_body(e, n, depth + 1, "Box3D"); // Out of the body above it where its object is off
     physics_shape(e, n, o, kind, body, mass, solid, true, depth + 1);
+    physics_mixing(e, n, o, depth + 1);
     made_at(e, n, "Box3D", depth + 1); // Its Transform is none of its own, so its scale is its object's
     physics_filter(e, n, physics_number(o, "m_Enabled", 1) == 0, depth + 1);
     animator_bone(e, n, o, kind, mass ? body : NULL, depth + 1, NULL); // On a bone, it follows it (unity_animators.inc)
@@ -1803,16 +1840,19 @@ static void physics_write(emitter *e, node *n, const int depth)
     physics_laid *all;
     const int count = physics_lay(n, &all);
     bool filtered = cc != NULL, off = false; // (a controller's capsule is under one)
+    const owned *mixes = NULL; // Whose material says how they all mix (physics_lay)
     const physics_laid *first = NULL; // The entity's first collider, and the others' kinds: which follows a bone (animator_bone)
     text others = {0};
     for (int i = 0; i < count; i++) {
         if (!all[i].own) continue;
         physics_shape(e, n, all[i].o, all[i].kind, on, mass, solid, !first, depth);
         filtered = true;
+        if (!mixes && physics_mixed(n, all[i].o) >= 0) mixes = all[i].o;
         off = off || physics_number(all[i].o, "m_Enabled", 1) == 0;
         if (!first) first = &all[i];
         else putf(&others, "%s%s", others.n ? " and " : "", physics_keys[all[i].kind]);
     }
+    if (mixes) physics_mixing(e, n, mixes, depth);
     if (filtered) physics_filter(e, n, off, depth);
     if (first) animator_bone(e, n, first->o, first->kind, body, depth, others.s); // On a bone, it follows it (unity_animators.inc)
     if (first || cc || wheel) made_at(e, n, "Box3D", depth); // The scale its shapes were sized by, where code sets one
@@ -2210,8 +2250,8 @@ static char *layer_declarations(project *p, char *before)
 static void physics2d_settings(const project *p, text *t);
 
 // The source of what the project's settings say of the match (UNITY_PROJECT_PATH), NULL for nothing: with Box3D in the
-// build, Physics' gravity, Bounce Threshold and Default Max Angular Speed as the match starts, and bodies damped as Unity
-// damps them; and with Box2D, Physics 2D's (physics2d_settings).
+// build, Physics' gravity, Bounce Threshold and Default Max Angular Speed as the match starts, bodies damped as Unity
+// damps them and two materials averaged as Unity does; and with Box2D, Physics 2D's (physics2d_settings).
 // A setting the project has no file of is Unity's default, which its editor writes as it opens the project. Fixed
 // Timestep is Unity's own physics': the match's rate is given as the game starts.
 static char *physics_project_source(const project *p)
@@ -2238,14 +2278,16 @@ static char *physics_project_source(const project *p)
                            "setting on (Project Settings > Physics)");
         }
         puts_(&t, "\nnamespace UnityEngine\n{\n    // Gravity, Bounce Threshold and Default Max Angular Speed (ProjectSettings/DynamicsManager.asset), as "
-                  "the match starts:\n    // code that sets one goes over it. And Linear and Angular Damping slow a body once a step, as in Unity\n"
+                  "the match starts:\n    // code that sets one goes over it. And Linear and Angular Damping slow a body once a step, and\n"
+                  "    // two Physics Materials average their friction and their bounciness, as in Unity\n"
                   "    event(EarlySpawned) ProjectPhysics(with Main, mut Box3D.Physics physics)\n    {\n        physics.gravity = ");
         put_vector(&t, "float3", 3, g);
         puts_(&t, ";\n        physics.bounceSpeed = ");
         number(&t, bounce);
         puts_(&t, ";\n        Box3D.SetSpinLimit(physics, ");
         number(&t, top_spin <= NO_TOP_SPIN ? top_spin : NO_TOP_SPIN);
-        puts_(&t, ");\n        physics.dampOnce = true;\n    }\n}\n");
+        puts_(&t, ");\n        physics.dampOnce = true;\n        physics.frictionMix = Box3D.Mix.Average;\n"
+                  "        physics.bounceMix = Box3D.Mix.Average;\n    }\n}\n");
     }
     physics2d_settings(p, &t);
     return t.s;

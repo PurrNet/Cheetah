@@ -13,6 +13,7 @@ typedef struct early_input {
     bool came; // It's there to predict with
     bool used; // Its tick was predicted with it, the last time it was
     bool same; // ...and would have had that very input with none given
+    bool other; // It was predicted with another one, that came before this one
 } early_input;
 
 // What a server's datagram said of ticks to come, as what differs from the inputs of the world before tick `base`
@@ -106,6 +107,33 @@ static early_input *early_of(const purr_client *c, const early_tick *at, const u
     return NULL;
 }
 
+// Gives what no code of the match reads of `slot`'s input of `tick` (purr_game.give_unread) to that tick as it was
+// predicted, and to those after it, which went on from it: up to one that another input of theirs came for
+static void give_unread(purr_client *c, const uint32_t tick, const uint32_t slot, const void *input)
+{
+    const purr_game *g = c->game;
+    for (uint32_t t = tick; g->give_unread && t < c->ahead; t++) {
+        const early_input *in = t > tick ? early_of(c, early_at(c, t), slot) : NULL;
+        if (in && in->came) return;
+        if (world_kept(c, t + 1u)) g->give_unread(world_at(c, t + 1u), slot, input);
+    }
+}
+
+// The world that has what predicted tick `tick` ran with as `slot`'s input: the one after it, or, where that wasn't kept
+// (predict_from), the first after it that was, if theirs only stayed from the one to the other. NULL: none says it.
+static const void *early_ran_in(const purr_client *c, const uint32_t tick, const uint32_t slot)
+{
+    if (world_kept(c, tick + 1u)) return world_at(c, tick + 1u);
+    if (c->game->spend_input) return NULL; // The next tick has none of its movement
+    for (uint32_t t = tick; t < c->ahead; t++) {
+        const early_tick *ran = early_at(c, t);
+        if (t >= c->let_go || t >= c->input_guessed || (ran && (ran->changed || ran->let_go))) return NULL;
+        if (t > tick && early_of(c, ran, slot)) return NULL;
+        if (world_kept(c, t + 1u)) return world_at(c, t + 1u);
+    }
+    return NULL;
+}
+
 // Whether predicted tick `t` isn't what it would be had `slot`'s input of `tick`, which is in `early->input`, been there
 static bool early_ran_otherwise(const purr_client *c, const uint32_t t, const uint32_t tick, const uint32_t slot)
 {
@@ -116,8 +144,9 @@ static bool early_ran_otherwise(const purr_client *c, const uint32_t t, const ui
     if (ran->let_go && (gone[slot >> 6] >> (slot & 63u) & 1u)) return true;
     if (t != tick) return false;
     // The bytes alone don't say it: a guess that let a button go left no release for the tick to see
-    if (ran->changed || !g->world_input || !world_kept(c, tick + 1u)) return true;
-    g->world_input(world_at(c, tick + 1u), slot, c->scratch);
+    const void *world = ran->changed || !g->world_input ? NULL : early_ran_in(c, tick, slot);
+    if (!world) return true;
+    g->world_input(world, slot, c->scratch);
     return memcmp(c->scratch, c->early->input, g->input_size) != 0;
 }
 
@@ -140,7 +169,9 @@ static void early_take(purr_client *c, const uint32_t tick, const uint32_t slot,
     memcpy(kept, bytes, size);
     in->size = (uint16_t)size;
     in->came = true;
-    in->used = false; // A tick that ran with another one there ran without this one
+    in->other |= in->used; // A tick that ran with another one there ran without this one
+    in->used = false;
+    give_unread(c, tick, slot, early->input);
     // It's what the ticks after it are guessed with too, for as long as a guess goes on
     for (uint32_t t = tick; t < c->ahead && t < early->from && t - tick <= c->guess; t++) {
         if (early_ran_otherwise(c, t, tick, slot)) early->from = t;
@@ -195,6 +226,7 @@ static void early_use(purr_client *c, void *world, const uint32_t tick)
     early_input *inputs = early_inputs_of(c, at);
     for (uint32_t i = 0; i < at->count; i++) {
         early_input *in = &inputs[i];
+        in->other = false;
         in->used = in->came && c->game->read_input(early_bytes(c, in), in->size, c->early->input);
         if (!in->used) continue;
         view_in_world(c->game, world, tick, c->early->input);

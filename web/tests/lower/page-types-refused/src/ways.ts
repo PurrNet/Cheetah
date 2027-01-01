@@ -74,11 +74,11 @@ export class Ship extends Base {
 
     // With the whole object
     @simulate spreads() { this.tally = { ...this }; } // expect: PTS0001 includes: Expected a Tally, got a Ship
-    @simulate spreadsAlone() { const all = { ...this }; this.n = all.hp; } // expect: PTS0001 includes: An object literal is a struct's value in simulated code
+    @simulate spreadsAlone() { const all = { ...this }; this.n = all.hp; } // expect: PTS0001 includes: The match can't spread this here. Write each field as field: value.
     @simulate assigns() { Object.assign(this.tally, this); } // expect: PTS0003 includes: Object belongs to the page
     @simulate assignsTo() { Object.assign(this, { hp: 3 }); } // expect: PTS0003 includes: Object belongs to the page
-    @simulate keys() { this.n = Object.keys(this).length; } // expect: PTS0003 includes: Object belongs to the page
-    @simulate values() { for (const value of Object.values(this)) this.n += 1; } // expect: PTS0003 includes: Object belongs to the page
+    @simulate keys() { this.n = Object.keys(this).length; } // expect: PTS0003 includes: Object.keys needs a constant object here. Use a Map for one that changes.
+    @simulate values() { for (const value of Object.values(this)) this.n += 1; } // expect: PTS0003 includes: Object.values needs a constant object here. Use a Map for one that changes.
     @simulate forIn() { for (const key in this) this.n += 1; } // expect: PTS0002 includes: for ... in isn't supported. Use for ... of or a counted for.
     @simulate json() { this.text = JSON.stringify(this); } // expect: PTS0003 includes: JSON belongs to the page
     @simulate rest() { const { hp, ...rest } = this; this.n = hp; } // expect: PTS0002 includes: Destructuring isn't supported here. Declare each variable.

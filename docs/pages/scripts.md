@@ -674,8 +674,7 @@ import { Events, Match, on, simulate, Simulated, type i32 } from "@purrnet/cheet
 
 const TURN = Math.PI * 2;
 const RULES = { lives: 3, gem: { value: 5, sizes: [1, 1.5, 2] } };
-interface Wave { count: i32; name: string }
-const WAVES: Wave[] = [{ count: 3, name: "scouts" }, { count: 8, name: "raiders" }];
+const WAVES = [{ count: 3, name: "scouts" }, { count: 8, name: "raiders" }];
 
 export class Waves extends Simulated {
     wave: i32 = 0;
@@ -693,9 +692,9 @@ export class Waves extends Simulated {
 ```
 
 It can be a number, a text or a boolean worked out of other constants, a vector, an enum's member, or an
-object or a list of those. Give a list of objects a type, as `WAVES` has, so that the match can read it by a changing place.
+object or a list of those. The objects of a list have the same fields, so that the match can read it by a changing place.
 
-- An object can be read by a key that changes too: `STATS[this.kind]`, of `const STATS: Record<Kind, Stat> = { rat: { ... } }`.
+- An object can be read by a key that changes too: `STATS[this.kind]`, of `const STATS = { rat: { hp: 3 }, orc: { hp: 9 } }`.
 - What the page works out, like `const WIDTH = window.innerWidth;`, gives `PTS0003`. So does a constant that any
   line changes: a value that changes belongs in a field or a static field. The page can still change what the match doesn't
   read: `SETTINGS.volume` where the match reads only `SETTINGS.speed`.
@@ -1074,6 +1073,7 @@ A HUD, or any other plain C#, reads them as the match has them now. The one thin
   Use `ZoneKind` for a helper that takes or returns a zone. Where the signature says `int`, pass or return
   `int(ZoneKind.REPAIR)` to use its number.
 - Other simulated nodes, `SimulatedIdentity` for one of any script.
+- A `Resource` class of yours (see [Read-only data assets](scriptable-objects.md)).
 - Data classes: a `class Slot:` written in a simulated script (see [Collections](collections.md)), with its functions
   (see [Logic that several scripts share](modules.md)).
 - Typed arrays (`Array[Player]`), `Packed*Array`s and typed dictionaries (`Dictionary[String, int]`) of those (see
@@ -1090,6 +1090,7 @@ An `int` and a `float` of the match have 32 bits, where Godot's have 64:
 | `big * big` of 100000, `t += t` of 2000000000 | `10000000000`, `4000000000` | goes round to the other end past 2147483647: `1410065408`, `-294967296` |
 | `3000000000`, `0xFFFFFFFF`, `1 << 40` | the number | refused (PGD0103): keep a big count in a `float`, or in smaller units |
 | `9999999.0 + 0.6`, `float(16777217)` | exact | `10000000`, `16777216`: a `float` keeps about 7 digits |
+| `INF` | past every number, and prints as `inf` | the largest `float`, `3.4028235e38`: `var far := INF`, `far == INF` |
 | `a / b` and `a % b` of `int`s where `b` is 0 as it runs | an error, and the function stops | `0` |
 
 A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
@@ -1103,6 +1104,7 @@ A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
   `Transform.Basis * direction`. `Quaternion * direction` turns it without the node's scale. A whole `Basis`
   or `Transform` can't be kept in a variable (PCS0510): keep `Quaternion` and `Position`.
 - `PlayerID` (see [Spawning](spawning.md)), and another simulated node, `SimulatedIdentity` for one of any script.
+- A `Resource` class of yours (see [Read-only data assets](scriptable-objects.md)).
 - `List<T>`, arrays, `Dictionary<K, V>` and `HashSet<T>` of those (see [Collections](collections.md)), and LINQ over
   them ([LINQ](linq.md)).
 - Your own structs, kept as values, with their methods (see [Logic that several scripts share](modules.md)).
@@ -1123,8 +1125,11 @@ A `Vector2`'s and a `Vector3`'s parts have 32 bits in Godot too.
   it (see [State machines](state-machines.md)).
 
 A literal whole number beside an `i32` is an `i32`; `/` of two `i32`s gives a float, and a float goes into an `i32`
-through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. `%` works on both, with JavaScript's sign: `-5 % 3` is
-`-2`, and `5.5 % 2` is `1.5`.
+through `Math.floor`, `Math.ceil`, `Math.round` or `Math.trunc`. A constant whose numbers are all whole goes into one as it
+is: `this.gold -= PRICES[this.item]`. `%` works on both, with JavaScript's sign: `-5 % 3` is `-2`, and `5.5 % 2` is `1.5`.
+
+A method or a getter needs no return type: `isDead() { return this.hp <= 0; }` has the one TypeScript works out. A number that
+is whole each time goes into an `i32`.
 
 Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
 
@@ -1134,6 +1139,7 @@ Where the match's numbers aren't JavaScript's, which are all 64-bit floats:
 | `a % b` and `Math.trunc(a / b)` of `i32`s where `b` is 0 | `NaN`, `Infinity` | `0` |
 | `x + y` of `f32`s 0.1 and 0.2 | `0.30000000000000004` | `0.3`: a 32-bit float keeps about 7 digits |
 | `Math.max(x, y)`, `Math.min(x, y)` where one is `NaN` | `NaN` | the other one |
+| `Infinity` | past every number, and shows as `Infinity` | the largest 32-bit float, `3.4028235e38`: `let far = Infinity`, `far === Infinity` |
 
 A field, a parameter or a `type`'s field may have no value: `best?: i32`, `aim: Vec3 | null = null`,
 `hit(by: i32 = 1)`. `this.target?.hp` is `undefined` where there is no target, and `??` says what it is then:

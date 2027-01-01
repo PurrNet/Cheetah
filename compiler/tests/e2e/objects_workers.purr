@@ -1,0 +1,166 @@
+// What a worker is given and gives has plain values, and its own code's objects are in a match of its own
+struct Marks
+{
+    int n;
+    List<int> at;
+
+    Marks operator +(Marks a, Marks b) { return Marks { n = a.n + b.n }; }
+    Marks operator |(Marks a, Marks b) { return a.n > b.n ? a : b; } // The greater of the two, itself
+}
+
+struct Order
+{
+    int size;
+    Marks first;
+    List<Marks> more;
+}
+
+struct Piece
+{
+    List<Marks> all;
+    Map<int, Marks> byId;
+    Marks? best;
+    int seen;
+    int sorted;
+}
+
+local singleton Land
+{
+    int started;
+    int done;
+    int n;
+    int marks;
+    int best;
+    int seen;
+    int sorted;
+    int raised;
+    int given;
+    int none;
+    int joined;
+}
+
+int Total(Piece piece)
+{
+    mut int all = 0;
+    foreach (var one in piece.all) all += one.n;
+    return all;
+}
+
+void Raise(mut Marks marks, int by) { marks.n += by; }
+
+local worker Piece Build(Order order, List<int> taken)
+{
+    mut Piece made = Piece { };
+    for (mut int i = 0; i < order.size; i++)
+    {
+        Marks one = Marks { n = i };
+        made.all.Add(one);
+        made.byId[i] = one;
+        if (i == 1) made.best = one;
+    }
+    made.byId[2].n = 20;         // ...which is all[2] too
+    made.all[1].at.Add(7);       // ...and best's
+    Raise(made.all[0], 100);     // ...and byId[0]'s
+    mut var again = taken;       // One list, by two names
+    again.Add(5);
+    mut var firsts = order.more;
+    firsts.Add(order.first);
+    mut var mine = order;        // What it's given is its own to change
+    mine.first.n += 1;
+    made.seen = taken.count * 1000 + order.more[order.more.count - 1].n * 10 + Total(made);
+    mut List<Marks> sorted = [Marks { n = 3 }, Marks { n = 1 }, Marks { n = 2 }];
+    sorted.Sort(a, b) { return a.n < b.n; }
+    mut List<int> steps = [0, 0, 0];
+    parallel (var i in steps) { steps[i] = sorted[i].n; }
+    made.sorted = steps[0] * 100 + steps[1] * 10 + steps[2];
+    return made;
+}
+
+local worker Marks? Best(List<Marks> all, bool any)
+{
+    if (!any || all.count == 0) return null;
+    mut var best = all[0];
+    foreach (var one in all) if (one.n > best.n) best = one;
+    best.at.Add(best.n);
+    foreach (var one in all) if (one.n == best.n) one.n += one.at.count;
+    return best;
+}
+
+local worker int Joined(Marks a, Marks b)
+{
+    mut var greater = a | b;
+    greater.n += 100;        // `b` too
+    return (a + b).n * 1000 + b.n;
+}
+
+async void Work(mut Land land)
+{
+    var order = Order { size = 4, first = Marks { n = 8 }, more = [Marks { n = 1 }, Marks { n = 2 }] };
+    var piece = await Build(order, [1, 2, 3]);
+    land.n = piece.all[2].n;
+    land.marks = piece.best!.at.count * 10 + piece.byId[1].at.count;
+    land.best = piece.byId[0].n;
+    land.seen = piece.seen;
+    land.sorted = piece.sorted;
+    land.given = order.more.count * 100 + order.first.n;
+    var most = await Best(piece.all, true);
+    land.raised = most!.n * 10 + most!.at.count;
+    var none = await Best(piece.all, false);
+    land.none = none == null ? 1 : 2;
+    land.joined = await Joined(Marks { n = 2 }, Marks { n = 5 });
+    land.done = 1;
+}
+
+view Begin(mut Land land)
+{
+    if (land.started == 0)
+    {
+        land.started = 1;
+        Work(land);
+    }
+}
+
+// A finished task's result is kept for as long as something has its handle, and here only objects of this machine's do
+struct Load
+{
+    LocalTask<int> run;
+    int got;
+}
+
+local singleton Loads
+{
+    Load one;
+    Load same;
+    List<Load> all;
+    int frames;
+    int total;
+}
+
+async int Weigh(int n)
+{
+    await Wait.Frames(2);
+    return n * 2;
+}
+
+async void Take(mut Loads loads)
+{
+    var one = await loads.same.run;
+    var two = await loads.all[1].run;
+    loads.total = one * 100 + two;
+}
+
+view Fetch(mut Loads loads)
+{
+    loads.frames += 1;
+    if (loads.frames == 1)
+    {
+        loads.one = Load { run = Weigh(5) };
+        loads.same = loads.one;
+        loads.all.Add(loads.one);
+        loads.all.Add(Load { run = Weigh(7) });
+    }
+    if (loads.frames == 12) Take(loads);
+}
+
+scene Main;
+// plain values: 

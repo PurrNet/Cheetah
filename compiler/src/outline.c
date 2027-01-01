@@ -480,7 +480,7 @@ void print_outline(const program *prog, sb *out, const bool bindings, const char
             if (d->kind == DECL_GENERIC) kind = "function";
             if (d->kind == DECL_GENERIC_STRUCT) kind = "struct";
         }
-        if (!kind || d->builtin || !d->unit || !d->unit->src || d->embed_tap || d->embed_own || d->build_owner || d == prog->startup_create || d->preparation_owner) continue; // An asset's or a constant's code is its own declaration's
+        if (!kind || d->builtin || !d->unit || !d->unit->src || d->embed_tap || d->embed_own || d->build_owner || d == prog->startup_create || d->preparation_owner || d->is_object) continue; // An asset's or a constant's code is its own declaration's
         // A command is one declaration: what it's called with and what its code takes are both said of it. Another
         // package's override of its code is a handler of its own
         if (d->kind == DECL_SYSTEM && d->is_command && !d->override_name.len) continue;

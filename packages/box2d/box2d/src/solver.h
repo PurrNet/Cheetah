@@ -51,6 +51,7 @@
 #include "core.h"
 
 #include "box2d/math_functions.h"
+#include "box2d/types.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -175,6 +176,12 @@ typedef struct b2StepContext
 	// Purr: the fastest a body may spin in this step (b2World_LimitSpin)
 	float maxAngularVelocity;
 
+	// Purr: the bodies that are belts in this step (b2World_MoveBelts), by body and shape. The state a contact has for each is after the
+	// bodies' own in `states`, from `beltStates` on
+	const b2Belt* belts;
+	int beltCount;
+	int beltStates;
+
 	b2Softness contactSoftness;
 	b2Softness staticSoftness;
 
@@ -248,6 +255,15 @@ typedef struct b2StepContext
 	char padding3[64];
 
 } b2StepContext;
+
+// Purr: which state the solve of a contact has for its body on this side, 0 or 1, the index of an awake one or null: its belt's where it is one
+// (b2LayBelts, solver.c)
+int b2FindBeltState( const b2StepContext* context, int contactId, int side, int awakeIndex );
+
+static inline int b2ContactState( const b2StepContext* context, int contactId, int side, int awakeIndex )
+{
+	return context->beltCount == 0 ? awakeIndex : b2FindBeltState( context, contactId, side, awakeIndex );
+}
 
 static inline b2Softness b2MakeSoft( float hertz, float zeta, float h )
 {

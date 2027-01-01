@@ -112,16 +112,29 @@ static int compare_came(const void *a, const void *b)
 
 static int compare_owed(const void *a, const void *b) { return by_place(((const struct owed *)a)->from, ((const struct owed *)b)->from); }
 
+// Past the mark `from` is in after its first character, or NULL for none. (sscanf measures all the text that's left, at each)
+static const char *past_mark(const char *from, struct came *one)
+{
+    int *const of[] = {&one->at.file, &one->at.line, &one->at.col, &one->writing};
+    for (int i = 0; i < 4; i++) {
+        char *end;
+        *of[i] = (int)strtol(from, &end, 10);
+        if (end == from || *end != (i < 3 ? ',' : '\x02')) return NULL;
+        from = end + 1;
+    }
+    return from;
+}
+
 // Takes the marks out of what is written, and marks each effect that has none there as lost
 static void effects_lost(lowering *l)
 {
     char *to = l->out.data;
     for (const char *from = to; from && from < l->out.data + l->out.len;) {
-        struct came one = {0};
-        int past = 0;
-        if (*from == '\x01' && sscanf(from, MARK "%n", &one.at.file, &one.at.line, &one.at.col, &one.writing, &past) == 4 && past) {
+        struct came one;
+        const char *const past = *from == '\x01' ? past_mark(from + 1, &one) : NULL;
+        if (past) {
             vec_push(l->came, one);
-            from += past;
+            from = past;
         } else *to++ = *from++;
     }
     if (!to) return;

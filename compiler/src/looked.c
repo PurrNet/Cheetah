@@ -8,6 +8,7 @@
 
 typedef struct looked {
     const expr *look;
+    const expr *value; // The part of it the local has
     VEC(const stmt *) names; // The local, and the ones made of a part of it, which have its lists too
     bool changed;            // Something may have changed the component by here
     bool late;               // A list of it is read after that, or as it happens
@@ -15,6 +16,7 @@ typedef struct looked {
 
 static bool holds_list(const type t, const int depth)
 {
+    if (t.kind == TY_STRUCT && t.decl->is_shared) return false; // An object's: every place that has it reads what it is now
     switch (t.kind) {
     case TY_LIST: case TY_MAP: case TY_SET:
         return true;
@@ -91,14 +93,26 @@ static bool reads_in_stmt(const looked *l, const stmt *s)
 
 typedef struct changing {
     const expr *look;
+    const expr *value; // The part of it that's asked about: itself, or what's come to from it, through objects too
     const expr *but; // What isn't asked: only what's in it is
     const field *part; // The one field of the component that's asked about: NULL for all of it
     bool changes;
 } changing;
 
+// Whether `value` is come to through an object's field that changes, which another name can have changed. (It goes the way
+// looked_at does in codegen.c, by fields and indexes alone: what that learns to go through, a `!` say, this has to as well)
+static bool through_changed(const expr *value, const change *c)
+{
+    for (const expr *e = value; c->object && e && (e->kind == E_MEMBER || e->kind == E_INDEX); e = e->object) {
+        if (e->kind == E_MEMBER && e->object->type.kind == TY_STRUCT && e->object->type.decl == c->object && (!c->in || c->in == e->field)) return true;
+    }
+    return false;
+}
+
 static void change_seen_here(const change *c, void *with)
 {
     changing *w = with;
+    w->changes |= through_changed(w->value, c);
     if (w->look->world_previous) return; // The tick's start is what it is, whatever the tick changes
     if (w->part && c->of && c->of == w->look->type_decl && c->in && c->in != w->part) return; // Another field of it
     // (A local's change is none of the world's: the look is made already)
@@ -121,21 +135,21 @@ static void change_in_stmt(const stmt *s, void *with)
 // Whether anything in `e` changes it, but what `but` does itself
 static bool changes_inside(const looked *l, const expr *e, const expr *but)
 {
-    changing w = {.look = l->look, .but = but};
+    changing w = {.look = l->look, .value = l->value, .but = but};
     if (e) each_in_expr(e, &(each_in){change_in_expr, change_in_stmt, &w});
     return w.changes;
 }
 
 static bool changes_itself(const looked *l, const expr *e)
 {
-    changing w = {.look = l->look};
+    changing w = {.look = l->look, .value = l->value};
     if (e) changes_of_expr(e, change_seen_here, &w);
     return w.changes;
 }
 
-static bool changes_inside_stmt(const expr *look, const stmt *s)
+static bool changes_inside_stmt(const looked *l, const stmt *s)
 {
-    changing w = {.look = look};
+    changing w = {.look = l->look, .value = l->value};
     if (s) each_in_stmt(s, &(each_in){change_in_expr, change_in_stmt, &w});
     return w.changes;
 }
@@ -199,7 +213,7 @@ static void look_expr(looked *l, const expr *e)
 // All of a statement as one: a loop, which comes round to what it changed
 static void look_whole(looked *l, const stmt *s)
 {
-    const bool changes = changes_inside_stmt(l->look, s);
+    const bool changes = changes_inside_stmt(l, s);
     if (reads_in_stmt(l, s)) {
         each_in_stmt(s, &(each_in){no_expr, kept_stmt, l});
         l->late |= l->changed || changes;
@@ -237,7 +251,7 @@ static void look_stmt(looked *l, const stmt *s)
         }
         look_expr(l, s->value);
         kept_stmt(s, l);
-        changing w = {.look = l->look}; // The place is written once its value is worked out
+        changing w = {.look = l->look, .value = l->value}; // The place is written once its value is worked out
         changes_of_stmt(s, change_seen_here, &w);
         l->changed |= finds || w.changes;
         return;
@@ -270,9 +284,9 @@ static void look_stmt(looked *l, const stmt *s)
     }
 }
 
-bool looked_lists_stay(const expr *look, const stmt *local, stmt *const *run, const int count)
+bool looked_lists_stay(const expr *look, const expr *value, const stmt *local, stmt *const *run, const int count)
 {
-    looked l = {.look = look};
+    looked l = {.look = look, .value = value};
     vec_push(l.names, local);
     for (int i = 0; i < count && !l.late; i++) look_stmt(&l, run[i]);
     return !l.late;
@@ -282,7 +296,7 @@ bool looked_unchanged(const expr *look, const stmt *loop)
 {
     const expr *e = loop->value;
     while (e != look && (e->kind == E_MEMBER || e->kind == E_INDEX) && e->object != look) e = e->object;
-    changing w = {.look = look, .part = e != look && e->kind == E_MEMBER ? e->field : NULL};
+    changing w = {.look = look, .value = loop->value, .part = e != look && e->kind == E_MEMBER ? e->field : NULL};
     if (loop->then_stmt) each_in_stmt(loop->then_stmt, &(each_in){change_in_expr, change_in_stmt, &w});
     return !w.changes;
 }

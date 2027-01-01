@@ -62,7 +62,7 @@ static expr *prefab_field_value(const expr *component, const field *f)
 // Whether that is no more than zero bytes, as a row that says nothing of the field has them
 static bool prefab_field_zero(const field *f, const expr *value)
 {
-    if (!value) return f->type.kind != TY_STRUCT || !has_defaults(f->type.decl);
+    if (!value) return !default_makes(f->type) && (f->type.kind != TY_STRUCT || !has_defaults(f->type.decl));
     if (value->kind != E_DEFAULT) return false;
     switch (f->type.kind) {
     case TY_STRING: case TY_LIST: case TY_MAP: case TY_SET: case TY_RESIDENT: return true;
@@ -298,7 +298,7 @@ static void gen_prefab_given(gen *g, sb *o, const expr *spawn, const char *at)
             expr *value = prefab_field_value(v, f);
             if (prefab_field_constant(f, value)) continue;
             sb_printf(o, "    %s.%s.%s = ", at, type_cname(d), field_cname(f));
-            if (!value) gen_value(g, o, f->type.decl, NULL, 0);
+            if (!value) gen_default(g, o, f->type);
             else if (f->type.kind == TY_STRING) { // Borrowed: the world takes its own copy below
                 sb_put(o, "purr_text_temp(");
                 gen_expr(g, o, value);
@@ -338,9 +338,12 @@ static void gen_prefab_command(gen *g, sb *o, const prefab_instance *p, const in
     const expr *spawn = p->entities.items[n].spawn;
     const int a = spawn->spawn_archetype;
     sb_printf(o, "    purr_command *const c%d = %sprefab_push(w, scene, purr_nodes[%d], %s);\n    (void)c%d;\n", n, world_prefix(local), n, row, n);
-    char at[64];
+    char at[64], by[48];
     snprintf(at, sizeof at, "c%d->data.spawn%d.values", n, a);
+    snprintf(by, sizeof by, "purr_nodes[%d].lineage", n); // (Its objects are of the entity itself)
+    const made_by was = gen_by_given(g, local ? by_this_machine : by);
     gen_prefab_given(g, o, spawn, at);
+    g->by = was;
     for (int j = 0; n == 0 && j < p->overrides.count; j++) {
         const expr *value = p->overrides.items[j];
         const decl *comp = value->type_decl;
@@ -376,6 +379,12 @@ static void gen_prefab_command(gen *g, sb *o, const prefab_instance *p, const in
         }
     }
     if (spawn_has_text(g, a)) sb_printf(o, "    purr_own_spawn%d(&%s, %s);\n", a, at, world_where(local));
+}
+
+// (An object a row's values start with is made in the match)
+static const char *prefab_world(const gen *g, const bool local)
+{
+    return g->prog->uses_shared && !local ? "    purr_world *const purr_w = w;\n    (void)purr_w;\n" : "";
 }
 
 static void gen_prefab_entity(gen *g, sb *o, const prefab_instance *p, const int n, const bool local)
@@ -445,7 +454,8 @@ static void gen_prefab_batches(gen *g, const prefab_instance *p, const bool loca
             row = -1 - dynamic / PREFAB_BATCH;
             if (dynamic % PREFAB_BATCH == 0) {
                 sb_printf(o, "PURR_HELPER __attribute__((noinline)) void %s_batch%d(%s *w, purr_entity scene, "
-                          "const purr_entity *purr_nodes, int i)\n{\n    switch (i) {\n", name.data, dynamic / PREFAB_BATCH, world_type(local));
+                          "const purr_entity *purr_nodes, int i)\n{\n%s    switch (i) {\n", name.data, dynamic / PREFAB_BATCH, world_type(local),
+                          prefab_world(g, local));
             }
             sb_printf(o, "    case %d: {\n", i);
             gen_prefab_entity(g, o, p, i, local);
@@ -598,7 +608,7 @@ static void gen_prefab_below(gen *g, const prefab_instance *p, const bool local,
     prefab_table table = {0};
     const bool large = count > 128;
     if (large) gen_prefab_batches(g, p, local, &table);
-    sb_printf(o, "PURR_HELPER __attribute__((noinline)) void %s_rows(%s *w, const purr_entity scene, const purr_entity *purr_nodes, const uint32_t root)\n{\n", name, world_type(local));
+    sb_printf(o, "PURR_HELPER __attribute__((noinline)) void %s_rows(%s *w, const purr_entity scene, const purr_entity *purr_nodes, const uint32_t root)\n{\n%s", name, world_type(local), prefab_world(g, local));
     if (large) {
         gen_prefab_table(g, p, local, &table);
         sb_put(o, "}\n\n");
@@ -659,13 +669,15 @@ static void gen_prefab_recorders(gen *g)
         const prefab_instance *p = site->prefab;
         const bool local = site->local_world;
         const int count = p->entities.count;
+        const bool active = g->stores_active;
+        g->stores_active = local; // Its objects are this machine's own, made with the stores the code that spawns it has
         sb name = {0}, below = {0};
         prefab_recorder_name(g, &name, s);
         prefab_recorder_name(g, &below, r->rows);
         if (count > 1 && r->rows == s) gen_prefab_below(g, p, local, name.data);
         sb_printf(o, "PURR_HELPER purr_entity %s(%s *w, purr_entity scene%s", name.data, world_type(local), local ? "" : ", uint64_t cause");
         for (int j = 0; j < p->overrides.count; j++) sb_printf(o, ", %s override%d", type_cname(p->overrides.items[j]->type_decl), j);
-        sb_put(o, ")\n{\n    (void)scene;\n");
+        sb_printf(o, ")\n{\n    (void)scene;\n%s", prefab_world(g, local));
         for (int j = 0; j < p->overrides.count; j++) sb_printf(o, "    (void)override%d;\n", j);
         const bool large = count > 128;
         if (large) {
@@ -683,6 +695,7 @@ static void gen_prefab_recorders(gen *g)
         else sb_printf(o, "    %scmd_push(w, PURR_CMD_PREFAB_READY, %d, purr_nodes[0], PURR_COMMAND_HEAD);\n", world_prefix(local), a);
         if (large) sb_put(o, "    const purr_entity root = purr_nodes[0];\n    purr_scratch_reset(mark);\n    return root;\n}\n\n");
         else sb_put(o, "    return purr_nodes[0];\n}\n\n");
+        g->stores_active = active;
     }
     // Spawn(value, ...) (check_prefab_choice): the recorder of the prefab the value names, of those it can name.
     // For any other number it makes nothing and gives the null entity: no prefab, and a value past its set, which

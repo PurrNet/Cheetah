@@ -1,0 +1,91 @@
+A list with a spread in it, `[..a, Next()]`, and `a.Concat(...)`, beside a call that changes what they read: what is read
+before the call and what after it.
+
+### SpreadThenCall
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    public int[] a = { 1, 2 };
+    int Grow(int n) { l.Add(n); return n; }
+    int Set(int n) { a[0] = n; return n; }
+    List<int> More() { l.Add(5); return new List<int> { 6 }; }
+    static int Total(List<int> xs) { int t = 0; foreach (var x in xs) t = t * 10 + x; return t; }
+    void Run()
+    {
+        List<int> m = [..l, Grow(3)];
+        Say($"{Total(m)} {Total(l)}");
+        m = [..l, ..More()];
+        Say($"{Total(m)} {Total(l)}");
+        m = [..a, Set(7)];
+        Say($"{Total(m)}");
+        int[] k = [..l, Grow(4), ..l];
+        Say($"{k.Length} {k[2]} {k[k.Length - 1]}");
+        k = [Grow(8), ..l];
+        Say($"{k.Length} {k[k.Length - 1]}");
+    }
+}
+
+### ConcatThenCall
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    public int[] a = { 1, 2 };
+    int Grow(int n) { l.Add(n); return n; }
+    int Set(int n) { a[0] = n; return n; }
+    List<int> More() { l.Add(5); return new List<int> { 6 }; }
+    static int Total(List<int> xs) { int t = 0; foreach (var x in xs) t = t * 10 + x; return t; }
+    void Run()
+    {
+        var m = l.Concat(new[] { Grow(3) }).ToList();
+        Say($"{Total(m)} {Total(l)}");
+        m = l.Concat(More()).ToList();
+        Say($"{Total(m)} {Total(l)}");
+        m = a.Concat(new[] { Set(7) }).ToList();
+        Say($"{Total(m)}");
+        int s = 0;
+        foreach (var x in a.Concat(new[] { Set(8) })) s = s * 10 + x;
+        Say($"{s} {l.Concat(More()).Sum()} {l.Count}");
+    }
+}
+
+### SpreadQueries
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    public int asked;
+    int Grow(int n) { l.Add(n); return n; }
+    List<int> Get() { asked++; l.Add(8); return l; }
+    List<int> More() { l.Add(5); return new List<int> { 6 }; }
+    static string Of(List<int> xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    static string Of(HashSet<int> xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    void Run()
+    {
+        List<int> m = [..l.Where(x => x > 1), ..More()];
+        Say($"{Of(m)}");
+        m = [..l.Where(x => x > 1), Grow(7)];
+        Say($"{Of(m)}");
+        m = [Grow(4), ..l.Select(x => x * 2), Grow(3), Grow(9)];
+        Say($"{Of(m)}");
+        m = [..Get().Where(x => x != asked), ..More(), Grow(1)];
+        Say($"{Of(m)} {asked}");
+        HashSet<int> s = [..l, Grow(12), ..More()];
+        Say($"{Of(s)}");
+        m = new List<int> { 1 };
+        m.AddRange([..l, Grow(13)]);
+        Say($"{Of(m)}");
+        l = new List<int> { 1 };
+        l.AddRange([..m, Grow(14)]);
+        Say($"{Of(l)}");
+        l = new List<int> { 1 };
+        l = [..l, Grow(2), Grow(3)];
+        Say($"{Of(l)}");
+    }
+}
+
+### SpreadReset: refused PCS0550
+public class It
+{
+    public List<int> l = new List<int> { 1, 2 };
+    List<int> Reset() { l = new List<int> { 9 }; return new List<int> { 6 }; }
+    void Run() { List<int> m = [..l, ..Reset()]; Say($"{m.Count}"); }
+}

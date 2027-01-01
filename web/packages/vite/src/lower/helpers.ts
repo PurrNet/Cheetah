@@ -13,6 +13,7 @@ import type { Holds } from "./page-types.js";
 import { Havings } from "./having.js";
 import { Names } from "./names.js";
 import { isAll } from "./literals.js";
+import { isAssignment } from "./lost.js";
 import { problemAt, type Problem, type PType, type SimMethod, type SimStruct } from "./model.js";
 import { ModuleFunctions } from "./modules.js";
 import { lineOf } from "./rewritten.js";
@@ -60,7 +61,7 @@ interface PlainCall {
 const ENTITY_CALLS = new Set(["send", "destroy", "spawn", "snap", "setParent", "giveOwnership", "removeOwnership", "findAll"]);
 export const CHANGES = new Set(["push", "pop", "shift", "unshift", "splice", "sort", "reverse", "fill", "set", "add", "delete", "clear", "remove", "build"]);
 /** What JavaScript has that the match computes with. */
-const COUNTS = new Set(["Math", "String", "Map", "Set", "undefined", "NaN", "Infinity", "Array", "Promise", "Readonly", "ReadonlyArray", "Record", "Partial"]);
+const COUNTS = new Set(["Math", "String", "Map", "Set", "undefined", "NaN", "Infinity", "Array", "Promise", "Readonly", "ReadonlyArray", "ReadonlyMap", "ReadonlySet", "Record", "Partial"]);
 /** JavaScript's own that only works something out. */
 const PLAIN = new Set(["Number", "Boolean", "Object", "JSON", "BigInt", "Symbol", "parseInt", "parseFloat", "isNaN", "isFinite", "RegExp", "Error"]);
 export const MATCH_CLOCKS = new Set(["tick", "time", "deltaTime", "fixedTime", "fixedDeltaTime",
@@ -491,12 +492,27 @@ export class Helpers {
         return found;
     }
 
-    /** Whether `n` is `kept = ...`. */
+    /** Whether `n` is `kept = ...`, `kept += ...` or `kept++`. */
     private gives(n: ts.Node, kept: ts.Symbol): boolean {
-        if (!ts.isBinaryExpression(n) || n.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return false;
-        const left = n.left;
+        const steps = ts.isPostfixUnaryExpression(n) || ts.isPrefixUnaryExpression(n) && (n.operator === ts.SyntaxKind.PlusPlusToken || n.operator === ts.SyntaxKind.MinusMinusToken);
+        const left = ts.isBinaryExpression(n) && isAssignment(n.operatorToken.kind) ? n.left : steps ? (n as ts.PostfixUnaryExpression).operand : null;
+        if (!left) return false;
         return this.checker.getSymbolAtLocation(ts.isPropertyAccessExpression(left) ? left.name : left) === kept;
     }
+
+    /** What `changers` has by what it changes, of every file. */
+    private changersBy(): ReadonlyMap<ts.Symbol, readonly ts.Node[]> {
+        if (this.changedBy) return this.changedBy;
+        const all = this.changedBy = new Map<ts.Symbol, ts.Node[]>();
+        for (const file of this.sources) for (const [kept, by] of this.changers(file).by) {
+            const those = all.get(kept);
+            if (those) those.push(...by);
+            else all.set(kept, [...by]);
+        }
+        return all;
+    }
+
+    private changedBy: Map<ts.Symbol, ts.Node[]> | undefined;
 
     private readonly changing = new Map<ts.Symbol, { readonly at: ts.Node; readonly deep: number; readonly setsUp: boolean }[]>();
 
@@ -505,7 +521,7 @@ export class Helpers {
         let all = this.changing.get(kept);
         if (all) return all;
         this.changing.set(kept, all = []);
-        for (const file of this.sources) for (const n of file.text.includes(kept.name) ? this.changers(file).by.get(kept) ?? [] : []) {
+        for (const n of this.changersBy().get(kept) ?? []) {
             const place = this.gives(n, kept) ? null : this.classes.changed(n, () => false); // this.gold += 1
             const itself = !!place && ts.isPropertyAccessExpression(place) && !ts.isCallExpression(n) && this.checker.getSymbolAtLocation(place.name) === kept;
             const deep = itself || this.gives(n, kept) ? 0 : this.changedIn(n, kept) || -1;
@@ -531,18 +547,36 @@ export class Helpers {
         };
         // A class that is under another, or may be null, is kept with those: each says its own fields
         const kinds: readonly ts.Node[] = struct.family ? [...struct.family.members.keys()] : [struct.node];
-        // By where a field is declared: `list[0]!.x` has a symbol of its own for it
-        const declared = (field: ts.Symbol): boolean => !!field.declarations?.some(d => {
-            let around: ts.Node | undefined = d.parent;
-            while (around && !kinds.includes(around) && !ts.isSourceFile(around)) around = around.parent;
-            return !!around && kinds.includes(around);
-        });
         const whole = (type: PType): boolean => type.k === "maybe" ? whole(type.of) : type.k === "struct" ? this.isSettled(type.of)
             : ["float", "int", "bool", "enum", "text", "player"].includes(type.k);
         const settled = !struct.broken && struct.fields.every(f => whole(f.type))
-            && this.sources.every(file => [...this.changers(file).by].every(([field, by]) => !declared(field) || by.every(own)) && !this.swapped(file).some(declared));
+            && kinds.every(kind => (this.changedBelow.get(kind) ?? []).every(by => by !== null && by.every(own)));
         this.settled.set(struct, settled);
         return settled;
+    }
+
+    private below: ReadonlyMap<ts.Node, readonly (readonly ts.Node[] | null)[]> | null = null;
+
+    /**
+     * What changes a field that is declared in a class or a type, by that and by all around it: null for a pattern. (By where
+     * the field is declared: `list[0]!.x` has a symbol of its own for it)
+     */
+    private get changedBelow(): ReadonlyMap<ts.Node, readonly (readonly ts.Node[] | null)[]> {
+        if (this.below) return this.below;
+        const below = new Map<ts.Node, (readonly ts.Node[] | null)[]>(), put = (field: ts.Symbol, by: readonly ts.Node[] | null): void => {
+            const around = new Set<ts.Node>();
+            for (const d of field.declarations ?? []) for (let at: ts.Node | undefined = d.parent; at && !ts.isSourceFile(at); at = at.parent) around.add(at);
+            for (const at of around) {
+                const had = below.get(at);
+                if (had) had.push(by);
+                else below.set(at, [by]);
+            }
+        };
+        for (const file of this.sources) {
+            for (const [field, by] of this.changers(file).by) put(field, by);
+            for (const field of this.swapped(file)) put(field, null);
+        }
+        return this.below = below;
     }
 
     private readonly swaps = new Map<ts.SourceFile, readonly ts.Symbol[]>();
@@ -1456,15 +1490,8 @@ export class Helpers {
         const visit = (n: ts.Node): void => {
             if (found) return;
             if (ts.isTypeReferenceNode(n)) {
-                const name = ts.isQualifiedName(n.typeName) ? n.typeName.right : n.typeName;
-                let symbol = this.checker.getSymbolAtLocation(name);
-                if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = this.checker.getAliasedSymbol(symbol);
-                const file = symbol?.declarations?.[0]?.getSourceFile();
-                if (file && (file.isDeclarationFile || /[\\/]node_modules[\\/]/.test(file.fileName)) && !FRAMEWORK.test(file.fileName)
-                    && !this.classes.shared.name(this.checker, symbol) && !COUNTS.has(name.text) && !PLAIN.has(name.text) && !/Array$/.test(name.text)) {
-                    found = { node: n, said: `takes ${name.text}` };
-                    if (!ts.isParameter(node.parent)) found = { node: n, said: `uses ${name.text}` };
-                }
+                const symbol = libraryType(this.checker, n);
+                if (symbol && !this.classes.shared.name(this.checker, symbol)) found = { node: n, said: `${ts.isParameter(node.parent) ? "takes" : "uses"} ${symbol.name}` };
             }
             ts.forEachChild(n, visit);
         };
@@ -1478,7 +1505,17 @@ export class Helpers {
     }
 }
 
-const FRAMEWORK = /[\\/]cheetah[\\/](?:dist|src)[\\/][\w-]+\.(?:d\.ts|ts)$/;
+export const FRAMEWORK = /[\\/]cheetah[\\/](?:dist|src)[\\/][\w-]+\.(?:d\.ts|ts)$/;
+
+/** The browser's or a library's type that `node` names. Null for the game's own, @purrnet/cheetah's and the language's. */
+export function libraryType(checker: ts.TypeChecker, node: ts.TypeReferenceNode): ts.Symbol | null {
+    const { text } = ts.isQualifiedName(node.typeName) ? node.typeName.right : node.typeName;
+    let symbol = checker.getSymbolAtLocation(node.typeName);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+    const file = symbol?.declarations?.[0]?.getSourceFile();
+    return symbol && file && (file.isDeclarationFile || /[\\/]node_modules[\\/]/.test(file.fileName)) && !FRAMEWORK.test(file.fileName)
+        && !COUNTS.has(text) && !PLAIN.has(text) && !/Array$/.test(text) ? symbol : null;
+}
 const VALUES = /[\\/](?:math|types)\.(?:d\.ts|ts)$/;
 /** The framework's objects whose every function is the match's, and the files of those a method is on. */
 const MATCH_ONLY = /^(?:Match|Physics3D|Physics2D|Chunks|Navigation|Visibility|PlayerCamera|PurrMeshCollider)$/;

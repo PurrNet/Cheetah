@@ -197,13 +197,15 @@ namespace PurrNet.Cheetah.CSharp
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.AsExpression) && IsGodotHost && Strip(b.Left) is InvocationExpressionSyntax sought && GodotSought(sought, model) != null:
                     return Expression(b.Left);
                 // `Scene.Instantiate() as Box`: the node is said to be one where it's made (Godot.Prefabs, GodotMadeValue)
+                case ExpressionSyntax cast when IsGodotHost && (cast is CastExpressionSyntax || cast.IsKind(SyntaxKind.AsExpression)) && GodotRowText(cast) is string row: // (Godot.Resources)
+                    return row;
                 case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.AsExpression) && IsGodotInstantiate(Uncast(b.Left), model):
                     return Expression(b.Left);
                 // `Rare is PackedScene`: whether there is one (Godot.Prefabs)
                 case BinaryExpressionSyntax b when IsGodotHost && b.IsKind(SyntaxKind.IsExpression) && IsPrefabValue(b.Left, model) && IsGodotPackedScene(model.GetTypeInfo(b.Right).Type):
                     return PrefabSide(b.Left, null) + " != default";
                 // Between classes, one under the other (Identity.Inherit)
-                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (LinkAs(b) ?? TileAs(b) ?? GodotShapeTest(b) ?? GodotShapeOf(b) ?? InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b) ?? GodotAsType(b)) is string classed:
+                case BinaryExpressionSyntax b when (b.IsKind(SyntaxKind.AsExpression) || b.IsKind(SyntaxKind.IsExpression)) && (LinkAs(b) ?? TileAs(b) ?? AssetAsked(b) ?? GodotShapeTest(b) ?? GodotShapeOf(b) ?? InterfaceAs(b) ?? InheritedAs(b) ?? GodotIsType(b) ?? GodotAsType(b)) is string classed:
                     return classed; // ...and to and from an interface (Identity.Interfaces) or Godot entity type test
                 // `n is int` of a value, `best is int` of a `T?` (Lowerer.Forms.Patterns.cs)
                 case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.IsExpression) && TypeAsked(b) is string asked:
@@ -318,16 +320,19 @@ namespace PurrNet.Cheetah.CSharp
                     string target = Expression(a.Left);
                     string assigned = Expression(a.Right);
                     // An assignment is a line of its own in Purr (Lowerer.Forms.Chained.cs)
-                    if ((IsAssignmentValue(a) || IsLambdaValue(a)) && Refusals == said)
+                    bool taken = IsAssignmentValue(a) && Refusals == said;
+                    if (Refusals == said && (taken ? !PlaceIndexes(a.Left).All(Calm) : IsLambdaValue(a)))
                         return Refused(a, AssignmentValueRefused(a));
                     // A reference a static keeps is typed (Identity.Statics)
                     if (statics.Count > 0 && a.IsKind(SyntaxKind.SimpleAssignmentExpression))
                         assigned = StaticReferenceValue(a.Left, assigned);
-                    string sets = target + " " + a.OperatorToken.Text + " " + assigned;
-                    if (IsSetByCode(a.Left) || !chainWas.TryGetValue(a, out string was))
-                        return sets;
-                    chainWas.Remove(a);
-                    return target + " = " + was + "; " + sets;
+                    string written = target + " " + a.OperatorToken.Text + " " + assigned;
+                    if (!IsSetByCode(a.Left) && chainWas.TryGetValue(a, out string was))
+                    {
+                        chainWas.Remove(a);
+                        written = target + " = " + was + "; " + written;
+                    }
+                    return taken ? ValueOf(new List<string> { written + ";" }, target) : written;
                 }
                 // `ball.radius++;` (Unity.Physics.Sizes)
                 case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && ColliderStep(one) is string grown:
@@ -857,7 +862,7 @@ namespace PurrNet.Cheetah.CSharp
                 Report(call, "PCS0123", "A call that takes a block must be its own statement. Move it to its own line.");
                 return "default";
             }
-            if (IsGodotHost && (GodotSceneMethod(call) ?? GodotListText(call)) is string tree)
+            if (IsGodotHost && (GodotSceneMethod(call) ?? GodotListText(call) ?? GodotRowText(call)) is string tree)
                 return tree;
             // A Func's or an Action's value called: `content()`, `pick(a, b)`.
             if (method.MethodKind == MethodKind.DelegateInvoke)
@@ -1070,19 +1075,40 @@ namespace PurrNet.Cheetah.CSharp
                         list.Add((argument.NameColon != null ? Known(original)?.Aliases[declared].EntityName + ": " : "") + entity);
                 }
                 else
-                    list.Add(Argument(argument));
+                    list.Add(declared?.RefKind == RefKind.In && (IsCopy(argument.Expression) || LeftBefore(argument, original)) ? Copied(argument) : Argument(argument));
             }
             return list;
         }
 
+        // What an `in` parameter is handed is a copy where it isn't a variable: `items[0].count` of a List, a property. As
+        // Purr it's a place, which that parameter would go on reading (refs.h in the compiler)
+        bool IsCopy(ExpressionSyntax given)
+        {
+            var type = model.GetTypeInfo(given).Type;
+            if (type == null || !type.IsValueType && type.SpecialType != SpecialType.System_String)
+                return false;
+            for (var at = Strip(given); ; at = Strip(((MemberAccessExpressionSyntax)at).Expression))
+            {
+                var symbol = model.GetSymbolInfo(at).Symbol;
+                if (symbol is IPropertySymbol property)
+                    return !property.IsStatic && !property.ReturnsByRef && !property.ReturnsByRefReadonly;
+                if (!(symbol is IFieldSymbol field) || field.IsStatic || field.ContainingType?.IsValueType != true || !(at is MemberAccessExpressionSyntax))
+                    return false;
+            }
+        }
+
         string Argument(ArgumentSyntax a)
         {
-            if (LentRefused(a) is string lent) // (Lowerer.Arrays.Lent.cs)
-                return lent;
             string name = a.NameColon != null ? a.NameColon.Name.Identifier.ValueText + ": " : "";
             if (a.RefKindKeyword.IsKind(SyntaxKind.OutKeyword))
                 return name + "out " + Expression(a.Expression);
             return name + Expression(a.Expression);
+        }
+
+        string Copied(ArgumentSyntax a)
+        {
+            string value = Expression(a.Expression);
+            return (a.NameColon != null ? a.NameColon.Name.Identifier.ValueText + ": " : "") + (value.EndsWith(")", StringComparison.Ordinal) ? value : ValueOf(new List<string>(), value));
         }
 
         // A call's type arguments name components: `world.Get<Health>(target)`
@@ -1100,6 +1126,8 @@ namespace PurrNet.Cheetah.CSharp
                 return "default";
             }
             var args = creation.ArgumentList?.Arguments ?? default;
+            if (IsGodotAsset(type)) // (its values are the build's: Lowerer.ScriptableObjects.cs)
+                return RefuseAt(creation, "PCS0560", $"`new {type.Name}` can't make a Resource in simulated code. Save it as a .tres file and use it through a field, `[Export] public {type.Name} {Lower(type.Name)};`, or by its path, `GD.Load<{type.Name}>(\"res://...\")`.");
             if (IsIdentity(type))
             {
                 // Unity makes the object and the simulation the component: an identity is made where its entity is
@@ -1220,7 +1248,7 @@ namespace PurrNet.Cheetah.CSharp
             if (CollectionFrom(creation, type, args) is string converted)
                 return CollectionAnd(creation, type, converted);
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type is ITypeSymbol from && IsShared(from) && !IsQueue(from) && !IsStack(from))
-                return CollectionAnd(creation, type, Expression(args[0].Expression));
+                return CollectionAnd(creation, type, Copied(Expression(args[0].Expression)));
             // A capacity is .NET's memory to plan, which the simulation's collections keep themselves: it says nothing
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_Int32)
                 return WithRoom(creation, type, args[0].Expression, NewCollection(creation, type, default));
@@ -1290,6 +1318,8 @@ namespace PurrNet.Cheetah.CSharp
             // What the cast holds is written once, whichever way the cast goes: written again for each way tried, a
             // refusal under a cast was said twice (`(float)(aim?.magnitude ?? 0f)`)
             var held = Expression(cast.Expression);
+            if (AssetsAlike(from, to))
+                return AssetAs(from, (INamedTypeSymbol)to, held);
             if (to == null || IsPhysicsMaterial2D(to))
                 return held;
             // `(int)CollisionLayer`, `(int)(CollisionMask & 2)`: Godot's layers, a `uint` in C#, are written as the int whose
@@ -1407,6 +1437,8 @@ namespace PurrNet.Cheetah.CSharp
                 return shaped;
             if (GodotIsPattern(pattern) is string godotPat)
                 return godotPat;
+            if (AssetPattern(pattern) is string kind) // `held is Sword sword` (ScriptableObjects.Families)
+                return kind;
             if (TilePattern(pattern) is string tile) // `map.GetTile(cell) is OreTile ore` (Unity.Tilemaps)
                 return tile;
             if ((InterfacePattern(pattern) ?? InheritedPattern(pattern)) is string classed)

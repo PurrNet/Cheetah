@@ -554,6 +554,7 @@ static value_from ev_member(code_ctx *c, const expr *e)
         return public_value;
     }
     value_from v = ev(c, e->object);
+    if (e->object->type.kind == TY_STRUCT && e->object->type.decl && e->object->type.decl->is_shared) return unknown_value; // Any place can have it
     if (e->type.kind == TY_COMPONENT) v = join(v, of_component(c->w, e->type.decl, false)); // A row's
     return e->property && e->property->get ? result_of_call(c, e->property->get, v) : v;
 }
@@ -581,6 +582,7 @@ static value_from ev_parts(code_ctx *c, const expr *e)
     case E_NAME:
         if (e->bind == BIND_LOCAL && e->local) return held(w, e->local);
         if (e->bind == BIND_PARAM && e->param) return of_param(c, e->param);
+        if (e->bind == BIND_FIELD && e->stored) return unknown_value;
         if (e->bind == BIND_FIELD && c->plain) return join(held(w, given_back(c->code)), (value_from){.args = true});
         return e->bind == BIND_DEVICES || e->bind == BIND_FIELD ? unknown_value : v;
     case E_MEMBER:

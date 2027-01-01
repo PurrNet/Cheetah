@@ -1,0 +1,18 @@
+// What the addon writes of the project's Resources (purr_build_resources.gd)
+data Game.Weapon Row_weapons__sword { purrClass = 3, Damage = 9, Sword_Edge = 4 }
+data Game.Weapon Row_weapons__great { purrClass = 4, Next = Game.Weapon.Row_weapons__sword, Greatsword_Length = 3.5 }
+
+namespace GodotResources
+{
+    Game.Weapon Game_Sword(string path)
+    {
+        if (path == "res://weapons/sword.tres") return Game.Weapon.Row_weapons__sword;
+        return default;
+    }
+
+    Game.Weapon Game_Weapon(string path)
+    {
+        if (path == "res://weapons/great.tres") return Game.Weapon.Row_weapons__great;
+        return default;
+    }
+}

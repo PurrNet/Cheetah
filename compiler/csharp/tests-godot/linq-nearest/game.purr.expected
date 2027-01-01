@@ -58,40 +58,48 @@ system Nearest_Step(Transform transform, mut Nearest ownNearest, query (Enemy en
         }
     }
     if (world.Has<Enemy>(weak)) ownNearest.Aim = Math.Normalize((world.Get<Transform>(weak).localPosition - transform.localPosition));
-    mut int count = 0;
-    foreach (var e in everyEnemy)
-    {
-        if (Math.Length((world.Get<Transform>(e.entity).localPosition - transform.localPosition)) < 10) count += 1;
-    }
-    ownNearest.Near = count;
-    mut bool any = false;
-    foreach (var e in everyEnemy)
-    {
-        if (Math.LengthSq((world.Get<Transform>(e.entity).localPosition - transform.localPosition)) < 4)
+    ownNearest.Near = purr_value {
+        mut int count = 0;
+        foreach (var e in everyEnemy)
         {
-            any = true;
-            break;
+            if (Math.Length((world.Get<Transform>(e.entity).localPosition - transform.localPosition)) < 10) count += 1;
         }
-    }
-    ownNearest.Any = any;
-    mut bool any2 = false;
-    foreach (var e in everyEnemy)
-    {
-        if (Math.Dot(Math.Normalize((world.Get<Transform>(e.entity).localPosition - transform.localPosition)), Math.Rotate(transform.localRotation, float3(0, 0, -1))) > 0.9)
+        return count;
+    };
+    ownNearest.Any = purr_value {
+        mut bool any = false;
+        foreach (var e in everyEnemy)
         {
-            any2 = true;
-            break;
+            if (Math.LengthSq((world.Get<Transform>(e.entity).localPosition - transform.localPosition)) < 4)
+            {
+                any = true;
+                break;
+            }
         }
-    }
-    ownNearest.Ahead = any2;
-    mut bool all = true;
-    foreach (var e in everyEnemy)
-    {
-        if (!(Math.Abs(world.Get<Transform>(e.entity).localPosition.y - transform.localPosition.y) < 1))
+        return any;
+    };
+    ownNearest.Ahead = purr_value {
+        mut bool any2 = false;
+        foreach (var e in everyEnemy)
         {
-            all = false;
-            break;
+            if (Math.Dot(Math.Normalize((world.Get<Transform>(e.entity).localPosition - transform.localPosition)), Math.Rotate(transform.localRotation, float3(0, 0, -1))) > 0.9)
+            {
+                any2 = true;
+                break;
+            }
         }
-    }
-    ownNearest.Level = all;
+        return any2;
+    };
+    ownNearest.Level = purr_value {
+        mut bool all = true;
+        foreach (var e in everyEnemy)
+        {
+            if (!(Math.Abs(world.Get<Transform>(e.entity).localPosition.y - transform.localPosition.y) < 1))
+            {
+                all = false;
+                break;
+            }
+        }
+        return all;
+    };
 }

@@ -1147,12 +1147,30 @@ static int ix_doubles(const loop_index *plan)
     return plan->count - plan->exact;
 }
 
+// Whether a bound of the plan reads an object that this machine's own code may have to say isn't there. The loop says so
+// for each row it asks, and so goes through them all then, as it would with no index (gen_ix_bounds)
+static bool ix_bound_misses(const gen *g, const bound *b)
+{
+    return b && ((b->op == BOUND_LEAF && !once_harmless(g, b->leaf)) || (b->op != BOUND_LEAF && (ix_bound_misses(g, b->a) || ix_bound_misses(g, b->b))));
+}
+
+static bool ix_misses(const gen *g, const loop_index *plan)
+{
+    for (int k = 0; k < plan->count; k++) if (ix_bound_misses(g, plan->keys[k].lo) || ix_bound_misses(g, plan->keys[k].hi)) return true;
+    return false;
+}
+
 // The bounds as `<lo>[k]` and `<hi>[k]` (k counting the doubles), from the code around the loop: a missing one is
-// infinite. An exact key's whole numbers as purr_xeq[k], each the one value its key is.
+// infinite. An exact key's whole numbers as purr_xeq[k], each the one value its key is. Where an object they're worked out
+// of isn't there (ix_misses), purr_xmissing isn't 0.
 static void gen_ix_bounds(gen *g, const loop_index *plan, const char *lo, const char *hi)
 {
     sb *o = &g->c;
     const int doubles = ix_doubles(plan), room = doubles ? doubles : 1;
+    if (ix_misses(g, plan)) {
+        line(g, o, "uint32_t purr_xmissing = 0u;");
+        g->once_asks = "purr_xmissing";
+    }
     if (plan->exact) {
         indent(g, o);
         sb_printf(o, "const int64_t purr_xeq[%d] = {", plan->exact);
@@ -1180,6 +1198,7 @@ static void gen_ix_bounds(gen *g, const loop_index *plan, const char *lo, const 
         else sb_put(o, "__builtin_inf()");
         sb_put(o, ";\n");
     }
+    g->once_asks = NULL;
 }
 
 // A key of a row, as C: its path from `root` (the row, or a list's element), through the fields named, then its
@@ -2211,7 +2230,7 @@ static void gen_ix_bucket(gen *g, const stmt *s, const ix_query *x, const ix_dir
         g->indent++;
     }
     gen_query_fresh(g, x->q, d->name);
-    if (d->causes) line(g, o, "const uint64_t purr_query_cause = purr_causal_next(&purr_causal, %uu); (void)purr_query_cause;", causal_at(g, s->causal_site));
+    if (d->causes) line(g, o, "const uint64_t purr_query_cause = purr_causal_next(&purr_causal, %uu); (void)purr_query_cause;", rows_place(g, s));
     line(g, o, "%suint32_t purr_xstop = purr_xfirst - 1u;", g->ix_quick ? "" : "const ");
     line(g, o, "uint32_t purr_xfound = 0u;");
     if (dense) {
@@ -2365,11 +2384,60 @@ static void ix_maybe_record_flat(gen *g, const ix_query *x, const ix_direct *d, 
     vec_push(g->ix_quick_flats, slot);
 }
 
+static bool gen_indexed_query_of(gen *g, const stmt *s, const char *gather);
+
+static void gen_ix_bound_asks(gen *g, const bound *b)
+{
+    if (!b) return;
+    if (b->op == BOUND_LEAF) line(g, &g->c, "(void)(%s);", expr_text(g, b->leaf));
+    else {
+        gen_ix_bound_asks(g, b->a);
+        gen_ix_bound_asks(g, b->b);
+    }
+}
+
+// ...the plain loop alone where an object its bounds are worked out of isn't there (ix_misses)
+static bool gen_indexed_query(gen *g, const stmt *s, const char *gather)
+{
+    if (!s->index || !ix_misses(g, s->index)) return gen_indexed_query_of(g, s, gather);
+    sb *o = &g->c;
+    const size_t before = o->len;
+    const int before_line = o->line;
+    line(g, o, "{");
+    g->indent++;
+    line(g, o, "uint32_t purr_xgone = 0u;");
+    g->once_asks = "purr_xgone";
+    for (int k = 0; k < s->index->count; k++) {
+        gen_ix_bound_asks(g, s->index->keys[k].lo);
+        gen_ix_bound_asks(g, s->index->keys[k].hi);
+    }
+    g->once_asks = NULL;
+    line(g, o, "if (!purr_xgone) {");
+    g->indent++;
+    const bool indexed = gen_indexed_query_of(g, s, gather);
+    g->indent--;
+    if (!indexed) {
+        g->indent--;
+        o->len = before;
+        o->line = before_line;
+        o->data[before] = 0;
+        return false;
+    }
+    line(g, o, "} else {");
+    g->indent++;
+    gen_query_walk(g, s, gather);
+    g->indent--;
+    line(g, o, "}");
+    g->indent--;
+    line(g, o, "}");
+    return true;
+}
+
 // A foreach over a world's query with an index: its candidates, then the body for each. With `gather` (a parallel
 // loop's, its row type), each candidate row copied onto the end of purr_rows instead, as purr_rown of purr_rowcap,
 // for the loop's steps (gen_parallel_query_call). Fewer rows than PURR_IX_LEAST go through the plain loop, which
 // reads columns as they are: the body is written twice, and runs once. False: it isn't one.
-static bool gen_indexed_query(gen *g, const stmt *s, const char *gather)
+static bool gen_indexed_query_of(gen *g, const stmt *s, const char *gather)
 {
     if (!g->ix_any || !s->index || s->kind != (gather ? S_PARALLEL : S_FOREACH)) return false;
     const loop_index *plan = s->index;
@@ -2827,7 +2895,7 @@ static bool gen_indexed_query(gen *g, const stmt *s, const char *gather)
     line(g, o, "} else {");
     g->indent++;
     gen_query_fresh(g, x.q, name);
-    if (causes && !gather) line(g, o, "const uint64_t purr_query_cause = purr_causal_next(&purr_causal, %uu); (void)purr_query_cause;", causal_at(g, s->causal_site));
+    if (causes && !gather) line(g, o, "const uint64_t purr_query_cause = purr_causal_next(&purr_causal, %uu); (void)purr_query_cause;", rows_place(g, s));
     line(g, o, "const uint64_t *const purr_xo = %s.items;", hits);
     line(g, o, "const uint32_t purr_xn = %s.count;", hits);
     sb cleanup = {0};
@@ -3828,7 +3896,7 @@ static void gen_ix_rows_search(gen *g, const stmt *s, const ix_rows *r, const ch
     line(g, o, "purr_index_hits_init(&%s);", hits);
     line(g, o, "const uint64_t *purr_xo = NULL; // NULL: every row");
     line(g, o, "uint32_t purr_xn = %s;", r->count.data);
-    line(g, o, "if (%s >= PURR_IX_LEAST) {", r->count.data);
+    line(g, o, "if (%s >= PURR_IX_LEAST%s) {", r->count.data, ix_misses(g, plan) ? " && !purr_xmissing" : "");
     g->indent++;
     if (kept) line(g, o, "purr_ix_site *const purr_xs = purr_ix_static(%du); // Views run one at a time", ix_site(g, s));
     else line(g, o, "purr_ix_site *const purr_xs = NULL; // A tick's record of rows: an index of the loop's own");
@@ -4019,14 +4087,14 @@ static bool gen_indexed_list(gen *g, const stmt *s)
     const int mark = task_mark(g);
     line(g, o, "{ // Through an index: %s", loop_index_summary(s));
     g->indent++;
-    const char *list = foreach_value(g, s);
+    const char *list = foreach_value(g, s, NULL);
     gen_ix_bounds(g, plan, "purr_xlo", "purr_xhi");
     line(g, o, "purr_index_hits %s;", hits);
     line(g, o, "purr_index_hits_init(&%s);", hits);
     line(g, o, "const int32_t purr_xcount = purr_list_count(%s);", list);
     line(g, o, "const uint64_t *purr_xo = NULL; // NULL: every element");
     line(g, o, "uint32_t purr_xn = (uint32_t)purr_xcount;");
-    line(g, o, "if (purr_xcount >= (int32_t)PURR_IX_LEAST) {");
+    line(g, o, "if (purr_xcount >= (int32_t)PURR_IX_LEAST%s) {", ix_misses(g, plan) ? " && !purr_xmissing" : "");
     g->indent++;
     const char *fast = world && ix_fast(g) && strcmp(world, "purr_w") == 0 ? "true" : "false";
     if (world) {
@@ -4096,7 +4164,7 @@ static bool gen_indexed_list(gen *g, const stmt *s)
     const char *index = made_up(g, "i");
     line(g, o, "const int32_t %s = purr_xo ? (int32_t)purr_xo[purr_xk] : (int32_t)purr_xk;", index);
     const bool copy = type_has_list(s->type) && !borrows;
-    line(g, o, "%s%s %s = %spurr_list%d_get(%s, %s)%s;", g->task ? "" : "const ", elem_vtype(s->type), local_cname(g, s->name),
+    line(g, o, "%s%s %s = %spurr_list%d_get(%s, %s)%s;", g->task || s->is_mut ? "" : "const ", elem_vtype(s->type), local_cname(g, s->name),
          copy ? element_copy_open(s->type) : "", k, list, index, copy ? ")" : "");
     line(g, o, "(void)%s;", local_cname(g, s->name));
     task_declare_local(g, local_cname(g, s->name), s->type, s);
@@ -4141,7 +4209,7 @@ static void gen_ix_par_marks(gen *g, const stmt *s)
     g->indent++;
     gen_ix_bounds(g, plan, "purr_xlo", "purr_xhi");
     line(g, o, "const int32_t purr_xcount = purr_list_count(%s);", list);
-    line(g, o, "if (purr_xcount >= (int32_t)PURR_IX_LEAST) {");
+    line(g, o, "if (purr_xcount >= (int32_t)PURR_IX_LEAST%s) {", ix_misses(g, plan) ? " && !purr_xmissing" : "");
     g->indent++;
     line(g, o, "purr_index *const purr_xi = purr_index_make();");
     gen_ix_begin(g, plan, "purr_xi");

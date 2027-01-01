@@ -38,7 +38,7 @@ PCS0200 A simulated query's shape is a BoxShape3D, SphereShape3D or CapsuleShape
 PCS0200 always hits bodies >> Remove `CollideWithBodies`
 PCS0200 can only pass this body by >> `CollisionMask` leaves out
 PCS0200 SphereShape3D only has `Radius` >> `Margin` isn't supported
-PCS0200 always hits back faces >> Remove `HitBackFaces`
+PCS0200 Set `HitBackFaces` to `true` or `false` directly
 PCS0200 Set `HitFromInside` to `true` or `false` directly
 PCS0200 Make this query in the method that casts it >> A method that only makes one works too
 PCS0200 The build chooses the cast by the query's `Shape` >> Set it where the query is made, or make a query for each
@@ -54,8 +54,8 @@ PCS0532 `one.QueueFree()` would only destroy this machine's copy of `one`
 PCS0532 `Ends.QueueFree()` would only destroy this machine's copy of `Ends` >> Put the `QueueFree` in a [Command] method and call that here
 PCS0506 `Gone` destroys a simulated object (`QueueFree()`, BadEnds.cs line >> which a [View] can't do
 PCS0038 `component` can't name a namespace >> It is a reserved word there >> `GameComponent`
-PCS0542 `Item.Damage`, which isn't simulated. `ItemData` is a `Resource`, so simulated code can't use it. >> [Export] public int Damage; >> or use `ItemData` from plain C#.
-PCS0910 `ItemData` is a `Resource` >> mark the field [Local]
+PCS0542 `Item.Damage`, which isn't simulated. `ItemData` is a `RefCounted`, so simulated code can't use it. >> [Export] public int Damage; >> or use `ItemData` from plain C#.
+PCS0910 `ItemData` is a `RefCounted` >> mark the field [Local]
 PCS0300 `CollisionLayer` is a `uint` >> `(CollisionLayer & 2) != 0` >> `GetCollisionLayerValue(2)`
 PCS0300 `Other.CollisionMask` is a `uint` >> `Other.GetCollisionMaskValue(2)`
 PCS0200 `Godot.Node3D.LookAt()` isn't supported in simulated code. Write `GlobalRotation = new Quaternion(Basis.LookingAt(target - GlobalPosition)).GetEuler();`.

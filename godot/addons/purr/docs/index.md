@@ -56,6 +56,10 @@ account, and rooms work in it.
 | [Call a native function](native-functions.md) | A buffer of values worked on in native code |
 | [Turning objects off](active.md) | `process_mode` set in simulated code: nodes under it, physics, nodes saved off, a pool |
 
+| Page | What it answers |
+|---|---|
+| [Read-only data assets](scriptable-objects.md) | Your own `Resource` files (`.tres`) read in simulated code |
+
 ## The world
 
 | Page | What it answers |

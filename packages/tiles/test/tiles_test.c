@@ -93,9 +93,10 @@ PURR_TEST(tiles_surfaces_enclose_diamonds_and_hexes)
     for (int layout = 2; layout < 6; layout++) enclose(layout, false, false);
 }
 
-PURR_TEST(tiles_are_slid_over)
+// `speeds`: two in five of its tiles are of another speed, whose edges are made apart
+static void slide(const bool speeds)
 {
-    start(Trials_Slide, 0, Tiles_TileJoin_Solid, false, 1);
+    start(Trials_Slide, 0, Tiles_TileJoin_Solid, speeds, 1);
     ticks(5);
     float lowest = 99, highest = -99, slowest = 99;
     for (int i = 0; i < 600; i++) {
@@ -107,6 +108,9 @@ PURR_TEST(tiles_are_slid_over)
     PURR_CHECK(body(w.Lab.box).position.x > 50 && lowest > 0.38f && highest < 0.41f && slowest > 7.999f);
     PURR_CHECK(heard(w.Lab.box).touched == 1 && heard(w.Lab.box).parted == 0);
 }
+
+PURR_TEST(tiles_are_slid_over) { slide(false); }
+PURR_TEST(tiles_of_two_speeds_are_slid_over) { slide(true); }
 
 // Thrown up through rows that are solid from above alone, it stands on each in turn, a row under another too
 PURR_TEST(tiles_in_rows_are_each_stood_on)

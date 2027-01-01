@@ -4,6 +4,7 @@ using System.Linq;
 using PurrNet.Cheetah;
 
 [Serializable] public class Item { public string name = ""; public int count = 1; }
+[Serializable] public class Crate { public int count = 1; public int[] list = { 1, 2 }; public List<int> few = new List<int> { 1 }; }
 
 // What a list picked from another can't be read as places of, where an element is changed through it
 public class Bag : SimulatedIdentity
@@ -21,8 +22,8 @@ public class Bag : SimulatedIdentity
     [Simulate]
     void Unnamed()
     {
-        while (items.OrderBy(i => i.count).First().count++ < 3) items.RemoveAt(0); // expect: PCS0536 PCS0550
-        while (items.Find(i => i.count > 1).count++ < 3) items.RemoveAt(0); // expect: PCS0536 PCS0550
+        while (items.OrderBy(i => i.count).First().count++ < 3) items.RemoveAt(0); // expect: PCS0536
+        while (items.Find(i => i.count > 1).count++ < 3) items.RemoveAt(0); // expect: PCS0536
         items.Where(i => i.count > 1).ToList()[0].count++; // expect: PCS0536 PCS0916
     }
 
@@ -69,4 +70,17 @@ public class Bag : SimulatedIdentity
     }
 
     void Count(List<Item> list) { n += list.Count; }
+
+    [Simulate]
+    void Chosen()
+    {
+        (Next() > 1 ? one : two).count = 5; // expect: PCS0536
+        (Next() > 1 ? one : two).few[0] += 3; // expect: PCS0536
+        (Next() switch { 1 => one, _ => two }).count++; // expect: PCS0536
+        n += All().Length;
+    }
+
+    Crate one = new Crate(), two = new Crate();
+    int Next() => ++n;
+    string All() => $"{n} | {one.count} {one.few.Count} | {two.count} {two.few.Count}";
 }

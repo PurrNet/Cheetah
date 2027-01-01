@@ -371,6 +371,11 @@ typedef struct purr_game {
     // server's (the slot after the last player's: purr_game_players). What
     // ticks' inputs go as deltas from.
     void (*world_input)(const void *world, uint32_t slot, void *input);
+    // Optional, with world_input: gives `slot`'s input in a world a tick has run what no code of the match reads of
+    // `input`, and leaves the rest. The camera of a game that only its views and replays see through is that: it's
+    // another in every tick of a player who walks, and no tick goes otherwise for it. So a client that guessed all the
+    // rest right keeps the ticks it predicted, with this in them. NULL: a tick can go by all there is of an input.
+    void (*give_unread)(void *world, uint32_t slot, const void *input);
     // Optional: passes `input` through the same repair and Sanitize that
     // set_input runs on an incoming input, in place. NULL: the engine does not
     // check whether what the world holds comes back the same through Sanitize,
@@ -616,7 +621,7 @@ typedef enum purr_disconnect_reason {
     PURR_DISCONNECT_FAILED,      // It couldn't start: no network, a port in use, an address that isn't one, a room nobody has
     PURR_DISCONNECT_ENDED,       // The match ended: its last scene unloaded (purr_game.ended)
     PURR_DISCONNECT_KICKED,      // The host sent it away (purr_server_kick), with a message
-    PURR_DISCONNECT_BANNED,      // ...and keeps it out for the rest of the match (purr_server_ban), with a message
+    PURR_DISCONNECT_BANNED,      // The host sent it away and keeps it out for the rest of the match (purr_server_ban), with a message
     PURR_DISCONNECT_FULL,        // The match, or the server it's on, has no room left
     PURR_DISCONNECT_CLOSED,      // The match takes no new players (purr_session_close)
     PURR_DISCONNECT_DENIED,      // Who this player is wasn't accepted (purr_hosting_desc.authorize, purr_server_desc.identity)

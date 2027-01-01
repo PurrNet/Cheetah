@@ -468,6 +468,13 @@ void purr_heaps_stale(const purr_heaps *hs, purr_stale_pages *s);
 uint32_t purr_heaps_packed_size(const purr_heaps *hs);
 void purr_heaps_pack(const purr_heaps *hs, purr_writer *w);
 bool purr_heaps_unpack(purr_heaps *hs, purr_reader *r);
+// ...of another build's: the heaps of the owners this build hasn't, which purr_heaps_unpack leaves out. Each is the first
+// heap of its own, so a handle finds its blocks there without its id. `others` is the caller's to free, with what's in each.
+typedef struct purr_heaps_other {
+    uint32_t id;
+    purr_heaps heaps;
+} purr_heaps_other;
+bool purr_heaps_unpack_others(purr_heaps *hs, purr_reader *r, purr_heaps_other **others, uint32_t *count);
 void purr_heaps_pack_delta(const purr_heaps *hs, const purr_heaps *base, purr_delta_writer *d);
 bool purr_heaps_unpack_delta(purr_heaps *hs, const purr_heaps *base, purr_delta_reader *d);
 void purr_heaps_hash_pages(const purr_heaps *hs, purr_writer *w);

@@ -8,6 +8,24 @@ settings
 
 scene Main { }
 
+component Shop
+{
+    int gold = 20;
+    int tile;
+    string item = "bow";
+    int wave;
+}
+
+component Teller
+{
+    List<int> all = [3, 1, 2];
+    List<Spot> spots = [Spot { by = 2, far = 1.5 }];
+    Map<string, int> names;
+    Set<int> marks;
+    int last;
+    float far;
+}
+
 component Receiver
 {
     int slot = 1;
@@ -18,6 +36,43 @@ component Grid
     List<int> cells = [0, 0, 0, 0, 0, 0, 0, 0];
     float x = 2.5;
     int last;
+}
+
+event(EarlySpawned) Shop_start(with Main)
+{
+    Spawn(Shop, Transform);
+}
+
+event(Spawned) Shop_buy(mut Shop purrSelf)
+{
+    purrSelf.gold -= int(purrConst_PRICES_by(purrSelf.item));
+    purrSelf.gold += int(purrConst_WAVES[purrSelf.wave].count);
+    purrSelf.tile = int(purrConst_MAP_at_at(purrSelf.wave, 2));
+    foreach (var given1 in purrConst_WAVES)
+    {
+        float count = given1.count;
+        purrSelf.gold += int(count);
+    }
+    foreach (var row in purrConst_MAP())
+    {
+        foreach (var tile in row)
+        {
+            purrSelf.tile += int(tile);
+        }
+    }
+}
+
+event(EarlySpawned) Teller_start(with Main)
+{
+    Spawn(Teller, Transform);
+}
+
+event(Spawned) Teller_run(mut Teller purrSelf)
+{
+    purrSelf.last = functions_sum(purrSelf.all) + functions_first(purrSelf.spots) + functions_place(purrSelf.all, 2) + ((functions_over(purrSelf.all, 1) ?? 0));
+    purrSelf.last = functions_doubled(purrSelf.all)[0];
+    purrSelf.last = int(functions_left(purrSelf.names, "a") + functions_counted(purrSelf.names) + functions_seen(purrSelf.marks));
+    purrSelf.far = functions_halves(purrSelf.all)[0];
 }
 
 event(EarlySpawned) Grid_start(with Main)
@@ -60,6 +115,62 @@ system Grid_tick(mut Grid purrSelf, query (Receiver purrReceiver) purrAllReceive
     purrSelf.last = int(cup);
 }
 
+int functions_sum(List<int> list)
+{
+    return list.Fold<int>(0, a, b) { return a + b; };
+}
+
+int functions_first(List<Spot> list)
+{
+    var purrOnce1 = list.First(p) { return p.by > 1; };
+    return (purrOnce1 != null ? purrOnce1!.by : -1);
+}
+
+int functions_place(List<int> list, int of)
+{
+    return list.IndexOf(of);
+}
+
+int? functions_over(List<int> list, int than)
+{
+    return list.First(v) { return v > than; };
+}
+
+List<int> functions_doubled(List<int> list)
+{
+    return list.Select<int>(v) { return v * 2; };
+}
+
+int functions_left(Map<string, int> all, string name)
+{
+    return (all.Get(name) ?? 0);
+}
+
+float functions_counted(Map<string, int> all)
+{
+    mut float count = 0.0;
+    foreach (var purrEntry1 in all)
+    {
+        count += purrEntry1.value;
+    }
+    return count;
+}
+
+float functions_seen(Set<int> all)
+{
+    mut float count = 0.0;
+    foreach (var v in all)
+    {
+        count += v;
+    }
+    return count;
+}
+
+List<float> functions_halves(List<int> list)
+{
+    return list.Select<float>(v) { return float(v) / 2; };
+}
+
 /// TypeScript's Math.floor(a / b) of whole numbers: Purr's / goes toward 0, so one under 0 goes down.
 int purrFloorDivide(int a, int b)
 {
@@ -72,4 +183,54 @@ float purrRound(float x)
 {
     float low = Math.Floor(x);
     return x - low < 0.5 ? low : low + 1.0;
+}
+
+List<List<float>> purrConst_MAP()
+{
+    return [purrConst_MAP_0, purrConst_MAP_1];
+}
+
+const List<float> purrConst_MAP_0 = [0.0, 1.0, 1.0];
+
+const List<float> purrConst_MAP_1 = [1.0, 0.0, 0.0];
+
+List<float> purrConst_MAP_at(int i)
+{
+    return i switch
+    {
+        0 => purrConst_MAP_0,
+        1 => purrConst_MAP_1,
+        _ => default
+    };
+}
+
+float purrConst_MAP_at_at(int i, int j)
+{
+    return i switch
+    {
+        0 => purrConst_MAP_0[j],
+        1 => purrConst_MAP_1[j],
+        _ => 0.0
+    };
+}
+
+float purrConst_PRICES_by(string k0)
+{
+    if (k0 == "bow") return 3.0;
+    if (k0 == "sword") return 5.0;
+    return 0.0;
+}
+
+const List<Wave> purrConst_WAVES = [Wave { count = 3.0, gap = 0.5 }, Wave { count = 8.0, gap = 0.25 }];
+
+struct Spot
+{
+    int by;
+    float far;
+}
+
+struct Wave
+{
+    float count;
+    float gap;
 }

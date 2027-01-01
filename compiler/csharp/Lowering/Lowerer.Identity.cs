@@ -195,7 +195,7 @@ namespace PurrNet.Cheetah.CSharp
         static bool IsScriptable(INamedTypeSymbol type)
         {
             for (var b = type.BaseType; b != null; b = b.BaseType)
-                if (b.Name == "ScriptableObject" && IsUnity(b))
+                if (b.Name == "ScriptableObject" && IsUnity(b) || b.Name == "Resource" && IsGodot(b))
                     return true;
             return false;
         }
@@ -487,6 +487,9 @@ namespace PurrNet.Cheetah.CSharp
             // The game's own data is the simulation's where a line of the simulation's names the field, and plain
             // C#'s own where only plain C# does (Lowerer.Data.cs)
             if (HoldsData(type) && !dataFields.Contains(member) && !IsLocalMember(member))
+                return "unity";
+            // A Resource only this machine's code reads may be of any class, saved or not (ScriptableObjects)
+            if (HoldsGodotAsset(type) && !dataFields.Contains(member))
                 return "unity";
             if (HoldsTiles(type) && !tileFields.Contains(member.OriginalDefinition) && !IsLocalMember(member)) // (...and so a tile, Unity's own object: Unity.Tilemaps)
                 return "unity";
@@ -864,6 +867,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (has2D) text += ", Box2D.Body";
                 if (types.Select(GodotRigidClass).FirstOrDefault(GodotAsksRigid) is string rigid) text += ", " + GodotRigid(rigid);
                 if (types.Any(IsGodotCar)) text += ", Vehicles.Vehicle";
+                if (godotHasBelts && types.Any(t => t != null && GodotBodyKind(t) is "Static3D" or "Kinematic3D" or "Static2D" or "Kinematic2D"))
+                    text += ", " + GodotBeltComponent(has2D);
                 if (hasChar3D) text += ", Godot.Character3D";
                 if (hasChar2D) text += ", Godot.Character2D";
                 if (keptAngles.Count > 0 && types.FirstOrDefault(t => IsIdentity(t) && Lineage((INamedTypeSymbol)t).Any(of => keptAngles.Contains(Qualified(of)))) is ITypeSymbol turned)
@@ -1008,6 +1013,7 @@ namespace PurrNet.Cheetah.CSharp
                 PlainStatics(body, m, method, name, statically);
                 PlainRaises(body, m, method, name);
                 PlainTurns(body, m, method); // (Identity.Active.Plain)
+                PlainMoves(body, m, method); // (Identity.Moved.Plain)
                 GodotHiddenCommands(body, m);
                 if (IsGodotHost) GodotPhysicsReads(body, m, method);
                 if (IsGodotHost) GodotPlainWrites(body, m, method, name);
@@ -1777,7 +1783,7 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // An asset of a ScriptableObject of the game's: which row of the build's data (Lowerer.ScriptableObjects.cs)
                 shape.Form = "data";
-                shape.Type = Qualified(asset);
+                shape.Type = Qualified(AssetRoot(asset));
                 string cs = MetadataName(asset);
                 shape.Cs = cs == shape.Type ? null : cs;
             }

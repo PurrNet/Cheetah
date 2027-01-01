@@ -611,8 +611,8 @@ void B3_WIDE( b3PrepareContacts_Convex )( b3SolverBlock block, b3StepContext* co
 					B3_ASSERT( contact->encodedBodySimB == b3EncodeBodySimIndex( bodyB ) );
 #endif
 
-					c->indexA[lane] = indexA + 1;
-					c->indexB[lane] = indexB + 1;
+					c->indexA[lane] = b3ContactState( context, contact->contactId, 0, indexA ) + 1;
+					c->indexB[lane] = b3ContactState( context, contact->contactId, 1, indexB ) + 1;
 					c->pointCounts[lane] = manifold->pointCount;
 					c->manifolds[lane] = manifold;
 

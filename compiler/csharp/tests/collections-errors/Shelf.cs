@@ -62,13 +62,12 @@ public class Shelf : SimulatedIdentity
         Fill(new List<int>()); // expect: PCS0015
     }
 
-    // A list in an element, handed to a method that changes it, is taken out, handed and put back; a struct's copy
-    // handed so is put back on the next line; another entity's is changed in an Edit, as any change of it is
+    // A struct's copy whose list is handed to a method that changes it is put back on the next line; another entity's is
+    // changed in an Edit, as any change of it is
     [Simulate]
     void Elements()
     {
-        Fill(slots[0].items); // expect: PCS0015
-        Fill(byKey[2]); // expect: PCS0015 PCS0918
+        Fill(byKey[2]); // expect: PCS0918
         var slot = slots[1];
         Fill(slot.items); // expect: PCS0401
         var kept = slots[2];

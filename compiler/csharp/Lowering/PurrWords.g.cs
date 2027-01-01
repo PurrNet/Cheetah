@@ -21,7 +21,7 @@ namespace PurrNet.Cheetah.CSharp
             "enum", "event", "extern", "external", "extrapolate", "fails", "flags", "get", "given", "has", "in",
             "input", "local", "lookup", "loose", "machine", "namespace", "offered", "offset", "operator", "out",
             "override", "ownership", "prefab", "prepare", "previous", "query", "sample", "sanitize", "scene", "set",
-            "settings", "struct", "tree", "tweak", "using", "verified", "view", "virtual", "where", "worker",
+            "settings", "shared", "struct", "tree", "tweak", "using", "verified", "view", "virtual", "where", "worker",
         };
 
         // What the language has built in: no type, function or constant can be named so

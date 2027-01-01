@@ -3,6 +3,7 @@
 // and the match a copy in each. Both are the same until one of them is changed: that is found here, and refused.
 
 import ts from "@typescript/typescript6";
+import { isWorked } from "./again.js";
 import type { Classes } from "./classes.js";
 import { runsAfter } from "./flow.js";
 import { inside, onlyAsked, type Helpers } from "./helpers.js";
@@ -84,7 +85,7 @@ export interface Halved {
     readonly said: string;
 }
 
-const METHODS_KEEPING = new Set(["filter", "slice", "values", "sort", "toSorted"]);
+const METHODS_KEEPING = new Set(["filter", "slice", "values", "sort", "toSorted", "reverse", "toReversed"]);
 /** A struct of more fields than these is long to write out. */
 const FEW = 4;
 /** How often a variable's values are asked again for what they share: `at = at.next` finds another place each time. */
@@ -151,7 +152,7 @@ export class Sharing {
         }
         if (ts.isSpreadElement(e)) return this.kept(e.expression, bare(e.expression));
         if (ts.isObjectLiteralExpression(e)) {
-            return e.properties.flatMap(p => ts.isSpreadAssignment(p) ? this.parts(p.expression, e)
+            return e.properties.flatMap(p => ts.isSpreadAssignment(p) ? this.parts(p.expression, e).filter(s => !isReplaced(p, s.path[0]!))
                 : ts.isPropertyAssignment(p) && !ts.isComputedPropertyName(p.name) ? under(p.name.text, this.shared(p.initializer))
                 : ts.isShorthandPropertyAssignment(p) ? under(p.name.text, this.shared(p.name)) : []);
         }
@@ -412,7 +413,7 @@ export class Sharing {
             return [{ value: n.right, to: name && ts.isIdentifier(left) ? [{ name, path: [], texts: [left.text], exact: left.text }] : this.places(n.left) }];
         }
         // A field that a constructor starts: `path: Vec3[] = Route.points;`
-        if (ts.isPropertyDeclaration(n) && n.initializer && ts.isIdentifier(n.name) && this.classes.byNode.get(n.parent as ts.ClassDeclaration)?.fields.some(f => f.node === n && f.worked)) {
+        if (ts.isPropertyDeclaration(n) && n.initializer && ts.isIdentifier(n.name) && isWorked(this.classes.byNode.get(n.parent as ts.ClassDeclaration), n)) {
             const name = this.checker.getSymbolAtLocation(n.name)!, text = `this.${n.name.text}`;
             return [{ value: n.initializer, to: [{ name, path: [], texts: [text], exact: text }] }];
         }
@@ -1127,6 +1128,12 @@ export function bare(node: ts.Expression): ts.Expression {
 /** An expression's code, the same for each way to write one place. */
 export function written(e: ts.Expression): string {
     return bare(e).getText().replace(/\s+|!(?!=)/g, "");
+}
+
+/** Whether the object that `...of` is in writes the field `name` after it: `{ ...slot, count: 1 }` has nothing of slot's count. */
+export function isReplaced(of: ts.SpreadAssignment, name: string): boolean {
+    const { properties } = of.parent;
+    return properties.slice(properties.indexOf(of) + 1).some(p => !ts.isSpreadAssignment(p) && p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) && p.name.text === name);
 }
 
 /** What a function gives: each `return`'s value, and none of a function's in it. */

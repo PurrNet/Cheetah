@@ -139,7 +139,7 @@ struct Spark
     Color color;
 }
 
-float2 EventSystems_ToWorld(Camera camera, float2 place)
+float2 EventSystems_ToWorld(purr_ref Camera camera, float2 place)
 {
     return camera.center + (place - camera.screen * 0.5) * (camera.size * 2 / camera.screen.y);
 }

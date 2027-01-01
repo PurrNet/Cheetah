@@ -270,6 +270,7 @@ namespace UnityEngine.UI
     {
         public string text { get; set; } = "";
         public bool interactable { get; set; }
+        public bool isFocused => false;
     }
 
     public class Slider : MonoBehaviour

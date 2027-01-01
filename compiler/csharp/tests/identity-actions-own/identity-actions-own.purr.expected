@@ -12,7 +12,7 @@ input DiverInput
     [Reads("dive.performed")] [Accumulate] bool action0;
     [Reads("dive.WasPressedThisFrame()")] bool action1;
 
-    Sample(Devices devices, UnityActions purrActions)
+    Sample(purr_ref Devices devices, UnityActions purrActions)
     {
         action0 = purrActions.action0 > 0;
         action1 = purrActions.action1;

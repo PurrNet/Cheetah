@@ -31,15 +31,34 @@ const DEEPEST = 6;
 /** ...and of what is deeper in the constant than this, only what it's in is known. */
 const PART = 4;
 
+/** A name where it's written, or a field that `const { list } = this` takes by it. */
+type Use = ts.Identifier | ts.PrivateIdentifier | ts.BindingElement;
+
+/** What the lines of the project have, looked for once: a name's uses are asked for once for each object. */
+interface Index {
+    /** The uses of each name in each file, in the order they're written, but for those in types, imports and exports. */
+    readonly uses: ReadonlyMap<string, ReadonlyMap<ts.SourceFile, readonly Use[]>>;
+    /** What a file calls something that it imports: `import { SPEED as FAST }`, `import config from "./config"`. */
+    readonly called: ReadonlyMap<ts.Symbol, ReadonlyMap<ts.SourceFile, ReadonlySet<string>>>;
+    /** The methods and the functions in fields of each name. */
+    readonly methods: ReadonlyMap<string, readonly { readonly of: ts.Node; readonly by: ts.SignatureDeclaration }[]>;
+    /** The files that export names in a list, `export { SPEED }`, or have no export at all, whose names are every file's. */
+    readonly open: ReadonlySet<ts.SourceFile>;
+}
+
 export class Changes {
-    private readonly called = new Map<ts.SourceFile, Map<ts.Symbol, Set<string>>>();
+    private indexed: Index | null = null;
+    private readonly files: ReadonlySet<ts.SourceFile>;
+    private readonly like = new Map<ts.Node, readonly ts.SignatureDeclaration[]>();
     private readonly seen = new Map<ts.Symbol, Set<string>>();
     private readonly found = new Map<string, At>();
     /** Whether the match's own code is followed all the way too. */
     private everywhere = false;
 
     /** `simulates`: whether a class is the match's, in which `Sharing` finds what an object is put in. */
-    constructor(private readonly checker: ts.TypeChecker, private readonly sources: readonly ts.SourceFile[], private readonly simulates: (cls: ts.ClassDeclaration) => boolean) {}
+    constructor(private readonly checker: ts.TypeChecker, private readonly sources: readonly ts.SourceFile[], private readonly simulates: (cls: ts.ClassDeclaration) => boolean) {
+        this.files = new Set(sources);
+    }
 
     /**
      * What a line changes of the object that `symbol` has: ["volume"] for `SETTINGS.volume = 1`, and [] where it's given another one. What
@@ -72,22 +91,66 @@ export class Changes {
         const key = JSON.stringify(way), seen = symbol && (this.seen.get(symbol) ?? new Set());
         if (!symbol || !seen || seen.has(key) || way.at.length > DEEPEST || this.isMatchs(symbol)) return;
         this.seen.set(symbol, seen.add(key));
+        for (const n of this.usesOf(symbol)) {
+            if (ts.isBindingElement(n)) {
+                if (this.isTaken(n, symbol)) this.named(n.name, way); // const { list } = this;
+            } else if (n.parent !== symbol.valueDeclaration && this.is(n, symbol)) {
+                const use = ts.isPropertyAccessExpression(n.parent) && n.parent.name === n ? n.parent : n as ts.Identifier;
+                if (itself || !isGiven(use)) this.at(use, way); // (One that is given another object from there on changes none)
+            }
+        }
+    }
+
+    private get index(): Index {
+        return this.indexed ??= this.made();
+    }
+
+    private made(): Index {
+        const uses = new Map<string, Map<ts.SourceFile, Use[]>>(), called = new Map<ts.Symbol, Map<ts.SourceFile, Set<string>>>(), methods = new Map<string, { of: ts.Node; by: ts.SignatureDeclaration }[]>(), open = new Set<ts.SourceFile>();
         for (const file of this.sources) {
-            const names = this.namesIn(file, symbol);
-            if (![...names].some(name => file.text.includes(name))) continue;
+            if (!ts.isExternalModule(file)) open.add(file);
+            const use = (name: string, n: Use): void => {
+                const files = uses.get(name) ?? new Map<ts.SourceFile, Use[]>(), had = files.get(file);
+                if (had) had.push(n);
+                else uses.set(name, files.set(file, [n]));
+            };
             const visit = (n: ts.Node): void => {
+                if (ts.isExportAssignment(n) || ts.isExportDeclaration(n)) open.add(file);
                 if (ts.isTypeNode(n) || ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) return;
-                if (ts.isBindingElement(n) && ts.isObjectBindingPattern(n.parent) && names.has((n.propertyName ?? n.name).getText()) && this.isTaken(n, symbol)) {
-                    this.named(n.name, way); // const { list } = this;
-                }
-                if ((ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) && names.has(n.text) && n.parent !== symbol.valueDeclaration && this.is(n, symbol)) {
-                    const use = ts.isPropertyAccessExpression(n.parent) && n.parent.name === n ? n.parent : n as ts.Identifier;
-                    if (itself || !isGiven(use)) this.at(use, way); // (One that is given another object from there on changes none)
-                    return;
+                if (ts.isBindingElement(n) && ts.isObjectBindingPattern(n.parent)) use((n.propertyName ?? n.name).getText(), n);
+                if (ts.isIdentifier(n) || ts.isPrivateIdentifier(n)) return use(n.text, n);
+                const by = ts.isMethodDeclaration(n) ? n : (ts.isPropertyDeclaration(n) || ts.isPropertyAssignment(n)) && n.initializer && ts.isArrowFunction(n.initializer) ? n.initializer : null;
+                if (by) {
+                    const name = (n as ts.MethodDeclaration).name.getText();
+                    methods.set(name, [...methods.get(name) ?? [], { of: n, by }]);
                 }
                 ts.forEachChild(n, visit);
             };
             visit(file);
+            for (const line of file.statements) {
+                const clause = ts.isImportDeclaration(line) ? line.importClause : undefined, named = clause?.namedBindings;
+                for (const name of [clause?.name, ...named && ts.isNamedImports(named) ? named.elements.map(e => e.name) : []]) {
+                    const at = name && this.checker.getSymbolAtLocation(name);
+                    if (!at || !(at.flags & ts.SymbolFlags.Alias)) continue;
+                    const to = this.checker.getAliasedSymbol(at), files = called.get(to) ?? new Map<ts.SourceFile, Set<string>>();
+                    called.set(to, files.set(file, (files.get(file) ?? new Set()).add(name.text)));
+                }
+            }
+        }
+        return { uses, called, methods, open };
+    }
+
+    /** Where `symbol` may be named: by its own name, and by what a file calls it. A name that a file keeps to itself is in no other. */
+    private *usesOf(symbol: ts.Symbol): Generator<Use> {
+        const { uses, called, open } = this.index, own = ownNameOf(symbol), had = uses.get(own), others = called.get(symbol), node = symbol.valueDeclaration, home = node?.getSourceFile();
+        const isKept = !!node && !!home && !others && !open.has(home) && (ts.isVariableDeclaration(node) || ts.isBindingElement(node) || ts.isFunctionDeclaration(node) || ts.isParameter(node) && !(symbol.flags & MEMBER)) && !isExported(node);
+        if (isKept || !others) {
+            for (const [file, all] of had ?? []) if (!isKept || file === home) yield* all;
+            return;
+        }
+        for (const file of this.sources) {
+            const names = [...new Set([own, ...others.get(file) ?? []])].flatMap(name => uses.get(name)?.get(file) ?? []);
+            yield* others.has(file) ? names.sort((a, b) => a.pos - b.pos || b.end - a.end) : names;
         }
     }
 
@@ -106,25 +169,6 @@ export class Changes {
     /** Whether the name `as` may be the member or the variable `symbol`: an interface's `list` is that of each class that can be given for it. */
     private maySay(as: ts.Symbol | undefined, symbol: ts.Symbol): boolean {
         return isOne(as, symbol) || !!as?.valueDeclaration && !!symbol.valueDeclaration && !!(as.flags & MEMBER) && !!(symbol.flags & MEMBER) && this.fits(symbol.valueDeclaration, as.valueDeclaration);
-    }
-
-    /** What `file` calls `symbol`: `import { SPEED as FAST }`, `import config from "./config"`. */
-    private namesIn(file: ts.SourceFile, symbol: ts.Symbol): ReadonlySet<string> {
-        let called = this.called.get(file);
-        if (!called) {
-            this.called.set(file, called = new Map());
-            for (const line of file.statements) {
-                const clause = ts.isImportDeclaration(line) ? line.importClause : undefined, named = clause?.namedBindings;
-                for (const name of [clause?.name, ...named && ts.isNamedImports(named) ? named.elements.map(e => e.name) : []]) {
-                    const at = name && this.checker.getSymbolAtLocation(name);
-                    if (!at || !(at.flags & ts.SymbolFlags.Alias)) continue;
-                    const to = this.checker.getAliasedSymbol(at);
-                    called.set(to, (called.get(to) ?? new Set()).add(name.text));
-                }
-            }
-        }
-        const { valueDeclaration: node } = symbol, own = node && ts.isPropertyDeclaration(node) || node && ts.isParameter(node) ? node.name.getText() : symbol.name;
-        return new Set([own, ...called.get(symbol) ?? []]);
     }
 
     /** ...by what the names in `name` are given: a variable's, a parameter's, those of `{ size, speed }`. */
@@ -216,6 +260,7 @@ export class Changes {
         }
         const each = EACH[name], by = each === undefined ? null : this.functionOf(call.arguments[0]), one = stepIn(way, null)!;
         for (const [param, to] of by ? [[by.parameters[each!], one], [by.parameters[each! + 2], way]] as const : []) if (param) this.named(param.name, to);
+        if (/^(?:map|flatMap)$/.test(name) && by && bare(call.arguments[0]!) === by) return null; // (What its function gives: `result`)
         return NEW.has(name) ? copied(way) : name === "entries" ? within(copied(way), null) : SAME.has(name) ? way : one;
     }
 
@@ -235,7 +280,7 @@ export class Changes {
     /** ...by what a call does with what it's given at `n`, or where the object is in what it gives. */
     private given(call: ts.CallExpression | ts.NewExpression, n: number, given: ts.Expression, way: Way): Way | null {
         const declared = this.checker.getResolvedSignature(call)?.declaration;
-        const all = !declared || !this.sources.includes(declared.getSourceFile()) ? []
+        const all = !declared || !this.files.has(declared.getSourceFile()) ? []
             : ts.isMethodDeclaration(declared) || ts.isMethodSignature(declared) || ts.isPropertySignature(declared.parent) ? [declared, ...this.methodsLike(declared)] : [declared];
         if (all.some(f => (f as ts.FunctionLikeDeclaration).body)) {
             for (const { parameters } of all) {
@@ -302,7 +347,7 @@ export class Changes {
     private fits(of: ts.Node, as: ts.Node): boolean {
         const owner = (n: ts.Node): ts.Node => ts.isParameter(n) ? n.parent.parent : n.parent, from = owner(of), to = owner(as);
         const has = (n: ts.Node): boolean => ts.isClassLike(n) || ts.isInterfaceDeclaration(n) || ts.isTypeLiteralNode(n) || ts.isObjectLiteralExpression(n);
-        if (from === to || !has(from) || !has(to) || !this.sources.includes(to.getSourceFile())) return from === to; // (Nothing of the project's is given for an Array)
+        if (from === to || !has(from) || !has(to) || !this.files.has(to.getSourceFile())) return from === to; // (Nothing of the project's is given for an Array)
         const typeOf = (n: ts.Node): ts.Type => (ts.isClassDeclaration(n) || ts.isInterfaceDeclaration(n)) && n.name
             ? this.checker.getDeclaredTypeOfSymbol(this.checker.getSymbolAtLocation(n.name)!) : this.checker.getTypeAtLocation(n);
         // One of the match's classes is given only for itself or for one above it
@@ -325,18 +370,16 @@ export class Changes {
         const at = e && bare(e);
         if (!at || ts.isArrowFunction(at) || ts.isFunctionExpression(at)) return at ?? null;
         const declared = this.checker.getTypeAtLocation(at).getCallSignatures()[0]?.declaration;
-        return declared && this.sources.includes(declared.getSourceFile()) ? declared as ts.SignatureDeclaration : null;
+        return declared && this.files.has(declared.getSourceFile()) ? declared as ts.SignatureDeclaration : null;
     }
 
     /** The other methods that a call of `f` may run: those by its name of what may be given for what has `f`. */
-    private methodsLike(f: ts.Node): ts.SignatureDeclaration[] {
-        const has = named(f), text = has?.name.getText(), found: ts.SignatureDeclaration[] = [];
-        const visit = (n: ts.Node): void => {
-            const by = ts.isMethodDeclaration(n) ? n : (ts.isPropertyDeclaration(n) || ts.isPropertyAssignment(n)) && n.initializer && ts.isArrowFunction(n.initializer) ? n.initializer : null;
-            if (by && by !== f && (n as ts.MethodDeclaration).name.getText() === text && this.fits(n, has!)) found.push(by);
-            ts.forEachChild(n, visit);
-        };
-        if (text) for (const file of this.sources) if (file.text.includes(text)) visit(file);
+    private methodsLike(f: ts.Node): readonly ts.SignatureDeclaration[] {
+        let found = this.like.get(f);
+        if (!found) {
+            const has = named(f), all = this.index.methods.get(has?.name.getText() ?? "") ?? [];
+            this.like.set(f, found = all.filter(({ of, by }) => by !== f && this.fits(of, has!)).map(({ by }) => by));
+        }
         return found;
     }
 
@@ -346,23 +389,17 @@ export class Changes {
         if (!f || !up) return;
         if (ts.isGetAccessor(f)) return this.by(this.checker.getSymbolAtLocation(f.name), way);
         const given = ts.isCallExpression(up) && ts.isPropertyAccessExpression(up.expression) && up.arguments[0] === f ? up.expression.name.text : null;
-        if (given && !this.inMatch(e)) return given === "map" || given === "flatMap" ? this.at(up as ts.CallExpression, given === "map" ? within(way, null) : way) : undefined;
+        if (given === "map" || given === "flatMap") return this.at(up as ts.CallExpression, given === "map" ? within(way, null) : way);
+        if (given && !this.inMatch(e)) return;
         const name = "name" in f && f.name ? f.name as ts.Node : (ts.isVariableDeclaration(up) || ts.isPropertyDeclaration(up) || ts.isPropertyAssignment(up)) ? up.name : undefined;
         if (!name || !ts.isIdentifier(name) && !ts.isPrivateIdentifier(name)) return;
         const symbol = this.checker.getSymbolAtLocation(name)!, seen = this.seen.get(symbol) ?? new Set(), key = `() ${JSON.stringify(way)}`;
         if (seen.has(key) || way.at.length > DEEPEST) return;
         this.seen.set(symbol, seen.add(key));
-        for (const file of this.sources) {
-            if (!file.text.includes(name.text)) continue;
-            const visit = (n: ts.Node): void => {
-                if (ts.isTypeNode(n)) return;
-                if (ts.isCallExpression(n)) {
-                    const callee = bare(n.expression), called = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : null;
-                    if ((called === name.text || called !== null && this.namesIn(file, symbol).has(called)) && this.runs(n, f)) this.at(n, way);
-                }
-                ts.forEachChild(n, visit);
-            };
-            visit(file);
+        for (const n of this.usesOf(symbol)) {
+            if (ts.isBindingElement(n)) continue;
+            const callee = outer(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n ? n.parent : n as ts.Identifier), call = callee.parent;
+            if (ts.isCallExpression(call) && call.expression === callee && this.runs(call, f)) this.at(call, way);
         }
     }
 
@@ -382,6 +419,17 @@ export class Changes {
         const node = symbol.valueDeclaration, cls = node && (ts.isParameter(node) ? node.parent.parent : node.parent);
         return !this.everywhere && !!cls && ts.isClassDeclaration(cls) && !!(symbol.flags & ts.SymbolFlags.Property) && this.simulates(cls) && !isMarked(node, "local");
     }
+}
+
+/** What `symbol` is called where it's declared. */
+function ownNameOf(symbol: ts.Symbol): string {
+    const { valueDeclaration: node } = symbol;
+    return node && (ts.isPropertyDeclaration(node) || ts.isParameter(node)) ? node.name.getText() : symbol.name;
+}
+
+/** Whether the variable that `node` is, or is one of, is exported where it's declared. */
+function isExported(node: ts.Node): boolean {
+    return !!(ts.getCombinedModifierFlags(node as ts.Declaration) & ts.ModifierFlags.Export);
 }
 
 /** What has the name of the function `f`: itself, or the field or the variable that it's the value of. */
