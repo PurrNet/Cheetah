@@ -8,6 +8,7 @@
         "Physics.Game",
         "PurrNet.Cheetah.Api",
         "PurrNet.Cheetah.Runtime",
+        "PurrNet.Cheetah.Runtime.CSharp",
         "Unity.Mathematics"
     ],
     "includePlatforms": [],

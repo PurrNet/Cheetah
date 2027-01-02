@@ -32,6 +32,7 @@ namespace PurrNet.Cheetah.Unity
             PurrAnimator.OnGone = a => (a.Shows as PurrLooks)?.Remove(false);
             PurrSeen.Reset();
             PurrLooks.Reset();
+            PurrBonesShown.Clear();
             looksMap = null;
             laid = null;
             aimedEntities = Array.Empty<PurrEntityId>();
@@ -48,6 +49,7 @@ namespace PurrNet.Cheetah.Unity
                 }
                 a.BoneEntities = null;
             }
+            PurrBonesShown.Release(a);
             a.Bones = null;
             a.BonesOf = null;
         }
@@ -60,6 +62,7 @@ namespace PurrNet.Cheetah.Unity
             internal int Type = -1, Local = -1;
             internal int Speed, ApplyRootMotion, RootPosition, RootRotation, Values, Weights;
             internal int Pose, PoseSize, PosePosition, PoseRotation, PoseScale;
+            internal PurrBonesShown.Laid Bone => new PurrBonesShown.Laid { Size = PoseSize, Position = PosePosition, Rotation = PoseRotation, Scale = PoseScale };
             internal int ShownController, ShownControllerSize;
             internal int States, StateSize, StateIndex, StateFull, StateShort, StateTag, StateTime, StateLength, StateSpeed, StateMultiplier, StateLoop;
             internal int Transitions, TransitionSize, TransitionNameHash, TransitionTime, TransitionDuration, TransitionAny;
@@ -187,6 +190,8 @@ namespace PurrNet.Cheetah.Unity
         /// <summary>How many bones the last frame set, of how many PurrAnimators: what a frame's pose cost is measured by.</summary>
         internal static int BonesSet, AnimatorsSet;
 
+        static PurrBonesShown.Moving[] moving = Array.Empty<PurrBonesShown.Moving>();
+
         // Each frame: the bones of every PurrAnimator whose object shows an entity of this runner's, in the pose its
         // row's `pose` has
         static void Place(PurrRunner runner)
@@ -205,13 +210,20 @@ namespace PurrNet.Cheetah.Unity
             }
             if (first < 0) return;
             runner.RowOf(l.Local, first);
+            var laid = l.Bone;
+            var moves = 0;
+            if (moving.Length < all.Count) moving = new PurrBonesShown.Moving[System.Math.Max(all.Count, moving.Length * 2)];
             for (var i = 0; i < all.Count; i++)
             {
-                var count = Pose(runner, l, all[i]);
-                if (count < 0) continue;
+                var a = all[i];
+                var poses = PoseOf(runner, l, a, out var count);
+                if (poses == null) continue;
                 BonesSet += count;
                 AnimatorsSet++;
+                if (!PurrBonesShown.Stands(a, poses, count, laid)) moving[moves++] = new PurrBonesShown.Moving { Of = a, Pose = poses, Bones = count };
             }
+            PurrBonesShown.Write(moving, moves, laid);
+            Array.Clear(moving, 0, moves);
             // Those that come into sight or leave it, from the next frame on (this one's rows are read)
             for (var i = 0; l.Unseen >= 0 && i < all.Count; i++)
             {
@@ -315,53 +327,27 @@ namespace PurrNet.Cheetah.Unity
         // An object's bones set to the pose its row's `pose` has in the packet in hand: how many, -1 for none
         static int Pose(PurrRunner runner, Laid l, PurrAnimator a)
         {
-            var view = EntityOf(a);
-            if (view == null || view.runner != runner || view.Row < 0) return -1;
-            var row = runner.RowOf(l.Local, view.Row);
-            if (row < 0) return -1;
-            var packet = runner.packet;
-            var local = packet.Row((uint)l.Local, row, out _, true);
-            if (local == null) return -1;
-            var poses = packet.List(*(uint*)(local + l.Pose), (uint)l.PoseSize, out var count);
-            if (poses == null || count == 0) return -1;
-            var bones = Bones(a, runner, packet, local, l, count);
-            ApplyPose(a, bones, poses, count, l);
+            var poses = PoseOf(runner, l, a, out var count);
+            if (poses == null) return -1;
+            PurrBonesShown.Write(a, a.Bones, poses, count, l.Bone);
             return count;
         }
 
-        static void ApplyPose(PurrAnimator a, Transform[] bones, byte* poses, int count, Laid l)
+        // The pose its row has in the packet in hand, with its bones found in `a.Bones`. Null for none
+        static byte* PoseOf(PurrRunner runner, Laid l, PurrAnimator a, out int count)
         {
-            var need = count * 10;
-            var primed = a.PosePrimed && a.PoseBits != null && a.PoseBits.Length == need;
-            if (!primed && (a.PoseBits == null || a.PoseBits.Length != need)) a.PoseBits = new uint[need];
-            fixed (uint* was = a.PoseBits)
-            {
-                for (var b = 0; b < count; b++)
-                {
-                    var t = bones[b];
-                    if (t == null) continue;
-                    var at = poses + (long)b * l.PoseSize;
-                    var p = (uint*)(at + l.PosePosition);
-                    var q = (uint*)(at + l.PoseRotation);
-                    var s = (uint*)(at + l.PoseScale);
-                    var w = was + b * 10;
-                    var went = !primed || w[0] != p[0] || w[1] != p[1] || w[2] != p[2]
-                        || w[3] != q[0] || w[4] != q[1] || w[5] != q[2] || w[6] != q[3];
-                    var grew = !primed || w[7] != s[0] || w[8] != s[1] || w[9] != s[2];
-                    if (went)
-                    {
-                        w[0] = p[0]; w[1] = p[1]; w[2] = p[2];
-                        w[3] = q[0]; w[4] = q[1]; w[5] = q[2]; w[6] = q[3];
-                        t.SetLocalPositionAndRotation(*(Vector3*)p, *(Quaternion*)q);
-                    }
-                    if (grew)
-                    {
-                        w[7] = s[0]; w[8] = s[1]; w[9] = s[2];
-                        t.localScale = *(Vector3*)s;
-                    }
-                }
-            }
-            a.PosePrimed = true;
+            count = 0;
+            var view = EntityOf(a);
+            if (view == null || view.runner != runner || view.Row < 0) return null;
+            var row = runner.RowOf(l.Local, view.Row);
+            if (row < 0) return null;
+            var packet = runner.packet;
+            var local = packet.Row((uint)l.Local, row, out _, true);
+            if (local == null) return null;
+            var poses = packet.List(*(uint*)(local + l.Pose), (uint)l.PoseSize, out count);
+            if (poses == null || count == 0) return null;
+            Bones(a, runner, packet, local, l, count);
+            return poses;
         }
 
         /// <summary>How many PurrAnimators the last frame's plain C# goals were solved for, the same frame.</summary>
@@ -453,7 +439,7 @@ namespace PurrNet.Cheetah.Unity
                                 if (local == null) continue;
                                 bones = Bones(a, runner, runner.packet, local, l, count);
                             }
-                            ApplyPose(a, bones, poses, count, l);
+                            PurrBonesShown.Write(a, bones, poses, count, l.Bone);
                             AnimatorsAimed++;
                         }
                     }

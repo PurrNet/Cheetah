@@ -5,3 +5,5 @@
 [assembly: UnityEngine.Scripting.AlwaysLinkAssembly]
 // The identities project's editor tests ask what the Inspector's field of an interface takes (PurrThroughDrawer)
 [assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Identities.EditorTests")]
+// The physics project's tests have a job write a crowd's bones (PurrBonesShown)
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Physics.Tests")]

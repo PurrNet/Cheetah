@@ -38,11 +38,11 @@ namespace PurrNet.Cheetah
         internal static readonly List<PurrAnimator> Woken = new List<PurrAnimator>(); // ...and since the frame's poses were shown
 
         // What the runner keeps of showing the pose: the bones by the match's order, the names they were found by,
-        // the last pose bits written to each bone (10 uints: pos, rot, scale), and any PurrEntity on a bone
+        // the pose last written to them (PurrPoseKept), and any PurrEntity on a bone
         [NonSerialized] internal Transform[] Bones;
         [NonSerialized] internal object BonesOf;
         [NonSerialized] internal int BonesController;
-        [NonSerialized] internal uint[] PoseBits;
+        [NonSerialized] internal object Pose;
         [NonSerialized] internal bool PosePrimed;
         [NonSerialized] internal object BoneEntities;
         [NonSerialized] internal Component Entity; // Its PurrEntity, kept once found
