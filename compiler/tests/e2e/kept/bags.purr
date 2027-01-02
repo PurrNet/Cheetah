@@ -385,4 +385,19 @@ view LookPairs(query (Carrier c) one, query (Carrier c) other, mut Held held)
 {
     foreach (var a in one) { held.seen += 1; foreach (var b in other) if (a.c.bag == b.c.bag) held.pairs += 1; }
 }
+
+#if FILTERS
+// The game's own filters go by what changes all the time (checker.c asks the same, in says_of). One machine has started its
+// predicted ticks with a yes and another with a no, so what they leave out marks what it shares
+predict Done(Carrier carrier, PlayerID player) { return carrier.done % 2 == 0; }
+predict Given(Purse purse, PlayerID player) { return purse.given % 3 != 1; }
+predict Turned(Rack rack, PlayerID player) { return rack.until / 8 % 2 == 0; }
+
+[Before(MarkCarriers)]
+system MarkFarCarriers(mut Carrier carrier, Time time, with Far) { carrier.tainted = time.tick + 1; }
+[Before(MarkCarriers)]
+system MarkFarPurses(mut Purse purse, Time time, with Far) { purse.tainted = time.tick + 1; }
+[Before(MarkCarriers)]
+system MarkFarRacks(mut Rack rack, Time time, with Far) { rack.tainted = time.tick + 1; }
+#endif
 // plain values:

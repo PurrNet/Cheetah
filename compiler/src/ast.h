@@ -1229,6 +1229,7 @@ typedef struct decl {
     stmt *extrapolate; // An input's Extrapolate() { ... }, on guessed ticks only
     loc extrapolate_at;
     bool is_view;        // A view: a DECL_SYSTEM that runs once per frame, and reads the world.
+    bool is_filter;      // A filter: a DECL_SYSTEM that says what a client predicts, `predict ChasesMe(...)`. Never scheduled.
     bool is_handler;     // An event handler: a DECL_SYSTEM that runs when its event is sent, `event(Hit hit) Name(...)`.
     struct decl *event;  // A handler's event
     struct decl *forgets; // A local handler of Forgotten: the match component or singleton whose local fields it hears go
@@ -2552,6 +2553,11 @@ typedef struct replaced_param {
     int function; // How many it has, for a function or a lambda, which a Func can be. 0 for a method
 } replaced_param;
 
+// Fields that an attribute marks, each with its component and where it says so. `values`: a [MatchResult] field's, where it
+// holds objects: the function that gives its plain value
+typedef struct field_mark { decl *component; int field; loc at; decl *values; } field_mark;
+typedef VEC(field_mark) field_marks;
+
 typedef struct program {
     VEC(expr *) prefab_sites;
     // What a Prefab or a Prefab<T> holds: an enum of the compiler's own, made where the game first names such a
@@ -2577,6 +2583,7 @@ typedef struct program {
     VEC(decl *) singletons;
     VEC(decl *) systems;
     VEC(decl *) views;
+    VEC(decl *) filters;  // `predict Name(...)`: which entities a client predicts (predict_far_codegen.inc)
     VEC(decl *) handlers; // Every event handler, in the order they run
     VEC(decl *) events;   // Built-in ones first
     VEC(decl *) command_types; // Commands are event-shaped values, with a separate incoming wire API
@@ -2896,12 +2903,13 @@ typedef struct program {
     // The [Position] vectors of match components, which say where an entity is:
     // it goes by the first of the game's it has, then of the packages', then
     // by its Transform
-    // (`values`: a [MatchResult] field's, where it holds objects: the function that gives its plain value)
-    VEC(struct field_mark { decl *component; int field; loc at; decl *values; }) positions;
+    field_marks positions;
     // [Together] Entity fields: what one names is kept on the same shard as the entity that has it
-    VEC(struct field_mark) together;
+    field_marks together;
+    // [PartOf] Entity fields: Prediction.Owned has an entity that's under nothing go with what one names, as with a parent
+    field_marks parts;
     // The fields marked [MatchResult], all of one singleton, in its order (codegen.c, gen_match_result)
-    VEC(struct field_mark) result_marks;
+    field_marks result_marks;
     decl *shard_ghost;         // The hidden sparse component a ghost (another shard's entity, read-only) has
     decl *shard_dying;         // ...and the one an entity has while its destroy waits for its Destroyed handlers to run
     decl *shard_anchor;        // ...and the one naming what an entity spawned with no position goes with: the entity whose code spawned it

@@ -1062,6 +1062,7 @@ public class SettingsTests
     }
 
     [Test]
+    [Timeout(600000)] // A bake for each setting: two minutes, and twice that on a slow machine
     public void EachOfTheProjectCountsOrIsSaid()
     {
         LogAssert.ignoreFailingMessages = true; // Unity's own, of a value it doesn't take

@@ -67,6 +67,8 @@ func _process(_delta: float) -> bool:
 			return _write(["C# client could not request JOIN"], runner)
 		joined = true
 
+	current_scene.get_node("Camera").position.x = 5.0   # on the side of the client's banner (Banner.cs)
+
 	var players := _players(current_scene)
 	var mine := _my_player(players)
 	var verified: int = int(runner.status.get("verified_tick", 0))
@@ -102,6 +104,9 @@ func _process(_delta: float) -> bool:
 			var saw_restart := arena != null and int(arena.call("GetRestartViewCount")) >= 1 \
 				and mine != null and int(mine.call("GetRestartLocalCount")) >= 1
 			if saw_restart and Time.get_ticks_msec() - holding_since > 1500 and _tally_failure(runner).is_empty():
+				var ages := ages_of(current_scene)
+				if ages[0] != ages[2] or ages[1] != ages[3] or ages[1] <= ages[0]:
+					return _write(["the client's hunter and banner are predicted here, so ahead of the host's, which aren't: %s" % [ages]], runner)
 				return _write([], runner)
 		else:
 			if ready_at < 0 and Time.get_ticks_msec() - holding_since > 1500:
@@ -129,6 +134,11 @@ func _process(_delta: float) -> bool:
 			LIMIT_MS, players.size(), str(mine != null), verified,
 			int(arena.call("GetRestartViewCount")) if arena else -1, str(runner.status)]], runner)
 	return false
+
+
+# The ticks the host's hunter, the client's, the host's banner and the client's have here
+static func ages_of(scene: Node) -> Array:
+	return ["HostsHunter", "GuestsHunter", "HostsBanner", "GuestsBanner"].map(func(called: String) -> int: return scene.get_node(called).call("GetAge"))
 
 
 func _tally_failure(runner: PurrRunner) -> String:

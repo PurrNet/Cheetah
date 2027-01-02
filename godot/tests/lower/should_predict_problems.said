@@ -1,0 +1,16 @@
+9:1 `nobody` must take the player whose machine asks. Write `func nobody(player: int) -> bool:`.
+14:23 `two` takes the player alone. It's asked about one player: remove `other`.
+19:29 `with_node` takes the player alone. Find other nodes with `Simulated.find_all(Shy)`, or write a static one in a SimulatedSystem.
+24:29 `with_time` takes the player alone. It isn't run every tick: remove `_delta`.
+29:14 `of_node` is asked about a player, which is an `int`. Write `func of_node(player: int) -> bool:`.
+34:1 `gives_number` must say yes or no, and it gives `int`. Write `-> bool`.
+39:1 `gives_nothing` must say yes or no, and it gives `void`. Write `-> bool`.
+44:1 `may_end` can end without an answer. Give it a last line, `return false`.
+50:1 `ends_in_match` can end without an answer. Give it a last line, `return false`.
+59:1 `waits` waits (`await`), and it's asked in the middle of a tick. Remove the `await`.
+65:1 `of_none` is static, so no node is asked about. Remove `static`, or move it to a script that extends SimulatedSystem.
+69:2 `ticks` has `#@should_predict`, and something else runs it. Give each a function of its own.
+71:1 `ticks` must take the tick length: `func ticks(delta: float) -> void:`.
+75:2 Say who may send `asks`: `#@command @with_ownership` for its owner alone, or `#@command @sender` for anyone, whose first parameter is who sent it.
+84:1 `stops_early` must say yes or no here. Write `return false`.
+90:33 `Simulated.find_all(Shy)` has `size()` and `is_empty()` in simulated code, and is read in a loop: `for shy: Shy in Simulated.find_all(Shy):`.

@@ -1,0 +1,65 @@
+// Systems that spawn prefabs, on threads (objects_spawn_threads_test.c). What a prefab's entities hold is made as its row runs,
+// below its root too, and for one that a value names.
+
+struct Gem { int v; List<int> tags = [1, 2]; }
+component Hull { int n; }
+component Bag { int speed = 3; Gem gem = Gem { v = 4 }; }
+component Yard { int seed; int id; }
+component Dock { int seed; int id; Prefab<Hull> what; }
+component Shop { int seed; int id; Gem mine; int sum; }
+
+prefab Ship { Hull { n = 1 }; entity Below { Bag { speed = 2, gem = Gem { v = 8 } }; entity Lower { Bag; } } }
+prefab Raft { Hull { n = 2 }; Bag { gem = Gem { v = 3, tags = [5] } }; }
+
+singleton Match { int bags; int sum; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (int i = 0; i < 600; i++)
+    {
+        Spawn(Yard { seed = i, id = i });
+        Spawn(Dock { seed = i, id = i, what = i % 2 == 0 ? Ship : Raft });
+        Spawn(Shop { seed = i, id = i });
+    }
+}
+
+int Work(int seed)
+{
+    mut int sum = seed;
+    for (int i = 0; i < 40; i++) sum = (sum * 31 + i) % 1009;
+    return sum;
+}
+
+[Tick] system Launch(mut Yard y)
+{
+    y.seed = Work(y.seed + y.id);
+    if (y.seed % 9 == 0) Spawn(Ship);
+}
+
+[Tick] system Ferry(mut Dock d)
+{
+    d.seed = Work(d.seed + d.id);
+    if (d.seed % 9 == 0) Spawn(d.what);
+}
+
+[Tick] system Sell(mut Shop s)
+{
+    s.seed = Work(s.seed + s.id);
+    s.mine = Gem { v = s.seed };
+    s.sum += s.mine.v + s.mine.tags.count;
+}
+
+// What was spawned, entity by entity, and then it's gone
+[Tick] system Count(Bag b, mut Match m)
+{
+    m.bags++;
+    m.sum = (m.sum * 31 + b.speed * 7 + b.gem.v + b.gem.tags.count) % 1000003;
+}
+
+[Tick] system Sink(mut Hull h)
+{
+    h.n += 10;
+    if (h.n > 40) this.Destroy();
+}

@@ -41,6 +41,19 @@ input Keys
 
 component Seat { int counts = 1; }
 
+// Two that take a step every tick: what the game's filter says no to is drawn as the room closed it, the other ahead of that
+component Runner { int steps; bool left; }
+
+predict Runs(Runner runner, PlayerID player) { return !runner.left; }
+
+event(EarlySpawned) Line(with Main)
+{
+    Spawn(Runner {});
+    Spawn(Runner { left = true });
+}
+
+system Run(mut Runner runner) { runner.steps += 1; }
+
 event(PlayerJoined joined) Arrive(mut Tally tally)
 {
     tally.players += 1;
@@ -86,6 +99,15 @@ command(int level) Place(mut Tally tally, PlayerID sender)
 
 extern void Seen(int ticks, int players, int held, int bumps, int level, int began, int placer);
 extern int Bumping(); // 1 for a frame that bumps
+extern void Ran(int ahead, int left);
+
+view Track(query (Runner runner) runners)
+{
+    mut var ahead = 0;
+    mut var left = 0;
+    foreach (var row in runners) { if (row.runner.left) left = row.runner.steps; else ahead = row.runner.steps; }
+    Ran(ahead, left);
+}
 
 view Show(Tally tally)
 {

@@ -172,19 +172,18 @@ void UPurrAnimatorComponent::Hear(FAnimNotifyQueue& Queue)
 		FAnimNotifyContext Passed;
 		const float To = FMath::Max(From, Clip.Time);
 		From = FMath::Max(From, To - Length - 1); // A round at most
-		float Start = From;
-		do
+		// Its rounds are counted, as the time where one ends may be rounded to just under the next
+		int64 Round = bLoop ? FMath::Max<int64>(FMath::FloorToInt64(From / Length), 0) : 0;
+		float Start = float(From - Round * double(Length));
+		for (;; Round++, Start = 0)
 		{
-			const float Round = bLoop ? FMath::Max(FMath::FloorToFloat(Start / Length), 0.0f) * Length : 0;
-			const float End = bLoop ? FMath::Min(To, Round + Length) : To;
-			(*Its)->GetAnimNotifiesFromDeltaPositions(FMath::Min(Start - Round, Length), FMath::Min(End - Round, Length), Passed);
-			if (End >= To)
+			const double End = To - Round * double(Length);
+			(*Its)->GetAnimNotifiesFromDeltaPositions(FMath::Min(Start, Length), FMath::Min(float(End), Length), Passed);
+			if (!bLoop || End <= Length)
 			{
 				break;
 			}
-			Start = End;
 		}
-		while (true);
 		Queue.AddAnimNotifies(true, Passed.ActiveNotifies, Clip.Weight);
 	}
 	Heard = MoveTemp(Now);

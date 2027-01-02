@@ -337,7 +337,7 @@ component HeightFieldCollider
 [Before(PhysicsStages.Step)]
 component Part
 {
-    Entity of; // The body it's part of
+    [PartOf] Entity of; // The body it's part of
     // The package's own: Box3D's handles to the shapes made for this entity
     [Native] long box;
     [Native] long sphere;
@@ -3890,10 +3890,10 @@ bool HoldCar(CarWheels wheels, Car car, Body body, float mass, float weight, flo
     return true;
 }
 
-// Every car's pedals to its wheels, ahead of everything the step does. Wheels are written only where they change, so a
-// car that stands with nothing said of it sleeps
+// Every car's pedals to its wheels, ahead of everything the step does, but one's that a client doesn't predict. Wheels are
+// written only where they change, so a car that stands with nothing said of it sleeps
 [Stage(PhysicsStages.Step, 0)]
-system DriveCars(Time time, Physics physics, mut World world, query (Car car, Body body, without Off) cars, query (Part part, Wheel wheel) wheels)
+system DriveCars(Time time, Physics physics, mut World world, query (Car car, Body body, without Off, without Far) cars, query (Part part, Wheel wheel) wheels)
 {
     mut List<CarWheels> found = [];
     mut Map<Entity, int> places = default;

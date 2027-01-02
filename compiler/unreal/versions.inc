@@ -9,11 +9,12 @@
 static void calls(lowering *l, method *to, const bool here, const bool by_class)
 {
     if (!l->m) return;
+    if (to->returns && waits(to)) acts(l, text("starts " STR_FMT ", which waits", STR_ARG(to->name)));
     for (int i = 0; i < l->m->calls.count; i++) {
         const call_made had = l->m->calls.items[i];
         if (had.to == to && had.here == here && had.by_class == by_class) return;
     }
-    vec_push(l->m->calls, ((call_made){to, here, by_class}));
+    vec_push(l->m->calls, ((call_made){to, here, by_class, l->reading.line ? l->reading : l->statement ? l->statement->at : l->m->at}));
     gains(l);
 }
 

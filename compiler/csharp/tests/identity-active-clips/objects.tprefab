@@ -1,0 +1,15 @@
+prefab Fighter
+{
+    offered Transform { localPosition = float3(0, 0, 0) };
+    entity Hand
+    {
+        offered Transform { localPosition = float3(0, 1, 0) };
+        Fist { };
+        UnityEngine.Inactive;
+        SetByClips { on = [false, false, false, false, true, true, true, false, false, false] };
+    }
+}
+prefab Start
+{
+    Level { fighter = Fighter };
+}

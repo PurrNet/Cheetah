@@ -393,10 +393,10 @@ namespace PurrNet.Cheetah.CSharp
         // where the slot is declared.
         static AttributeData InheritedMark(ISymbol symbol, string name)
         {
-            if (!(symbol is IMethodSymbol method) || !method.IsOverride || method.OverriddenMethod == null || Array.IndexOf(Entries, name) < 0 && name != "Local")
+            if (!(symbol is IMethodSymbol method) || !method.IsOverride || method.OverriddenMethod == null || Array.IndexOf(MethodMarks, name) < 0 && name != "Local")
                 return null;
             // Its own mark, where it has one, says what it is
-            foreach (var kind in Entries)
+            foreach (var kind in MethodMarks)
                 if (method.GetAttributes().Any(a => a.AttributeClass?.Name == kind + "Attribute" && IsApiSpace(a.AttributeClass.ContainingNamespace)))
                     return null;
             return Attribute(method.OverriddenMethod, name);
@@ -411,7 +411,7 @@ namespace PurrNet.Cheetah.CSharp
             if (!method.IsOverride || method.OverriddenMethod == null)
                 return true;
             var replaced = method.OverriddenMethod;
-            var was = Entries.Where(k => Has(replaced, k)).ToList();
+            var was = MethodMarks.Where(k => Has(replaced, k)).ToList();
             if (was.Count == 1 && was[0] == kind)
             {
                 if (kind == "On" && OnEventType(method) is INamedTypeSymbol own && OnEventType(replaced) is INamedTypeSymbol parent && !Same(own, parent))

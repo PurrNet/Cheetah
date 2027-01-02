@@ -42,6 +42,10 @@ func score_of(table: Dictionary[int, int], who: int) -> int:
 	return table.get(who, 0)
 
 
+func collect(into: Array[int], who: int) -> void:
+	into.append(who)
+
+
 #@on(awarded)
 func _on_awarded(who: int, points: int) -> void:
 	if who != 0:
@@ -98,6 +102,13 @@ func score(sender: int) -> void:
 	for p in vs:
 		if p != 0:
 			total += 1
+	var handed: Array[int] = []   # (of players as the function it goes to puts them there)
+	collect(handed, sender)
+	var taken: Array[int] = []
+	taken.assign(seen)
+	var none: Array[int] = []
+	seen.append_array(none)
+	total += handed.size() + taken.size()
 	Visibility.update_group(group, Audience.from(seen))
 
 

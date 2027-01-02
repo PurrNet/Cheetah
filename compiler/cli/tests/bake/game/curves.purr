@@ -1,0 +1,15 @@
+// Plays the controller of curves.purrbake, whose clip turns a hitbox on for a part of a swing and grows it
+component Hitbox { bool on; float size = 1; }
+event(EarlySpawned) Setup(with Main)
+{
+    var fighter = Spawn(Animator.Animated { controller = Animator.Controller.K_fighter });
+    Spawn(Hitbox { }, Animator.SetByClips { animated = fighter, sets = [Animator.SetByClip { }, Animator.SetByClip { curve = 1, thing = 1, rest = 1 }] });
+}
+[After(Animator.AnimatorStages.Step)]
+system SetHitbox(mut Animator.SetByClips by, mut Hitbox hitbox, World world)
+{
+    if (!world.TryGet<Animator.Animated>(by.animated, out var a)) return;
+    hitbox.on = Animator.CurveOf(a, by.sets[0].curve, by.sets[0].rest, by.sets[0].moved) > 0;
+    hitbox.size = Animator.CurveOf(a, by.sets[1].curve, by.sets[1].rest, by.sets[1].moved);
+}
+scene Main { }

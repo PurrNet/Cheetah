@@ -943,7 +943,7 @@ static void physics_joints_write(emitter *e, node *n, const int depth)
         joint_plan plan;
         joint_plan_of(n, all[i], kinds[i], &plan);
         const int place = ++seen[kinds[i]];
-        if (!plan.type || (plan.connected && !plan.connected->emitted)) {
+        if (!plan.type || (plan.connected && !entity_here(e, plan.connected))) {
             joint_plan_free(&plan);
             continue;
         }

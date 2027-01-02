@@ -89,9 +89,8 @@ static void prediction_expr(const program *p, prediction_uses *u, const expr *e)
         if (e->call == CALL_SPAWN || e->call == CALL_VISIBILITY || e->call == CALL_SNAP
             || e->call == CALL_TASK || e->call == CALL_TASKS || (e->method && e->method->is_extern)
             || (e->call == CALL_SEND && (!e->type_decl || e->type_decl->listeners.count))) u->reaches_others = true;
-        if (e->call == CALL_TASKS) {
-            // CancelAll can also end a task waiting for the named one.
-            if (!e->task_fns.count || e->tasks_call == 2) u->observes_all = true;
+        if (e->call == CALL_TASKS && e->tasks_call == 1) { // (Who ends an entity's tasks with CancelAll learns nothing of them)
+            if (!e->task_fns.count) u->observes_all = true;
             for (int i = 0; i < e->task_fns.count; i++) vec_push(u->observed_tasks, e->task_fns.items[i]);
         }
         if (e->call == CALL_SEND) prediction_event(p, u, e->type_decl);
@@ -173,8 +172,10 @@ static void prediction_code(const program *p, prediction_uses *u, const decl *d)
 // arguments. Only a pure singleton producer can be left to confirmation.
 // Ordinary presentation reads use the confirmed clock for such singletons.
 // A task that resumes independently still needs all its inputs.
-static bool prediction_root(const decl *s, const prediction_uses *u)
+// Where filters alone leave anything out, a client predicts all the match but that.
+static bool prediction_root(const program *p, const decl *s, const prediction_uses *u)
 {
+    if (!p->owned_prediction && p->predict_range <= 0.0) return true;
     if (s->per_entity || s->extern_system || u->writes_all || u->reaches_others) return true;
     for (int i = 0; i < u->writes.count; i++) {
         const decl *d = u->writes.items[i];
@@ -215,7 +216,7 @@ static prediction_plan *prediction_plan_of(gen *g)
     for (int i = 0; i < p->systems.count; i++) {
         const decl *s = p->systems.items[i];
         prediction_code(p, &plan->uses[i], s);
-        if (!prediction_root(s, &plan->uses[i])) plan->skips_globals = true;
+        if (!prediction_root(p, s, &plan->uses[i])) plan->skips_globals = true;
     }
     for (int i = 0; i < g->tasks.count; i++) {
         const decl *fn = g->tasks.items[i].fn;
@@ -270,7 +271,7 @@ static void gen_prediction_selection(gen *g)
         const decl *s = p->systems.items[i];
         const uint64_t bit = UINT64_C(1) << (i & 63);
         if (!s->per_entity) global_elig[i >> 6] |= bit;
-        if (prediction_root(s, &plan->uses[i]) || prediction_produces(&plan->uses[i], &plan->outside))
+        if (prediction_root(p, s, &plan->uses[i]) || prediction_produces(&plan->uses[i], &plan->outside))
             root_bits[i >> 6] |= bit;
     }
     sb_printf(o, "static void purr_predict_select(purr_world *w)\n{\n    uint64_t elig[%d] = {", words);
@@ -436,7 +437,7 @@ static bool prediction_singleton_idle(gen *g, const decl *d)
     const prediction_plan *plan = prediction_plan_of(g);
     bool *const runs = arena_alloc((size_t)p->systems.count * sizeof *runs);
     for (int i = 0; i < p->systems.count; i++) {
-        runs[i] = prediction_root(p->systems.items[i], &plan->uses[i]) || prediction_produces(&plan->uses[i], &plan->outside);
+        runs[i] = prediction_root(p, p->systems.items[i], &plan->uses[i]) || prediction_produces(&plan->uses[i], &plan->outside);
     }
     for (bool more = true; more;) {
         more = false;

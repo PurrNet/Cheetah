@@ -315,10 +315,15 @@ function make(seed, id) {
         last = `Step${k}_#`;
     });
     const laid = pick(["fresh", "m.one"]), kept = rnd(2), worded = rnd(2);
+    const nests = eggs ? rnd(4) : 0; // Eggs of a prefab too, below its root or on it: of one the code names, or of one a value does
+    if (nests) {
+        lines.push(`component Shell_# { int n; }\nprefab Nest_# { Shell_#; entity Under { Egg_# { from = 5, left = 2, had = Item_# { v = 5, log = [1] }, row = [3], name = "nest", word = Word_# { name = "in a nest", said = ["a"] } }; } }\n`
+            + `prefab Roost_# { Shell_# { n = 1 }; Egg_# { from = 6, left = 3, had = Item_# { v = 6 }, name = "roost", word = Word_# { name = "on a roost" } }; }`);
+    }
     if (eggs) {
         lines.push(`component Egg_# { int from; int left; Item_# had; List<int> row; string name; Word_# word; }`);
         lines.push(`[Tick] ${after()}system Lays_#(${kept ? "mut " : ""}Mob_# m)\n{\n    if ((m.n + m.id) % ${eggs} != 0) return;\n${kept || laid === "fresh" ? "    Item_# fresh = Item_# { v = m.n };\n" : ""}`
-            + `    Spawn(Egg_# { from = m.id, left = 1 + m.id % 3, had = ${laid}, row = [m.n, m.id], name = $"egg {m.n}", word = ${worded ? "m.w" : 'Word_# { name = $"of {m.id}", said = [m.t] }'} });\n${kept ? "    m.two = fresh;\n" : ""}}`);
+            + `    Spawn(Egg_# { from = m.id, left = 1 + m.id % 3, had = ${laid}, row = [m.n, m.id], name = $"egg {m.n}", word = ${worded ? "m.w" : 'Word_# { name = $"of {m.id}", said = [m.t] }'} });\n${kept ? "    m.two = fresh;\n" : ""}${["", "    if (m.n % 2 == 0) Spawn(Nest_#);\n", "    if (m.n % 2 == 0) Spawn(Roost_#);\n", "    Prefab<Shell_#> which = m.n % 2 == 0 ? Nest_# : Roost_#;\n    Spawn(which);\n"][nests]}}`);
         last = "Lays_#";
         lines.push(`[Tick] [After(Sum_#)] system Hatches_#(mut Egg_# e)\n{\n    e.left--;\n    e.row = [e.left, e.from];\n    e.name = $"{e.name} {e.left}";\n`
             + `    if (e.left % 2 == 0) e.had = Item_# { v = e.from, log = [e.left] };\n    if (e.left <= 0) this.Destroy();\n}`);
@@ -411,6 +416,9 @@ ${eggs ? `    foreach (var row in eggs)
                 const fresh = item(m.n);
                 more.push({ from: m.id, left: 1 + m.id % 3, had: ${laid}, row: new List(m.n, m.id), name: "egg " + m.n, word: ${worded ? "m.w" : 'word("of " + m.id, new List(m.t))'} });
                 ${kept ? "m.two = fresh;" : ""}
+                const nest = () => more.push({ from: 5, left: 2, had: item(5, new List(1)), row: new List(3), name: "nest", word: word("in a nest", new List("a")) });
+                const roost = () => more.push({ from: 6, left: 3, had: item(6), row: new List(), name: "roost", word: word("on a roost") });
+                ${["", "if (m.n % 2 === 0) nest();", "if (m.n % 2 === 0) roost();", "if (m.n % 2 === 0) nest(); else roost();"][nests]}
             }` : ""}
             let sum = 0;
             for (const m of mobs) {

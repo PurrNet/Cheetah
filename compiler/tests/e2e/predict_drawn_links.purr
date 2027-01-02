@@ -1,0 +1,77 @@
+// Things under others, in a game that predicts a part of itself alone: what a client shows each under (predict_drawn_links_test.c)
+settings
+{
+    maxPlayers = 4;
+#if OWNED
+    prediction = Prediction.Owned;
+#else
+    predictionRange = 25;
+#endif
+}
+
+component Hero { int id; }
+component Thing { int id; }
+
+enum What { Nothing, Put, Destroy, Spawn, Move }
+struct Order { What what; Entity of; Entity under; int number; }
+
+// What the test has the next tick do, in this order
+singleton Orders { Order[4] all; }
+
+// What the views saw of each thing, by its id
+local singleton Seen
+{
+    int[96] shown;
+    Entity[96] under;
+    float3[96] place;
+    int[96] listed; // By how many a thing was found among what they have under them, ...
+    Entity[96] by; // ...the last of them, ...
+    int[96] rank; // ...and after how many others
+    Entity[96] beside;
+}
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    Spawn(Transform { }, Thing { id = 0 }, Hero { id = 0 }, Owner { player = PlayerID(0) });
+    Spawn(Transform { localPosition = float3(500, 0, 0) }, Thing { id = 1 }, Hero { id = 1 }, Owner { player = PlayerID(1) });
+    // Half of them beside the first hero, and the others beside the second
+    for (var i = 2; i < 40; i++) Spawn(Transform { localPosition = float3(i % 2 == 0 ? i * 0.25 : 500 + i * 0.25, i, 0) }, Thing { id = i });
+}
+
+system Apply(mut Orders orders, mut World world)
+{
+    for (var i = 0; i < 4; i++)
+    {
+        var order = orders.all[i];
+        if (order.what == What.Spawn)
+        {
+            var made = Spawn(Transform { localPosition = float3(0, 1, 0) }, Thing { id = order.number });
+            if (world.Exists(order.under)) made.SetParent(order.under, false);
+        }
+        if (!world.Exists(order.of)) continue;
+        if (order.what == What.Put) order.of.SetParent(world.Exists(order.under) ? order.under : default, false);
+        if (order.what == What.Destroy) order.of.Destroy();
+        if (order.what == What.Move) world.Edit<Transform>(order.of, at) { at.localPosition.x = order.number; }
+    }
+    orders = default;
+}
+
+view Look(Thing thing, Transform at, World world, mut Seen seen)
+{
+    seen.shown[thing.id] += 1;
+    seen.under[thing.id] = world.Parent(this);
+    seen.place[thing.id] = at.position;
+    seen.beside[thing.id] = world.NextSibling(this);
+    mut var rank = 0;
+    for (mut var child = world.FirstChild(this); child != default; child = world.NextSibling(child))
+    {
+        rank += 1;
+        if (rank > 200) break;
+        if (!world.TryGet<Thing>(child, out var it)) continue;
+        seen.listed[it.id] += 1;
+        seen.by[it.id] = this;
+        seen.rank[it.id] = rank;
+    }
+}

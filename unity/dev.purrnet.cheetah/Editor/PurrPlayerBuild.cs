@@ -129,8 +129,8 @@ namespace PurrNet.Cheetah.Editor
             // read: a player's build of one that isn't fails, saying so (PurrMeshes)
             PurrMeshes.Export();
             // A player has the scenes as they are saved, which Unity builds it from: purr reads no copy of the editor's
-            // (PurrUnsaved), and the editor's next build writes them again
-            if (PurrUnsaved.Clear()) PurrBuild.Changed();
+            // (PurrUnsaved), and the editor's next build writes them again. It has the settings as the editor does
+            if (PurrUnsaved.WriteForPlayer()) PurrBuild.Changed();
             var development = IsDevelopment(options);
             Run(purr, where, folder, options.target, development);
             LastPurrSeconds = purrWatch.Elapsed.TotalSeconds;

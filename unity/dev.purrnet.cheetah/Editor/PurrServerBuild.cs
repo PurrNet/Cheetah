@@ -191,7 +191,7 @@ namespace PurrNet.Cheetah.Editor
             if (!forPlay)
             {
                 PurrMeshes.Export();
-                if (PurrUnsaved.Clear()) PurrBuild.Changed();
+                if (PurrUnsaved.WriteForPlayer()) PurrBuild.Changed();
             }
 
             PurrToolchain.Wait();

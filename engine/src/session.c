@@ -318,6 +318,7 @@ enum { WELCOME_REWIND = 4, WELCOME_CUT = 8, WELCOME_EDIT = 16 };
 #define COLD_SECONDS 1.0       // A rollback in a client's first second with a world isn't measured: everything is cold, and it's catching up
 #define REPLAY_SAMPLES 5       // Rollbacks' first ticks whose median is what one costs
 #define FAR_STALE_SECONDS 0.25 // How old far entities may get in predicted ticks a confirmed tick keeps (purr_game.near_same)
+#define FILTER_HOLD_SECONDS 0.25 // How long a game's filter has to say no before what it's of is left out (purr_game.ask_filters)
 #define GUESS_SECONDS 0.15     // How long a client guesses that another player's input stays as it was, unless its desc says
 #define SLACK_SECONDS 5.0      // How long a client that never predicts has to have had room to spare before it takes input delay back
 #define SLACK_TICKS 3          // Ticks a frame has to come before its tick is due to count as room to spare
@@ -10897,10 +10898,28 @@ static purr_player_set unguessed(const purr_client *c, const uint32_t tick)
     return known;
 }
 
+// What the game's filters say of `world`, the confirmed one of `tick`, by what they said of the last one: once for each, as
+// a no has to last. Only a client that predicts asks. One that catches up doesn't, and starts from the world it's level with
+static void ask_filters(const purr_client *c, void *world, const uint32_t tick)
+{
+    const purr_game *g = c->game;
+    if (!g->ask_filters || !c->predicts || c->player < 0 || c->catching_up) return;
+    const double hold = FILTER_HOLD_SECONDS * (double)c->tick_rate;
+    const purr_engine *const engine = purr_engine_of(g);
+    const purr_jobs *const loops = engine->loops_enter(c->desc.jobs);
+    g->ask_filters(world, tick > c->verified ? confirmed_world(c) : NULL, purr_player_from_index(c->player),
+                   hold > 1.0 ? (uint32_t)hold : 1u, tick - c->verified);
+    engine->loops_leave(loops);
+}
+
 static bool tag_predicted(const purr_client *c, void *world, uint32_t tick, purr_player_set *near)
 {
     const purr_game *g = c->game;
     const purr_player_id me = purr_player_from_index(c->player);
+    if (g->ask_filters) { // Of one that came whole, or was caught up with, they haven't said anything yet
+        ask_filters(c, (void *)(uintptr_t)confirmed_world(c), c->verified);
+        if (tick == c->verified) g->share_filters(world, confirmed_world(c));
+    }
     if (tick > c->verified && g->predict_ahead) return g->predict_ahead(world, confirmed_world(c), me, near);
     return g->predict_far(world, me, near);
 }
@@ -10984,7 +11003,7 @@ static void run_predicted_in(purr_client *c, void *world, const uint32_t tick, c
     if (arrivals_take(c, world, tick + 1u, false) && g->predict_far) {
         purr_player_set near = {0};
         if (tick >= c->far_from && g->shards->tag_arrivals)
-            g->shards->tag_arrivals(world, world_at(c, tick), purr_player_from_index(c->player), &near);
+            g->shards->tag_arrivals(world, world_at(c, tick), world_at(c, c->verified), purr_player_from_index(c->player), &near);
         else tag_predicted(c, world, tick + 1u, &near);
         purr_players_union(&c->near_players, &near);
     }
@@ -11535,6 +11554,15 @@ static bool can_keep_near(const purr_client *c, uint32_t tick)
         && world_kept(c, tick) && (age <= most || (age <= 2.0 * most && anew_pays(c)));
 }
 
+// The predicted ticks after `tick` stand, as it was confirmed as `near_kept`. Once the next one would have them run again
+// for the age of what they leave out: where none of it changed, or there is none, they're as new as if they had
+static void far_as_new(purr_client *c, const uint32_t tick)
+{
+    const purr_game *g = c->game;
+    if (!g->near_whole || (double)(tick + 1u - c->far_since) <= FAR_STALE_SECONDS * (double)c->tick_rate) return;
+    if (g->near_whole(c->near_kept, world_at(c, tick), &c->near_players, purr_player_from_index(c->player))) c->far_since = tick;
+}
+
 static void load_snapshot(purr_client *c)
 {
     const purr_game *g = c->game;
@@ -11629,6 +11657,7 @@ static void load_snapshot(purr_client *c)
             c->taken_bytes = kept_bytes;
             c->taken_size = kept_size;
         }
+        ask_filters(c, world, tick);
         // A failed attempt to run the first tick already overwrote its
         // prediction. A repair frame skipped it, and later ticks are intact.
         const bool keep = !c->consensus && can_keep_near(c, tick)
@@ -11645,6 +11674,7 @@ static void load_snapshot(purr_client *c)
         free(destroyed);
         preserve_view_slot(c, tick);
         g->copy_world(world_at(c, tick), world);
+        if (g->share_filters) g->share_filters(world_at(c, tick), world);
         note_born(c, world, tick, tick - from); // None of these ticks ran here. This is the nearest to where it began there is
         free_world(g, world);
         free(world);
@@ -12301,6 +12331,13 @@ static void play_through(purr_client *c, const uint32_t minimum)
                 ? c->game->client_hash(world_at(c, tick + 1u), purr_player_from_index(c->player))
                 : hash_of(c->game, world_at(c, tick + 1u), c->desc.jobs);
             ok = check_endpoint(c, f, frame_hash(f), hash);
+            if (ok) ask_filters(c, world_at(c, tick + 1u), tick + 1u);
+            // The ticks after it may leave out what wasn't yet in this one, which a filter says yes to now
+            if (ok && c->game->filters_turned && c->far_from < c->ahead && world_kept(c, c->ahead)
+                && c->game->filters_turned(world_at(c, c->ahead), world_at(c, tick + 1u), purr_player_from_index(c->player))) {
+                stale = true;
+                stale_count++;
+            }
         } else {
             // A tick it had predicted runs again here, with what the server says: a host's profile counts it so, as it
             // does the predicted ones after it (predict_from)
@@ -12326,10 +12363,14 @@ static void play_through(purr_client *c, const uint32_t minimum)
             if (profile) profile->again = false;
             finish_view_rewrite(c, tick + 1u);
             arrivals_note(c, world_at(c, tick + 1u), tick + 1u);
+            if (ok) ask_filters(c, world_at(c, tick + 1u), tick + 1u);
             if (profile) profile_rollback(c, profile, rollback_began);
             if (ok && ((whole_shard && predicted_hash == hash)
                        || (near_kept && keep_near(c, c->near_kept, world_at(c, tick + 1u), tick + 1u)))) {
-                if (near_kept) c->far_from = tick + 1u; // The ticks after it stand, run as they were
+                if (near_kept) { // The ticks after it stand, run as they were
+                    c->far_from = tick + 1u;
+                    far_as_new(c, tick + 1u);
+                }
                 else { // By its hash alone. What was guessed in the ticks after it hasn't been looked at: none of them goes unrun
                     if (c->input_guessed <= tick) c->input_guessed = tick + 1u;
                     if (c->let_go <= tick) c->let_go = tick + 1u;
@@ -13479,6 +13520,8 @@ static const void *drawn_world(const purr_client *client, const uint32_t tick)
     if (!c->far_drawn) c->far_drawn = purr_alloc_zeroed(1, g->world_size);
     if (c->far_drawn_update != c->updates || c->far_drawn_tick != tick) {
         g->copy_world(c->far_drawn, world_at(c, tick));
+        if (tick == c->verified) ask_filters(c, world_at(c, tick), tick);
+        if (g->share_filters) g->share_filters(c->far_drawn, world_at(c, tick));
         g->predict_far(c->far_drawn, purr_player_from_index(c->player), NULL);
         c->far_drawn_update = c->updates;
         c->far_drawn_tick = tick;
@@ -15388,6 +15431,7 @@ static void client_set_game(purr_client *c, const purr_game *game)
     }
     drop_taken(c); // Loaded by the last build's code
     anew_drop(c);  // What its ticks beside recorded too
+    for (uint32_t i = 0; c->game->share_filters && i < c->ring; i++) c->game->share_filters(c->worlds[i], NULL); // ...and what its filters said
     forget_born(c);
     c->desc.game = game;
     c->game = game;

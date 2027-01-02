@@ -957,6 +957,9 @@ namespace PurrNet.Cheetah.CodeGen
             }
 
             foreach (var m in lowered.ToList()) Walk(m, simCalled);
+            // A [ShouldPredict] method is the simulation's to call, and plain C# may call it too, as it may a helper
+            foreach (var m in allMethods)
+                if (Marked(m, "ShouldPredictAttribute") && simCalled.Add(m)) Walk(m, simCalled);
             // BehaviorTree<T> static field initializers live in .cctor and reference leaf
             // lambdas in compiler-generated <>c closures.
             foreach (var m in allMethods)

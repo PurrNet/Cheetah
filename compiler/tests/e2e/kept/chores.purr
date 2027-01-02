@@ -1,0 +1,154 @@
+// Workers all over who begin a chore now and then, hurry when a hero is beside them, and drop all they're at: what waits of
+// those a client predicts goes on as it began, one after another, however many of the others' begin and end meanwhile. And a
+// bell that heroes ring, which goes by the order its tasks go on in, and nothing by it: one at the edge may ring it too. With
+// PAUSES workers rest most of the time, and only end what they began, go or come
+
+component Worker
+{
+    [Position] float2 at;
+    float2 way;
+    int begun;
+    int done;
+    int rest;
+    int left; // Chores until it goes, and another comes beside it
+    [Native] long tainted;
+}
+
+singleton Bell { int rung; int last; }
+
+event Hurry { int ticks; }
+
+// In how many of each 200 ticks the workers work
+#if PAUSES
+const int busy = 61;
+#else
+const int busy = 200;
+#endif
+bool Paused(Time time) { return time.tick % 200 >= busy; }
+
+Worker Another(mut Random random, float2 at) { return Worker { at = at, way = Anywhere(random, 0.08), left = 2 + random.NextInt(8) }; }
+
+event(EarlySpawned) Fill(with Main)
+{
+    mut var random = Random(Random.NextInt(1000000));
+    var count = 6 + random.NextInt(50);
+    for (var i = 0; i < count; i++) Spawn(Another(random, Anywhere(random, 38)));
+}
+
+async void Chore(mut Worker worker, int ticks)
+{
+    worker.begun += 1;
+    await Wait.Ticks(ticks);
+    worker.way = float2(worker.way.y, -worker.way.x);
+    await Wait.Ticks(1 + ticks / 2);
+    worker.done += ticks;
+    worker.left -= 1;
+}
+
+async event(Hurry hurry) Rush(mut Worker worker)
+{
+    worker.way *= 1.5;
+    await Wait.Ticks(hurry.ticks);
+    worker.way /= 1.5;
+    worker.done += 1000;
+}
+
+async void Toll(mut Bell bell, int number, int ticks)
+{
+    await Wait.Ticks(ticks);
+    bell.rung += 1;
+    bell.last = bell.last * 31 + number;
+}
+
+event(Spawned) Arrive(mut Worker worker) { Chore(worker, 3 + worker.left); }
+
+[Before(Drive)]
+system Mark(mut Hero hero, query (Worker w, with Far) far, query (Worker w) all, query (Hero h, with Far) heroes, Time time)
+{
+    if (Paused(time)) return;
+    foreach (var row in far) if (Within(row.w.at, hero.at, 2)) hero.tainted = time.tick + 1;
+    foreach (var row in all) if (row.w.tainted != 0 && Within(row.w.at, hero.at, 2)) hero.tainted = time.tick + 1;
+    foreach (var row in heroes) if (Within(row.h.at, hero.at, 2)) hero.tainted = time.tick + 1;
+}
+
+[After(Mark), Before(Drive)]
+system MarkWorkers(mut Worker worker, query (Hero h, with Far) far, query (Hero h) all, Time time)
+{
+    if (Paused(time)) return;
+    foreach (var row in far) if (Within(row.h.at, worker.at, 3)) worker.tainted = time.tick + 1;
+    foreach (var row in all) if (row.h.tainted != 0 && Within(row.h.at, worker.at, 3)) worker.tainted = time.tick + 1;
+}
+
+[After(Drive)]
+system Work(mut Worker worker, query (Hero h) heroes, Time time)
+{
+    if (Paused(time)) return;
+    worker.at += worker.way;
+    if (Math.Abs(worker.at.x) > 38) worker.way.x = -worker.way.x;
+    if (Math.Abs(worker.at.y) > 38) worker.way.y = -worker.way.y;
+    worker.at = float2(Closer(worker.at.x), Closer(worker.at.y));
+    if (Random.NextInt(25) == 0) Chore(worker, 4 + Random.NextInt(40));
+    if (Random.NextInt(150) == 0) Task.CancelAll(this);
+    if (worker.rest > 0) worker.rest -= 1;
+    foreach (var row in heroes)
+    {
+        if (worker.rest > 0 || Math.LengthSq(row.h.at - worker.at) > 9) continue;
+        worker.rest = 40;
+        this.Send(Hurry { ticks = 6 + Random.NextInt(20) });
+    }
+#if !PAUSES
+    if (worker.left > 0) return;
+    mut var random = Random(Random.NextInt(1000000));
+    mut var other = Another(random, worker.at + Anywhere(random, 2));
+    other.tainted = worker.tainted;
+    Spawn(other);
+    this.Destroy();
+#endif
+}
+
+#if PAUSES
+// Some go, and others come, while nothing else changes
+[After(Work)]
+system Retire(Worker worker)
+{
+    if (worker.left <= 0 && Random.NextInt(20) == 0) this.Destroy();
+}
+
+[After(Retire)]
+system Hire(with Main)
+{
+    if (Random.NextInt(12) != 0) return;
+    mut var random = Random(Random.NextInt(1000000));
+    Spawn(Another(random, Anywhere(random, 38)));
+}
+#endif
+
+// Heroes see what the workers beside them did
+[After(Work)]
+system Watch(mut Hero hero, query (Worker w) workers, Time time)
+{
+    if (Paused(time)) return;
+    foreach (var row in workers) if (Math.LengthSq(row.w.at - hero.at) < 4) hero.hits = hero.hits * 3 + row.w.done + row.w.begun;
+}
+
+[After(Watch)]
+system Ring(Controls input, mut Hero hero, with Owner, mut Bell bell, Time time)
+{
+    if (Paused(time)) return;
+    if (hero.cooling > 0) { hero.cooling -= 1; return; }
+    if (!input.act) return;
+    hero.cooling = 90;
+    Toll(bell, hero.number, 20 - hero.number * 4);
+    Toll(bell, hero.number + 4, 12);
+}
+
+view LookWorkers(Worker it, mut Looked looked) { looked.rows += 1; looked.sum += Told(it.at); }
+
+#if FILTERS
+// The game's own filter goes by what the chores change, or by the clock, which turns while all else may stand still (checker.c
+// asks the same, in says_of)
+predict Busy(Worker worker, Time time, PlayerID player)
+{
+    return worker.begun % 3 == 0 ? time.tick / 70 % 2 == 0 : worker.done % 2 == 0;
+}
+#endif

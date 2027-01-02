@@ -222,12 +222,7 @@ static void axes_read(project *p, const json *facts)
 static axis_entry *axes_of_project(const project *p, int *count, bool *file)
 {
     const input_names *in = p->input;
-    char *path = grab(p->project_length + 64);
-    memcpy(path, p->assets, p->project_length);
-    strcpy(path + p->project_length, "ProjectSettings/InputManager.asset");
-    size_t size = 0;
-    char *body = disk_read(path, &size);
-    free(path);
+    char *body = settings_text(p, "InputManager.asset");
     yaml_file f;
     memset(&f, 0, sizeof f);
     const yaml_node *axes = NULL;

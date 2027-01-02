@@ -64,13 +64,14 @@ namespace Yard2D.EditorTests
         public void NothingIsLeftOutOfTheSimulation() => SaysOnlyWhatItHasTo("the build has nothing else to say");
 
         // All it says is of one box in the Sizes2D scene, which Auto Tiling makes as wide as its sprite and whose class sizes
-        // colliders, and of the state of the Looks2D scene's that has no clip and leaves its bones as they were
+        // colliders, and of the states of the Looks2D and the Hitboxes2D scene's that have no clip and leave their bones as
+        // they were
         static void SaysOnlyWhatItHasTo(string what)
         {
             what += ":\n" + string.Join("\n", PurrBuild.Messages.Select(m => m.text));
-            Assert.AreEqual(2, PurrBuild.Messages.Count, what);
+            Assert.AreEqual(3, PurrBuild.Messages.Count, what);
             Assert.IsTrue(PurrBuild.Messages.Any(m => m.text.Contains("ShapedTile (\"ShapedTile\") has a BoxCollider2D with Auto Tiling whose size your code uses, ")), what);
-            Assert.IsTrue(PurrBuild.Messages.Any(m => m.text.Contains("Off has Write Defaults off in the state Still, ")), what);
+            Assert.AreEqual(2, PurrBuild.Messages.Count(m => m.text.Contains("Off has Write Defaults off in the state Still, ")), what);
         }
 
         // A checkout or a copy gives a file a new date and the same content. Unity goes by the content, so nothing is

@@ -23,7 +23,7 @@ interface Use {
     readonly at: ts.Node;
 }
 
-interface Draw extends Use, Pick<Drawn, "first" | "sets" | "once"> {
+interface Draw extends Use, Pick<Drawn, "first" | "sets" | "once" | "lasts"> {
     readonly moves: boolean;
 }
 
@@ -141,8 +141,44 @@ export class Views {
             if (this.calls.of(f as ts.MethodDeclaration).some(call => this.isInMatch(call) && !ts.findAncestor(call, n => found.has(n as ts.Statement) || this.isDrawing(n)))) this.own.add(f);
         }
         if (this.own.size > all) return null;
-        const views = lists.flatMap(({ list, always }) => this.together(list, always, found)), wrapped = new Set<ts.Node>(views.flatMap(v => v.lines));
-        return { views: views.filter(v => !ts.findAncestor(v.lines[0]!.parent, p => wrapped.has(p))), left };
+        const together = lists.flatMap(({ list, always }) => this.together(list, always, found)), wrapped = new Set<ts.Node>(together.flatMap(v => v.lines)), views = together.filter(v => !ts.findAncestor(v.lines[0]!.parent, p => wrapped.has(p)));
+        return { views, left: [...left, ...this.lasting(views, found)] };
+    }
+
+    /**
+     * Looks that stay as a line sets them once, `this.mesh.visible = false` of `collect()`, and that no tick sets again: who joins after
+     * that line has run sees the thing as it was made.
+     */
+    private lasting(views: readonly View[], found: ReadonlyMap<ts.Statement, Does>): Note[] {
+        const every = views.map(v => this.isSteady(ts.findAncestor(v.lines[0]!, n => this.runs.has(n))!)), again = new Map<ts.Symbol, Set<string>>();
+        for (const [i, v] of views.entries()) if (every[i] && ts.isFunctionLike(v.lines[0]!.parent.parent)) {
+            for (const { of, sets } of v.lines.flatMap(s => found.get(s)!.draws)) for (const name of sets) (again.get(of) ?? again.set(of, new Set()).get(of)!).add(name);
+        }
+        return views.flatMap((v, i) => {
+            const line = every[i] ? undefined : v.lines.find(s => found.get(s)!.draws.some(d => d.lasts && !d.sets.some(name => again.get(d.of)?.has(name))));
+            return line && !isLast(v.lines.at(-1)!) ? [{ file: line.getSourceFile(), at: line.getStart(), message: "A player who joins later doesn't see this. Keep it in a field and show it in a @view." }] : [];
+        });
+    }
+
+    /** Whether `f` runs in each tick: it's one, it's handed how long a frame took, or one has a line that calls it whatever it asks. */
+    private isSteady(f: ts.Node): boolean {
+        const had = this.steady.get(f);
+        if (had !== undefined) return had;
+        this.steady.set(f, false);
+        const is = this.ticks.has(f) ? !(ts.canHaveDecorators(f) && ts.getDecorators(f)?.some(d => /^@(?:on|onChanged|command)\b/.test(d.getText())))
+            : ts.isMethodDeclaration(f) && (f.parameters.some(p => /^_?(?:dt|delta(?:Time|Ms)?|elapsed)$/i.test(p.name.getText())) || this.calls.of(f).some(call => {
+                const by = ts.findAncestor(call, n => this.runs.has(n)), s = by && ts.findAncestor(call, n => n.parent === (by as ts.FunctionLikeDeclaration).body);
+                return !!s && !ts.isIfStatement(s) && !ts.isSwitchStatement(s) && this.isSteady(by);
+            }));
+        this.steady.set(f, is);
+        return is;
+    }
+
+    private readonly steady = new Map<ts.Node, boolean>();
+
+    /** Whether the page calls `f` too, as the function that makes a sprite does: it draws what there is then. */
+    private isPagesToo(f: ts.FunctionLikeDeclaration): boolean {
+        return ts.isMethodDeclaration(f) && this.calls.of(f).some(call => !ts.findAncestor(call, n => isView(n) || this.runs.has(n)));
     }
 
     /** Whether `f` sets a field of its object's that isn't the page's, or changes a list there. */
@@ -222,7 +258,7 @@ export class Views {
         if (drawn) {
             const root = this.root(drawn.root, does);
             if (root === null || drawn.moves && !this.isPart(root) && !this.isOnlyLook(root)) return false;
-            if (root) does.draws.push({ ...root, first: root.first ?? drawn.first, sets: root.first ? [...drawn.sets, root.first] : drawn.sets, once: drawn.once, moves: drawn.moves });
+            if (root) does.draws.push({ ...root, first: root.first ?? drawn.first, sets: root.first ? [...drawn.sets, root.first] : drawn.sets, once: drawn.once, moves: drawn.moves, lasts: drawn.lasts });
             return drawn.given.every(g => this.reads(g, does));
         }
         // this.hp > 3 ? this.bar.show() : this.bar.hide(); and this.isHit && this.flash();
@@ -238,7 +274,8 @@ export class Views {
         if (!to?.body || to.getSourceFile().isDeclarationFile || !(!on || this.reads(on, does)) || !e.arguments.every(g => this.reads(g, does))) return false;
         const own = this.function(to);
         if (!own || [to, ...own.runs].some(f => this.isBetween(f))) return false;
-        does.draws.push(...own.draws);
+        const isShown = this.isPagesToo(to);
+        does.draws.push(...own.draws.map(d => isShown ? { ...d, lasts: false } : d));
         does.uses.push(...own.uses);
         for (const f of [to, ...own.runs]) does.runs.add(f);
         return true;
@@ -534,6 +571,12 @@ function isFresh(e: ts.Expression): boolean {
     e = bare(e);
     if (ts.isNewExpression(e)) return true;
     return ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && (e.expression.name.text === "clone" || isFresh(e.expression.expression));
+}
+
+/** Whether the thing is gone after `s`: a line under it there is `this.destroy()`. */
+function isLast(s: ts.Statement): boolean {
+    const { statements } = s.parent as ts.Block;
+    return !!statements && statements.slice(statements.indexOf(s) + 1).some(one => ts.isExpressionStatement(one) && /^this\s*\.\s*destroy\(/.test(one.getText()));
 }
 
 /** Whether `s` may end the tick, or the turn of a loop. */

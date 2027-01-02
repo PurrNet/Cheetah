@@ -22,20 +22,11 @@ static void sample(void *user, const uint32_t tick, void *input)
 static bool find_item(const void *world_v, const int32_t kind, Item *out)
 {
     const purr_world *w = world_v;
-    if (!w) return false;
-    for (uint32_t r = 0u; r < w->arch0_Item_Transform.count; r++) {
-        const purr_entity *ent = purr_table_column(&w->arch0_Item_Transform, &purr_columns_arch0_Item_Transform,
-                                                   r >> purr_columns_arch0_Item_Transform.shift, 0u);
-        if (purr_row_gone(&ent[r & ((1u << purr_columns_arch0_Item_Transform.shift) - 1u)])) continue;
-        const Item it = PURR_AT(w, arch0_Item_Transform, Item, r);
-        if (it.kind == kind) { *out = it; return true; }
-    }
-    for (uint32_t r = 0u; r < w->arch2_Owner_Item_Transform.count; r++) {
-        const purr_entity *ent = purr_table_column(&w->arch2_Owner_Item_Transform, &purr_columns_arch2_Owner_Item_Transform,
-                                                   r >> purr_columns_arch2_Owner_Item_Transform.shift, 0u);
-        if (purr_row_gone(&ent[r & ((1u << purr_columns_arch2_Owner_Item_Transform.shift) - 1u)])) continue;
-        const Item it = PURR_AT(w, arch2_Owner_Item_Transform, Item, r);
-        if (it.kind == kind) { *out = it; return true; }
+    for (uint32_t i = 0u; w && i < purr_entity_slots_used(&w->entities); i++) {
+        const purr_entity e = purr_entity_in_slot(&w->entities, i);
+        if (!purr_has_Item(w, e) || purr_get_Item(w, e).kind != kind) continue;
+        *out = purr_get_Item(w, e);
+        return true;
     }
     return false;
 }
@@ -90,13 +81,13 @@ static void rig_stop(rig *r)
     purr_loopback_destroy(r->net);
 }
 
-PURR_TEST(predict_owned_pickup_moves_next_predicted_tick)
+static void check_starts(const int32_t kind)
 {
     rig r;
-    rig_start(&r, 1);
+    rig_start(&r, kind);
     const purr_client_status before = purr_client_status_of(r.clients[0]);
     Item it = {0};
-    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), 1, &it));
+    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), kind, &it));
     const int32_t base_moved = it.moved;
 
     // Schedule pick-up on the next predicted tick; observe 4 predicted ticks later,
@@ -107,7 +98,7 @@ PURR_TEST(predict_owned_pickup_moves_next_predicted_tick)
     PURR_REQUIRE(r.drv.fired);
     PURR_REQUIRE(after.verified_tick < r.drv.trigger_tick);
     PURR_REQUIRE(after.predicted_tick >= r.drv.trigger_tick + 4u);
-    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), 1, &it));
+    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), kind, &it));
     // Must advance on every predicted tick after trigger_tick (starting trigger_tick + 1).
     const int32_t want_delta = (int32_t)(after.predicted_tick - (r.drv.trigger_tick + 1u));
     PURR_CHECK(it.moved - base_moved == want_delta);
@@ -115,13 +106,49 @@ PURR_TEST(predict_owned_pickup_moves_next_predicted_tick)
     rig_stop(&r);
 }
 
+PURR_TEST(predict_owned_pickup_moves_next_predicted_tick)
+{
+    check_starts(1);
+}
+
 PURR_TEST(predict_owned_parent_pickup_moves_next_predicted_tick)
 {
+    check_starts(2);
+}
+
+PURR_TEST(predict_owned_part_moves_next_predicted_tick)
+{
+    check_starts(5);
+}
+
+// What a predicted tick spawns for the player runs with its parts from then on, and comes out the same once it's confirmed
+PURR_TEST(predict_owned_spawned_with_a_part_moves_with_it)
+{
     rig r;
-    rig_start(&r, 2);
+    rig_start(&r, 7);
+    r.drv.trigger_tick = purr_client_status_of(r.clients[0]).predicted_tick;
+    for (int k = 0; k < 60; k++) {
+        rig_step(&r);
+        const purr_client_status at = purr_client_status_of(r.clients[0]);
+        Item whole = {0}, part = {0};
+        const void *const seen = purr_client_world(r.clients[0]);
+        const bool made = find_item(seen, 8, &whole);
+        PURR_REQUIRE(find_item(seen, 7, &part) == made);
+        if (at.predicted_tick > r.drv.trigger_tick + 1u) PURR_REQUIRE(made);
+        PURR_REQUIRE(part.moved == whole.moved);
+        PURR_REQUIRE(at.resyncs == 0u);
+    }
+    PURR_CHECK(purr_client_status_of(r.clients[0]).verified_tick > r.drv.trigger_tick + 20u);
+    rig_stop(&r);
+}
+
+static void check_stops(const int32_t kind)
+{
+    rig r;
+    rig_start(&r, kind);
     const purr_client_status before = purr_client_status_of(r.clients[0]);
     Item it = {0};
-    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), 2, &it));
+    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), kind, &it));
     const int32_t base_moved = it.moved;
 
     r.drv.trigger_tick = before.predicted_tick;
@@ -130,31 +157,26 @@ PURR_TEST(predict_owned_parent_pickup_moves_next_predicted_tick)
     PURR_REQUIRE(r.drv.fired);
     PURR_REQUIRE(after.verified_tick < r.drv.trigger_tick);
     PURR_REQUIRE(after.predicted_tick >= r.drv.trigger_tick + 4u);
-    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), 2, &it));
-    const int32_t want_delta = (int32_t)(after.predicted_tick - (r.drv.trigger_tick + 1u));
-    PURR_CHECK(it.moved - base_moved == want_delta);
+    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), kind, &it));
+    // Item ran on trigger_tick itself (still owned before tick), then stopped on trigger_tick + 1..end.
+    PURR_CHECK(it.moved - base_moved == 1);
     PURR_CHECK(after.resyncs == 0u);
     rig_stop(&r);
 }
 
 PURR_TEST(predict_owned_giveaway_stops_predicting_next_tick)
 {
-    rig r;
-    rig_start(&r, 3);
-    const purr_client_status before = purr_client_status_of(r.clients[0]);
-    Item it = {0};
-    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), 3, &it));
-    const int32_t base_moved = it.moved;
+    check_stops(3);
+}
 
-    r.drv.trigger_tick = before.predicted_tick;
-    for (int k = 0; k < 5; k++) rig_step(&r);
-    const purr_client_status after = purr_client_status_of(r.clients[0]);
-    PURR_REQUIRE(r.drv.fired);
-    PURR_REQUIRE(after.verified_tick < r.drv.trigger_tick);
-    PURR_REQUIRE(after.predicted_tick >= r.drv.trigger_tick + 4u);
-    PURR_REQUIRE(find_item(purr_client_world(r.clients[0]), 3, &it));
-    // Item ran on trigger_tick itself (still owned before tick), then stopped on trigger_tick + 1..end.
-    PURR_CHECK(it.moved - base_moved == 1);
-    PURR_CHECK(after.resyncs == 0u);
-    rig_stop(&r);
+// What it was under had it predicted, and it has no parent at all now
+PURR_TEST(predict_owned_put_down_stops_predicting_next_tick)
+{
+    check_stops(4);
+}
+
+// ...nor is it part of anything now
+PURR_TEST(predict_owned_part_of_nothing_stops_predicting_next_tick)
+{
+    check_stops(6);
 }

@@ -82,7 +82,7 @@ static void check_border(const purr_world *here, const purr_world *source, purr_
     purr_write_u64(&m, e.lineage);
     PURR_REQUIRE(api->receive(&local, m.data, m.size));
     PURR_CHECK(!purr_has_Block(&local, e));
-#ifdef GHOST_RANGE
+#if defined(GHOST_RANGE) || defined(GHOST_FILTERS)
     const bool far = purr_get_Block(here, e).at.y == 8;
 #else
     const bool far = true; // Neither block belongs to this player.
@@ -177,6 +177,53 @@ static void check_border(const purr_world *here, const purr_world *source, purr_
 }
 #endif
 
+#ifdef GHOST_FILTERS
+// What's left out of a run that starts from `confirmed`, with what its neighbour has said since in the world already
+static void check_run(const purr_world *confirmed, const purr_world *then)
+{
+    const purr_player_id player = purr_player_from_index(0);
+    purr_world known = {0}, run = {0};
+    purr_world_copy(&known, confirmed);
+    purr_world_copy(&run, then);
+    purr_game_api.ask_filters(&known, NULL, player, 15, 1);
+    purr_game_api.share_filters(&run, &known);
+    purr_game_api.predict_far(&run, player, NULL);
+    int blocks = 0, wrong = 0;
+    for (uint32_t i = 0; i < purr_entity_slots_used(&run.entities); i++) {
+        const purr_entity e = purr_entity_in_slot(&run.entities, i);
+        if (!purr_has_Block(&run, e)) continue;
+        const int y = (int)purr_get_Block(&run, e).at.y;
+        blocks++;
+        wrong += purr_has_purr_far(&run, e) != (y % 2 != 0 || y == 8);
+    }
+    PURR_CHECK(blocks >= 16 && !wrong);
+    purr_world_free(&run);
+    purr_world_free(&known);
+}
+
+// A ghost that went, or came, moves others to another row: each keeps what the filter said of it, and a new one is asked
+static void check_rows(const purr_world *here, purr_entity e)
+{
+    purr_world local = {0};
+    purr_world_copy(&local, here);
+    purr_writer m = {.grows = true};
+    purr_write_u8(&m, PURR_SHARD_GHOSTS);
+    purr_write_u32(&m, (uint32_t)purr_get_purr_ghost(here, e).source);
+    purr_write_u32(&m, 0);
+    purr_write_u32(&m, 0);
+    purr_write_u32(&m, 1);
+    purr_write_u64(&m, e.birth);
+    purr_write_u64(&m, e.lineage);
+    PURR_REQUIRE(purr_game_api.shards->receive(&local, m.data, m.size));
+    PURR_CHECK(!purr_has_Block(&local, e));
+    check_run(here, here);
+    check_run(here, &local);
+    check_run(&local, here);
+    free(m.data);
+    purr_world_free(&local);
+}
+#endif
+
 // The same ghost is near here and far there. Neither the source tags nor a change
 // to the shard's bookkeeping may slip through the comparison.
 static void check_source(const purr_world *here, const purr_world *source, purr_entity e)
@@ -192,7 +239,11 @@ static void check_source(const purr_world *here, const purr_world *source, purr_
     PURR_CHECK(api->predicted_hash(&local) != purr_world_hash(here));
 #else
     Block block = purr_get_Block(&home, e);
+#ifdef GHOST_FILTERS
+    block.at.y = 8; // What the filter says no to
+#else
     block.at.x = 30;
+#endif
     PURR_CHECK(purr_set_Block(&home, e, block));
     purr_game_api.predict_far(&home, purr_player_from_index(0), NULL);
     PURR_CHECK(purr_has_purr_far(&home, e) && !purr_has_purr_far(&local, e));
@@ -272,6 +323,9 @@ static void play(const bool spreads)
 #ifndef GHOST_ALL
             if (i == 120 && (purr_get_Block(w, e).at.y == 8 || purr_get_Block(w, e).at.y == 0))
                 check_border(q, purr_shards_world(server, 2), e);
+#endif
+#ifdef GHOST_FILTERS
+            if (i == 120) check_rows(q, e);
 #endif
 #ifdef GHOST_RANGE
             if (purr_get_Block(w, e).at.y == 1) crossing = e;

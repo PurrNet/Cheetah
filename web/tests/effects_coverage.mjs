@@ -22,6 +22,7 @@ const web = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const { Frontend } = await import(pathToFileURL(join(web, 'packages', 'vite', 'dist', 'lower', 'index.js')));
 const { originAt } = await import(pathToFileURL(join(web, 'packages', 'vite', 'dist', 'lower', 'out.js')));
 const { harmlessNames, isHarmless } = await import(pathToFileURL(join(web, 'packages', 'vite', 'dist', 'lower', 'harmless.js')));
+const { actingNames } = await import(pathToFileURL(join(web, 'packages', 'vite', 'dist', 'lower', 'filters.js')));
 const { default: ts } = await import(pathToFileURL(join(web, 'node_modules', '@typescript', 'typescript6', 'lib', 'typescript.js')));
 const game = join(web, 'tests', '.out', 'effects_coverage'), file = join(game, 'src', 'uses.ts');
 const cheetah = join(web, 'packages', 'cheetah', 'dist', 'index.d.ts').replaceAll('\\', '/');
@@ -217,21 +218,24 @@ use('Navigation.setObstacle', null, () => `Navigation.setObstacle(${callOf('Uses
 use('text', 'string', () => `\`\${${callOf('i32')}} \${${callOf('f32')}} \${${callOf('Vec3')}}\``, false);
 
 // ---------------------------------------------------------------------------
-// The one list of what does nothing (lower/harmless.ts): each name is a member there is, and what isn't on it does something
+// The one list of what does nothing (lower/harmless.ts): each name is a member there is, and what isn't on it does something.
+// What a @shouldPredict method can't call (lower/filters.ts) is there too
 
 function onlyListedIsHarmless() {
     const there = new Set();
-    const under = (node, names, source) => ts.forEachChild(node, at => {
+    const under = (node, names, source, holder) => ts.forEachChild(node, at => {
         const name = at.name && !ts.isParameter(at) ? at.name.text : ts.isCallSignatureDeclaration(at) ? '()' : null;
         const full = [...names, name].join('.');
         if (name) there.add(full);
+        if (name && holder) there.add(`${holder}.${full}`); // (`Match.send`, of `const Match: { send ... }`)
         // One that is given a list or an object it may write in: these only read it, and so do Vec3's and the like
         if (name && ts.isFunctionLike(at) && harmlessNames.includes(full) && !/^(?:Readonly)?Array\.(?:concat|flat)$|^String\.(?:localeCompare|replace|split)$/.test(full))
             for (const { type, dotDotDotToken: rest } of at.parameters) if (type && !rest && !ts.isFunctionTypeNode(type) && !ts.isConstructorTypeNode(type) && /\[\]|^\{|^(?:Array|Map|Set|Record|Uint8Array)\b|\bobject\b/.test(type.getText(source))) wrong.push(`FAIL harmless.ts lists \`${full}\`, which may write in what it's given`);
-        if (!ts.isFunctionLike(at)) under(at, name && !ts.isVariableDeclaration(at) ? [...names, name] : names, source);
+        if (!ts.isFunctionLike(at)) under(at, name && !ts.isVariableDeclaration(at) ? [...names, name] : names, source, ts.isVariableDeclaration(at) ? name : holder);
     });
     for (const source of ts.createProgram([cheetah], ts.parseJsonConfigFileContent({ compilerOptions: { ...options, lib: ['ESNext'] } }, ts.sys, game).options).getSourceFiles()) under(source, [], source);
     for (const name of harmlessNames) if (!there.has(name.replace('new ', ''))) wrong.push(`FAIL harmless.ts lists \`${name}\`, which is nowhere`);
+    for (const name of actingNames) if (!there.has(name)) wrong.push(`FAIL filters.ts lists \`${name}\`, which is nowhere`);
 
     // The game's own with a listed name, and members that no list has
     const at = join(game, 'src', 'unlisted.ts');

@@ -3,7 +3,8 @@
 ## racer (racer.gd), turns it, shoots twice and names it. On both machines the match must have run each function its
 ## attributes give it, the racer's tick in the order `@after` says; this machine what `@local` says, as predicted and once
 ## the server confirmed it, in the racer, in its component and for the whole match's signals; a command only what its
-## `@with_ownership` allows, and `@sender` must be who sent it. A node the match removed hears nothing more.
+## `@with_ownership` allows, and `@sender` must be who sent it. A node the match removed hears nothing more. Of the drones
+## and the beacons the client predicts the ones `#@should_predict` says yes to for its player, and no other.
 extends SceneTree
 
 const PORT := 45883
@@ -26,6 +27,7 @@ class Hand:
 	var pressed_at := -100
 
 	func play(runner: PurrRunner, yaw: float, called: String) -> void:
+		runner.get_viewport().get_camera_3d().position.x = -5.0 * signf(yaw)   # which beacon is on this player's side
 		var racers := Simulated.find_all(load(RACER))
 		if racers.size() != 2 or runner.packet == null:
 			return
@@ -97,6 +99,9 @@ static func seen(runner: PurrRunner, host_called: String, guest_called: String, 
 		return "the track heard %s, %s and %s of the two who joined" % [track._joined, track._back, track._sure]
 	if track.heard != 2 or track._rung != [1, 2]:
 		return "the bell rang 1, then 2: the match heard %d rings, and this machine %s once confirmed" % [track.heard, track._rung]
+	var apart := _apart(runner.get_tree().current_scene, server)
+	if apart != "":
+		return apart
 	var bystander: Array = Engine.get_main_loop().get_meta(&"bystander", [])
 	if bystander != [1, "gone"]:
 		return "a node removed between two rings heard %s: the first, and its own end" % [bystander]
@@ -129,6 +134,15 @@ static func seen(runner: PurrRunner, host_called: String, guest_called: String, 
 			return "`#@command @dev @local` made no command of the console"
 		said.append("%s turned %s" % [r.called, r.turned])
 	return "ok " + ", ".join(said)
+
+
+# "" where the client is ahead of the server with the drone and the beacon that are its player's, and with no other
+static func _apart(rig: Node, server: bool) -> String:
+	var ages := ["HostsDrone", "HostsBeacon", "GuestsDrone", "GuestsBeacon"].map(func(called: String) -> int: return rig.get_node(called).age)
+	if ages[0] != ages[1] or ages[2] != ages[3] or (ages[2] != ages[0] if server else ages[2] <= ages[0]):
+		return "the drones and the beacons had %s ticks, the host's two first: %s" % [ages,
+			"the server has each as old as the others" if server else "the guest's two are predicted here, so older, and the host's aren't"]
+	return ""
 
 
 func _finish(failures: Array, ok := "") -> bool:

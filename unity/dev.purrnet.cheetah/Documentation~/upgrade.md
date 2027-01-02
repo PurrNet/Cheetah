@@ -61,6 +61,14 @@ If the editor was open while you upgraded, it does the same by itself: where the
 type the new package doesn't have, for example `CS0234: The type or namespace name 'PurrMeshAttribute' does not exist`),
 the editor has purr write the folder again, Unity compiles it, and your scripts load. You don't need to do anything.
 
+## From 0.60 and older
+
+**A clip that turns a hitbox on and off**, changes a collider or sets a field of your simulated class now does so in the match
+too. Take out the code that made up for it.
+
+**An Animator state with no clip** now lasts one second, as in Unity, where a transition with an **Exit Time** left it a tick
+later. A state's `length` now counts its speed, as in Unity.
+
 ## From 0.59 and older
 
 **Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
@@ -127,7 +135,7 @@ the start. Entry transitions still count each time the state machine is entered 
 layer under it, both as in Unity.
 
 **The build now warns of every physics and animator setting you changed that does nothing in the match**, such as **Exclude
-Layers** or **IK Pass**, and of a clip that turns a hitbox on and off. Nothing plays differently.
+Layers** or **IK Pass**. Nothing plays differently.
 
 **A player in a `.purr` file's component, event or struct** is a `PlayerID` in C#, where it was a `uint`.
 

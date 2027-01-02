@@ -1,0 +1,254 @@
+// A match for the package's test of shapes made again of other fields at a one-way platform (one_way_resized_test.c). Each
+// lane has a platform 6 wide and half a meter thick whose middle is 9 up. In the first ones a jumper a meter wide and four
+// tall goes up into it from 2.2, stops inside it at tick 78 with its middle over the platform's, and falls back. In the
+// ones from StandCrouching on it's spawned on the platform. What a lane is named for is written at tick 70, where it says
+// nothing else.
+
+using Box2D;
+
+scene Main { }
+
+enum Lanes
+{
+    Left, // Nothing is written
+    Crouch, // The jumper's half as tall
+    Crouching, // ...a bit less tall each tick from 60 to 90
+    Early, // ...at tick 10, before it's there
+    Narrow, // The platform's a meter less wide
+    NarrowCrouch, // ...and the jumper crouches
+    Slippery, // The jumper's friction alone
+    Layer, // The jumper's category alone: the platform meets that too
+    Capsule, // Crouches, as a capsule,
+    Polygon, // ...as a polygon,
+    Pieces, // ...as a collider of two pieces
+    OverSegment, // Crouches in a platform that's a segment,
+    OverPieces, // ...in one of six pieces
+    Tiles, // That platform's pieces all made again,
+    TilesPieces, // ...and the jumper's two
+    Turned, // The platform's turned a hair, which has what it lets through asked of again: the jumper's put on top
+    TurnedCrouch, // ...and the jumper crouches: the same
+    TurnedNarrow, // ...and the platform's a meter less wide: the same
+    StandCrouching, // A bit less tall each tick from 60 to 90
+    StandNarrow, // The platform's a meter less wide
+    StandNothing, // Crouches, and its mask has nothing from then on
+    StandSensor, // ...and is a sensor
+    StandIgnored, // ...and the platform is of a layer that the game's matrix says its own doesn't meet
+    Count
+}
+
+component Jumper
+{
+    Lanes lane;
+    float highest;
+    int touched;
+    int parted;
+}
+
+component Platform
+{
+    Lanes lane;
+}
+
+// A body of two boxes sent up so that the upper lands while the lower is inside a platform that lets it through as one:
+// with the upper a bit larger each tick in the second lane
+component Pair { int lane; }
+component Upper { int lane; }
+
+// Stands through a platform on a floor under it, where it slid in from the side: falls asleep there by tick 140, the
+// platform's made again at 150, and it hops at 170
+component Sleeper { }
+component Shins { }
+
+singleton Made
+{
+    bool done;
+    bool hold; // The test's: the match's time scale gives the ticks from 70 to 79 no step
+    List<int> rows; // The layer matrix (UseLayerMatrix)
+    List<int> applied;
+}
+
+PieceGroup Halves(float tall)
+{
+    mut var group = PieceGroup { };
+    group.AddPolygon([float2(-0.5, -2), float2(0.25, -2), float2(0.25, tall - 2), float2(-0.5, tall - 2)]);
+    group.AddPolygon([float2(0.25, -2), float2(0.5, -2), float2(0.5, tall - 2), float2(0.25, tall - 2)]);
+    return group;
+}
+
+PieceGroup Tiles()
+{
+    mut var group = PieceGroup { };
+    for (int i = -3; i < 3; i++) group.AddPolygon([float2(i, -0.25), float2(i + 1, -0.25), float2(i + 1, 0.25), float2(i, 0.25)]);
+    return group;
+}
+
+system Arrange(mut Made made)
+{
+    if (made.done) return;
+    made.done = true;
+    for (int i = 0; i < int(Lanes.Count); i++)
+    {
+        var lane = Lanes(i);
+        float x = i * 20;
+        Entity platform = Spawn(Body { type = BodyType.Static, position = float2(x, 9) }, OneWay { }, Platform { lane = lane });
+        if (lane == Lanes.OverSegment) platform.Add(Segment { a = float2(-3, 0.25), b = float2(3, 0.25) });
+        else if (lane == Lanes.OverPieces || lane == Lanes.Tiles || lane == Lanes.TilesPieces)
+        {
+            mut var tiles = Pieces { };
+            SetPieces(tiles, 0, Tiles());
+            platform.Add(tiles);
+        }
+        else platform.Add(Box { size = float2(6, 0.5) });
+        if (lane == Lanes.StandIgnored) platform.Add(CollisionFilter { layered = true });
+
+        bool stands = lane >= Lanes.StandCrouching;
+        Entity jumper = Spawn(Body { position = float2(x, stands ? 11.25 : 2.2), velocity = float2(0, stands ? 0 : 12.8), fixedRotation = true },
+                              Jumper { lane = lane });
+        if (lane == Lanes.Capsule) jumper.Add(Capsule { a = float2(0, -1.5), b = float2(0, 1.5) });
+        else if (lane == Lanes.Polygon) jumper.Add(Polygon { points = [float2(-0.5, -2), float2(0.5, -2), float2(0.5, 2), float2(-0.5, 2)] });
+        else if (lane == Lanes.Pieces || lane == Lanes.TilesPieces)
+        {
+            mut var halves = Pieces { };
+            SetPieces(halves, 0, Halves(4));
+            jumper.Add(halves);
+        }
+        else jumper.Add(Box { size = float2(1, 4) });
+        if (lane == Lanes.Layer || lane == Lanes.StandNothing) jumper.Add(CollisionFilter { });
+        if (lane == Lanes.StandIgnored) jumper.Add(CollisionFilter { category = 2, layered = true });
+    }
+
+    for (int i = 0; i < 2; i++)
+    {
+        float x = -20 - i * 20;
+        Spawn(Body { type = BodyType.Static, position = float2(x, 0) }, Box { size = float2(10, 0.4) }, OneWay { group = 1 });
+        Entity pair = Spawn(Body { position = float2(x, -2), velocity = float2(0, 6.4), fixedRotation = true }, Box { size = float2(0.5, 0.5) },
+                            Pair { lane = i });
+        Spawn(Part { of = pair }, Box { size = float2(0.5, 0.5), offset = float2(2, 0.6) }, Upper { lane = i });
+    }
+
+    Spawn(Body { type = BodyType.Static, position = float2(-80, -0.5) }, Box { size = float2(30, 1) });
+    Spawn(Body { type = BodyType.Static, position = float2(-80, 1) }, Box { size = float2(3, 0.5) }, OneWay { arc = 2 }, Shins);
+    Spawn(Body { position = float2(-85.4, 2), velocity = float2(8, 0), fixedRotation = true }, Box { size = float2(1, 4) }, Sleeper);
+}
+
+[Before(PhysicsStages.Step)]
+system Hold(mut Time.Scale clock, Made made, Time time)
+{
+    if (made.hold && time.tick == 69) Time.SetScale(clock, 0, "the scale");
+    if (made.hold && time.tick == 79) Time.SetScale(clock, 1, "the scale");
+}
+
+float Tall(Lanes lane, int tick)
+{
+    if (lane == Lanes.Crouching || lane == Lanes.StandCrouching) return 4 - 2 * Math.Clamp((tick - 60) / 30.0, 0, 1);
+    if (lane == Lanes.Early) return tick >= 10 ? 2 : 4;
+    if (lane == Lanes.Left || lane == Lanes.Narrow || lane == Lanes.Slippery || lane == Lanes.Layer || lane == Lanes.Tiles || lane == Lanes.Turned ||
+        lane == Lanes.TurnedNarrow || lane == Lanes.StandNarrow) return 4;
+    return tick >= 70 ? 2 : 4;
+}
+
+[Before(PhysicsStages.Step)]
+system Crouch(mut Box box, Jumper jumper, Time time)
+{
+    float tall = Tall(jumper.lane, time.tick);
+    box.size = float2(1, tall);
+    box.offset = float2(0, tall * 0.5 - 2); // Its feet stay where they are
+    if (jumper.lane == Lanes.Slippery && time.tick >= 70) box.friction = 0.1;
+    if (jumper.lane == Lanes.StandSensor && time.tick >= 70) box.sensor = true;
+}
+
+[Before(PhysicsStages.Step)]
+system CrouchCapsule(mut Capsule capsule, Jumper jumper, Time time)
+{
+    capsule.b = float2(0, Tall(jumper.lane, time.tick) - 2.5);
+}
+
+[Before(PhysicsStages.Step)]
+system CrouchPolygon(mut Polygon polygon, Jumper jumper, Time time)
+{
+    float top = Tall(jumper.lane, time.tick) - 2;
+    polygon.points = [float2(-0.5, -2), float2(0.5, -2), float2(0.5, top), float2(-0.5, top)];
+}
+
+[Before(PhysicsStages.Step)]
+system CrouchPieces(mut Pieces pieces, Jumper jumper, Time time)
+{
+    SetPieces(pieces, 0, Halves(Tall(jumper.lane, time.tick)));
+}
+
+[Before(PhysicsStages.Step)]
+system Filter(mut CollisionFilter filter, Jumper jumper, Time time)
+{
+    if (time.tick < 70) return;
+    if (jumper.lane == Lanes.Layer) filter.category = 2;
+    if (jumper.lane == Lanes.StandNothing) filter.mask = 0;
+}
+
+[Before(PhysicsStages.Step)]
+system Change(mut OneWay oneWay, Platform platform, Time time)
+{
+    bool turned = platform.lane == Lanes.Turned || platform.lane == Lanes.TurnedCrouch || platform.lane == Lanes.TurnedNarrow;
+    if (turned && time.tick == 70) oneWay.angle = 0.01;
+}
+
+[Before(PhysicsStages.Step)]
+system Narrow(mut Box box, Platform platform, Time time)
+{
+    bool narrow = platform.lane == Lanes.Narrow || platform.lane == Lanes.NarrowCrouch || platform.lane == Lanes.TurnedNarrow ||
+                  platform.lane == Lanes.StandNarrow;
+    if (narrow && time.tick == 70) box.size.x = 5;
+}
+
+[Before(PhysicsStages.Step)]
+system Retile(mut Pieces pieces, Platform platform, Time time)
+{
+    if ((platform.lane == Lanes.Tiles || platform.lane == Lanes.TilesPieces) && time.tick == 70) pieces.friction = 0.1;
+}
+
+// Another layer's from tick 70 on, which the matrix has the platform's not meet all along
+[Before(PhysicsStages.Step)]
+system Ignore(mut CollisionFilter filter, mut Made made, Jumper jumper, Time time)
+{
+    if (made.rows.count == 0) for (int i = 0; i < 3; i++) made.rows.Add(i == 0 ? ~4 : i == 2 ? ~1 : -1);
+    if (jumper.lane == Lanes.StandIgnored && time.tick >= 70) filter.category = 4;
+}
+
+[Stage(PhysicsStages.Step, 19)]
+system KeepMatrix(mut Physics physics, mut Made made)
+{
+    UseLayerMatrix(physics, made.rows, made.applied);
+}
+
+[Before(PhysicsStages.Step)]
+system Grow(mut Box box, Upper upper, Time time)
+{
+    if (upper.lane == 1 && time.tick >= 10) box.size = float2(0.5 + 0.002 * (time.tick - 10), 0.5);
+}
+
+[Before(PhysicsStages.Step)]
+system Narrower(mut Box box, with Shins, Time time)
+{
+    if (time.tick == 150) box.size.x = 2.5;
+}
+
+[Before(PhysicsStages.Step)]
+system Hop(mut Body body, with Sleeper, Time time)
+{
+    if (time.tick == 170) body.velocity = float2(0, 3);
+}
+
+[After(PhysicsStages.Step)]
+system Watch(Body body, mut Jumper jumper)
+{
+    if (body.position.y > jumper.highest) jumper.highest = body.position.y;
+}
+
+event(Touched touched) Came(mut Jumper jumper)
+{
+    jumper.touched += 1;
+}
+
+event(Parted parted) Went(mut Jumper jumper)
+{
+    jumper.parted += 1;
+}

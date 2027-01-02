@@ -1,0 +1,436 @@
+src/bomber.ts: ported
+--- src/bomber.ts
++++ src/bomber.ts (ported)
+@@ -1,62 +1,99 @@
++import { defineEntity, Events, on, Physics2D, simulate, Simulated, Vec2, Vec3, view, View } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ 
+ /** Flies from wall to wall. */
+-export class Bomber extends Phaser.Physics.Arcade.Sprite {
+-  declare body: Phaser.Physics.Arcade.Body;
++export class Bomber extends Simulated {
++  // Its body is in BomberEntity. Boxes bump into each other a little differently than in Phaser.
++  sprite: Phaser.GameObjects.Sprite | null = null;
++  active = true;
++  visible = true;
+   private health = 3;
+ 
+-  constructor(scene: Phaser.Scene, x: number, y: number, private speed = 60) {
+-    super(scene, x, y, "bomber", 1);
+-    scene.add.existing(this);
+-    scene.physics.add.existing(this);
+-    this.setOrigin(0).setBounce(0.5).setVelocityX(this.speed);
+-    this.body.setSize(this.width * 0.5, 10).setOffset(4, 2);
+-    this.setCollideWorldBounds(true);
+-    if (speed > 100) this.body.velocity.y = 5;
++  constructor(x: number, y: number, public speed = 60) {
++    super();
++    this.position = new Vec3(x, y, 0);
+   }
+ 
+-  update(): void {
+-    const body = this.body;
+-    if (body.velocity.x > 0 && this.x > 300 || body.touching.left || body.blocked.left) this.turnRound();
+-    body.velocity.y += 2;
+-    body.velocity.x *= 1.01;
+-    this.setFlipX(body.velocity.x < 0);
+-    if (body.speed > 200) body.velocity.normalize().scale(200);
++  @on(Events.Spawned) start(body: Physics2D.Body) {
++    body.velocity = new Vec2(this.speed, body.velocity.y);
++    if (this.speed > 100) body.velocity = new Vec2(body.velocity.x, 5);
+   }
+ 
+-  protected turnRound(): void {
+-    this.setVelocityX(-this.body.velocity.x);
++  @simulate update(body: Physics2D.Body): void {
++    if (body.velocity.x > 0 && this.position.x > 300 || body.touching.left || body.blocked.left) this.turnRound(body);
++    body.velocity = body.velocity.add(new Vec2(0, 2));
++    body.velocity = new Vec2(body.velocity.x * 1.01, body.velocity.y);
++    View(() => this.sprite?.setFlipX(body.velocity.x < 0));
++    if (body.velocity.length() > 200) body.velocity = body.velocity.normalized().scale(200);
+   }
+ 
+-  hit(by: number): void {
++  protected turnRound(body: Physics2D.Body): void {
++    body.velocity = new Vec2(-body.velocity.x, body.velocity.y);
++  }
++
++  hit(body: Physics2D.Body, by: number): void {
+     this.health -= by;
+-    this.setTint(0xff0000).setVelocity(0);
+-    if (this.health <= 0) this.disableBody(true, true);
++    View(() => this.sprite?.setTint(0xff0000));
++    body.velocity = Vec2.zero;
++    if (this.health <= 0) { body.paused = true; this.active = false; this.visible = false; }
+   }
+ 
+-  revive(x: number, y: number): void {
+-    this.enableBody(true, x, y, true, true);
++  revive(body: Physics2D.Body, x: number, y: number): void {
++    this.position = new Vec3(x, y, 0);
++    body.velocity = Vec2.zero;
++    body.paused = false;
++    this.active = true;
++    this.visible = true;
+     this.health = 3;
+   }
+ 
+-  halt(isStill: boolean): void {
+-    this.setVelocityX(0);
+-    this.setVelocityY(this.health);
+-    this.body.enable = !isStill;
+-    this.body.checkCollision.none = isStill;
++  halt(body: Physics2D.Body, isStill: boolean): void {
++    body.velocity = new Vec2(0, this.health);
++    body.paused = isStill;
++    body.mask = isStill ? 0 : ~6;
+   }
++
++  @view show() {
++    this.sprite?.setVisible(this.visible);
++  }
+ }
+ 
++/** A Bomber with its body. It passes through Ace, Rock and another Bomber, as in Phaser. */
++export const BomberEntity = defineEntity({
++  bomber: Bomber,
++  body: new Physics2D.Body({ fixedRotation: true, layer: 2, mask: ~6 }),
++  box: new Physics2D.BoxCollider({ size: new Vec2(12, 10), offset: new Vec2(10, 7), bounce: 0.5, friction: 0 }),
++});
++
++/** Makes what shows a Bomber. */
++export function bomberSprite(scene: Phaser.Scene, bomber: Bomber) {
++  const sprite = scene.add.sprite(0, 0, "bomber", 1);
++  bomber.sprite = sprite;
++  sprite.setOrigin(0);
++  return sprite;
++}
++
+ /** Faster, and nothing pulls it. */
+ export class Ace extends Bomber {
+-  constructor(scene: Phaser.Scene, x: number, y: number) {
+-    super(scene, x, y, 120);
+-    this.body.setAllowGravity(false);
+-    this.setVelocityY(10);
++  // Its body is in AceEntity. Boxes bump into each other a little differently than in Phaser.
++
++  constructor(x: number, y: number) {
++    super(x, y, 120);
+   }
+ 
+-  override update(): void {
+-    super.update();
+-    if (this.y > 200) this.body.setVelocityY(-20);
++  @on(Events.Spawned) startAce(body: Physics2D.Body) {
++    body.velocity = new Vec2(body.velocity.x, 10);
+   }
++
++  override update(body: Physics2D.Body): void {
++    super.update(body);
++    if (this.position.y > 200) body.velocity = new Vec2(body.velocity.x, -20);
++  }
+ }
++
++/** An Ace with its body. It passes through Bomber, Rock and another Ace, as in Phaser. */
++export const AceEntity = defineEntity({
++  ace: Ace,
++  body: new Physics2D.Body({ gravityScale: 0, fixedRotation: true, layer: 2, mask: ~6 }),
++  box: new Physics2D.BoxCollider({ size: new Vec2(12, 10), offset: new Vec2(10, 7), bounce: 0.5, friction: 0 }),
++});
+src/things.ts: ported
+--- src/things.ts
++++ src/things.ts (ported)
+@@ -1,93 +1,184 @@
++import { defineEntity, Events, on, Physics2D, rotation, simulate, Simulated, Vec2, Vec3, view, View } from "@purrnet/cheetah";
+ import Phaser from "phaser";
+ import type { Bomber } from "./bomber";
+ import { SIZES } from "./sizes";
+ 
+ /** Flies the way it's turned to, for a while. */
+-export class Bomb extends Phaser.GameObjects.Image {
++export class Bomb extends Simulated {
++  // Its body is in BombEntity. Boxes bump into each other a little differently than in Phaser.
++  sprite: Phaser.GameObjects.Image | null = null;
++  turn2: number;
++  @rotation turn = 0;
+   private left = 90;
+ 
+-  constructor(scene: Phaser.Scene, x: number, y: number, turn: number) {
+-    super(scene, x, y, "bomb");
+-    this.setRotation(turn).setScale(2);
+-    scene.physics.world.enable(this);
+-    scene.physics.velocityFromRotation(turn, 250, (this.body as Phaser.Physics.Arcade.Body).velocity);
+-    scene.add.existing(this);
++  constructor(x: number, y: number, turn: number) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.turn2 = turn;
++    this.turn = turn;
+   }
+ 
+-  update(): void {
++  @on(Events.Spawned) start(body: Physics2D.Body) {
++    body.velocity = new Vec2(Math.cos(this.turn2), Math.sin(this.turn2)).scale(250);
++  }
++
++  @simulate update(): void {
+     if (--this.left < 0) this.destroy();
+   }
++
++  /** Only the picture turns. The body stays upright, as in Phaser. */
++  @view show() {
++    this.sprite?.setRotation(this.turn);
++  }
+ }
+ 
++/** A Bomb with its body. */
++export const BombEntity = defineEntity({
++  bomb: Bomb,
++  body: new Physics2D.Body({ fixedRotation: true }),
++  box: new Physics2D.BoxCollider({ size: new Vec2(16, 24), trigger: true }),
++});
++
++/** Makes what shows a Bomb. */
++export function bombSprite(scene: Phaser.Scene, bomb: Bomb) {
++  const sprite = scene.add.image(0, 0, "bomb");
++  bomb.sprite = sprite;
++  sprite.setScale(2);
++  return sprite;
++}
++
+ /** As large as it says, and drawn by hand. */
+-export class Rock extends Phaser.GameObjects.Graphics {
+-  body!: Phaser.Physics.Arcade.Body;
+-  private radius: number;
++export class Rock extends Simulated {
++  // Its body is in RockEntity. Boxes bump into each other a little differently than in Phaser.
++  sprite: Phaser.GameObjects.Graphics | null = null;
++  radius: number;
+ 
+-  constructor(scene: Phaser.Scene, x: number, y: number, size: number) {
+-    super(scene, { x, y });
++  constructor(x: number, y: number, size: number) {
++    super();
++    this.position = new Vec3(x, y, 0);
+     this.radius = size * SIZES.ROCK;
+-    this.fillStyle(0x888888);
+-    this.fillCircle(0, 0, this.radius);
+-    scene.physics.add.existing(this);
+-    this.body.setCircle(this.radius);
+-    this.body.setOffset(-this.radius, -this.radius);
+-    this.body.setVelocity(Phaser.Math.Between(-20, 20), 0);
+   }
+ 
+-  update(): void {
+-    if (this.y > 260) {
+-      this.y = -20;
+-      this.body.reset(this.x, this.y);
++  @on(Events.Spawned) start(body: Physics2D.Body, circle: Physics2D.CircleCollider) {
++    circle.radius = this.radius;
++    body.velocity = new Vec2(Math.floor(Math.random() * 41 - 20), 0);
++  }
++
++  @simulate update(body: Physics2D.Body): void {
++    if (this.position.y > 260) {
++      this.position = new Vec3(this.position.x, -20, 0);
++      this.position = new Vec3(this.position.x, this.position.y, 0);
++      body.velocity = Vec2.zero;
+     }
+   }
+ }
+ 
+-export class Wall extends Phaser.GameObjects.Rectangle {
+-  constructor(scene: Phaser.Scene, x: number, y: number, high: number) {
+-    super(scene, x, y, SIZES.WALL.WIDE, high, 0x333333);
+-    this.setOrigin(0, 0);
+-    scene.physics.add.existing(this, true);
++/** A Rock with its body. It passes through Bomber, Ace, Lift and another Rock, as in Phaser. */
++export const RockEntity = defineEntity({
++  rock: Rock,
++  body: new Physics2D.Body({ fixedRotation: true, layer: 4, mask: ~14 }),
++  circle: new Physics2D.CircleCollider({ friction: 0 }),
++});
++
++/** Makes what shows a Rock. */
++export function rockSprite(scene: Phaser.Scene, rock: Rock) {
++  const sprite = scene.add.graphics();
++  rock.sprite = sprite;
++  sprite.fillStyle(0x888888);
++  sprite.fillCircle(0, 0, rock.radius);
++  return sprite;
++}
++
++export class Wall extends Simulated {
++  // Its body is in WallEntity. Boxes bump into each other a little differently than in Phaser.
++  sprite: Phaser.GameObjects.Rectangle | null = null;
++  high: number;
++
++  constructor(x: number, y: number, high: number) {
++    super();
++    this.position = new Vec3(x, y, 0);
++    this.high = high;
+   }
+ 
+-  update(): void {}
++  @simulate update(): void {}
+ }
+ 
++/** A Wall with its body. */
++export const WallEntity = defineEntity({
++  wall: Wall,
++  body: new Physics2D.Body({ type: "static" }),
++  box: new Physics2D.BoxCollider({ size: new Vec2(40, 300), offset: new Vec2(20, 150) }),
++});
++
++/** Makes what shows a Wall. */
++export function wallSprite(scene: Phaser.Scene, wall: Wall) {
++  const sprite = scene.add.rectangle(0, 0, SIZES.WALL.WIDE, wall.high, 0x333333);
++  wall.sprite = sprite;
++  sprite.setOrigin(0, 0);
++  return sprite;
++}
++
+ /** Goes up and down, and carries who stands on it. */
+-export class Lift extends Phaser.Physics.Arcade.Image {
++export class Lift extends Simulated {
++  // Its body is in LiftEntity. Boxes bump into each other a little differently than in Phaser.
++  sprite: Phaser.GameObjects.Image | null = null;
+   private way = 1;
+ 
+-  constructor(scene: Phaser.Scene, x: number, y: number) {
+-    super(scene, x, y, "crate");
+-    scene.physics.add.existing(this);
+-    this.setImmovable(true);
+-    (this.body as Phaser.Physics.Arcade.Body).allowGravity = false;
++  constructor(x: number, y: number) {
++    super();
++    this.position = new Vec3(x, y, 0);
+   }
+ 
+-  update(): void {
+-    if (this.y < 50 || this.y > 250) this.way = -this.way;
+-    this.setVelocityY(40 * this.way);
++  @simulate update(body: Physics2D.Body): void {
++    if (this.position.y < 50 || this.position.y > 250) this.way = -this.way;
++    body.velocity = new Vec2(body.velocity.x, 40 * this.way);
+   }
+ }
+ 
++/** A Lift with its body. It passes through Rock, as in Phaser. */
++export const LiftEntity = defineEntity({
++  lift: Lift,
++  body: new Physics2D.Body({ type: "kinematic", layer: 8, mask: ~4 }),
++  box: new Physics2D.BoxCollider({ size: new Vec2(20, 16) }),
++});
++
++/** Makes what shows a Lift. */
++export function liftSprite(scene: Phaser.Scene, lift: Lift) {
++  lift.sprite = scene.add.image(0, 0, "crate");
++  return lift.sprite;
++}
++
+ /** Flies after a bomber, and grows as it goes. */
+-export class Hawk extends Phaser.Physics.Arcade.Image {
++export class Hawk extends Simulated {
++  // Its body is in HawkEntity. Boxes bump into each other a little differently than in Phaser.
++  sprite: Phaser.GameObjects.Image | null = null;
+   private age = 0;
+ 
+-  constructor(scene: Phaser.Scene, x: number, y: number, private prey: Bomber) {
+-    super(scene, x, y, "crate");
+-    scene.add.existing(this);
+-    scene.physics.add.existing(this);
+-    this.setCircle(8);
++  constructor(x: number, y: number, private prey: Bomber) {
++    super();
++    this.position = new Vec3(x, y, 0);
+   }
+ 
+-  update(): void {
++  @simulate update(body: Physics2D.Body): void {
+     this.age++;
+-    if (this.age < 60) this.scene.physics.moveTo(this, 150, 80);
+-    else if (this.age < 200) this.scene.physics.moveToObject(this, this.prey, 90);
++    if (this.age < 60) body.velocity = new Vec2(150 - this.position.x, 80 - this.position.y).normalized().scale(60);
++    else if (this.age < 200) body.velocity = new Vec2(this.prey.position.x - this.position.x, this.prey.position.y - this.position.y).normalized().scale(90);
+     else this.scene.physics.moveToObject(this, this.scene.cameras.main.midPoint, 90);
+-    this.setScale(1 + this.age / 100);
++    View(() => this.sprite?.setScale(1 + this.age / 100));
+   }
++}
++
++/** A Hawk with its body. */
++export const HawkEntity = defineEntity({
++  hawk: Hawk,
++  body: new Physics2D.Body({ fixedRotation: true }),
++  circle: new Physics2D.CircleCollider({ radius: 8, offset: new Vec2(-2, 0), trigger: true }),
++});
++
++/** Makes what shows a Hawk. */
++export function hawkSprite(scene: Phaser.Scene, hawk: Hawk) {
++  hawk.sprite = scene.add.image(0, 0, "crate");
++  return hawk.sprite;
+ }
+ 
+ /** What Phaser's body has and the match's hasn't: it stays whole. */
+
+Done:
+  src/bomber.ts:5: split: Bomber: its picture is in sprite, which bomberSprite makes, and its body in BomberEntity
+  src/bomber.ts:22: tick: update
+  src/bomber.ts:26: wrapped: `this.sprite?.setFlipX(body.velocity.x < 0)` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
+  src/bomber.ts:36: wrapped: `this.sprite?.setTint(0xff0000)` in `View(() => ...)`: It only draws.
+  src/bomber.ts:88: tick: update
+  src/things.ts:7: split: Bomb: its picture is in sprite, which bombSprite makes, and its body in BombEntity
+  src/things.ts:25: tick: update
+  src/things.ts:51: split: Rock: its picture is in sprite, which rockSprite makes, and its body in RockEntity
+  src/things.ts:67: tick: update
+  src/things.ts:92: split: Wall: its picture is in sprite, which wallSprite makes, and its body in WallEntity
+  src/things.ts:103: tick: update
+  src/things.ts:122: split: Lift: its picture is in sprite, which liftSprite makes, and its body in LiftEntity
+  src/things.ts:132: tick: update
+  src/things.ts:152: split: Hawk: its picture is in sprite, which hawkSprite makes, and its body in HawkEntity
+  src/things.ts:162: tick: update
+  src/things.ts:167: wrapped: `this.sprite?.setScale(1 + this.age / 100)` in `View(() => ...)`: It runs every tick. A @view method shows it every frame.
+
+Stays as it is:
+  src/scene.ts:6: Sky is a Phaser Scene, so it stays the page's.
+
+Check these:
+  src/things.ts:163: These lines run once a tick now. Check their speed.
+
+Left for you (32 things):
+  src/bomber.ts:5: The page shows no Bomber yet. Add sim.models(Bomber, bomber => bomberSprite(this, bomber)) to its scene.
+  src/bomber.ts:15: The canvas's edge doesn't stop Bomber in the match. Put a static Physics2D.Body along each side.
+  src/bomber.ts:23: The match's body has no touching.left. Its velocity.x is 0 when something stopped it.
+  src/bomber.ts:36: A player who joins later doesn't see this. Keep it in a field and show it in a @view.
+  src/scene.ts:24: The page can't make a Bomber. Make it in a @simulate, @on or @command method.
+  src/scene.ts:25: The page can't make an Ace. Make it in a @simulate, @on or @command method.
+  src/scene.ts:27: The page can't make a Lift. Make it in a @simulate, @on or @command method.
+  src/scene.ts:28: The page can't make a Hawk. Make it in a @simulate, @on or @command method.
+  src/scene.ts:33: The page can't make a Rock. Make it in a @simulate, @on or @command method.
+  src/scene.ts:34: The page can't make a Wall. Make it in a @simulate, @on or @command method.
+  src/scene.ts:37: Bomber bumps into none of Phaser's tiles. Give the match a Physics2D.TilemapCollider.
+  src/scene.ts:38: Bomber bumps into Wall by its own body. Take this line out.
+  src/scene.ts:39: Bomber bumps into Lift by its own body. Take this line out.
+  src/scene.ts:40: Bomber doesn't bump into Sled, which is still Phaser's. Give Sled a Physics2D.Body.
+  src/scene.ts:41: Rock bumps into Wall by its own body. Take this line out.
+  src/scene.ts:42: Bomber meets none of Phaser's pictures. Give those a static Physics2D.Body.
+  src/scene.ts:42: Phaser no longer tells when Bomber meets stars. Hear it in Bomber with @on(Physics2D.Touched).
+  src/scene.ts:43: Phaser no longer tells when Bomb meets Rock. Hear it in Bomb with @on(Physics2D.Touched).
+  src/scene.ts:44: Only Bomber's own code has its body. Call hit in Bomber's update.
+  src/scene.ts:44: Phaser no longer tells when Bomb meets Bomber. Hear it in Bomb with @on(Physics2D.Touched).
+  src/scene.ts:45: No Bomb hears another, as both are triggers. Ask Physics2D.overlap in Bomb's update.
+  src/scene.ts:49: Bomber isn't a Phaser object any more. Use its sprite or its position.
+  src/scene.ts:49: The page can't make a Bomb. Make it in a @simulate, @on or @command method.
+  src/scene.ts:55: The match has a gravity of its own. Set Physics2D.gravity = new Vec2(0, 300) in @on(Events.Started).
+  src/things.ts:7: The page shows no Bomb yet. Add sim.models(Bomb, bomb => bombSprite(this, bomb)) to its scene.
+  src/things.ts:51: The page shows no Rock yet. Add sim.models(Rock, rock => rockSprite(this, rock)) to its scene.
+  src/things.ts:92: The page shows no Wall yet. Add sim.models(Wall, wall => wallSprite(this, wall)) to its scene.
+  src/things.ts:122: The page shows no Lift yet. Add sim.models(Lift, lift => liftSprite(this, lift)) to its scene.
+  src/things.ts:152: The page shows no Hawk yet. Add sim.models(Hawk, hawk => hawkSprite(this, hawk)) to its scene.
+  src/things.ts:166: Phaser's physics moves nothing of the match. Set body.velocity towards that place.
+  src/things.ts:167: Hawk's body doesn't grow with its picture. Set its circle's radius too.
+  src/things.ts:187: The match's body has no setDragX, so Sled stays whole. Slow body.velocity down each tick.
+
+Nothing was written. Run it again with `--write` to write these changes.
+(code 4)

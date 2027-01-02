@@ -50,7 +50,7 @@
 #define AGED_PAIR AGED "_9100000_" AVATAR "_9000000"
 #define JAB_CLIP JAB "_7400000_" AVATAR "_9000000"
 #define WALK_CLIP WALK "_7400000_" AVATAR "_9000000"
-#define EXPORTED "PURRANIM 6 0123456789abcdef0123456789abcdef\n" // The first line of a pair's .txt
+#define EXPORTED "PURRANIM 7 0123456789abcdef0123456789abcdef\n" // The first line of a pair's .txt
 #define TO(id, guid, type) "{fileID: " #id ", guid: " guid ", type: " #type "}"
 
 // A root GameObject of the scene, `id` its number (its documents id00, id01, ...); its PurrAnimator, and a script
@@ -414,18 +414,20 @@ PURR_TEST(unity_animators_say_what_a_controller_has_that_does_nothing)
     unity_sources_free(&s);
 }
 
-// The lines an export lists its clips' curves by, those that swap a sprite or a material said so
+// The lines an export lists its clips' curves by, those that swap a sprite or a material said so: `least` at the start, held
+// until `most` a tenth of a second in
 #define A_CURVE(clip, type, property, least, most, path, swaps) \
-    "curve\t" #clip "\tAssets/" #clip ".anim\t" type "\t" property "\t" least "\t" most "\t" path "\t" ROW_##clip "\t" swaps "\n"
+    "curve\t" #clip "\tAssets/" #clip ".anim\t" type "\t" property "\t" least "\t" most "\t" path "\t" ROW_##clip "\t" swaps "\t0:" least ":1 0.1:" most ":1\n"
 #define CURVE(clip, type, property, least, most, path) A_CURVE(clip, type, property, least, most, path, "0")
 #define ROW_Jab JAB_CLIP
 #define ROW_Walk WALK_CLIP
 #define PLAYS(curves) EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\nin Assets/Fighter.controller\n" curves
 
 // Fist, saved off under Fighter and Twin's hand, with a hitbox
-#define A_FIST(id, above) \
+#define A_FIST(id, above) A_FIST_OF(id, above, "0")
+#define A_FIST_OF(id, above, active) \
     "--- !u!1 &" #id "00\nGameObject:\n  m_Component:\n  - component: {fileID: " #id "01}\n  - component: {fileID: " #id "04}\n  m_Name: Fist\n" \
-    "  m_IsActive: 0\n--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n" \
+    "  m_IsActive: " active "\n--- !u!4 &" #id "01\nTransform:\n  m_GameObject: {fileID: " #id "00}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n" \
     "  m_LocalPosition: {x: 0, y: 1, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n  m_Father: {fileID: " #above "01}\n" \
     "--- !u!65 &" #id "04\nBoxCollider:\n  m_GameObject: {fileID: " #id "00}\n  m_IsTrigger: 1\n  m_Enabled: 1\n  m_Size: {x: 1, y: 1, z: 1}\n" \
     "  m_Center: {x: 0, y: 0, z: 0}\n"
@@ -444,22 +446,26 @@ PURR_TEST(unity_animators_say_what_a_clip_sets_that_does_nothing)
         HANDED(11, "Twin", 21) ANIMATOR(11, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0") A_FIST(21, 11),
         NULL,
     };
-    write_scene("Arena.unity", "a41e0000000000000000000000000100", ring);
+    static const char *const heavy[] = {
+        HANDED(10, "Fighter", 20) ANIMATOR(10, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1") SCRIPT(10, BRAWLER) A_FIST(20, 10)
+        "--- !u!114 &2005\nMonoBehaviour:\n  m_GameObject: {fileID: 2000}\n  m_Enabled: 1\n  m_Script: {fileID: 11500000, guid: " PURR_RIGIDBODY_GUID ", type: 3}\n"
+        "  m_Mass: 1\n  m_LinearDamping: 0\n  m_IsKinematic: 1\n",
+        NULL,
+    };
     static const struct {
         const char *curves, *said[3];
     } cases[] = {
-        {PLAYS(CURVE(Jab, "GameObject", "m_IsActive", "0", "1", "Fist")),
-         {"Assets/Jab.anim: warning: Jab turns Fist on and off, which does nothing in the match. Turn it on and off in a [Simulate] method or with an event of the clip\n"}},
-        {PLAYS(CURVE(Jab, "BoxCollider", "m_Enabled", "0", "1", "Fist") CURVE(Jab, "Brawler", "m_Enabled", "0", "0", "")
-               CURVE(Walk, "BoxCollider", "m_Size.x", "1", "2", "Fist") CURVE(Walk, "BoxCollider", "m_Size.y", "1", "2", "Fist")),
-         {"Assets/Jab.anim: warning: Jab turns Fist's BoxCollider and 1 more on and off, which does nothing in the match. Turn them on and off in a [Simulate] method "
-          "or with an event of the clip\n",
-          "Assets/Walk.anim: warning: Walk changes the Size of Fist's BoxCollider, which does nothing in the match. Set it in a [Simulate] method or with an event of "
-          "the clip\n"}},
-        // ...beside what each machine shows itself
-        {PLAYS(CURVE(Jab, "SpriteRenderer", "m_Color.a", "0", "1", "Fist") CURVE(Jab, "SpriteRenderer", "m_Enabled", "0", "1", "Fist")
-               CURVE(Jab, "GameObject", "m_IsActive", "0", "1", "Fist")),
-         {"Assets/Jab.anim: warning: Jab turns Fist on and off, which does nothing in the match. Turn it on and off in a [Simulate] method or with an event of the clip\n"}},
+        // A class's own Enabled, the object of the PurrAnimator itself and a body's mass
+        {PLAYS(CURVE(Jab, "Brawler", "m_Enabled", "0", "0", "")),
+         {"Assets/Jab.anim: warning: Jab turns Fighter's Brawler off, which does nothing in the match. Do it with an event of the clip\n"}},
+        {PLAYS(CURVE(Jab, "GameObject", "m_IsActive", "0", "1", "") CURVE(Jab, "BoxCollider", "m_Enabled", "0", "1", "Fist")
+               CURVE(Walk, PURR_RIGIDBODY_GUID, "m_Mass", "1", "2", "Fist") CURVE(Walk, PURR_RIGIDBODY_GUID, "m_LinearDamping", "1", "2", "Fist")),
+         {"Assets/Jab.anim: warning: Jab turns Fighter on and off, which does nothing in the match. Do it with an event of the clip\n",
+          "Assets/Walk.anim: warning: Walk changes the Mass and Linear Damping of Fist's PurrRigidbody, which does nothing in the match. Do it with an event of the clip\n"}},
+        // None of what the match plays, nor of what each machine shows itself
+        {PLAYS(CURVE(Jab, "GameObject", "m_IsActive", "0", "1", "Fist")), {NULL}},
+        {PLAYS(CURVE(Jab, "BoxCollider", "m_Enabled", "0", "1", "Fist") CURVE(Walk, "BoxCollider", "m_Size.x", "1", "2", "Fist")
+               CURVE(Walk, "BoxCollider", "m_Size.y", "1", "2", "Fist") CURVE(Jab, "SpriteRenderer", "m_Color.a", "0", "1", "Fist")), {NULL}},
         // None of what is as the clip has it or may be, and of what isn't there
         {PLAYS(CURVE(Jab, "GameObject", "m_IsActive", "0", "0", "Fist") CURVE(Jab, "GameObject", "m_IsActive", "0", "1", "Foot")
                CURVE(Jab, "Game.Rig", "m_Weight", "1", "1", "Fist") CURVE(Jab, "SphereCollider", "m_Radius", "0", "1", "Fist")
@@ -467,6 +473,7 @@ PURR_TEST(unity_animators_say_what_a_clip_sets_that_does_nothing)
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         write_export(PAIR, ".txt", cases[i].curves);
+        write_scene("Arena.unity", "a41e0000000000000000000000000100", i == 1 ? heavy : ring);
         unity_sources s;
         static char said[32768];
         unity_assets_set_meshes(false);
@@ -474,6 +481,138 @@ PURR_TEST(unity_animators_say_what_a_clip_sets_that_does_nothing)
         int count = 0;
         for (; cases[i].said[count]; count++) PURR_CHECK(has(said, cases[i].said[count]));
         PURR_CHECK(times(said, ".anim: warning: ") == count);
+        unity_sources_free(&s);
+    }
+}
+
+// Brawler's fields, which its PurrAnimator's clips set some of
+#define FIELDED_FACTS(active) \
+    "{\"version\": 1, \"assembly\": \"Game\", \"identities\": [{\"name\": \"Brawler\", \"class\": \"Brawler\", " \
+    "\"file\": \"Assets/Brawler.cs\", \"line\": 1, \"fields\": [" \
+    "{\"name\": \"power\", \"key\": \"power\", \"kind\": \"state\", \"serialized\": true, \"shape\": 0}, " \
+    "{\"name\": \"reach\", \"key\": \"m_Reach\", \"kind\": \"state\", \"serialized\": true, \"shape\": 1}, " \
+    "{\"name\": \"blocking\", \"key\": \"blocking\", \"kind\": \"state\", \"serialized\": true, \"shape\": 2}, " \
+    "{\"name\": \"stance\", \"key\": \"stance\", \"kind\": \"state\", \"serialized\": true, \"shape\": 3}, " \
+    "{\"name\": \"aim\", \"key\": \"aim\", \"kind\": \"state\", \"serialized\": true, \"shape\": 4}, " \
+    "{\"name\": \"blow\", \"key\": \"blow\", \"kind\": \"state\", \"serialized\": true, \"shape\": 5}, " \
+    "{\"name\": \"hidden\", \"key\": \"hidden\", \"kind\": \"state\", \"serialized\": true, \"shape\": 0}], " \
+    "\"requires\": [], \"methods\": [], \"commands\": []}], \"shapes\": [{\"form\": \"number\", \"type\": \"int\"}, " \
+    "{\"form\": \"number\", \"type\": \"float\"}, {\"form\": \"bool\", \"type\": \"bool\"}, " \
+    "{\"form\": \"enum\", \"type\": \"Stance\", \"enum\": \"Stance\"}, {\"form\": \"float3\", \"type\": \"float3\", \"cs\": \"UnityEngine.Vector3\"}, " \
+    "{\"form\": \"struct\", \"type\": \"Blow\", \"fields\": [{\"name\": \"weight\", \"key\": \"weight\", \"shape\": 1}]}], " \
+    "\"enums\": [{\"name\": \"Stance\", \"members\": [\"Open\", \"Low\"], \"values\": [0, 1]}], " \
+    "\"active\": " active ", \"animator\": [], \"clipEvents\": [" HITBOX "]}\n"
+#define A_BRAWLER(id) \
+    SCRIPT(id, BRAWLER) "  power: 3\n  m_Reach: 1.5\n  blocking: 1\n  stance: 1\n  aim: {x: 1, y: 2, z: 3}\n  blow:\n    weight: 4\n"
+
+// What a clip sets of the match, which the match plays: on the entity, what each curve sets and what that is where none does
+PURR_TEST(unity_animators_play_what_their_clips_set)
+{
+    static const char *const ring[] = {
+        HANDED(10, "Fighter", 20) ANIMATOR(10, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1") A_BRAWLER(10) A_FIST_OF(20, 10, "0") A_BRAWLER(20), NULL,
+    };
+    static const char *const raised[] = {
+        HANDED(10, "Fighter", 20) ANIMATOR(10, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1") A_BRAWLER(10) A_FIST_OF(20, 10, "1"), NULL,
+    };
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    make_project(FIELDED_FACTS("false"));
+    write_scene("Arena.unity", "a41e0000000000000000000000000100", ring);
+    // A hitbox by its object, in a game whose code turns none: in the match, off, and turned by its shape, and its class
+    write_export(PAIR, ".txt", PLAYS(CURVE(Jab, "GameObject", "m_IsActive", "0", "1", "Fist")));
+    PURR_CHECK(bake_saying(&s, said, sizeof said, 1));
+    const char *text = text_of(&s, "Assets/Arena.unity"), *rows = text_of(&s, UNITY_ANIMATORS_PATH);
+    PURR_CHECK(has(text, "            Box3D.Box { sensor = true, off = true };\n") && has(text, "            UnityEngine.Inactive;\n"));
+    PURR_CHECK(has(text, "Animator.SetByClips { animated = Fighter, sets = [Animator.SetByClip { curve = 0, thing = 0 }, Animator.SetByClip { curve = 0, thing = 1 }] };\n"));
+    PURR_CHECK(has(rows, "world.Edit<Box3D.Sphere>(entity, shape) { shape.off = !on; }") && has(rows, "entity.Add(UnityEngine.Inactive);"));
+    PURR_CHECK(has(rows, "    mixesLooks = true,\n    clipCurves = [Animator.ClipCurve { hash = 617012842, mixes = Animator.Mixes.Any }],\n    curveSets = 1,\n"));
+    PURR_CHECK(has(rows, "    keys = [Animator.Key { holds = true }, Animator.Key { time = 0.100000001, value = 1, holds = true }],\n"));
+    PURR_CHECK(lacks(rows, "Settle") && lacks(said, "warning"));
+    unity_sources_free(&s);
+    // ...and in one whose code turns objects off, as that does
+    make_project(FIELDED_FACTS("true"));
+    write_scene("Arena.unity", "a41e0000000000000000000000000100", ring);
+    write_export(PAIR, ".txt", PLAYS(CURVE(Jab, "GameObject", "m_IsActive", "0", "1", "Fist")));
+    PURR_CHECK(bake_saying(&s, said, sizeof said, 1));
+    text = text_of(&s, "Assets/Arena.unity"), rows = text_of(&s, UNITY_ANIMATORS_PATH);
+    PURR_CHECK(has(text, "            UnityEngine.InactiveSelf;\n") && lacks(text, "off = true"));
+    PURR_CHECK(has(text, "Animator.SetByClips { animated = Fighter, sets = [Animator.SetByClip { curve = 0, thing = 0 }] };\n"));
+    PURR_CHECK(has(rows, "entity.Send(UnityEngine.Settle { of = entity });\n") && lacks(rows, "shape.off"));
+    PURR_CHECK(lacks(said, "warning"));
+    unity_sources_free(&s);
+    // A collider's Enabled, size and Is Trigger, and the class's fields
+    make_project(FIELDED_FACTS("false"));
+    write_scene("Arena.unity", "a41e0000000000000000000000000100", raised);
+    write_export(PAIR, ".txt", PLAYS(CURVE(Jab, "BoxCollider", "m_Enabled", "0", "1", "Fist") CURVE(Jab, "BoxCollider", "m_Size.y", "1", "2", "Fist")
+                                     CURVE(Jab, "BoxCollider", "m_IsTrigger", "0", "1", "Fist") CURVE(Walk, "Brawler", "power", "1", "2", "")
+                                     CURVE(Walk, "Brawler", "m_Reach", "1", "2", "") A_CURVE(Walk, "Brawler", "stance", "0", "1", "", "1")
+                                     CURVE(Jab, "Brawler", "blocking", "0", "1", "") CURVE(Jab, "Brawler", "aim.y", "0", "1", "")
+                                     CURVE(Jab, "Brawler", "blow.weight", "0", "1", "") CURVE(Jab, "Brawler", "hidden", "0", "1", "")));
+    PURR_CHECK(bake_saying(&s, said, sizeof said, 1));
+    text = text_of(&s, "Assets/Arena.unity"), rows = text_of(&s, UNITY_ANIMATORS_PATH);
+    PURR_CHECK(has(text, "        Animator.SetByClips { animated = this, sets = [Animator.SetByClip { curve = 3, thing = 3, rest = 3 }, "
+                         "Animator.SetByClip { curve = 4, thing = 4, rest = 1.5 }, Animator.SetByClip { curve = 5, thing = 5, rest = 1 }, "
+                         "Animator.SetByClip { curve = 6, thing = 6, rest = 1 }, Animator.SetByClip { curve = 7, thing = 7, rest = 2 }, "
+                         "Animator.SetByClip { curve = 8, thing = 8, rest = 4 }] };\n"));
+    PURR_CHECK(has(text, "            Animator.SetByClips { animated = Fighter, sets = [Animator.SetByClip { curve = 0, thing = 0, rest = 1 }, "
+                         "Animator.SetByClip { curve = 1, thing = 1, rest = 1 }, Animator.SetByClip { curve = 2, thing = 2, rest = 1 }] };\n"));
+    PURR_CHECK(has(text, "            UnityBoxColliderShape;\n") && has(rows, "component UnityBoxColliderShape\n"));
+    static const char *const sets[] = {
+        "set.size.y = value;", "shape.sensor = on;", "set.power = int(value);", "set.reach = value;", "set.stance = Stance(int(value));", "set.blocking = on;",
+        "set.aim.y = value;", "set.blow.weight = value;",
+    };
+    for (size_t i = 0; i < sizeof sets / sizeof sets[0]; i++) PURR_CHECK(has(rows, sets[i]));
+    // (each blends by what it is)
+    PURR_CHECK(times(rows, "mixes = Animator.Mixes.Any }") == 3 && times(rows, "mixes = Animator.Mixes.Whole }") == 1 && times(rows, "mixes = Animator.Mixes.Most }") == 1);
+    // What the object isn't saved with has nothing to go back to
+    PURR_CHECK(has(said, "Assets/Jab.anim: warning: Jab changes the Hidden of Fighter's Brawler, which does nothing in the match. Do it with an event of the "
+                         "clip\n") && times(said, "warning") == 1);
+    unity_sources_free(&s);
+}
+
+// A hitbox that a clip has on for less than a tick, by the speed its state plays at and the scenes' tick rate
+PURR_TEST(unity_animators_say_what_is_on_for_less_than_a_tick)
+{
+#define SHORT(keys) EXPORTED "clips " JAB_CLIP " " WALK_CLIP "\nin Assets/Fighter.controller\n" \
+    "curve\tJab\tAssets/Jab.anim\tGameObject\tm_IsActive\t0\t1\tFist\t" JAB_CLIP "\t0\t" keys "\n"
+#define MANAGER(rate) "--- !u!114 &9001\nMonoBehaviour:\n  m_Enabled: 1\n  _tickRate: " rate "\n"
+#define RUNNER(rate, over) "--- !u!114 &9002\nMonoBehaviour:\n  m_Enabled: 1\n  ownTickRate: " rate "\n  overrideTickRate: " over "\n"
+#define TOO_SHORT(on, tick) "Assets/Jab.anim: warning: Jab has Fist on for " on " s, less than a tick (" tick " s), so it can hit nothing. " \
+    "Make it longer, or raise the tick rate\n"
+    static const struct {
+        const char *keys, *rates, *speed, *said;
+    } cases[] = {
+        {SHORT("0:0:1 0.1:1:1 0.12:0:1"), MANAGER("30") RUNNER("60", "0"), "1", TOO_SHORT("0.02", "0.033")},
+        {SHORT("0:0:1 0.1:1:1 0.12:0:1"), MANAGER("30") RUNNER("60", "1"), "1", NULL}, // (a tick is 0.017 s)
+        {SHORT("0:0:1 0.1:1:1 0.12:0:1"), MANAGER("60"), "2", TOO_SHORT("0.01", "0.017")}, // Its state plays it twice as fast
+        {SHORT("0:0:1 0.1:1:1 0.2:0:1"), MANAGER("30"), "1", NULL},
+        {SHORT("0:0:1 0.1:1:1"), MANAGER("30"), "1", NULL}, // On until the state is left
+        {SHORT("0:1:1 0.02:0:1"), MANAGER("30"), "1", TOO_SHORT("0.02", "0.033")},
+        {SHORT("0:0:1 0.1:1:1 0.12:0:1"), "", "1", NULL}, // No scene says how long a tick is
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        make_project(FACTS(GOOD_NAMES, HITBOX));
+        const char *const ring[] = {
+            HANDED(10, "Fighter", 20) ANIMATOR(10, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "1") SCRIPT(10, BRAWLER) A_FIST(20, 10), cases[i].rates, NULL,
+        };
+        write_scene("Arena.unity", "a41e0000000000000000000000000100", ring);
+        char export[4096], *jab;
+        snprintf(export, sizeof export, controller_export, PAIR, "Punch");
+        jab = strstr(export, "\"path\": \"Base Layer.Jab\"");
+        PURR_CHECK(jab != NULL);
+        if (!jab) return;
+        char speed[32];
+        const size_t n = (size_t)snprintf(speed, sizeof speed, "\"speed\": %s, ", cases[i].speed);
+        memmove(jab + n, jab, strlen(jab) + 1);
+        memcpy(jab, speed, n);
+        write_export(PAIR, ".json", export);
+        write_export(PAIR, ".txt", cases[i].keys);
+        unity_sources s;
+        static char said[32768];
+        unity_assets_set_meshes(false);
+        PURR_CHECK(bake_saying(&s, said, sizeof said, 1));
+        PURR_CHECK(cases[i].said ? has(said, cases[i].said) : lacks(said, "less than a tick"));
         unity_sources_free(&s);
     }
 }
@@ -506,7 +645,8 @@ PURR_TEST(unity_animators_list_the_looks_their_clips_change)
 #define OF_PAIR "\"controller\": \"" CONTROLLER "\", \"controllerFile\": 9100000, \"avatar\": \"" AVATAR "\", \"avatarFile\": 9000000, "
     PURR_CHECK(has(s.map, OF_PAIR "\"mixed\": false, \"curves\": [" FIST("m_Sprite", "0") ", " FIST("m_Color.a", "0") ", " FIST("m_Color.r", "0") "]}"));
     const char *rows = source_of(&s, UNITY_ANIMATORS_PATH);
-    PURR_CHECK(has(rows, "    tellsClips = true,\n    hash = ") && lacks(rows, "LookSet") && lacks(rows, "leaves = true"));
+    PURR_CHECK(has(rows, "    tellsClips = true,\n    hash = ") && lacks(rows, "leaves = true"));
+    PURR_CHECK(has(rows, "    looks = [Animator.LookSet { clip = Animator.Clip.C_" JAB_CLIP " }],\n    lookSets = 0,\n"));
     unity_sources_free(&s);
     // Jab leaves the red that Walk sets, which has no sprite to set
     char export[4096];
@@ -523,8 +663,16 @@ PURR_TEST(unity_animators_list_the_looks_their_clips_change)
     rows = source_of(&s, UNITY_ANIMATORS_PATH);
     PURR_CHECK(has(rows, "    looks = [Animator.LookSet { clip = Animator.Clip.C_" JAB_CLIP ", swaps = true }, "
                          "Animator.LookSet { clip = Animator.Clip.C_" WALK_CLIP ", set = 1 }, Animator.LookSet { clip = Animator.Clip.C_" JAB_CLIP ", set = 1 }, "
-                         "Animator.LookSet { clip = Animator.Clip.C_" WALK_CLIP ", set = 2 }],\n    lookSets = 3,\n    mixesLooks = true,\n"));
-    PURR_CHECK(times(rows, "leaves = true") == 1);
+                         "Animator.LookSet { clip = Animator.Clip.C_" WALK_CLIP ", set = 2 }, Animator.LookSet { clip = Animator.Clip.C_" JAB_CLIP ", set = 3 }],\n"
+                         "    lookSets = 3,\n    mixesLooks = true,\n    clipCurves = [Animator.ClipCurve { hash = 617012842, set = 3, mixes = Animator.Mixes.Any }],\n"));
+    PURR_CHECK(times(rows, "leaves = true") == 1 && lacks(rows, "curvesKeep") && has(rows, "Animator.CurveOf(a, one.curve, one.rest);"));
+    unity_sources_free(&s);
+    // ...and a hitbox that Walk turns on, which is then kept as it was at the last tick
+    write_export(PAIR, ".txt", PLAYS(CURVE(Walk, "GameObject", "m_IsActive", "0", "1", "Fist")));
+    PURR_CHECK(bake_saying(&s, said, sizeof said, 1));
+    rows = source_of(&s, UNITY_ANIMATORS_PATH);
+    PURR_CHECK(has(rows, "    curveSets = 1,\n    curvesKeep = true,\n") && has(rows, "system SetWhatClipsSet(mut Animator.SetByClips by, "));
+    PURR_CHECK(has(rows, "Animator.CurveOf(a, one.curve, one.rest, by.sets[i].moved);"));
     unity_sources_free(&s);
     // None of it for one whose clips change none
     write_export(PAIR, ".txt", PLAYS(""));
@@ -914,6 +1062,30 @@ PURR_TEST(unity_animators_2d_colliders_follow_bones)
     PURR_CHECK(has(said, "Root (\"Rag/Root\") has a BoxCollider2D on the bone \"Root\" of the PurrAnimator on Rag (\"Rag\"), which "
                          "doesn't follow the bone because its PurrRigidbody2D (on Root) is Dynamic, so physics moves it. Set its "
                          "Body Type to Kinematic, or move the PurrRigidbody2D to the animator's object or one above it"));
+    unity_sources_free(&s);
+}
+
+// A 2D collider's Offset and size by a clip: the package moves its shape by the one, its object's own kind of collider by the
+// other, both declared where no C# has them
+PURR_TEST(unity_animators_play_what_their_clips_set_of_a_2d_collider)
+{
+    static const char *const gym[] = {
+        NODE(60, "Fighter", ZERO, 0, "\n  - {fileID: 6101}", HAS(60, 2) HAS(60, 3)) ANIMATOR(60, "1", FIGHTER_CONTROLLER, FIGHTER_AVATAR, "0") BODY2D(60, 1),
+        NODE(61, "Fist", "{x: 0, y: 1, z: 0}", 6001, " []", HAS(61, 4)) BOX2D(61), NULL,
+    };
+    unity_sources s;
+    static char said[32768];
+    unity_assets_set_meshes(false);
+    make_project(FACTS(GOOD_NAMES, HITBOX ", " STEP ", " WAVE));
+    write_scene("Arena.unity", "a41e0000000000000000000000000100", gym);
+    write_export(PAIR, ".txt", PLAYS(CURVE(Jab, "BoxCollider2D", "m_Offset.y", "0", "1", "Fist") CURVE(Jab, "BoxCollider2D", "m_Size.x", "1", "2", "Fist")));
+    PURR_CHECK(bake_saying(&s, said, sizeof said, 2));
+    const char *text = text_of(&s, "Assets/Arena.unity"), *rows = text_of(&s, UNITY_ANIMATORS_PATH);
+    PURR_CHECK(has(text, "sets = [Animator.SetByClip { curve = 0, thing = 0 }, Animator.SetByClip { curve = 1, thing = 1, rest = 1 }] };\n"));
+    PURR_CHECK(has(text, "            UnityCollider2DShape;\n") && has(text, "            UnityBoxCollider2DShape") && has(text, "            Box2D.OffsetAt;\n"));
+    PURR_CHECK(has(rows, "component UnityCollider2DShape\n") && has(rows, "component UnityBoxCollider2DShape\n"));
+    PURR_CHECK(has(rows, "{ set.offset.y = Math.Clamp(value, -1000000, 1000000); }") && has(rows, "{ set.size.x = Math.Max(value, 0.0001); }"));
+    PURR_CHECK(lacks(said, "warning"));
     unity_sources_free(&s);
 }
 

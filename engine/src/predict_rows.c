@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "purr/filtered.h"
 #include "purr/text.h"
 
 // See purr/predict_rows.h.
@@ -505,6 +506,51 @@ bool purr_predict_far_box_f32(purr_table *const t, const purr_columns *const col
     return any;
 }
 
+bool purr_predict_far_said(purr_table *const t, const purr_columns *const cols, const uint32_t far_col,
+                           const uint8_t *const says, const uint32_t own_col, const uint32_t own_sp,
+                           purr_player_set *const near, uint32_t *const rest)
+{
+    uint32_t known = 0u;
+    bool any = false;
+    for (uint32_t c = 0u; c < t->chunks; c++) {
+        const uint32_t n = purr_table_rows(t, cols->shift, c);
+        const uint8_t *const s = says + ((size_t)c << cols->shift);
+        const uint8_t *const tags = purr_table_column(t, cols, c, far_col);
+        uint8_t other = 0u, far = 0u;
+        for (uint32_t from = 0u; from < n; from += 128u) { // A count of a byte: clang runs it 16 rows at a time
+            const uint32_t to = n - from < 128u ? n : from + 128u;
+            uint8_t has = 0u;
+            for (uint32_t i = from; i < to; i++) {
+                const uint8_t said = s[i] != PURR_FILTERED_NONE, no = s[i] == PURR_FILTERED_NO;
+                has = (uint8_t)(has + said);
+                far |= no;
+                other |= (uint8_t)(said & ((tags[i] != 0u) ^ no));
+            }
+            known += has;
+        }
+        any |= far != 0u;
+        if (other) {
+            uint8_t *restrict const rw = purr_table_column_mut(t, cols, c, far_col);
+            for (uint32_t i = 0u; i < n; i++) rw[i] = s[i] == PURR_FILTERED_NONE ? rw[i] : s[i] == PURR_FILTERED_NO;
+        }
+        if (own_col == UINT32_MAX || !near) continue;
+        const purr_player_id *const own = purr_table_column(t, cols, c, own_col);
+        const uint8_t *const sp = own_sp != UINT32_MAX ? purr_table_column(t, cols, c, own_sp) : NULL;
+        for (uint32_t i = 0u; i < n; i++) {
+            if (s[i] == PURR_FILTERED_NO || s[i] == PURR_FILTERED_NONE || (sp && !sp[i])) continue;
+            const int32_t who = purr_player_index(own[i]);
+            if (who >= 0) purr_players_add(near, (uint32_t)who);
+        }
+    }
+    *rest = purr_table_live(t) - known;
+    return any;
+}
+
+void purr_predict_far_skip_said(uint64_t *const skip_bits, const uint8_t *const says, const uint32_t rows)
+{
+    for (uint32_t i = 0u; i < rows; i++) skip_bits[i >> 6] |= (uint64_t)(says[i] != PURR_FILTERED_NONE) << (i & 63u);
+}
+
 uint64_t *purr_predict_far_skip_bits(const uint32_t row_count, const uint32_t head, const purr_far_kid *const kids)
 {
     const size_t words = ((size_t)row_count + 63u) >> 6;
@@ -702,6 +748,70 @@ bool purr_predict_same_cols(const purr_table *const a, const purr_table *const b
             if (a->pages[base + first_col + k] != b->pages[base + first_col + k]) return false;
     }
     return true;
+}
+
+void purr_predict_far_near(const purr_table *const t, const purr_columns *const cols, const uint32_t far_col, purr_far_set *const set)
+{
+    for (uint32_t c = 0u; c < t->chunks; c++) {
+        const uint32_t n = purr_table_rows(t, cols->shift, c);
+        const purr_entity *const ent = purr_table_column(t, cols, c, 0u);
+        const uint8_t *const tags = purr_table_column(t, cols, c, far_col), *const near = memchr(tags, 0, n);
+        for (uint32_t i = near ? (uint32_t)(near - tags) : n; i < n; i++) {
+            if (!tags[i] && !purr_row_gone(&ent[i])) purr_far_set_add(set, ent[i]);
+        }
+    }
+}
+
+uint32_t purr_predict_far_part(const purr_table *const t, const purr_columns *const cols, const uint32_t far_col,
+                               const uint32_t first, const purr_far_set *const set, const bool both, uint32_t row)
+{
+    while (row < t->count) {
+        const uint32_t c = row >> cols->shift, n = purr_table_rows(t, cols->shift, c);
+        const purr_entity *const ent = purr_table_column(t, cols, c, 0u);
+        const uint8_t *const tags = purr_table_column(t, cols, c, far_col);
+        const uint32_t *const of = purr_table_column(t, cols, c, first + 2u); // Its lineage's low half
+        for (uint32_t i = row & ((1u << cols->shift) - 1u); i < n; i++) {
+            const bool asked = tags[i] ? set->bits[of[i] >> 6 & 1023u] >> (of[i] & 63u) & 1u : both;
+            if (asked && !purr_row_gone(&ent[i])) return (c << cols->shift) + i;
+        }
+        row = (c + 1u) << cols->shift;
+    }
+    return t->count;
+}
+
+// Whether `count` rows from `row` on are the same in both, by their entities and those columns
+static bool same_rows(const purr_table *const a, const purr_table *const b, const purr_columns *const cols, const uint32_t c,
+                      const uint32_t row, const uint32_t count, const uint32_t pres_col, const uint32_t first_col,
+                      const uint32_t lane_count)
+{
+    const size_t base = (size_t)c * cols->count;
+    for (uint32_t k = 0u; k < lane_count + 2u; k++) {
+        const uint32_t col = k == 0u ? 0u : k == 1u ? pres_col : first_col + k - 2u;
+        if (col == UINT32_MAX || a->pages[base + col] == b->pages[base + col]) continue;
+        const uint8_t *const x = purr_table_column(a, cols, c, col), *const y = purr_table_column(b, cols, c, col);
+        const size_t size = cols->sizes[col];
+        if (memcmp(x + row * size, y + row * size, count * size) != 0) return false;
+    }
+    return true;
+}
+
+uint32_t purr_predict_row_changed(const purr_table *const a, const purr_table *const b, const purr_columns *const cols,
+                                  const uint32_t c, const uint32_t from, const uint32_t pres_col,
+                                  const uint32_t first_col, const uint32_t lane_count)
+{
+    const uint32_t n = purr_table_rows(a, cols->shift, c);
+    const uint32_t had = c < b->chunks ? purr_table_rows(b, cols->shift, c) : 0u;
+    const uint32_t both = n < had ? n : had;
+    uint32_t row = from;
+    while (row < both) {
+        const uint32_t run = both - row < 64u ? both - row : 64u; // Most are the same
+        if (!same_rows(a, b, cols, c, row, run, pres_col, first_col, lane_count)) {
+            while (same_rows(a, b, cols, c, row, 1u, pres_col, first_col, lane_count)) row++;
+            return row;
+        }
+        row += run;
+    }
+    return row < n ? row : n;
 }
 
 bool purr_predict_same_list(const purr_heaps *const ha, const purr_list a, const purr_heaps *const hb,
@@ -1324,4 +1434,131 @@ void purr_draw_far_component(purr_table *const dt, const purr_table *const qt, c
             }
         }
     }
+}
+
+typedef struct near_task {
+    uint32_t order, kind, row;
+} near_task;
+
+typedef struct near_task_list {
+    near_task *at;
+    uint32_t count, room;
+} near_task_list;
+
+static void near_task_add(near_task_list *const to, const near_task task)
+{
+    if (to->count == to->room) {
+        const uint32_t room = to->room ? 2u * to->room : 64u;
+        near_task *const at = purr_scratch_memory((size_t)room * sizeof *at);
+        if (to->count) memcpy(at, to->at, (size_t)to->count * sizeof *at);
+        to->at = at;
+        to->room = room;
+    }
+    to->at[to->count++] = task;
+}
+
+static int near_task_compare(const void *const a, const void *const b)
+{
+    const uint32_t x = ((const near_task *)a)->order, y = ((const near_task *)b)->order;
+    return (x > y) - (x < y);
+}
+
+static void near_task_sort(const near_task_list *const l)
+{
+    for (uint32_t i = 1u; i < l->count; i++) {
+        if (l->at[i - 1u].order <= l->at[i].order) continue;
+        qsort(l->at, l->count, sizeof *l->at, near_task_compare);
+        return;
+    }
+}
+
+static const purr_table *near_task_table(const void *const world, const purr_task_kind *const kind)
+{
+    return (const purr_table *)(const void *)((const uint8_t *)world + kind->table);
+}
+
+// A chunk's rows of tasks, each with its frame; NULL past the last
+static const uint8_t *near_task_rows(const purr_table *const t, const purr_columns *const cols, const uint32_t chunk,
+                                     uint32_t *const count)
+{
+    *count = (chunk << cols->shift) < t->count ? purr_table_rows(t, cols->shift, chunk) : 0u;
+    return *count ? purr_table_column(t, cols, chunk, 0u) : NULL;
+}
+
+// Whether every task in the chunks both worlds share started before `order`
+static bool near_tasks_shared_before(const purr_near_tasks *const of, const uint32_t order)
+{
+    for (uint32_t k = 0u; k < of->tables->count; k++) {
+        const purr_task_kind *const kind = of->tables->kinds + k;
+        if (!kind->columns || !(of->kinds[k] & PURR_NEAR_TASK_BYTES)) continue;
+        const purr_table *const x = near_task_table(of->predicted, kind), *const y = near_task_table(of->confirmed, kind);
+        const uint32_t size = kind->columns->sizes[0];
+        for (uint32_t c = 0u;; c++) {
+            uint32_t nx, ny;
+            const uint8_t *const a = near_task_rows(x, kind->columns, c, &nx), *const b = near_task_rows(y, kind->columns, c, &ny);
+            if (!a || !b) break;
+            for (uint32_t r = 0u; a == b && nx == ny && r < nx; r++)
+                if (((const purr_task *)(const void *)(a + (size_t)r * size))->order >= order) return false;
+        }
+    }
+    return true;
+}
+
+static bool near_tasks_same(const purr_near_tasks *const of)
+{
+    const purr_entities *const alive = (const purr_entities *)(const void *)((const uint8_t *)of->predicted + of->tables->entities);
+    const purr_entities *const confirmed = (const purr_entities *)(const void *)((const uint8_t *)of->confirmed + of->tables->entities);
+    near_task_list mine = {0}, theirs = {0};
+    for (uint32_t k = 0u; k < of->tables->count; k++) {
+        const purr_task_kind *const kind = of->tables->kinds + k;
+        if (!kind->columns) continue;
+        const purr_table *const x = near_task_table(of->predicted, kind), *const y = near_task_table(of->confirmed, kind);
+        const uint32_t size = kind->columns->sizes[0], shift = kind->columns->shift;
+        const bool own = of->kinds[k] & PURR_NEAR_TASK_OWN;
+        for (uint32_t c = 0u;; c++) {
+            uint32_t nx, ny;
+            const uint8_t *const a = near_task_rows(x, kind->columns, c, &nx), *const b = near_task_rows(y, kind->columns, c, &ny);
+            if (!a && !b) break;
+            if (a == b && nx == ny && (of->kinds[k] & PURR_NEAR_TASK_BYTES)) continue;
+            for (uint32_t r = 0u; r < nx || r < ny; r++) {
+                const purr_task *const s = r < nx ? (const void *)(a + (size_t)r * size) : NULL;
+                const purr_task *const t = r < ny ? (const void *)(b + (size_t)r * size) : NULL;
+                const bool far = s && own && of->far(of->context, s->owner);
+                if (s && !far) near_task_add(&mine, (near_task){s->order, k, (c << shift) + r});
+                if (!t) continue;
+                // One that only the confirmed world has isn't predicted, or the comparison of what lives refuses it
+                const bool skip = !own ? false : s && purr_entity_equal(s->owner, t->owner) ? far
+                    : of->far(of->context, t->owner) || (!purr_entity_alive(alive, t->owner) && purr_entity_alive(confirmed, t->owner));
+                if (!skip) near_task_add(&theirs, (near_task){t->order, k, (c << shift) + r});
+            }
+        }
+    }
+    if (mine.count != theirs.count) return false;
+    near_task_sort(&mine);
+    near_task_sort(&theirs);
+    uint32_t first = UINT32_MAX; // The first that started at another count in the two
+    for (uint32_t i = 0u; i < mine.count; i++) {
+        const near_task *const s = mine.at + i, *const t = theirs.at + i;
+        if (s->kind != t->kind) return false;
+        if (s->order != t->order) {
+            if (of->counted) return false;
+            const uint32_t sooner = s->order < t->order ? s->order : t->order;
+            if (sooner < first) first = sooner;
+        }
+        const purr_task_kind *const kind = of->tables->kinds + s->kind;
+        const purr_task *const a = purr_table_get(near_task_table(of->predicted, kind), kind->columns, s->row, 0u);
+        const purr_task *const b = purr_table_get(near_task_table(of->confirmed, kind), kind->columns, t->row, 0u);
+        purr_task task = *a;
+        task.order = b->order;
+        if (!of->same(of->context, s->kind, a, b, !memcmp(&task, b, sizeof task))) return false;
+    }
+    return first == UINT32_MAX || near_tasks_shared_before(of, first);
+}
+
+bool purr_near_same_tasks(const purr_near_tasks *const of)
+{
+    const uint64_t mark = purr_scratch_mark();
+    const bool same = near_tasks_same(of);
+    purr_scratch_reset(mark);
+    return same;
 }

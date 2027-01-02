@@ -1055,7 +1055,7 @@ namespace PurrNet.Cheetah.CSharp
                         given.AddRange(Returned(of).Select(value => (value, m)));
                         return given;
                     case ParameterSyntax _ when name.ContainingSymbol is IMethodSymbol of:
-                        if (Entries.Any(k => Has(of, k)) || Has(of, "Command") || !(of.MethodKind is MethodKind.Ordinary or MethodKind.LocalFunction))
+                        if (MethodMarks.Any(k => Has(of, k)) || !(of.MethodKind is MethodKind.Ordinary or MethodKind.LocalFunction))
                             given.Add((null, m));
                         foreach (var (call, its) in GodotCallsOf(of))
                             given.Add((call.ArgumentList.Arguments.FirstOrDefault(a => ParameterOf(a, (IMethodSymbol)its.GetSymbolInfo(call).Symbol)?.Name == name.Name)?.Expression, its));

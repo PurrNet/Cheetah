@@ -3,10 +3,13 @@
 // and what the simulation can't carry yet said of the object that has it, in the Console, at its scene.
 
 using System;
+using System.Collections;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using PurrNet.Cheetah.Editor;
+using UnityEditor;
+using UnityEngine.TestTools;
 
 namespace Yard.EditorTests
 {
@@ -34,6 +37,37 @@ namespace Yard.EditorTests
             StringAssert.Contains("physics.gravity = float3(0, -12, 0);", said, "ProjectSettings/DynamicsManager.asset's Gravity");
         }
 
+        static void TheMatchFallsBy(int gravity, string what)
+        {
+            StringAssert.Contains($"physics.gravity = float3(0, {gravity}, 0);", File.ReadAllText(Path.Combine(Project, "Library/Purr/UnityProject.purr")), what);
+        }
+
+        // ...as the editor has it before the project is saved. What a script sets while it plays is none of the project's
+        [UnityTest]
+        public IEnumerator AnUnsavedGravityIsTheMatchsAndOneSetInPlayIsNot()
+        {
+            void Set(float y)
+            {
+                var settings = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/DynamicsManager.asset")[0]);
+                settings.FindProperty("m_Gravity.y").floatValue = y;
+                settings.ApplyModifiedProperties();
+            }
+            Set(-33);
+            PurrBuild.ForPlay();
+            TheMatchFallsBy(-33, "changed in Project Settings");
+            yield return new EnterPlayMode();
+            UnityEngine.Physics.gravity = new UnityEngine.Vector3(0, -5, 0);
+            Assert.IsTrue(PurrBuild.Now());
+            TheMatchFallsBy(-33, "a build while it plays");
+            yield return new ExitPlayMode();
+            PurrBuild.ForPlay();
+            TheMatchFallsBy(-33, "the next Play");
+            Set(-12);
+            EditorUtility.ClearDirty(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/DynamicsManager.asset")[0]);
+            PurrBuild.ForPlay();
+            TheMatchFallsBy(-12, "put back");
+        }
+
         // Box3D is the simulation's physics, which purr adds to a Unity project's build by itself: the project lists
         // no package, and the schedule has Box3D's step
         [Test]
@@ -57,8 +91,10 @@ namespace Yard.EditorTests
             Assert.AreEqual("Assets/Scenes/Physics.unity", said[0].file?.Replace('\\', '/'));
             StringAssert.Contains("MeshCollider", said[0].text);
             Assert.IsFalse(PurrBuild.Messages.Any(m => m.error), "nothing else needs fixing");
+            // (and of the Hitboxes scene's state that has no clip and leaves its bones as they were)
+            Assert.AreEqual(1, PurrBuild.Messages.Count(m => m.text.Contains("Off has Write Defaults off in the state Still, ")), "Still's");
             var physics = PurrBuild.Messages.Where(m => m.file?.Replace('\\', '/') != Hits).ToList();
-            Assert.AreEqual(1, physics.Count, "the Statue's is the only message but the Hits scene's:\n" + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
+            Assert.AreEqual(2, physics.Count, "the Statue's and Still's are the only messages but the Hits scene's:\n" + string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
         }
 
         const string Hits = "Assets/Scenes/Hits.unity";

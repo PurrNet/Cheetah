@@ -119,7 +119,7 @@ typedef struct param {
     loc at;
 } param;
 
-typedef enum mark { M_NONE, M_SIMULATE, M_ON, M_COMMAND, M_VIEW_CALL } mark;
+typedef enum mark { M_NONE, M_SIMULATE, M_ON, M_COMMAND, M_VIEW_CALL, M_PREDICT } mark;
 
 typedef struct order_name {
     bool after;
@@ -156,6 +156,7 @@ typedef struct needs {
 typedef struct call_made {
     struct method *to;
     bool here, by_class;
+    loc at; // The first of them
 } call_made;
 
 // ...and one with no mark, whether or not it's the match's in the end
@@ -207,6 +208,9 @@ typedef struct method {
     const tok *from; // Its body's '{', NULL for none found
     stmt *body;
     bool reached, parsed;
+    const char *acts;  // What its own lines do first that one marked SHOULD_PREDICT can't, NULL for nothing (predicts.inc)
+    loc acts_at;
+    bool reads_player; // ...and that's to read a player's input
     bool shown;       // Its writes were looked for (mark_shown)
     // Of one with no mark (find_helpers)
     bool helper;               // Simulated code calls it
@@ -396,4 +400,5 @@ bool cpp_names_area(const program *prog, str name); // Whether it's a class of a
 bool cpp_names_proxy(const program *prog, str name); // ...or of its Nav Link Proxies
 method *cpp_method(const decl *d, str name);      // The class's own
 const tok *cpp_past(const tok *t);                // Past the ')', ']' or '}' that closes the one at `t`
+bool cpp_is_mark(const tok *t); // SIMULATE(, and the rest that say what runs a method
 bool tok_is(const tok *t, const char *text);

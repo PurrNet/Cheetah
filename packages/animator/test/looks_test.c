@@ -126,6 +126,11 @@ PURR_TEST(a_blend_to_a_state_that_leaves_a_value_be)
     PURR_CHECK(shows(&w, UNITYS, "0B 0.75@9 1B 0.75@9"));
     ticks(&w, 5);
     PURR_CHECK(shows(&w, UNITYS, ""));
+    // ...and out of it evenly, over what the scene has
+    go(&w, UNITYS, COLOUR, 0.25f);
+    PURR_CHECK(shows(&w, UNITYS, "1C 0.25@1"));
+    ticks(&w, 1);
+    PURR_CHECK(shows(&w, UNITYS, "1C 0.5@2"));
     purr_world_free(&w);
 }
 

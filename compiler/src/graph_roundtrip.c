@@ -369,7 +369,7 @@ static bool same_decl(rt *r, const decl *a, const decl *b)
              && a->is_extern == b->is_extern
              && a->extern_system == b->extern_system && a->is_mut_method == b->is_mut_method,
          a->at, "a word before the declaration");
-    SAME(a->is_view == b->is_view && a->is_handler == b->is_handler && a->is_command == b->is_command && a->is_scene == b->is_scene
+    SAME(a->is_view == b->is_view && a->is_filter == b->is_filter && a->is_handler == b->is_handler && a->is_command == b->is_command && a->is_scene == b->is_scene
              && a->is_operator == b->is_operator,
          a->at, "what kind of declaration it is");
     SAME(a->op == b->op, a->at, "an operator");

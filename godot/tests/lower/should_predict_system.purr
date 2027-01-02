@@ -1,0 +1,110 @@
+// Generated from the project's simulated GDScript by Purr's Godot addon. Do not edit: edit the scripts.
+settings { title = "Test"; tickRate = 60; maxPlayers = 16; rightHanded = true; }
+scene Main { }
+component GodotSource { [Number("GodotSource", -1)] int node = -1; } // Which node of the main scene an entity stands for
+component GodotScene { [Number("GodotScene")] int scene = -1; } // Which scene an entity code instantiated stands for
+
+component Hunter
+{
+    Entity tracker;
+    int hp = 10;
+    float reach = 1.0;
+    bool leads = false;
+}
+
+[Tick]
+system Hunter__find(Hunter hunter, mut World world)
+{
+    { var given0 = Godot.OwnerOf(world, this); world.Edit<Tracker>(hunter.tracker, edited) { edited.target = given0; } }
+}
+
+component Tracker
+{
+    PlayerID target;
+}
+
+const float Hunt_REACH = 3.0;
+
+[Tick]
+system Hunt__count(mut Hunter hunter, World world)
+{
+    if (Hunt_led(this, Godot.OwnerOf(world, this)))
+    {
+        hunter.hp += 1;
+    }
+}
+
+predict Hunt_homing_asked(PlayerID player, Hunter hunter, Tracker tracker)
+{
+    return tracker.target == player && hunter.hp > 0;
+}
+
+predict Hunt__in_sight_asked(PlayerID player, Hunter hunter)
+{
+    if (!Hunt_near(hunter.reach))
+    {
+        return false;
+    }
+    return PurrPlayerCamera.Of(player).farClipPlane > hunter.reach;
+}
+
+predict Hunt__on_screen_asked(PlayerID player, Hunter hunter)
+{
+    return PurrPlayerCamera.Of(player).position.z > hunter.reach;
+}
+
+predict Hunt_led_asked(PlayerID player, Hunter hunter, World world, query (Hunter hunter) everyHunter)
+{
+    foreach (var one in everyHunter)
+    {
+        if (one.hunter.leads && Godot.OwnerOf(world, one.entity) == player)
+        {
+            return true;
+        }
+    }
+    return hunter.leads;
+}
+
+bool Hunt_led(Entity hunter, PlayerID player) given (World world, query (Hunter hunter) everyHunter)
+{
+    foreach (var one in everyHunter)
+    {
+        if (one.hunter.leads && Godot.OwnerOf(world, one.entity) == player)
+        {
+            return true;
+        }
+    }
+    return world.Get<Hunter>(hunter).leads;
+}
+
+bool Hunt_near(float reach)
+{
+    return reach < Hunt_REACH;
+}
+
+event(EarlySpawned) FillMain(with Main)
+{
+}
+
+// What this machine's code hears of Purr's own events (the runner's signals)
+[Embed] local event(PlayerJoined heard) PurrEmbed_PlayerJoined() { }
+[Embed] local event(verified PlayerJoined heard) PurrEmbed_PlayerJoined_Verified() { }
+[Embed] local event(PlayerLeft heard) PurrEmbed_PlayerLeft() { }
+[Embed] local event(verified PlayerLeft heard) PurrEmbed_PlayerLeft_Verified() { }
+[Embed] local event(verified Spawned heard) PurrEmbed_Spawned_Verified() { }
+[Embed] local event(verified Destroyed heard) PurrEmbed_Destroyed_Verified() { }
+[Embed] local event(verified Shown heard) PurrEmbed_Shown_Verified() { }
+[Embed] local event(verified Hidden heard) PurrEmbed_Hidden_Verified() { }
+
+// What the scripts call of Godot's nodes, on another entity
+namespace Godot
+{
+    PlayerID OwnerOf(World world, Entity e)
+    {
+        Expected(e);
+        if (world.TryGet<Owner>(e, out var o)) return o.player;
+        return default;
+    }
+}
+
+// plain values: 

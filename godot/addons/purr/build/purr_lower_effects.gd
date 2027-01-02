@@ -103,15 +103,42 @@ func acts(ctx: PurrLowerCtx, e: Dictionary) -> bool:
 	return _does[place] if _does.has(place) else not PurrLowerHarmless.has(ctx, e)
 
 
+## The first call in `stmts`, which are lowered, that does something to more than what the function made (`whose`): {} for none.
+## What a function of the game's does is that one's to say, but for a view call, which shows something. A line in the log
+## (`print`, `assert`) changes nothing of the match
+func first_act(ctx: PurrLowerCtx, stmts: Array, whose: PurrLowerWhose) -> Dictionary:
+	var found := _calls(stmts, func(e: Dictionary) -> bool: return _does.get(place_of(e), false) and _reaches(ctx, e, whose))
+	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.line < b.line or a.line == b.line and a.col < b.col)
+	return {} if found.is_empty() else found[0]
+
+
+func _reaches(ctx: PurrLowerCtx, e: Dictionary, whose: PurrLowerWhose) -> bool:
+	var c: Dictionary = e.callee
+	var name := PurrLowerWhose.name_of(e)
+	if name == "super":
+		return false
+	if ctx.lower.has_function(name):
+		return (ctx.lower._classes.values() + ctx.lower._systems.values()).any(func(of: Dictionary) -> bool: return of.view_calls.has(name))
+	if c.k != "attr":
+		return not (PurrLowerCtx.PRINTS.has(name) or name == "assert")
+	var base := PurrLower._place_base(c.obj)
+	if base.k == "name" and ctx.locals.has(base.id):
+		return ctx.locals[base.id].begins_with("Signal:") or whose.of(c.obj) & PurrLowerWhose.ITSELF != 0
+	if base.k == "call" and (PurrLowerWhose.name_of(base) in PurrLowerWhose.NEW_LISTS or ctx.lower.has_function(PurrLowerWhose.name_of(base))):
+		return whose.of(c.obj) & PurrLowerWhose.ITSELF != 0
+	return not base.k in ["array", "dictionary", "str"]
+
+
 # The calls in `node` that are `wanted`, those of the functions written in it too: a list's method runs them there
 static func _calls(node, wanted: Callable, had := []) -> Array:
 	if node is Array:
 		for part in node:
-			_calls(part, wanted, had)
+			if part is Dictionary or part is Array:
+				_calls(part, wanted, had)
 	elif node is Dictionary:
 		if node.get("k", "") == "call" and wanted.call(node):
 			had.append(node)
-		for key in node:
-			if node[key] is Array or node[key] is Dictionary:
-				_calls(node[key], wanted, had)
+		for part in node.values():
+			if part is Array or part is Dictionary:
+				_calls(part, wanted, had)
 	return had

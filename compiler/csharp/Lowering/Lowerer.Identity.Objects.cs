@@ -168,7 +168,7 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var (tree, syntax, data) in entryCandidates)
             {
                 var m = ModelOf(tree);
-                if (m.GetDeclaredSymbol(syntax) is IMethodSymbol method && (data || Entries.Any(k => Has(method, k)) && !MovedToPlain(method)))
+                if (m.GetDeclaredSymbol(syntax) is IMethodSymbol method && (data || MethodMarks.Any(k => Has(method, k)) && !MovedToPlain(method)))
                     reach(method);
             }
             // ...and what the Inspector wires to a simulated script's UnityEvent, which its raise calls (Events.Inspector)

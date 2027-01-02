@@ -1695,7 +1695,7 @@ static jv *decl_json(cv *c, const decl *d)
             set(o, "body", body_graph(c, d->body, d->params.items, d->params.count));
             return o;
         }
-        jv *o = routine_json(c, d, d->is_view ? "view" : "system", 0);
+        jv *o = routine_json(c, d, d->is_view ? "view" : d->is_filter ? "predict" : "system", 0);
         return o;
     }
     case DECL_COMPONENT:

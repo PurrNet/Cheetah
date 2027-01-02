@@ -6,6 +6,7 @@
 
 import ts from "@typescript/typescript6";
 import { memberDeclaration, type Calls, type Put } from "./calls.js";
+import { Groups } from "./groups.js";
 
 /** `step`: since the last tick. `now`: since some start, whichever. */
 export interface Time {
@@ -40,12 +41,14 @@ const same = (a: Told, b: Told) => !!a && !!b && a.of === b.of && a.in === b.in;
 
 export class Units {
     private readonly calls: Calls;
+    private readonly groups: Groups;
     /** What is being followed. */
     private readonly going = new Set<ts.Node>();
     private readonly known = new Map<ts.Node, Told>();
 
     constructor(private readonly checker: ts.TypeChecker, calls: Calls) {
         this.calls = calls;
+        this.groups = new Groups(checker, calls);
     }
 
     /** What the calls of `methods`, a tick and those that override it, hand their parameter `index`. Null where nothing calls them, or a call hands them something else. */
@@ -64,6 +67,7 @@ export class Units {
             const own = this.engines(method, index);
             if (own) return own;
             for (const use of this.calls.handed(method)) all.push(this.handed(use, index));
+            if (this.groups.run.has(method)) all.push([NOW_MS, STEP_MS][index] ?? null);
         }
         for (const call of calls) {
             if (isSupers(call)) continue; // (Which hands on what it got)

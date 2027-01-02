@@ -161,9 +161,11 @@ static bool navigates(lowering *l, const expr *call, const method *m, value *out
         char *const line = text("navground\t%s\n", who_asks(l));
         if (l->said && (!l->asks.data || !strstr(l->asks.data, line))) sb_put(&l->asks, line);
     }
+    const bool sets = str_eq_c(m->name, "SetGround") || str_eq_c(m->name, "SetObstacle") || str_eq_c(m->name, "RemoveObstacle") || str_eq_c(m->name, "SetLinks");
+    if (sets) acts(l, "changes the match");
     if (!agent && obstacle_call(l, call, m, out)) return true;
     if (str_eq_c(m->name, "SetLinks")) tell_links(l, call->at);
-    if (str_eq_c(m->name, "SetGround") || str_eq_c(m->name, "SetObstacle") || str_eq_c(m->name, "RemoveObstacle") || str_eq_c(m->name, "SetLinks")) return false;
+    if (sets) return false;
     if (str_eq_c(m->name, "MaskOf")) {
         *out = area_mask(l, call);
         return true;

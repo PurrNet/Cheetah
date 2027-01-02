@@ -20,6 +20,14 @@ func look(player: int) -> void:
 	eye = PlayerCamera.of(player).position
 
 
+func _process(_delta: float) -> void:
+	Simulated.start_worker(far_of, 1)
+
+
+static func far_of(player: int) -> float:
+	return PlayerCamera.of(player).far
+
+
 func _later(_player: int) -> void:
 	await get_tree().create_timer(1.0).timeout
 	eye = PlayerCamera.of(_player).position

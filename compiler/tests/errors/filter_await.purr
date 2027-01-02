@@ -1,0 +1,5 @@
+// expect: a filter answers at once
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+predict Chases(Enemy enemy, PlayerID player) { await Wait.Ticks(1); return true; }

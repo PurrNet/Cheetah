@@ -3713,9 +3713,9 @@ PURR_TEST(unity_simulated_class_prefab_field_the_code_and_the_inspector_disagree
         "Assets/Nest.prefab: error: Nest (\"\")'s Spawner.waves is set to Assets/Model.fbx, which isn't a prefab, but "
         "the code instantiates that field (Assets/Scripts/Spawner.cs:15). Set it to a prefab whose root has a "
         "simulated class\n"
-        "Assets/Nest.prefab: error: Nest (\"\")'s Spawner.waves is set to an asset that isn't in the project (GUID "
-        "7e5700000000000000000000000000ff), but the code instantiates that field (Assets/Scripts/Spawner.cs:15). Set "
-        "it to a prefab in the project\n"
+        "Assets/Nest.prefab: error: Nest (\"\")'s Spawner.waves is set to an asset that isn't in the project or its "
+        "packages (GUID 7e5700000000000000000000000000ff), but the code instantiates that field "
+        "(Assets/Scripts/Spawner.cs:15). Set it to a prefab in the project\n"
         "Assets/Nest.prefab: error: Nest (\"\")'s Spawner.waves is set to an object inside the prefab "
         "Assets/Pack.prefab, but the code instantiates that field (Assets/Scripts/Spawner.cs:15). Set it to the "
         "prefab's root, or make that object its own prefab\n"
@@ -5132,6 +5132,61 @@ PURR_TEST(unity_listeners_a_prefabs_listeners_are_each_objects)
     PURR_CHECK(has(yard, "Health { ticks = 0, onHit = [PurrHeard_Health_onHit { who = Second.Boss, which = 6, points6 = 7 }, "
                          "PurrHeard_Health_onHit { who = Second.Boss, which = 3, on3 = true }, "
                          "PurrHeard_Health_onHit { who = Second.Boss, which = 5 }] };\n"));
+    unity_sources_free(&s);
+    unity_assets_set_listeners(false, false, false);
+    sys_remove_tree(PURR_UNITY_SCRATCH);
+}
+
+// A listener on the prefab's own root, as a button's or a hitbox's is on what it's part of: Health on the Boss under it, the
+// Manager on the root, which has no name in the prefab's own text and is `this.root` there. Called as any other's, spawned or
+// placed in a scene, and by the root's own Health too
+PURR_TEST(unity_listeners_on_their_prefabs_root)
+{
+    heard_project(true, true);
+    PURR_REQUIRE(sys_write_text(HEARD_FILE, HEARD_TEXT));
+    static char prefab[8192];
+    int written = snprintf(prefab, sizeof prefab, "%s",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1 &100\nGameObject:\n  m_Component:\n  - component: {fileID: 101}\n  - component: {fileID: 102}\n"
+        "  - component: {fileID: 103}\n  m_Name: Pair\n  m_IsActive: 1\n"
+        "--- !u!4 &101\nTransform:\n  m_GameObject: {fileID: 100}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+        "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children:\n  - {fileID: 201}\n"
+        "  m_Father: {fileID: 0}\n"
+        "--- !u!114 &102\nMonoBehaviour:\n  m_GameObject: {fileID: 100}\n  m_Enabled: 1\n"
+        "  m_Script: {fileID: 11500000, guid: " HEARD_MANAGER ", type: 3}\n  score: 0\n"
+        "--- !u!1 &200\nGameObject:\n  m_Component:\n  - component: {fileID: 201}\n  - component: {fileID: 202}\n"
+        "  m_Name: Boss\n  m_IsActive: 1\n"
+        "--- !u!4 &201\nTransform:\n  m_GameObject: {fileID: 200}\n  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}\n"
+        "  m_LocalPosition: {x: 0, y: 0, z: 0}\n  m_LocalScale: {x: 1, y: 1, z: 1}\n  m_Children: []\n"
+        "  m_Father: {fileID: 101}\n");
+    for (int i = 0; i < 2; i++) { // The root's own Health, and the Boss's
+        written += snprintf(prefab + written, sizeof prefab - (size_t)written,
+            "--- !u!114 &%s\nMonoBehaviour:\n  m_GameObject: {fileID: %d00}\n  m_Enabled: 1\n"
+            "  m_Script: {fileID: 11500000, guid: " HEARD_HEALTH ", type: 3}\n  ticks: 0\n"
+            "  onHit:\n    m_PersistentCalls:\n      m_Calls:\n%s", i ? "202" : "103", i + 1,
+            HEARD_CALL("102", "Manager, Assembly-CSharp", "Score", "3", "100", "0", "2")
+            HEARD_CALL("102", "Manager, Assembly-CSharp", "Flag", "6", "0", "1", "2"));
+    }
+    PURR_REQUIRE(written > 0 && (size_t)written < sizeof prefab);
+    PURR_REQUIRE(sys_write_text(PURR_UNITY_SCRATCH "/Assets/Pair.prefab", prefab));
+    PURR_REQUIRE(sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity",
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+        "--- !u!1001 &500\nPrefabInstance:\n  m_Modification:\n    m_TransformParent: {fileID: 0}\n    m_Modifications: []\n"
+        "    m_RemovedComponents: []\n  m_SourcePrefab: {fileID: 100100000, guid: " HEARD_PAIR ", type: 3}\n"
+        "--- !u!1660057539 &9223372036854775807\nSceneRoots:\n  m_Roots:\n  - {fileID: 500}\n"));
+    PURR_REQUIRE(sys_write_text(PURR_UNITY_SCRATCH "/Assets/Yard.unity.meta", "fileFormatVersion: 2\nguid: 7e57000000000000000000000000a004\n"));
+    unity_assets_set_listeners(true, false, false);
+    static char said[16384];
+    unity_sources s;
+    PURR_CHECK(heard_read(said, sizeof said, &s));
+#define HEARD_BY(who) "Health { ticks = 0, onHit = [PurrHeard_Health_onHit { who = " who ", which = 6, points6 = 100 }, " \
+                      "PurrHeard_Health_onHit { who = " who ", which = 3, on3 = true }] };\n"
+    const char *pair = text_of(&s, "Assets/Pair.prefab"), *yard = text_of(&s, "Assets/Yard.unity");
+    PURR_CHECK(has(pair, "    " HEARD_BY("this"))); // (the root's own)
+    PURR_CHECK(has(pair, "        " HEARD_BY("this.root")));
+    PURR_CHECK(has(yard, HEARD_BY("this")) && has(yard, HEARD_BY("Pair")));
+#undef HEARD_BY
+    PURR_CHECK(!strstr(said, "isn't called") && !strstr(said, "error"));
     unity_sources_free(&s);
     unity_assets_set_listeners(false, false, false);
     sys_remove_tree(PURR_UNITY_SCRATCH);

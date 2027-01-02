@@ -1,0 +1,6 @@
+// expect: match code can't use 'Glow', which is local
+component Enemy { PlayerID target; int hp; }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+scene Main { }
+local singleton Glow { float much; }
+predict Chases(Enemy enemy, Glow glow, PlayerID player) { return enemy.target == player; }

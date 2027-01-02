@@ -258,7 +258,7 @@ static cost play(const int32_t units, const float apart, const int frames, const
 int main(const int argc, char **argv)
 {
     static const struct { const char *kind; int32_t units; float wide; } sizes[] = {{"SHARDS", 20000, 1.0f}, {"CROWD", 800, 1.0f}, {"SHOTS", 1000, 1.0f},
-        {"PHYSICS", 2400, 2.0f}, {"PHYSICS2D", 2400, 2.0f}, {"LOOT", 600, 1.0f}, {"LISTS", 1000, 1.0f}, {"TASKS", 1000, 1.0f},
+        {"PHYSICS", 2400, 2.0f}, {"PHYSICS2D", 2400, 2.0f}, {"JOINTS", 2400, 2.0f}, {"JOINTS2D", 2400, 2.0f}, {"LOOT", 600, 1.0f}, {"LISTS", 1000, 1.0f}, {"TASKS", 1000, 1.0f},
         {"CENSUS", 1000, 1.0f}, {"HIDDEN", 80, 1.0f}, {"COMMANDS", 1000, 1.0f}};
     int32_t units = argc > 1 ? atoi(argv[1]) : 0;
     wide = 1.0f;

@@ -1,0 +1,11 @@
+32:2 `one_of_a_list` changes `notes.back().who`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+42:2 `the_best` changes `best.who`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+49:6 `from_a_function` calls `ids.append`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+55:2 `from_a_function_at_once` changes `first_note().who`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+65:2 `in_a_list_of_its_own` changes `mine[0].who`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+73:15 `in_an_object_of_its_own` calls `page.players.append`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+80:10 `in_a_dictionary_of_its_own` calls `rows[1].append`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+86:2 `of_those_it_picked` changes `notes.filter(func(...)).front().at.x`, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+93:2 `hands_it_on` hands `ids` to `collect`, which changes it, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+99:2 `hands_one_on` hands `notes[0]` to `sign_it`, which changes it, and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).
+105:9 `in_what_it_calls` calls `added`, which calls `ids.append` (line 140), and `#@should_predict` only reads the match. Do it in a tick (`#@simulate`).

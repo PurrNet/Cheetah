@@ -1,0 +1,291 @@
+// Written by @purrnet/vite from the game's simulated TypeScript. Don't edit it: it's written again
+// each time the TypeScript changes, and purr's errors in it are said at the TypeScript's lines.
+using Box3D;
+settings
+{
+    title = "should-predict";
+    rightHanded = true;
+}
+
+scene Main { }
+
+component Hero
+{
+    int hp = 10;
+}
+
+component Enemy
+{
+    PlayerID target;
+    Entity<Hero> hero;
+    Mode mode = Mode.Idle;
+    int hp = 3;
+    float seenAt;
+    List<PlayerID> marked;
+    Map<PlayerID, float> heat;
+}
+
+/// Enemy's statics: one value of each for the match
+singleton EnemyStatics
+{
+    bool alarm;
+}
+
+component Boss
+{
+}
+
+component Scout
+{
+    int rank = 1;
+}
+
+component Prop
+{
+    PlayerID wanted;
+}
+
+component Sleeper
+{
+}
+
+component Seeker
+{
+    PlayerID target;
+}
+
+component Rocket
+{
+    float fuel = 3.0;
+}
+
+component Homing { }
+
+bool Hero_standing() given (Hero purrSelf)
+{
+    return purrSelf.hp > 0;
+}
+
+Entity<Hero> Hero_of(PlayerID player) given (query (with Hero) purrAllHero, World purrWorld)
+{
+    foreach (var purrRow1 in purrAllHero)
+    {
+        if (purrWorld.Get<Owner>(purrRow1.entity).player == player)
+        {
+            return purrRow1.entity;
+        }
+    }
+    return default;
+}
+
+event(PlayerJoined e) Hero_join()
+{
+    Spawn(Hero, Transform).Add(Owner { player = e.player });
+    Spawn(Enemy { target = e.player }, Transform);
+    Spawn(Boss, Enemy { target = e.player }, Transform);
+    Spawn(Scout, Enemy, Transform);
+    Spawn(Sleeper, Prop, Transform);
+    Spawn(Homing, Rocket, Seeker { target = e.player }, Body { type = BodyType.Dynamic });
+}
+
+[Tick]
+system Hero_hurt(mut Hero purrSelf)
+{
+    purrSelf.hp -= 1;
+}
+
+/// Whether it goes after them.
+bool Enemy_chasesMe(PlayerID player) given (Enemy purrSelf)
+{
+    return purrSelf.target == player;
+}
+
+bool Enemy_near(PlayerID player)
+{
+    return Enemy_reach() > Enemy_distanceTo(player);
+}
+
+float Enemy_reach()
+{
+    return 10.0;
+}
+
+float Enemy_distanceTo(PlayerID player) given (Transform purrTransform, World purrWorld)
+{
+    Entity<Hero> hero = Hero_of(player);
+    return purrWorld.Exists(hero) ? Math.Distance(purrWorld.Get<Transform>(hero).localPosition, purrTransform.localPosition) : 999.0;
+}
+
+[Tick]
+system Enemy_think(mut Enemy purrSelf, Time purrTime, mut EnemyStatics purrEnemyStatics, query (with Hero) purrAllHero, World purrWorld, without Boss)
+{
+    purrSelf.seenAt = purrTime.now;
+    purrEnemyStatics.alarm = purrSelf.hp > 5;
+    foreach (var purrRow1 in purrAllHero)
+    {
+        purrSelf.hero = purrRow1.entity;
+        if (!Enemy_near(purrWorld.Get<Owner>(purrRow1.entity).player))
+        {
+            continue;
+        }
+        purrSelf.mode = Enemy_chasesMe(purrWorld.Get<Owner>(purrRow1.entity).player) ? Mode.Chase : Mode.Flee;
+        purrSelf.marked.Add(purrWorld.Get<Owner>(purrRow1.entity).player);
+        purrSelf.heat[purrWorld.Get<Owner>(purrRow1.entity).player] = 1.0;
+    }
+}
+
+[Tick]
+system Boss_think(mut Enemy purrSelf, Time purrTime, mut EnemyStatics purrEnemyStatics, query (with Hero) purrAllHero, World purrWorld, with Boss)
+{
+    purrSelf.seenAt = purrTime.now;
+    purrEnemyStatics.alarm = purrSelf.hp > 5;
+    foreach (var purrRow1 in purrAllHero)
+    {
+        purrSelf.hero = purrRow1.entity;
+        if (!Enemy_near_Boss(purrWorld.Get<Owner>(purrRow1.entity).player))
+        {
+            continue;
+        }
+        purrSelf.mode = Boss_chasesMe(purrWorld.Get<Owner>(purrRow1.entity).player) ? Mode.Chase : Mode.Flee;
+        purrSelf.marked.Add(purrWorld.Get<Owner>(purrRow1.entity).player);
+        purrSelf.heat[purrWorld.Get<Owner>(purrRow1.entity).player] = 1.0;
+    }
+}
+
+/// Whether it goes after them.
+predict Enemy_chasesMe(Enemy purrSelf, without Boss, PlayerID player)
+{
+    return purrSelf.target == player;
+}
+
+predict Enemy_near(with Enemy, without Boss, PlayerID player)
+{
+    return Enemy_reach() > Enemy_distanceTo(player);
+}
+
+predict Boss_near(with Enemy, with Boss, PlayerID player)
+{
+    return Boss_reach() > Enemy_distanceTo(player);
+}
+
+predict Enemy_seen(with Enemy, Transform purrTransform, PlayerID player)
+{
+    PurrPlayerCamera camera = PurrPlayerCamera.Of(player);
+    float3 to = (purrTransform.localPosition - camera.position);
+    return Math.Length(to) < 40.0 && Math.Dot(Math.Normalize(to), (PurrCameraLookingBack(camera.rotation) * float3(0.0, 0.0, -1.0))) > 0.5;
+}
+
+predict Enemy_hated(Enemy purrSelf, Time purrTime, EnemyStatics purrEnemyStatics, World purrWorld, PlayerID player)
+{
+    Debug.Log("asked in tick " + (purrTime.tick) + " " + ("hp " + (purrSelf.hp)));
+    if (purrSelf.hp < 0)
+    {
+        Debug.Log("Warning: hp below nothing");
+    }
+    if (purrEnemyStatics.alarm)
+    {
+        return true;
+    }
+    if (purrWorld.Has<Hero>(purrSelf.hero) && purrWorld.Get<Owner>(purrSelf.hero).player == player && (Hero_standing() at purrSelf.hero))
+    {
+        return true;
+    }
+    return purrSelf.marked.Contains(player) || ((purrSelf.heat.Get(player) ?? 0.0)) > 0.5;
+}
+
+predict Enemy_turns(Enemy purrSelf, Time purrTime, without Boss, PlayerID player)
+{
+    switch (purrSelf.mode)
+    {
+        case Mode.Chase:
+            return Enemy_chasesMe(player);
+        case Mode.Flee:
+            return purrTime.now - purrSelf.seenAt < 2.0;
+        default:
+            return false;
+    }
+}
+
+predict Boss_turns(Enemy purrSelf, Time purrTime, with Boss, PlayerID player)
+{
+    switch (purrSelf.mode)
+    {
+        case Mode.Chase:
+            return Boss_chasesMe(player);
+        case Mode.Flee:
+            return purrTime.now - purrSelf.seenAt < 2.0;
+        default:
+            return false;
+    }
+}
+
+predict Enemy_crowded(Enemy purrSelf, query (with Enemy) purrAllEnemy, PlayerID player)
+{
+    mut float others = 0.0;
+    foreach (var purrRow1 in purrAllEnemy)
+    {
+        if (purrRow1.entity != this && (Enemy_chasesMe_any(player) at purrRow1.entity))
+        {
+            others += 1.0;
+        }
+    }
+    return purrSelf.hp > 1 ? others > 2.0 : false;
+}
+
+bool Boss_chasesMe(PlayerID player) given (Enemy purrEnemy)
+{
+    return Enemy_chasesMe(player) || purrEnemy.hp < 2;
+}
+
+float Boss_reach()
+{
+    return 30.0;
+}
+
+predict Boss_chasesMe(with Boss, Enemy purrEnemy, PlayerID player)
+{
+    return Enemy_chasesMe(player) || purrEnemy.hp < 2;
+}
+
+predict Scout_ranked(Scout purrSelf, PlayerID player)
+{
+    return purrSelf.rank > 1 && Enemy_chasesMe(player);
+}
+
+predict Sleeper_wants(with Sleeper, Prop purrProp, PlayerID player)
+{
+    return purrProp.wanted == player;
+}
+
+[Tick]
+system Rocket_burn(mut Rocket purrSelf, mut Body body, Time purrTime)
+{
+    purrSelf.fuel -= purrTime.delta;
+    body.velocity = float3(0.0, purrSelf.fuel, 0.0);
+}
+
+predict Rocket_homing(Rocket rocket, Seeker seeker, PlayerID player)
+{
+    return rocket.fuel > 0.0 && seeker.target == player;
+}
+
+predict Rocket_fast(Body body, Seeker seeker, PlayerID player)
+{
+    return seeker.target != player && Math.Length(body.velocity) > 5.0;
+}
+
+/// Enemy.near, run for Boss: its calls on this run Boss's overrides
+bool Enemy_near_Boss(PlayerID player)
+{
+    return Boss_reach() > Enemy_distanceTo(player);
+}
+
+/// Enemy.chasesMe: the body that runs for the entity's class
+bool Enemy_chasesMe_any(PlayerID player) given (Entity<Enemy> purrTarget) = Boss: Boss_chasesMe, Enemy_chasesMe;
+
+enum Mode
+{
+    Idle = 0,
+    Chase = 1,
+    Flee = 2
+}

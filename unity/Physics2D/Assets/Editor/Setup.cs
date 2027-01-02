@@ -826,6 +826,8 @@ namespace Yard2D.Editor
             LooksSetup2D.Make();
             // The Loops2D scene, whose characters run around loops, up slopes and into walls (LoopsSetup2D.cs)
             LoopsSetup2D.Make();
+            // The Hitboxes2D scene, whose clips turn 2D colliders on, size them and make them triggers (HitboxesSetup2D.cs)
+            HitboxesSetup2D.Make();
         }
     }
 }
