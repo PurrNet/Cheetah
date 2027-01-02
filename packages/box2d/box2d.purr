@@ -146,7 +146,7 @@ component Circle
 [Before(PhysicsStages.Step)]
 component Part
 {
-    Entity of; // The body it's part of
+    [PartOf] Entity of; // The body it's part of
     // The package's own: its shapes in Box2D, 0 until they're on the body
     [Native] long box;
     [Native] long circle;

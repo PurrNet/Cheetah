@@ -1,0 +1,4 @@
+// expect: [PartOf] needs an Entity field, not int
+settings { prediction = Prediction.Owned; }
+scene Main { }
+component Rider { [PartOf] int horse; }

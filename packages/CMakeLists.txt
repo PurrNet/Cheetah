@@ -1778,6 +1778,20 @@ foreach(dimension 2 3)
     endforeach()
 endforeach()
 
+# ...and a predicted body keeps what it's made of that is another entity's: a shape, or a car's wheels.
+foreach(dimension 2 3)
+    set(test purr_box${dimension}d_near_parts)
+    purr_add_game(${test}
+        SOURCES box${dimension}d/bridge.c test/near_parts.purr
+        NAME near_parts DEFINES IN_${dimension}D PACKAGES Box${dimension}D box${dimension}d/box${dimension}d.purr
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" test/near_parts_test.c)
+    target_include_directories(${test} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${test} PRIVATE NEAR_PARTS_${dimension}D=1)
+    target_link_libraries(${test} PRIVATE purr_box${dimension}d)
+    add_test(NAME ${test} COMMAND ${test})
+    set_tests_properties(${test} PROPERTIES TIMEOUT 120)
+endforeach()
+
 # ...and keep their predicted ticks, whatever moved far away: also with lists and text in the same heap.
 foreach(dimension 2 3)
     foreach(lists "" _LISTS)

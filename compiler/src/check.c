@@ -21004,6 +21004,22 @@ static int position_axes(const type t)
     return t.kind == TY_FLOAT2 || t.kind == TY_DOUBLE2 ? 2 : 3;
 }
 
+// [Together] and [PartOf], on a match component's Entity fields: those of `marks`
+static void check_entity_mark(field_marks *marks, const decl *d, const field *f, const attribute *a)
+{
+    if (a->values.count || a->args.count) {
+        diag_error_purr(a->at, "[" STR_FMT "] takes no arguments", STR_ARG(a->name));
+    } else if (d->kind != DECL_COMPONENT || d->is_scene || d->is_local || f->is_local || d->part_of) {
+        diag_error_rule(a->at, "[" STR_FMT "] can only go on an Entity field of a match component", STR_ARG(a->name));
+    } else if (f->type.kind != TY_ERROR && f->type.kind != TY_ENTITY) {
+        diag_error_rule(a->at, "[" STR_FMT "] needs an Entity field, not %s", STR_ARG(a->name), type_name(f->type));
+    } else {
+        const field_mark mark = {(decl *)d, (int)(f - d->fields.items), a->at, NULL};
+        for (int i = 0; i < marks->count; i++) if (marks->items[i].component == d && marks->items[i].field == mark.field) return;
+        vec_push(*marks, mark);
+    }
+}
+
 static void check_field_attributes(checker *c, const decl *d, field *f)
 {
     if (f->attributes.count == 0) return;
@@ -21059,24 +21075,8 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             }
             continue;
         }
-        if (str_eq_c(a->name, "Together")) {
-            if (a->values.count || a->args.count) {
-                diag_error_purr(a->at, "[Together] takes no arguments");
-            } else if (d->kind != DECL_COMPONENT || d->is_scene || d->is_local || f->is_local || d->part_of) {
-                diag_error_rule(a->at, "[Together] can only go on an Entity field of a match component");
-            } else if (f->type.kind != TY_ERROR && f->type.kind != TY_ENTITY) {
-                diag_error_rule(a->at, "[Together] needs an Entity field, not %s", type_name(f->type));
-            } else {
-                bool known = false;
-                for (int i = 0; i < c->prog->together.count; i++) {
-                    const struct field_mark *m = &c->prog->together.items[i];
-                    known |= m->component == d && m->field == (int)(f - d->fields.items);
-                }
-                if (!known) {
-                    const struct field_mark mark = {(decl *)d, (int)(f - d->fields.items), a->at};
-                    vec_push(c->prog->together, mark);
-                }
-            }
+        if (str_eq_c(a->name, "Together") || str_eq_c(a->name, "PartOf")) {
+            check_entity_mark(str_eq_c(a->name, "PartOf") ? &c->prog->parts : &c->prog->together, d, f, a);
             continue;
         }
         if (str_eq_c(a->name, "Native")) {
@@ -21168,6 +21168,7 @@ static void check_field_attributes(checker *c, const decl *d, field *f)
             suggest_consider_c(&s, "MatchResult");
             suggest_consider_c(&s, "Native");
             suggest_consider_c(&s, "Together");
+            suggest_consider_c(&s, "PartOf");
             suggest_note(&s);
             continue;
         }
