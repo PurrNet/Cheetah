@@ -1,0 +1,7 @@
+using PurrNet.Cheetah;
+
+// mood.gd in C#: a striker's component, whose field the striker's animations set
+public partial class RigMood : SimulatedComponent
+{
+    public int Anger = 1;
+}
