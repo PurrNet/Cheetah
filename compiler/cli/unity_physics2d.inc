@@ -318,25 +318,84 @@ static double physics2d_polygon_area(double points[][2], const int count, const 
 
 #define TILING "m_SpriteTilingProperty."
 
+// How the sprite is drawn that a collider's Auto Tiling follows
+typedef struct physics2d_drawn {
+    int mode; // Simple, Sliced or Tiled; Simple with Auto Tiling off
+    bool adaptive; // Its tiles are stretched a little, so that the last one fits
+    double size[2];
+} physics2d_drawn;
+
+// Whether an object has a collider with Auto Tiling on
+static bool physics2d_follows_sprite(const node *n)
+{
+    for (int i = 0; i < n->owned_count; i++) {
+        const int kind = physics_kind_named(n->owned[i].component);
+        if ((kind == PHYSICS_BOX_2D || kind == PHYSICS_POLYGON_2D) && physics_number(&n->owned[i], "m_AutoTiling", 0) != 0) return true;
+    }
+    return false;
+}
+
+// What of an object's SpriteRenderer that is. In a scene, which has the most of them, only where a collider follows it: no
+// file has an instance of its objects, to turn Auto Tiling on there
+static void physics2d_sprite_read(expansion *x, const yaml_document *d)
+{
+    char unused[33];
+    node *n = node_of(x, yaml_reference(yaml_get(d->body, "m_GameObject"), unused));
+    if (!n || (ends_with(x->file->local, ".unity") && !physics2d_follows_sprite(n))) return;
+    const int slot = owned_slot(n, &unitys_sprite);
+    owned *o = &n->owned[slot];
+    o->removed = false;
+    flatten(o, "m_Sprite.fileID", yaml_get(yaml_get(d->body, "m_Sprite"), "fileID"));
+    static const char *const keys[] = {"m_DrawMode", "m_Size", "m_SpriteTileMode"};
+    for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) flatten(o, keys[i], yaml_get(d->body, keys[i]));
+    set_flat(o, PHYSICS_TILED, x->file->guid);
+    add_id_indexed(x, n, x->file->guid, d->file_id, 4, &unitys_sprite);
+}
+
+// ...and an instance's change `m` of that
+static void physics2d_sprite_modified(owned *o, const yaml_node *m, const char *file)
+{
+    const char *path = yaml_text(m, "propertyPath", "");
+    if (strcmp(path, "m_Sprite") == 0 || physics2d_tiles(o, path))
+        physics_modified(o, path, yaml_text(m, "value", ""), yaml_get(m, "objectReference"), file);
+}
+
+// ...as Unity has it: the renderer's, on or off. The collider's own document has a copy, which Unity saves only with a change
+// of the collider, so that of a prefab's instance whose renderer alone was changed is still the prefab's. With no renderer, or
+// one with no sprite, Unity goes by the copy too
+static physics2d_drawn physics2d_drawn_as(const node *n, const owned *o)
+{
+    physics2d_drawn as = {0};
+    if (physics_number(o, "m_AutoTiling", 0) == 0) return as;
+    const owned *sprite = purr_extra_owned(n, &unitys_sprite);
+    if (physics_number(sprite, "m_Sprite.fileID", 0) == 0) sprite = NULL;
+    as.mode = (int)physics_number(sprite, "m_DrawMode", physics_number(o, TILING "drawMode", 0));
+    as.adaptive = physics_number(sprite, "m_SpriteTileMode", physics_number(o, TILING "adaptiveTiling", 0)) != 0;
+    as.size[0] = physics_number(sprite, "m_Size.x", physics_number(o, TILING "newSize.x", 0));
+    as.size[1] = physics_number(sprite, "m_Size.y", physics_number(o, TILING "newSize.y", 0));
+    return as;
+}
+
 // A BoxCollider2D's Size and Offset. With Auto Tiling on they're over the sprite drawn once, and Unity's box is where its
 // renderer draws that, Sliced or Tiled at its Size: the sprite's borders stay as they are and what's between them is
-// stretched, or tiled, the last tile cut where the sprite ends. The collider's own document has all of it. Whether Unity's
-// is this one box: where it covers only part of a Tiled sprite, Unity has a box for each tile and gaps between them
-static bool physics2d_box(const owned *o, double size[2], double offset[2])
+// stretched, or tiled, the last tile cut where the sprite ends. Whether Unity's is this one box: where it covers only part of
+// a Tiled sprite, Unity has a box for each tile and gaps between them
+static bool physics2d_box(const node *n, const owned *o, double size[2], double offset[2])
 {
-    static const char *const names[2][7] = {
-        {"m_Size.x", "m_Offset.x", TILING "pivot.x", TILING "oldSize.x", TILING "newSize.x", TILING "border.x", TILING "border.z"},
-        {"m_Size.y", "m_Offset.y", TILING "pivot.y", TILING "oldSize.y", TILING "newSize.y", TILING "border.y", TILING "border.w"},
+    static const char *const names[2][6] = {
+        {"m_Size.x", "m_Offset.x", TILING "pivot.x", TILING "oldSize.x", TILING "border.x", TILING "border.z"},
+        {"m_Size.y", "m_Offset.y", TILING "pivot.y", TILING "oldSize.y", TILING "border.y", TILING "border.w"},
     };
-    const double mode = physics_number(o, "m_AutoTiling", 0) != 0 ? physics_number(o, TILING "drawMode", 0) : 0; // Simple, Sliced, Tiled
-    const bool adaptive = physics_number(o, TILING "adaptiveTiling", 0) != 0; // Its tiles are stretched a little, so that the last one fits
+    const physics2d_drawn as = physics2d_drawn_as(n, o);
+    const int mode = as.mode;
+    const bool adaptive = as.adaptive;
     bool one = true;
     for (int i = 0; i < 2; i++) {
         size[i] = fabs(physics_number(o, names[i][0], 1));
         offset[i] = physics_number(o, names[i][1], 0);
         const double pivot = physics_number(o, names[i][2], 0), whole = physics_number(o, names[i][3], 0);
-        const double sized = physics_number(o, names[i][4], 0), drawn = fabs(sized); // (one below zero is drawn mirrored)
-        const double low = physics_number(o, names[i][5], 0), high = physics_number(o, names[i][6], 0);
+        const double sized = as.size[i], drawn = fabs(sized); // (one below zero is drawn mirrored)
+        const double low = physics_number(o, names[i][4], 0), high = physics_number(o, names[i][5], 0);
         if (mode == 0 || !(whole > 0) || !(drawn > 0)) continue;
         double from = offset[i] - size[i] / 2 + pivot * whole, to = from + size[i]; // From the sprite's low end
         if (low == 0 && high == 0) from = fmax(from, 0), to = fmin(to, whole);      // Unity cuts off what's past one with no borders
@@ -371,16 +430,19 @@ static bool physics2d_box(const owned *o, double size[2], double offset[2])
 }
 
 // Whether a collider's Auto Tiling makes another shape of it: its sprite is drawn at another size than its own
-static bool physics2d_tiled(const owned *o)
+static bool physics2d_tiled(const node *n, const owned *o)
 {
-    if (physics_number(o, "m_AutoTiling", 0) == 0 || physics_number(o, TILING "drawMode", 0) == 0) return false;
-    return fabs(physics_number(o, TILING "newSize.x", 0) - physics_number(o, TILING "oldSize.x", 0)) > 1e-5
-        || fabs(physics_number(o, TILING "newSize.y", 0) - physics_number(o, TILING "oldSize.y", 0)) > 1e-5;
+    const physics2d_drawn as = physics2d_drawn_as(n, o);
+    return as.mode != 0 && (fabs(as.size[0] - physics_number(o, TILING "oldSize.x", 0)) > 1e-5
+                            || fabs(as.size[1] - physics_number(o, TILING "oldSize.y", 0)) > 1e-5);
 }
 
-// Whether an instance's change of `path` is of what Auto Tiling makes the collider's shape of
+// Whether an instance's change of `path`, of a collider or of a SpriteRenderer, is of what Auto Tiling makes the shape of
 static bool physics2d_tiles(const owned *o, const char *path)
 {
+    if (o->component == &unitys_sprite) {
+        return strcmp(path, "m_DrawMode") == 0 || strcmp(path, "m_SpriteTileMode") == 0 || strncmp(path, "m_Size.", 7) == 0;
+    }
     const int kind = physics_kind_named(o->component);
     if (kind != PHYSICS_BOX_2D && kind != PHYSICS_POLYGON_2D) return false;
     if (strncmp(path, TILING, sizeof TILING - 1) == 0 || strcmp(path, "m_AutoTiling") == 0) return true;
@@ -400,7 +462,7 @@ static physics2d_shape physics2d_shape_of(const node *n, const owned *o, const p
     const double pi = 3.14159265358979323846;
     const physics2d_place at = physics2d_place_on(n, b);
     double offset[3], center[2], size[2];
-    if (kind == PHYSICS_BOX_2D) physics2d_box(o, size, offset);
+    if (kind == PHYSICS_BOX_2D) physics2d_box(n, o, size, offset);
     else read_vector(o, "m_Offset", 2, offset);
     physics2d_point(&at, offset[0], offset[1], center);
     sh.sensor = physics_number(o, "m_IsTrigger", 0) != 0;
@@ -1639,7 +1701,7 @@ static void physics2d_shape_need_put(emitter *e, const node *n, const physics2d_
         } else {
             const double width = s->kind == PHYSICS_BOX_2D ? 1 : 0.5;
             double size[2] = {physics_number(s->o, "m_Size.x", width), physics_number(s->o, "m_Size.y", 1)}, middle[2];
-            if (s->kind == PHYSICS_BOX_2D) physics2d_box(s->o, size, middle);
+            if (s->kind == PHYSICS_BOX_2D) physics2d_box(n, s->o, size, middle);
             if (size[0] != width || size[1] != 1) physics2d_put_vector(&kept, "size", size);
             const double edge = physics_number(s->o, "m_EdgeRadius", 0);
             if (s->kind == PHYSICS_BOX_2D && edge != 0) physics_put(&kept, "edgeRadius", edge);
@@ -1850,7 +1912,7 @@ static bool physics2d_points_at(const emitter *e, const node *n, const owned *o,
 
 // ...of a box, a circle or a capsule whose own size code sets: from what the Inspector has of it alone, whatever scale its
 // object has
-static void physics2d_points_own(const owned *o, const physics_kind kind, double points[][2], int *count, double *radius)
+static void physics2d_points_own(const node *n, const owned *o, const physics_kind kind, double points[][2], int *count, double *radius)
 {
     double offset[3];
     read_vector(o, "m_Offset", 2, offset);
@@ -1861,7 +1923,7 @@ static void physics2d_points_own(const owned *o, const physics_kind kind, double
         return;
     }
     double size[2] = {fabs(physics_number(o, "m_Size.x", 0.5)), fabs(physics_number(o, "m_Size.y", 1))};
-    if (kind == PHYSICS_BOX_2D) physics2d_box(o, size, offset);
+    if (kind == PHYSICS_BOX_2D) physics2d_box(n, o, size, offset);
     const double half[2] = {size[0] / 2, size[1] / 2};
     if (kind == PHYSICS_BOX_2D) {
         static const double corners[4][2] = {{1, -1}, {1, 1}, {-1, 1}, {-1, -1}}; // (physics2d_shape_of's)
@@ -1885,7 +1947,7 @@ static void physics2d_part_at(emitter *e, const node *n, const owned *o, const p
 {
     double points[PHYSICS2D_CORNERS][2] = {{0}}, radius = 0;
     int count = 1;
-    if (physics2d_codes(n, kind)) physics2d_points_own(o, kind, points, &count, &radius);
+    if (physics2d_codes(n, kind)) physics2d_points_own(n, o, kind, points, &count, &radius);
     else if (!physics2d_points_at(e, n, o, sh, points, &count, &radius)) return;
     e->p->parts_moved_2d = true;
     physics2d_tidy(&points[0][0], 2 * count);
@@ -2371,20 +2433,22 @@ static void physics2d_bone_unsaid(const emitter *e, const node *n)
 // draws its sprite at another size
 static void physics2d_tiling_unsaid(const emitter *e, const node *n, const owned *o, const physics_kind kind)
 {
-    const char *changed = get_flat(o, PHYSICS_TILED);
-    if (!physics_said_here(e, o) && !(changed && strcmp(changed, e->file->guid) == 0)) return;
-    if (kind == PHYSICS_POLYGON_2D && physics2d_tiled(o)) {
+    const owned *sprite = purr_extra_owned(n, &unitys_sprite);
+    const char *changed = get_flat(o, PHYSICS_TILED), *drawn = sprite ? get_flat(sprite, PHYSICS_TILED) : NULL;
+    const bool here = (changed && strcmp(changed, e->file->guid) == 0) || (drawn && strcmp(drawn, e->file->guid) == 0);
+    if (!here && !physics_said_here(e, o)) return;
+    if (kind == PHYSICS_POLYGON_2D && physics2d_tiled(n, o)) {
         physics_warn(e, n, "a PolygonCollider2D with Auto Tiling", "which isn't supported, so its shape isn't tiled or stretched "
                            "with its sprite. Turn Auto Tiling off and draw its path around the whole sprite");
     }
     if (kind != PHYSICS_BOX_2D) return;
     double size[2], offset[2];
-    if (!physics2d_box(o, size, offset)) {
+    if (!physics2d_box(n, o, size, offset)) {
         physics_warn(e, n, "a BoxCollider2D with Auto Tiling that covers only part of its sprite", "so its shape isn't quite "
                            "Unity's: it's one box, with no gaps between the tiles. Set its Size to the whole sprite's, or turn "
                            "Auto Tiling off and set its Size and Offset yourself");
     }
-    if (!physics2d_tiled(o) || !codes_size_2d(n)) return;
+    if (!physics2d_tiled(n, o) || !codes_size_2d(n)) return;
     // Code that sizes some other object's collider may be of any of them: said of the first in a file
     const bool own = physics2d_needing(n, COLLIDER2D_SIZE_NEED) != NULL;
     if (!own && e->p->tiled_said == e->file) return;
