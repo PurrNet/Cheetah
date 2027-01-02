@@ -45,14 +45,12 @@ static bool hides_controller(const node *n)
     return true;
 }
 
-// ...or any collider: a class that turns it off itself says when it touches. (A prefab's root is an entity with no name in
-// its file)
+// ...or any collider: a class that turns it off itself says when it touches
 static bool hides_touching(const emitter *e, const node *n)
 {
-    const bool entity = n->emitted || n == e->root;
     const bool solid = physics_entity(n) && physics_shaped(n) && !physics_switched(n);
     const bool flat = physics2d_entity(n) && physics2d_shaped(n) && !physics2d_switched(n);
-    return entity && (solid || flat || hides_controller(n));
+    return entity_here(e, n) && (solid || flat || hides_controller(n));
 }
 
 // Whether the file being written is the one that gives the object a collider: a prefab's variant, or its instance's scene

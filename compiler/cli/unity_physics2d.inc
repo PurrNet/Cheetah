@@ -2631,7 +2631,7 @@ static int colliders_had(const node *n, const char *names[COLLIDER_NAMES])
 static bool put_collider(const emitter *e, const node *n, const map_component *part, text *t)
 {
     const int kind = part ? physics_kind_named(part) : -1;
-    if (!n || (!n->emitted && n != e->root) || !(physics_shape_kind(kind) || kind == PHYSICS_TILEMAP_2D || kind == PHYSICS_COMPOSITE_2D)) return false;
+    if (!n || !entity_here(e, n) || !(physics_shape_kind(kind) || kind == PHYSICS_TILEMAP_2D || kind == PHYSICS_COMPOSITE_2D)) return false;
     char name[96] = "";
     bool own = false;
     if (kind >= PHYSICS_BOX && kind <= PHYSICS_TERRAIN) {
