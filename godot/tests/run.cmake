@@ -784,6 +784,7 @@ if(MODE STREQUAL "lower")
     godot("shared Purr library" 180 --script res://tests/shared_library.gd -- "${BINDINGS_CLI}"
         "${TESTS}/../../compiler/csharp/tests/shared-library/Combat.purr")
     godot("the project's languages" 60 --script res://tests/languages.gd)
+    godot("what Godot says of each script" 60 --script res://tests/script_check.gd)
     # (Its own project-wide lowering: that script calls what no plain script may)
     file(REMOVE "${project}/tests/workers_plain.gd")
     godot("signals connected in the editor" 60 --script res://tests/wired_cases.gd)
