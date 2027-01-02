@@ -106,10 +106,10 @@ namespace Identities.EditorTests
             Assert.GreaterOrEqual(schema.TypeIndex("Identities.Builder_Pick"), 0, "a command that takes an asset is a command");
         }
 
-        // purr reads the project's physics settings, layers, input axes and list of scenes, which Unity says no import of:
-        // Play would go on with the game made of the old ones, and a player build have the new
+        // purr reads the project's physics settings, layers, input axes, list of scenes and NavMesh areas, which Unity says
+        // no import of: Play would go on with the game made of the old ones, and a player build have the new
         [Test]
-        public void AChangedProjectSettingOwesABuild([Values("DynamicsManager", "Physics2DSettings", "TagManager", "InputManager", "EditorBuildSettings")] string name)
+        public void AChangedProjectSettingOwesABuild([Values("DynamicsManager", "Physics2DSettings", "TagManager", "InputManager", "EditorBuildSettings", "NavMeshAreas")] string name)
         {
             Assert.IsTrue(PurrBuild.Now(), string.Join("\n", PurrBuild.Messages.Select(m => m.text)));
             Assert.IsFalse(PurrBuild.Stale(), "nothing is owed once a build is made");

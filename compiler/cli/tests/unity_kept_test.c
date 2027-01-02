@@ -129,6 +129,17 @@ static void kept_project(void)
         "%YAML 1.1\n--- !u!126 &1\nNavMeshProjectSettings:\n  areas:\n  - name: Walkable\n    cost: 1\n  - name: Mud\n    cost: 3\n"
         "  m_Settings:\n  - agentTypeID: 0\n    agentClimb: 0.75\n  m_SettingNames:\n  - Humanoid\n"));
     PURR_REQUIRE(sys_write_text(file_of("project/" UNITY_MATCH_PATH), "%YAML 1.1\n--- !u!114 &1\nMonoBehaviour:\n  maxPlayers: 8\n"));
+    PURR_REQUIRE(sys_write_text(file_of("project/ProjectSettings/Physics2DSettings.asset"),
+        "%YAML 1.1\n--- !u!19 &1\nPhysics2DSettings:\n  m_Gravity: {x: 0, y: -30}\n"));
+    // An axis and a layer that the C# names
+    PURR_REQUIRE(sys_write_text(file_of(CSHARP "Names.identities.json"),
+        "{\"version\": 1, \"assembly\": \"Names\", \"identities\": [], \"layers\": [{\"layer\": \"Ghost\", \"name\": \"Ghost\"}],\n"
+        " \"axes\": [{\"name\": \"Dash\", \"functions\": \"UnityEngine.Axes.Dash\", \"reads\": [\"down\"], \"file\": \"Assets/Car.cs\", \"line\": 1}],\n"
+        " \"axis_keys\": [[\"q\", \"keyboard.q\"], [\"e\", \"keyboard.e\"]], \"axis_parts\": [], \"axis_defaults\": []}"));
+    PURR_REQUIRE(sys_write_text(file_of("project/ProjectSettings/InputManager.asset"),
+        "%YAML 1.1\n--- !u!13 &1\nInputManager:\n  m_Axes:\n  - m_Name: Dash\n    positiveButton: q\n    type: 0\n"));
+    PURR_REQUIRE(sys_write_text(file_of("project/ProjectSettings/TagManager.asset"),
+        "%YAML 1.1\n--- !u!78 &1\nTagManager:\n  layers:\n  - Default\n  - Ghost\n  - \n"));
     // An action of the Input System's that the C# reads, whose bindings are in a file only this asks for
     PURR_REQUIRE(sys_write_text(file_of(CSHARP "Aims.identities.json"),
         "{\"version\": 1, \"assembly\": \"Aims\", \"identities\": [],\n"
@@ -258,6 +269,11 @@ static const change changes[] = {
     {"C# that no longer asks a NavMesh", CSHARP "Walks.identities.json", "\"navigation\"", "\"navigated\"", NULL, false, false},
     {"the physics settings", "project/ProjectSettings/DynamicsManager.asset", "y: -20,", "y: -2,", NULL, false, false},
     {"the match's settings", "project/" UNITY_MATCH_PATH, "maxPlayers: 8", "maxPlayers: 9", NULL, false, false},
+    {"Physics 2D's settings", "project/ProjectSettings/Physics2DSettings.asset", "y: -30}", "y: -3}", NULL, false, false},
+    {"the Input Manager's entries", "project/ProjectSettings/InputManager.asset", "positiveButton: q", "positiveButton: e", NULL, false, false},
+    {"the layers", "project/ProjectSettings/TagManager.asset", "  - Ghost\n  - \n", "  - \n  - Ghost\n", NULL, false, false},
+    {"a settings file's unsaved copy", "project/" UNITY_UNSAVED_FOLDER "ProjectSettings/DynamicsManager.asset", NULL, NULL,
+     "project/ProjectSettings/DynamicsManager.asset", false, false},
     {"the build's scenes", "project/ProjectSettings/EditorBuildSettings.asset", NULL, "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes: []\n", NULL, false, false},
     // ...and what purr has of the game and its packages
     {"the components' list", "project/" UNITY_COMPONENTS_FILE, "\n", "\n ", NULL, false, false},
@@ -306,6 +322,54 @@ PURR_TEST(unity_kept_bake_stands_until_what_it_read_changes)
         PURR_CHECK(taken_from_kept("as it was", &original, false) == c->stands);
     }
     unity_sources_free(&original.s);
+    sys_remove_tree(ROOT);
+}
+
+static bool same_sources(const unity_sources *a, const unity_sources *b)
+{
+    bool same = a->count == b->count;
+    for (int i = 0; same && i < a->count; i++) same = strcmp(a->items[i].text, b->items[i].text) == 0;
+    return same;
+}
+
+// A change to the project's settings that the editor hasn't saved is in the build as it will be once it's saved
+PURR_TEST(unity_unsaved_settings_read_from_the_editor_copy)
+{
+    static const struct {
+        const char *file, *from, *to;
+    } settings[] = {
+        {"DynamicsManager.asset", "y: -20,", "y: -2,"}, {"Physics2DSettings.asset", "y: -30}", "y: -3}"},
+        {"TagManager.asset", "  - Ghost\n  - \n", "  - \n  - Ghost\n"}, {"InputManager.asset", "positiveButton: q", "positiveButton: e"},
+        {"NavMeshAreas.asset", "cost: 3", "cost: 4"}, {"EditorBuildSettings.asset", "enabled: 1", "enabled: 0"},
+    };
+    static alone_bake before, unsaved;
+    kept_project();
+    PURR_REQUIRE(sys_write_text(file_of("project/ProjectSettings/EditorBuildSettings.asset"),
+        "%YAML 1.1\n--- !u!1045 &1\nEditorBuildSettings:\n  m_Scenes:\n  - enabled: 1\n    path: Assets/Level.unity\n"
+        "    guid: a0000000000000000000000000000003\n"));
+    PURR_REQUIRE(sys_mkdirs(file_of("project/" UNITY_UNSAVED_FOLDER "ProjectSettings")));
+    bake_alone(&before);
+    for (size_t i = 0; i < sizeof settings / sizeof settings[0]; i++) {
+        char file[256], copy[256];
+        snprintf(file, sizeof file, "project/ProjectSettings/%s", settings[i].file);
+        snprintf(copy, sizeof copy, "project/" UNITY_UNSAVED_FOLDER "ProjectSettings/%s", settings[i].file);
+        char *was = sys_read_file(file_of(file), NULL), *now = was ? replaced(was, settings[i].from, settings[i].to) : NULL;
+        PURR_REQUIRE(now);
+        const unsigned long long stamp = unity_assets_stamp(ASSETS);
+        PURR_CHECK(sys_write_text(file_of(copy), now));
+        PURR_CHECK(unity_assets_stamp(ASSETS) != stamp);
+        bake_alone(&unsaved);
+        if (same_sources(&unsaved.s, &before.s)) printf("    %s: the change isn't in the build\n", settings[i].file);
+        PURR_CHECK(!same_sources(&unsaved.s, &before.s));
+        PURR_CHECK(sys_remove(file_of(copy)) && sys_write_text(file_of(file), now)); // Saved: the editor's copy goes
+        PURR_CHECK(unity_assets_stamp(ASSETS) != stamp);
+        PURR_CHECK(!taken_from_kept(settings[i].file, &unsaved, false));
+        unity_sources_free(&before.s);
+        before.s = unsaved.s;
+        free(was);
+        free(now);
+    }
+    unity_sources_free(&before.s);
     sys_remove_tree(ROOT);
 }
 

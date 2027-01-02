@@ -76,7 +76,7 @@ static void match_value(text *t, const struct match_setting *s, const char *valu
 // The source, or NULL for a project whose settings are all their defaults, or in code
 static char *match_settings_source(project *p)
 {
-    char *body = physics_settings_text(p, UNITY_MATCH_FILE);
+    char *body = settings_text(p, UNITY_MATCH_FILE);
     if (!body) return NULL;
     // (the lowering writes a block for each attribute, one without fields too: Lowerer.Declarations.cs)
     const bool in_code = csharp_says(p, (const char *const[]){"\nsettings\n{", NULL});
