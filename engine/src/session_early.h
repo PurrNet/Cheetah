@@ -310,11 +310,9 @@ static uint32_t early_from(const purr_client *c)
     return from < c->verified ? c->verified : from;
 }
 
-static uint32_t rollback_afforded(const purr_client *c);
-
 // The first predicted tick to run again for what came: UINT32_MAX for none, or none yet. Inputs can come several times a
-// tick, so ticks run again for them once a tick at most, and as seldom as for the confirmed ticks on a machine that can't
-// afford more. What waits goes with any other run (`runs`).
+// tick, so ticks run again for them once a tick at most, and no sooner after any other run than the machine can afford
+// (rollback_due). What waits goes with any other run (`runs`).
 static uint32_t early_predict_from(purr_client *c, const bool runs)
 {
     if (!c->early) return UINT32_MAX;
@@ -324,7 +322,7 @@ static uint32_t early_predict_from(purr_client *c, const bool runs)
         return UINT32_MAX;
     }
     const double since = c->now - c->early->ran_at[c->early->run];
-    const double least = c->tick_rate ? ((double)rollback_afforded(c) - 0.1) / (double)c->tick_rate : 0.0;
+    const double least = c->tick_rate ? 0.9 / (double)c->tick_rate : 0.0;
     return runs || since < 0.0 || since >= least ? from : UINT32_MAX;
 }
 
