@@ -28,6 +28,7 @@ component Link
 }
 
 component Tag { [Together] Entity of; }
+component Piece { [PartOf] Entity of; }
 component Spot { [Position] float2 at; }
 component Late { int until; Entity then; }
 
@@ -81,6 +82,11 @@ event(EarlySpawned) Setup(with Main)
     // What names a thing that goes with others doesn't go with those
     var link = Spawn(Ran { id = 18 }, Link { a = far, b = away });
     Spawn(Ran { id = 19 }, Link { a = link });
+
+    // Under Prediction.Owned a part of something is its owner's, and so is what names that part
+    var piece = Spawn(Ran { id = 22 }, Piece { of = one });
+    Spawn(Ran { id = 23 }, Link { a = piece, b = far });
+    Spawn(Ran { id = 24 }, Link { a = far }, Piece { of = one });
 }
 
 // A player has the body of their seat, and something that names one far from them
