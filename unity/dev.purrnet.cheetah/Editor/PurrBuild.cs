@@ -366,8 +366,8 @@ namespace PurrNet.Cheetah.Editor
         static int libraryChanged;
         static readonly string assetsRoot = Application.dataPath.TrimEnd('/') + "/";
         static volatile string savedSource;
-        // What the last build read (PurrRead), for an editor started since; and of that the packages' folders and what's
-        // outside Assets, as Unity tells of the rest itself
+        // What the last build read (PurrRead), for an editor started since; and of that purr's packages' folders and what's
+        // outside Assets, as Unity tells of the rest itself, its own packages' prefabs too
         const string ReadsFile = "Library/Purr/reads.json";
         static volatile PurrRead[] packageReads = Array.Empty<PurrRead>();
 
@@ -392,7 +392,7 @@ namespace PurrNet.Cheetah.Editor
             var project = PurrSettings.ProjectFolder.Replace('\\', '/').TrimEnd('/') + "/";
             var assets = assetsRoot.TrimEnd('/');
             bool In(PurrRead read, string folder) => read.file.StartsWith(folder, StringComparison.OrdinalIgnoreCase);
-            packageReads = Array.FindAll(reads, read => !string.IsNullOrEmpty(read.file)
+            packageReads = Array.FindAll(reads, read => !string.IsNullOrEmpty(read.file) && !read.Assets
                 && !string.Equals(read.file.TrimEnd('/'), assets, StringComparison.OrdinalIgnoreCase)
                 && !In(read, project + "Library/") && (read.Folder || !In(read, assetsRoot) && !In(read, project + "ProjectSettings/")));
         }
@@ -727,7 +727,8 @@ namespace PurrNet.Cheetah.Editor
 
         internal static void AssetsChanged(string[] imported, string[] moved)
         {
-            if (savedGame != false)
+            // (a package's prefab can make a game of any of the project's that have it)
+            if (savedGame != false || Array.Exists(imported, Packaged) || Array.Exists(moved, Packaged))
             {
                 savedGame = null;
                 return;
@@ -736,6 +737,11 @@ namespace PurrNet.Cheetah.Editor
             foreach (var path in imported) changedAssets.Add(path);
             foreach (var path in moved) changedAssets.Add(path);
         }
+
+        // Whether an asset is in one of the project's packages, other than this one and the one a build writes
+        internal static bool Packaged(string path) => path.StartsWith("Packages/", StringComparison.Ordinal)
+            && !path.StartsWith("Packages/dev.purrnet.cheetah/", StringComparison.Ordinal)
+            && !path.StartsWith("Packages/dev.purrnet.cheetah.generated/", StringComparison.Ordinal);
 
         static bool UsesCheetah(IEnumerable<string> paths)
         {
@@ -748,11 +754,18 @@ namespace PurrNet.Cheetah.Editor
                 if (path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase)
                     || path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase)) assets.Add(path);
             }
-            if (assets.Count == 0) return false;
-            foreach (var path in AssetDatabase.GetDependencies(assets.ToArray(), false))
+            // ...and the packages' prefabs they have, and those that these have
+            var packaged = new HashSet<string>();
+            while (assets.Count > 0)
             {
-                if (path.StartsWith("Packages/dev.purrnet.cheetah/Runtime/", StringComparison.Ordinal)
-                    || path.StartsWith("Packages/dev.purrnet.cheetah.generated/", StringComparison.Ordinal)) return true;
+                var named = AssetDatabase.GetDependencies(assets.ToArray(), false);
+                assets.Clear();
+                foreach (var path in named)
+                {
+                    if (path.StartsWith("Packages/dev.purrnet.cheetah/Runtime/", StringComparison.Ordinal)
+                        || path.StartsWith("Packages/dev.purrnet.cheetah.generated/", StringComparison.Ordinal)) return true;
+                    if (Packaged(path) && path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) && packaged.Add(path)) assets.Add(path);
+                }
             }
             return false;
         }
@@ -1510,6 +1523,7 @@ namespace PurrNet.Cheetah.Editor
     {
         static readonly string[] gameFiles = { ".purr", ".packages", ".tprefab", ".purrgraph", ".prefab", ".unity",
                                                ".physicmaterial", ".physicsmaterial", ".physicsmaterial2d" }; // And the game's ScriptableObject assets (Row)
+        static readonly string[] packagedFiles = { ".prefab", ".physicmaterial", ".physicsmaterial", ".physicsmaterial2d" }; // ...and of a Unity package's
         static readonly string[] packageFiles =
             { ".c", ".cpp", ".cc", ".cxx", ".h", ".hpp", ".hh", ".hxx", ".inl", ".a", ".lib", ".so", ".dll", ".dylib" };
 
@@ -1544,7 +1558,7 @@ namespace PurrNet.Cheetah.Editor
         {
             foreach (var path in paths)
             {
-                if (!path.StartsWith("Assets/", StringComparison.Ordinal)) continue;
+                if (!path.StartsWith("Assets/", StringComparison.Ordinal) && !PurrBuild.Packaged(path)) continue;
                 var ext = Path.GetExtension(path);
                 if (!ext.Equals(".cs", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".purr", StringComparison.OrdinalIgnoreCase))
                     return true;
@@ -1558,14 +1572,15 @@ namespace PurrNet.Cheetah.Editor
             string wanted = null; // Read once, for the first path nothing else says
             foreach (var path in paths)
             {
-                if (!path.StartsWith("Assets/", StringComparison.Ordinal) || PurrBuild.BuildCache(path)) continue;
+                var packaged = PurrBuild.Packaged(path);
+                if ((!packaged && !path.StartsWith("Assets/", StringComparison.Ordinal)) || PurrBuild.BuildCache(path)) continue;
                 var extension = Path.GetExtension(path).ToLowerInvariant();
-                if (Array.IndexOf(gameFiles, extension) >= 0) return true;
-                if (Array.IndexOf(packageFiles, extension) >= 0 && InPackage(path)) return true;
+                if (Array.IndexOf(packaged ? packagedFiles : gameFiles, extension) >= 0) return true;
+                if (!packaged && Array.IndexOf(packageFiles, extension) >= 0 && InPackage(path)) return true;
                 // A ScriptableObject asset of the game's is a row of its data type.
                 // One saved is of a class Unity can name; one deleted or moved may have
                 // been one, and the build's own stamp says whether it was.
-                if (extension == ".asset" && (!imported || Row(path))) return true;
+                if (!packaged && extension == ".asset" && (!imported || Row(path))) return true;
                 // One the last build took a mesh, a terrain or an Animator of names it in its list for the editor to
                 // export, by GUID (PurrMeshes). A clip is its controller's, which alone is listed
                 if (extension == ".cs") continue;

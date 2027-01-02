@@ -2340,8 +2340,12 @@ static char *physics_project_source(const project *p)
 typedef struct package_files {
     char **paths;
     int count, capacity;
-    const scan_guid_table *guids;
-    atomic_uint found; // One hit in any file is enough to enable that package.
+    int assets; // From which on they are .asset files, where only the packages' prefabs are looked for
+    scan_guid_table guids;
+    uint32_t (*wanted)(uint32_t found); // Which flags are still looked for once some are found: one file's is enough
+    atomic_uint found;
+    uint32_t packaged; // SCAN_PACKAGED where a package of the project's has prefabs
+    source_list named[MAX_READERS]; // ...and those of them that the files of each reader name
 } package_files;
 
 static void collect_package_file(void *user, const char *path, const int ext, const uint64_t stamp)
@@ -2353,43 +2357,72 @@ static void collect_package_file(void *user, const char *path, const int ext, co
     files->paths[files->count++] = dup(path);
 }
 
+static void collect_package_asset(void *user, const char *path)
+{
+    collect_package_file(user, path, 0, 0);
+}
+
 static void scan_package_files(void *user)
 {
     const file_lane *lane = user;
     package_files *files = lane->user;
     for (int i = lane->first; i < files->count; i += lane->stride) {
-        const uint32_t found = atomic_load_explicit(&files->found, memory_order_relaxed);
-        uint32_t want = (SCAN_PHYSICS_2D | SCAN_ANIMATOR | SCAN_CHUNK_VIEWER) & ~found;
-        if (!(found & (SCAN_PHYSICS_3D | SCAN_MESH_COLLIDER))) want |= SCAN_PHYSICS_3D | SCAN_MESH_COLLIDER;
+        const uint32_t want = files->wanted(atomic_load_explicit(&files->found, memory_order_relaxed));
         if (!want) break;
-        const uint32_t flags = scan_unity_file(files->paths[i], files->guids, want, false, NULL, NULL);
+        const uint32_t flags = scan_unity_file(files->paths[i], &files->guids, (i < files->assets ? want : 0) | files->packaged, false,
+                                               files->packaged ? &files->named[lane->first] : NULL, NULL);
         if (flags) atomic_fetch_or_explicit(&files->found, flags, memory_order_relaxed);
     }
 }
 
-// What `scan` finds in the prefabs, the scenes and the editor's unsaved copies of them
-static uint32_t scan_project(const char *dir, const char *unsaved, package_files *files, void (*scan)(void *))
+// Which of the flags `wanted` asks for, and maybe others, are in the prefabs, the scenes and the editor's unsaved
+// copies of them, and in the packages' prefabs that those have instances of, or that a field of theirs or of a
+// ScriptableObject's asset holds. `scripts`: the GUIDs that are SCAN_SCRIPT.
+static uint32_t scan_project(const char *dir, const char *project, uint32_t (*wanted)(uint32_t), const char (*scripts)[33], const int count)
 {
+    package_files files = {.wanted = wanted};
+    packaged_files packaged = packaged_read(project);
+    build_scan_guids(&files.guids, scripts, count, packaged.count);
+    for (int i = 0; i < packaged.count; i++) {
+        if (!ends_with(packaged.items[i].path, ".prefab")) continue;
+        scan_guid_insert(&files.guids, packaged.items[i].guid, SCAN_PACKAGED);
+        files.packaged = SCAN_PACKAGED;
+    }
     static const char *const exts[2] = {".unity", ".prefab"};
-    disk_find_multi(dir, exts, 2, collect_package_file, files);
+    disk_find_multi(dir, exts, 2, collect_package_file, &files);
+    char *unsaved = path_join(project, UNITY_UNSAVED_FOLDER);
     if (disk_is_dir(unsaved)) {
         static const char *const uext[1] = {".unity"};
-        disk_find_multi(unsaved, uext, 1, collect_package_file, files);
+        disk_find_multi(unsaved, uext, 1, collect_package_file, &files);
     }
-    read_in_parallel(files->count, scan, files);
-    for (int i = 0; i < files->count; i++) free(files->paths[i]);
-    free(files->paths);
-    return atomic_load_explicit(&files->found, memory_order_relaxed);
+    free(unsaved);
+    files.assets = files.count;
+    if (files.packaged) disk_find(dir, ".asset", collect_package_asset, &files);
+    read_in_parallel(files.count, scan_package_files, &files);
+    for (int i = 0; i < files.count; i++) free(files.paths[i]);
+    free(files.paths);
+    uint32_t found = atomic_load_explicit(&files.found, memory_order_relaxed);
+    source_list named = {0};
+    for (int r = 0; r < MAX_READERS; r++) {
+        for (int i = 0; i < files.named[r].count; i++) source_list_add(&named, files.named[r].guids[i]);
+        free(files.named[r].guids);
+        free(files.named[r].buckets);
+    }
+    for (int i = 0; i < named.count && wanted(found); i++) { // (one can name more)
+        const packaged_file *f = packaged_find(&packaged, named.guids[i]);
+        disk_note(f->path);
+        found |= scan_unity_file(f->path, &files.guids, wanted(found) | SCAN_PACKAGED, false, &named, NULL);
+    }
+    free(named.guids);
+    free(named.buckets);
+    free(files.guids.slots);
+    packaged_clear(&packaged);
+    return found;
 }
 
-static void scan_for_scripts(void *user)
+static uint32_t scripts_wanted(const uint32_t found)
 {
-    const file_lane *lane = user;
-    package_files *files = lane->user;
-    for (int i = lane->first; i < files->count && !atomic_load_explicit(&files->found, memory_order_relaxed); i += lane->stride) {
-        const uint32_t flags = scan_unity_file(files->paths[i], files->guids, SCAN_SCRIPT, true, NULL, NULL);
-        if (flags) atomic_fetch_or_explicit(&files->found, flags, memory_order_relaxed);
-    }
+    return SCAN_SCRIPT & ~found;
 }
 
 bool unity_assets_hold(const char *assets, const char (*scripts)[33], const int count)
@@ -2398,33 +2431,31 @@ bool unity_assets_hold(const char *assets, const char (*scripts)[33], const int 
     char *dir = path_join(assets, "");
     char *absolute = path_absolute(assets);
     char *project = path_dir(absolute);
-    char *unsaved = path_join(project, UNITY_UNSAVED_FOLDER);
-    scan_guid_table guids = {0};
-    build_scan_guids(&guids, scripts, count);
-    package_files files = {.guids = &guids};
-    const bool held = (scan_project(dir, unsaved, &files, scan_for_scripts) & SCAN_SCRIPT) != 0;
-    free(guids.slots);
-    free(unsaved);
+    const bool held = (scan_project(dir, project, scripts_wanted, scripts, count) & SCAN_SCRIPT) != 0;
     free(project);
     free(absolute);
     free(dir);
     return held;
 }
 
-// Which SCAN_ flags the prefabs, the scenes and the editor's unsaved copies of them have, of those that ask for a
-// package. A collider's two are one here: whichever a reader met first ended its search for the other.
-static uint32_t packages_scan(const char *dir, const char *unsaved)
+// Those that ask for a package. A collider's two are one here: either asks for Box3D.
+static uint32_t packages_wanted(const uint32_t found)
 {
-    package_files files = {.guids = builtin_scan_guids()};
-    const uint32_t flags = scan_project(dir, unsaved, &files, scan_package_files);
+    const uint32_t flat = (SCAN_PHYSICS_2D | SCAN_ANIMATOR | SCAN_CHUNK_VIEWER) & ~found;
+    return found & (SCAN_PHYSICS_3D | SCAN_MESH_COLLIDER) ? flat : flat | SCAN_PHYSICS_3D | SCAN_MESH_COLLIDER;
+}
+
+static uint32_t packages_scan(const char *dir, const char *project)
+{
+    const uint32_t flags = scan_project(dir, project, packages_wanted, NULL, 0);
     return (flags & (SCAN_PHYSICS_2D | SCAN_ANIMATOR | SCAN_CHUNK_VIEWER))
            | (flags & (SCAN_PHYSICS_3D | SCAN_MESH_COLLIDER) ? SCAN_PHYSICS_3D : 0u);
 }
 
 // ...kept as a bake is (unity_kept.inc): no prefab is read again for a line of C#
-static uint32_t packages_flags(const char *dir, const char *unsaved)
+static uint32_t packages_flags(const char *dir, const char *project)
 {
-    if (!kept_folder) return packages_scan(dir, unsaved);
+    if (!kept_folder) return packages_scan(dir, project);
     text key = {0};
     putf(&key, "%s\n%s\n", kept_by, dir);
     kept k;
@@ -2435,7 +2466,7 @@ static uint32_t packages_flags(const char *dir, const char *unsaved)
     uint32_t flags = (uint32_t)was;
     if (was < 0 || kept_checked()) {
         disk_notes_begin();
-        flags = packages_scan(dir, unsaved);
+        flags = packages_scan(dir, project);
         text made = {0};
         block_number(&made, flags);
         kept_save(KEPT_PACKAGES, &key, &made, true);
@@ -2451,9 +2482,7 @@ int unity_physics_packages(const char *assets, const char **names)
     char *dir = path_join(assets, "");
     char *absolute = path_absolute(assets);
     char *project = path_dir(absolute);
-    char *unsaved = path_join(project, UNITY_UNSAVED_FOLDER);
-    const uint32_t flags = packages_flags(dir, unsaved);
-    free(unsaved);
+    const uint32_t flags = packages_flags(dir, project);
     free(project);
     free(absolute);
     free(dir);

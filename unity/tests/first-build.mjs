@@ -1,28 +1,32 @@
 // Add Cheetah to a project of ordinary Unity colliders, then make its first prefab simulated.
-// node unity/tests/first-build.mjs --editor <Unity> --purr <purr> --work <scratch> [--instances 3000]
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, writeFileSync } from "node:fs";
+// node unity/tests/first-build.mjs --editor <Unity> --purr <purr> --work <scratch> [--instances 3000] [--packaged]
+// (--packaged: the prefab is a package's, com.studio.rocks, in the project's Packages folder)
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { arguments_, copyProject, explain, launch, repository, tools } from "./batch.mjs";
 import { seedObjects } from "./first-build/objects.mjs";
 
-const usage = "node unity/tests/first-build.mjs --editor <Unity> --purr <purr> --work <scratch> [--instances N] [--simulated] [--profile] [--engine-from <work>] [--physics-from <work>]";
-const options = arguments_(["--editor", "--purr", "--work", "--limit", "--instances", "--engine-from", "--physics-from"], ["--simulated", "--profile"], { limit: "300", instances: "128" }, usage);
+const usage = "node unity/tests/first-build.mjs --editor <Unity> --purr <purr> --work <scratch> [--instances N] [--simulated] [--packaged] [--profile] [--engine-from <work>] [--physics-from <work>]";
+const options = arguments_(["--editor", "--purr", "--work", "--limit", "--instances", "--engine-from", "--physics-from"], ["--simulated", "--packaged", "--profile"], { limit: "300", instances: "128" }, usage);
 const { editor, purr, limit } = tools(options, usage);
 const count = Number(options.instances);
 if (!Number.isSafeInteger(count) || count < 1 || count > 100000) throw Error(usage);
 const source = resolve(options.work, "fixture", "FirstBuild");
-for (const dir of ["Assets/Editor", "ProjectSettings", "Packages"]) mkdirSync(join(source, dir), { recursive: true });
+rmSync(source, { recursive: true, force: true });
+const home = options.packaged ? "Packages/com.studio.rocks" : "Assets";
+for (const dir of ["Assets/Editor", "ProjectSettings", "Packages", home]) mkdirSync(join(source, dir), { recursive: true });
 writeFileSync(join(source, "Packages/manifest.json"), JSON.stringify({ dependencies: { "com.unity.modules.physics": "1.0.0" } }));
+if (options.packaged) writeFileSync(join(source, home, "package.json"), JSON.stringify({ name: "com.studio.rocks", version: "1.0.0" }));
 copyFileSync(join(repository, "unity/tests/first-build/Probe.cs"), join(source, "Assets/Editor/Probe.cs"));
 writeFileSync(join(source, "Assets/Editor/Probe.asmdef"), JSON.stringify({
     name: "Identities.EditorTests", references: ["PurrNet.Cheetah.Editor", "PurrNet.Cheetah.Runtime"], includePlatforms: ["Editor"],
 }));
 const rock = join(repository, "unity/Physics/Assets/Prefabs/Rock.prefab");
 const guid = readFileSync(rock + ".meta", "utf8").match(/guid: (\w+)/)[1];
-copyFileSync(rock + ".meta", join(source, "Assets/Rock.prefab.meta"));
+copyFileSync(rock + ".meta", join(source, home, "Rock.prefab.meta"));
 const plain = readFileSync(rock, "utf8").split("--- !u!114")[0].replace(/^  - component: \{fileID: 2000618066080755425\}\r?\n/m, "");
-if (options.simulated) copyFileSync(rock, join(source, "Assets/Rock.prefab"));
-else writeFileSync(join(source, "Assets/Rock.prefab"), plain);
+if (options.simulated) copyFileSync(rock, join(source, home, "Rock.prefab"));
+else writeFileSync(join(source, home, "Rock.prefab"), plain);
 let scene = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n", roots = "";
 for (let i = 1; i <= count; i++) {
     scene += `--- !u!1001 &${i}

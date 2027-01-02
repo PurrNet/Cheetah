@@ -143,7 +143,7 @@ namespace PurrNet.Cheetah.Editor
                 message.text = message.text.Substring(0, at);
                 message.shown = message.shown.Replace(omitted, "");
                 for (var k = 1; k < parts.Length; k++) scripts.Add(parts[k]);
-                if (!controllers.Add(parts[0]) || !parts[0].StartsWith("Assets/", StringComparison.Ordinal)) continue;
+                if (!controllers.Add(parts[0]) || (!parts[0].StartsWith("Assets/", StringComparison.Ordinal) && !PurrBuild.Packaged(parts[0]))) continue;
                 var controller = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(parts[0]);
                 if (controller == null) continue;
                 foreach (var clip in controller.animationClips)
