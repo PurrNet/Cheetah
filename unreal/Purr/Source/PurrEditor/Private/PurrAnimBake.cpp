@@ -598,6 +598,7 @@ namespace
 			Is.Text(TEXT("takes"), One.Takes == FPurrAnimGraph::ETakes::Part ? TEXT("Part") : One.Takes == FPurrAnimGraph::ETakes::Whole ? TEXT("Whole") : TEXT("Cubic"));
 			Is.Flag(TEXT("early"), One.bEarly);
 			Is.Flag(TEXT("stops"), One.bStops);
+			Is.Flag(TEXT("onlyActive"), One.bOnlyActive);
 			Is.Flag(TEXT("again"), One.bAgain);
 			Out.Add(Is.Object());
 		}
@@ -626,7 +627,6 @@ namespace
 		Is.Flag(TEXT("quiet"), One.Synced != INDEX_NONE);
 		Is.Index(TEXT("weightParameter"), One.WeightParameter);
 		Is.Index(TEXT("steps"), One.Steps, 3);
-		Is.Flag(TEXT("jumps"), One.bJumps);
 		Is.Flag(TEXT("startsOver"), One.bStartsOver);
 		Is.Flag(TEXT("ticks"), One.bTicks);
 		Is.Index(TEXT("hides"), One.Hides);
@@ -868,6 +868,7 @@ FString FPurrAnimBake::Controller(const FPlayed& Its)
 		Is.List(TEXT("entries"), Ways(One.Entries));
 		Is.Flag(TEXT("startsOver"), One.bStartsOver);
 		Is.Flag(TEXT("waits"), One.bWaits);
+		Is.Flag(TEXT("jumps"), One.bJumps);
 		Machines.Add(Is.Object());
 	}
 	Out.List(TEXT("machines"), Machines);

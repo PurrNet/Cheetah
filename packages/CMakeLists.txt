@@ -197,6 +197,12 @@ purr_add_game(purr_animator_between SOURCES animator/animator_bridge.c animator/
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/between_test.c)
 target_include_directories(purr_animator_between PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 add_test(NAME purr_animator_between COMMAND purr_animator_between)
+# ...and machines in states, beside Unreal's own rules written again
+purr_add_game(purr_animator_nested SOURCES animator/animator_bridge.c animator/test/nested.purr NAME nested
+    PACKAGES Animator animator/animator.purr
+    HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" animator/test/nested_test.c)
+target_include_directories(purr_animator_nested PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+add_test(NAME purr_animator_nested COMMAND purr_animator_nested)
 # ...and what stays of the looks a state changed, where a controller has one that leaves them be
 purr_add_game(purr_animator_looks SOURCES animator/animator_bridge.c animator/test/looks.purr NAME looks
     PACKAGES Animator animator/animator.purr animator/looks.purr

@@ -101,6 +101,7 @@ typedef struct layer_play {
     float held_to_time;
     float held_weight;
     float since;
+    float next_since;
     bool hidden;
 } layer_play;
 
@@ -115,9 +116,11 @@ typedef struct under_play {
     float elapsed;
     float elapsed_error;
     float duration;
+    float since;
+    bool fresh;
 } under_play;
-_Static_assert(sizeof(layer_play) == 88, "layer_play ABI changed");
-_Static_assert(sizeof(under_play) == 40, "under_play ABI changed");
+_Static_assert(sizeof(layer_play) == 92, "layer_play ABI changed");
+_Static_assert(sizeof(under_play) == 48, "under_play ABI changed");
 
 static bone_pose still(void)
 {
@@ -1092,6 +1095,17 @@ typedef struct layer_key {
 } layer_key;
 _Static_assert(sizeof(layer_key) == 60, "layer_key must have no padding");
 
+typedef struct under_key {
+    int32_t layer;
+    int32_t state;
+    float time;
+    int32_t pacer;
+    int32_t transition;
+    float elapsed;
+    float duration;
+} under_key;
+_Static_assert(sizeof(under_key) == 28, "under_key must have no padding");
+
 typedef struct pose_cache_slot {
     uint64_t hash;
     uint32_t key_len;
@@ -1210,7 +1224,7 @@ static uint32_t pose_key(const int32_t controller, const float *values, const in
     const int32_t sc = sets && set_count > 0 ? set_count : 0;
     const uint32_t total = (uint32_t)(7 * sizeof(int32_t) + sizeof(look_at)
         + (size_t)vc * sizeof(float) + (size_t)wc * sizeof(float)
-        + (size_t)lc * sizeof(layer_key) + (size_t)uc * sizeof(under_play) + (size_t)gc * sizeof(ik_goal)
+        + (size_t)lc * sizeof(layer_key) + (size_t)uc * sizeof(under_key) + (size_t)gc * sizeof(ik_goal)
         + (size_t)sc * sizeof(bone_set));
     uint8_t *buf = pc_key_room(total);
     uint8_t *out = buf;
@@ -1231,7 +1245,11 @@ static uint32_t pose_key(const int32_t controller, const float *values, const in
         memcpy(out, &lk, sizeof lk);
         out += sizeof lk;
     }
-    if (uc) { memcpy(out, under, (size_t)uc * sizeof(under_play)); out += (size_t)uc * sizeof(under_play); }
+    for (int32_t i = 0; i < uc; i++) {
+        const under_key uk = {under[i].layer, under[i].state, under[i].time, under[i].pacer, under[i].transition, under[i].elapsed, under[i].duration};
+        memcpy(out, &uk, sizeof uk);
+        out += sizeof uk;
+    }
     if (gc) { memcpy(out, goals, (size_t)gc * sizeof(ik_goal)); out += (size_t)gc * sizeof(ik_goal); }
     if (sc) memcpy(out, sets, (size_t)sc * sizeof(bone_set));
     return total;
@@ -1413,7 +1431,7 @@ static uint64_t shown_given(void)
     if (!pc.key_buf) return 0u;
     memcpy(hdr, pc.key_buf, sizeof hdr);
     const uint32_t first = (uint32_t)(sizeof hdr + sizeof(look_at) + (size_t)(hdr[1] + hdr[2]) * sizeof(float));
-    const uint32_t layers = (uint32_t)((size_t)hdr[3] * sizeof(layer_key) + (size_t)hdr[4] * sizeof(under_play));
+    const uint32_t layers = (uint32_t)((size_t)hdr[3] * sizeof(layer_key) + (size_t)hdr[4] * sizeof(under_key));
     const uint32_t rest = (uint32_t)((size_t)hdr[5] * sizeof(ik_goal) + (size_t)hdr[6] * sizeof(bone_set));
     return hash_key(pc.key_buf, first) * 31u + hash_key(pc.key_buf + first + layers, rest);
 }
@@ -1453,8 +1471,9 @@ static int32_t went_on(const float was, const float last, const float time, cons
 }
 
 // How every layer went on from what it played in that pose: 1 is straight, 2 over `skipped` ticks, and 0 not at all, where
-// one was put to another state or time (Play), or took a transition that takes no time
-int32_t animator_shown_leads(const int64_t key, const int32_t controller, const layer_play *layers, const int32_t layer_count, const int32_t skipped)
+// one was put to another state or time (Play), or took a transition that takes no time. What was played then may be under it now
+int32_t animator_shown_leads(const int64_t key, const int32_t controller, const layer_play *layers, const int32_t layer_count,
+    const under_play *under, const int32_t under_count, const int32_t skipped)
 {
     const shown_pose *s = key ? shown_at((uint64_t)key) : NULL;
     if (!s || !s->key || s->controller != controller || s->layer_count != layer_count) return 0;
@@ -1465,6 +1484,12 @@ int32_t animator_shown_leads(const int64_t key, const int32_t controller, const 
         if (now->state == was->state && (now->state < 0 || (now->hidden && was->hidden))) continue;
         int32_t went = now->state == was->state ? went_on(was->time, now->last, now->time, skipped) : 0;
         if (!went && was->next >= 0 && now->state == was->next) went = went_on(was->next_time, now->last, now->time, skipped);
+        if (!went && was->next >= 0 && now->next == was->next) went = went_on(was->next_time, now->next_last, now->next_time, skipped);
+        for (int32_t k = 0; k < under_count && !went; k++) {
+            if (under[k].layer != i) continue;
+            if (under[k].state == was->state) went = went_on(was->time, under[k].last, under[k].time, skipped);
+            if (!went && was->next >= 0 && under[k].state == was->next) went = went_on(was->next_time, under[k].last, under[k].time, skipped);
+        }
         if (!went) return 0;
         if (went == 2) how = 2;
         moves = moves || now->last != now->time;

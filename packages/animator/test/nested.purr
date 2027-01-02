@@ -1,0 +1,563 @@
+// State machines and Blend Poses in states, as a baked Unreal Animation Blueprint has them (nested_test.c). The controllers were
+// made at random: of many, these four are the fewest that showed each of eighteen faults put back into the animator. Their bools
+// change at random too
+
+using Animator;
+scene Main { }
+
+data Clip C0Clip { length = 1, loop = true, hash = 1 }
+data Clip C1Clip { length = 1, loop = true, hash = 2 }
+data Clip C2Clip { length = 1, loop = true, hash = 3 }
+data Clip C3Clip { length = 1, loop = true, hash = 4 }
+data Clip C4Clip { length = 1, loop = true, hash = 5 }
+data Clip C5Clip { length = 1, loop = true, hash = 6 }
+data Clip C6Clip { length = 1, loop = true, hash = 7 }
+data Clip C7Clip { length = 1, loop = true, hash = 8 }
+data Clip C8Clip { length = 1, loop = true, hash = 9 }
+data Clip C9Clip { length = 1, loop = true, hash = 10 }
+data Clip C10Clip { length = 1, loop = true, hash = 11 }
+
+component Nester { int of; }
+
+// What nested_test.c reads: what each of them plays and told of in the last tick, and their tables, for it to play them too
+struct Plays { int of; int state; float weight; float time; }
+struct Tables { int machines; int states; int transitions; int conditions; int machineCount; int stateCount; }
+
+singleton Nest
+{
+    int bits; // the four bools, set by the test
+    List<Plays> shown;
+    List<int> went; // a controller's thousands, twice the state, and 1 where it was entered
+    List<Tables> tables;
+    List<Machine> machines;
+    List<State> states;
+    List<Transition> transitions;
+    List<Condition> conditions;
+}
+
+event(EarlySpawned) Begin(mut Nest n, with Main)
+{
+    var all = [Controller.NestA, Controller.NestB, Controller.NestC, Controller.NestD];
+    for (var i = 0; i < all.count; i++)
+    {
+        var c = all[i];
+        Spawn(Nester { of = i }, Animated { controller = c });
+        n.tables.Add(Tables {
+            machines = n.machines.count, states = n.states.count, transitions = n.transitions.count, conditions = n.conditions.count,
+            machineCount = c.machines.count, stateCount = c.states.count
+        });
+        foreach (var m in c.machines) n.machines.Add(m);
+        foreach (var s in c.states) n.states.Add(s);
+        foreach (var t in c.transitions) n.transitions.Add(t);
+        foreach (var one in c.conditions) n.conditions.Add(one);
+    }
+}
+
+[Before(AnimatorStages.Step)]
+system Drive(mut Animated a, Nest n, with Nester)
+{
+    for (var i = 0; i < 4; i++) SetValue(a, i, (n.bits >> i) & 1);
+}
+
+[Before(AnimatorStages.Step)]
+system Clear(mut Nest n)
+{
+    n.shown.Clear();
+    n.went.Clear();
+}
+
+[After(AnimatorStages.Step)]
+system Watch(mut Nest n, Animated a, Nester its)
+{
+    mut var played = Playing { };
+    LayerLeaves(a.controller, a, 0, played);
+    foreach (var leaf in played.leaves) n.shown.Add(Plays { of = its.of, state = leaf.clip.hash - 1, weight = leaf.weight, time = leaf.time });
+    foreach (var c in a.changes) n.went.Add(its.of * 1000 + c.state * 2 + (c.entered ? 1 : 0));
+}
+
+data Controller NestA
+{
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }],
+    parameterNames = ["P0", "P1", "P2", "P3"],
+    layers = [Layer { machine = 0, steps = 3 }],
+    machines = [
+        Machine { parent = -1, defaultState = 7, firstEntry = 41, entries = 4 },
+        Machine { parent = 0, defaultState = 5, firstEntry = 45, entries = 1, jumps = true },
+        Machine { parent = 1, defaultState = 2, startsOver = true, jumps = true },
+        Machine { parent = 1, defaultState = 5, firstEntry = 46, entries = 2, startsOver = true }
+    ],
+    states = [
+        State { machine = 1, motion = 0, firstTransition = 0, transitions = 5 },
+        State { machine = 1, motion = 1, firstTransition = 5, transitions = 5 },
+        State { machine = 2, motion = 2, firstTransition = 10, transitions = 6 },
+        State { machine = 2, motion = 3, firstTransition = 16, transitions = 6 },
+        State { machine = 3, motion = 4, firstTransition = 22, transitions = 5, waits = true },
+        State { machine = 3, motion = 5, firstTransition = 27, transitions = 5, waits = true },
+        State { machine = 0, motion = 6, firstTransition = 32, transitions = 3, waits = true },
+        State { machine = 0, motion = 7, firstTransition = 35, transitions = 3, waits = true },
+        State { machine = 0, motion = 8, firstTransition = 38, transitions = 3, waits = true }
+    ],
+    transitions = [
+        Transition { destination = 6, firstCondition = 0, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 7, firstCondition = 2, conditions = 2, duration = 0.25, stops = true },
+        Transition { destination = 8, firstCondition = 4, conditions = 2, duration = 0.125, stops = true },
+        Transition { destinationMachine = 3, firstCondition = 6, conditions = 1, duration = 1, onlyActive = true },
+        Transition { destinationMachine = 2, firstCondition = 7, conditions = 1, duration = 0.3 },
+        Transition { destination = 6, firstCondition = 8, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 7, firstCondition = 10, conditions = 2, duration = 0.25, stops = true },
+        Transition { destination = 8, firstCondition = 12, conditions = 2, duration = 0.125, stops = true },
+        Transition { destinationMachine = 2, firstCondition = 14, conditions = 2, duration = 0.0625 },
+        Transition { destination = 0, firstCondition = 16, conditions = 2, duration = 0.3 },
+        Transition { destination = 6, firstCondition = 18, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 7, firstCondition = 20, conditions = 2, duration = 0.25, stops = true },
+        Transition { destination = 8, firstCondition = 22, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 1, firstCondition = 24, conditions = 1, duration = 0.5, onlyActive = true },
+        Transition { destination = 0, firstCondition = 25, conditions = 2, duration = 0.25 },
+        Transition { destination = 3, firstCondition = 27, conditions = 1, duration = 0.125 },
+        Transition { destination = 6, firstCondition = 28, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 7, firstCondition = 30, conditions = 2, duration = 0.25, stops = true },
+        Transition { destination = 8, firstCondition = 32, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 1, firstCondition = 34, conditions = 1, duration = 0.5, onlyActive = true },
+        Transition { destination = 0, firstCondition = 35, conditions = 2, duration = 0.25 },
+        Transition { destination = 2, firstCondition = 37, conditions = 2, duration = 0.5 },
+        Transition { destination = 6, firstCondition = 39, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 7, firstCondition = 41, conditions = 2, duration = 0.25, stops = true },
+        Transition { destination = 8, firstCondition = 43, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 1, firstCondition = 45, conditions = 2, duration = 0.125 },
+        Transition { destination = 5, firstCondition = 47, conditions = 1, duration = 0, stops = true },
+        Transition { destination = 6, firstCondition = 48, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 7, firstCondition = 50, conditions = 2, duration = 0.25, stops = true },
+        Transition { destination = 8, firstCondition = 52, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 1, firstCondition = 54, conditions = 2, duration = 0.125 },
+        Transition { destination = 4, firstCondition = 56, conditions = 1, duration = 0.7, stops = true },
+        Transition { destinationMachine = 1, firstCondition = 57, conditions = 2, duration = 0.5, stops = true },
+        Transition { destination = 7, firstCondition = 59, conditions = 2, duration = 0.25, stops = true },
+        Transition { destination = 8, firstCondition = 61, conditions = 2, duration = 0.125, stops = true },
+        Transition { destinationMachine = 1, firstCondition = 63, conditions = 2, duration = 0.5, stops = true },
+        Transition { destination = 6, firstCondition = 65, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 8, firstCondition = 67, conditions = 2, duration = 0.125, stops = true },
+        Transition { destinationMachine = 1, firstCondition = 69, conditions = 2, duration = 0.5, stops = true },
+        Transition { destination = 6, firstCondition = 71, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 7, firstCondition = 73, conditions = 2, duration = 0.25, stops = true },
+        Transition { destinationMachine = 1, firstCondition = 75, conditions = 2, duration = 0.5, stops = true },
+        Transition { destination = 6, firstCondition = 77, conditions = 2, duration = 0.125, stops = true },
+        Transition { destination = 7, firstCondition = 79, conditions = 2, duration = 0.25, stops = true },
+        Transition { destination = 8, firstCondition = 81, conditions = 2, duration = 0.125, stops = true },
+        Transition { destinationMachine = 3 },
+        Transition { destination = 4, firstCondition = 83, conditions = 1, duration = 0.7, stops = true },
+        Transition { destination = 5, firstCondition = 84, conditions = 1, duration = 0, stops = true }
+    ],
+    conditions = [
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.InState, threshold = 0.5 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.InState, threshold = 0.5 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 }
+    ],
+    motions = [MotionNode { clip = Clip.C0Clip }, MotionNode { clip = Clip.C1Clip }, MotionNode { clip = Clip.C2Clip }, MotionNode { clip = Clip.C3Clip }, MotionNode { clip = Clip.C4Clip }, MotionNode { clip = Clip.C5Clip }, MotionNode { clip = Clip.C6Clip }, MotionNode { clip = Clip.C7Clip }, MotionNode { clip = Clip.C8Clip }],
+    goesOn = true
+}
+
+data Controller NestB
+{
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }],
+    parameterNames = ["P0", "P1", "P2", "P3"],
+    layers = [Layer { machine = 0, steps = 3 }],
+    machines = [
+        Machine { parent = -1, defaultState = 5, firstEntry = 61, entries = 1, jumps = true },
+        Machine { parent = 0, defaultState = 2, firstEntry = 62, entries = 1, jumps = true },
+        Machine { parent = 1, defaultState = 2, jumps = true },
+        Machine { parent = 0, defaultState = 5, firstEntry = 63, entries = 1 },
+        Machine { parent = 3, defaultState = 5, jumps = true },
+        Machine { parent = 3, defaultState = 6, startsOver = true, jumps = true },
+        Machine { parent = 3, defaultState = 9, jumps = true }
+    ],
+    states = [
+        State { machine = 1, motion = 0, firstTransition = 0, transitions = 4, startsOver = true },
+        State { machine = 2, motion = 1, firstTransition = 4, transitions = 5 },
+        State { machine = 2, motion = 2, firstTransition = 9, transitions = 5 },
+        State { machine = 1, motion = 3, firstTransition = 14, transitions = 4 },
+        State { machine = 4, motion = 4, firstTransition = 18, transitions = 6, startsOver = true },
+        State { machine = 4, motion = 5, firstTransition = 24, transitions = 6 },
+        State { machine = 5, motion = 6, firstTransition = 30, transitions = 8, startsOver = true },
+        State { machine = 5, motion = 7, firstTransition = 38, transitions = 7, startsOver = true },
+        State { machine = 6, motion = 8, firstTransition = 45, transitions = 6 },
+        State { machine = 6, motion = 9, firstTransition = 51, transitions = 6 },
+        State { machine = 3, motion = 10, firstTransition = 57, transitions = 4 }
+    ],
+    transitions = [
+        Transition { destinationMachine = 3, firstCondition = 0, conditions = 1, duration = 0.25, onlyActive = true },
+        Transition { destinationMachine = 3, firstCondition = 1, conditions = 1, duration = 0.0625 },
+        Transition { destinationMachine = 2, firstCondition = 2, conditions = 2, duration = 0.3 },
+        Transition { destination = 3, firstCondition = 4, conditions = 1, duration = 0.25 },
+        Transition { destinationMachine = 3, firstCondition = 5, conditions = 1, duration = 0.25, onlyActive = true },
+        Transition { destinationMachine = 3, firstCondition = 6, conditions = 1, duration = 0.0625 },
+        Transition { destination = 0, firstCondition = 7, conditions = 2, duration = 0 },
+        Transition { destination = 3, firstCondition = 9, conditions = 1, duration = 0.125, onlyActive = true },
+        Transition { destination = 2, firstCondition = 10, conditions = 1, duration = 1, onlyActive = true },
+        Transition { destinationMachine = 3, firstCondition = 11, conditions = 1, duration = 0.25, onlyActive = true },
+        Transition { destinationMachine = 3, firstCondition = 12, conditions = 1, duration = 0.0625 },
+        Transition { destination = 0, firstCondition = 13, conditions = 2, duration = 0 },
+        Transition { destination = 3, firstCondition = 15, conditions = 1, duration = 0.125, onlyActive = true },
+        Transition { destination = 1, firstCondition = 16, conditions = 1, duration = 0.25 },
+        Transition { destinationMachine = 3, firstCondition = 17, conditions = 1, duration = 0.25, onlyActive = true },
+        Transition { destinationMachine = 3, firstCondition = 18, conditions = 1, duration = 0.0625 },
+        Transition { destination = 0, firstCondition = 19, conditions = 2, duration = 0.25 },
+        Transition { destinationMachine = 2, firstCondition = 21, conditions = 2, duration = 0.7 },
+        Transition { destinationMachine = 1, firstCondition = 23, conditions = 2, duration = 0 },
+        Transition { destinationMachine = 1, firstCondition = 25, conditions = 1, duration = 0.5 },
+        Transition { destinationMachine = 5, firstCondition = 26, conditions = 1, duration = 0.3 },
+        Transition { destinationMachine = 6, firstCondition = 27, conditions = 1, duration = 0.125 },
+        Transition { destinationMachine = 6, firstCondition = 28, conditions = 2, duration = 1 },
+        Transition { destination = 5, firstCondition = 30, conditions = 2, duration = 0.7 },
+        Transition { destinationMachine = 1, firstCondition = 32, conditions = 2, duration = 0 },
+        Transition { destinationMachine = 1, firstCondition = 34, conditions = 1, duration = 0.5 },
+        Transition { destinationMachine = 5, firstCondition = 35, conditions = 1, duration = 0.3 },
+        Transition { destinationMachine = 6, firstCondition = 36, conditions = 1, duration = 0.125 },
+        Transition { destinationMachine = 6, firstCondition = 37, conditions = 2, duration = 1 },
+        Transition { destination = 4, firstCondition = 39, conditions = 1, duration = 0.5 },
+        Transition { destinationMachine = 1, firstCondition = 40, conditions = 2, duration = 0 },
+        Transition { destinationMachine = 1, firstCondition = 42, conditions = 1, duration = 0.5 },
+        Transition { destinationMachine = 4, firstCondition = 43, conditions = 2, duration = 0.7, onlyActive = true },
+        Transition { destinationMachine = 4, firstCondition = 45, conditions = 2, duration = 0.125 },
+        Transition { destinationMachine = 6, firstCondition = 47, conditions = 2, duration = 0.0625 },
+        Transition { destination = 10, firstCondition = 49, conditions = 2, duration = 0.5 },
+        Transition { destination = 7, firstCondition = 51, conditions = 1, duration = 0 },
+        Transition { destination = 7, firstCondition = 52, conditions = 2, duration = 0.7 },
+        Transition { destinationMachine = 1, firstCondition = 54, conditions = 2, duration = 0 },
+        Transition { destinationMachine = 1, firstCondition = 56, conditions = 1, duration = 0.5 },
+        Transition { destinationMachine = 4, firstCondition = 57, conditions = 2, duration = 0.7, onlyActive = true },
+        Transition { destinationMachine = 4, firstCondition = 59, conditions = 2, duration = 0.125 },
+        Transition { destinationMachine = 6, firstCondition = 61, conditions = 2, duration = 0.0625 },
+        Transition { destination = 10, firstCondition = 63, conditions = 2, duration = 0.5 },
+        Transition { destination = 6, firstCondition = 65, conditions = 2, duration = 0.0625, onlyActive = true },
+        Transition { destinationMachine = 1, firstCondition = 67, conditions = 2, duration = 0 },
+        Transition { destinationMachine = 1, firstCondition = 69, conditions = 1, duration = 0.5 },
+        Transition { destination = 10, firstCondition = 70, conditions = 2, duration = 1 },
+        Transition { destination = 10, firstCondition = 72, conditions = 1, duration = 0.25, onlyActive = true },
+        Transition { destinationMachine = 5, firstCondition = 73, conditions = 2, duration = 0.7 },
+        Transition { destination = 9, firstCondition = 75, conditions = 2, duration = 1 },
+        Transition { destinationMachine = 1, firstCondition = 77, conditions = 2, duration = 0 },
+        Transition { destinationMachine = 1, firstCondition = 79, conditions = 1, duration = 0.5 },
+        Transition { destination = 10, firstCondition = 80, conditions = 2, duration = 1 },
+        Transition { destination = 10, firstCondition = 82, conditions = 1, duration = 0.25, onlyActive = true },
+        Transition { destinationMachine = 5, firstCondition = 83, conditions = 2, duration = 0.7 },
+        Transition { destination = 8, firstCondition = 85, conditions = 1, duration = 0.25 },
+        Transition { destinationMachine = 1, firstCondition = 86, conditions = 2, duration = 0 },
+        Transition { destinationMachine = 1, firstCondition = 88, conditions = 1, duration = 0.5 },
+        Transition { destinationMachine = 5, firstCondition = 89, conditions = 2, duration = 0.25, onlyActive = true },
+        Transition { destinationMachine = 4, firstCondition = 91, conditions = 1, duration = 0.25, onlyActive = true },
+        Transition { destinationMachine = 3 },
+        Transition { destinationMachine = 2 },
+        Transition { destinationMachine = 4 }
+    ],
+    conditions = [
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.InState, threshold = 0.125 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.InState, threshold = 0.5 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 }
+    ],
+    motions = [MotionNode { clip = Clip.C0Clip }, MotionNode { clip = Clip.C1Clip }, MotionNode { clip = Clip.C2Clip }, MotionNode { clip = Clip.C3Clip }, MotionNode { clip = Clip.C4Clip }, MotionNode { clip = Clip.C5Clip }, MotionNode { clip = Clip.C6Clip }, MotionNode { clip = Clip.C7Clip }, MotionNode { clip = Clip.C8Clip }, MotionNode { clip = Clip.C9Clip }, MotionNode { clip = Clip.C10Clip }],
+    goesOn = true
+}
+
+data Controller NestC
+{
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }],
+    parameterNames = ["P0", "P1", "P2", "P3"],
+    layers = [Layer { machine = 0, steps = 3 }],
+    machines = [
+        Machine { parent = -1, defaultState = 2 },
+        Machine { parent = 0, defaultState = 0, firstEntry = 5, entries = 2 }
+    ],
+    states = [
+        State { machine = 1, motion = 0, firstTransition = 0, transitions = 2, waits = true },
+        State { machine = 1, motion = 1, firstTransition = 2, transitions = 2, waits = true },
+        State { machine = 0, motion = 2, firstTransition = 4, transitions = 1 }
+    ],
+    transitions = [
+        Transition { destination = 2, firstCondition = 0, conditions = 1, duration = 0.5 },
+        Transition { destination = 1, firstCondition = 1, conditions = 1, duration = 1, stops = true },
+        Transition { destination = 2, firstCondition = 2, conditions = 1, duration = 0.5 },
+        Transition { destination = 0, firstCondition = 3, conditions = 1, duration = 0.25, stops = true },
+        Transition { destinationMachine = 1, firstCondition = 4, conditions = 1, duration = 0.0625, onlyActive = true },
+        Transition { destination = 0, firstCondition = 5, conditions = 1, duration = 0.25, stops = true },
+        Transition { destination = 1, firstCondition = 6, conditions = 1, duration = 1, stops = true }
+    ],
+    conditions = [
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 }
+    ],
+    motions = [MotionNode { clip = Clip.C0Clip }, MotionNode { clip = Clip.C1Clip }, MotionNode { clip = Clip.C2Clip }],
+    goesOn = true
+}
+
+data Controller NestD
+{
+    parameters = [Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }, Parameter { kind = ParameterKind.Bool }],
+    parameterNames = ["P0", "P1", "P2", "P3"],
+    layers = [Layer { machine = 0, steps = 3 }],
+    machines = [
+        Machine { parent = -1, defaultState = 3, firstEntry = 26, entries = 2 },
+        Machine { parent = 0, defaultState = 3, jumps = true },
+        Machine { parent = 1, defaultState = 0, firstEntry = 28, entries = 2, startsOver = true }
+    ],
+    states = [
+        State { machine = 2, motion = 0, firstTransition = 0, transitions = 6, waits = true },
+        State { machine = 2, motion = 1, firstTransition = 6, transitions = 6, waits = true },
+        State { machine = 1, motion = 2, firstTransition = 12, transitions = 5 },
+        State { machine = 1, motion = 3, firstTransition = 17, transitions = 5 },
+        State { machine = 1, motion = 4, firstTransition = 22, transitions = 3 },
+        State { machine = 0, motion = 5, firstTransition = 25, transitions = 1 }
+    ],
+    transitions = [
+        Transition { destination = 5, firstCondition = 0, conditions = 1, duration = 0, stops = true },
+        Transition { destination = 3, firstCondition = 1, conditions = 2, duration = 0, onlyActive = true },
+        Transition { destination = 3, firstCondition = 3, conditions = 2, duration = 1 },
+        Transition { destination = 4, firstCondition = 5, conditions = 1, duration = 0.5 },
+        Transition { destination = 2, firstCondition = 6, conditions = 2, duration = 0.25 },
+        Transition { destination = 1, firstCondition = 8, conditions = 1, duration = 0.7, stops = true },
+        Transition { destination = 5, firstCondition = 9, conditions = 1, duration = 0, stops = true },
+        Transition { destination = 3, firstCondition = 10, conditions = 2, duration = 0, onlyActive = true },
+        Transition { destination = 3, firstCondition = 12, conditions = 2, duration = 1 },
+        Transition { destination = 4, firstCondition = 14, conditions = 1, duration = 0.5 },
+        Transition { destination = 2, firstCondition = 15, conditions = 2, duration = 0.25 },
+        Transition { destination = 0, firstCondition = 17, conditions = 1, duration = 0.7, stops = true },
+        Transition { destination = 5, firstCondition = 18, conditions = 1, duration = 0, stops = true },
+        Transition { destinationMachine = 2, firstCondition = 19, conditions = 2, duration = 0.0625 },
+        Transition { destination = 4, firstCondition = 21, conditions = 1, duration = 0 },
+        Transition { destination = 3, firstCondition = 22, conditions = 1, duration = 1 },
+        Transition { destination = 3, firstCondition = 23, conditions = 2, duration = 0.3 },
+        Transition { destination = 5, firstCondition = 25, conditions = 1, duration = 0, stops = true },
+        Transition { destination = 2, firstCondition = 26, conditions = 1, duration = 0.5 },
+        Transition { destination = 2, firstCondition = 27, conditions = 1, duration = 0.25 },
+        Transition { destinationMachine = 2, firstCondition = 28, conditions = 2, duration = 0.5 },
+        Transition { destination = 4, firstCondition = 30, conditions = 2, duration = 0 },
+        Transition { destination = 5, firstCondition = 32, conditions = 1, duration = 0, stops = true },
+        Transition { destination = 3, firstCondition = 33, conditions = 2, duration = 0.5 },
+        Transition { destinationMachine = 2, firstCondition = 35, conditions = 1, duration = 0.5 },
+        Transition { destinationMachine = 1, firstCondition = 36, conditions = 1, duration = 0.25, stops = true },
+        Transition { destinationMachine = 1, firstCondition = 37, conditions = 1, duration = 0.25, stops = true },
+        Transition { destination = 5, firstCondition = 38, conditions = 1, duration = 0, stops = true },
+        Transition { destination = 0, firstCondition = 39, conditions = 1, duration = 0.7, stops = true },
+        Transition { destination = 1, firstCondition = 40, conditions = 1, duration = 0.7, stops = true }
+    ],
+    conditions = [
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.If, parameter = 3 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.InState, threshold = 0.5 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.InState, threshold = 0.5 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.InState, threshold = 0.25 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 3 },
+        Condition { mode = ConditionMode.GreaterOrEqual, of = Measure.InState, threshold = 0.125 },
+        Condition { mode = ConditionMode.IfNot, parameter = 1 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 1 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 0 },
+        Condition { mode = ConditionMode.IfNot, parameter = 0 },
+        Condition { mode = ConditionMode.If, parameter = 2 },
+        Condition { mode = ConditionMode.IfNot, parameter = 2 }
+    ],
+    motions = [MotionNode { clip = Clip.C0Clip }, MotionNode { clip = Clip.C1Clip }, MotionNode { clip = Clip.C2Clip }, MotionNode { clip = Clip.C3Clip }, MotionNode { clip = Clip.C4Clip }, MotionNode { clip = Clip.C5Clip }],
+    goesOn = true
+}
