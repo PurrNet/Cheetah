@@ -1,0 +1,7 @@
+Kart.cs: ported
+
+Done:
+  Kart.cs:1: using: `using PurrNet.Cheetah;`: for `SimulatedIdentity`, `[Simulate]`, `[On<T>]` and `[Command]`.
+  Kart.cs:5: simulated: `MonoBehaviour` is now `SimulatedIdentity`: its code runs in the match, the same on every machine.
+  Kart.cs:33: marked: `Update` is now `[Simulate] void OnTick()`: it runs every tick on every machine.
+  Kart.cs:33: fixed: Write Match.deltaTime: `Time.deltaTime` reads this machine's clock. For the simulation, write `Match.deltaTime`.

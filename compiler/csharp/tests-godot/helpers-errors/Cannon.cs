@@ -73,6 +73,7 @@ public partial class Cannon : SimulatedIdentity
     public override void _Process(double delta)
     {
         Refill(); // expect: PCS0506
+        Reset(); // expect: PCS0506
         Jump(); // expect: PCS0506
         Strikes(Beside); // expect: PCS0506
     }
@@ -80,6 +81,7 @@ public partial class Cannon : SimulatedIdentity
     [View] void Showing() => Refill(); // expect: PCS0506
 
     void Refill() => Ammo = 5;
+    void Reset() => Ammo = 5; // (a message of Unity's editor, and the game's own here)
     void Jump() => Position += Vector3.Up;
 
     // What's done to another node's entity changes the match too, also further down. A query's test may, as its loop is run where it stands
