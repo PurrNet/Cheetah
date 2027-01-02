@@ -15,6 +15,13 @@ component Outer { }   // The scene's own root, which the match has
 component Rock { }    // Of the scene, and kept
 component Extra { }   // What is loose beside one: a further shape, a body under it
 
+component Arm { }     // What a crane has: an arm under its root, a ball that goes with the arm, a further shape of that, a post
+component Ball { }
+component Side { }
+component Post { }
+
+singleton Yard { Entity kept; Entity armless; Entity freed; int arms; int balls; int sides; int posts; }
+
 singleton Seen
 {
     int step;
@@ -105,6 +112,34 @@ system Make(with Maker, mut Seen seen, SceneLoads.Scenes scenes, World world, qu
     }
 }
 
+// A crane that stays, one whose arm is freed, and one that is freed
+system Cranes(with Maker, mut Yard yard, Seen seen, SceneLoads.Scenes scenes, World world, query (with Arm) arms, query (with Ball) balls, query (with Side) sides, query (with Post) posts)
+{
+    yard.arms = 0; yard.balls = 0; yard.sides = 0; yard.posts = 0;
+    foreach (var each in arms) yard.arms += 1;
+    foreach (var each in balls) yard.balls += 1;
+    foreach (var each in sides) yard.sides += 1;
+    foreach (var each in posts) yard.posts += 1;
+    if (seen.step == 1)
+    {
+        var kept = Spawn(Crane);
+        Godot.KeepMade(kept);
+        yard.kept = kept;
+        var armless = Spawn(Crane);
+        Godot.Levels.Join(armless, scenes);
+        yard.armless = armless;
+        yard.freed = Spawn(Crane);
+    }
+    if (seen.step == 2)
+    {
+        foreach (var each in arms)
+        {
+            if (world.Parent(each.entity) == yard.armless) each.entity.Destroy();
+        }
+        yard.freed.Destroy();
+    }
+}
+
 system OwnBeside(with Beside, mut Seen seen, mut World world)
 {
     if (seen.step != 1) return;
@@ -167,14 +202,6 @@ system Own(with Placed, mut Seen seen, mut World world)
         seen.besideTop = world.Parent(seen.besideRoot) == default && world.Parent(seen.besideNone) == default && world.Parent(seen.besideParts) == default
             && world.Parent(seen.besidePart) == seen.outer && world.Parent(seen.besideAlone) == default;
         seen.aloneTop = world.Parent(seen.alone) == default && world.Has<Marked>(seen.alone);
-    }
-}
-
-event(Destroyed) PartsGo(with Marked, query (Godot.ScenePart part) parts)
-{
-    foreach (var p in parts)
-    {
-        if (p.part.holder == this) p.entity.Destroy();
     }
 }
 
