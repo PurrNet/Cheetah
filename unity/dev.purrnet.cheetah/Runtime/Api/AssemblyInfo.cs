@@ -7,3 +7,5 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("Physics.EditorTests")]
 // The identities project's tests put a call of their own around a [View]'s (IdentityWeave.Views)
 [assembly: InternalsVisibleTo("Identities.Tests")]
+// The physics project's tests write the bones of a PurrAnimator's own
+[assembly: InternalsVisibleTo("Physics.Tests")]
