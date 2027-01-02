@@ -8115,7 +8115,10 @@ struct purr_client {
     // it ("" where neither names it to a person: a network's numbers)
     char server_name[PURR_SERVER_NAME_BYTES];
     purr_preparation *preparation;
+    // What the preparation sent of the scenes the world before `prepared_tick` asked for: that tick's events, each time it
+    // runs until it's confirmed
     purr_event_log preparation_events;
+    uint32_t prepared_tick;
     purr_entity *prepared_reported;
     uint32_t prepared_count, prepared_room;
     purr_client_desc desc;
@@ -10462,7 +10465,7 @@ static void run_tick(purr_client *c, void *world, const uint32_t tick)
     c->ran++;
     const bool anew = anew_turned(c); // Not heard before it's in use
     purr_event_log *events = !g->tick_events ? NULL : anew ? anew_hearing(c, tick) : purr_hearing_begin(&c->hearing, tick);
-    if (events && !anew) purr_event_log_take(events, &c->preparation_events);
+    if (events && tick == c->prepared_tick) purr_event_log_add(events, &c->preparation_events);
     if (!events) {
         g->tick(world, c->desc.jobs);
         return;
@@ -12358,6 +12361,10 @@ static void play_through(purr_client *c, const uint32_t minimum)
         }
         const bool preparing = c->preparation != NULL
             || (c->game->prepare_pending && c->game->prepare_pending(world_at(c, c->verified)));
+        if (c->prepared_tick != c->verified) {
+            purr_event_log_clear(&c->preparation_events);
+            c->prepared_tick = c->verified;
+        }
         if (!purr_preparation_update(&c->preparation, c->game, world_at(c, c->verified),
                                      c->desc.jobs, &c->preparation_events)) return;
         if (preparing) {

@@ -147,8 +147,9 @@ static inline uint32_t purr_heard_row_count(const purr_heard *rows, const uint32
 void purr_event_log_copy(purr_event_log *to, const purr_event_log *from, const purr_heard *heard, uint8_t as);
 
 // Everything in `from` goes to the end of `to`, in order, and `from` is left
-// empty.
+// empty (take) or as it is (add).
 void purr_event_log_take(purr_event_log *to, purr_event_log *from);
+void purr_event_log_add(purr_event_log *to, const purr_event_log *from);
 
 // Empties it, keeping its memory.
 void purr_event_log_clear(purr_event_log *log);

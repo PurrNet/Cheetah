@@ -80,7 +80,7 @@ void purr_event_log_copy(purr_event_log *to, const purr_event_log *from, const p
     note_first(to, copy);
 }
 
-void purr_event_log_take(purr_event_log *to, purr_event_log *from)
+void purr_event_log_add(purr_event_log *to, const purr_event_log *from)
 {
     if (from->count == 0u) return;
     if (to->build != from->build) {
@@ -91,6 +91,12 @@ void purr_event_log_take(purr_event_log *to, purr_event_log *from)
     if (to->count == 0u) to->first_tick = from->first_tick;
     to->size += from->size;
     to->count += from->count;
+}
+
+void purr_event_log_take(purr_event_log *to, purr_event_log *from)
+{
+    if (from->count == 0u) return;
+    purr_event_log_add(to, from);
     purr_event_log_clear(from);
 }
 
