@@ -3953,15 +3953,19 @@ static void frames_had(const purr_server *s, connection *c, const uint32_t frame
 // A player that turned down the world it was sent, as its own is fine: it was thought to be too far behind while nothing it
 // sent came. The ticks from the last it has go to it again, if they're all kept. Taken to have the world's tick, it was
 // sent none before that one, and stood still until it was sent a world again, four seconds later.
-static void resume_ticks(const purr_server *s, connection *c, const uint32_t frame_ack, const uint64_t mask)
+// False: they aren't, so it needs a world after all, newer than what it ran on its own. Until then it would be sent the
+// ticks after a world it doesn't have, and stand still.
+static bool resume_ticks(const purr_server *s, connection *c, const uint32_t frame_ack, const uint64_t mask)
 {
-    if (s->game->client_state || frame_ack >= c->frame_ack || s->tick - frame_ack >= s->w.history) return;
+    if (s->game->client_state || frame_ack >= c->frame_ack) return true;
+    if (s->tick - frame_ack >= s->w.history) return false;
     for (uint32_t tick = frame_ack; tick < c->frame_ack; tick++) {
         const stored_frame *f = &s->frames[tick % s->w.history];
-        if (f->tick != tick || !f->size) return;
+        if (f->tick != tick || !f->size) return false;
     }
     c->frame_ack = frame_ack;
     c->frame_mask = mask;
+    return true;
 }
 
 // How many datagrams in a row a tick has to go in for it to be lost in all of
@@ -4336,7 +4340,7 @@ static void on_client(purr_server *s, connection *c, purr_reader *r)
                    || (newest && !wants && (!c->sending_world || c->welcome_heard))) {
             const bool refused = c->sending_world && c->chunk_ack < c->chunk_count;
             stop_sending(s, c); // It has the world, or one that needs nothing: ticks from here
-            if (refused) resume_ticks(s, c, frame_ack, frame_mask);
+            if (refused && !resume_ticks(s, c, frame_ack, frame_mask)) want_whole(s, c, WHOLE_WORLD);
         }
     }
     if (s->game->client_state && repair_tick && newest) {
