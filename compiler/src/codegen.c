@@ -6724,6 +6724,13 @@ static void gen_said_at(gen *g, sb *o, const loc at)
     }
 }
 
+// ...or nowhere, for a build with its names stripped and code no file has
+static void gen_place(gen *g, sb *o, const loc at)
+{
+    if (g->opts->strip_names || !diag_source(at.file) || at.line <= 0) sb_put(o, "NULL, 0");
+    else gen_said_at(g, o, at);
+}
+
 static void gen_missed(gen *g, sb *o, const expr *e)
 {
     sb_put(o, "purr_debug_missed(");
@@ -8735,14 +8742,14 @@ static void gen_expr_plain(gen *g, sb *o, const expr *e)
             if (e->args.count > 1) gen_c_text(g, o, e->args.items[1]);
             else sb_put(o, "\"\"");
             sb_put(o, ")");
-        } else if (e->call == CALL_BUILTIN && e->c_callee && strcmp(e->c_callee, "purr_debug_log") == 0 && e->args.count == 1
-                   && !g->opts->strip_names && diag_source(e->at.file) && e->at.line > 0) {
+        } else if (e->call == CALL_BUILTIN && e->c_callee && strcmp(e->c_callee, "purr_debug_log") == 0 && e->args.count == 1) {
             // Debug.Log(text): with where it is, for a host that shows it beside the line (Unity's Console). Two
-            // constants more; a build with its names stripped says no file
-            sb_put(o, "purr_debug_log_at(");
+            // constants more; a build with its names stripped says no file. A page prints the game's own apart from ours
+            const source *src = diag_source(e->at.file);
+            sb_put(o, src && src->games ? "purr_debug_log_at(" : "purr_debug_own_log_at(");
             gen_c_text(g, o, e->args.items[0]);
             sb_put(o, ", ");
-            gen_said_at(g, o, e->at);
+            gen_place(g, o, e->at);
             sb_put(o, ")");
         } else if (e->io_operation || e->path_operation) {
             sb_printf(o, "%s%s(", e->type.kind == TY_FAILABLE ? "purr_checked_" : "", e->c_callee);
@@ -11969,13 +11976,6 @@ static round_watch watch_rounds(gen *g, const stmt *s)
     return w;
 }
 
-// `file` and `line` of the game's code as an endless one's error has them
-static void gen_endless_at(gen *g, sb *o, const loc at)
-{
-    if (g->opts->strip_names || !diag_source(at.file) || at.line <= 0) sb_put(o, "NULL, 0");
-    else gen_said_at(g, o, at);
-}
-
 // As each round begins. `forever`: nothing but its own code leaves the loop, so there may be none after it to give a result
 static void gen_round(gen *g, const round_watch w, const loc at, const bool forever)
 {
@@ -11983,7 +11983,7 @@ static void gen_round(gen *g, const round_watch w, const loc at, const bool fore
     sb *o = &g->c;
     indent(g, o);
     sb_printf(o, "if (__builtin_expect(!--%s, 0) && !(%s = purr_endless_round(&%s, ", w.left, w.left, w.since);
-    gen_endless_at(g, o, at);
+    gen_place(g, o, at);
     const bool gives = g->comparing || (!g->task && !g->par_loop && !g->rows_task && g->routine && g->routine->result.kind != TY_VOID);
     if (forever && !g->frame && gives) {
         sb_put(o, "))) {\n");
@@ -12000,7 +12000,7 @@ static void gen_coming_back(gen *g, const decl *m)
     sb *o = &g->c;
     indent(g, o);
     sb_put(o, "if (purr_endless_call(");
-    gen_endless_at(g, o, m->at);
+    gen_place(g, o, m->at);
     sb_put(o, ")) {\n");
     gen_default_return(g);
 }

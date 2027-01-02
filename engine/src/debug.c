@@ -85,25 +85,33 @@ static void write_whole(FILE *stream, const char *text, const size_t size)
 #endif
 }
 
-void purr_debug_print(const char *format, ...)
+static void print_values(FILE *stream, const char *format, va_list values) __attribute__((format(printf, 2, 0)));
+
+static void print_values(FILE *stream, const char *format, va_list values)
 {
     char line[1024], *longer = NULL;
-    va_list values, again;
-    va_start(values, format);
+    va_list again;
     va_copy(again, values);
     int size = vsnprintf(line, sizeof line, format, values);
-    va_end(values);
     if (size >= (int)sizeof line) {
         longer = malloc((size_t)size + 1u);
         if (longer) vsnprintf(longer, (size_t)size + 1u, format, again);
         else {
-            vfprintf(stderr, format, again); // Not whole, but said
+            vfprintf(stream, format, again); // Not whole, but said
             size = 0;
         }
     }
     va_end(again);
-    if (size > 0) write_whole(stderr, longer ? longer : line, (size_t)size);
+    if (size > 0) write_whole(stream, longer ? longer : line, (size_t)size);
     free(longer);
+}
+
+void purr_debug_print(const char *format, ...)
+{
+    va_list values;
+    va_start(values, format);
+    print_values(stderr, format, values);
+    va_end(values);
 }
 
 void purr_debug_answer(const char *text, const size_t size)
@@ -111,23 +119,60 @@ void purr_debug_answer(const char *text, const size_t size)
     write_whole(stdout, text, size);
 }
 
+static void tell_listener(const int kind, const char *text, const char *file, const int line)
+{
+    const bool placed = file && file[0];
+    if (log_heard) log_heard(kind, text ? text : "", placed ? file : NULL, placed ? line : 0);
+}
+
 static void said(const int kind, const char *text, const char *file, const int line)
 {
 #ifndef PURR_REPLAY_REACTOR
     purr_debug_print("%s\n", text ? text : "");
 #endif
-    const bool placed = file && file[0];
-    if (log_heard) log_heard(kind, text ? text : "", placed ? file : NULL, placed ? line : 0);
+    tell_listener(kind, text, file, line);
 }
 
+#ifndef PURR_REPLAY_REACTOR
+// A page's `print` is given stdout, and its `printErr` stderr (platform/web/purr.js). The log has one kind of line, so a
+// front end starts an error with "Error: " (a LogError, a push_error, a console.error), and what it says itself with "Purr: "
+static FILE *log_stream(const char *text)
+{
+#if defined(__wasm__)
+    if (strncmp(text, "Error: ", 7) != 0 && strncmp(text, "Purr: ", 6) != 0) return stdout;
+#else
+    (void)text;
+#endif
+    return stderr;
+}
+
+static void print_to(FILE *stream, const char *format, ...) __attribute__((format(printf, 2, 3)));
+
+static void print_to(FILE *stream, const char *format, ...)
+{
+    va_list values;
+    va_start(values, format);
+    print_values(stream, format, values);
+    va_end(values);
+}
+#endif
+
 void purr_debug_log_at(const char *text, const char *file, const int line)
+{
+#ifndef PURR_REPLAY_REACTOR
+    print_to(log_stream(text ? text : ""), "%s\n", text ? text : "");
+#endif
+    tell_listener(PURR_DEBUG_LOG, text, file, line);
+}
+
+void purr_debug_own_log_at(const char *text, const char *file, const int line)
 {
     said(PURR_DEBUG_LOG, text, file, line);
 }
 
 void purr_debug_log(const char *text)
 {
-    purr_debug_log_at(text, NULL, 0);
+    purr_debug_own_log_at(text, NULL, 0);
 }
 
 // The sites purr_debug_missed has said, by their text, file and line (not their addresses: one site can be written
