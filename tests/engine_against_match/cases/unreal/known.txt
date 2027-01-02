@@ -38,8 +38,7 @@ collisions/hits/a_floor: differs: Unreal's own: a box that falls flat bounces of
 bodies/falls/slowed: differs: damping takes a little less speed away than Unreal's
 bodies/damped/by_5: differs: damping takes a little less speed away than Unreal's
 bodies/weighs/by_default: differs: the page says so: no Raise Mass To Power
-bodies/center/spins: differs: a spin given to a body whose center of mass isn't its middle throws it sideways
-collisions/shapes/compound_in_the_air: differs: a spin given to a body whose center of mass isn't its middle throws it sideways
+collisions/shapes/compound_in_the_air: differs: a hammer's spin wanders from the axis it was given, and Unreal's does not
 bodies/center/tips_over: differs: a box whose center of mass is out over its edge tips over more slowly
 bodies/pushed/tumbles: differs: a long body spins round one axis as it was given, and does not wander from it as in Unreal
 bodies/pushed/impulse_at_a_long_one: differs: a long body spins round one axis as it was given, and does not wander from it as in Unreal

@@ -149,6 +149,24 @@ func _pushes() -> void:
 			watch(one, "place turn")
 	scenario("made_lopsided_and_pushed", 1.5, "A script makes a scene whose body has its shape off its middle, and that pushes itself at a point two ticks later.")
 	watch(script(add(Node3D.new(), "Rafter"), "rafter"), "at turned")
+	for how: Array in [["as_made", "nothing else"], ["shape_off", "one is disabled for a while"], ["shape_moved", "one is elsewhere for a while"], ["larger", "one is a larger one for a while"],
+			["woken", "it's off for a while"], ["hinged", "it's on a hinge"]]:
+		scenario("lopsided_%s" % how[0], 1.2, "A body of two boxes, whose weight isn't about its middle, goes and turns: %s." % how[1])
+		var lopsided := _rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"gravity_scale": 0.0, "mass": 2.0}, Vector3(0, 30, 0))
+		hold(lopsided, box(Vector3.ONE), Vector3(2, 0, 0))
+		hold(lopsided, box(Vector3(3, 1, 1)), Vector3(-1, 0, 0)).disabled = true
+		# (What is off goes off a tick later in the match: so slowly that a tick of it is little)
+		var slowly := 0.3 if how[0] == "woken" else 1.0
+		script(lopsided, "lopsided", {"push": Vector3(1, 0, 2) * slowly, "turn": Vector3(0, 3, 0) * slowly, "how": ["as_made", "shape_off", "shape_moved", "larger"].find(how[0])})
+		watch(lopsided, "place turn goes turns")
+		if how[0] == "woken":
+			script(add(Node3D.new(), "Waker"), "waker", {"body": lopsided})
+		if how[0] == "hinged":
+			var post := body(StaticBody3D.new(), "Post", box(Vector3.ONE), Vector3(0, -6, 0))
+			var hinge := add(HingeJoint3D.new(), "Hinge") as HingeJoint3D
+			hinge.rotation_degrees = Vector3(-90, 0, 0)
+			hinge.node_a = hinge.get_path_to(post)
+			hinge.node_b = hinge.get_path_to(lopsided)
 	scenario("spin_on_itself", 1.5, "A script sets its body's angular velocity after half a second.")
 	watch(script(_rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"gravity_scale": 0.0}), "crate", {"how": "spin", "push": Vector3(0, 3, 0), "at": 30}), "place turn")
 	scenario("turn_on_itself", 1.5, "A script sets its body's rotation after half a second.")
