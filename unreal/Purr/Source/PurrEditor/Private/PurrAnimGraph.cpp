@@ -1133,18 +1133,18 @@ void FPurrAnimReader::FillStates(int32 Machine, const UAnimGraphNode_StateMachin
 	TMap<const UAnimStateNodeBase*, TArray<FTransition>> Outs;
 	for (const UAnimStateNode* State : States)
 	{
+		// As Unreal lists and sorts them: that puts those of one Priority Order in an order of its own
 		TArray<UAnimStateTransitionNode*> Ways;
-		State->GetTransitionList(Ways);
-		for (const UAnimStateAliasNode* Alias : Aliases)
+		for (int32 i = Aliases.Num() - 1; i >= 0; i--)
 		{
-			if (Alias->bGlobalAlias || Alias->GetAliasedStates().Contains(const_cast<UAnimStateNode*>(State)))
+			if (Aliases[i]->bGlobalAlias || Aliases[i]->GetAliasedStates().Contains(const_cast<UAnimStateNode*>(State)))
 			{
 				TArray<UAnimStateTransitionNode*> More;
-				Alias->GetTransitionList(More);
+				Aliases[i]->GetTransitionList(More);
 				Ways.Append(More);
 			}
 		}
-		Ways.StableSort([](const UAnimStateTransitionNode& A, const UAnimStateTransitionNode& B) { return A.PriorityOrder < B.PriorityOrder; });
+		State->GetTransitionList(Ways, true);
 		TArray<FTransition>& Out = Outs.Add(State);
 		TSet<const UObject*> Seen;
 		for (const UAnimStateTransitionNode* One : Ways)
