@@ -719,6 +719,22 @@ func _texts_of_tracks(says: Callable) -> void:
 	says.call("...that turns a hitbox on and sizes it", hero.call([[at + "disabled", {0.0: true, 0.2: false, 0.4: true}], [at + "shape:size", [Vector3.ONE, Vector3.ONE * 2]], [at + "position", [Vector3.ZERO, Vector3.UP]]]), [])
 	says.call("...on for less than a tick", hero.call([[at + "disabled", {0.0: true, 0.2: false, 0.21: true}]]),
 		["Walk has Rig/Held/Blade/Shape on for 0.01 s, less than a tick (0.017 s), so it can hit nothing. Make it longer, or raise the tick rate."])
+	# One that the scene has off is on without RESET, as in Godot, which doesn't say so
+	var resting := func(off: bool, rest := [], deterministic := true, of := "disabled") -> Array:
+		var made: Array = hero.call([[at + "disabled", {0.0: off, 0.2: not off, 0.4: off}]])
+		var root: Node = made[0]
+		root.find_child("Blade", true, false).get_node("Shape").disabled = off
+		(root.find_child("AnimationTree", true, false) as AnimationTree).deterministic = deterministic
+		if not rest.is_empty():
+			(root.find_child("AnimationPlayer", true, false) as AnimationPlayer).get_animation_library("").add_animation("RESET",
+				_library({"RESET": [[at + of, rest]]}).get_animation("RESET"))
+		return made
+	says.call("...that turns one on which the scene has off, with no RESET", resting.call(true), ["There is no RESET animation, so Hero/Rig/Held/Blade/Shape is on while Stand plays. Add one with a track for Disabled, on."])
+	says.call("...with one that hasn't the track", resting.call(true, [Vector3.ZERO], true, "position"),
+		["The RESET animation has no track for Disabled of Hero/Rig/Held/Blade/Shape, so the shape is on while Stand plays. Add one, with Disabled on."])
+	says.call("...with one", resting.call(true, [true]), [])
+	says.call("...in a tree that isn't Deterministic", resting.call(true, [], false), ["Hero's AnimationTree has Deterministic off, but in the match a bone that an animation doesn't move goes back to its rest. Give every animation tracks for the same bones."])
+	says.call("...that turns one off which the scene has on", resting.call(false), [])
 	says.call("...that turns a shape", hero.call([[at + "rotation", [Vector3.ZERO, Vector3.UP]]]),
 		["The animation Walk sets Rotation of Hero/Rig/Held/Blade/Shape, which does nothing in the match. Turn its body instead."])
 	says.call("...that scales one", hero.call([[at + "scale", [Vector3.ONE, Vector3.ONE * 2]]]),
