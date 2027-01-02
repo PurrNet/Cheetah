@@ -47,12 +47,32 @@ namespace WeaverTests
                 Program.Check(said.Any(m => !m.Error && m.Code == "PCS0611" && m.File?.EndsWith("Views.cs", StringComparison.Ordinal) == true
                     && m.Line == line && m.Text.Contains("Unity's " + lookup) && m.Text.Contains("entity.TryGetComponent(out Owner")
                     && m.Text.Contains("Match.FindAll<Owner>()")), $"a plain {lookup} of a match struct points at the Entity overload" + Program.Told(said));
+            Program.Part("what is said, at a file of the project", () => Placed(facts, said[0].File));
             Program.Part("views, written", Woven);
             Program.Part("views, refused where the record and the class disagree", Disagree);
             Program.Part("views, run", Running);
             Program.Part("bodies and wheels a class's fields name", Bodied);
             Program.Part("[ViewCall]s, refused where the record and the class disagree", CallsDisagree);
             Program.Part("[ViewCall]s, run", CallsRunning);
+        }
+
+        // Unity looks a message's file up in the AssetDatabase, which takes a path by the project's folder alone and warns
+        // of any other. The symbols name it whole, as `written` is.
+        static void Placed(IdentityFacts facts, string written)
+        {
+            string Said(string project)
+            {
+                var said = new List<WeaveMessage>();
+                Program.Weave("Weaver.Views", facts, null, said, project: project);
+                return said[0].File;
+            }
+            var folder = Path.GetDirectoryName(written);
+            var project = Path.GetDirectoryName(folder);
+            Program.Check(Path.IsPathRooted(written), "the fixture's symbols name its files whole, as Unity's compile does: " + written);
+            Program.Same(Said(project), "Views/Views.cs", "a file of the project is said by its path in it");
+            Program.Same(Said(project + Path.DirectorySeparatorChar), "Views/Views.cs", "...where the folder ends with a separator too");
+            Program.Same(Said(project.Replace('\\', '/')), "Views/Views.cs", "...and where it is written with '/'");
+            Program.Same(Said(Path.Combine(project, "View")), written, "a file outside the project is said whole, in a folder whose name begins as the project's too");
         }
 
         // ---- What was written ----

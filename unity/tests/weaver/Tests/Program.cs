@@ -59,14 +59,14 @@ namespace WeaverTests
         // Weaves the assembly `name` of the folder `from` (beside the tests, or a folder there) with `facts`, and
         // writes it into the folder `into` where it was changed. The assemblies it references are found in `into`
         // first: Unity hands a post-processor the ones it has compiled and post-processed so far.
-        public static bool Weave(string name, IdentityFacts facts, string into, List<WeaveMessage> said, string from = null, IdentityFacts others = null, bool release = false, bool player = false)
+        public static bool Weave(string name, IdentityFacts facts, string into, List<WeaveMessage> said, string from = null, IdentityFacts others = null, bool release = false, bool player = false, string project = null)
         {
             using var resolver = new DefaultAssemblyResolver();
             if (into != null) resolver.AddSearchDirectory(Path.Combine(Here, into));
             resolver.AddSearchDirectory(Here);
             var source = Path.Combine(from == null ? Here : Path.Combine(Here, from), name + ".dll");
             using var assembly = AssemblyDefinition.ReadAssembly(source, new ReaderParameters { AssemblyResolver = resolver, ReadSymbols = true, InMemory = true, ReadingMode = ReadingMode.Immediate });
-            var changed = IdentityWeaver.Weave(assembly.MainModule, facts, said, others, release, player);
+            var changed = IdentityWeaver.Weave(assembly.MainModule, facts, said, others, release, player, project);
             if (changed && into != null) assembly.Write(Path.Combine(Here, into, name + ".dll"), new WriterParameters { WriteSymbols = true });
             return changed;
         }
