@@ -79,7 +79,7 @@ static bool agreed(const char *root, const char *what, const char *size)
         return true;
     }
 #define NEEDS                                                                  \
-    "building for Unity's Android player needs %s, which isn't installed.\n"   \
+    "building for Android needs %s, which isn't installed.\n"                  \
     "  purr can download it from Google (%s) if you accept the Android Software Development Kit\n"                              \
     "  License Agreement: https://developer.android.com/studio/terms"
     // Editors' runs pass on what's typed, though purr's input isn't a terminal. One whose input is a terminal nobody
@@ -153,6 +153,25 @@ static char *fetch(const char *work, const char *file, const char *sha1)
 // ---------------------------------------------------------------------------
 // The NDK
 
+// The compiler runtime `name` in an NDK, which has it under its clang's version.
+typedef struct runtime_search {
+    const char *folder, *name;
+    char *found;
+} runtime_search;
+
+static void visit_clang(void *user, const char *version, const bool is_dir)
+{
+    runtime_search *s = user;
+    // r23's, clang 12's, is the first with the atomics that code for arm64 calls.
+    if (!is_dir || s->found || strtol(version, NULL, 10) < 12) return;
+    char *clang = path_join(s->folder, version), *libraries = path_join(clang, "lib/linux");
+    char *path = path_join(libraries, s->name);
+    if (sys_exists(path)) s->found = path;
+    else free(path);
+    free(libraries);
+    free(clang);
+}
+
 // Its sysroot and compiler runtime, if `prebuilt` (its toolchain for this
 // machine) has them for every CPU and Android 10.
 static bool ndk_at(const char *prebuilt, android_ndk *ndk)
@@ -170,28 +189,28 @@ static bool ndk_at(const char *prebuilt, android_ndk *ndk)
         free(sysroot);
         return false;
     }
-    // The runtime is in purr's own lib/, or under clang's version in Google's.
-    char *clang = path_join(prebuilt, "lib/clang");
+    // The runtime is in purr's own lib/, or under clang's version in Google's: in lib64/ up to r25.
     for (int i = 0; ok && i < ANDROID_ABIS; i++) {
         char name[128];
         snprintf(name, sizeof name, "libclang_rt.builtins-%s-android.a", android_arches[i]);
         char *own = path_join(prebuilt, "lib");
         char *path = path_join(own, name);
         free(own);
-        for (int v = 40; v >= 9 && !sys_exists(path); v--) {
-            free(path);
-            char at[256];
-            snprintf(at, sizeof at, "%d/lib/linux/%s", v, name);
-            path = path_join(clang, at);
-        }
         if (!sys_exists(path)) {
             free(path);
             path = NULL;
         }
+        const char *const clangs[] = {"lib/clang", "lib64/clang"};
+        for (int c = 0; c < 2 && !path; c++) {
+            char *folder = path_join(prebuilt, clangs[c]);
+            runtime_search s = {folder, name, NULL};
+            sys_list(folder, visit_clang, &s);
+            path = s.found;
+            free(folder);
+        }
         ndk->builtins[i] = path;
         ok = path != NULL;
     }
-    free(clang);
     if (ok) ndk->sysroot = sysroot;
     else free(sysroot);
     return ok;
@@ -288,7 +307,7 @@ bool android_find_ndk(const char *root, android_ndk *ndk)
         const bool ok = ndk_at(prebuilt, ndk);
         free(prebuilt);
         if (ok) return true;
-        say_error("%s doesn't hold an NDK that builds for Android 10 (r21 or newer)", vars[i]);
+        say_error("%s doesn't hold an NDK that builds for Android 10 (r23 or newer)", vars[i]);
     }
     char *sdks[4];
     const int count = sdk_folders(sdks);

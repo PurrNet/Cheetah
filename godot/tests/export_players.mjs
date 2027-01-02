@@ -167,9 +167,9 @@ if (android) {
         GODOT_ANDROID_KEYSTORE_RELEASE_PATH: key, GODOT_ANDROID_KEYSTORE_RELEASE_USER: "exports", GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: "exports" });
 }
 
-function godot(args, seconds, at = project) {
+function godot(args, seconds, at = project, env = {}) {
     const run = spawnSync(options.godot, ["--headless", "--path", at, ...args], { encoding: "utf8", windowsHide: true,
-        timeout: seconds * 1000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...androids, PURR: options.purr, PURR_HIDDEN: "1", PURR_EXTERNAL_DIRS: "" } });
+        timeout: seconds * 1000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...androids, PURR: options.purr, PURR_HIDDEN: "1", PURR_EXTERNAL_DIRS: "", ...env } });
     return { code: run.status, said: `${run.stdout}${run.stderr}${run.error ?? ""}` };
 }
 
@@ -223,7 +223,8 @@ function checkAndroid(apk) {
     };
     const files = says("list", apk).split(/\r?\n/);
     for (const [abi, cpu] of Object.entries(ANDROID_CPUS)) for (const name of [`libpurr_godot.android.${cpu}.so`, "libpurr_game.so"]) {
-        if (!files.includes(`lib/${abi}/${name}`)) fail(`the Android export has no lib/${abi}/${name}:\n${files.filter((file) => file.startsWith("lib/")).join("\n")}`);
+        const has = files.filter((file) => file === `lib/${abi}/${name}`).length;
+        if (has !== 1) fail(`the Android export has lib/${abi}/${name} ${has} times, not once:\n${files.filter((file) => file.startsWith("lib/")).join("\n")}`);
     }
     const permissions = says("dump", "permissions", apk);
     if (!permissions.includes("android.permission.INTERNET")) fail(`the Android export may not use the network, so its game can open and join no match:\n${permissions}`);
@@ -309,13 +310,33 @@ for (const p of presets) {
 const [one, ...others] = Object.entries(played);
 for (const other of others) same(one[1], other[1], `the ${one[0]} and the ${other[0]} players' matches`);
 
+const gradles = () => readFileSync(join(project, "export_presets.cfg"), "utf8").match(/use_gradle_build=\w+/g).join();
+const before = gradles();
 for (const p of refused) {
     const { code, said } = exported(p);
     if (!p.says.test(said)) fail(`the ${p.name} export should say ${p.says}, and said:\n${said}`);
     if (code === 0) fail(`the ${p.name} export was refused, and Godot's exit code is 0: a build machine takes it for done\n${said}`);
     if (p.system === "android" && existsSync(program(p))) fail(`the ${p.name} export was refused, and left an app with no match: ${program(p)}`);
-    if (/no match/.test(readFileSync(join(project, "export_presets.cfg"), "utf8"))) fail(`the refused ${p.name} export stayed in the project's export_presets.cfg`);
+    if (/no match/.test(readFileSync(join(project, "export_presets.cfg"), "utf8")) || gradles() !== before) fail(`the refused ${p.name} export stayed in the project's export_presets.cfg`);
     console.log(`godot exports: the ${p.name} export is refused, with exit code ${code}`);
+}
+
+// In one session of the editor an export that's refused, and one that ends before Godot takes its files (its folder isn't
+// there), leave nothing in the next: the last, for Android, has its match, once
+if (android) {
+    const plugin = join(project, "addons", "exports_in_turn"), apk = join(out, "in-turn.apk"), nowhere = join(out, "nowhere", "game");
+    mkdirSync(plugin);
+    copyFileSync(join(tests, "exports_in_turn.gd"), join(plugin, "exports_in_turn.gd"));
+    writeFileSync(join(plugin, "plugin.cfg"), '[plugin]\n\nname="Exports in turn"\ndescription=""\nauthor=""\nversion="1"\nscript="exports_in_turn.gd"\n');
+    writeFileSync(settings, readFileSync(settings, "utf8").replace('"res://addons/purr/plugin.cfg"', '$&, "res://addons/exports_in_turn/plugin.cfg"'));
+    const turns = [["old-phones", join(out, "in-turn-old.apk")], [presets[0].name, nowhere], ["android", `${nowhere}.apk`], ["android", apk]];
+    const { code, said } = godot(["--editor"], 900, project, { PURR_TEST_EXPORTS: turns.map((turn) => turn.join("\t")).join("\n") });
+    const went = [...said.matchAll(/^#exported (\S+): (.*?)\r?$/gm)];
+    if (code !== 0 || went.length !== turns.length || went.some((one, i) => one[1] !== turns[i][0] || (one[2] === "OK") !== (i === turns.length - 1))) {
+        fail(`only the last of ${turns.length} exports in one session should be made (${code}):\n${said}`);
+    }
+    checkAndroid(apk);
+    console.log(`godot exports: an Android export after ${turns.length - 1} that weren't made has its match`);
 }
 
 // The players of `all`, exported from the project at `at`: how each starts here, or its APK

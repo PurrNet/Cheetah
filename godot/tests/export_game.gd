@@ -197,6 +197,16 @@ func _initialize() -> void:
 		else:
 			print("android stage_for (no NDK installed): reported cleanly")
 
+	# ...which says to accept Google's license in the preset, where purr's own message names a variable
+	if PurrExport._android_variables(true).get("PURR_ACCEPT_ANDROID_LICENSE") != "1" or PurrExport._android_variables(false).has("PURR_ACCEPT_ANDROID_LICENSE"):
+		failures.append("only a preset that accepts the Android license should tell purr so")
+	var without_ndk := PurrBuild.new()
+	without_ndk.diagnostics.append({"file": "", "line": 0, "col": 0, "severity": "error", "code": "", "message": "Purr: no NDK",
+		"notes": ["to accept the license, set PURR_ACCEPT_ANDROID_LICENSE=1", "another"]})
+	var without_ndk_said := PurrExport._build_error(without_ndk)
+	if not without_ndk_said.ends_with("error: Purr: no NDK\n    note: %s\n    note: another" % PurrExport.LICENSE_NOTE):
+		failures.append("an Android export with no NDK should say how to accept the license in the preset, and said: " + without_ndk_said)
+
 	# 8. Web script injection + PurrWebSimulation bridge + stage_for(["web"])
 	var sample_html := "<!DOCTYPE html><html><head><title>Test</title></head><body></body></html>"
 	var injected := PurrExport.inject_web_script(sample_html)

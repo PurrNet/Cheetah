@@ -26,8 +26,20 @@ refused before Play, at its line, with what to write. This page is for what you 
 - The editor side runs on Windows 10, Ubuntu 20.04 or macOS 14 on Apple silicon, and newer.
 :::
 
+:::unity
+- **An Android build needs Google's Android NDK**, r23 or newer. The build looks for it in `ANDROID_NDK_HOME`, in the Android
+  SDK at `ANDROID_HOME`, and where Android Studio puts it. Without one, set `PURR_ACCEPT_ANDROID_LICENSE=1` before you
+  start Unity: that accepts [Google's license](https://developer.android.com/studio/terms), and the build downloads what
+  it needs, once.
+:::
+
 :::godot godot-csharp
 - Cheetah is tested on **Godot 4.5, 4.6, 4.7 and 4.8**. It doesn't load in Godot 4.4 or older.
+- **An Android export needs Google's Android NDK**, r23 or newer. The build looks for it in `ANDROID_NDK_HOME`, in the Android
+  SDK of your **Editor Settings > Export > Android**, and where Android Studio puts it. Without one, turn on
+  **Cheetah > Accept Android License** in the export preset's options: that accepts
+  [Google's license](https://developer.android.com/studio/terms), and the export downloads what it needs, once. A build
+  server can set `PURR_ACCEPT_ANDROID_LICENSE=1` instead.
 :::
 
 :::godot-csharp
