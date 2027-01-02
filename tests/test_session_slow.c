@@ -145,6 +145,18 @@ static void sl_sample(void *user, uint32_t tick, void *input)
 
 static uint64_t sl_now(void) { return (uint64_t)(sl_clock * 1e9); }
 
+// The slow machine's link keeps what's sent until the frame's end or until it's told to send it: how often it was told, and
+// how often before any tick of that frame ran (an update goes through its player twice)
+static uint32_t sl_told, sl_told_first;
+static double sl_began;
+
+static void sl_send_now(void *link)
+{
+    (void)link;
+    sl_told++;
+    if (sl_clock <= sl_began) sl_told_first++;
+}
+
 // Costs of a tick are in ticks' times
 typedef struct sl_plan {
     double cost, server_cost, frame;  // What one takes the slow machine and the server, and seconds its frames take beside
@@ -178,7 +190,9 @@ static sl_result sl_play(const sl_plan plan)
     purr_session *players[2];
     for (uint32_t p = 0; p < 2u; p++) {
         players[p] = purr_session_create(&(purr_session_desc){.game = &game, .sample = sl_sample, .user = &hands[p], .now_ns = sl_now});
-        purr_session_join(players[p], purr_loopback_endpoint(net, p + 2u), purr_loopback_address(1), 0);
+        purr_transport link = purr_loopback_endpoint(net, p + 2u);
+        if (p) link.flush = sl_send_now;
+        purr_session_join(players[p], link, purr_loopback_address(1), 0);
     }
     const double tick = 1.0 / SL_RATE;
     double next[3] = {0.0, 0.0, 0.0}, press_at = 2.0, *pressed_at = calloc((size_t)plan.seconds + 2u, sizeof *pressed_at), sum = 0.0;
@@ -189,7 +203,7 @@ static sl_result sl_play(const sl_plan plan)
         if (next[2] <= next[who]) who = 2;
         const double now = next[who];
         if (now >= plan.seconds) break;
-        sl_clock = now;
+        sl_clock = sl_began = now;
         purr_loopback_set_time(net, now);
         if (who == 2u) {
             sl_cost = plan.server_cost * tick;
@@ -265,6 +279,19 @@ PURR_TEST(session_slow_machine_is_heard)
             sl_heard(plan, 0u, plan.cost > 1.0 ? 0.25 : 0.8);
         }
     }
+}
+
+// Where a frame's ticks take long its inputs don't wait for them on the link. Any other frame's wait, as they always did
+PURR_TEST(session_slow_machine_has_its_link_send_now)
+{
+    sl_plan plan = {.cost = 0.1, .server_cost = 0.2, .frame = 0.005, .latency = 0.03, .seconds = 30.0};
+    sl_told = 0;
+    (void)sl_play(plan);
+    PURR_CHECK(sl_told == 0);
+    plan.cost = 1.1;
+    sl_told_first = 0;
+    const sl_result slow = sl_play(plan);
+    PURR_CHECK(sl_told_first * 2u > slow.frames);
 }
 
 // A server that can't keep up itself is the further behind the longer it goes, and so is what it makes of an input

@@ -564,6 +564,11 @@ static void network_send(void *self, const purr_address to, const void *data, co
     network.out_size += 8u + padded;
 }
 
+static void network_flush(void *self)
+{
+    if (network_is(self) && network.carried && network.room.flush) network.room.flush(network.room.self);
+}
+
 static uint32_t network_receive(void *self, purr_address *from, void *data, const uint32_t capacity)
 {
     if (!network_is(self)) return 0u;
@@ -644,7 +649,7 @@ static purr_transport network_transport(void)
                             .close = network_close, .datagram = network.datagram, .number = network_number,
                             // (A Consensus room is on purr's own connection, which nobody else watches)
                             .says_lost = network.says_lost && !purr_run_supplied_consensus,
-                            .reliable = network_reliable};
+                            .reliable = network_reliable, .flush = network_flush};
 }
 
 static bool network_host(void *self, purr_transport *out)

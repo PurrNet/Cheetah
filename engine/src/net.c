@@ -276,7 +276,7 @@ static void conditioned_time(conditioned *c)
     c->net->now = c->inner.clock ? c->inner.clock(c->inner.self) : c->clock(c->context);
 }
 
-static void conditioned_flush(conditioned *c)
+static void conditioned_pass(conditioned *c)
 {
     purr_address to;
     double at;
@@ -291,14 +291,14 @@ static void conditioned_send(void *self, const purr_address to, const void *data
     conditioned *c = self;
     conditioned_time(c);
     queue_put(c->net, OUTGOING, to, data, size, c->net->now);
-    conditioned_flush(c);
+    conditioned_pass(c);
 }
 
 static uint32_t conditioned_receive(void *self, purr_address *from, void *data, const uint32_t capacity)
 {
     conditioned *c = self;
     conditioned_time(c);
-    conditioned_flush(c);
+    conditioned_pass(c);
     purr_address sender;
     uint32_t size;
     while ((size = c->inner.receive(c->inner.self, &sender, c->buffer, sizeof c->buffer)) != 0) {
@@ -312,7 +312,7 @@ static void conditioned_close(void *self)
 {
     conditioned *c = self;
     c->net->now = DBL_MAX; // What was on its way out goes now, rather than never
-    conditioned_flush(c);
+    conditioned_pass(c);
     c->inner.close(c->inner.self);
     purr_loopback_destroy(c->net);
     free(c);
@@ -337,6 +337,12 @@ static bool conditioned_reliable(void *self, const purr_address to)
     return purr_transport_reliable(&c->inner, to);
 }
 
+static void conditioned_flush(void *self)
+{
+    const conditioned *c = self;
+    c->inner.flush(c->inner.self);
+}
+
 static double conditioned_arrived(void *self)
 {
     const conditioned *c = self;
@@ -356,7 +362,7 @@ bool purr_net_conditioned(const purr_transport inner, const purr_net_conditions 
     *c = (conditioned){.inner = inner, .net = net, .clock = clock, .context = context};
     *out = (purr_transport){.self = c, .send = conditioned_send, .receive = conditioned_receive, .close = conditioned_close,
                             .end = inner.end ? conditioned_end : NULL, .clock = conditioned_clock,
-                            .arrived = conditioned_arrived,
+                            .arrived = conditioned_arrived, .flush = inner.flush ? conditioned_flush : NULL,
                             .datagram = inner.datagram, // What it carries is what the transport under it does
                             .says_lost = inner.says_lost,
                             // One that loses some isn't, whatever is under it, nor one that has some overtake others

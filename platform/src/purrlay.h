@@ -41,6 +41,7 @@ void purrlay_code(char *out, size_t size);
 bool purrlay_failed(void);
 const char *purrlay_why(void); // purr_platform_room_why
 void purrlay_send(uint32_t number, uint32_t to, const void *data, uint32_t size);
+void purrlay_flush(uint32_t number); // What was sent goes out now: on a WebSocket it waits for the room's next step
 uint32_t purrlay_receive(uint32_t number, uint32_t *from, void *data, uint32_t capacity);
 double purrlay_arrived(void);
 // Whether this machine's own way to the relay in room `number` brings everything, in order: it's a WebSocket now, not

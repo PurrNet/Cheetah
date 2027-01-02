@@ -3,6 +3,8 @@
 //
 //     purr_platform_rooms host              hosts a match in a room, says its code
 //     purr_platform_rooms join <code>       joins it
+//     purr_platform_rooms busy-host         hosts one, and says when it hears each of the other's presses
+//     purr_platform_rooms busy-join <code>  plays in it with ticks that take most of their time, and says when it pressed
 //     purr_platform_rooms handover-host     hosts a match with host migration, and leaves it when told
 //     purr_platform_rooms handover-join <code> <n>  plays in it, as player n, until it changed hands
 //     purr_platform_rooms end-host          says its room's code and key, and ends its match (host migration) when told
@@ -268,6 +270,81 @@ static int play(const bool host, const char *code)
         fflush(stdout);
         nap();
         for (const double from = clock_seconds(); (clock_seconds() - from) * 1000.0 < busy;) nap();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// A player whose ticks take long: each press is a number of its own, and the host says when it hears it first. Both
+// programs' clocks are the machine's.
+
+#define BUSY_TICK 14.0 // Milliseconds of the 16.7 a tick has
+#define BUSY_PRESSES 16
+
+static void busy_tick(void *w, const purr_jobs *jobs)
+{
+    tick(w, jobs);
+    for (const double from = clock_seconds(); (clock_seconds() - from) * 1000.0 < BUSY_TICK;) {}
+}
+
+static bool hear_input(const uint8_t *data, const uint32_t size, void *input)
+{
+    static int32_t heard = 1000;
+    if (!read_input(data, size, input)) return false;
+    int32_t press;
+    memcpy(&press, input, 4);
+    if (press > heard) printf("heard %d %.1f\n", (int)(heard = press), clock_seconds() * 1000.0);
+    return true;
+}
+
+static uint64_t clock_ns(void)
+{
+    return (uint64_t)(clock_seconds() * 1e9);
+}
+
+static int busy(const bool host, const char *code)
+{
+    static purr_game slow;
+    slow = game;
+    if (host) slow.read_input = hear_input;
+    else slow.tick = busy_tick;
+    me = host ? 1 : 1000;
+    purr_session *session = purr_session_create(&(purr_session_desc){.game = &slow, .tick_rate = 60, .sample = sample, .now_ns = clock_ns});
+    const double begin = clock_seconds();
+    purr_transport network;
+    purr_address server;
+    if (host) {
+        if (!purr_platform_host_open(NULL, 0, &network)) return printf("FAIL: no room to host\n"), 1;
+        purr_session_start(session, NULL, 0.0);
+        purr_session_open(session, network);
+    } else {
+        if (!purr_platform_room_join(code, &network, &server)) return printf("FAIL: no room to join\n"), 1;
+        purr_session_join(session, network, server, 0.0);
+    }
+    bool said_code = false;
+    double met = 0.0, pressed = 0.0;
+    for (;;) {
+        const double now = clock_seconds() - begin;
+        if (now > 45.0) return printf("FAIL: the presses took over 45 seconds\n"), 1;
+        if (purr_platform_room_failed()) purr_session_room_lost(session, purr_platform_room_why());
+        const world *w = purr_session_world(session);
+        if (met == 0.0 && w && w->joined == 2) met = now;
+        bool press = false;
+        if (host) me = 1 + (int32_t)(now * 10.0) % 2; // Another input ten times a second: the other runs its ticks again
+        else if ((press = met > 0.0 && now - met > 1.5 && now - pressed > 0.4)) {
+            if (me == 1000 + BUSY_PRESSES) return printf("pressed\n"), 0;
+            pressed = now;
+            me++;
+        }
+        const double from = clock_seconds();
+        purr_session_update(session, now);
+        if (press) printf("press %d %.1f %.1f\n", (int)me, from * 1000.0, clock_seconds() * 1000.0);
+        char room[PURR_ROOM_CODE_LENGTH + 1];
+        purr_platform_room_code(room, sizeof room);
+        if (host && !said_code && room[0]) {
+            printf("room %s\n", room);
+            said_code = true;
+        }
+        nap();
     }
 }
 
@@ -588,6 +665,8 @@ int main(const int argc, char **argv)
     const char *code = argc > 2 ? argv[2] : "";
     if (strcmp(mode, "host") == 0) return play(true, NULL);
     if (strcmp(mode, "join") == 0 && argc > 2) return play(false, code);
+    if (strcmp(mode, "busy-host") == 0) return busy(true, NULL);
+    if (strcmp(mode, "busy-join") == 0 && argc > 2) return busy(false, code);
     if (strcmp(mode, "handover-host") == 0) return handover(true, NULL, 1);
     if (strcmp(mode, "end-host") == 0) return end_host(false);
     if (strcmp(mode, "end-host-early") == 0) return end_host(true);

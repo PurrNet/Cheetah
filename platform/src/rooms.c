@@ -33,6 +33,7 @@ static void backend_code(char out[PURR_ROOM_CODE_LENGTH + 1]);
 static bool backend_invite(const char *room, char *out, size_t size);
 static bool backend_failed(void);
 static void backend_send(uint32_t number, uint32_t to, const void *data, uint32_t size);
+static void backend_flush(uint32_t number);
 static uint32_t backend_receive(uint32_t number, uint32_t *from, void *data, uint32_t capacity);
 static double backend_arrived(void); // When the datagram backend_receive last gave arrived: seconds, by purr_time_now_ns
 static void backend_ping(int32_t ping_ms, uint32_t answer_ms);
@@ -123,6 +124,12 @@ static const char *backend_unreached(void)
 static void backend_send(const uint32_t number, const uint32_t to, const void *data, const uint32_t size)
 {
     purr_web_room_send(number, to, data, size);
+}
+
+// The page sends each at once
+static void backend_flush(const uint32_t number)
+{
+    (void)number;
 }
 
 static uint32_t backend_receive(const uint32_t number, uint32_t *from, void *data, const uint32_t capacity)
@@ -784,6 +791,11 @@ static void backend_send(const uint32_t number, const uint32_t to, const void *d
     }
 }
 
+static void backend_flush(const uint32_t number)
+{
+    if (purrlay_owns(number)) purrlay_flush(number); // Players' own WebRTC sends each at once
+}
+
 static uint32_t backend_receive(const uint32_t number, uint32_t *from, void *data, const uint32_t capacity)
 {
     goodbyes_update();
@@ -860,6 +872,11 @@ static void room_send(void *self, const purr_address to, const void *data, const
     if (to.kind == PURR_ADDRESS_ROOM && to.host == r->code) backend_send(r->number, to.port, data, size);
 }
 
+static void room_flush(void *self)
+{
+    backend_flush(((const room_transport *)self)->number);
+}
+
 static uint32_t room_receive(void *self, purr_address *from, void *data, const uint32_t capacity)
 {
     const room_transport *r = self;
@@ -918,7 +935,7 @@ static bool transport(const uint32_t number, const uint32_t code, purr_transport
     }
     *r = (room_transport){number, code};
     *out = (purr_transport){.self = r, .send = room_send, .receive = room_receive, .close = room_close, .end = room_end,
-                            .clock = room_clock, .arrived = room_arrived, .reliable = room_reliable};
+                            .clock = room_clock, .arrived = room_arrived, .reliable = room_reliable, .flush = room_flush};
     return true;
 }
 
