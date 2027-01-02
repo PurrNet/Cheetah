@@ -108,6 +108,7 @@ static int unwatched(const char *why)
 static const char *problem_of(const int curl)
 {
     switch (curl) {
+    case 1: return "curl itself couldn't run properly";
     case 5: return "its proxy's address wasn't found";
     case 6: return "its address wasn't found";
     case 7: return "nothing answered there";
@@ -121,8 +122,9 @@ static const char *problem_of(const int curl)
 static int offline(const registration *r, const answer *a, const char *to)
 {
     if (a->problem < 0) return refused("offline", "Couldn't start curl, which comes with Windows 10 and later, macOS and most Linux systems. Install it and try again.");
-    say_refused("offline", "Couldn't reach %s to %s: %s (curl's error %d). Check the connection and try again.",
-                r->local ? r->site : "purrnet.dev", to, problem_of(a->problem), a->problem);
+    say_refused("offline", "Couldn't reach %s to %s: %s (curl's error %d). Check %s and try again.",
+                r->local ? r->site : "purrnet.dev", to, problem_of(a->problem), a->problem,
+                a->problem == 1 ? "that curl works on this machine" : "the connection");
     return 1;
 }
 

@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { consensusBuilds } from "../../../platform/tests/consensus_replays.mjs";
@@ -464,13 +464,30 @@ async function hidden() {
     assert.equal(built.code, 0, built.out + built.err);
 }
 
+// A fake curl that fails when LD_LIBRARY_PATH is set, like the real one does under Steam
+async function steam() {
+    if (process.platform !== "linux") return;
+    const site = await open(), folder = join(root, "steam"), id = hex();
+    const real = execFileSync("sh", ["-c", "command -v curl"], { encoding: "utf8" }).trim();
+    put(join(folder, "curl"), `#!/bin/sh\n[ -z "$LD_LIBRARY_PATH" ] || exit 1\nexec "${real}" "$@"\n`);
+    chmodSync(join(folder, "curl"), 0o755);
+    const env = { PATH: `${folder}${delimiter}${base.PATH}`, LD_LIBRARY_PATH: join(root, "no libraries") };
+    const ask = more => register(site, [id, "--players", "4"], { env: { ...env, ...more } });
+    await quiet(ask({ STEAM_RUNTIME: "/steam-runtime" }), "from Steam");
+    assert.equal(site.requests.length, 1);
+    // Outside Steam, LD_LIBRARY_PATH is left alone, so the fake curl fails
+    await says(ask({ STEAM_RUNTIME: "" }), /^offline: Couldn't reach .*: curl itself couldn't run properly \(curl's error 1\)\. Check that curl works on this machine and try again\.\n$/, "a curl that can't run");
+    assert.equal(site.requests.length, 1);
+    step("curl runs without the libraries of Steam's runtime, and one that can't run is said to be what's wrong");
+}
+
 try {
     write(game);
     for (const args of [["web", game, "-o", page, "--release"], ["unity", game, "-o", player, "--release", "--web"]]) {
         const { code, out, err } = await run(args);
         assert.equal(code, 0, out + err);
     }
-    await Promise.all([usage(), checks(), folders(), answers(), slow(), redirects(), replays()]);
+    await Promise.all([usage(), checks(), folders(), answers(), slow(), redirects(), replays(), steam()]);
     await brokenReplay();
     await builds();
     await asJson();

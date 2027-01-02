@@ -1155,6 +1155,17 @@ static void let_go_of_files(void)
     for (int file = 3; file < 1024; file++) close(file); // More than purr has open
 }
 
+// Steam's LD_LIBRARY_PATH has a libcurl that the system curl can't load
+static void become(const char *const *argv)
+{
+    let_go_of_files();
+#ifdef __linux__
+    if (strcmp(argv[0], "curl") == 0 && sys_env("STEAM_RUNTIME")) unsetenv("LD_LIBRARY_PATH");
+#endif
+    execvp(argv[0], (char *const *)argv);
+    _exit(127);
+}
+
 // A pipe the programs started here don't get, but as what they read or print
 static bool own_pipe(int ends[2])
 {
@@ -1183,9 +1194,7 @@ int sys_run(const char *const *argv, const char *cwd, const bool quiet)
                 dup2(null_file, 2);
             }
         }
-        let_go_of_files();
-        execvp(argv[0], (char *const *)argv);
-        _exit(127);
+        become(argv);
     }
     int status = 0;
     if (waitpid(pid, &status, 0) < 0) return -1;
@@ -1210,9 +1219,7 @@ sys_process *sys_start(const char *const *argv, const char *cwd)
     if (pid < 0) return NULL;
     if (pid == 0) {
         if (cwd && chdir(cwd) != 0) _exit(127);
-        let_go_of_files();
-        execvp(argv[0], (char *const *)argv);
-        _exit(127);
+        become(argv);
     }
     sys_process *p = calloc(1, sizeof *p);
     if (!p) abort();
@@ -1239,9 +1246,7 @@ static sys_process *start_kept(const char *const *argv, const bool family)
         }
         dup2(fds[1], 1);
         dup2(fds[1], 2);
-        let_go_of_files();
-        execvp(argv[0], (char *const *)argv);
-        _exit(127);
+        become(argv);
     }
     if (family) setpgid(pid, pid); // Whichever of the two comes first
     close(fds[1]);
@@ -1383,9 +1388,7 @@ static int capture(const char *const *argv, const char *cwd, const char *fed, ch
             const int null_file = open("/dev/null", O_WRONLY);
             if (null_file >= 0) dup2(null_file, 2);
         }
-        let_go_of_files();
-        execvp(argv[0], (char *const *)argv);
-        _exit(127);
+        become(argv);
     }
     close(fds[1]);
     if (fed) close(input[0]);
