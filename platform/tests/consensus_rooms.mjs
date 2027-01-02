@@ -883,6 +883,22 @@ for (const [way, udp, named] of web ? [['WebSocket', null]] : [['WebSocket', nul
         await p.done();
     }
 });
+// ...and one who stops their program's network in those seconds has left
+if (!web) test('a slow player can leave a match whose room is over', { ends: 200 }, async (lay, player) => {
+    const folder = mkdtempSync(join(tmpdir(), 'consensus-over-')), over = join(folder, 'over');
+    try {
+        const a = player('quick', network, [to(lay), 'makes:slow', 'in', 'players:2', 'ticks:200', 'gone']);
+        await a.line(/^did in$/);
+        const b = player('slow', network, [to(lay), 'enters:slow', 'in', 'players:2', 'busy:45', 'until:' + over, 'stops', 'gone']);
+        await a.done();
+        writeFileSync(over, 'go');
+        const [, why, said] = await b.line(/^gone (\d+), server \d: (.*)/);
+        check(why === '0', `it ended with ${why}: ${said}`);
+        await b.done();
+    } finally {
+        rmSync(folder, { recursive: true, force: true });
+    }
+});
 if (!web) test('players meet over UDP', { udp: {} }, async (lay, player) => {
     await meet(lay, player);
     came(lay, 'udp', 2);

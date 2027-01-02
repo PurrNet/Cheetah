@@ -826,7 +826,9 @@ static void network_supply(const bool supplied, const uint32_t datagram)
 // The match on the supplied network ends here, and the game hears why
 static void network_fail(const purr_disconnect_reason reason, const char *message)
 {
-    if (purr_session_room_over(purr_run_session)) return;
+    // A link that went ends nothing of a match this machine has whole. A player who leaves does
+    const bool link = reason == PURR_DISCONNECT_TIMED_OUT || reason == PURR_DISCONNECT_SERVER_LEFT || reason == PURR_DISCONNECT_FAILED;
+    if (link && purr_session_room_over(purr_run_session)) return;
     last_view = VIEW_NONE; // The match's worlds go with it
     purr_session_fail_message(purr_run_session, reason, message); // Closes its transport: nothing is asked any more
     purr_network_match_leave(&purr_run_network);

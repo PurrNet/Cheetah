@@ -276,6 +276,11 @@ static bool over(const char *name, const char *value, const bool began, const pu
         disconnects = s->disconnects; // Its own isn't one to report
         return s->state == PURR_SESSION_OFFLINE && !began;
     }
+    if (strcmp(name, "stops") == 0) { // The program's own network is stopped, as a game stops Unity's NetworkManager
+        purr_embed_network network;
+        purr_embed_network_of(embed, &network);
+        return purr_embed_network_failed(embed, network.serial, PURR_DISCONNECT_LEFT, "");
+    }
     if (strcmp(name, "late") == 0) { // How it joins a match under way, as purr_embed_late_join takes it
         purr_embed_late_join(embed, atoi(value));
         return true;
