@@ -10,6 +10,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using NUnit.Framework;
 using PurrNet.Cheetah;
 using PurrNet.Cheetah.Editor;
@@ -22,6 +23,7 @@ using Directory = System.IO.Directory;
 using File = System.IO.File;
 using Match = System.Text.RegularExpressions.Match;
 using Object = UnityEngine.Object;
+using Path = System.IO.Path;
 
 namespace Yard.EditorTests
 {
@@ -421,6 +423,27 @@ namespace Yard.EditorTests
         {
             Trucks();
             using (File.Open(At("Closed.unity"), FileMode.Open, FileAccess.Read, FileShare.Read)) IsSaid(".+[^.]");
+        }
+
+        // ...and one that another program has open for a moment, as Windows Search does, is written once it's let go
+        [Test, UnityPlatform(RuntimePlatform.WindowsEditor)]
+        public void AFileThatIsLockedForAMomentIsWritten()
+        {
+            Trucks();
+            string file = At("Closed.unity"), beside = Path.GetFullPath(file) + ".purr.tmp";
+            var before = File.ReadAllBytes(file);
+            var held = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var other = new Thread(() =>
+            {
+                for (var waited = 0; waited < 30000 && !File.Exists(beside); waited++) Thread.Sleep(1);
+                Thread.Sleep(100);
+                held.Dispose();
+            });
+            other.Start();
+            try { MakeSimulated("Truck", Way.PrefabMode); }
+            finally { other.Join(); }
+            CollectionAssert.AreNotEqual(before, File.ReadAllBytes(file));
+            Assert.IsEmpty(Directory.GetFiles(Folder, "*.tmp"));
         }
 
         static void IsSaid(string why)
