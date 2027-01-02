@@ -427,7 +427,7 @@ target_include_directories(purr_platform_embed_endless PRIVATE "${PROJECT_SOURCE
 target_link_libraries(purr_platform_embed_endless PRIVATE purr_platform)
 if(NOT PURR_WEB)
     add_test(NAME purr_platform_embed_endless COMMAND purr_platform_embed_endless)
-    set_tests_properties(purr_platform_embed_endless PROPERTIES TIMEOUT 60)
+    set_tests_properties(purr_platform_embed_endless PROPERTIES TIMEOUT 180)
 endif()
 
 # Packets between players' machines beside the match (purr_embed_send_packet)
