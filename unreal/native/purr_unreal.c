@@ -878,6 +878,11 @@ static void call_player_camera(purr_unreal_match *m, const double x, const doubl
     process.api.player_camera(m->embed, x, y, z, pitch, yaw, roll, field_of_view, aspect, near_clip, far_clip, half_height, orthographic);
 }
 
+static void call_hears_verified(purr_unreal_match *m, const bool hears)
+{
+    process.api.hears_verified(m->embed, hears);
+}
+
 static uint32_t call_player_at(purr_unreal_match *m, const uint32_t place)
 {
     return process.api.player_at(m->embed, place);
@@ -1123,13 +1128,13 @@ const purr_unreal_api *purr_unreal(void)
 {
     static const purr_unreal_api api = {
         // <embed_api table>
-        .player_camera = call_player_camera, .player_at = call_player_at, .keep = call_travel_keep, .pause = call_pause,
-        .step = call_step, .show = call_show, .go_on = call_continue, .replay_end = call_replay_end,
-        .profile = call_profile, .profile_clear = call_profile_clear, .desync_check = call_desync_check,
-        .correction_smoothing = call_correction_smoothing, .timeout = call_timeout, .late_join = call_late_join,
-        .network_says_lost = call_network_says_lost, .network_reliable = call_network_reliable,
-        .network_takes_codes = call_network_takes_codes, .consensus_registers = call_consensus_registers,
-        .proof_wanted = call_proof_wanted,
+        .player_camera = call_player_camera, .hears_verified = call_hears_verified, .player_at = call_player_at,
+        .keep = call_travel_keep, .pause = call_pause, .step = call_step, .show = call_show, .go_on = call_continue,
+        .replay_end = call_replay_end, .profile = call_profile, .profile_clear = call_profile_clear,
+        .desync_check = call_desync_check, .correction_smoothing = call_correction_smoothing, .timeout = call_timeout,
+        .late_join = call_late_join, .network_says_lost = call_network_says_lost,
+        .network_reliable = call_network_reliable, .network_takes_codes = call_network_takes_codes,
+        .consensus_registers = call_consensus_registers, .proof_wanted = call_proof_wanted,
         // </embed_api>
         .version = PURR_UNREAL_VERSION, .open = open_match, .close = close_match, .key = key, .frame = frame, .frame_begin = frame_begin, .frame_ready = frame_ready, .request = request, .last_error = last_error,
         .status = status, .log = said, .refused = refused, .session_next = session_next, .words = words_of, .players = players, .entity_count = entity_count, .entity = entity, .has = has, .read = read_field,

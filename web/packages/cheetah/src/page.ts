@@ -10,6 +10,7 @@ export interface PageCalls {
     // <embed_api calls>
     player_camera: [x: number, y: number, z: number, pitch: number, yaw: number, roll: number, fieldOfView: number, aspect: number, nearClip: number, farClip: number, halfHeight: number, orthographic: number];
     view_again: [];
+    hears_verified: [hears: number];
     view_pass: [pass: number];
     player_at: [place: number];
     travel_keep: [seconds: number];

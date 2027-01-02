@@ -5,7 +5,7 @@ class_name PurrWebSimulation
 extends Object
 
 # <embed_api abi>
-const EMBED_ABI := 74
+const EMBED_ABI := 75
 # </embed_api>
 const TEXT_MAX := 32
 
@@ -1216,6 +1216,10 @@ static func _number(value: float) -> String:
 # <embed_api calls>
 func player_camera(x: float, y: float, z: float, pitch: float, yaw: float, roll: float, field_of_view: float, aspect: float, near_clip: float, far_clip: float, half_height: float, orthographic: bool) -> void:
 	_keep("player_camera", _number(x) + "," + _number(y) + "," + _number(z) + "," + _number(pitch) + "," + _number(yaw) + "," + _number(roll) + "," + _number(field_of_view) + "," + _number(aspect) + "," + _number(near_clip) + "," + _number(far_clip) + "," + _number(half_height) + "," + str(int(orthographic)))
+
+
+func hears_verified(hears: bool) -> void:
+	_keep("hears_verified", str(int(hears)))
 
 
 func player_at(place: int) -> int:

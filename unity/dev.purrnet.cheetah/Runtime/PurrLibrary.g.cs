@@ -16,12 +16,13 @@ namespace PurrNet.Cheetah.Unity
     public sealed unsafe partial class PurrLibrary
     {
         // PURR_EMBED_ABI: a library that says otherwise was built by another purr
-        public const uint Abi = 74;
+        public const uint Abi = 75;
 
         // The calls that take and give plain values, passed on as they are
 #if UNITY_WEBGL && !UNITY_EDITOR
         public void PlayerCamera(IntPtr embed, double x, double y, double z, double pitch, double yaw, double roll, float fieldOfView, float aspect, float nearClip, float farClip, float halfHeight, byte orthographic) => PurrWebPlayerCamera(x, y, z, pitch, yaw, roll, fieldOfView, aspect, nearClip, farClip, halfHeight, orthographic);
         public byte ViewAgain(IntPtr embed) => (byte)PurrWebViewAgain();
+        public void HearsVerified(IntPtr embed, byte hears) => PurrWebHearsVerified(hears);
         public byte ViewPass(IntPtr embed, uint pass) => (byte)PurrWebViewPass(pass);
         public uint PlayerAt(IntPtr embed, uint place) => PurrWebPlayerAt(place);
         public void TravelKeep(IntPtr embed, float seconds) => PurrWebTravelKeep(seconds);
@@ -46,6 +47,7 @@ namespace PurrNet.Cheetah.Unity
 
         [DllImport("__Internal")] static extern void PurrWebPlayerCamera(double x, double y, double z, double pitch, double yaw, double roll, float fieldOfView, float aspect, float nearClip, float farClip, float halfHeight, byte orthographic);
         [DllImport("__Internal")] static extern int PurrWebViewAgain();
+        [DllImport("__Internal")] static extern void PurrWebHearsVerified(byte hears);
         [DllImport("__Internal")] static extern int PurrWebViewPass(uint pass);
         [DllImport("__Internal")] static extern uint PurrWebPlayerAt(uint place);
         [DllImport("__Internal")] static extern void PurrWebTravelKeep(float seconds);
@@ -71,6 +73,7 @@ namespace PurrNet.Cheetah.Unity
         public byte FrameReady(IntPtr embed, byte wait) => purr_embed_frame_ready(embed, wait);
         public void PlayerCamera(IntPtr embed, double x, double y, double z, double pitch, double yaw, double roll, float fieldOfView, float aspect, float nearClip, float farClip, float halfHeight, byte orthographic) => purr_embed_player_camera(embed, x, y, z, pitch, yaw, roll, fieldOfView, aspect, nearClip, farClip, halfHeight, orthographic);
         public byte ViewAgain(IntPtr embed) => purr_embed_view_again(embed);
+        public void HearsVerified(IntPtr embed, byte hears) => purr_embed_hears_verified(embed, hears);
         public byte ViewPass(IntPtr embed, uint pass) => purr_embed_view_pass(embed, pass);
         public void ReloadCheck(IntPtr embed) => purr_embed_reload_check(embed);
         public uint PlayerAt(IntPtr embed, uint place) => purr_embed_player_at(embed, place);
@@ -114,6 +117,7 @@ namespace PurrNet.Cheetah.Unity
         [DllImport("__Internal")] static extern void purr_embed_view_want(IntPtr embed, ulong* bits, uint types, ulong* local, ulong* prefabs, uint prefabCount);
         [DllImport("__Internal")] static extern byte purr_embed_view_again(IntPtr embed);
         [DllImport("__Internal")] static extern void purr_embed_hear_again(IntPtr embed, uint* events, uint count);
+        [DllImport("__Internal")] static extern void purr_embed_hears_verified(IntPtr embed, byte hears);
         [DllImport("__Internal")] static extern byte* purr_embed_inspect(IntPtr embed, uint* size);
         [DllImport("__Internal")] static extern byte purr_embed_late_views(IntPtr embed, PurrEntityId* entities, uint entityCount, byte rebuild);
         [DllImport("__Internal")] static extern byte purr_embed_view_pass(IntPtr embed, uint pass);
@@ -217,6 +221,7 @@ namespace PurrNet.Cheetah.Unity
         delegate* unmanaged[Cdecl]<IntPtr, ulong*, uint, ulong*, ulong*, uint, void> purr_embed_view_want;
         delegate* unmanaged[Cdecl]<IntPtr, byte> purr_embed_view_again;
         delegate* unmanaged[Cdecl]<IntPtr, uint*, uint, void> purr_embed_hear_again;
+        delegate* unmanaged[Cdecl]<IntPtr, byte, void> purr_embed_hears_verified;
         delegate* unmanaged[Cdecl]<IntPtr, uint*, byte*> purr_embed_inspect;
         delegate* unmanaged[Cdecl]<IntPtr, PurrEntityId*, uint, byte, byte> purr_embed_late_views;
         delegate* unmanaged[Cdecl]<IntPtr, uint, byte> purr_embed_view_pass;
@@ -324,6 +329,7 @@ namespace PurrNet.Cheetah.Unity
             purr_embed_view_want = (delegate* unmanaged[Cdecl]<IntPtr, ulong*, uint, ulong*, ulong*, uint, void>)Find("purr_embed_view_want", ref lacks);
             purr_embed_view_again = (delegate* unmanaged[Cdecl]<IntPtr, byte>)Find("purr_embed_view_again", ref lacks);
             purr_embed_hear_again = (delegate* unmanaged[Cdecl]<IntPtr, uint*, uint, void>)Find("purr_embed_hear_again", ref lacks);
+            purr_embed_hears_verified = (delegate* unmanaged[Cdecl]<IntPtr, byte, void>)Find("purr_embed_hears_verified", ref lacks);
             purr_embed_inspect = (delegate* unmanaged[Cdecl]<IntPtr, uint*, byte*>)Find("purr_embed_inspect", ref lacks);
             purr_embed_late_views = (delegate* unmanaged[Cdecl]<IntPtr, PurrEntityId*, uint, byte, byte>)Find("purr_embed_late_views", ref lacks);
             purr_embed_view_pass = (delegate* unmanaged[Cdecl]<IntPtr, uint, byte>)Find("purr_embed_view_pass", ref lacks);

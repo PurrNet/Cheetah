@@ -5308,6 +5308,12 @@ static void m_player_camera(purr_simulation *self, const void *const *args, void
     gd.variant_new_nil(ret);
 }
 
+static void m_hears_verified(purr_simulation *self, const void *const *args, void *ret)
+{
+    if (self->embed) process.api.hears_verified(self->embed, variant_bool(args[0]));
+    gd.variant_new_nil(ret);
+}
+
 static void m_player_at(purr_simulation *self, const void *const *args, void *ret)
 {
     const int64_t place = variant_int(args[0]);
@@ -6161,6 +6167,7 @@ typedef struct method {
 static const method methods[] = {
     // <embed_api methods>
     {"player_camera", m_player_camera, T(NIL), 12, {T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(FLOAT), T(BOOL)}, {"x", "y", "z", "pitch", "yaw", "roll", "field_of_view", "aspect", "near_clip", "far_clip", "half_height", "orthographic"}},
+    {"hears_verified", m_hears_verified, T(NIL), 1, {T(BOOL)}, {"hears"}},
     {"player_at", m_player_at, T(INT), 1, {T(INT)}, {"place"}},
     {"travel_keep", m_travel_keep, T(NIL), 1, {T(FLOAT)}, {"seconds"}},
     {"pause", m_pause, T(BOOL), 1, {T(BOOL)}, {"paused"}},

@@ -367,6 +367,20 @@ static inline bool purr_run_stood_still(char *said, const size_t size)
     purr_run_stood = 0.0f;
     return true;
 }
+// Whether handlers on this machine wait for confirmation (purr_session_hears_verified), as the other program says of
+// its own (purr_embed_hears_verified)
+static bool purr_run_hears_verified = true;
+// Writes what to say where such handlers missed events, once: they come with the match again after this machine fell so
+// far behind that it went on from there, and no more than so many (purr_session_missed_events).
+#define PURR_RUN_MISSED_BYTES 256
+static inline bool purr_run_missed_events(char *said, const size_t size)
+{
+    const uint32_t missed = purr_session_missed_events(purr_run_session);
+    if (!missed) return false;
+    snprintf(said, size, "purr: this machine fell so far behind the match that its verified handlers missed %u event%s. "
+             "Show what lasts from the match's state, not from an event.", (unsigned)missed, missed == 1u ? "" : "s");
+    return true;
+}
 // The frame's views see the match's latest tick as it is, not blended into
 // the one before: a debugger's paused match (purr/embed.h's time travel)
 static bool purr_run_unblended;
@@ -3309,7 +3323,10 @@ static inline void purr_run_frame_begin(const float frame_seconds)
     }
     // What the match's ticks send, for the game's local handlers: asked for
     // before the update, so the session records from its first tick
-    if (game->events) purr_session_events(s);
+    if (game->events) {
+        purr_session_events(s);
+        purr_session_hears_verified(s, purr_run_hears_verified || game->game->waits_for_verified);
+    }
     purr_run_consensus_update();
     purr_network_match_update(&purr_run_network, purr_run_registered());
     purr_run_gates();
@@ -3362,6 +3379,8 @@ static inline int purr_run_frame(void *user, const float frame_seconds)
     for (uint32_t n = purr_run_embedded ? 0u : purr_run_refused_builds(); n; n--) fprintf(stderr, PURR_RUN_REFUSED_LINE "\n");
     char stood[PURR_RUN_STOOD_BYTES];
     if (!purr_run_embedded && purr_run_stood_still(stood, sizeof stood)) fprintf(stderr, "%s\n", stood);
+    char missed[PURR_RUN_MISSED_BYTES];
+    if (!purr_run_embedded && purr_run_missed_events(missed, sizeof missed)) fprintf(stderr, "%s\n", missed);
     { // The ticks that ran beside frames and ended since the last one: the last of them, for the report
         uint32_t ended;
         const uint64_t ns = purr_session_alongside_ns(s, &ended);

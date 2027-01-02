@@ -105,6 +105,7 @@ static bool open_client(purr_shard_client *c, const uint32_t shard, purr_client_
     if (c->heard && !c->logs[shard]) {
         c->logs[shard] = purr_alloc_zeroed(1, sizeof *c->logs[shard]);
         c->logs[shard]->taken = c->heard->taken;
+        c->logs[shard]->unconfirmed = c->heard->unconfirmed;
     }
     d.events = c->heard ? c->logs[shard] : NULL;
     c->clients[shard] = purr_client_create(&d, now);
@@ -399,7 +400,10 @@ static void pass_heard(purr_shard_client *c)
     if (!c->heard) return;
     // Each records once the host takes what's heard (purr_session_events), as the host's own log would
     for (uint32_t i = 0; i < c->room; i++) {
-        if (c->logs[i]) c->logs[i]->taken = c->heard->taken;
+        if (c->logs[i]) {
+            c->logs[i]->taken = c->heard->taken;
+            c->logs[i]->unconfirmed = c->heard->unconfirmed;
+        }
         const purr_game *g = c->desc.client.game;
         const void *world = c->clients[i] && g->world_tick ? purr_client_verified_world(c->clients[i]) : NULL;
         if (world) c->told[i].ahead = (uint32_t)g->world_tick(world) - purr_client_status_of(c->clients[i]).verified_tick;

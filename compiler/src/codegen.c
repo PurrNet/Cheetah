@@ -2492,6 +2492,58 @@ static bool event_journaled(const program *prog, const decl *event)
     return true;
 }
 
+// A bit for each of an event's local handlers
+static uint64_t every_listener(const decl *event)
+{
+    uint64_t handlers = 0;
+    for (int i = 0; i < event->listeners.count; i++) handlers |= UINT64_C(1) << i;
+    return handlers;
+}
+
+// ...and for those that hear it once the server confirmed its tick
+static uint64_t verified_listeners(const decl *event)
+{
+    uint64_t handlers = 0;
+    for (int i = 0; i < event->listeners.count; i++) {
+        if (event->listeners.items[i]->listens_verified) handlers |= UINT64_C(1) << i;
+    }
+    return handlers;
+}
+
+// Whether what the match's ticks sent of `event` goes with the world of a player who never ran them, for such handlers
+// (purr_game.verified_event). What came and went meanwhile is told by the worlds themselves (availability_codegen.inc).
+static bool event_confirmed(const program *prog, const decl *event)
+{
+    if (event->is_local || event == prog->shown || event == prog->hidden || event == prog->forgotten) return false;
+    return verified_listeners(event) && (!journals_clients(prog) || event_journaled(prog, event));
+}
+
+// Whether such a handler is the game's own, and not one of the two that purrc --embed gives each event (add_embed_taps):
+// the program those tell says itself whether anything there waits
+static bool waits_for_confirmed(const program *prog)
+{
+    for (int i = 0; i < prog->events.count; i++) {
+        const decl *event = prog->events.items[i];
+        for (int k = 0; event_confirmed(prog, event) && k < event->listeners.count; k++)
+            if (event->listeners.items[k]->listens_verified && !event->listeners.items[k]->embed_tap) return true;
+    }
+    return false;
+}
+
+static bool hears_confirmed(const program *prog)
+{
+    for (int i = 0; i < prog->events.count; i++) {
+        if (event_confirmed(prog, prog->events.items[i])) return true;
+    }
+    return false;
+}
+
+// Whether records of `event` come from another machine: a player's journal has each it's permitted
+static bool event_sent(const program *prog, const decl *event)
+{
+    return journals_clients(prog) ? event_journaled(prog, event) : event_confirmed(prog, event);
+}
+
 // Concealed components can satisfy an excluded-component filter on clients.
 // Required components must still have storage in the source archetype.
 static bool client_listener_runs_for(const program *prog, const decl *h, const int a)
@@ -22396,7 +22448,8 @@ static void gen_hear(gen *g)
             // match: a destruction it saw is no concealment
             const char *whole = journals_clients(prog) ? "whole" : "purr_listening";
             if (journals_clients(prog)) sb_put(o, "    purr_event_log *const whole = purr_client_listening ? purr_client_all : purr_listening;\n");
-            sb_printf(o, "    if (%s) {\n        r = purr_event_log_push(%s, sizeof *r, PURR_HEARD_BUILD);\n", whole, whole);
+            sb_printf(o, "    if (%s%s) {\n        r = purr_event_log_push(%s, sizeof *r, PURR_HEARD_BUILD);\n", whole,
+                      !journals_clients(prog) && hears_confirmed(prog) ? " && !purr_listening->verified" : "", whole);
             sb_put(o, "        r->event = PURR_HEARD_DESTROYED_CAUSE;\n        r->target = target;\n"
                       "        r->tick = (uint32_t)w->Time.tick;\n    }\n");
         }
@@ -22438,6 +22491,10 @@ static void gen_hear(gen *g)
                   availability ? ", const uint64_t changes" : "");
         // A player joining a scene again (Scene.JoinAgain) is the match's to hear: no one new is here to show
         if (event == prog->player_joined && prog->joins_again) sb_put(o, "    if (!purr_entity_is_null(event->scene)) return;\n");
+        // For players who are sent the world again alone (purr_event_log.verified): a journal has all a player is permitted
+        const uint64_t confirmed = event_confirmed(prog, event) ? verified_listeners(event) : 0u;
+        const bool sifts = !journals_clients(prog) && hears_confirmed(prog);
+        if (sifts && !confirmed) sb_put(o, "    if (purr_listening->verified) return; // None of them waits for confirmation\n");
         if (journal) {
             sb_put(o, "    if (purr_client_listening) {\n"
                       "        purr_event_log *const logs = purr_client_listening;\n"
@@ -22551,6 +22608,10 @@ static void gen_hear(gen *g)
         }
         if (cases) sb_put(o, "    default: break;\n    }\n");
         if (availability) sb_put(o, "    handlers &= changes;\n");
+        if (sifts && confirmed && confirmed != every_listener(event)) {
+            sb_printf(o, "    if (purr_listening->verified) handlers &= UINT64_C(0x%llX); // Those that wait for confirmation\n",
+                      (unsigned long long)confirmed);
+        }
         sb_put(o, "    if (!handlers) return; // None of them runs for this entity\n");
         if (event_filters_ownership(event)) {
             sb_printf(o, "    if (purr_has_%s(w, target)", type_cname(prog->owner));
@@ -22666,6 +22727,15 @@ static bool program_watches(const program *prog)
 {
     for (int i = 0; i < prog->changed.count; i++) {
         if (prog->changed.items[i]->listeners.count && !change_reacts(prog->changed.items[i])) return true;
+    }
+    return false;
+}
+
+// ...and for one that waits for confirmation
+static bool watches_confirmed(const program *prog)
+{
+    for (int i = 0; i < prog->changed.count; i++) {
+        if (!change_reacts(prog->changed.items[i]) && event_confirmed(prog, prog->changed.items[i])) return true;
     }
     return false;
 }
@@ -40039,7 +40109,8 @@ static void gen_api(gen *g)
               "    const uint64_t purr_began = purr_profile_now(purr_p);\n");
     // What Changed<...> handlers watch, as the tick begins. Servers journaling for clients also watch so
     // remote clients receive authoritative Changed<...> events (filtered by component visibility in purr_hear_*).
-    const char *watching = "purr_listening";
+    const char *watching = journals_clients(prog) || !hears_confirmed(prog) || watches_confirmed(prog)
+        ? "purr_listening" : "purr_listening && !purr_listening->verified";
     if (program_watches(prog)) sb_printf(o, "    const bool purr_watching = %s;\n    if (purr_watching) purr_changes_begin(w);\n", watching);
     if (program_reacts(prog)) sb_put(o, "    purr_reacts_begin(w); // What fields match code watches are, as the tick begins\n");
     if (input_moves(prog)) sb_put(o, "    purr_inputs_spend(w);\n");
@@ -42652,7 +42723,7 @@ static void gen_client_event_same(gen *g)
     sb_printf(o, "static uint64_t purr_game_client_event_same(const purr_heard *heard)\n{\n    switch (heard->event) {\n");
     for (int e = 0; e < prog->events.count; e++) {
         const decl *event = prog->events.items[e];
-        if (!event_journaled(prog, event) || (!event->shown_line && heard_value_heap(g, event, event))) continue;
+        if (!event_sent(prog, event) || (!event->shown_line && heard_value_heap(g, event, event))) continue;
         const char *name = type_cname(event);
         sb_printf(o, "    case %d:\n        if (heard->size >= sizeof *heard + sizeof(purr_heard_%s)) return purr_hash(heard + 1, ", event->index, name);
         if (event->shown_line) sb_printf(o, "offsetof(%s, line) + sizeof ((%s *)0)->line);\n", name, name);
@@ -42666,10 +42737,107 @@ static void gen_client_event_same(gen *g)
 // Validate complete byte spans and generated identities before local code casts.
 #include "client_event_check_codegen.inc"
 
+// Whether a local handler of an event that comes from another machine reads the rows numbered `n`, or with `confirmed`
+// one that waits for confirmation does
+static bool rows_sent(const gen *g, const int n, const bool confirmed)
+{
+    const program *prog = g->prog;
+    for (int e = 0; e < prog->events.count; e++) {
+        const decl *event = prog->events.items[e];
+        if (confirmed ? !event_confirmed(prog, event) : !event_sent(prog, event)) continue;
+        for (int h = 0; h < event->listeners.count; h++) {
+            const decl *listener = event->listeners.items[h];
+            if (confirmed && !listener->listens_verified) continue;
+            for (int p = 1; p < listener->params.count; p++) {
+                const param *q = &listener->params.items[p];
+                if (q->type.kind == TY_QUERY && q->query_rows && heard_rows_of(g, q) == n) return true;
+            }
+        }
+    }
+    return false;
+}
+
+// purr_game.verified_event: a record as handlers that wait for confirmation on another machine take it. The check below
+// is what that machine makes of it
+static void gen_verified_event(gen *g)
+{
+    const program *prog = g->prog;
+    sb *o = &g->c;
+    const bool whole = !journals_clients(prog); // (What a journal has is already as its player may know it)
+    sb_put(o, "static bool purr_game_verified_event(purr_heard *heard)\n{\n    switch (heard->event) {\n");
+    for (int e = 0; e < prog->events.count; e++) {
+        const decl *event = prog->events.items[e];
+        if (!event_confirmed(prog, event)) continue;
+        uint64_t readers = 0;
+        for (int k = 0; k < event->listeners.count; k++) {
+            if (takes_query_rows(event->listeners.items[k])) readers |= UINT64_C(1) << k;
+        }
+        const uint64_t confirmed = verified_listeners(event);
+        sb_printf(o, "    case %d: { // " STR_FMT "\n", event->index, STR_ARG(event->qualified));
+        if (confirmed != every_listener(event)) {
+            sb_printf(o, "        heard->handlers &= UINT64_C(0x%llX);\n        if (!heard->handlers) return false;\n", (unsigned long long)confirmed);
+            if (readers) sb_printf(o, "        if (!(heard->handlers & UINT64_C(0x%llX))) heard->wants &= (uint8_t)~PURR_HEARD_READS_ROWS;\n",
+                                   (unsigned long long)readers);
+        }
+        sb clears = {0}, *const into = &g->c;
+        const sb kept = *into;
+        *into = clears;
+        if (whole) {
+            gen_heard_recipient_value(g, (type){TY_EVENT, (decl *)event}, "v->event", 0);
+            const type_kind kinds[] = {TY_COMPONENT, TY_SINGLETON};
+            for (int n = 0; n < 2; n++) {
+                const decl_list values = heard_data(event, kinds[n]);
+                for (int i = 0; i < values.count; i++) {
+                    sb place = {0};
+                    sb_printf(&place, "v->purr_%c_%s", n ? 's' : 'c', type_cname(values.items[i]));
+                    gen_heard_recipient_value(g, (type){kinds[n], (decl *)values.items[i]}, place.data, 0);
+                }
+            }
+        }
+        clears = *into;
+        *into = kept;
+        if (clears.len) {
+            sb_printf(o, "        purr_heard_%s *const v = (purr_heard_%s *)(void *)(heard + 1);\n", type_cname(event), type_cname(event));
+            sb_put(o, clears.data);
+        }
+        sb_put(o, "        return true;\n    }\n");
+    }
+    bool rows = false;
+    for (int n = 0; n < g->heard_rows.count; n++) rows |= rows_sent(g, n, true);
+    if (rows) {
+        sb_put(o, "    case PURR_HEARD_ROWS:\n        switch (heard->handlers) {\n");
+        for (int n = 0; n < g->heard_rows.count; n++) {
+            if (!rows_sent(g, n, true)) continue;
+            const param *q = g->heard_rows.items[n];
+            sb_printf(o, "        case %d:", n);
+            bool clears = false;
+            for (int i = 0; whole && i < q->query.count; i++) {
+                const param *p = &q->query.items[i];
+                clears |= param_binding(p) && heard_recipient_private(prog, p->type);
+            }
+            if (clears) {
+                sb_printf(o, "\n        for (uint64_t i = 0; i < heard->same; i++) {\n"
+                             "        purr_heard_rows%d *const row = (purr_heard_rows%d *)(void *)(heard + 1) + i;\n", n, n);
+                for (int i = 0; i < q->query.count; i++) {
+                    const param *p = &q->query.items[i];
+                    if (!param_binding(p)) continue;
+                    sb place = {0};
+                    sb_printf(&place, "row->purr_b%d", i);
+                    gen_heard_recipient_value(g, p->type, place.data, 0);
+                }
+                sb_put(o, "        }\n           ");
+            }
+            sb_put(o, " return true;\n");
+        }
+        sb_put(o, "        default: return false;\n        }\n");
+    }
+    sb_put(o, "    default: return false;\n    }\n}\n\n");
+}
+
 static void gen_client_event_check(gen *g)
 {
     const program *prog = g->prog;
-    if (!journals_clients(prog)) return;
+    const bool journals = journals_clients(prog);
     sb *o = &g->c;
     sb_put(o, "PURR_HELPER bool purr_client_event_zero(const uint8_t *data, size_t size)\n{\n"
               "    for (size_t i = 0; i < size; i++) if (data[i]) return false;\n    return true;\n}\n\n");
@@ -42693,19 +42861,19 @@ static void gen_client_event_check(gen *g)
               "        if (h.size < sizeof h || h.size > size - at || (h.size & 7u) || h.as || ");
     sb_put(o, sharded(g) ? "(h.purr_pad && !(h.wants & (PURR_HEARD_TOLD | PURR_HEARD_TELLS)))" : "h.purr_pad");
     sb_put(o, ") return false;\n"
-              "        switch (h.event) {\n"
+              "        switch (h.event) {\n");
+    if (journals) sb_put(o,
               "        case PURR_HEARD_DESTROYED_CAUSE:\n"
               "            if (h.size != sizeof h || purr_entity_is_null(h.target)\n"
               "                || h.wants || h.handlers || h.same) return false;\n"
               "            break;\n");
     for (int e = 0; e < prog->events.count; e++) {
         const decl *event = prog->events.items[e];
-        if (!event_journaled(prog, event)) continue;
+        if (!event_sent(prog, event)) continue;
         const bool lifecycle = event == prog->early_spawned || event == prog->destroyed;
-        const char *tag = lifecycle ? "PURR_HEARD_LIFECYCLE" : "PURR_HEARD_JOURNALED";
-        uint64_t handlers = 0;
+        const char *tag = lifecycle ? "PURR_HEARD_LIFECYCLE" : journals ? "PURR_HEARD_JOURNALED" : "0u";
+        const uint64_t handlers = journals ? every_listener(event) : verified_listeners(event);
         uint64_t row_readers = 0;
-        for (int k = 0; k < event->listeners.count; k++) handlers |= UINT64_C(1) << k;
         for (int k = 0; k < event->listeners.count; k++) {
             if (takes_query_rows(event->listeners.items[k])) row_readers |= UINT64_C(1) << k;
         }
@@ -42738,19 +42906,7 @@ static void gen_client_event_check(gen *g)
                   "            if (!purr_entity_is_null(h.target)) return false;\n"
                   "            switch (h.handlers) {\n");
         for (int n = 0; n < g->heard_rows.count; n++) {
-            bool used = false;
-            for (int e = 0; e < prog->events.count; e++) {
-                const decl *event = prog->events.items[e];
-                if (!event_journaled(prog, event)) continue;
-                for (int h = 0; h < event->listeners.count; h++) {
-                    const decl *listener = event->listeners.items[h];
-                    for (int p = 1; p < listener->params.count; p++) {
-                        const param *q = &listener->params.items[p];
-                        if (q->type.kind == TY_QUERY && q->query_rows && heard_rows_of(g, q) == n) used = true;
-                    }
-                }
-            }
-            if (!used) continue;
+            if (!rows_sent(g, n, !journals)) continue;
             sb_printf(o, "            case %d:\n"
                          "                if (h.wants != (%s) || h.same > (h.size - sizeof h) / sizeof(purr_heard_rows%d)\n"
                          "                    || h.size %s ((sizeof h + h.same * sizeof(purr_heard_rows%d) + 7u) & ~UINT64_C(7))) return false;\n", n, heard_rows_wants(g, n), n, heard_query_heap(g, g->heard_rows.items[n]) ? "<" : "!=", n);
@@ -42785,10 +42941,11 @@ static void gen_client_event_check(gen *g)
                   "        at += h.size;\n        switch (h.event) {\n");
         for (int e = 0; e < prog->events.count; e++) {
             const decl *event = prog->events.items[e];
-            if (!event_journaled(prog, event)) continue;
+            if (!event_sent(prog, event)) continue;
             sb_printf(o, "        case %d:\n", event->index);
             for (int h = 0; h < event->listeners.count; h++) {
                 const decl *listener = event->listeners.items[h];
+                if (!journals && !listener->listens_verified) continue;
                 for (int p = 1; p < listener->params.count; p++) {
                     const param *q = &listener->params.items[p];
                     if (q->type.kind != TY_QUERY || !q->query_rows) continue;
@@ -43184,9 +43341,12 @@ static void gen_game_api(gen *g)
                   "    purr_client_end = purr_client_first + 1u;\n"
                   "    purr_game_tick_client_events(w, jobs, own, all);\n"
                   "    purr_client_first = 0u;\n    purr_client_end = PURR_GAME_PLAYERS;\n}\n\n");
+    }
+    if (journals_clients(prog) || hears_confirmed(prog)) {
         gen_client_event_same(g);
         gen_client_event_check(g);
     }
+    if (hears_confirmed(prog)) gen_verified_event(g);
     if (hears_arrivals(prog)) {
         sb_put(o, "static void purr_game_hear_arrived(const void *w, const void *had, purr_event_log *events)\n{\n"
                   "    purr_world_hear_arrived(w, had, events);\n}\n\n");
@@ -43486,8 +43646,12 @@ static void gen_game_api(gen *g)
     if (prog->uses_prepared) sb_put(o, "    .prepare_pending = purr_game_prepare_pending,\n    .prepare = purr_game_prepare,\n");
     if (prog->uses_prepared) sb_put(o, "    .prepared_scene = purr_world_prepared_scene,\n    .prepared_command = purr_game_prepared_command,\n");
     if (program_hears(prog)) sb_put(o, "    .tick_events = purr_game_tick_events,\n");
-    if (journals_clients(prog)) sb_put(o, "    .tick_client_events = purr_game_tick_client_events,\n    .check_client_events = purr_game_check_client_events,\n"
-                                         "    .tick_own_events = purr_game_tick_own_events,\n    .client_event_same = purr_game_client_event_same,\n");
+    if (journals_clients(prog)) sb_put(o, "    .tick_client_events = purr_game_tick_client_events,\n");
+    if (journals_clients(prog) || hears_confirmed(prog)) sb_put(o, "    .check_client_events = purr_game_check_client_events,\n");
+    if (journals_clients(prog)) sb_put(o, "    .tick_own_events = purr_game_tick_own_events,\n");
+    if (journals_clients(prog) || hears_confirmed(prog)) sb_put(o, "    .client_event_same = purr_game_client_event_same,\n");
+    if (hears_confirmed(prog)) sb_printf(o, "    .verified_event = purr_game_verified_event,\n%s",
+                                         waits_for_confirmed(prog) ? "    .waits_for_verified = true,\n" : "");
     if (hears_arrivals(prog)) sb_put(o, "    .hear_arrived = purr_game_hear_arrived,\n");
     if (hears_changes(prog)) sb_put(o, "    .hear_changed = purr_game_hear_changed,\n");
     if (hears_start(prog)) sb_put(o, "    .start_events = purr_game_start_events,\n    .hear_start = purr_game_hear_start,\n");

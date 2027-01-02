@@ -1,0 +1,226 @@
+// What handlers that wait for confirmation hear of the ticks a machine never ran (skipped_events_test.c): one that falls
+// further behind than the server keeps ticks goes on from the match's world, and the events of the ticks between come
+// with it. Whatever such a handler here hears goes into one sum, in the order it came, so two machines that heard the
+// same have the same. Who sees a guest is the other file's (skipped_events_open.purr, skipped_events_hidden.purr).
+
+settings { maxPlayers = 4; tickRate = 60; }
+
+input Controls
+{
+    int loud; // Fillers a tick
+}
+
+component Mover
+{
+    int id;
+    int hits;
+    local int struck; // Hits heard as confirmed
+}
+
+// One comes every 25 ticks and stays for 50, so most come and go while a machine is silent
+component Guest
+{
+    int serial;
+    int left = 50;
+    string name;
+}
+
+component Seat { }
+
+singleton Match
+{
+    int beats; // Sent so far, as of everything below
+    int guests;
+    int fillers;
+    int phase;
+}
+
+scene Main { }
+
+// A room that is made before anybody is in it, with a guest of its own: what that sent is heard with the match's next tick
+component Deal { int serial; }
+scene Room
+{
+    int left = 60;
+    prepare(Deal deal) { Invite(deal.serial); }
+}
+
+event Beat { int serial; string note; List<int> values; }
+event Hit { int by; }
+event Filler { int serial; List<int> load; }
+
+event(EarlySpawned) Setup(with Main)
+{
+    for (var i = 0; i < 3; i++) Spawn(Mover { id = i });
+}
+
+event(PlayerJoined joined) Sit() { Spawn(Seat, Owner { player = joined.player }); }
+
+system Play(mut Match match, Time time, with Main)
+{
+    if (time.tick < 120) return; // Once everybody who plays from the start is in
+    for (var i = 0; i < 2; i++)
+    {
+        match.beats += 1;
+        Send(Beat { serial = match.beats, note = $"beat {match.beats}", values = [match.beats * 7, i] });
+    }
+    if (time.tick % 25 == 0)
+    {
+        match.guests += 1;
+        Invite(match.guests);
+    }
+    if (time.tick % 40 == 0) match.phase += 3;
+    if (time.tick % 70 != 0) return;
+    match.guests += 1;
+    Scene.Load(Room, Deal { serial = match.guests });
+}
+
+system Close(mut Room room)
+{
+    room.left -= 1;
+    if (room.left <= 0) Scene.Unload(this);
+}
+
+system Strike(mut Mover mover, Time time)
+{
+    if (time.tick < 120 || time.tick % 6 != mover.id) return;
+    mover.hits += 1;
+    this.Send(Hit { by = mover.hits * 10 + mover.id });
+}
+
+system Stay(mut Guest guest)
+{
+    guest.left -= 1;
+    if (guest.left <= 0) this.Destroy();
+}
+
+system Fill(Controls controls, mut Match match, with Seat)
+{
+    for (var i = 0; i < controls.loud; i++)
+    {
+        match.fillers += 1;
+        mut List<int> load = [];
+        for (var k = 0; k < 12; k++) load.Add((match.fillers * 7919 + k * 104729) * 31337); // Nothing packs these
+        Send(Filler { serial = match.fillers, load = load });
+    }
+}
+
+// Counted in what a machine hears in its turn: in order, none twice, none left out
+struct Count
+{
+    int heard;
+    int first;
+    int last;
+    int again; // Heard after one sent later, or twice
+    int gaps;  // Not heard, between two that were
+    int holes; // ...one after another: how many times
+    int after; // The first after the last of those
+}
+
+void Next(mut Count count, int serial)
+{
+    if (count.heard == 0) count.first = serial;
+    else if (serial <= count.last) count.again += 1;
+    else if (serial > count.last + 1)
+    {
+        count.gaps += serial - count.last - 1;
+        count.holes += 1;
+        count.after = serial;
+    }
+    count.heard += 1;
+    count.last = serial;
+}
+
+// What it had heard by a tick's last beat
+struct Told { int beat; int heard; int holes; long sum; }
+
+local singleton Ears
+{
+    Count beats; // As confirmed, as the rest but for `guessed`
+    Count fillers;
+    Count guessed;
+    int hits;
+    int came;    // Guests, as the ticks that made them said, and those that went
+    int went;
+    int hidden;  // ...those with an odd number, which not everybody sees where the game hides them
+    int joined;
+    int left;
+    int phase;   // As its last change said
+    int phases;
+    int wrong;   // What an event said that isn't what it was sent with, a bit for each kind
+    int all;     // ...and how many, with the beats and fillers
+    long sum;
+    List<Told> told;
+}
+
+void Add(mut Ears ears, int value)
+{
+    ears.sum = (ears.sum * 31 + value) % 1000000007L;
+    ears.all += 1;
+}
+
+// ...with the rows of its query as the event's tick left them
+local event(verified Beat beat) SureBeat(mut Ears ears, query (Mover mover) movers)
+{
+    Next(ears.beats, beat.serial);
+    if (beat.note != $"beat {beat.serial}" || beat.values.count != 2 || beat.values[0] != beat.serial * 7) ears.wrong |= 1;
+    mut var hits = 0;
+    mut var count = 0;
+    foreach (var row in movers)
+    {
+        hits += row.mover.hits;
+        count += 1;
+    }
+    if (count != 3) ears.wrong |= 2;
+    Add(ears, beat.serial * 1000 + hits);
+    if (beat.serial % 2 == 0) ears.told.Add(Told { beat = beat.serial, heard = ears.all, holes = ears.beats.holes + ears.fillers.holes, sum = ears.sum });
+}
+
+local event(Beat beat) GuessBeat(mut Ears ears) { Next(ears.guessed, beat.serial); }
+
+// With its entity's component as the match's handler left it
+local event(verified Hit hit) SureHit(mut Mover mover, mut Ears ears)
+{
+    ears.hits += 1;
+    mover.struck += 1;
+    if (hit.by != mover.hits * 10 + mover.id) ears.wrong |= 4;
+    Add(ears, hit.by);
+}
+
+local event(verified Filler filler) SureFiller(mut Ears ears)
+{
+    Next(ears.fillers, filler.serial);
+    Add(ears, filler.serial + 3000);
+    if (filler.load.count != 12 || filler.load[3] != (filler.serial * 7919 + 3 * 104729) * 31337) ears.wrong |= 8;
+}
+
+void Came(Guest guest, mut Ears ears)
+{
+    ears.came += 1;
+    if (guest.serial % 2 == 1) ears.hidden += 1;
+    if (guest.name != $"guest {guest.serial}") ears.wrong |= 16;
+    Add(ears, guest.serial + 5000);
+}
+
+// ...as it was when it went: none of it is left in the match
+local event(verified Destroyed) SureWent(Guest guest, mut Ears ears)
+{
+    ears.went += 1;
+    if (guest.name != $"guest {guest.serial}" || guest.left != 0) ears.wrong |= 32;
+    Add(ears, guest.serial + 9000);
+}
+
+local event(verified PlayerJoined) SureJoined(mut Ears ears) { ears.joined += 1; }
+local event(verified PlayerLeft) SureLeft(mut Ears ears)
+{
+    ears.left += 1;
+    Add(ears, 77);
+}
+
+local event(verified Changed<Match.phase> phase) SurePhase(mut Ears ears)
+{
+    if (ears.phases > 0 && phase.old != ears.phase) ears.wrong |= 64;
+    ears.phases += 1;
+    ears.phase = phase.value;
+    Add(ears, phase.value);
+}

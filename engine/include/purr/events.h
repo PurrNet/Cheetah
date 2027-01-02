@@ -100,6 +100,11 @@ typedef struct purr_event_log {
     // ...and it has something a player's command led to, which the machine of a player who isn't told of that command
     // doesn't send itself
     bool commanded;
+    // ...where none of its host's handlers waits for confirmation now (purr_session_hears_verified)
+    bool unconfirmed;
+    // It's for handlers that wait for confirmation alone: a tick records nothing into it that none of those takes
+    // (a server's, for players who are sent the world again: purr_game.verified_event)
+    bool verified;
 } purr_event_log;
 
 // A new event at the end, zeroed but for its size, with room for `size` bytes
