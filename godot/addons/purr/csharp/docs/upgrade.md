@@ -74,6 +74,9 @@ files the new version no longer has stay behind, and a C# project then doesn't c
 **What an animation does to looks** (a sprite's frame, a colour, a light, a blend shape) now shows on every machine. Take out the
 second `AnimationPlayer` or the script that played it.
 
+**An animation that sets a shape's Disabled**, its place or size, an area's Monitoring or a field of your simulated node now does so
+in the match too. Take out the code that made up for it, and give `RESET` the same tracks.
+
 **A blend space's animations** now go on as its **Sync Mode** says, as in Godot, where the match always kept them in step. To
 keep that, set Sync Mode to **Cyclic Mutable**. In Godot 4.5 and 4.6, turn **Sync** on and make the animations the same length.
 **Blend Mode** now counts too.

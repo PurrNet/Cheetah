@@ -55,6 +55,7 @@ var physics := false
 var uses_chunks := false
 ## Whether the game has cars (`VehicleBody3D`): packages/vehicles
 var uses_vehicles := false
+var curves := PurrLowerCurves.new()   # what the match's animations set of it beside bones
 var shapes_sized := false   # Whether code moves or resizes a collision shape, or reads where or how large one is (PurrLowerShape)
 var belts := false          # Whether code sets how fast what is on a body is carried (PurrLowerBelt)
 var layers_of_others := false   # Whether code sets another body's layer or mask (PurrLowerCtx._other_layer_set)
@@ -795,6 +796,14 @@ func _lower(scripts: Array, scene: Array, actions: Dictionary, title: String) ->
 	_scene(scene)
 	_levels()
 	_scenes_code()
+	var animated := curves.text(box() if physics else "")
+	if animated != "":
+		_emit(animated, "", 0)
+	if curves.monitors:
+		_helpers_used["Layers"] = true
+		layers_of_others = true
+	for put: Dictionary in curves.unset:
+		_warn({"file": _scene_file(), "line": 0, "col": 0, "code": "PGD0092", "message": put.unset})
 	var late: Array = _scene_index.keys().slice(made.size())
 	if not late.is_empty():
 		_keeping = angles.settled(self, before + made + late.map(_nodes_made))
@@ -5786,7 +5795,7 @@ func _shapes_2d(n: Dictionary) -> Array:
 			continue   # _shapes_held said it
 		var f := PackedStringArray()
 		# A capsule as short as it's wide is a circle, but where code can make it longer
-		var kind: String = "Capsule" if shapes_sized and s.has("linked") and s.kind == "Circle" and s.get("sized", {}).get("kind", 0) == 3 else s.kind
+		var kind: String = "Capsule" if PurrLowerShape.sizes_of(self, s) and s.has("linked") and s.kind == "Circle" and s.get("sized", {}).get("kind", 0) == 3 else s.kind
 		if kind != s.kind:
 			s.merge({"a": s.offset, "b": s.offset})
 		match kind:
@@ -6592,6 +6601,9 @@ func _of_root(i: int, info: Dictionary, at: String, turn: String, given := {}) -
 	if _animator_classes.has(root) or not anim_desc.is_empty():
 		parts.append(_animated(root, anim_desc))
 	var comps := []
+	var animated := curves.component(self, info, {}, info.path) if PurrLowerCurves.by_itself(info) else ""
+	if animated != "":
+		parts.append(animated)
 	parts.append_array(_component_values(info, comps, {"part_node": -1}))
 	if not comps.is_empty():
 		scenes[i]["components"] = comps + scenes[i].get("components", []).filter(func(comp: Dictionary) -> bool: return comp.part_node != -1)

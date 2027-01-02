@@ -487,10 +487,14 @@ static func _moves_of(state: AnimationNode, called: String, player: AnimationPla
 			_moves_of(state.call("get_blend_point_node", i), "%s_%d" % [called, i], player, all)
 	elif state is AnimationNodeAnimation:
 		var anim := _lookup_animation(player, _animation_of(state, called))
+		var base := player.get_node_or_null(player.root_node) if player != null else null
 		var moves := {}
 		for t in (anim.get_track_count() if anim != null else 0):
 			var path := anim.track_get_path(t)
 			var type := anim.track_get_type(t)
+			var at := base.get_node_or_null(NodePath(path.get_concatenated_names())) if base != null else null
+			if at != null and PurrBuild._is_shape(at):   # (whose place is set as its size is: PurrLowerCurves)
+				continue
 			if anim.track_is_enabled(t) and (type in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] or (type in [Animation.TYPE_VALUE, Animation.TYPE_BEZIER]
 					and path.get_subname_count() > 0 and (path.get_subname(0) in PurrBuild.MOVED_BY_TRACK or str(path.get_subname(0)).begins_with("bones/")))):
 				moves["%s %s" % [type, path]] = true
@@ -1472,9 +1476,12 @@ static func _tree_of(node: Node) -> AnimationTree:
 	return _find_animation_tree(node, purr_anim) if purr_anim != null else null
 
 
-## Whether a PurrAnimator of a scene plays `player`, whose Call Method keys are the match's then
-static func plays(root: Node, player: AnimationPlayer) -> bool:
-	return ([root] + root.find_children("*", "", true, false)).any(func(node: Node) -> bool: return played_by(node) == player)
+## The node of a scene whose PurrAnimator plays `player`, whose Call Method keys are the match's then; null for none
+static func who_plays(root: Node, player: AnimationPlayer) -> Node:
+	for node: Node in [root] + root.find_children("*", "", true, false):
+		if played_by(node) == player:
+			return node
+	return null
 
 
 ## The AnimationPlayer that a node's PurrAnimator plays, null for none
