@@ -1609,6 +1609,8 @@ typedef struct thin_line {
     uint8_t packet[64];
     uint32_t size, random;
     uint32_t boundary, asked, taken, total, late;
+    bool changes_only;
+    uint32_t during, after; // Inputs sent while giving the copy and in the quiet ticks that follow
     uint64_t hash; // Of the last tick reported
     double done, backlog; // When the last of the copy came, and the most seconds of it an input had to wait for
     bool loose;    // Inputs go beside the rest, and the adapter says what of that it hasn't sent (PURR_CONSENSUS_WAITING)...
@@ -1638,6 +1640,10 @@ static void thin_send(void *self, purr_address to, const void *data, uint32_t si
     purr_reader r = {data, size, 0, false};
     const uint8_t kind = purr_read_u8(&r);
     const double waits = line->free_at > line->now ? line->free_at - line->now : 0.0;
+    if (kind == 0x10 && line->total) {
+        if (line->taken < line->total) line->during++;
+        else line->after++;
+    }
     if (line->loose && kind == 0x10) { // It waits for nothing the adapter still has
         line->came[purr_read_u32(&r)] = line->now + 0.02;
         return;
@@ -1707,7 +1713,7 @@ static void thin_copy(thin_line *line)
     static purr_game game;
     game = room_extended();
     game.pack_delta = thin_pack;
-    line->s = purr_session_create(&(purr_session_desc){.game = &game, .sample = thin_sample});
+    line->s = purr_session_create(&(purr_session_desc){.game = &game, .sample = thin_sample, .changes_only = line->changes_only});
     const purr_transport network = {.self = line, .send = thin_send, .receive = thin_receive, .close = thin_close};
     purr_session_join_consensus(line->s, network, purr_loopback_address(1), NULL, 0);
     purr_session_update(line->s, 0);
@@ -1719,7 +1725,7 @@ static void thin_copy(thin_line *line)
         const double came = line->came[t];
         const bool in_time = came > 0.0 && came < due;
         const double spare = (due - came) * 16.0 * 60.0;
-        if (t > 300 && !in_time) line->late++;
+        if (t > 300 && !in_time && (!line->changes_only || came > 0.0)) line->late++;
         uint8_t bytes[32];
         purr_writer w = {bytes, sizeof bytes, 0, false, false};
         purr_write_u8(&w, 0x8a);
@@ -1765,6 +1771,18 @@ PURR_TEST(consensus_session_a_copy_of_the_world_leaves_a_slow_line_to_the_inputs
         PURR_CHECK(line.total == THIN_WORLD && line.taken == line.total);
         PURR_CHECK(line.late <= lines[i].late && took < lines[i].seconds); // It was 895, 448 and 176 of them
         PURR_CHECK(line.backlog < 0.15);
+    }
+}
+
+// Even an idle player needs input timing to pace a copy. Once it ends the same input can stay put again.
+PURR_TEST(consensus_session_changes_only_keeps_a_copy_moving)
+{
+    for (int loose = 0; loose < 2; loose++) {
+        thin_line line = {.rate = 12.5e6, .loose = loose, .random = 7, .changes_only = true};
+        thin_copy(&line);
+        const double took = line.done - (0.27 + (line.asked + 1) / 60.0);
+        PURR_CHECK(line.taken == THIN_WORLD && took < 2.6 && !line.late);
+        PURR_CHECK(line.during > 0 && !line.after);
     }
 }
 

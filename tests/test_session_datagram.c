@@ -193,6 +193,7 @@ typedef struct dg_wire {
     uint32_t sent, over;       // Datagrams it was handed, and those longer than it carries
     uint32_t longest;          // The longest it was handed
     uint32_t received_longest; // ...and the longest that came
+    uint32_t with_input; // CLIENTs carrying an input
     uint32_t types[16];        // What it was handed, by its type
     uint32_t got[16];          // ...and what came, by its type
     uint32_t downloads[8];     // ...and the chunks of big commands among it (DOWNLOAD), by the command's number
@@ -217,7 +218,7 @@ static uint8_t dg_wire_type(const void *data, const uint32_t size)
 {
     if (size < 4u) return 0u;
     const uint8_t b = ((const uint8_t *)data)[2];
-    if (b & 0x80u) return size >= 11u ? (uint8_t)(b & 0x7Fu) : 0u;
+    if (b & 0x80u) return size >= 11u ? (uint8_t)(b & 0x3Fu) : 0u;
     return ((const uint8_t *)data)[3];
 }
 
@@ -231,6 +232,8 @@ static void dg_wire_send(void *self, purr_address to, const void *data, uint32_t
     if (type == MSG_CHUNK) w->chunks += size;
     if (type == MSG_SPARE) w->spares += size;
     if (type < 16u) w->types[type]++;
+    // After the connected header and two times, the top three flag bits encode the input count and delta.
+    if (type == MSG_CLIENT && size > 15u && (((const uint8_t *)data)[15] & 0xe0u)) w->with_input++;
     purr_reader r = {data, size, 11u, false}; // Past the connected header and 64-bit session tag
     if (type == MSG_COMMAND) {
         (void)purr_read_varint(&r); // Its sequence
@@ -273,6 +276,139 @@ static purr_transport dg_wire_on(dg_wire *w, const purr_transport inner, const u
     *w = (dg_wire){.inner = inner, .limit = limit};
     return (purr_transport){.self = w, .send = dg_wire_send, .receive = dg_wire_receive, .close = dg_wire_close,
                             .datagram = limit};
+}
+
+static bool dg_ordered(void *self, purr_address to)
+{
+    (void)self;
+    (void)to;
+    return true;
+}
+
+static void dg_controls(void *user, uint32_t tick, void *input)
+{
+    const uint32_t value = *(uint32_t *)user;
+    memset(input, value == 2u ? (int)(tick % 100u) + 2 : (int)value, DG_INPUT);
+}
+
+// Two real joiners in the same game, one sending every tick and one sending changes. Count what each
+// hands to the network, including packets that just acknowledge frames.
+static void dg_changes(bool dedicated, bool ordered)
+{
+    purr_loopback *net = purr_loopback_create(715);
+    purr_transport wire = purr_loopback_endpoint(net, 1);
+    if (ordered) wire.reliable = dg_ordered;
+    purr_server *server = NULL;
+    purr_session *host = NULL;
+    if (dedicated) {
+        server = purr_server_create(&(purr_server_desc){.game = &dg_game, .transports = {wire}}, 0);
+        PURR_REQUIRE(server);
+    } else {
+        host = purr_session_create(&(purr_session_desc){.game = &dg_game});
+        purr_session_start(host, NULL, 0);
+        PURR_REQUIRE(purr_session_open(host, wire));
+    }
+    purr_session *clients[2];
+    dg_wire wires[2];
+    uint32_t value = 0;
+    for (uint32_t i = 0; i < 2; i++) {
+        clients[i] = purr_session_create(&(purr_session_desc){.game = &dg_game, .sample = dg_controls, .user = &value,
+                                                            .changes_only = i == 1});
+        purr_transport link = dg_wire_on(&wires[i], purr_loopback_endpoint(net, i + 2u), 0);
+        if (ordered) link.reliable = dg_ordered;
+        purr_session_join(clients[i], link, purr_loopback_address(1), 0);
+    }
+    enum { JOIN, IDLE, PRESS, CHANGING, RELEASE, TAP, LATE, REJOIN };
+    const uint32_t values[] = {0, 0, 1, 2, 0, 0, 1, 0};
+    const char *const names[] = {"join", "idle", "press and hold", "rapid changes", "release", "tap", "late", "rejoin"};
+    double now = 0;
+    uint64_t hashes[256] = {0};
+    for (uint32_t phase = 0; phase < sizeof values / sizeof *values; phase++) {
+        value = values[phase];
+        const uint32_t late_before = purr_session_status_of(clients[1]).client.late_ticks;
+        if (phase == LATE) {
+            if (ordered) purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.08});
+            else wires[1].drops = 1u << MSG_CLIENT;
+            PURR_CHECK(purr_session_send_command(clients[1], (const uint8_t[]){0xA5, 1}, 2));
+        }
+        if (phase == REJOIN) {
+            purr_session_leave(clients[1]);
+            purr_transport link = dg_wire_on(&wires[1], purr_loopback_endpoint(net, 3), 0);
+            if (ordered) link.reliable = dg_ordered;
+            purr_session_join(clients[1], link, purr_loopback_address(1), now);
+        }
+        for (uint32_t i = 0; i < 2; i++) wires[i].sent = wires[i].with_input = 0;
+        const bool held = phase == PRESS || phase == RELEASE || phase == TAP;
+        uint32_t last_input = 0, refresh = 0;
+        for (uint32_t frame = 0; frame < (phase ? 120u : 240u); frame++) {
+            now += 1.0 / 60.0;
+            purr_loopback_set_time(net, now);
+            if (phase == TAP) {
+                // Delay feedback by two frames so the press is confirmed after the release was sent.
+                value = frame == 0;
+                purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.02});
+                if (!ordered) wires[1].drops = frame == last_input + 60u ? 1u << MSG_CLIENT : 0;
+            }
+            if (phase == LATE && frame == 8) wires[1].drops = 0;
+            if (server) purr_server_update(server, now);
+            else purr_session_update(host, now);
+            if (phase == TAP) purr_loopback_set_conditions(net, (purr_net_conditions){0});
+            const dg_world *world = server ? purr_server_world(server) : purr_session_server_world(host);
+            if (world) hashes[world->ticks % 256u] = dg_hash(world);
+            for (uint32_t i = 0; i < 2; i++) {
+                const uint32_t before = wires[i].with_input;
+                purr_session_update(clients[i], now);
+                if (i && held) {
+                    const bool sent = wires[i].with_input != before;
+                    if (!frame || (phase == TAP && frame <= 3)) PURR_CHECK(sent);
+                    // One sample per frame. ACKs during the hold mustn't postpone the refresh.
+                    if (sent && frame > last_input + 1u) {
+                        PURR_CHECK(frame - last_input == 60u);
+                        refresh = frame;
+                    }
+                    if (sent) last_input = frame;
+                }
+                if (phase == JOIN || (phase == REJOIN && frame < 40)) continue;
+                const purr_client_status status = purr_session_status_of(clients[i]).client;
+                const dg_world *verified = purr_session_view(clients[i]).verified;
+                PURR_REQUIRE(world && verified && status.state == PURR_SESSION_CONNECTED && status.player.id);
+                PURR_CHECK(!status.resyncs && verified->ticks + 15u >= world->ticks);
+                PURR_CHECK(dg_hash(verified) == hashes[verified->ticks % 256u]);
+                if (phase == TAP) PURR_CHECK(world->input[status.player.id - 1u][0] == (frame == 1));
+                // Allow a change to get there, including the lead catching up to a sudden 160 ms round trip.
+                if (frame < (phase == LATE && ordered ? 60u : 12u)) continue;
+                const uint32_t slot = status.player.id - 1u;
+                PURR_CHECK(world->input[slot][0] == (value == 2 ? (world->ticks - 1u) % 100u + 2u : value));
+                if (phase == LATE && i == 1) PURR_CHECK(world->count[slot] == 1);
+            }
+        }
+        const purr_client_status guest = purr_session_status_of(clients[1]).client;
+        if (phase == LATE) PURR_CHECK(guest.late_ticks > late_before && guest.predicted_tick - guest.verified_tick < 20);
+        if (phase == JOIN || phase >= LATE) continue;
+        if (held) PURR_CHECK(refresh);
+        if (phase == TAP) {
+            // The first refresh was lost on datagrams. Keep sending through the late feedback.
+            PURR_CHECK(guest.late_ticks == (ordered ? 0u : 1u));
+            PURR_CHECK(last_input >= refresh + (ordered ? 2u : 3u));
+        } else PURR_CHECK(!guest.late_ticks);
+        printf("    %s %s %s: packets %u -> %u, with input %u -> %u\n", dedicated ? "dedicated" : "hosted",
+               ordered ? "reliable" : "datagrams", names[phase], wires[0].sent, wires[1].sent, wires[0].with_input, wires[1].with_input);
+        PURR_CHECK(wires[0].with_input >= 110);
+        if (value == 2) PURR_CHECK(wires[1].with_input >= 110);
+        else PURR_CHECK(wires[1].sent < 90 && wires[1].with_input < 20);
+    }
+    for (uint32_t i = 0; i < 2; i++) purr_session_destroy(clients[i]);
+    if (server) purr_server_destroy(server);
+    if (host) purr_session_destroy(host);
+    purr_loopback_destroy(net);
+}
+
+PURR_TEST(session_changes_only_on_player_hosted_and_dedicated_connections)
+{
+    dg_changes(false, false);
+    dg_changes(false, true);
+    dg_changes(true, false);
+    dg_changes(true, true);
 }
 
 // A match: its host on a network that carries `host_limit`, three players each on one that carries its own.

@@ -301,6 +301,15 @@ test('each player says how it joins, and how far it is', {}, async (lay, player)
     check([a, b, c, d].every(p => p.lines.includes('progress 100, never back')), 'how far a join is went back');
 });
 
+test('an idle player sending changes stays in a slow room with the shortest timeout', {}, async (lay, player) => {
+    const slow = [...mode, '--tick-rate', '10'];
+    const a = player('opener', [...slow, '--timeout', '2', '--host'], ['in', 'players:2', 'bumps:1', 'players:1', 'leave']);
+    const [, code] = await a.line(/^room (\w{6})/);
+    const b = player('joiner', [...slow, '--changes-only', '--join', code], ['in', 'players:2', 'ticks:45', 'bump', 'bumps:1', 'leave']);
+    await Promise.all([a.done(), b.done()]);
+    check(!lay.silent, 'the relay took an idle player out of the match');
+});
+
 // A program that stands still says nothing: after the timeout of whoever opened the room its player leaves the match for
 // everybody, and is back by themselves as the program goes on, as the same player with what they say from then on
 // Eight seconds of standing still, as the relay counts three of them and none in which it stood still itself

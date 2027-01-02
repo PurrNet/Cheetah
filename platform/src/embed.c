@@ -1060,7 +1060,7 @@ const uint8_t *purr_embed_network_out(purr_embed *e, uint32_t *size)
     return network.out;
 }
 
-// --tick-rate <n>, --timeout <n>, --late-joiners <always|never|n>, --seed <n>, --data-dir <folder>, --network <bytes> [--says-lost], --hosting <consensus|player|dedicated|single>, --region <name>, --room <code>, joined network conditions, a sharded game's --shards <n>
+// --tick-rate <n>, --timeout <n>, --late-joiners <always|never|n>, --seed <n>, --data-dir <folder>, --network <bytes> [--says-lost], --hosting <consensus|player|dedicated|single>, --region <name>, --changes-only, --room <code>, joined network conditions, a sharded game's --shards <n>
 // and --shard-width <w> from `desc`'s command line, as purr/run.h and purr run
 // read them, but a bad one is left out with a line saying so: the program Purr
 // is inside of goes on.
@@ -1085,6 +1085,10 @@ static void embed_options(const purr_embed_desc *desc)
         }
         if (strcmp(arg, "--says-lost") == 0) { // After --network: that network's
             network.says_lost = network.supplied;
+            continue;
+        }
+        if (strcmp(arg, "--changes-only") == 0) {
+            purr_run_settings.changes_only = true;
             continue;
         }
         if (strcmp(arg, "--start") == 0) {

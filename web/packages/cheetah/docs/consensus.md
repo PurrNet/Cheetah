@@ -34,6 +34,28 @@ Session.leave();
 
 - `region: "france"` picks where your rooms open. By default, the region that answers first is used.
 
+## Sending fewer inputs
+
+By default, each page sends an input and reports the match hash every tick. With
+`await Simulation.load(game, { changesOnly: true })`, this page follows three rules when it samples input.
+
+1. Send the first input and each change immediately. Repeat the current input each tick until a closed tick
+   confirms it or a newer change takes its place.
+2. After 60 ticks without sending input, send the current input and repeat it until confirmed or replaced.
+   In rooms running at 30 ticks a second or less, refresh after one second instead so the relay
+   knows the player is still here. Every input sent resets this timer, including retries and checkpoint sends.
+3. At each checkpoint (every 300 ticks), send the current input and match hash once, together when the relay
+   accepts batches. A late checkpoint alone causes no retry. A change or idle refresh due at the same time
+   shares that send and still needs confirmation. Only the input repeats.
+
+While sending a copy of the world to a joining player, this page sends input every tick. It uses the
+arrival times of those inputs to pace the copy. It skips repeats again when the copy finishes or the
+relay asks it to wait. Match hashes still go only at checkpoints.
+
+Movement consumed each tick still goes every tick. A moving camera can also change the input every tick.
+While idle, ping updates less often. If the connection slows down, a short press can arrive late or be
+missed before the client adjusts. A disagreement can go undetected between checkpoints.
+
 ## When a room won't open
 
 - **No project**: rooms without one work on the dev server's pages and on a [temporary link](share-link.md) only.

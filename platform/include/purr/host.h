@@ -52,6 +52,7 @@ typedef struct purr_run_desc {
     // purr_host_run_library: which purr built this host, as a game's library says it (PURR_HOST_LIBRARY_MADE_BY).
     // A library that says another isn't loaded. NULL to take any
     const char *made_by;
+    bool changes_only; // This machine's outgoing multiplayer inputs (purr_session_desc.changes_only)
 } purr_run_desc;
 
 // A game as a host runs it: what sessions run (purr_game), and this machine's
@@ -2011,6 +2012,7 @@ static inline purr_session *purr_run_new_session(void)
         .tick_rate = (uint32_t)purr_run_settings.tick_rate,
         .timeout = purr_run_settings.timeout,
         .late_join = purr_run_settings.late_join,
+        .changes_only = purr_run_settings.changes_only,
         .sample = purr_run_sample,
         .jobs = purr_run_jobs(),      // Ticks on every core
         .io = purr_run_store,

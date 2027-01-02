@@ -1157,6 +1157,8 @@ typedef struct purr_client_desc {
     // ticks, those its last confirmed world lacked.
     purr_event_log *events;
     const purr_room_edits *edits; // Of a room's match, by a developer: NULL as for none. It outlives the client
+    // Send changes until confirmed. After 60 ticks without sending input, repeat it until confirmed.
+    bool changes_only;
 } purr_client_desc;
 
 typedef struct purr_client_status {
@@ -1359,6 +1361,10 @@ typedef struct purr_session_desc {
     // Nothing without a leading thread, in a sharded match, or in a match another machine runs.
     // purr_session_set_alongside changes it between updates.
     bool alongside;
+    // Send changes until confirmed. After 60 ticks without sending input, repeat the current input
+    // until confirmed. Consensus also sends input with each checkpoint hash and every tick while
+    // uploading a copy of the world. At 30 Hz or less, Consensus refreshes after one second.
+    bool changes_only;
 } purr_session_desc;
 
 typedef enum purr_session_event_kind {

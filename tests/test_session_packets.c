@@ -1263,6 +1263,57 @@ PURR_TEST(session_inputs_go_only_while_they_can_be_in_time)
     free(m);
 }
 
+static void held_sample(void *user, uint32_t tick, void *input)
+{
+    (void)tick;
+    *(uint8_t *)input = *(const uint8_t *)user;
+}
+
+// After the clock has settled, slow just one direction by two ticks during a hold.
+// Only ACKs go at first. The next press should still last all five ticks.
+PURR_TEST(session_changes_only_learns_of_a_slower_upload_from_idle_acks)
+{
+    // At 26 ticks the press also carries two older samples to fill the datagram's
+    // input run. Counting either as late moves the clock and stretches the press.
+    const struct { bool upload; uint32_t delay; } cases[] = {{false, 30}, {true, 30}, {true, 26}};
+    for (uint32_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const bool upload = cases[i].upload;
+        const double start = 49.2; // The millisecond stamps wrap during the hold
+        purr_loopback *net = purr_loopback_create(715);
+        inputs_seen seen = {.inner = purr_loopback_endpoint(net, 2)};
+        purr_server *server = purr_server_create(&(purr_server_desc){.game = &packet_game, .tick_rate = 60,
+            .transports = {purr_loopback_endpoint(net, 1)}}, start);
+        uint8_t value = 0;
+        purr_client *client = purr_client_create(&(purr_client_desc){.game = &packet_game, .sample = held_sample, .user = &value,
+            .transport = {.self = &seen, .send = inputs_seen_send, .receive = inputs_seen_receive},
+            .server = purr_loopback_address(1), .lead = 1, .lead_frame = true, .changes_only = true}, start);
+        PURR_REQUIRE(server && client);
+        const uint32_t slow = 975, press = slow + cases[i].delay;
+        uint32_t held = 0, first = 0;
+        for (uint32_t frame = 0; frame < press + 30; frame++) {
+            const double now = start + (frame + 1) / 60.0;
+            purr_loopback_set_time(net, now);
+            const double extra = frame >= slow ? 2.0 / 60.0 : 0;
+            purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.025 + (upload ? 0 : extra)});
+            purr_server_update(server, now);
+            if (frame == slow) seen.most = seen.count = 0;
+            if (frame == slow + 10) PURR_CHECK(!seen.most && seen.count > 0);
+            value = frame < 900 ? frame / 10 % 2 : frame >= press && frame < press + 5;
+            purr_loopback_set_conditions(net, (purr_net_conditions){.latency = 0.025 + (upload ? extra : 0)});
+            purr_client_update(client, now);
+            if (frame >= slow && ((const packet_world *)purr_server_world(server))->input) {
+                if (!held) first = frame;
+                held++;
+            }
+        }
+        PURR_CHECK(first == press + (upload ? 4u : 2u) && held == 5);
+        PURR_CHECK(!purr_client_status_of(client).resyncs);
+        purr_client_destroy(client);
+        purr_server_destroy(server);
+        purr_loopback_destroy(net);
+    }
+}
+
 // A join nobody answers says where it looked and what to check, and a host that stops answering says it went quiet
 // (a timeout was a reason with no words: the trial's Godot join read `reason=1` and nothing more)
 PURR_TEST(session_messages_a_join_nobody_answers_names_its_address)
