@@ -10,6 +10,7 @@ import { a, TICKS, type Line, type Made } from "./classes.js";
 import type { Constants, Value } from "./constants.js";
 import { bare } from "./draws.js";
 import type { Edits } from "./edits.js";
+import { Groups, isGroup, outer, type Group } from "./groups.js";
 import type { Pictures, Size } from "./pictures.js";
 import type { Whole } from "./split.js";
 import { factor, isPath, isPure, term, type Into } from "./split-lines.js";
@@ -75,15 +76,6 @@ interface Kind {
     readonly isFloating: boolean;
 }
 
-interface Group {
-    readonly made: ReadonlySet<ts.Node>;
-    readonly hasTiles: boolean;
-    /** The page's own pictures are in it. */
-    readonly hasOthers: boolean;
-    /** Nothing says what else is in it. */
-    readonly isOpen: boolean;
-}
-
 export interface Given {
     readonly checker: ts.TypeChecker;
     readonly calls: Calls;
@@ -104,11 +96,6 @@ export interface Given {
 const A = ts.SyntaxKind;
 const isSet = (kind: ts.SyntaxKind) => kind >= A.FirstAssignment && kind <= A.LastAssignment;
 const isThis = (e: ts.Expression) => bare(e).kind === A.ThisKeyword;
-/** `e` with the brackets and the types round it. */
-const outer = (e: ts.Node): ts.Expression => {
-    while ((ts.isParenthesizedExpression(e.parent) || ts.isNonNullExpression(e.parent) || ts.isAsExpression(e.parent) || ts.isSatisfiesExpression(e.parent)) && e.parent.expression === e) e = e.parent;
-    return e as ts.Expression;
-};
 
 /** What moves it, or takes it out of the physics for a while, by the body's methods and the sprite's own. */
 const LINES = /^(?:setVelocity[XY]?|stop|reset|setEnable|disableBody|enableBody)$/;
@@ -124,8 +111,6 @@ const SPEEDS = /^(?:set|setTo|scale|normalize|negate|reset|setLength)$/, BY_OTHE
 const INSTEAD: readonly (readonly [RegExp, string])[] = [[/angular/i, "Add to this.rotation each tick."], [/max(?:Velocity|Speed)/i, "Limit body.velocity each tick."], [/acceler|gravity/i, "Add to body.velocity each tick."], [/drag|damping/i, "Slow body.velocity down each tick."]];
 /** What Phaser draws as wide and as high as its constructor is told. */
 const DRAWN = /^(?:Zone|Rectangle|Ellipse|TileSprite)$/;
-/** What a scene's layer of tiles is called, in Phaser 3 and 4. */
-const TILES = /^(?:(?:Static|Dynamic)?TilemapLayer|TilemapGPULayer)$/;
 
 export class Bodies {
     private readonly checker: ts.TypeChecker;
@@ -139,10 +124,12 @@ export class Bodies {
     private readonly aliases = new Set<ts.Symbol>();
     /** The sprite's own that a line of a constructor no longer calls: `setImmovable(true)` of `this.setOrigin(0).setImmovable(true)`. */
     readonly skips = new Set<ts.Node>();
+    private readonly groups: Groups;
 
     constructor(private readonly given: Given) {
         this.checker = given.checker;
         this.calls = given.calls;
+        this.groups = new Groups(given.checker, given.calls);
         this.constants = given.constants;
     }
 
@@ -157,7 +144,7 @@ export class Bodies {
     private get bodied(): ReadonlyMap<ts.Node, { readonly isStatic: boolean }> {
         if (this.hasOne) return this.hasOne;
         const all = this.hasOne = new Map<ts.Node, { readonly isStatic: boolean }>(), add = (e: ts.Expression | undefined, isStatic: boolean) => {
-            if (e) for (const made of this.group(e).made) all.set(made, { isStatic: isStatic || all.get(made)?.isStatic === true });
+            if (e) for (const made of this.groups.of(e).made) all.set(made, { isStatic: isStatic || all.get(made)?.isStatic === true });
         };
         for (const name of ["existing", "enable", "enableBody"]) for (const call of this.called(name)) {
             const second = call.arguments[1] && this.constants.of(call.arguments[1]);
@@ -769,7 +756,7 @@ export class Bodies {
     private gets(one: Made): readonly ts.CallExpression[] {
         return ["get", "create", "getFirstDead"].flatMap(name => this.calls.named(name)).flatMap(at => {
             const on = at.parent, call = ts.isPropertyAccessExpression(on) && on.name === at ? on.parent : undefined;
-            return call && ts.isCallExpression(call) && call.expression === on && isGroup(this.checker.getTypeAtLocation((on as ts.PropertyAccessExpression).expression)) && this.group((on as ts.PropertyAccessExpression).expression).made.has(one.node) ? [call] : [];
+            return call && ts.isCallExpression(call) && call.expression === on && isGroup(this.checker.getTypeAtLocation((on as ts.PropertyAccessExpression).expression)) && this.groups.of((on as ts.PropertyAccessExpression).expression).made.has(one.node) ? [call] : [];
         });
     }
 
@@ -954,7 +941,7 @@ export class Bodies {
         return this.hasEvery ??= ["collider", "overlap", "collide"].flatMap(name => this.called(name).flatMap(call => {
             const [first, second, heard] = call.arguments;
             if (!first) return [];
-            const one = this.group(first), two = second && !/^(?:null|undefined)$/.test(second.getText()) ? this.group(second) : one;
+            const one = this.groups.of(first), two = second && !/^(?:null|undefined)$/.test(second.getText()) ? this.groups.of(second) : one;
             return [{ call, of: [one, two] as const, isBump: name !== "overlap", isHeard: !!heard && !/^(?:null|undefined)$/.test(heard.getText()) }];
         }));
     }
@@ -981,67 +968,6 @@ export class Bodies {
     }
 
     private withs: Map<ts.Node, Set<Group>> | undefined;
-
-    /** What is in `e`: one of the game's objects, a list of them, a group, or a layer of tiles. */
-    private group(e: ts.Expression, deep = 6): Group {
-        const made = new Set<ts.Node>(), is = { hasTiles: false, hasOthers: false, isOpen: false }, add = (g: Group) => {
-            g.made.forEach(m => made.add(m));
-            for (const name of ["hasTiles", "hasOthers", "isOpen"] as const) is[name] ||= g[name];
-        };
-        const type = (t: ts.Type): void => {
-            t = this.checker.getNonNullableType(t);
-            if (t.isUnion()) return t.types.forEach(type);
-            if (this.checker.isArrayType(t)) return this.checker.getTypeArguments(t as ts.TypeReference).forEach(type);
-            const symbol = t.getSymbol(), cls = symbol?.declarations?.find(ts.isClassDeclaration), isPages = !!symbol?.declarations?.some(d => d.getSourceFile().isDeclarationFile);
-            if (cls && !isPages) made.add(cls);
-            else if (symbol && TILES.test(symbol.name)) is.hasTiles = true;
-            else if (symbol && isPages) is.hasOthers = true;
-            else is.isOpen = true;
-        };
-        const on = bare(e), held = ts.isCallExpression(on) && /\.getChildren$/.test(on.expression.getText()) ? (bare(on.expression) as ts.PropertyAccessExpression).expression : on;
-        if (ts.isArrayLiteralExpression(on)) on.elements.forEach(x => add(this.group(x, deep - 1)));
-        else if (!isGroup(this.checker.getTypeAtLocation(held))) type(this.checker.getTypeAtLocation(on));
-        else if (!deep) is.isOpen = true;
-        else this.held(held, deep, add, () => is.isOpen = true);
-        return { made, ...is };
-    }
-
-    /** What the lines that name the group `e` put in it. */
-    private held(e: ts.Expression, deep: number, add: (g: Group) => void, open: () => void): void {
-        e = bare(e);
-        if (ts.isCallExpression(e)) {
-            const f = this.checker.getResolvedSignature(e)?.declaration, given = e.arguments[0] && bare(e.arguments[0]);
-            if (f && !f.getSourceFile().isDeclarationFile) { // this.player.getBullets()
-                const backs: ts.Expression[] = [], look = (n: ts.Node): void => { if (ts.isReturnStatement(n) && n.expression) backs.push(n.expression); ts.forEachChild(n, look); };
-                if ("body" in f && f.body) look(f.body as ts.Node);
-                return backs.length ? backs.forEach(b => this.held(b, deep - 1, add, open)) : open();
-            }
-            const all = [given, e.arguments[1] && bare(e.arguments[1])], type = all.flatMap(x => x && ts.isObjectLiteralExpression(x) ? [...x.properties] : []).find(p => p.name?.getText() === "classType");
-            if (given && ts.isArrayLiteralExpression(given)) add(this.group(given, deep - 1));
-            if (type && ts.isPropertyAssignment(type)) {
-                const cls = this.checker.getTypeAtLocation(type.initializer).getSymbol()?.declarations?.find(ts.isClassDeclaration);
-                const isPages = !cls || cls.getSourceFile().isDeclarationFile;
-                add({ made: new Set(isPages ? [] : [cls]), hasTiles: false, hasOthers: isPages, isOpen: false });
-            }
-            return;
-        }
-        const name = ts.isPropertyAccessExpression(e) ? e.name : ts.isIdentifier(e) ? e : null, symbol = name && this.checker.getSymbolAtLocation(name);
-        if (!symbol) return open();
-        let some = false;
-        const put = (g: Group) => { some = true; add(g); };
-        for (const at of this.calls.named(name.text)) {
-            if (this.checker.getSymbolAtLocation(at) !== symbol) continue;
-            const of = outer(ts.isPropertyAccessExpression(at.parent) && at.parent.name === at ? at.parent : at), by = of.parent;
-            if (ts.isBinaryExpression(by) && by.left === of || ts.isVariableDeclaration(by) && by.name === at || ts.isPropertyDeclaration(by) && by.name === at) {
-                const from = ts.isBinaryExpression(by) ? by.right : by.initializer;
-                if (from && ts.isCallExpression(bare(from))) this.held(from, deep - 1, put, () => undefined);
-            }
-            const call = ts.isPropertyAccessExpression(by) && by.expression === of && ts.isCallExpression(by.parent) && by.parent.expression === by ? by.parent : null;
-            if (call && /^(?:add|addMultiple)$/.test((by as ts.PropertyAccessExpression).name.text) && call.arguments[0]) put(this.group(call.arguments[0], deep - 1));
-            else if (call && /^(?:create|createMultiple)$/.test((by as ts.PropertyAccessExpression).name.text)) put({ made: new Set(), hasTiles: false, hasOthers: true, isOpen: false });
-        }
-        if (!some) open();
-    }
 
     /** Whether the page's world pulls its bodies. */
     private get isHeavy(): boolean {
@@ -1153,7 +1079,6 @@ const under = (one: Made, top: Made): boolean => [...lineage(one)].includes(top)
 /** Up to four places, as a line has it. */
 const numbered = (n: number): string => `${Number(n.toFixed(4))}`;
 
-const isGroup = (type: ts.Type): boolean => /^(?:Group|StaticGroup|PhysicsGroup)$/.test(type.getSymbol()?.name ?? "") && !!type.getSymbol()!.declarations?.some(d => d.getSourceFile().isDeclarationFile);
 
 /** Whether `made` is the Arcade physics' own. `isHolder`: or the project's word for the body that it gives: `body: Phaser.Physics.Arcade.Body;`. */
 function isArcade(made: ts.Declaration | undefined, isHolder = false): boolean {
