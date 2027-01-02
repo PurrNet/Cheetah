@@ -41,6 +41,9 @@ void ASums::Work()
 		Wholes.Add(static_cast<uint8>((Few + Many)));
 		Wholes.Add(static_cast<uint8>((Few * Many)));
 		Wholes.Add(static_cast<uint8>((5 - 14)));
+		uint8 Late = i > 6; // A bool is 1 or 0
+		Late += Few == 3;
+		Wholes.Add(Late);
 		Vectors(X);
 		Turns(X);
 	}

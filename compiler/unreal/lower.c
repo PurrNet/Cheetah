@@ -1035,7 +1035,7 @@ static char *as(lowering *l, const value v, const type *to, const loc at)
         if (to->kind > from->kind && !(from->kind == K_LONG && to->kind == K_FLOAT)) return v.s;
         return text("%s(%s)", type_name(l, to, at), v.s);
     }
-    if (from->kind == K_BOOL && number(to)) return text("(%s ? 1 : 0)", wrap(v));
+    if (from->kind == K_BOOL && number(to)) return text("%s(%s ? 1 : 0)", to->kind == K_BYTE ? "byte" : "", wrap(v)); // Purr puts no int in a byte
     if (from->kind == K_TURN && to->kind == K_QUAT) return quat_of(l, v);
     char *own;
     if ((from->kind == K_STRUCT || to->kind == K_STRUCT) && converted(l, v, to, at, &own)) return own;

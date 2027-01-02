@@ -66,6 +66,9 @@ void ASums_Work() given (mut ASums self)
         self.Wholes.Add(byte((Few + Many)));
         self.Wholes.Add(byte((Few * Many)));
         self.Wholes.Add(byte((5 - 14)));
+        mut byte Late = byte((i > 6) ? 1 : 0);
+        Late = byte(Late + ((Few == 3) ? 1 : 0));
+        self.Wholes.Add(Late);
         ASums_Vectors(X);
         ASums_Turns(X);
     }
