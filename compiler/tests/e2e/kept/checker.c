@@ -34,6 +34,9 @@
 //   that came early, and never an older one, nor one older than run again has; and so has what a view sees. Where the match reads the turn, near_same never says
 //   yes to a tick that had another. (Who is far away has theirs as old as
 //   all that is far, and in a frame as the confirmed world has it that what is far is drawn from.)
+// - In a sharded world, a frame and a packet of all the worlds a machine draws, its player's shard's and the others it follows:
+//   nothing is there twice, though two of them can own it for a moment, and nothing near that one owns is missing, but
+//   what a predicted tick made out there. What the views saw must be what the packet has (check_shards_drawn).
 // - What the last predicted tick made is tagged as far where predict_far would tag it, and only there (check_born).
 // - Then what the two draw must be the same, and the events local handlers hear.
 //
@@ -91,8 +94,8 @@
 // - [Native] fields: a C library's own handles, and the marks.
 // - The last bit of a blend, between two ways to draw the same (only_rounded). Between the two clients nothing.
 //
-// Not looked at: how a view eases what a run again moved (purr_local_correct; predict_draw_test.c), and the worlds of other
-// shards drawn beside the player's own.
+// Not looked at: how a view eases what a run again moved (purr_local_correct; predict_draw_test.c), and from which of the
+// worlds drawn a thing is that two of them own (shards_twice_test.c).
 //
 //     purrc_kept_ticks_<game>_<mode> [--seeds n] [--from seed] [--seed seed] [--frames n] [--seconds n] [--strict]
 //                              [--strict-given] [--spread] [--pools] [--broken] [--broken-drawn guess|late|frame] [--broken-edge inside|long|astray]
@@ -501,6 +504,7 @@ typedef struct found {
     uint32_t oldest;
     uint64_t waited, waited_ticks, waited_drawn; // Rows that waited, the ticks kept with one, and frames that drew one elsewhere
     uint64_t went, went_far, followed, came;     // What goes with what it holds
+    uint64_t twos, two_frames;                   // Things two worlds of a machine own, and the frames with any
     uint64_t elsewhere, spun, copies;            // ...in one shard's client or another's, made by what is far in one, and neighbours `again` was given as `kept` had them
     uint32_t waited_most;                        // Ticks one waited
     uint64_t waited_tenth, waited_half, waited_unit; // ...those off by more than a tenth of a unit, than half a one and than one
@@ -2382,6 +2386,26 @@ static bool none_far(const watched *w, uint32_t from, const uint32_t verified)
     return false;
 }
 
+// The rows of a packet's part that views tell of, and where they are, added up as the views do (base.purr)
+static int32_t looked_rows(const purr_packet_part *part, int64_t *sum)
+{
+    if (part->kind != PURR_PACKET_COMPONENT || looked_at[part->type] < 0) return 0;
+    for (uint32_t i = 0; i < part->count; i++) {
+        float place[2];
+        memcpy(place, part->values + (size_t)i * part->stride + looked_at[part->type], sizeof place);
+        *sum += (int64_t)floorf(place[0] * 256.0f) * 4099 + (int64_t)floorf(place[1] * 256.0f);
+    }
+    return (int32_t)part->count;
+}
+
+// Whether two such sums are the same. (A place or two right at a step of Told can be on either side of it by a blend's last
+// bit: only_rounded)
+static bool same_looked(const int64_t x, const int64_t y)
+{
+    const int64_t off = x - y, steps = (off + (off < 0 ? -2049 : 2049)) / 4099;
+    return llabs(steps) + llabs(off - steps * 4099) <= 2;
+}
+
 // One frame of a client's, as an engine has it: its views, then its packet. What the views saw has to be what the packet has
 static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const purr_player_id me, const int wrongly)
 {
@@ -2414,15 +2438,7 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
     int32_t rows = 0;
     int64_t sum = 0;
     uint32_t at = 0;
-    for (purr_packet_part part; purr_packet_next(p->bytes, p->size, &at, &part);) {
-        if (part.kind != PURR_PACKET_COMPONENT || looked_at[part.type] < 0) continue;
-        for (uint32_t i = 0; i < part.count; i++) {
-            float place[2];
-            memcpy(place, part.values + (size_t)i * part.stride + looked_at[part.type], sizeof place);
-            rows++;
-            sum += (int64_t)floorf(place[0] * 256.0f) * 4099 + (int64_t)floorf(place[1] * 256.0f);
-        }
-    }
+    for (purr_packet_part part; purr_packet_next(p->bytes, p->size, &at, &part);) rows += looked_rows(&part, &sum);
     char more[120];
 #if KEPT_KIND_BAGS
     // What views saw of the objects: of the world each thing is drawn from
@@ -2477,9 +2493,7 @@ static void draw(side *s, const uint32_t c, const purr_view_worlds *v, const pur
         wrong("drawn", v->verified_tick, "views saw things under others otherwise than by their children", more);
     }
 #endif
-    // (A place or two right at a step of Told can be on either side of it by a blend's last bit: only_rounded)
-    const int64_t off = local->Looked.sum - sum, steps = (off + (off < 0 ? -2049 : 2049)) / 4099;
-    if (rows == local->Looked.rows && llabs(steps) + llabs(off - steps * 4099) <= 2) return;
+    if (rows == local->Looked.rows && same_looked(local->Looked.sum, sum)) return;
     snprintf(more, sizeof more, "%d rows, %lld and %d rows, %lld", local->Looked.rows, (long long)local->Looked.sum, rows, (long long)sum);
     wrong("drawn", v->verified_tick, "views saw otherwise than the packet has it", more);
 }
@@ -2988,6 +3002,82 @@ static bool shard_reach(void *user, const uint32_t shard, const uint64_t match, 
 }
 #endif
 
+#if KEPT_SHARDS
+// Whether a world drawn owns an entity, as it's drawn from it: what's far is there as the confirmed one has it
+static bool draws_own(const purr_view_worlds *v, const purr_entity e)
+{
+    const purr_world *w = v->current;
+    if (purr_entity_alive(&w->entities, e) && purr_has_purr_far(w, e) && v->verified) w = v->verified;
+    return purr_entity_alive(&w->entities, e) && !purr_has_purr_ghost(w, e);
+}
+
+// Whether a predicted tick made it too far away to be predicted: nothing draws it until it's confirmed (check_drawn)
+static bool made_out_there(const purr_view_worlds *v, const purr_player_id me, const purr_entity e)
+{
+    if (!v->verified) return false;
+    const seen guess = {.clock = ((const purr_world *)v->current)->purr_identity_clock}, sure = {.clock = ((const purr_world *)v->verified)->purr_identity_clock};
+    void *const ahead = tagged_copy(v->current, me);
+    const bool out = made_far(&guess, &sure, v->current, ahead, me, e);
+    let_go(ahead);
+    return out;
+}
+
+// A frame and a packet of every world a machine draws
+static void check_shards_drawn(const side *s, const uint32_t c)
+{
+    static purr_local local;
+    static purr_views views;
+    static purr_devices devices;
+    static seen all_of;
+    purr_client *const home = purr_shard_client_home(s->players[c]);
+    const purr_client_status status = home ? purr_client_status_of(home) : (purr_client_status){0};
+    purr_view_worlds drawn[PURR_SESSION_VIEWS + 1u];
+    uint32_t shards[PURR_SESSION_VIEWS];
+    const uint32_t n = purr_shard_client_views(s->players[c], drawn + 1, shards, PURR_SESSION_VIEWS);
+    if (!home || status.state != PURR_SESSION_CONNECTED || !n) return;
+    const purr_view_worlds *const v = &drawn[0];
+    drawn[0] = purr_client_view(home);
+    if (!local.purr_io) purr_local_init(&local);
+    purr_local_set_session(&local, PURR_SESSION_CONNECTED, status.player, 0, false, false, "");
+    local.Looked = (Looked){0};
+    purr_views_begin(&views, &devices);
+    purr_frame_shards(drawn + 1, n);
+    purr_frame(v->current, v->previous, v->alpha, v->verified, v->verified_previous, v->verified_alpha, &local, &views);
+    purr_packet *const p = &all_of.match;
+    p->unheard = true;
+    p->far_world = v->verified;
+    p->far_previous = v->verified_previous;
+    p->far_alpha = v->verified_alpha;
+    purr_frame_shards(drawn + 1, n);
+    purr_game_embed.view(v->current, v->previous, v->alpha, &local, v->verified_tick, p);
+    see_entities(&all_of, NULL);
+    uint64_t twos = 0;
+    for (uint32_t i = 0; i < all_of.count; i++) {
+        const purr_entity e = all_of.sorted[i].entity;
+        if (i && purr_entity_equal(e, all_of.sorted[i - 1u].entity)) wrong("drawn", v->verified_tick, "a thing twice, from two shards' worlds", "");
+        uint32_t owns = 0;
+        for (uint32_t k = 0; k <= n; k++) owns += draws_own(&drawn[k], e);
+        twos += owns > 1u;
+    }
+    all.twos += twos;
+    all.two_frames += twos != 0;
+    for (uint32_t k = 0; k <= n; k++) {
+        const purr_world *const w = drawn[k].current;
+        for (uint32_t i = 0; i < purr_entity_slots_used(&w->entities); i++) {
+            const purr_entity e = purr_entity_in_slot(&w->entities, i);
+            if (!purr_entity_alive(&w->entities, e) || purr_has_purr_ghost(w, e) || purr_has_purr_far(w, e)) continue;
+            if (place_in(&all_of, e) != UINT32_MAX || made_out_there(&drawn[k], status.player, e)) continue;
+            wrong("drawn", v->verified_tick, "a thing near that a shard's world owns is missing", "");
+        }
+    }
+    int32_t rows = 0;
+    int64_t sum = 0;
+    uint32_t at = 0;
+    for (purr_packet_part part; purr_packet_next(p->bytes, p->size, &at, &part);) rows += looked_rows(&part, &sum);
+    if (rows != local.Looked.rows || !same_looked(local.Looked.sum, sum)) wrong("drawn", v->verified_tick, "views of several shards saw otherwise than the packet has it", "");
+}
+#endif
+
 #if KEPT_COMMANDS
 static uint32_t command_of(const void *world, const int32_t amount, uint8_t *out)
 {
@@ -3147,6 +3237,7 @@ static void play(const uint64_t seed)
                 }
                 if (homes[i] != home) for (uint32_t t = 0; t < RING; t++) watching[i].ring[t].there = false;
                 homes[i] = home;
+                if (s->players[i]) check_shards_drawn(s, i);
             }
 #else
             purr_server_update(s->server, now);
@@ -3320,6 +3411,7 @@ int main(const int argc, char **argv)
                          (unsigned long long)all.went, (unsigned long long)all.went_far, (unsigned long long)all.followed, (unsigned long long)all.came);
     if (all.elsewhere || all.spun || all.copies) printf("  %llu in another shard's client in one of the two, and the same there, %llu made by what was far in one, %llu times what the kept tick had of a neighbour\n",
                                                           (unsigned long long)all.elsewhere, (unsigned long long)all.spun, (unsigned long long)all.copies);
+    if (all.twos) printf("  %llu times a thing two shards' worlds own drawn once, in %llu frames\n", (unsigned long long)all.twos, (unsigned long long)all.two_frames);
     if (all.handed) printf("  %llu of another player whose inputs were guessed otherwise\n", (unsigned long long)all.handed);
     if (all.births) printf("  %llu made by the last predicted tick, %llu of them too far away to be predicted\n",
                            (unsigned long long)all.births, (unsigned long long)all.births_out);
