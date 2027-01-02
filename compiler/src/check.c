@@ -23588,6 +23588,11 @@ static void check_filter_params(const checker *c, const decl *f)
         if (p->mode == PARAM_SENDER) {
             if (player) diag_error_purr(at, "a filter can only have one PlayerID");
             player = p;
+        } else if (p->mode == PARAM_MUT && p->mut_by) { // Nobody wrote that: a call needs it
+            const bool world = p->type.kind == TY_WORLD;
+            diag_error_rule(p->mut_at, "filter '" STR_FMT "' calls '" STR_FMT "', which can change %s" STR_FMT "%s, and a filter can only read the match",
+                            STR_ARG(f->name), STR_ARG(p->mut_by->name), world ? "the match" : "'", STR_ARG(world ? str_from("") : p->type_name), world ? "" : "'");
+            diag_note("do it in a system: a filter says what this player's machine predicts");
         } else if (p->mode == PARAM_MUT) {
             diag_error_rule(p->at, "a filter can't change anything, so '" STR_FMT "' can't be 'mut'", STR_ARG(p->name));
             const fix remove = {.kind = FIX_REMOVE_MUT, .at = p->at, .param = p};

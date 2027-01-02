@@ -395,6 +395,18 @@ static bool given_is_previous(const expr *entity)
 // What a call of `to` in `code` brings it. True where that's more than it had.
 static int given_argument(const expr *call, const given_code *to, int arg);
 static bool given_pull_whose(checker *c, given_code *code, const expr *arg, loc at);
+
+// given_add for a call of `to`, which is kept where `code` comes to change what it only read
+static bool given_add_called(given_code *code, const given_need *need, const expr *call, const given_code *to)
+{
+    const given_need *const had = given_find(code, need);
+    const bool changes = need->as.mode == PARAM_MUT && !(had && had->as.mode == PARAM_MUT);
+    const bool more = given_add(code, need, call->at);
+    given_need *const now = changes ? given_find(code, need) : NULL;
+    if (now) now->as.mut_by = to->code, now->as.mut_at = call->at;
+    return more;
+}
+
 static bool given_pull(checker *c, given_code *code, const expr *call, given_code *to)
 {
     const decl *const with = given_with(call);
@@ -428,13 +440,13 @@ static bool given_pull(checker *c, given_code *code, const expr *call, given_cod
             if (need.kind == GIVEN_COMPONENT && need.as.mode == PARAM_MUT) more |= given_changes(code, need.of);
             continue;
         }
-        more |= given_add(code, &need, call->at);
+        more |= given_add_called(code, &need, call, to);
     }
     for (int i = 0; i < to->changes.count; i++) more |= given_changes(code, to->changes.items[i]);
     if (any || (given_in(call)->entity && given_is_maybe(given_in(call)->entity))) { // (A Maybe's is asked for)
         const given_need world = {.kind = GIVEN_WORLD, .asks = to->code, .as = {.mode = holds ? PARAM_MUT : PARAM_READ,
                                   .type_name = str_from("World"), .name = str_from("purrWorld")}};
-        more |= given_add(code, &world, call->at);
+        more |= given_add_called(code, &world, call, to);
     }
     return more;
 }
@@ -2481,7 +2493,11 @@ static void given_write_params(checker *c, given_code *code)
                 own->name_at = need->at;
                 own->given_bound = true;
             }
-            if (own->mode == PARAM_READ && p->mode == PARAM_MUT) own->mode_word = str_from("mut");
+            if (own->mode == PARAM_READ && p->mode == PARAM_MUT) {
+                own->mode_word = str_from("mut");
+                own->mut_by = p->mut_by;
+                own->mut_at = p->mut_at;
+            }
             own->mode = p->mode;
         } else if (need->asks != d) { // Brought by a call: said there, and its type as this file names it
             p->at = p->type_at = p->type_qual_at = p->name_at = need->at;
