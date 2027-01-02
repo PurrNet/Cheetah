@@ -1009,6 +1009,57 @@ PURR_TEST(entity_ordered_cache_publishes_safely_to_concurrent_readers)
 #endif
 
 
+// Worlds copied to and fro, as a rollback does: a copy takes the orders again only where its target hasn't those already
+// (purr_entities.orders_as). Whichever of them changes, asks, settles or is copied next, each order is what sorting the
+// slots gives, and each run of rows is where they are.
+PURR_TEST(entity_orders_of_tables_copied_to_and_fro)
+{
+    enum { TABLES = 4, MOST = 120 };
+    static purr_entities t[TABLES];
+    static purr_entity alive[TABLES][MOST];
+    uint32_t count[TABLES] = {0}, state = 0x2545f491u, made = 0, known = 0;
+    memset(t, 0, sizeof t);
+    const uint32_t sets[4][2] = {{1, 0}, {0, 2}, {2, 3}, {3, 0}}, sizes[4] = {1, 2, 2, 1};
+    for (uint32_t step = 0; step < 30000u; step++)
+    {
+        const uint32_t k = order_roll(&state) % TABLES, what = order_roll(&state) % 16u, which = order_roll(&state) % 4u;
+        if (what < 6u)
+        {
+            const uint32_t from = order_roll(&state) % TABLES;
+            known += from != k && t[k].orders_as && t[k].orders_as == t[from].orders_as;
+            purr_entities_copy(&t[k], &t[from]);
+            memcpy(alive[k], alive[from], sizeof alive[k]);
+            count[k] = count[from];
+        }
+        else if (what < 8u && count[k] < MOST)
+        {
+            const purr_entity key = {1u + order_roll(&state) % 9u, ((uint64_t)order_roll(&state) << 20) | ++made};
+            PURR_REQUIRE(purr_entity_install(&t[k], key));
+            purr_entity_set_location(&t[k], key, (purr_location){order_roll(&state) % 4u, made});
+            alive[k][count[k]++] = key;
+        }
+        else if (what == 8u && count[k])
+        {
+            const uint32_t at = order_roll(&state) % count[k];
+            PURR_REQUIRE(purr_entity_destroy(&t[k], alive[k][at]));
+            alive[k][at] = alive[k][--count[k]];
+        }
+        else if (what == 9u && count[k])
+            purr_entity_set_location(&t[k], alive[k][order_roll(&state) % count[k]], (purr_location){order_roll(&state) % 4u, order_roll(&state) % 500u});
+        else if (what < 12u)
+            purr_entities_settle(&t[k]);
+        else if (what < 14u)
+            PURR_REQUIRE(order_is_the_slots(&t[k], sets[which], sizes[which]));
+        else if (what == 14u)
+            PURR_REQUIRE(spans_are_the_places(&t[k], sets[which], sizes[which]));
+        else if (which == 0u)
+            PURR_REQUIRE(order_is_the_slots(&t[k], NULL, 0));
+    }
+    PURR_CHECK(known > 300u); // (Copies of one it had already)
+    for (uint32_t k = 0; k < TABLES; k++)
+        purr_entities_free(&t[k]);
+}
+
 // Lines written (purr/page.h): a page of slots says which of its slots were written between the hash it had before and
 // the one it has, as each change writes its slot alone (a projection's check of its rows' snaps goes by it)
 #define SLOT_PAGE ((1u << PURR_ENTITY_PAGE_SHIFT) * (uint32_t)sizeof(purr_entity_slot))

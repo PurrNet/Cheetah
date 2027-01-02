@@ -160,6 +160,7 @@ export const PACKET_SECTION = 24;
 export const PACKET_EVENT = 40;
 export const PACKET_EVENT_AGAIN = 4;
 export const PACKET_NONE = 0xffffffff;
+export const PACKET_AGAIN = 2147483648;
 export const PACKET_BYTES = 512;
 export const PACKET_TYPES = 32;
 export const PACKET_SENT = 0;

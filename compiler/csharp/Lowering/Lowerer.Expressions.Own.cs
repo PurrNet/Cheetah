@@ -58,7 +58,7 @@ namespace PurrNet.Cheetah.CSharp
         // `path == other` of two lists: whether they are one object, in C#.
         string SameObjectRefused(BinaryExpressionSyntax b)
         {
-            if (IsNull(b.Left) || IsNull(b.Right) || !(model.GetTypeInfo(b.Left).Type is ITypeSymbol left) || !IsShared(left) || !IsShared(model.GetTypeInfo(b.Right).Type))
+            if (IsNull(b.Left) || IsNull(b.Right) || !(model.GetTypeInfo(b.Left).Type is ITypeSymbol left) || !IsShared(left) || !IsShared(model.GetTypeInfo(b.Right).Type) || IsObject(b.Left, left) && IsObject(b.Right, left))
                 return null;
             string kind = CollectionKind(left);
             return RefuseAt(b, "PCS0155", $"`{Short(b)}` asks whether both are the same {kind} object, and simulated code has no {kind} objects to compare. Compare what is in them, in a loop, or keep an `int` that says which {kind} is meant.");

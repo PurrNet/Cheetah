@@ -230,8 +230,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (Same(model.GetSymbolInfo(Root(target)).Symbol, captured))
                     return true;
             foreach (var call in lf.Under<InvocationExpressionSyntax>())
-                if (call.Expression is MemberAccessExpressionSyntax access && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && Changes(m, access.Expression)
-                    && Same(model.GetSymbolInfo(Root(access.Expression)).Symbol, captured))
+                if (CalledWithin(call) is ExpressionSyntax access && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && Changes(m, access)
+                    && Same(model.GetSymbolInfo(Root(access)).Symbol, captured))
                     return true;
             return false;
         }

@@ -17,9 +17,9 @@ PURR_TEST(a_loop_reads_what_it_wrote_to_an_object_whoever_has_a_copy)
         purr_world_copy(&was, &copied);
         purr_world_tick(&one);
         purr_world_tick(&copied);
-        if (one.Seen.sums.at[t] != want[t] || copied.Seen.sums.at[t] != want[t]) printf("    tick %d: %d, copied %d, not %d\n", t, one.Seen.sums.at[t], copied.Seen.sums.at[t], want[t]);
-        PURR_CHECK(one.Seen.sums.at[t] == want[t]);
-        PURR_CHECK(copied.Seen.sums.at[t] == want[t]);
+        if (one.Seen.sum != want[t] || copied.Seen.sum != want[t]) printf("    tick %d: %d, copied %d, not %d\n", t, one.Seen.sum, copied.Seen.sum, want[t]);
+        PURR_CHECK(one.Seen.sum == want[t]);
+        PURR_CHECK(copied.Seen.sum == want[t]);
         PURR_CHECK(purr_world_hash(&one) == purr_world_hash(&copied));
     }
     purr_world_free(&was);

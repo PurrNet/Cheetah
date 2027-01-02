@@ -1,0 +1,6 @@
+// expect: local 'unused' is never used
+int Warned(int x)
+{
+    var unused = x * 2;
+    return x;
+}

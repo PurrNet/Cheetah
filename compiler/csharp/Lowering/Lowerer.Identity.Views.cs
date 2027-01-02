@@ -74,8 +74,8 @@ namespace PurrNet.Cheetah.CSharp
             var places = Writes(syntax).ToList();
             foreach (var call in syntax.Under<InvocationExpressionSyntax>())
             {
-                if (call.Expression is MemberAccessExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol called && Changes(called, on.Expression))
-                    places.Add(on.Expression);
+                if (CalledWithin(call) is ExpressionSyntax on && model.GetSymbolInfo(call).Symbol is IMethodSymbol called && Changes(called, on))
+                    places.Add(on);
             }
             foreach (var place in places)
             {

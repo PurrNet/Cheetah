@@ -1,7 +1,6 @@
 // Which lists, maps and classes are objects, and whose places keep them: see objects.h.
 #include "objects.h"
 
-#include "mentions.h"
 #include "types.h"
 
 #include <string.h>
@@ -23,41 +22,64 @@ const char *objects_said(const char *text, size_t *length)
     return names;
 }
 
+int objects_values_at(const char *text, const size_t length)
+{
+    static const char is[] = "\n// plain code:";
+    const size_t len = sizeof is - 1;
+    for (size_t at = length; at > len; at--) {
+        if (text[at - len - 1] != '\n' || memcmp(text + at - len - 1, is, len) != 0) continue;
+        int line = 1;
+        for (size_t i = 0; i < at - len; i++) line += text[i] == '\n';
+        return line;
+    }
+    return 0;
+}
+
 bool objects_source(const program *prog, const source *src)
 {
     if (prog->objects_said) return src && src->objects;
     return src && !src->package && strncmp(src->path, "<purr", 5) != 0;
 }
 
-bool objects_unit(const program *prog, const unit *u) { return u && objects_source(prog, u->src); }
+bool objects_unit(const program *prog, const unit *u) { return u && !u->values && objects_source(prog, u->src); }
 
-// Whether the type `name` is a plain value in the language it was written in: C#'s structs and tuples, which its front
-// end lists (`// plain values: Row,Cell`)
-static bool plain_value(const program *prog, const str name)
+// What `names` are in the file `from`: `Row`, `Combat.Cell`, a generic struct, and `List<Row>`, C#'s events. A name with no
+// namespace is the struct outside them all, where there is one, and not one that is nearer to the file
+static void note_plain(const program *prog, const char *names, const unit *from)
 {
-    for (const char *at = prog->plain_values; at && *at;) {
-        const char *end = strchr(at, ',');
-        const int len = end ? (int)(end - at) : (int)strlen(at);
-        if (len == name.len && memcmp(at, name.ptr, (size_t)len) == 0) return true;
-        at = end ? end + 1 : NULL;
+    while (names && *names) {
+        const char *end = strchr(names, ',');
+        int len = end ? (int)(end - names) : (int)strlen(names);
+        const bool list = len > 6 && memcmp(names, "List<", 5) == 0 && names[len - 1] == '>';
+        const str name = list ? (str){names + 5, len - 6} : (str){names, len};
+        decl *d = type_named(prog, NULL, name);
+        if (!d) d = type_named(prog, from, name);
+        if (d) *(list ? &d->plain_lists : &d->is_plain) = true;
+        names = end ? end + 1 : NULL;
     }
-    return false;
 }
 
-bool object_plain_list(const program *prog, const type t)
+void objects_plain(const program *prog)
 {
-    if (t.kind != TY_LIST || !prog->plain_values || !strchr(prog->plain_values, '<')) return false;
-    return plain_value(prog, str_from(type_name(t)));
+    for (int i = 0; i < prog->units.count; i++) {
+        const unit *file = prog->units.items[i];
+        if (!file->outer && !file->values && file->src) note_plain(prog, file->src->plain, file);
+    }
 }
+
+static const decl *as_written(const decl *d) { return d->generic_of ? d->generic_of : d; }
+
+bool object_plain_list(const type t)
+{
+    const type of = t.kind == TY_LIST && t.decl ? t.decl->fields.items[0].type : (type){0};
+    return of.kind == TY_STRUCT && of.decl && as_written(of.decl)->plain_lists;
+}
+
+bool object_plain(const type t) { return object_plain_list(t) || (t.kind == TY_STRUCT && t.decl && as_written(t.decl)->is_plain); }
 
 bool object_class(const program *prog, const decl *d)
 {
-    if (d->generic_of) d = d->generic_of;
+    d = as_written(d);
     return (d->kind == DECL_STRUCT || d->kind == DECL_GENERIC_STRUCT) && !d->builtin && !d->is_local && !d->is_shared
-        && objects_unit(prog, d->unit) && !plain_value(prog, d->name);
-}
-
-bool object_stored(const program *prog, const type t)
-{
-    return prog->objects == OBJECTS_STORED || (prog->objects == OBJECTS_TYPES && type_stored(prog->stored_types, t));
+        && objects_unit(prog, d->unit) && !d->is_plain;
 }

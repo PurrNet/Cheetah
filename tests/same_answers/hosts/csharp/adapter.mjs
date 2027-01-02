@@ -23,7 +23,7 @@
 // A class asked for as another component of the object (`GetComponent<ItBody>()`) is made beside It, on the same object.
 // Every class of a case has that and `transform.localPosition`, which is `Position` in Godot's.
 // `Match.Spawn(new ItBody()).GetComponent<ItBody>()` is another object's, and a method that `Run` calls can wait:
-// `async PurrTask Later() { await Wait.Ticks(1); ... }`.
+// `async PurrTask Later() { await Wait.Ticks(1); ... }`. `[Simulate] void Step()` runs on six ticks after `Run`.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
@@ -33,6 +33,7 @@ import { limited, MOST_MEMORY } from "../../limited.mjs";
 import { purrcSaid } from "../../purrc_said.mjs";
 import effects from "./effects.mjs";
 import * as handed from "./handed.mjs";
+import * as anything from "./objects.mjs";
 import { queries, source as asQueries, smaller as fewerQueries } from "./queries.mjs";
 import * as through from "./through.mjs";
 import * as loops from "../../loops.mjs";
@@ -131,6 +132,7 @@ function file(c, base, run, say) {
     let text = named(c).replace(new RegExp(`(?<!static )\\bclass (${c.name}\\w*)(\\s*:)?`, "g"), (all, name, has) => `partial class ${name}${has ?? base}`);
     if (!/\bvoid Run\(\)/.test(text)) throw Error(`${c.file ?? "generated"} ${c.name}: it has no "void Run()"`);
     if (/\bSay\((?!\$")|\}"\.\w+\(.*;\s*$/.test(text)) throw Error(`${c.file ?? "generated"} ${c.name}: Say takes a $"...", and nothing of it`);
+    if (run.startsWith("public void")) text = text.replace("[Simulate] void Step()", "public override void Step()");
     text = text.replace(/\bvoid Run\(\)/, run).replace(/\bSay\(\$"/g, `${say}($"@@${c.name}|`);
     return USINGS + text;
 }
@@ -147,10 +149,42 @@ const PART = `public struct Vector3
 }
 public class Transform { public Vector3 localPosition; }
 public sealed class LengthAttribute : Attribute { public LengthAttribute(int length) { } }
+public struct int2 { public int x, y; public int2(int x, int y) { this.x = x; this.y = y; } }
+public struct int3 { public int x, y, z; public int3(int x, int y, int z) { this.x = x; this.y = y; this.z = z; } }
+// A grid of the API's, whose cells are what's been set: a struct that names them, as it's there
+public struct Grid2<T> where T : struct
+{
+    Dictionary<(int, int), T> cells;
+    public int2 size;
+    public Grid2(int width, int height) { cells = new(); size = new int2(width, height); }
+    bool Has(int x, int y) => (size.x == 0 || x >= 0 && x < size.x) && (size.y == 0 || y >= 0 && y < size.y);
+    public T this[int x, int y]
+    {
+        get => cells != null && cells.TryGetValue((x, y), out var cell) ? cell : default;
+        set { if (Has(x, y)) (cells ??= new())[(x, y)] = value; }
+    }
+    public T this[int2 at] { get => this[at.x, at.y]; set => this[at.x, at.y] = value; }
+    public void Clear() => cells?.Clear();
+    public IEnumerator<int2> GetEnumerator() { for (int y = 0; y < size.y; y++) for (int x = 0; x < size.x; x++) yield return new int2(x, y); }
+}
+public struct Grid3<T> where T : struct
+{
+    Dictionary<(int, int, int), T> cells;
+    public int3 size;
+    public Grid3(int width, int height, int depth) { cells = new(); size = new int3(width, height, depth); }
+    bool Has(int x, int y, int z) => (size.x == 0 || x >= 0 && x < size.x) && (size.y == 0 || y >= 0 && y < size.y) && (size.z == 0 || z >= 0 && z < size.z);
+    public T this[int x, int y, int z]
+    {
+        get => cells != null && cells.TryGetValue((x, y, z), out var cell) ? cell : default;
+        set { if (Has(x, y, z)) (cells ??= new())[(x, y, z)] = value; }
+    }
+    public void Clear() => cells?.Clear();
+}
 public partial class Part
 {
     Part[] all;
     public Transform transform = new Transform();
+    public virtual void Step() { }
     public T GetComponent<T>() where T : Part => (T)Array.Find(all, one => one is T);
     public bool TryGetComponent<T>(out T found) where T : Part => (found = GetComponent<T>()) != null;
     public static T Made<T>(T first, params Part[] others) where T : Part
@@ -236,18 +270,22 @@ export function csharp(options, { engine, print, nodes }) {
     };
     const stoppedAt = run => (run.status !== 0 || run.over ? [...run.said.matchAll(/^@@(\w+)$/gm)].pop()?.[1] : undefined);
 
+    // What the programs of a kind have together, a file each
+    const common = list => [...new Set(list.map(c => c.by?.common).filter(Boolean))].map((text, i) => [`Common${i}.cs`, USINGS + text]);
+
     async function host(list) {
         const answers = new Map();
         fresh(join(plain, "src"));
         writeFileSync(join(plain, "Plain.csproj"), PLAIN);
         for (const c of list) writeFileSync(join(plain, "src", c.name + ".cs"), file(c, " : Part", "public void Run()", "Console.WriteLine"));
+        for (const [name, text] of common(list)) writeFileSync(join(plain, "src", name), text);
         writeFileSync(join(plain, "src/Part.cs"), USINGS + PART + (nodes?.NODES ?? ""));
         writeFileSync(join(plain, "src/Match.cs"), MATCH);
         for (let left = list; left.length;) {
-            writeFileSync(join(plain, "src/Program.cs"), `${USINGS}static class Program\n{\n    static void One(string name, Action run)\n    {\n        Console.WriteLine("@@" + name);\n`
-                + `        try { run(); for (int turn = 0; turn < 4 && Wait.Turn(); turn++) { } } catch (Exception e) { Console.WriteLine($"@@{name}|throws {e.GetType().Name}"); }\n    }\n    static void Main()\n    {\n`
+            writeFileSync(join(plain, "src/Program.cs"), `${USINGS}static class Program\n{\n    static void One(string name, Part part, Action run)\n    {\n        Console.WriteLine("@@" + name);\n`
+                + `        try { run(); for (int turn = 0; turn < 6; turn++) { if (turn < 4) Wait.Turn(); part.Step(); } } catch (Exception e) { Console.WriteLine($"@@{name}|throws {e.GetType().Name}"); }\n    }\n    static void Main()\n    {\n`
                 + left.filter(makes).map(c => nodes.loads(c.name)).join("")
-                + left.map(c => `        One("${c.name}", () => Part.Made(${made(c)}).Run());\n`).join("") + "    }\n}\n");
+                + left.map(c => `        { var one = Part.Made(${made(c)}); One("${c.name}", one, one.Run); }\n`).join("") + "    }\n}\n");
             const built = start(dotnet, ["build", plain, "-c", "Release", "--nologo", "-v", "q", "-clp:NoSummary"]);
             if (built.status === 0) {
                 const run = await limited(dotnet, [join(plain, "bin/Release/net8.0/Plain.dll")]), at = stoppedAt(run);
@@ -291,6 +329,7 @@ export function csharp(options, { engine, print, nodes }) {
                 of.set(name, c.name);
                 writeFileSync(join(src, name + ".cs"), text);
             }
+        for (const [name, text] of common(list)) writeFileSync(join(src, name), text);
         writeFileSync(join(src, "Starter.cs"), `using PurrNet.Cheetah;\n[assembly: Settings(title = "Same answers", tickRate = 60)]\npublic struct Main : IScene { }\npublic static class Starter\n{\n`
             + `    [On<Events.EarlySpawned>, With<Main>]\n    static void Setup(Events.EarlySpawned spawned)\n    {\n${list.map(c => `        Match.Spawn(${made(c)});\n`).join("")}    }\n}\n`);
         // (What purr built of the last game stays: the engine, which is the same for each)
@@ -365,8 +404,8 @@ export function csharp(options, { engine, print, nodes }) {
         return answers;
     }
 
-    return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp",
-        also: [{ made: handed.handed, source: handed.source, smaller: handed.smaller }, { made: queries, source: asQueries, smaller: fewerQueries },
+    return { traits: { wraps: true, ordered: true, shifts: true, hides: true }, source, host, match, cases: "csharp", lacks: engine === "godot" ? /\bGrid[23]</ : undefined,
+        also: [...(options.shared ? [{ made: anything.objects, source: anything.source, smaller: anything.smaller, common: anything.common, refusable: 0.5 }] : []), { made: handed.handed, source: handed.source, smaller: handed.smaller }, { made: queries, source: asQueries, smaller: fewerQueries },
             { made: through.through, source: through.source, smaller: () => [], refusable: 0.8 },
             { made: (seed, count) => objects.named(seed, count, { loops: "fixed" }), source: objects.csharp, smaller: body => objects.smaller(body, "fixed"), refusable: 0.8 },
             { made: (seed, count) => loops.loops(seed, count, LOOPS), source: loops.csharp, smaller: body => loops.smaller(body, LOOPS) }, ...(nodes ? [nodes.table] : [])], effects };

@@ -60,6 +60,8 @@ namespace PurrNet.Cheetah.CSharp
             StatementSyntax insert = null;
             ExpressionSyntax both = null;
             string why = map != null ? SlotRefused(call, map, key, local, out insert, out both) : null;
+            if (SayCopies && (map == null || why != null || SlotMoves(call, map, insert, local))) // (The list itself, by its name: Lowerer.Sharing.cs)
+                return null;
             if (stale != null && why != null)
                 return RefuseAt(call, "PCS0403", $"`{name}` is a copy in simulated code, so it misses the change `{Short(stale)}` makes ({why}). Ask for it again after that change.");
             if (map == null || why != null)
@@ -198,8 +200,8 @@ namespace PurrNet.Cheetah.CSharp
                 return true;
             }
             foreach (var call in scope.Under<InvocationExpressionSyntax>())
-                if (call.Expression is MemberAccessExpressionSyntax access && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && Changes(m, access.Expression)
-                    && Same(model.GetSymbolInfo(Root(access.Expression)).Symbol, local))
+                if (CalledWithin(call) is ExpressionSyntax access && model.GetSymbolInfo(call).Symbol is IMethodSymbol m && Changes(m, access)
+                    && Same(model.GetSymbolInfo(Root(access)).Symbol, local))
                     return true;
             return false;
         }
@@ -212,10 +214,11 @@ namespace PurrNet.Cheetah.CSharp
                 return false;
             if (local.Type.IsValueType)
             {
-                OutCopyChanged(local);
+                if (!SayCopies)
+                    OutCopyChanged(local);
                 return true;
             }
-            return !ChangedThrough(local) || IsTakenOut(local); // (one taken out is its own: Lowerer.Data.Moved.cs)
+            return SayCopies || !ChangedThrough(local) || IsTakenOut(local); // (one taken out is its own: Lowerer.Data.Moved.cs)
         }
 
         // A struct handed out by `out` (`world.TryGet<Hero>(entity, out var hero)`), then changed through a list it holds: in

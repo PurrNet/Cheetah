@@ -1,0 +1,140 @@
+// Objects with a field of their own kind, in any way they can hold each other: each tick makes some, and gives some fields,
+// lists and maps another or none (embed_knots.c)
+
+struct Knot
+{
+    [Kind("Knot")] int kind;
+    int id;
+    Knot a;
+    Knot b;
+    Two two;
+    List<Knot> many;
+    Map<int, Knot> named;
+    Rope? rope;
+}
+
+// Goes wherever its values do
+struct Two { Knot p; Rope? q; }
+
+struct Rope { int id; Rope? next; Knot end; }
+
+singleton Tangle
+{
+    List<Knot> knots;
+    Knot first;
+    Knot second;
+    Two two;
+    Rope? rope;
+    List<List<Knot>> lists;
+    Map<int, Knot> named;
+    List<int> told;     // What each walk found, for who reads the packet to walk the same
+    int ticks;
+    int ids;
+    int seed;
+}
+
+scene Main { }
+
+int Next(mut Tangle tangle, int below)
+{
+    tangle.seed = (tangle.seed * 1103 + 12345) % 1048573;
+    return tangle.seed / 7 % below;
+}
+
+Knot Some(mut Tangle tangle)
+{
+    int n = Next(tangle, tangle.knots.count + 2);
+    if (n < tangle.knots.count) return tangle.knots[n];
+    if (n == tangle.knots.count) return default;
+    tangle.ids++;
+    var made = Knot { kind = 1, id = tangle.ids };
+    tangle.knots.Add(made);
+    return made;
+}
+
+Rope? Tied(mut Tangle tangle)
+{
+    int n = Next(tangle, 4);
+    if (n == 0) return null;
+    if (n == 1) return tangle.rope;
+    var of = Some(tangle);
+    if (n == 2) return of.rope;
+    tangle.ids++;
+    return Rope { id = tangle.ids, next = tangle.rope, end = of };
+}
+
+void Change(mut Tangle tangle)
+{
+    int i = Next(tangle, tangle.knots.count);
+    int what = Next(tangle, 19);
+    mut var of = tangle.knots[i];
+    if (what == 0) of.a = Some(tangle);
+    else if (what == 1) of.b = Some(tangle);
+    else if (what == 2) of.two.p = Some(tangle);
+    else if (what == 3) of.two.q = Tied(tangle);
+    else if (what == 4 && of.many.count < 4) of.many.Add(Some(tangle));
+    else if (what == 5) of.many.Clear();
+    else if (what == 6) of.many = tangle.knots[Next(tangle, tangle.knots.count)].many;
+    else if (what == 7) of.named[1] = Some(tangle);
+    else if (what == 8) of.named.Clear();
+    else if (what == 9) of.rope = Tied(tangle);
+    else if (what == 10) tangle.first = Some(tangle);
+    else if (what == 11) tangle.second = Some(tangle);
+    else if (what == 12) tangle.two = of.two;
+    else if (what == 13) tangle.rope = Tied(tangle);
+    else if (what == 14) { tangle.lists.Clear(); tangle.lists.Add(of.many); tangle.lists.Add(of.many); }
+    else if (what == 15 && tangle.lists.count > 0) tangle.lists[1] = tangle.lists[0].Copy(); // Another, with the same in it
+    else if (what == 17 && tangle.lists.count > 0) tangle.lists[1] = tangle.lists[0];        // ...and that one again
+    else if (what == 16) tangle.named[1] = Some(tangle);
+    else if (tangle.rope != null) tangle.rope!.end = Some(tangle);
+    if (tangle.knots.count > 9) tangle.knots.RemoveAt(Next(tangle, tangle.knots.count));
+}
+
+// Eight steps from `from`, each by one of its fields, and what they come by
+int Walk(Tangle tangle, int start, Knot from)
+{
+    mut int sum = 0;
+    mut int way = start;
+    mut Knot at = from;
+    for (mut int step = 0; step < 8 && at.kind != 0; step++)
+    {
+        sum = (sum * 31 + at.id) % 1000003;
+        way = (way * 1103 + 12345) % 1048573;
+        int by = way / 7 % 7;
+        if (by == 0) at = at.a;
+        else if (by == 1) at = at.b;
+        else if (by == 2) at = at.two.p;
+        else if (by == 3) at = at.many.count > 0 ? at.many[at.many.count - 1] : default;
+        else if (by == 4) at = at.named.Has(1) ? at.named[1] : default;
+        else if (by == 5) at = at.rope != null ? at.rope!.end : default;
+        else at = at.rope != null && at.rope!.next != null ? at.rope!.next!.end : default;
+    }
+    return sum;
+}
+
+event(EarlySpawned) Setup(with Main, mut Tangle tangle)
+{
+    tangle.seed = 4711;
+    for (mut int i = 1; i <= 4; i++) tangle.knots.Add(Knot { kind = 1, id = i });
+    tangle.ids = 4;
+}
+
+system Tie(mut Tangle tangle)
+{
+    tangle.ticks++;
+    if (tangle.ticks % 97 == 0) { tangle.knots.Clear(); tangle.knots.Add(Knot { kind = 1, id = ++tangle.ids }); }
+    int changes = Next(tangle, 3) * Next(tangle, 4); // (None, in some ticks)
+    for (mut int i = 0; i < changes; i++) Change(tangle);
+    tangle.told.Clear();
+    for (mut int i = 0; i < tangle.knots.count; i++)
+    {
+        for (mut int k = 0; k < 3; k++) tangle.told.Add(Walk(tangle, i * 3 + k, tangle.knots[i]));
+    }
+    tangle.told.Add(Walk(tangle, 91, tangle.first));
+    tangle.told.Add(Walk(tangle, 92, tangle.second));
+    tangle.told.Add(Walk(tangle, 93, tangle.two.p));
+    tangle.told.Add(Walk(tangle, 94, tangle.named.Has(1) ? tangle.named[1] : default));
+}
+
+// plain code:
+// plain values: Tangle,Main,Two

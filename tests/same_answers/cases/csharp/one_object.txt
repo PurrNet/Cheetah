@@ -546,3 +546,48 @@ public class It
     void Pour(ItSlot from, ItSlot to) { to.count += from.count; from.count = 0; }
     void Run() { bag.Add(new ItSlot { count = 4 }); bag.Add(new ItSlot { count = 1 }); j = 1; Pour(bag[i], bag[j]); Say($"{bag[0].count} {bag[1].count}"); i = 1; Pour(bag[i], bag[j]); Say($"{bag[1].count}"); }
 }
+
+### ObjAsked: refused PCS0155
+public class RowAsked { public int n; public List<int> nums = new List<int> { 1 }; public RowAsked Or(RowAsked other) { n++; return other; } }
+public class It
+{
+    RowAsked row; RowAsked other = new RowAsked(); List<int> nums = new List<int> { 1 }; Dictionary<int, RowAsked> by = new Dictionary<int, RowAsked>(); int[] few = new int[2];
+    Queue<int> q = new Queue<int>(); Queue<int> q2 = new Queue<int>(); HashSet<int> tags = new HashSet<int>(); int b(bool x) => x ? 1 : 0;
+    void Run()
+    {
+        Say($"{b(ReferenceEquals(row, other))} {b(object.ReferenceEquals(row, null))} {b(ReferenceEquals(other, other.Or(other)))} {b(ReferenceEquals(other, null))} {other.n}");
+        row = other; Say($"{b(ReferenceEquals(row, other))} {b(ReferenceEquals(row ?? other, other))} {b(ReferenceEquals(row, new RowAsked()))} {b(ReferenceEquals(row.Or(row), row.Or(null)))} {row.n}");
+        var mine = nums; Say($"{b(mine == nums)} {b(other.nums == nums)} {b(mine != nums)} {b(ReferenceEquals(mine, nums))} {b(new List<int> { 1 } == nums)} {b(new List<int>() == nums)} {b(ReferenceEquals(new List<int>(), nums))}");
+        other.nums = nums; Say($"{b(row.nums == nums)}"); row.nums = new List<int>(nums); Say($"{b(row.nums == nums)}");
+        var map = by; map[1] = row; Say($"{b(map == by)} {b(new Dictionary<int, RowAsked>() == by)} {b(by[1] == row)} {b(ReferenceEquals(by[1], row))}");
+        var f = few; Say($"{b(f == few)} {b(new int[2] == few)} {b(f != few)} {b(q == q2)}"); q2 = q; var s = tags; Say($"{b(q == q2)} {b(s == tags)}"); few = new int[2]; Say($"{b(f == few)}");
+    }
+}
+
+### ObjAskedMade: refused PCS0155
+public class ItAsk : object { public int n; public List<int> nums = new List<int> { 1 }; }
+public class It
+{
+    List<ItAsk> rows = new List<ItAsk> { new ItAsk() }; ItAsk row = new ItAsk(); Dictionary<int, int> by = new Dictionary<int, int>(); int calls; int b(bool x) => x ? 1 : 0;
+    List<ItAsk> Rows() { calls++; return rows; } ItAsk Made() { calls++; return new ItAsk(); } List<ItAsk> MadeList() { calls++; return new List<ItAsk>(); }
+    void Run()
+    {
+        Say($"{b(rows.ToList() != rows)} {b(rows == rows.ToList())} {b(rows.ToList() == rows.ToList())} {b(rows.Where(r => r.n > 0).ToList() == rows)} {b(new List<ItAsk>(rows) != Rows())} {calls}");
+        Say($"{b(new ItAsk() == row)} {b(Made() == row)} {b(Made() != Made())} {b(MadeList() == rows)} {b(MadeList() == MadeList())} {calls}");
+        Say($"{b(ReferenceEquals(rows.ToList(), rows))} {b(ReferenceEquals(Rows(), Rows().ToList()))} {b(row.nums.ToArray() != row.nums.ToArray())} {b(new Dictionary<int, int>(by) == by)} {b(row.nums.GetRange(0, 1) == row.nums)} {calls}");
+        Say($"{b((calls > 0 ? rows : rows.ToList()) == rows)} {b((calls < 0 ? rows : rows.ToList()) == rows)} {b(rows[0].nums.ToList() == row.nums)}");
+    }
+}
+
+### ObjPlaceWrites: refused PCS0534
+public class ItTwice : object { public int n; public ItTwice Or(ItTwice other) { n++; return other; } public int Hit(int by) { n += by; return n; } }
+public class It
+{
+    ItTwice[] all = { new ItTwice(), new ItTwice() }, spare = { new ItTwice { n = 20 }, new ItTwice { n = 30 } }; List<ItTwice> rows = new List<ItTwice> { new ItTwice { n = 5 } }; List<ItTwice> more = new List<ItTwice> { new ItTwice { n = 50 } }; ItTwice one; int at; int b(bool x) => x ? 1 : 0;
+    void Run()
+    {
+        one = (all = all)[0].Or((all = all)[0]); Say($"{all[0].n} {all[1].n} {one.n}"); Say($"{(all = all)[1].Hit((all = all)[1].Hit(1))} {all[1].n} {b(one == all[0])}");
+        Say($"{(all = spare)[0].Hit((all = spare)[0].Hit(1))} {all[0].n} {spare[0].n}"); Say($"{(rows = more)[0].Hit((rows = more)[0].Hit(2))} {rows[0].n} {more[0].n}");
+        int got = (rows = rows)[at = 0].Hit((rows = rows)[at = 0].Hit(3)) + at; Say($"{got} {rows[0].n}"); if ((all = all)[0].Hit((all = all)[0].Hit(1)) > 2) Say($"{all[0].n}");
+    }
+}

@@ -59,7 +59,7 @@ import {
 import { countOf } from "./loops.js";
 
 /**
- * For measuring what the simulation's code shares (purrc's `--sharing`): PURR_SAY_COPIES=1 writes `[...a]` as the copy it
+ * For measuring what the simulation's code shares: PURR_SAY_COPIES=1 writes `[...a]` as the copy it
  * is, which Purr says nothing of, as its values are copied wherever they are put. What is refused for sharing an object is
  * then written as it is: which places share one is purrc's to work out.
  */

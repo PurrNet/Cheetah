@@ -1,0 +1,10 @@
+// expect: Grid2<Cell> can't be saved to bytes: its cells hold text or lists. Keep those elsewhere, and a number for each in the cell.
+struct Row { int n; List<int> all; }
+struct Cell { int kind; Row row; }
+singleton Field { Grid2<Cell> cells; List<byte> saved; }
+system Save(mut Field field)
+{
+    field.saved = field.cells.ToBytes();
+}
+scene Main { }
+// plain values: Cell

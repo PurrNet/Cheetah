@@ -536,6 +536,7 @@ static const char *written(const char *format, ...)
 const char *type_name(const type t)
 {
     if (t.kind == TY_STRUCT && t.decl->callable_display) return t.decl->callable_display;
+    if (t.kind == TY_LIST && t.decl->array_length == 1) return written("%s?", type_name(t.decl->fields.items[0].type)); // (plain_one)
     if (t.of) { // Entity<Enemy>, and what holds them: List<Entity<Enemy>>, Entity<Enemy>?, Entity<Enemy>[4], Map<int, Entity<Enemy>>
         const str of = t.of->qualified.len > 0 ? t.of->qualified : t.of->name;
         const type plain = {t.kind, t.decl, NULL};
@@ -603,12 +604,14 @@ const char *type_c_name(const type t)
     return "void";
 }
 
+bool always_object(const decl *d) { return d->is_object && !d->kind_field; }
+
 static bool filled_makes_in(const type t, type_walk *been)
 {
     if (!t.decl) return false;
     if (t.kind == TY_ARRAY) return filled_makes_in(t.decl->fields.items[0].type, been);
     if (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON) return false;
-    if (t.decl->is_object) return true;
+    if (always_object(t.decl)) return true;
     if (t.decl->is_shared || t.decl->optional_of) return false;
     if (!type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) if (filled_makes_in(t.decl->fields.items[i].type, been)) return true;
@@ -641,7 +644,7 @@ static bool default_makes_in(const type t, type_walk *been)
 {
     if (t.kind == TY_ARRAY) return filled_makes(t);
     if (!t.decl || (t.kind != TY_STRUCT && t.kind != TY_COMPONENT && t.kind != TY_EVENT && t.kind != TY_SINGLETON)) return false;
-    if (t.decl->is_object) return true;
+    if (always_object(t.decl)) return true;
     if (t.decl->is_shared || t.decl->optional_of) return false;
     if (!type_walk_new(been, t.decl)) return false;
     for (int i = 0; i < t.decl->fields.count; i++) {

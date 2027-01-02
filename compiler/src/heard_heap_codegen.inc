@@ -68,48 +68,42 @@ static void collect_heard_objects(gen *g)
     }
 }
 
-// A component as the tick started, whose objects nothing reads as they were then yet. Said of what's read
-static void refuse_other_time(const gen *g, const void *source, const decl *component, const loc at, const char *name, const char *who)
+static void previous_types_in(gen *g, const type t, type_walk *been)
 {
-    if (component->kind != DECL_COMPONENT && component->kind != DECL_SINGLETON) return;
+    if (!type_has_shared(t) || !type_walk_new(been, t.decl)) return;
+    if (t.kind == TY_STRUCT && t.decl->is_shared) vec_push(g->previous_types, t.decl);
+    for (int i = 0; i < t.decl->fields.count; i++) previous_types_in(g, t.decl->fields.items[i].type, been);
+}
+
+// The objects in what's read of `source`, a `component` as the tick started
+static void previous_types_of(gen *g, const void *source, const decl *component, type_walk *been)
+{
     path_list paths = {0};
     text_paths(component, "", &paths);
     for (int i = 0; i < paths.count; i++) {
-        if (!path_keeps(&paths.items[i]) || !heard_reads(g, source, paths.items[i].path)) continue;
-        sb what = {0};
-        sb_printf(&what, "%s.%s", name, paths.items[i].path);
-        refuse_kept(at, what.data, paths.items[i].shared != NULL, who);
+        if (path_keeps(&paths.items[i]) && heard_reads(g, source, paths.items[i].path)) previous_types_in(g, heard_path_type(&paths.items[i]), been);
     }
 }
 
-static void refuse_other_times_of(const gen *g, const param *p)
+// Which types have objects that code reads as they were when the tick started, and those they lead to (gen.previous_types): a
+// tick keeps the stores of those (previous_codegen.inc)
+static void collect_previous_objects(gen *g)
 {
-    sb name = {0};
-    sb_printf(&name, STR_FMT, STR_ARG(p->name));
-    if (p->previous) refuse_other_time(g, p, p->type.decl, p->at, name.data, "code that asks for the start of the tick");
-}
-
-static void refuse_other_times(const gen *g)
-{
-    if (!g->prog->uses_shared) return;
+    if (!g->prog->uses_shared || !g->prog->keeps_previous) return;
+    type_walk been = {0};
     for (int i = 0; i < g->prog->decls.count; i++) {
         const decl *d = g->prog->decls.items[i];
         for (int k = 0; k < d->params.count; k++) {
             const param *p = &d->params.items[k];
-            if (p->type.kind == TY_COMPONENT || p->type.kind == TY_SINGLETON) refuse_other_times_of(g, p);
             for (int n = 0; p->type.kind == TY_QUERY && n < p->query.count; n++) {
-                if (param_binding(&p->query.items[n]) && p->query.items[n].type.kind == TY_COMPONENT) refuse_other_times_of(g, &p->query.items[n]);
+                const param *of = &p->query.items[n];
+                if (param_binding(of) && of->previous && of->type.kind == TY_COMPONENT) previous_types_of(g, of, of->type.decl, &been);
             }
         }
     }
     for (int i = 0; i < g->previous_calls.count; i++) {
         const expr *e = g->previous_calls.items[i];
-        bool said = false;
-        for (int k = 0; k < i; k++) said |= g->previous_calls.items[k] == e;
-        if (said || !e->type_decl) continue;
-        sb name = {0};
-        sb_printf(&name, STR_FMT, STR_ARG(e->type_decl->name));
-        refuse_other_time(g, e, e->type_decl, e->at, name.data, "code that asks for the start of the tick");
+        if (e->type_decl && e->type_decl->kind == DECL_COMPONENT) previous_types_of(g, e, e->type_decl, &been);
     }
 }
 

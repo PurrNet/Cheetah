@@ -1,0 +1,10 @@
+// expect: Grid2<Cell> can't be read from bytes: its cells hold text or lists. Keep those elsewhere, and a number for each in the cell.
+struct Row { int n; List<int> all; }
+struct Cell { int kind; Row row; }
+singleton Field { Grid2<Cell> cells; List<byte> saved; }
+system Read(mut Field field)
+{
+    var read = Grid2<Cell>.FromBytes(field.saved);
+}
+scene Main { }
+// plain values: Cell

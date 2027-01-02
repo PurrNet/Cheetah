@@ -1586,9 +1586,9 @@ namespace PurrNet.Cheetah.CSharp
             // A call that changes a value of the simulation's where it is: `velocity.Normalize()`, `scores.Add(1)`
             foreach (var call in line.Node.DescendantNodesAndSelf().OfType<InvocationExpressionSyntax>())
             {
-                if (!(call.Expression is MemberAccessExpressionSyntax access) || !(m.GetSymbolInfo(call).Symbol is IMethodSymbol method) || !Changes(method, access.Expression, m))
+                if (!(CalledWithin(call) is ExpressionSyntax access) || !(m.GetSymbolInfo(call).Symbol is IMethodSymbol method) || !Changes(method, access, m))
                     continue;
-                var place = SimulationPlace(access.Expression, f, line);
+                var place = SimulationPlace(access, f, line);
                 if (place == null)
                     continue;
                 Refuse(line, call, "PCS0541", $"`{method.Name}` changes {place}, and this line also uses `{Brief(FirstAsked(line.Node, m))}`, which isn't simulated. Put the two on separate lines, with `View(() => ...)` around the second.");

@@ -73,7 +73,7 @@ static const char *worker_invalid_expr(const expr *e)
 static const char *worker_invalid_stmt(const stmt *s)
 {
     if (!s) return NULL;
-    if (s->kind == S_VAR && s->type.kind == TY_GRID)
+    if (s->kind == S_VAR && s->type.kind == TY_GRID && !s->remade)
         return "keep a grid in a local. Use the grid parameter directly";
     const expr *values[] = {s->value, s->target, s->cond, s->by, s->offset};
     for (size_t i = 0; i < sizeof values / sizeof *values; i++) {
@@ -128,7 +128,7 @@ static void check_workers(const checker *c)
         for (int k = 0; k < root->params.count; k++) {
             const param *p = &root->params.items[k];
             if (p->given) continue; // Brought by a call, and refused there (given.inc)
-            if (p->type.kind != TY_GRID && !worker_value_type(p->type, 0))
+            if (p->type.kind == TY_GRID ? holds_heap(p->type.decl->fields.items[0].type) : !worker_value_type(p->type, 0))
                 diag_error_rule(p->at, "a worker can't take %s. Pass the data it needs instead", type_name(p->type));
         }
         VEC(const decl *) seen = {0};

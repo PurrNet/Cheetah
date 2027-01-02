@@ -1,0 +1,155 @@
+Lines that read one list and change another, where both are the same list by two names, and lines whose own argument puts
+another list where they have theirs. .NET adds as many as a list had when it's added to itself, and had looked up the
+list before it worked out what goes in.
+
+### OneListAdded: refused PCS0402
+public class It
+{
+    List<int> a = new List<int> { 1, 2 }; List<int> b; List<List<int>> all = new List<List<int>>();
+    static string Of(List<int> xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    List<int> Same(List<int> of) => of;
+    void Put(List<int> into, List<int> from) { into.AddRange(from); }
+    void Run()
+    {
+        b = a; a.AddRange(b); Say($"{Of(a)}");
+        b.AddRange(Same(a)); Say($"{Of(b)}");
+        a = new List<int> { 3 }; all.Add(a); all.Add(a); all[0].AddRange(all[1]); Say($"{Of(a)}");
+        Put(a, a); Say($"{Of(a)}");
+        var c = a; c.AddRange(a); Say($"{Of(c)} {a.Count}");
+        b = new List<int> { 7 }; Put(a, b); Put(b, a); Say($"{Of(a)} {Of(b)}");
+    }
+}
+
+### OneListInserted: refused PCS0402
+public class It
+{
+    List<int> a = new List<int> { 1, 2, 3 }; List<int> b;
+    static string Of(List<int> xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    void Put(List<int> into, int at, List<int> from) { into.InsertRange(at, from); }
+    void Run()
+    {
+        b = a; a.InsertRange(1, b); Say($"{Of(a)}");
+        a = new List<int> { 1, 2, 3 }; Put(a, 0, a); Say($"{Of(a)}");
+        a = new List<int> { 1, 2, 3 }; Put(a, 3, a); Say($"{Of(a)}");
+        a = new List<int> { 1, 2, 3 }; a.InsertRange(2, a); Say($"{Of(a)}");
+        b = new List<int> { 8, 9 }; Put(a, 2, b); Say($"{Of(a)} {Of(b)}");
+    }
+}
+
+### OneSetChanged: refused PCS0402
+public class It
+{
+    HashSet<int> a = new HashSet<int> { 1, 2, 3, 4 }; HashSet<int> b;
+    void Put(HashSet<int> into, HashSet<int> from) { into.UnionWith(from); }
+    void Take(HashSet<int> into, HashSet<int> from) { into.ExceptWith(from); }
+    void Keep(HashSet<int> into, HashSet<int> from) { into.IntersectWith(from); }
+    void Flip(HashSet<int> into, HashSet<int> from) { into.SymmetricExceptWith(from); }
+    void Run()
+    {
+        Put(a, a); Say($"{a.Count}"); Keep(a, a); Say($"{a.Count}"); b = a; Take(a, b); Say($"{a.Count} {b.Count}");
+        a = new HashSet<int> { 1, 2, 3, 4 }; Flip(a, a); Say($"{a.Count}");
+        a = new HashSet<int> { 1, 2, 3, 4 }; b = new HashSet<int> { 3, 4, 5 }; Flip(a, b); Say($"{a.Count} {b.Count}"); Take(b, a); Say($"{b.Count}"); Put(a, b); Keep(b, a); Say($"{a.Count} {b.Count}");
+    }
+}
+
+### OneArrayMoved: refused PCS0402
+public class It
+{
+    int[] a = new int[] { 1, 2, 3, 4, 5 }; int[] b;
+    static string Of(int[] xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    void Move(int[] from, int at, int[] to, int start, int count) { System.Array.Copy(from, at, to, start, count); }
+    void Run()
+    {
+        b = a; System.Array.Copy(a, 0, b, 1, 4); Say($"{Of(a)}");
+        Move(a, 1, a, 0, 4); Say($"{Of(a)}"); Move(b, 0, a, 2, 3); Say($"{Of(a)}");
+        b = new int[] { 9, 8, 7 }; Move(b, 0, a, 1, 3); Move(a, 2, b, 0, 2); Say($"{Of(a)} {Of(b)}");
+    }
+}
+
+### ChainOverItself: refused PCS0534
+public class RowChained { public int n; }
+public class It
+{
+    List<int> a = new List<int> { 1, 2, 3 }; List<int> b; List<int> e = new List<int> { 8 }; HashSet<int> s = new HashSet<int> { 1, 2, 3 }; HashSet<int> t;
+    List<RowChained> rows = new List<RowChained>(); List<RowChained> rows2; List<List<int>> all = new List<List<int>>();
+    static string Of(List<int> xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    static int Sum(HashSet<int> xs) { int n = 0; foreach (var x in xs) n += x * x; return n; }
+    List<int> Same(List<int> xs) => xs;
+    void Put(List<int> into, List<int> from, List<int> more)
+    {
+        into.AddRange(from.Skip(1).ToList()); Say($"{Of(into)}");
+        into.AddRange(from.Where(x => x > 1).ToList()); Say($"{Of(into)}");
+        into.AddRange(from.Skip(into.Count - 2).Select(x => x + 10).ToList()); Say($"{Of(into)}");
+        into.AddRange(more.Concat(from).ToList()); Say($"{Of(into)}");
+        into.AddRange(more.Concat(from).Concat(more).Where(x => x > 2).Select(x => x - 1).ToList()); Say($"{Of(into)}");
+        into.AddRange(from.OrderBy(x => -x).Take(3).ToList()); Say($"{Of(into)}");
+        into.AddRange(from.Where(x => x > 0).Reverse().Take(2).ToList()); Say($"{Of(into)}");
+    }
+    void Run()
+    {
+        b = a; Put(a, b, e); Put(e, e, a);
+        a = new List<int> { 1, 2 }; b = a; a.AddRange(Same(b).Skip(1).ToList()); Say($"{Of(b)}");
+        all.Add(a); all.Add(e); all.Add(a); a.AddRange(all.SelectMany(x => x).Where(x => x < 3).ToList()); Say($"{Of(b)}");
+        t = s; s.UnionWith(t.Select(x => x + 1).ToList()); Say($"{s.Count} {Sum(t)}");
+        s.UnionWith(t.Where(x => x > 1)); Say($"{s.Count} {Sum(t)}");
+        s.ExceptWith(t.Where(x => x > 2).ToList()); Say($"{s.Count} {Sum(t)}");
+        rows.Add(new RowChained { n = 4 }); rows.Add(new RowChained { n = 5 }); rows2 = rows;
+        rows.AddRange(rows2.Skip(0).ToList()); rows[2].n = 9; Say($"{rows2.Count} {rows[0].n} {rows2[3].n}");
+        rows2.AddRange(rows.Where(r => r.n > 5).ToList()); rows[5].n++; Say($"{rows.Count} {rows2[0].n}");
+    }
+}
+
+### PickedInItsLoop: refused PCS0534
+public class GemInLoop { public int v; public int Hit(int by) { v += by; return v % 2; } }
+public class RowInLoop { public int n; public List<GemInLoop> gems = new List<GemInLoop>(); }
+public class It
+{
+    GemInLoop gem = new GemInLoop { v = 3 }; RowInLoop row = new RowInLoop { n = 1 }; RowInLoop other = new RowInLoop { n = 2 }; List<RowInLoop> rows = new List<RowInLoop>();
+    Dictionary<int, RowInLoop> by = new Dictionary<int, RowInLoop>(); RowInLoop[] two = new RowInLoop[2];
+    void Run()
+    {
+        row.gems.Add(gem); row.gems.Add(new GemInLoop { v = 8 }); rows.Add(row); rows.Add(other);
+        foreach (var _ in row.gems) by[1] = rows[gem.Hit(4)];
+        for (int i = 0; i < row.gems.Count; i++) by[2] = rows[gem.Hit(3)];
+        Say($"{by[1].n} {by[2].n} {gem.v}");
+        foreach (var each in row.gems)
+        {
+            by[1] = rows[gem.Hit(4)]; Say($"{by[1].n} {gem.v} {each.v}");
+            two[gem.Hit(1)] = rows[gem.Hit(2)]; Say($"{two[0]?.n ?? 7} {two[1]?.n ?? 7} {rows.Count}");
+            rows[gem.Hit(1)].n += rows[gem.Hit(1)].n + each.v; Say($"{row.n} {other.n}");
+        }
+        for (int i = 0; i < rows.Count; i++) { by[i] = rows[rows[i].n % 2]; rows[i] = rows[gem.Hit(i)]; Say($"{by[i].n} {rows[i].n}"); }
+    }
+}
+
+### LineMovesItsList: refused PCS0536
+public class It
+{
+    List<int> a = new List<int> { 1, 2 }; List<int> b; HashSet<int> s = new HashSet<int> { 1, 2 }; Dictionary<int, int> d = new Dictionary<int, int>();
+    static string Of(List<int> xs) { string t = ""; foreach (var x in xs) t += x + ","; return t; }
+    List<int> Other() { a = new List<int> { 5 }; return a; }
+    int Turned() { d = new Dictionary<int, int> { { 9, 9 } }; return 4; }
+    void Run()
+    {
+        b = a; a.AddRange((a = new List<int> { 3, 4 })); Say($"{Of(a)} {Of(b)}");
+        b = a; a.AddRange(Other()); Say($"{Of(a)} {Of(b)}");
+        b = a; a.InsertRange(0, Other()); Say($"{Of(a)} {Of(b)}");
+        var c = b; c.AddRange((c = new List<int> { 6 })); Say($"{Of(c)} {Of(b)}");
+        var t = s; s.UnionWith((s = new HashSet<int> { 7 })); Say($"{s.Count} {t.Count}");
+        var e = d; d.TryAdd(1, Turned()); Say($"{d.Count} {e.Count} {(e.ContainsKey(1) ? 1 : 0)}");
+        b = a; a.Add(Other().Count); Say($"{Of(a)} {Of(b)}");
+        b = a; a.Insert(0, Other().Count); Say($"{Of(a)} {Of(b)}");
+    }
+}
+
+### AskedOfNulls: refused PCS0535
+public class GemLookedFor { public int hp; }
+public class It
+{
+    GemLookedFor held; GemLookedFor other = new GemLookedFor { hp = 2 };
+    void Run()
+    {
+        Say($"{new List<GemLookedFor> { null, null }.IndexOf(held)} {new List<GemLookedFor> { null }.IndexOf(other)} {(new List<GemLookedFor> { null }.Contains(held) ? 1 : 0)} {new List<GemLookedFor>().IndexOf(held)}");
+        Say($"{new List<GemLookedFor> { null, other }.IndexOf(other)} {new List<GemLookedFor> { null, null }.Count} {new List<GemLookedFor>().Count} {new List<int>().IndexOf(3)}");
+    }
+}

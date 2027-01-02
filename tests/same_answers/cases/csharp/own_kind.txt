@@ -1,0 +1,187 @@
+A class that has its own kind in it: each place has an object or none, and can have the one it's in. `this` is a name of
+the object its method is called on.
+
+### NodeNext: refused PCS0547
+public class ItNode : object { public int v; public ItNode next; }
+public class It
+{
+    ItNode head;
+    void Run()
+    {
+        for (int i = 0; i < 4; i++) head = new ItNode { v = i, next = head };
+        int sum = 0; for (var at = head; at != null; at = at.next) sum = sum * 10 + at.v;
+        Say($"{sum}");
+    }
+}
+
+### NodeChildren: refused PCS0548
+public class ItNode : object { public int v; public List<ItNode> under = new List<ItNode>(); }
+public class It
+{
+    ItNode root = new ItNode { v = 1 };
+    int Sum(ItNode of) { int s = of.v; foreach (var one in of.under) s += Sum(one); return s; }
+    void Run()
+    {
+        var a = new ItNode { v = 10 }; root.under.Add(a); a.under.Add(new ItNode { v = 100 }); a.v++;
+        Say($"{Sum(root)} {root.under[0].under.Count}");
+    }
+}
+
+### NodeBoth: refused PCS0548
+public class ItNode : object { public int v; public ItNode prev, next; }
+public class It
+{
+    ItNode first, last;
+    void Put(int v) { var one = new ItNode { v = v, prev = last }; if (last != null) last.next = one; else first = one; last = one; }
+    void Run()
+    {
+        Put(1); Put(2); Put(3); last.prev.v = 9;
+        Say($"{first.next.v} {(last.prev == first.next ? 1 : 0)} {(first.prev == null ? 1 : 0)} {(last.next == null ? 1 : 0)}");
+        var gone = first.next; gone.prev.next = gone.next; gone.next.prev = gone.prev;
+        Say($"{first.next.v} {last.prev.v}");
+    }
+}
+
+### NodeParent: refused PCS0548
+public class ItNode : object { public int v; public ItNode up; public List<ItNode> under = new List<ItNode>(); public void Put(ItNode one) { one.up = this; under.Add(one); } public int Deep() { return up == null ? 0 : up.Deep() + 1; } }
+public class It
+{
+    ItNode root = new ItNode { v = 1 };
+    void Run() { var a = new ItNode { v = 2 }; var b = new ItNode { v = 3 }; root.Put(a); a.Put(b); b.up.up.v = 7; Say($"{root.v} {b.Deep()}"); }
+}
+
+### NodeTwoKinds: refused PCS0547
+public class ItA : object { public int v; public ItB other; }
+public class ItB : object { public int w; public ItA other; }
+public class It
+{
+    ItA a = new ItA { v = 1 };
+    void Run() { a.other = new ItB { w = 2, other = a }; a.other.other.v = 5; Say($"{a.v} {a.other.w}"); }
+}
+
+### NodeMap: refused PCS0547
+public class ItNode : object { public int v; public Dictionary<int, ItNode> by = new Dictionary<int, ItNode>(); }
+public class It
+{
+    ItNode root = new ItNode();
+    void Run() { root.by[3] = new ItNode { v = 4 }; root.by[3].by[1] = root; root.by[3].by[1].v = 8; Say($"{root.v} {root.by[3].by.Count}"); }
+}
+
+### NodeLastOf: refused PCS0547
+public class ItNode : object { public int v; public ItNode next; public ItNode Last() { var at = this; while (at.next != null) at = at.next; return at; } }
+public class It
+{
+    ItNode head = new ItNode { v = 1 };
+    void Run()
+    {
+        head.Last().next = new ItNode { v = 2 }; head.Last().next = new ItNode { v = 3 }; head.Last().v += 10;
+        Say($"{head.next.v} {head.next.next.v} {(head.next.next.Last() == head.Last() ? 1 : 0)} {(head.Last() == head ? 1 : 0)}");
+    }
+}
+
+### NodeChain: refused PCS0547
+public class ItNode : object { public int v; public ItNode next; }
+public class It
+{
+    ItNode head = new ItNode { v = 1, next = new ItNode { v = 2, next = new ItNode { v = 3 } } };
+    void Run()
+    {
+        Say($"{head.next?.next?.v ?? -1} {head.next?.next?.next?.v ?? -1}");
+        head.next.next.next = head; int sum = 0; var at = head; for (int i = 0; i < 7; i++) { sum += at.v; at = at.next; } Say($"{sum} {at.v}");
+        ItNode back = null; at = head; for (int i = 0; i < 3; i++) { var next = at.next; at.next = back; back = at; at = next; }
+        Say($"{back.v} {back.next.v} {back.next.next.v} {(back.next.next.next == null ? 1 : 0)}");
+    }
+}
+
+### NodeThisTold: refused PCS0548
+public class ItNode : object
+{
+    public int v; public ItNode up; public List<ItNode> all = new List<ItNode>();
+    public ItNode Join(List<ItNode> to) { to.Add(this); return this; }
+    public bool Is(ItNode other) => this == other;
+    public int In(List<ItNode> of) => of.IndexOf(this);
+    public void Hand() { Take(this, 4); } void Take(ItNode one, int n) { one.v += n; v *= 2; }
+    public ItNode Best(ItNode other) => other != null && other.v > v ? other : this;
+}
+public class It
+{
+    List<ItNode> row = new List<ItNode>();
+    void Run()
+    {
+        var a = new ItNode { v = 1 }; var b = new ItNode { v = 2 }; a.Join(row).v = 5; b.Join(row).Join(row); row[2].v++;
+        Say($"{a.v} {b.v} {row.Count} {(a.Is(row[0]) ? 1 : 0)} {(a.Is(b) ? 1 : 0)} {b.In(row)} {a.In(row)}");
+        a.Hand(); a.Best(b).v = 50; a.Best(null).v = 60; b.Best(a).v++; Say($"{a.v} {b.v} {row[0].v} {row[1].v}");
+    }
+}
+
+### NodeNewPut: refused PCS0547
+public class ItNode : object { public int v; public ItNode up; public List<ItNode> under = new List<ItNode>(); public ItNode Put(ItNode one) { one.up = this; under.Add(one); return this; } }
+public class It
+{
+    ItNode leaf = new ItNode { v = 3 };
+    void Run() { new ItNode { v = 1 }.Put(leaf); Say($"{leaf.up.v} {leaf.up.under.Count}"); var top = new ItNode { v = 2 }.Put(leaf); top.v = 9; Say($"{leaf.up.v} {(top.under[0] == leaf ? 1 : 0)} {leaf.up.under.Count}"); }
+}
+
+### NodeKinds: refused PCS0548
+public abstract class ItPart : object { public int v; public ItPart next; public abstract int Sum(); public ItPart Then(ItPart one) { next = one; return this; } }
+public class ItBig : ItPart { public int extra; public override int Sum() => v * 10 + extra + (next == null ? 0 : next.Sum()); }
+public class ItSmall : ItPart { public ItPart from; public override int Sum() { if (next != null) { next.v++; return v + next.Sum(); } return v; } public void Mark() { from = this; from.v++; } }
+public class It
+{
+    ItPart head = new ItBig { v = 1, extra = 2 };
+    void Run()
+    {
+        var small = new ItSmall { v = 3 }; head.Then(small); small.Then(new ItBig { v = 4 }); Say($"{head.Sum()} {head.Sum()}");
+        small.Mark(); small.from.v = 8; Say($"{small.v} {((ItSmall)head.next).from.v} {(head.next == small ? 1 : 0)} {(small.from == small ? 1 : 0)}");
+    }
+}
+
+### NodeTree: refused PCS0547
+public class ItNode : object
+{
+    public int key, n; public ItNode left, right;
+    public void Put(int k) { if (k == key) { n++; return; } if (k < key) { if (left == null) left = new ItNode { key = k }; else left.Put(k); } else if (right == null) right = new ItNode { key = k }; else right.Put(k); }
+    public int Depth() { int l = left?.Depth() ?? 0, r = right?.Depth() ?? 0; return 1 + (l > r ? l : r); }
+}
+public class It
+{
+    ItNode root;
+    string Text(ItNode of) => of == null ? "." : $"{Text(of.left)}{of.key}:{of.n}{Text(of.right)}";
+    void Run() { foreach (var k in new[] { 5, 2, 8, 1, 5, 9, 2, 3 }) { if (root == null) root = new ItNode { key = k }; else root.Put(k); } Say($"{Text(root)} {root.Depth()}"); root.left = root.left.right; Say($"{Text(root)} {root.Depth()}"); }
+}
+
+### NodeInStruct: refused PCS0534
+public struct ItLink { public int n; public ItNode to; }
+public class ItNode : object { public int v; public ItLink link; public List<ItLink> links = new List<ItLink>(); }
+public class It
+{
+    ItNode a = new ItNode { v = 1 };
+    void Run() { var b = new ItNode { v = 2 }; a.link = new ItLink { n = 1, to = b }; b.link.to = a; b.link.to.v = 7; a.links.Add(a.link); a.links[0].to.v = 6; Say($"{a.v} {b.v} {a.link.to.link.to.v} {(b.links.Count == 0 ? 1 : 0)}"); }
+}
+
+### NodeTwoFamilies: refused PCS0547
+public abstract class ItOther : object { public ItShape s; public int v; }
+public class ItBig : ItOther { }
+public abstract class ItShape : object { public ItOther o; public int w; }
+public class ItCircle : ItShape { public int r; }
+public class It
+{
+    ItOther one = new ItBig { v = 3 };
+    void Run() { one.s = new ItCircle { o = one, w = 2 }; one.s.o.v = 8; Say($"{one.v} {one.s.w} {(one.s.o == one ? 1 : 0)}"); }
+}
+
+### NodeNextOr: refused PCS0547
+public class ItRow : object { public int n; public ItRow next; public ItGem gem; }
+public class ItGem : object { public int v; public ItRow home; }
+public class It
+{
+    ItRow row; ItGem gem;
+    void Run()
+    {
+        row = new ItRow { n = 1, gem = new ItGem { v = 5 } }; gem = new ItGem { v = 7 };
+        var made = new ItRow { n = 3 }; row = made?.next ?? row; Say($"{row.n}");
+        var named = gem; var of = (named?.home ?? row).gem; Say($"{(of == null ? -1 : of.v)}");
+        var other = made?.next ?? row; other.n += 4; Say($"{row.n} {(made?.next == null ? 1 : 0)}");
+        made.next = row; (made?.next ?? made).n++; Say($"{row.n} {made.n}");
+    }
+}

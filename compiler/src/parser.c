@@ -732,7 +732,7 @@ static expr *parse_primary(parser *p)
         int look = 1;
         bool lambda = peek_at(p, look)->kind == T_RPAREN;
         while (!lambda) {
-            if (peek_at(p, look)->kind == T_MUT) look++;
+            if (peek_at(p, look)->kind == T_MUT && word_is(peek_at(p, ++look), "purr_ref")) look++;
             const int end = skip_type(p, look);
             if (end < 0 || peek_at(p, end)->kind != T_IDENT) break;
             look = end + 1;
@@ -747,6 +747,7 @@ static expr *parse_primary(parser *p)
             if (!at(p, T_RPAREN)) do {
                 param a = {0};
                 const token *mut = at(p, T_MUT) ? advance(p) : NULL;
+                a.place = mut && accept_ref(p);
                 a.type_ref = parse_type(p, "a lambda parameter type");
                 a.type_name = a.type_ref->text;
                 a.type_at = a.type_ref->name_at;
@@ -2238,7 +2239,9 @@ static void parse_routine_param_list(parser *p, decl *m)
                           "Show(health); }'");
                 longjmp(p->fail, 1);
             }
-            prm.ref = accept_ref(p);
+            const bool ref = accept_ref(p);
+            prm.place = ref && mut;
+            prm.ref = ref && !mut;
             if (prm.ref) p->prog->uses_givens = true; // (given_read_edit)
             prm.function_param = true;
             const type_ref *type = parse_decl_type(p, "parameter type");
@@ -3618,6 +3621,13 @@ static bool parse_file_impl(program *prog, const source *src, token *toks, const
             continue;
         }
         const token *t = peek(&p);
+        if (src->values_at && t->at.line > src->values_at && !p.unit->values && !p.unit->outer) { // (The rest of the file: objects.h)
+            unit *const rest = NEW(unit);
+            *rest = *p.unit;
+            rest->values = true;
+            vec_push(prog->units, rest);
+            p.unit = rest;
+        }
         // '}' ends the namespace block it's in
         if (t->kind == T_RBRACE && p.unit->outer) {
             if (p.pending.count > 0) {

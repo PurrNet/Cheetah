@@ -573,13 +573,15 @@ const purr_entity *purr_entities_ordered(const purr_entities *entities, uint32_t
     order_lock(t);
     if (t->order_log)
         order_update(t, &t->ordered, t->order_log->full_at, NULL, 0);
-    if (t->order_log)
+    if (t->order_log && (t->order_log->full_at != order_log_end(t) || t->order_log->full_idle))
     {
+        t->orders_as = 0u;
         t->order_log->full_at = order_log_end(t);
         t->order_log->full_idle = 0;
     }
     if (!t->ordered)
     {
+        t->orders_as = 0u;
         uint32_t n = 0;
         for (uint32_t at = 0; at < t->next_unused; at++)
             n += purr_entity_slot_of(t, at)->state == PURR_ENTITY_ALIVE;
@@ -648,6 +650,8 @@ static struct purr_entity_filtered_order *filtered_ordered(purr_entities *t, con
         __atomic_store_n(&t->filtered_order, f, __ATOMIC_RELEASE); // (Read with no lock: spans_ready)
     }
     order_update(t, &f->order, f->at, f->archetypes, n);
+    if (!f->order || f->at != order_log_end(t) || f->idle)
+        t->orders_as = 0u;
     f->at = order_log_end(t);
     f->idle = 0;
     if (!f->order)
@@ -748,6 +752,7 @@ const purr_entity_span *purr_entities_ordered_archetype_spans(const purr_entitie
     const uint64_t moves = __atomic_load_n(&t->moves, __ATOMIC_ACQUIRE);
     if (f && f->runs && f->runs_at != moves && !arches_moved_since(t, f->archetypes, n, f->runs_at))
     {
+        t->orders_as = 0u;
         __atomic_store_n(&f->runs_at, moves, __ATOMIC_RELEASE);
         if (f->order)
         {
@@ -758,6 +763,7 @@ const purr_entity_span *purr_entities_ordered_archetype_spans(const purr_entitie
     if (!f || !f->runs || f->runs_at != moves)
     {
         f = filtered_ordered(t, arches, n);
+        t->orders_as = 0u;
         const struct purr_entity_order *order = f->order;
         uint32_t room = 16u, made = 0;
         struct purr_entity_spans *runs = purr_alloc(sizeof *runs + (size_t)room * sizeof *runs->run);
@@ -1209,6 +1215,7 @@ static purr_entity_slot *slot_to_snap(purr_entities *t, uint32_t index)
 static purr_entity_slot *slot_to_change(purr_entities *t, uint32_t index)
 {
     __atomic_store_n(&t->moves, t->moves + 1u, __ATOMIC_RELEASE);
+    t->orders_as = 0u;
     return slot_to_snap(t, index);
 }
 
@@ -1269,6 +1276,8 @@ void purr_entities_settle(purr_entities *t)
         const uint64_t end = log->first + log->count;
         uint64_t least = end;
         bool dropped_order = false;
+        if (log->count)
+            t->orders_as = 0u;
         if (t->ordered && log->full_at != end)
         {
             if (log->full_at < log->first || ++log->full_idle > ORDER_IDLE_MOST)
@@ -1863,36 +1872,15 @@ uint32_t purr_entity_snaps(const purr_entities *t, purr_entity e)
     return at == UINT32_MAX ? 0 : slot_of(t, at)->snaps;
 }
 
-void purr_entities_copy(purr_entities *to, const purr_entities *from)
+static uint64_t orders_numbered; // purr_entities.orders_as: how many there were
+
+// `to`'s orders, runs of rows and changes they have yet to take in become `source`'s. Under the source's order lock.
+static void orders_copy(purr_entities *to, const purr_entities *source)
 {
-    if (to == from)
-        return;
-    const uint32_t shared_pages = from->pages < to->pages ? from->pages : to->pages;
-    for (uint32_t p = 0; p < shared_pages; p++)
-    {
-        if (to->page[p] != from->page[p])
-        {
-            purr_page_retain(from->page[p]);
-            purr_page_release(to->page[p], 1);
-        }
-    }
-    for (uint32_t p = shared_pages; p < from->pages; p++)
-        purr_page_retain(from->page[p]);
-    for (uint32_t p = shared_pages; p < to->pages; p++)
-        purr_page_release(to->page[p], 1);
-    retired_free(to->retired_order);
-    to->retired_order = NULL;
-    retired_runs_free(to->retired_spans);
-    to->retired_spans = NULL;
-    rooms_settle(to);
     struct purr_entity_filtered_order *reuse = to->filtered_order;
     to->filtered_order = NULL;
-    // The orders made of `from` as it is are the copy's too: the same entities in the same slots. A world that's
-    // copied each tick (a predicting client's, a server's kept ticks) would otherwise sort every entity it has
-    // again for each system and query, each tick, though nothing came or went.
-    purr_entities *source = (purr_entities *)from; // Its orders are derived: see purr_entities_ordered
-    order_lock(source);
-    // ...and so are the ones that have yet to take in changes made since, with those changes, where they're few
+    to->orders_as = source->orders_as;
+    // The ones that have yet to take in changes made since are copied with those changes, where they're few
     // (ORDER_COPY_MOST): the copy takes them in as its source would. A copy of a table nothing settles (a world
     // kept and changed, never ticked) copies no more than that of them.
     const struct purr_entity_order_log *had = source->order_log;
@@ -1908,7 +1896,10 @@ void purr_entities_copy(purr_entities *to, const purr_entities *from)
                 least = f->at;
         }
         if (end - least > ORDER_COPY_MOST)
+        {
             least = end;
+            to->orders_as = 0u; // It has fewer
+        }
         struct purr_entity_order_log *log = to->order_log;
         if (!log)
             log = to->order_log = purr_alloc_zeroed(1, sizeof *log);
@@ -1999,6 +1990,70 @@ void purr_entities_copy(purr_entities *to, const purr_entities *from)
     if (to->arch_moves_count > source->arch_moves_count)
         memset(to->arch_moves + source->arch_moves_count, 0,
                (size_t)(to->arch_moves_count - source->arch_moves_count) * sizeof *to->arch_moves);
+}
+
+#ifdef PURR_HEAP_CHECKS
+// Two tables that say they have the same orders do. (A copy leaves out a subset whose order its source let go of)
+static const struct purr_entity_filtered_order *with_order(const struct purr_entity_filtered_order *f)
+{
+    while (f && !f->order)
+        f = f->next;
+    return f;
+}
+static void orders_check(const purr_entities *a, const purr_entities *b)
+{
+    const struct purr_entity_filtered_order *f = with_order(a->filtered_order), *g = with_order(b->filtered_order);
+    while (f && g && f->order == g->order && f->runs == g->runs && f->runs_at == g->runs_at && f->at == g->at && f->idle == g->idle
+           && f->count == g->count && !memcmp(f->archetypes, g->archetypes, (size_t)f->count * sizeof *f->archetypes))
+    {
+        f = with_order(f->next);
+        g = with_order(g->next);
+    }
+    const char *const differs = f || g ? "a subset" : a->ordered != b->ordered ? "the order of all" : order_log_end(a) != order_log_end(b) ? "the changes since"
+                                : a->moves != b->moves || a->arch_moves_high != b->arch_moves_high ? "the count of writes" : NULL;
+    if (!differs)
+        return;
+    fprintf(stderr, "purr: two tables of entities say they have the same orders, and differ in %s (PURR_HEAP_CHECKS)\n", differs);
+    abort();
+}
+#endif
+
+void purr_entities_copy(purr_entities *to, const purr_entities *from)
+{
+    if (to == from)
+        return;
+    const uint32_t shared_pages = from->pages < to->pages ? from->pages : to->pages;
+    for (uint32_t p = 0; p < shared_pages; p++)
+    {
+        if (to->page[p] != from->page[p])
+        {
+            purr_page_retain(from->page[p]);
+            purr_page_release(to->page[p], 1);
+        }
+    }
+    for (uint32_t p = shared_pages; p < from->pages; p++)
+        purr_page_retain(from->page[p]);
+    for (uint32_t p = shared_pages; p < to->pages; p++)
+        purr_page_release(to->page[p], 1);
+    retired_free(to->retired_order);
+    to->retired_order = NULL;
+    retired_runs_free(to->retired_spans);
+    to->retired_spans = NULL;
+    rooms_settle(to);
+    // The orders made of `from` as it is are the copy's too: the same entities in the same slots. A world that's
+    // copied each tick (a predicting client's, a server's kept ticks) would otherwise sort every entity it has
+    // again for each system and query, each tick, though nothing came or went.
+    purr_entities *source = (purr_entities *)from; // Its orders are derived: see purr_entities_ordered
+    order_lock(source);
+    if (!source->orders_as)
+        source->orders_as = __atomic_add_fetch(&orders_numbered, UINT64_C(1), __ATOMIC_RELAXED);
+    const bool same_orders = to->orders_as == source->orders_as; // (As a world that runs its last ticks again and again has)
+    if (!same_orders)
+        orders_copy(to, source);
+#ifdef PURR_HEAP_CHECKS
+    else
+        orders_check(to, source);
+#endif
     order_unlock(source);
     to->index = index_replace(to->index, from->index);
     to->births = index_replace(to->births, from->births);

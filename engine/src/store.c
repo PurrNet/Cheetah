@@ -527,6 +527,12 @@ uint32_t purr_objects_alloc_run(purr_store *view, const purr_objects_desc *desc,
     return idx + 1u;
 }
 
+bool purr_objects_others_run(const purr_store *view, const purr_objects_desc *desc, const uint32_t idx, const uint32_t own)
+{
+    const uint32_t *const r = view_count(view, desc, idx);
+    return !(*r & MADE) || (*r & COUNTED) != own;
+}
+
 static void run_logs(purr_objects_run *run, const uint32_t what)
 {
     if (run->log_count == run->log_room) {
@@ -665,7 +671,7 @@ void purr_stores_run_row(purr_store *views, const purr_objects_cycle_hooks *hook
                 hooks[s].land_fields(views, st->kept[k] + 1u);
                 again = true;
             }
-            st->kept_count = 0u;
+            st->kept_count = st->row_made = 0u;
         }
     }
     // What nothing has goes, and what only that had: each is in `zct` once more as its last place lets go of it

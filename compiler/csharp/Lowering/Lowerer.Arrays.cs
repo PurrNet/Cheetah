@@ -48,6 +48,76 @@ namespace PurrNet.Cheetah.CSharp
             return (symbol is IFieldSymbol || symbol is IPropertySymbol) && Attribute(symbol, "Length") != null;
         }
 
+        // ...or a local that names one, or `(all = made)`: its length, or null for any other
+        int? FixedLength(ExpressionSyntax e) =>
+            Strip(e) is AssignmentExpressionSyntax set && set.IsKind(SyntaxKind.SimpleAssignmentExpression) ? FixedLength(set.Left)
+                : model.GetSymbolInfo(Strip(e)).Symbol is var symbol && symbol is ILocalSymbol { Type: IArrayTypeSymbol } local
+                ? local.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Initializer: { Value: ExpressionSyntax given } } ? FixedLength(given) : null
+                : IsFixedArray(e) && Attribute(symbol, "Length").ConstructorArguments.FirstOrDefault().Value is int length ? length : null;
+
+        // Whether `e` is one of those, or a line's pick that can be
+        bool GivesFixed(ExpressionSyntax e) => Strip(e) switch
+        {
+            ConditionalExpressionSyntax either => GivesFixed(either.WhenTrue) || GivesFixed(either.WhenFalse),
+            SwitchExpressionSyntax picks => picks.Arms.Any(arm => GivesFixed(arm.Expression)),
+            var one => FixedLength(one) != null,
+        };
+
+        // Whether `e` is an array of `length` elements, as far as the code says: one of those, one written out, or nothing
+        bool IsOfLength(ExpressionSyntax e, int length) => Strip(e) switch
+        {
+            ConditionalExpressionSyntax either => IsOfLength(either.WhenTrue, length) && IsOfLength(either.WhenFalse, length),
+            SwitchExpressionSyntax picks => picks.Arms.All(arm => IsOfLength(arm.Expression, length)),
+            ThrowExpressionSyntax _ => true,
+            CastExpressionSyntax cast => IsOfLength(cast.Expression, length),
+            InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Clone" } } } cloned } => IsOfLength(cloned.Expression, length),
+            var one => ArrayElements(one)?.Expressions.Count == length || ArrayLength(one) is ExpressionSyntax size && model.GetConstantValue(size) is { HasValue: true, Value: int made } && made == length
+                || FixedLength(one) == length || IsNoValue(one),
+        };
+
+        // One of those where an array of any length goes, which it is not in the simulation: handed to the game's own method,
+        // given back by one, or stored in another place.
+        void FixedGiven(SyntaxNode body)
+        {
+            if (!AnyArrays())
+                return;
+            foreach (var set in body.Under<AssignmentExpressionSyntax>())
+                if (set.IsKind(SyntaxKind.SimpleAssignmentExpression) && IsFixedArray(set.Left) && FixedLength(set.Left) is int kept && !IsOfLength(set.Right, kept))
+                    RefuseAt(set.Right, "PCS0015", $"`{Short(set.Left)}` has a fixed length, so it can't be set to `{Short(set.Right)}`. Remove `[Length]` from the field.");
+            foreach (var e in body.Under<IdentifierNameSyntax>().Cast<ExpressionSyntax>().Concat(body.Under<MemberAccessExpressionSyntax>()))
+            {
+                SyntaxNode at = e;
+                string between = null; // ...`?:` or `switch`, where that may pick an array of any length instead
+                int? length = null;
+                while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is ConditionalExpressionSyntax picked && picked.Condition != at || at.Parent is SwitchExpressionArmSyntax arm && arm.Expression == at)
+                {
+                    at = at.Parent;
+                    var others = at is ConditionalExpressionSyntax either ? new[] { either.WhenTrue, either.WhenFalse } : at is SwitchExpressionArmSyntax ? ((SwitchExpressionSyntax)at.Parent).Arms.Select(one => one.Expression).ToArray() : null;
+                    if (at is SwitchExpressionArmSyntax)
+                        at = at.Parent;
+                    if (others != null && between == null && (length ??= FixedLength(e)) != null && others.Any(other => !other.Span.Contains(e.Span) && !IsOfLength(other, length.Value)))
+                        between = at is SwitchExpressionSyntax ? "switch" : "?:";
+                }
+                if (between != null)
+                {
+                    RefuseAt(e, "PCS0015", $"`{Short(e)}` has a fixed length, so `{between}` can't pick between it and an array of any length. Remove `[Length]` from the field.");
+                    continue;
+                }
+                if (!(at.Parent is ArgumentSyntax || at.Parent is MemberAccessExpressionSyntax { Parent: InvocationExpressionSyntax } named && named.Name != at || at.Parent is AssignmentExpressionSyntax to && to.Right == at
+                        || at.Parent is ReturnStatementSyntax || at.Parent is ArrowExpressionClauseSyntax) || !IsFixedArray(e))
+                    continue;
+                var extended = at.Parent is MemberAccessExpressionSyntax on && on.Expression == at && on.Parent is InvocationExpressionSyntax asked
+                    && model.GetSymbolInfo(asked).Symbol is IMethodSymbol { ReducedFrom: IMethodSymbol } reduced && IsGames(reduced) ? reduced : null;
+                string why = extended != null ? $"so `{NameSaid(extended)}` can't take it"
+                    : at.Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax call } } && model.GetSymbolInfo(call).Symbol is IMethodSymbol method && (IsGames(method) || method.Name is "Add" or "Insert" or "Enqueue" or "Push")
+                        ? $"so `{NameSaid(method)}` can't take it"
+                    : at.Parent is AssignmentExpressionSyntax set && set.Right == at && !IsFixedArray(set.Left) && SayCopies ? $"so `{Short(set.Left)}` can't be the same array"
+                    : at.Parent is ReturnStatementSyntax || at.Parent is ArrowExpressionClauseSyntax { Parent: MethodDeclarationSyntax or LocalFunctionStatementSyntax } ? "so a method can't return it" : null;
+                if (why != null)
+                    RefuseAt(e, "PCS0015", $"`{Short(e)}` has a fixed length, {why}. Remove `[Length]` from the field.");
+            }
+        }
+
         // An array, a list or kept at a fixed length: its element is the element itself in C#.
         bool IsArray(ExpressionSyntax e) => RankOf(e == null ? null : model.GetTypeInfo(e).Type) > 0;
 
@@ -228,6 +298,25 @@ namespace PurrNet.Cheetah.CSharp
         static string CopyOf(ITypeSymbol type, string of) =>
             type is IArrayTypeSymbol ? "(" + type.ToDisplayString().Replace("*", "") + ")" + of + ".Clone()" : IsBuilder(type) ? "new StringBuilder(" + of + ".ToString())" : "new " + type.ToDisplayString().Replace("System.Collections.Generic.", "") + "(" + of + ")";
 
+        const string ArrayResizeCode =
+            "// .NET's Array.Resize: another array of that length, with what the first held. One of that length already stays.\n" +
+            "void ArrayResize<T>(mut List<T> array, int length)\n" +
+            "{\n" +
+            "    if (array.count == length) return;\n" +
+            "    mut List<T> made = array.Copy();\n" +
+            "    made.Resize(length);\n" +
+            "    array = made;\n" +
+            "}\n";
+
+        // An array of a fixed length is no list in Purr, and has none of a list's methods
+        static string FixedIndexOfCode(int length) =>
+            "// .NET's Array.IndexOf for an array of " + length + "\n" +
+            "int FixedIndexOf" + length + "<T>(T[" + length + "] array, T item)\n" +
+            "{\n" +
+            "    for (int i = 0; i < " + length + "; i++) if (array[i] == item) return i;\n" +
+            "    return -1;\n" +
+            "}\n";
+
         // .NET's own for an array that the simulation has for a list: null for any other call.
         string ArrayCall(InvocationExpressionSyntax call, IMethodSymbol method)
         {
@@ -244,8 +333,14 @@ namespace PurrNet.Cheetah.CSharp
                 {
                     case "Empty" when args.Count == 0:
                         return "[]";
+                    case "IndexOf" when args.Count == 2 && FixedLength(args[0].Expression) is int length:
+                        return Use("FixedIndexOf" + length, FixedIndexOfCode(length)) + "<" + TypeName(ElementOf(model.GetTypeInfo(args[0].Expression).Type), call) + ">(" + Expression(args[0].Expression) + ", " + Expression(args[1].Expression) + ")";
                     case "IndexOf" when args.Count == 2:
                         return Expression(args[0].Expression) + ".IndexOf(" + Expression(args[1].Expression) + ")";
+                    // Another array there, and the one that was is as long as before for who else names it
+                    case "Resize" when args.Count == 2 && SayCopies && !IsFixedArray(args[0].Expression):
+                        Use("ArrayResize", ArrayResizeCode);
+                        return "ArrayResize(" + Expression(args[0].Expression) + ", " + Expression(args[1].Expression) + ")";
                     // The array is the place's own: the same list made longer or shorter, what it held kept
                     case "Resize" when args.Count == 2 && !IsFixedArray(args[0].Expression):
                         return Expression(args[0].Expression) + ".Resize(" + Expression(args[1].Expression) + ")";

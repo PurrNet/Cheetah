@@ -1,0 +1,20 @@
+Two calls written alike, each handed something new, by functions that only give back what they were handed or a part of it.
+
+### EachNewGiven: refused PTS0002
+class ItRow { n: i32 = 1; done: i32[] = []; }
+function itSame(list: i32[]): i32[] { return list; }
+function itRow(row: ItRow): ItRow { return row; }
+function itFirst(lists: i32[][]): i32[] { return lists[0]!; }
+export class It extends Simulated {
+    out: string[] = []; a: i32[] = []; b: i32[] = [];
+    @on(Events.Spawned) run() {
+        const one = itSame([]); const two = itSame([]); one.push(3);
+        this.out.push(`${one.length} ${two.length}`);
+        this.a = itSame([1]); this.b = itSame([1]); this.a.push(3);
+        this.out.push(`${this.a.length} ${this.b.length}`);
+        const x = itRow(new ItRow()); const y = itRow(new ItRow()); x.n += 1; x.done.push(2);
+        this.out.push(`${x.n} ${y.n} ${x.done.length} ${y.done.length}`);
+        const p = itFirst([[7]]); const q = itFirst([[7]]); p.push(1);
+        this.out.push(`${p.length} ${q.length}`);
+    }
+}

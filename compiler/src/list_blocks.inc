@@ -794,6 +794,7 @@ static type made_again(checker *c, expr *e, const type want)
     held->prechecked = true;
     stmts_of all = {0}, round = {0};
     vec_push(all, lb_local(at, was, plain, held));
+    all.items[0]->opens = !holds_objects(want);
     vec_push(all, lb_local(at, now, want, lb_expr(E_DEFAULT, at)));
     stmt *loop;
     if (plain.kind == TY_ARRAY) {
@@ -847,6 +848,15 @@ static type made_again(checker *c, expr *e, const type want)
     return e->type = diag_error_count() == errors ? want : T_ERR;
 }
 
+// The code after `block` still names the variables that the lines it has now declare, `(Next(out var at) ? mine : more)[at]`
+static void take_outs(stmt *const *lines, const int count, stmt *block)
+{
+    for (int i = 0; i < count; i++) {
+        given_take_outs(lines[i]->target, block);
+        given_take_outs(lines[i]->value, block);
+    }
+}
+
 // `purr_value { ...; return count; }`: a front end's own lines, where what they leave is read. They run in their turn in
 // the line, as a list method's loop does, so a front end never asks what may run before what. The `return` is the last.
 static type check_value_block(checker *c, expr *e)
@@ -865,6 +875,9 @@ static type check_value_block(checker *c, expr *e)
     for (int i = 0; i < e->block->stmts.count; i++) check_stmt(c, e->block->stmts.items[i]);
     const type gives = check_expr(c, e->lhs);
     pop_scope(c);
+    take_outs(e->block->stmts.items, e->block->stmts.count, e->block);
+    given_take_outs(e->lhs, e->block);
+    declare_given_outs(c, e->block);
     c->unused.count = unused; // A local of these lines that nothing reads is none the developer could take out
     return gives;
 }

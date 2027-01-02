@@ -10,7 +10,17 @@ const List<Cell> CELLS = [Cell { n = 1 }, Cell { n = 2 }];
 component Shelf { List<int> a; List<int> b; Cell base; To t; To u; List<Cell> own; }
 component Rack { List<int> a; Cell base; List<Cell> all; }
 prefab Kit { Shelf { a = STOCK, b = STOCK, base = BASE, own = [Cell { n = 5 }] }; Rack { a = STOCK, base = BASE, all = CELLS }; }
-singleton T { int shelves; int a; int b; int stock; int base; int own; int t; int rackA; int rackBase; int cell; int cells; }
+// A prefab's name where a function asks for a Prefab, alone or beside a list the function reads where it is
+namespace Sizes { prefab Small { Size; } prefab Big { Size; } }
+component Size { int n; }
+int Which(Prefab<Size> of) { return of == Sizes.Small ? 1 : of == Sizes.Big ? 2 : 0; }
+int Beside(Prefab<Size> of, List<int> read) { return Which(of) * 10 + read.count; }
+int All(List<Prefab<Size>> of, List<int> read) { mut var n = 0; foreach (var one in of) n = n * 10 + Which(one); return n * 10 + read.count; }
+singleton T
+{
+    int shelves; int a; int b; int stock; int base; int own; int t; int rackA; int rackBase; int cell; int cells;
+    int alone; int beside; int side; int arm; int none; int all;
+}
 event(EarlySpawned) Setup(with Main) { Spawn(Kit); Spawn(Kit); }
 [Tick] system Fill(mut Shelf s, mut T t, Time time)
 {
@@ -37,5 +47,11 @@ event(EarlySpawned) Setup(with Main) { Spawn(Kit); Spawn(Kit); }
     t.rackBase = r.base.n;
     t.cell = r.all[0].n;
     t.cells = CELLS[0].n;
+    t.alone = Which(Sizes.Big);
+    t.beside = Beside(Sizes.Small, STOCK);
+    t.side = Beside(t.shelves > 5 ? Sizes.Small : Sizes.Big, STOCK);
+    t.arm = Beside(t.shelves switch { 0 => Sizes.Small, 2 => Sizes.Big, _ => default }, STOCK);
+    t.none = Beside(t.shelves > 5 ? Sizes.Small : default, STOCK);
+    t.all = All([Sizes.Small, default, Sizes.Big], STOCK);
 }
 // plain values:

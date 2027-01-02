@@ -251,6 +251,45 @@ public class It
     }
 }
 
+### BuilderByRef: wrong, in the form of today (an `out var` list is read-only)
+public class It
+{
+    void Make(out System.Text.StringBuilder sb) { sb = new System.Text.StringBuilder("m"); }
+    void Swap(ref System.Text.StringBuilder sb) { sb.Append("1"); sb = new System.Text.StringBuilder("new"); sb.Append("2"); }
+    void Run() { Make(out var s); s.Append("x"); Swap(ref s); Say($"{s}"); var n = s; n.Length = 1; n.Append("!"); Say($"{n} {n.Length}"); }
+}
+
+### BuilderByRefTwoNames: refused PCS0536
+public class It
+{
+    void Swap(ref System.Text.StringBuilder sb) { sb.Append("1"); sb = new System.Text.StringBuilder("new"); sb.Append("2"); }
+    void Run() { var s = new System.Text.StringBuilder("s"); var was = s; Swap(ref s); Say($"{s} {was}"); was.Append("w"); Say($"{s} {was}"); }
+}
+
+### BuilderInTupleAndArray: refused PCS0402
+public class It
+{
+    void Run()
+    {
+        var s = new System.Text.StringBuilder("s"); var pair = (s, 1); var row = new System.Text.StringBuilder[2]; row[0] = s; row[1] = new System.Text.StringBuilder();
+        pair.Item1.Append("p"); row[0].Append("r"); row[1].Append("q"); foreach (var r in row) r.Append("."); Say($"{s} {pair.Item1} {row[0]} {row[1]}");
+    }
+}
+
+### BuilderQueued: refused PCS0552
+public class It
+{
+    Queue<System.Text.StringBuilder> wait = new Queue<System.Text.StringBuilder>();
+    void Run() { wait.Enqueue(new System.Text.StringBuilder("a")); wait.Enqueue(new System.Text.StringBuilder("b")); var s = wait.Dequeue(); s.Append("x"); wait.Peek().Append("y"); Say($"{s} {wait.Peek()} {wait.Count}"); }
+}
+
+### ListByOutThenAdded: wrong, in the form of today (an `out var` list is read-only)
+public class It
+{
+    void Make(out List<int> sb) { sb = new List<int> { 1 }; }
+    void Run() { Make(out var s); s.Add(2); Say($"{s.Count}"); }
+}
+
 ### BuilderAddsInTheMiddle
 public class It
 {
@@ -261,5 +300,51 @@ public class It
     {
         log.Append(Add()); Say($"{log}"); log.Append("a").Append(Add()).Append("b").Append(Add()); Say($"{log}"); log.Clear().Append(Add()).Append(Now).AppendLine(Now); Say($"{log}");
         log.Clear().Append("x").AppendFormat("{0}{1}", Add(), Now); Say($"{log}");
+    }
+}
+
+### BuilderLetters
+public class It
+{
+    System.Text.StringBuilder log = new System.Text.StringBuilder("abcd");
+    int at;
+    int Next() { log.Append("+"); return at++; }
+    void Run()
+    {
+        var same = log;
+        Say($"{log[0]} {log[^1]} {same[log.Length - 2]} {(log[1] == 'b' ? 1 : 0)}"); same.Append("z");
+        for (int i = 0; i < log.Length; i++) if (log[i] == 'c' || log[i] == 'z') Say($"{i}");
+        string last = ""; if (log.Length > 0) last += log[^1]; last += log[Next()]; last += log[Next()]; Say($"{last} {log}");
+        var rows = new List<System.Text.StringBuilder> { new System.Text.StringBuilder("abc"), new System.Text.StringBuilder("q") }; rows[0].Append("d"); Say($"{rows[0][2]} {rows[1][0]} {rows[1][^1]} {rows[0][^1]}");
+    }
+}
+
+### BuilderLetterSet
+public class It
+{
+    System.Text.StringBuilder log = new System.Text.StringBuilder("abcd");
+    int n;
+    int Next() => n++;
+    char Grown() { log.Append("+"); return 'G'; }
+    void Run()
+    {
+        var s = new System.Text.StringBuilder("abc"); var t = s; s[1] = 'x'; t[^1] = 'y'; Say($"{s} {t}");
+        log[Next()] = 'o'; log[Next()] = 'p'; log[^1] = 'q'; log[2] = Grown(); log[log.Length - 1] = log[0]; Say($"{log} {n}");
+        for (int i = 0; i < log.Length; i++) if (log[i] == 'o') log[i] = 'e'; Say($"{log}");
+        var rows = new List<System.Text.StringBuilder> { new System.Text.StringBuilder("rr") }; rows[0][1] = 'w'; Say($"{rows[0]}");
+    }
+}
+### BuilderGivenByCall: refused PCS0403
+public class It
+{
+    Queue<System.Text.StringBuilder> wait = new Queue<System.Text.StringBuilder>(); int n;
+    List<System.Text.StringBuilder> rows = new List<System.Text.StringBuilder> { new System.Text.StringBuilder("r"), new System.Text.StringBuilder("s"), new System.Text.StringBuilder("t") };
+    int Next() => n++;
+    System.Text.StringBuilder Row(int i) => rows[i];
+    void Run()
+    {
+        wait.Enqueue(new System.Text.StringBuilder("a")); wait.Enqueue(new System.Text.StringBuilder("b")); var top = wait.Peek(); top.Append("x"); wait.Peek().Append("y").Append(top.Length); Say($"{wait.Peek()}");
+        rows[Next()].Append("1").Append(rows[0].Length).Append(Next()); Say($"{rows[0]} {rows[1]} {n}"); n = 0; rows[Next()].Length -= 2; Say($"{rows[0]} {n}"); rows[Next()][^1] = 'z'; Say($"{rows[0]} {rows[1]} {n}");
+        Row(2).Append("q"); Row(2)[0] = 'w'; Row(2).Length--; Row(2).Clear().Append("m").Append(rows[2].Length); wait.Peek().Length = 1; Say($"{rows[2]} {wait.Dequeue()} {wait.Peek()}");
     }
 }

@@ -1,0 +1,93 @@
+What another object keeps, named by a local first and changed by that name. The other object itself is only read: nothing is set of it.
+
+### AnotherNamedField
+public class ItCell : object { public int n = 1; public int[] few = new int[2]; public void Up(int by) { n += by; } }
+public class ItHolder { public ItCell cell = new ItCell(); public List<ItCell> cells = new List<ItCell> { new ItCell(), new ItCell { n = 5 } }; public List<int> nums = new List<int> { 1, 2 }; }
+public class It
+{
+    ItHolder kept;
+    static void Fill(ItCell to, int by) { to.n += by; to.few[1]++; }
+    void Run()
+    {
+        kept = Match.Spawn(new ItHolder()).GetComponent<ItHolder>();
+        ItCell one = kept.cell; one.n++; one.Up(2); Fill(one, 10); one.few[0] = 4;
+        Say($"{kept.cell.n} {kept.cell.few[0]} {kept.cell.few[1]} {one.n}");
+    }
+}
+
+### AnotherNamedElement: refused PCS0536
+public class ItCell : object { public int n = 1; public int[] few = new int[2]; public void Up(int by) { n += by; } }
+public class ItHolder { public List<ItCell> cells = new List<ItCell> { new ItCell(), new ItCell { n = 5 } }; }
+public class It
+{
+    ItHolder kept; int at = 1;
+    static void Fill(ItCell to, int by) { to.n += by; to.few[1]++; }
+    void Run()
+    {
+        kept = Match.Spawn(new ItHolder()).GetComponent<ItHolder>();
+        ItCell first = kept.cells[0]; Fill(first, 7); ItCell second = kept.cells[at]; second.Up(first.n); at = 0;
+        Say($"{kept.cells[0].n} {kept.cells[1].n} {kept.cells[0].few[1]} {second.n}");
+    }
+}
+
+### AnotherNamedLoop
+public class ItCell : object { public int n = 1; }
+public class ItHolder { public List<ItCell> cells = new List<ItCell> { new ItCell(), new ItCell { n = 5 } }; }
+public class It
+{
+    ItHolder kept;
+    static void Fill(ItCell to, int by) { to.n += by; }
+    void Run()
+    {
+        kept = Match.Spawn(new ItHolder()).GetComponent<ItHolder>();
+        foreach (ItCell each in kept.cells) each.n *= 3;
+        foreach (var each in kept.cells) Fill(each, 1);
+        for (int i = 0; i < kept.cells.Count; i++) { var c = kept.cells[i]; c.n += i; }
+        Say($"{kept.cells[0].n} {kept.cells[1].n}");
+    }
+}
+
+### AnotherNamedList: wrong, purrc refuses it with PUR0002 (Lowerer.Identity.References.cs)
+public class ItHolder { public List<int> nums = new List<int> { 1, 2 }; public Dictionary<int, int> by = new Dictionary<int, int>(); }
+public class It
+{
+    ItHolder kept;
+    static void Grow(List<int> to) { to.Add(to.Count); }
+    void Run()
+    {
+        kept = Match.Spawn(new ItHolder()).GetComponent<ItHolder>();
+        List<int> nums = kept.nums; nums.Add(9); nums[0] = 4; Grow(nums);
+        var by = kept.by; by[3] = 8;
+        Say($"{string.Join(",", kept.nums)} {kept.by.Count} {kept.by[3]}");
+    }
+}
+
+### AnotherNamedThenSet: refused PCS0534
+public class ItCell : object { public int n = 1; }
+public class ItHolder { public ItCell cell = new ItCell(); public ItCell spare = new ItCell { n = 9 }; public int hits; }
+public class It
+{
+    ItHolder kept;
+    void Run()
+    {
+        kept = Match.Spawn(new ItHolder()).GetComponent<ItHolder>();
+        ItCell one = kept.cell; one.n++; kept.hits++; kept.cell = kept.spare; one.n++; kept.cell.n++; one = kept.cell; one.n += 100;
+        Say($"{one.n} {kept.cell.n} {kept.spare.n} {kept.hits}");
+    }
+}
+
+### AnotherNamedByMethod: refused PCS0536
+public class ItCell : object { public int n = 1; }
+public class ItHolder { public ItCell cell = new ItCell(); public ItCell Mine() => cell; }
+public class It
+{
+    ItHolder kept;
+    void Hit(ItHolder on) { var c = on.cell; c.n += 3; }
+    void Both(ItHolder on) { Hit(on); var c = on.Mine(); c.n *= 2; }
+    void Run()
+    {
+        kept = Match.Spawn(new ItHolder()).GetComponent<ItHolder>();
+        Hit(kept); Both(kept);
+        Say($"{kept.cell.n}");
+    }
+}

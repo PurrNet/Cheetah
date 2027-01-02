@@ -1,0 +1,206 @@
+// Objects of a component as the tick started (objects_previous_test.c): what the code reads of them is what they had then, whoever
+// changed them since or let go of them. What it keeps of one, hands on or gives back is another object. Each tick ends with
+// what it made written down as plain numbers, which the next one's reads are held to.
+
+struct Node { int n; List<Node> next; }
+struct Tag { int count; string name; List<int> notes; }
+struct Row { int at; List<int> cells; }
+
+component Unit
+{
+    int id;
+    List<int> marks;
+    Tag tag;
+    Tag? spare;
+    Map<int, Tag> named;
+    List<Tag> tags;
+    Row row;
+    string text;
+    Node? ring;
+    Entity<Unit> target;
+}
+
+// What each had as the last tick ended, and what the code read
+component Was { int marks; int tag; int spare; int named; int tags; int row; int text; int ring; }
+component Own { int asked; int wrong; }
+component Keeps { List<int> marks; Tag tag; Tag? same; List<Tag> all; int turns; }
+
+singleton Match { int ticks; int asked; int wrong; int late; int spares; int shared; List<int> held; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main)
+{
+    mut Entity<Unit> last = default;
+    for (int i = 0; i < 300; i++)
+    {
+        mut Unit unit = Unit { id = i, target = last, text = "u" };
+        for (int k = 0; k < i % 5 + 1; k++) { unit.marks.Add(k + i); unit.tags.Add(Tag { count = k, name = $"t{k}" }); }
+        unit.tag.count = i;
+        unit.named[i % 3] = unit.tag;
+        unit.row = Row { at = i, cells = unit.marks };
+        mut Node first = Node { n = i };
+        first.next.Add(Node { n = i + 1, next = [first] });
+        unit.ring = first;
+        last = Spawn(unit, Sums(unit), Own { }, Keeps { });
+    }
+}
+
+event Asked { Entity<Unit> of; int marks; int tags; }
+
+int Total(List<int> of)
+{
+    mut int sum = of.count;
+    foreach (var n in of) sum = sum * 31 + n;
+    return sum;
+}
+
+int TagOf(Tag? of)
+{
+    if (of is Tag tag) return tag.count * 7 + tag.name.length + Total(tag.notes);
+    return -1;
+}
+
+int RingOf(Node? of)
+{
+    if (of is Node node) return node.n * 1000 + node.next[0].n + node.next[0].next[0].n * 3;
+    return -1;
+}
+
+Was Sums(in Unit unit)
+{
+    mut int named = 0;
+    foreach (var one in unit.named) named = named * 31 + one.key + TagOf(one.value);
+    mut int tags = 0;
+    foreach (var one in unit.tags) tags = tags * 31 + TagOf(one);
+    return Was { marks = Total(unit.marks), tag = TagOf(unit.tag), spare = TagOf(unit.spare), named = named, tags = tags,
+                 row = unit.row.at + Total(unit.row.cells), text = unit.text.length, ring = RingOf(unit.ring) };
+}
+
+bool Same(Was a, Was b)
+{
+    return a.marks == b.marks && a.tag == b.tag && a.spare == b.spare && a.named == b.named && a.tags == b.tags && a.row == b.row && a.text == b.text
+        && a.ring == b.ring;
+}
+
+// First, everything of the entity's own changes, or goes
+[Tick]
+system Change(mut Unit unit, Match match)
+{
+    int turn = match.ticks + unit.id;
+    unit.marks.Add(turn);
+    if (unit.marks.count > 9) unit.marks = [turn];
+    unit.tag.count += 1;
+    unit.tag.name = $"n{turn % 100}";
+    unit.tag.notes.Add(turn);
+    if (turn % 4 == 0) unit.spare = null;
+    if (turn % 4 == 1) unit.spare = Tag { count = turn };
+    if (turn % 7 == 0) unit.named.Clear();
+    unit.named[turn % 5] = unit.tag;
+    if (turn % 3 == 0) unit.tags.RemoveAt(0);
+    if (unit.tags.count < 4) unit.tags.Add(Tag { count = turn, name = "new" });
+    unit.tags[0].count += 2;
+    unit.text = unit.text.length > 20 ? "" : unit.text + "x";
+    if (unit.ring is Node ring) ring.n += 1;
+    if (turn % 11 == 0) unit.ring = null;
+}
+
+// Each read by its own path, with nothing copied, and by a function that's handed the whole component
+[Tick]
+[After(Change)]
+system Look(Was was, mut Match match, World world)
+{
+    match.asked += 1;
+    mut int sum = world.GetPrevious<Unit>(this).marks.count;
+    for (int i = 0; i < world.GetPrevious<Unit>(this).marks.count; i++) sum = sum * 31 + world.GetPrevious<Unit>(this).marks[i];
+    if (sum != was.marks) match.wrong += 1;
+    if (world.GetPrevious<Unit>(this).tag.count * 7 + world.GetPrevious<Unit>(this).tag.name.length
+        + Total(world.GetPrevious<Unit>(this).tag.notes) != was.tag) match.wrong += 1;
+    mut int tags = 0;
+    foreach (var one in world.GetPrevious<Unit>(this).tags) tags = tags * 31 + one.count * 7 + one.name.length + Total(one.notes);
+    if (tags != was.tags) match.wrong += 1;
+    if (!Same(Sums(world.GetPrevious<Unit>(this)), was)) match.wrong += 1;
+    if (!world.TryGetPrevious<Unit>(this, out var then) || Total(then.marks) != was.marks || then.row.at != then.id) match.wrong += 1;
+}
+
+// ...and by one that changes its own entity alone, on every thread, with nothing copied
+[Tick]
+[After(Change)]
+system Mine(Was was, mut Own own, World world)
+{
+    own.asked += 1;
+    mut int sum = world.GetPrevious<Unit>(this).marks.count;
+    for (int i = 0; i < world.GetPrevious<Unit>(this).marks.count; i++) sum = sum * 31 + world.GetPrevious<Unit>(this).marks[i];
+    mut int tags = 0;
+    foreach (var one in world.GetPrevious<Unit>(this).tags)
+    {
+        mut int notes = one.notes.count;
+        foreach (var n in one.notes) notes = notes * 31 + n;
+        tags = tags * 31 + one.count * 7 + one.name.length + notes;
+    }
+    if (sum != was.marks || tags != was.tags || world.GetPrevious<Unit>(this).text.length != was.text) own.wrong += 1;
+}
+
+// Another entity's, one after another, whose objects are gone by now
+[Tick]
+[After(Look)]
+system LookAll(query (previous Unit was, Was then) all, mut Match match)
+{
+    foreach (var one in all)
+    {
+        mut int sum = one.was.marks.count;
+        foreach (var n in one.was.marks) sum = sum * 31 + n;
+        if (sum != one.then.marks || TagOf(one.was.spare) != one.then.spare || RingOf(one.was.ring) != one.then.ring) match.wrong += 1;
+        foreach (var of in one.was.named) match.asked += of.value.notes.count;
+    }
+}
+
+// What's kept is another object: it has what the tick started with, and nothing that's done to either is done to the other
+[Tick]
+[After(LookAll)]
+system Keep(Unit unit, Was was, mut Keeps keeps, mut Match match, World world)
+{
+    keeps.marks = world.GetPrevious<Unit>(this).marks;
+    keeps.tag = world.GetPrevious<Unit>(this).tag;
+    keeps.same = world.GetPrevious<Unit>(this).spare;
+    keeps.all = world.GetPrevious<Unit>(this).tags;
+    if (Total(keeps.marks) != was.marks || TagOf(keeps.tag) != was.tag || TagOf(keeps.same) != was.spare) match.wrong += 1;
+    if (keeps.tag == unit.tag) match.shared += 1;
+    if (keeps.same is Tag same && unit.spare is Tag spare && same == spare) match.shared += 1;
+    keeps.tag.count = -5;
+    keeps.marks.Clear();
+    foreach (var one in keeps.all) one.count = -7;
+    mut var mine = world.GetPrevious<Unit>(this).marks;
+    mine.Add(3);
+    if (mine.count != world.GetPrevious<Unit>(this).marks.count + 1) match.wrong += 1;
+    if (unit.tag.count < 0 || world.GetPrevious<Unit>(this).tag.count < 0) match.wrong += 1;
+    foreach (var one in world.GetPrevious<Unit>(this).tags) if (one.count < 0) match.wrong += 1;
+    if (world.GetPrevious<Unit>(this).ring is Node ring && unit.ring is Node now && (ring.next[0].next[0] != ring || ring == now)) match.shared += 1;
+    if (match.ticks % 3 == 0) Send(Asked { of = Entity<Unit>(this), marks = was.marks, tags = was.tags });
+    if (match.ticks % 5 == 4 && unit.id % 50 == 0) this.Destroy();
+}
+
+// Once the tick's changes are in, and the rows have moved
+event(Asked asked) Told( mut Match match, World world)
+{
+    match.late += 1;
+    if (Total(world.GetPrevious<Unit>(asked.of).marks) != asked.marks) match.wrong += 1;
+    mut int tags = 0;
+    foreach (var one in world.GetPrevious<Unit>(asked.of).tags) tags = tags * 31 + TagOf(one);
+    if (tags != asked.tags) match.wrong += 1;
+}
+
+[Tick]
+[After(Keep)]
+system Write(Unit unit, mut Was was)
+{
+    was = Sums(unit);
+}
+
+[Tick]
+[After(Write)]
+system Count(mut Match match)
+{
+    match.ticks += 1;
+}
+// plain values: 

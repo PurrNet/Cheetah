@@ -81,6 +81,8 @@ namespace PurrNet.Cheetah.CSharp
         // runs no method
         string AsText(ExpressionSyntax e, string text)
         {
+            if (BuilderRead(e))
+                return (Loosest(text) == Binds.Primary ? text : "(" + text + ")") + BuilderText; // (Lowerer.Text.cs)
             if (!(SaidBy(e, model, written: true) is IMethodSymbol says) || !Same(says.ContainingType, model.GetTypeInfo(e).Type?.OriginalDefinition))
                 return text;
             if (!inDefault)

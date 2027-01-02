@@ -21,7 +21,7 @@
 //   effects.mjs          A call with an effect in every place an expression can stand in, by the table of places in
 //                        hosts/<host>/effects.mjs. None may be lost, done twice, or done too early.
 //
-// `--shared yes`, for C#: the written cases in the form where two names are one object, as in the language, which purr-cs
+// `--shared yes`, for C#: all of them in the form where two names are one object, as in the language, which purr-cs
 // writes with its hidden --say-copies. The marks are of today's form. There a case marked refused can be accepted, and is
 // then held to the language like any other.
 //
@@ -39,6 +39,7 @@
 //   also              Optional: more kinds of programs, a list, each { made: (seed, count) => [{name, seed, body}, ...],
 //                     source: body => text, smaller: body => [body, ...], refusable: how many of 1 may be refused }
 //   effects           Its places, as effects.mjs makes them
+//   lacks             Optional: what its language has no word for (Grid2 in Godot's C#). A written case with it is left out
 //   covers(list)      Optional: a line about how much ran
 import { mkdirSync, readFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -60,8 +61,8 @@ export function readCases(text, file) {
     return cases;
 }
 
-// A case as `--shared yes` holds it
-export const inShared = c => ({ ...c, refused: undefined, mayRefuse: c.refused !== undefined, wrong: c.both ? c.wrong : undefined });
+// A program as `--shared yes` holds it
+export const inShared = c => ({ ...c, shared: true, refused: undefined, mayRefuse: c.refused !== undefined || !!c.body?.refused, wrong: c.both ? c.wrong : undefined });
 
 // What is wrong with a program, or null. `want` is what the case says of itself
 export function judge(want, host, match) {
@@ -77,10 +78,10 @@ export function judge(want, host, match) {
         if (!match.refused) return `it should be refused by ${want.refused}, and it is accepted`;
         return match.refused.some(e => e.code === want.refused) ? null : `it should be refused by ${want.refused}, and is by ${said(match.refused)}`;
     }
-    if (want.mayRefuse && match.refused) return null;
+    if (want.mayRefuse && match.refused && !host?.error) return null;
     if (host === undefined) return "the language says nothing of it";
     if (host.error) return `the language doesn't take it: ${host.error}`;
-    if (want.body?.refused) return match.refused ? null : "it is marked as refused with a ?, and is accepted: leave the mark out";
+    if (want.body?.refused && !want.shared) return match.refused ? null : "it is marked as refused with a ?, and is accepted: leave the mark out";
     if (match.refused && want.wrong) return `it is refused now, by ${said(match.refused)}: say so in place of its \`: wrong\``;
     if (match.refused) return want.generated && !want.every ? null : `it is refused: ${said(match.refused)}`;
     const same = host.length === match.length && host.every((line, i) => line === match[i]);
@@ -154,12 +155,13 @@ async function main() {
 
     const folder = join(here, "cases", adapter.cases ?? opts.host);
     const written = !existsSync(folder) ? [] : readdirSync(folder).filter(f => f.endsWith(".txt")).sort()
-        .flatMap(f => readCases(readFileSync(join(folder, f), "utf8"), f)).map(c => (opts.shared ? inShared(c) : c));
+        .flatMap(f => readCases(readFileSync(join(folder, f), "utf8"), f))
+        .filter(c => !adapter.lacks?.test(c.source));
     const twice = written.find((c, i) => written.findIndex(o => o.name === c.name) !== i);
     if (twice) throw Error(`${twice.file}: "${twice.name}" is the name of two cases`);
     const kinds = [{ made: (from, many) => generate(from, many, adapter.traits), source: adapter.source, smaller }, ...(adapter.also ?? []), ...(adapter.effects ? [adapter.effects] : [])];
     const made = kinds.flatMap(by => by.made(seed, count).map(c => ({ ...c, by, source: by.source(c.body), generated: true })));
-    const list = [...written, ...(opts.shared ? [] : made)]
+    const list = [...written, ...made].map(c => (opts.shared ? inShared(c) : c))
         .filter(c => !only || only.some(o => (o.endsWith("*") ? c.name.startsWith(o.slice(0, -1)) : c.name === o)));
     if (!list.length) throw Error("no program has that name");
 
@@ -184,6 +186,9 @@ async function main() {
         console.log(`FAIL ${no.length} of ${free.length} generated programs are refused or not the language, more than ${most * 100} in a hundred: the test holds too little. The first, ${no[0].name}: ${no[0].plays?.refused ? said(no[0].plays.refused) : no[0].answers?.error ?? "it says nothing"}`);
         wrong.push(no[0]);
     }
+    const still = opts.shared ? results.filter(c => !c.generated && c.plays?.refused).map(c => `${c.name} (${c.plays.refused[0].code})`) : [];
+    if (still.length) console.log(`refused where two names are one object: ${still.length} of the written ones: ${still.join(", ")}`);
+    if (opts.shared && refused.length) console.log(`refused of the made ones: ${refused.map(c => `${c.name}, ${said(c.plays.refused.slice(0, 1))}`).join("; ")}`);
     console.log(`${opts.host}: ${results.length} programs (${results.length - ran.length} written, ${ran.length} made of seed ${seed}, ${refused.length} of those refused), ${wrong.length} wrong`);
     process.exitCode = wrong.length ? 1 : 0;
 }

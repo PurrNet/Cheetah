@@ -72,8 +72,8 @@ namespace PurrNet.Cheetah.CSharp
             // One of a closed hierarchy is judged with its family (Lowerer.Values.Hierarchy.cs)
             if (FamilyOf(type) is Family family)
                 return family.Why;
-            if (!inside.Add(type))
-                return $"a `{type.Name}`, {HoldsItself}";
+            if (!inside.Add(type)) // (what is an object can have another of its kind)
+                return HasObjects(type.ContainingAssembly) ? null : $"a `{type.Name}`, {HoldsItself}";
             try
             {
                 if (type.IsAbstract)
@@ -142,7 +142,7 @@ namespace PurrNet.Cheetah.CSharp
                             : $"a `{Describe(named)}`, a {(IsGodot(named) ? "Godot" : "Unity")} object";
                     // A class of a closed hierarchy, or its interface: the value of its family (Lowerer.Values.Hierarchy.cs)
                     if (FamilyOf(named) is Family family)
-                        return family.Judging ? $"a `{named.Name}`, {HoldsItself}"
+                        return family.Judging && !HasObjects(named.ContainingAssembly) ? $"a `{named.Name}`, {HoldsItself}"
                             : family.Why == null ? null : $"{An(named.Name)}, which can't be simulation data ({family.Why})";
                     if (named.TypeKind == TypeKind.Interface)
                         return $"a `{Describe(named)}`, an interface";
@@ -244,19 +244,23 @@ namespace PurrNet.Cheetah.CSharp
                         return null;
                     if (IsNull(b.Left) || IsNull(b.Right))
                         return AskedOfHanded(IsNull(b.Left) ? b.Right : b.Left) ?? AskedOfThere(IsNull(b.Left) ? b.Right : b.Left) ?? NoNull(b, compared);
+                    if (IsSameAsked(compared)) // (the same object: Purr's `==` of two asks that)
+                        return null;
                     return RefuseAt(b, "PCS0535", $"`{b}` can't compare `{compared.Name}` objects, because they're stored by value. Compare a field instead: `a.id {b.OperatorToken.Text} b.id`.");
                 }
-                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.CoalesceExpression) && DataOf(b.Left) is INamedTypeSymbol either:
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.CoalesceExpression) && NoneTag(DataOf(b.Left)) == null && DataOf(b.Left) is INamedTypeSymbol either:
                     return NoNull(b, either);
-                case AssignmentExpressionSyntax a when a.IsKind(SyntaxKind.CoalesceAssignmentExpression) && DataOf(a.Left) is INamedTypeSymbol filled:
+                case AssignmentExpressionSyntax a when a.IsKind(SyntaxKind.CoalesceAssignmentExpression) && NoneTag(DataOf(a.Left)) == null && DataOf(a.Left) is INamedTypeSymbol filled:
                     return NoNull(a, filled);
-                case ConditionalAccessExpressionSyntax asked when DataOf(asked.Expression) is INamedTypeSymbol may:
+                case ConditionalAccessExpressionSyntax asked when NoneTag(DataOf(asked.Expression)) == null && DataOf(asked.Expression) is INamedTypeSymbol may:
                     return NoNull(asked, may);
-                case IsPatternExpressionSyntax pattern when DataOf(pattern.Expression) is INamedTypeSymbol tested:
+                case IsPatternExpressionSyntax pattern when NoneTag(DataOf(pattern.Expression)) == null && DataOf(pattern.Expression) is INamedTypeSymbol tested:
                     return AskedOfHanded(pattern.Expression) ?? AskedOfThere(pattern.Expression) ?? NoNull(pattern, tested);
                 case InvocationExpressionSyntax call when call.Expression is MemberAccessExpressionSyntax on && (on.Name.Identifier.ValueText is "Contains" or "IndexOf" or "LastIndexOf" or "Remove")
                     && model.GetSymbolInfo(call).Symbol is IMethodSymbol found && IsCollection(found.ContainingType, "List") && found.Parameters.Length == 1
                     && found.ContainingType.TypeArguments[0] is INamedTypeSymbol element && IsDataClass(element):
+                    if (IsSameAsked(element))
+                        return null;
                     return RefuseAt(call, "PCS0535", $"`{on.Name.Identifier.ValueText}` can't find a `{element.Name}` object, because they're stored by value. Loop over `{on.Expression}` and compare a field, or store its index.");
                 // What a method that tests its parameter is handed (Lowerer.ReadAs.There.cs)
                 case InvocationExpressionSyntax call when AskedParameters().Count > 0 && call.ArgumentList.Arguments.Select(AskedArgument).FirstOrDefault(said => said != null) is string refused:
@@ -266,12 +270,17 @@ namespace PurrNet.Cheetah.CSharp
                     && (found.Name is "IndexOf" or "LastIndexOf") && call.ArgumentList.Arguments.Count >= 2
                     && model.GetTypeInfo(call.ArgumentList.Arguments[0].Expression).Type is IArrayTypeSymbol searched && searched.ElementType is INamedTypeSymbol element && IsDataClass(element):
                 {
+                    if (IsSameAsked(element))
+                        return null;
                     string array = call.ArgumentList.Arguments[0].Expression.ToString();
                     return RefuseAt(call, "PCS0535", $"`Array.{found.Name}` can't find a `{element.Name}` object, because they're stored by value. Loop over `{array}` and compare a field, or store its index.");
                 }
             }
             return null;
         }
+
+        // Whether `==` and `Contains` ask of a class for the one object, and its objects are that here (Lowerer.Sharing.cs)
+        bool IsSameAsked(INamedTypeSymbol type) => SayCopies && !ComparesByValue(type);
 
         INamedTypeSymbol DataOf(ExpressionSyntax e) =>
             !IsNull(e) && model.GetTypeInfo(e).Type is INamedTypeSymbol type && IsDataClass(type) ? type : null;

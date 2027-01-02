@@ -1,0 +1,65 @@
+// A foreach over a local that's never written, or over a list its line makes, goes through the list as it was when the loop
+// began, whatever the loop does to what it came from: side by side, in chunks, in another such loop, and left early
+component Pile { List<int> cards; List<int> more; }
+
+singleton Seen { int checks; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Pile); }
+
+List<int> Made(int count)
+{
+    mut List<int> made = [];
+    for (mut int i = 0; i < count; i++) made.Add(i);
+    return made;
+}
+
+int Sum(List<int> of)
+{
+    mut int sum = 0;
+    foreach (var c in of) sum += c;
+    return sum;
+}
+
+system Loops(mut Pile pile, mut Seen seen)
+{
+    if (pile.more.count != 0) return;
+    foreach (var count in [3, 5000])
+    {
+        pile.cards = Made(count);
+        var all = pile.cards;
+        mut int sum = 0;
+        foreach (var c in all)
+        {
+            sum += c;
+            if (c == 0) pile.cards[count - 1] = 7000;
+            if (c == 1) pile.cards.Add(9000);
+            if (c == 2) pile.cards.Clear();
+            pile.cards.Add(c);
+        }
+        if (sum == Sum(Made(count)) && all.count == count && pile.cards.count == count - 2) seen.checks++;
+
+        mut int made = 0;
+        foreach (var c in Made(count))
+        {
+            pile.more.Add(c);
+            if (c % 2 == 1) continue;
+            if (c > 2000) break;
+            made += c;
+        }
+        if (made == (count == 3 ? 2 : 1001000)) seen.checks++;
+    }
+
+    var few = Made(4);
+    mut int pairs = 0;
+    foreach (var a in few)
+    {
+        foreach (var b in few) if (a < b) pairs += a * 10 + b;
+    }
+    if (pairs == 1 + 2 + 3 + 12 + 13 + 23) seen.checks++;
+    mut List<int> none = [];
+    var empty = none;
+    none.Add(1);
+    foreach (var c in empty) seen.checks -= 100;
+}

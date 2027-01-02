@@ -16,7 +16,7 @@ struct Bag
 
 component Holder { Bag bag; List<Item> own; int turn; }
 
-singleton Seen { int[16] sums; }
+singleton Seen { int sum; }
 
 scene Main { }
 
@@ -62,6 +62,6 @@ int Next(mut int turn) { turn += 1; return turn % 4; }
         case 12: for (int i = 0; i < 3; i++) { h.own.Add(Made(i)); sum = sum * 10 + h.own.count; } break;
         default: return;
     }
-    seen.sums[time.tick - 1] = sum;
+    seen.sum = sum;
 }
 // plain values:

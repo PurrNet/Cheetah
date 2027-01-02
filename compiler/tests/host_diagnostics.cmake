@@ -266,3 +266,8 @@ expect_copied(godot "= note: copy it with '.duplicate()'" "Hand it a copy there,
 foreach(host IN ITEMS unity godot-csharp web unreal)
     expect_copied(${host} "= note: make a new one with the same values" "Hand it a new one there, with the same values")
 endforeach()
+
+# An object that can hold itself, which GDScript isn't given: C# is, each of its lists once (e2e/objects_ring_given.purr)
+set(purrc_extra --embed)
+expect(godot-ring game.purr "'next' can hold the object it's in, which the engine can't be given" "= note: keep the entity or its index")
+set(purrc_extra "")

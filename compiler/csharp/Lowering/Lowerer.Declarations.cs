@@ -153,7 +153,7 @@ namespace PurrNet.Cheetah.CSharp
                     if (IsOnDemand(its))
                         later.Add(its);
                 }
-            if (fields.Count == 0 && autoProperties.Count == 0 && members.Count == 0 && later.Count == 0 && !ScreenFieldsIn(symbol, kind))
+            if (fields.Count == 0 && autoProperties.Count == 0 && members.Count == 0 && later.Count == 0 && !ScreenFieldsIn(symbol, kind) && !(data && IsNulled(symbol)))
             {
                 Line(0, header + " { }");
                 model = outer;
@@ -161,6 +161,8 @@ namespace PurrNet.Cheetah.CSharp
             }
             Line(0, header.ToString());
             Line(0, "{");
+            if (data && NoneField(symbol) is string tag)
+                Line(1, tag);
             // A class's fields are its state whatever their access, as a MonoBehaviour's are
             foreach (var field in fields)
             {
@@ -300,6 +302,8 @@ namespace PurrNet.Cheetah.CSharp
                 if (StartsInConstructor(member.ContainingType)) // (said where one is made: Lowerer.Small.cs)
                     value = null;
             }
+            if (value is null or "default" && MadeByUnity(member, type))
+                value = TypeName(type, syntax) + " { }";
             if (value != null)
                 text.Append(" = ").Append(value);
             From(syntax);
@@ -502,7 +506,7 @@ namespace PurrNet.Cheetah.CSharp
                 return Writes(syntax).Any(Own)
                     || syntax.Under<InvocationExpressionSyntax>().Any(call =>
                         model.GetSymbolInfo(call).Symbol is IMethodSymbol m
-                        && (call.Expression is MemberAccessExpressionSyntax on ? Own(on.Expression) && Changes(m, on.Expression) // `tiles.Add(tile)`
+                        && (CalledWithin(call) is ExpressionSyntax on ? Own(on) && Changes(m, on) // `tiles.Add(tile)`
                             : Same(m.ContainingType, owner) && !m.IsStatic && call.Expression is IdentifierNameSyntax
                                 && m.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is MethodDeclarationSyntax callee && WritesOwnFields(callee, owner)));
             }

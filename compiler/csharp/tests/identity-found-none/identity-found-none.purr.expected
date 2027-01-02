@@ -1,0 +1,141 @@
+settings
+{
+    title = "What is found, and has none of what is asked";
+    tickRate = 30;
+    maxPlayers = 1;
+}
+
+component Crew
+{
+    List<Post> posts = [];
+    Entity<Sailor> spare;
+    Duty usual;
+    int n;
+    int hp;
+    int cost;
+    float aim;
+    float2 at;
+}
+
+[Tick]
+system Crew_Owners(mut Crew crew, World world)
+{
+    mut int foundAt = -1;
+    for (int pAt = 0; pAt < crew.posts.count; pAt++)
+    {
+        if (!(crew.posts[pAt].id == crew.n)) continue;
+        foundAt = pAt;
+        break;
+    }
+    var owner = (foundAt >= 0 && world.Has<Sailor>(crew.posts[foundAt].owner) ? crew.posts[foundAt].owner : crew.spare);
+    if (world.Has<Sailor>(owner)) crew.hp = world.Get<Sailor>(owner).hp;
+}
+
+[Tick]
+system Crew_Duties(mut Crew crew)
+{
+    mut int foundAt = -1;
+    for (int pAt = 0; pAt < crew.posts.count; pAt++)
+    {
+        if (!(crew.posts[pAt].id == crew.n)) continue;
+        foundAt = pAt;
+        break;
+    }
+    var duty = (foundAt >= 0 && crew.posts[foundAt].duty != default ? crew.posts[foundAt].duty : crew.usual);
+    if (duty != default) crew.cost = duty.cost;
+}
+
+[Tick]
+system Crew_Numbers(mut Crew crew)
+{
+    mut int foundAt = -1;
+    for (int pAt = 0; pAt < crew.posts.count; pAt++)
+    {
+        if (!(crew.posts[pAt].id == crew.n)) continue;
+        foundAt = pAt;
+        break;
+    }
+    crew.aim = (foundAt >= 0 && crew.posts[foundAt].aim != null ? crew.posts[foundAt].aim! : 7.0);
+    mut int found2At = -1;
+    for (int pAt = 0; pAt < crew.posts.count; pAt++)
+    {
+        if (!(crew.posts[pAt].id == crew.n)) continue;
+        found2At = pAt;
+        break;
+    }
+    crew.at = (found2At >= 0 && crew.posts[found2At].at != null ? crew.posts[found2At].at! : float2(1, 1));
+}
+
+[Tick]
+system Crew_Asked(mut Crew crew, World world)
+{
+    mut int foundAt = -1;
+    for (int pAt = 0; pAt < crew.posts.count; pAt++)
+    {
+        if (!(crew.posts[pAt].id == crew.n)) continue;
+        foundAt = pAt;
+        break;
+    }
+    mut var taken = crew.posts[foundAt];
+    var owner = ((UnityKept(foundAt >= 0 ? taken.Owner() : default, out var sailor) && world.Has<Sailor>(sailor) ? sailor : crew.spare));
+    crew.posts[foundAt] = taken;
+    if (world.Has<Sailor>(owner)) crew.hp += world.Get<Sailor>(owner).hp;
+}
+
+[Tick]
+system Crew_Named(mut Crew crew, World world)
+{
+    mut int postAt = -1;
+    for (int pAt = 0; pAt < crew.posts.count; pAt++)
+    {
+        if (!(crew.posts[pAt].id == crew.n)) continue;
+        postAt = pAt;
+        break;
+    }
+    var owner = (postAt >= 0 && world.Has<Sailor>(crew.posts[postAt].owner) ? crew.posts[postAt].owner : crew.spare);
+    if (world.Has<Sailor>(owner)) crew.hp -= world.Get<Sailor>(owner).hp;
+    crew.aim += (postAt >= 0 && crew.posts[postAt].aim != null ? crew.posts[postAt].aim! : 1.0);
+    crew.n = ((postAt >= 0 ? crew.posts[postAt].id : -1)) + 1;
+}
+
+scene Main { }
+
+event(EarlySpawned) Game_Setup(with Main)
+{
+    var sailor = Spawn(Sailor { hp = 3 });
+    Spawn(Crew { spare = sailor });
+}
+
+component Sailor
+{
+    int hp;
+}
+
+struct Post
+{
+    int id;
+    int asked;
+    Entity<Sailor> owner;
+    Duty duty;
+    float? aim;
+    float2? at;
+
+    mut Entity<Sailor> Owner()
+    {
+        asked++;
+        return owner;
+    }
+}
+
+data Duty
+{
+    string name;
+    int cost;
+}
+
+// A value, named: what is asked of it and read of it is of the one it was worked out as.
+bool UnityKept<T>(T value, out T kept)
+{
+    kept = value;
+    return true;
+}

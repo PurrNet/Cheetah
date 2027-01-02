@@ -22,6 +22,9 @@
 // heap: its handles are retagged as a `verified` value's are (purr_confirmed,
 // PURR_IN_VERIFIED), and each of the tick's threads says the kept heaps are
 // what that names (purr_text_use_verified), which a tick has no other use for.
+// Nor has it for what its objects say then (PURR_STORE_CONFIRMED): they're read
+// in stores kept beside the heaps (purr_stores_use_confirmed). No place has one
+// of those: what code keeps of a kept component is a copy (objects_copied.inc).
 
 // Whether archetype `a` (the match's) stores a component the tick keeps.
 static bool arch_keeps(const gen *g, const int a)
@@ -33,7 +36,10 @@ static bool arch_keeps(const gen *g, const int a)
     return false;
 }
 
-// Whether the tick keeps a heap: some kept component holds text, lists, maps, sets or grids.
+// Whether the tick keeps objects: code reads some of a kept component (collect_previous_objects)
+static bool previous_objects(const gen *g) { return g->previous_types.count > 0; }
+
+// Whether the tick keeps a heap: some kept component, or an object it leads to, holds text, lists, maps, sets or grids.
 static bool previous_heap(const gen *g)
 {
     if (!g->prog->keeps_previous || !g->prog->uses_heap) return false;
@@ -41,7 +47,18 @@ static bool previous_heap(const gen *g)
         const decl *d = g->prog->components.items[c];
         if (d->kept_previous && decl_has_text(d)) return true;
     }
+    for (int i = 0; i < g->previous_types.count; i++) if (decl_has_text(g->previous_types.items[i])) return true;
     return false;
+}
+
+// Code that keeps the heap `d`'s text and lists are in, once for each of them
+static void gen_previous_heap(sb *o, const decl *d, uint32_t ids[64], int *count)
+{
+    if (!decl_has_text(d)) return;
+    for (int k = 0; k < *count; k++) if (ids[k] == (uint32_t)d->heap_id) return;
+    if (*count == 64) return;
+    ids[(*count)++] = (uint32_t)d->heap_id;
+    sb_printf(o, "    purr_heaps_keep(&p->heap, &w->heap, %uu); // %s\n", (unsigned)d->heap_id, type_cname(d));
 }
 
 // Whether binding `i` of query `q` reads the tick's start: its own word, or, for a query a function was handed,
@@ -92,7 +109,7 @@ static const char *indent_pad(const gen *g)
 static void gen_confirmed_copy(sb *o, const decl *d, const char *value, const char *pad);
 static void gen_confirm_value(sb *o, type t, const char *place, const char *pad, int depth);
 
-// The fields of `d`, a part of `comp` from byte `base`, that hold text, lists, maps, sets or grids and were read into
+// The fields of `d`, a part of `comp` from byte `base`, that hold text, lists, maps, sets, grids or objects and were read into
 // `value`. A field the loop doesn't use isn't in its row: there's no handle there to retag, and the row isn't zeroed.
 static void gen_previous_fields(gen *g, const decl *comp, const decl *d, const char *value, const int base,
                                 const query_lane_read *reads)
@@ -100,12 +117,12 @@ static void gen_previous_fields(gen *g, const decl *comp, const decl *d, const c
     const int width = comp_width(comp);
     for (int i = 0; i < d->fields.count; i++) {
         const field *f = &d->fields.items[i];
-        if (!type_has_text(f->type)) continue;
+        if (!type_needs_own(f->type)) continue;
         const int at = writes_field_offset(d, f);
         sb place = {0};
         sb_printf(&place, "%s.%s", value, field_cname(f));
         const type_kind k = f->type.kind;
-        if (at >= 0 && k != TY_STRING && k != TY_LIST && k != TY_MAP && k != TY_SET && k != TY_GRID && k != TY_ARRAY) {
+        if (at >= 0 && !(k == TY_STRUCT && f->type.decl->is_shared) && k != TY_STRING && k != TY_LIST && k != TY_MAP && k != TY_SET && k != TY_GRID && k != TY_ARRAY) {
             gen_previous_fields(g, comp, f->type.decl, place.data, base + at, reads);
             continue;
         }
@@ -120,7 +137,7 @@ static void gen_previous_fields(gen *g, const decl *comp, const decl *d, const c
 // kept heap's.
 static void gen_previous_value(gen *g, const decl *comp, const char *value, const query_lane_read *reads)
 {
-    if (decl_has_text(comp)) gen_previous_fields(g, comp, comp, value, 0, reads);
+    if (decl_needs_own(comp)) gen_previous_fields(g, comp, comp, value, 0, reads);
 }
 
 // What the struct holds, as a number: a world carried over to new code (hot reload) may come with one the code
@@ -132,7 +149,7 @@ static uint64_t previous_plan(const gen *g)
     for (int a = 0; a < prog->archetypes.count; a++) {
         if (arch_keeps(g, a)) sb_printf(&shape, "%s %d;", arch_name(g, a), arch_column_count(g, a));
     }
-    sb_printf(&shape, "heap %d entities %d", previous_heap(g), prog->keeps_previous_entities);
+    sb_printf(&shape, "heap %d entities %d objects %d", previous_heap(g), prog->keeps_previous_entities, previous_objects(g) ? prog->shared_structs.count : 0);
     uint64_t plan = 0xCBF29CE484222325ull;
     for (const char *c = shape.data; *c; c++) plan = (plan ^ (uint8_t)*c) * 0x100000001B3ull;
     return plan;
@@ -221,16 +238,16 @@ static void gen_previous_keep(gen *g)
         // Each kept owner's heap, once: those C can write, and every owner of a game of one heap, are in the match's
         uint32_t ids[64];
         int count = 0;
-        for (int c = 0; c < prog->components.count; c++) {
-            const decl *d = prog->components.items[c];
-            if (!d->kept_previous || !decl_has_text(d)) continue;
-            bool seen = false;
-            for (int k = 0; k < count; k++) seen |= ids[k] == (uint32_t)d->heap_id;
-            if (seen || count == 64) continue;
-            ids[count++] = (uint32_t)d->heap_id;
-            sb_printf(o, "    purr_heaps_keep(&p->heap, &w->heap, %uu); // %s\n", (unsigned)d->heap_id, type_cname(d));
-        }
+        for (int c = 0; c < prog->components.count; c++) if (prog->components.items[c]->kept_previous) gen_previous_heap(o, prog->components.items[c], ids, &count);
+        for (int i = 0; i < g->previous_types.count; i++) gen_previous_heap(o, g->previous_types.items[i], ids, &count);
         sb_put(o, "    purr_text_use_verified(&p->heap);\n");
+    }
+    if (previous_objects(g)) {
+        for (int i = 0; i < g->previous_types.count; i++) {
+            const int s = g->previous_types.items[i]->shared_index;
+            sb_printf(o, "    purr_objects_copy(&p->stores[%d], &w->purr_stores[%d], purr_objects_descs[%d]);\n", s, s, s);
+        }
+        sb_put(o, "    purr_stores_use_confirmed(p->stores);\n");
     }
     if (late) sb_put(o, "    purr_entities_copy(&p->entities, &w->entities);\n");
     sb_put(o, "    p->kept = true;\n}\n\n");
@@ -251,6 +268,7 @@ static void gen_previous_helpers(gen *g)
               "struct purr_previous {\n    uint64_t plan; // Which tables these are\n");
     if (kept_count > 0) sb_printf(o, "    purr_table tables[%d];\n", kept_count);
     if (heap) sb_put(o, "    purr_heaps heap; // ...and the heaps their text and lists are in, as they were\n");
+    if (previous_objects(g)) sb_printf(o, "    purr_store stores[%d]; // ...and the objects they lead to\n", prog->shared_structs.count);
     if (late) sb_put(o, "    purr_entities entities; // ...and where each entity was: a handler finds one by it once rows have moved\n");
     sb_put(o, "    bool kept;\n};\n\n");
     if (kept_count > 0) {
@@ -282,6 +300,14 @@ static void gen_previous_helpers(gen *g)
                   kept_count);
     }
     if (heap) sb_put(o, "    if (p->kept || all) purr_heaps_free(&p->heap);\n");
+    if (previous_objects(g)) {
+        sb_put(o, "    if (p->kept || all) {\n");
+        for (int i = 0; i < g->previous_types.count; i++) {
+            const int s = g->previous_types.items[i]->shared_index;
+            sb_printf(o, "        purr_objects_free(&p->stores[%d], purr_objects_descs[%d]);\n", s, s);
+        }
+        sb_put(o, "    }\n");
+    }
     if (late) sb_put(o, "    if (p->kept || all) purr_entities_free(&p->entities);\n");
     sb_put(o, "    p->kept = false;\n"
               "    if (all) {\n        free(p);\n        w->purr_previous = NULL;\n    }\n}\n\n");
@@ -318,12 +344,12 @@ static void gen_previous_helpers(gen *g)
             if (comp_sparse(g, c)) {
                 sb_put(o, "    if (!*(const uint8_t *)purr_table_get(t, cols, at.row, col - 1u)) return false;\n");
             }
-            bool put = decl_has_text(d);
+            bool put = decl_needs_own(d);
             if (comp_lanes(d) > 0) {
                 put = true;
                 sb_printf(o, "    if (out) purr_table_gather(t, cols, at.row, col, %du, %du, out);\n", comp_lanes(d), comp_width(d));
             }
-            if (decl_has_text(d)) {
+            if (decl_needs_own(d)) {
                 sb_put(o, "    if (out) {\n");
                 gen_confirmed_copy(o, d, "(*out)", "        ");
                 sb_put(o, "    }\n");

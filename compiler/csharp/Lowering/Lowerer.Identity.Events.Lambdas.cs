@@ -86,14 +86,16 @@ namespace PurrNet.Cheetah.CSharp
             foreach (var captured in l.Captures)
             {
                 var type = captured is ILocalSymbol local ? local.Type : ((IParameterSymbol)captured).Type;
-                if (!CanKeep(type))
+                // (An object or a list, where two names can be one: the lambda has that one, whatever is changed in it)
+                bool shares = IsCapturedObject(captured);
+                if (!CanKeep(type) && !shares)
                     return $"The lambda `{LambdaText(l.Syntax)}` can't capture `{captured.Name}` (`{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}`). Read it from a field of `{l.Symbol.ContainingType.Name}`, or capture a simple value, like a number, an enum or a simulated object.";
                 var body = captured.ContainingSymbol.DeclaringSyntaxReferences.Select(x => x.GetSyntax()).FirstOrDefault(x => x.SyntaxTree == l.Syntax.SyntaxTree && x.Span.Contains(l.Syntax.Span));
                 if (body == null)
                     continue;
                 var saved = model;
                 model = m;
-                var writes = Writes(body).Where(t => Same(m.GetSymbolInfo(Root(t)).Symbol, captured)).ToList();
+                var writes = Writes(body).Where(t => Same(m.GetSymbolInfo(shares ? Strip(t) : Root(t)).Symbol, captured)).ToList();
                 model = saved;
                 foreach (var w in writes)
                 {
@@ -110,6 +112,11 @@ namespace PurrNet.Cheetah.CSharp
             }
             return null;
         }
+
+        // The objects the lambda whose function is next takes with it: locals of that function (Body)
+        List<ISymbol> objectsTaken = new List<ISymbol>();
+
+        bool IsCapturedObject(ISymbol captured) => SayCopies && (captured is ILocalSymbol local ? local.Type : ((IParameterSymbol)captured).Type) is var type && (IsDataClass(type) || IsShared(type));
 
         // A value a component can hold: a number, a bool, an enum, a struct (Unity's vectors, the game's own), text,
         // a simulated object (its entity)
@@ -232,7 +239,7 @@ namespace PurrNet.Cheetah.CSharp
                 output.Append('\n');
             var head = new List<string>();
             foreach (var captured in l.Captures)
-                head.Add(CaptureType(captured, syntax) + " " + captured.Name);
+                head.Add(CaptureType(captured, syntax) + " " + captured.Name + (IsCapturedObject(captured) ? "Taken" : ""));
             for (int i = 0; i < lambda.Parameters.Length; i++)
             {
                 var p = lambda.Parameters[i];
@@ -246,6 +253,8 @@ namespace PurrNet.Cheetah.CSharp
             Line(0, h.Single ? $"// The lambda `{LambdaText(l.Syntax)}` in `{lambda.ContainingType.Name}.{l.Around?.Name}`, kept in `{PlaceSaid(h)}`: a method of its class's, which a call of it runs"
                 : $"// The lambda `{LambdaText(l.Syntax)}` in `{lambda.ContainingType.Name}.{l.Around?.Name}`, subscribed to `{h.Owner.Name}.{h.Event.Name}`: a method of its class's, which a raise calls");
             Line(0, (lambda.ReturnsVoid ? "void" : TypeName(lambda.ReturnType, syntax)) + " " + l.Name + "(" + string.Join(", ", head) + ")" + Given(HiddenParameters(code)));
+            // (An object it takes is the one the code around it has, which its code can change)
+            objectsTaken = l.Captures.Where(IsCapturedObject).ToList();
             Body(syntax, 0);
         }
     }

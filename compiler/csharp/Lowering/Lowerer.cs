@@ -248,6 +248,7 @@ namespace PurrNet.Cheetah.CSharp
             this.inputManager = inputManager;
             this.checkedTreePaths = checkedTreePaths;
             this.models = models ?? new Dictionary<SyntaxTree, CachedModel>();
+            SayCopies = HasObjects(compilation);
             trees = InOrder(compilation.SyntaxTrees, root);
         }
 
@@ -517,8 +518,13 @@ namespace PurrNet.Cheetah.CSharp
             // first line after the game's own says so (a null source), so a line there is said in the Purr and not at
             // the last line of C# before it (SourceOf, and the map: LineMap.cs)
             int own = LinesIn(text);
-            foreach (var helper in helpers.Values)
-                text.Append('\n').Append(helper);
+            foreach (var helper in helpers)
+                if (!OfValues(helper.Key, helper.Value))
+                    text.Append('\n').Append(helper.Value);
+            text.Append(PlainCode()); // (Lowerer.Sharing.cs)
+            foreach (var helper in helpers)
+                if (OfValues(helper.Key, helper.Value))
+                    text.Append('\n').Append(helper.Value);
             TagFieldsStudy(); // A tag a field read as a tag can be is a tag the code names (Identity.TagFields)
             if (!inProject)
                 text.Append(TagDeclarations()).Append(LayerDeclarations()).Append(NavMeshNamesDeclarations()).Append(ActiveDeclarations()).Append(NameDeclarations());

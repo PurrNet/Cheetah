@@ -376,6 +376,34 @@ if(NOT PURR_WEB)
     add_test(NAME purr_platform_embed_held COMMAND purr_platform_embed_held)
     set_tests_properties(purr_platform_embed_held PROPERTIES TIMEOUT 60)
 endif()
+# ...and objects that hold themselves
+purr_add_game(purr_platform_embed_rings SOURCES "${PROJECT_SOURCE_DIR}/compiler/tests/e2e/objects_ring_given.purr" NAME game EMBED OBJECTS_STORED
+    HOST tests/embed_rings.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+target_include_directories(purr_platform_embed_rings PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_platform_embed_rings PRIVATE purr_platform)
+if(NOT PURR_WEB)
+    add_test(NAME purr_platform_embed_rings COMMAND purr_platform_embed_rings)
+    set_tests_properties(purr_platform_embed_rings PROPERTIES TIMEOUT 60)
+endif()
+# ...with no list between
+purr_add_game(purr_platform_embed_own SOURCES "${PROJECT_SOURCE_DIR}/compiler/tests/e2e/objects_own_given.purr" NAME game EMBED
+    HOST tests/embed_rings.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+target_compile_definitions(purr_platform_embed_own PRIVATE OWN_KIND)
+target_include_directories(purr_platform_embed_own PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_platform_embed_own PRIVATE purr_platform)
+if(NOT PURR_WEB)
+    add_test(NAME purr_platform_embed_own COMMAND purr_platform_embed_own)
+    set_tests_properties(purr_platform_embed_own PROPERTIES TIMEOUT 60)
+endif()
+# ...in any way they can, tied anew each tick
+purr_add_game(purr_platform_embed_knots SOURCES tests/embed_knots.purr NAME game EMBED
+    HOST tests/embed_knots.c "${PROJECT_SOURCE_DIR}/tests/test_main.c")
+target_include_directories(purr_platform_embed_knots PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_platform_embed_knots PRIVATE purr_platform)
+if(NOT PURR_WEB)
+    add_test(NAME purr_platform_embed_knots COMMAND purr_platform_embed_knots)
+    set_tests_properties(purr_platform_embed_knots PROPERTIES TIMEOUT 60)
+endif()
 
 # What a client doesn't predict (predictionRange), in its view packet and its compiled views: as confirmed
 purr_add_game(purr_platform_embed_far SOURCES tests/embed_far.purr NAME game EMBED

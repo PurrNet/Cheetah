@@ -1,0 +1,6 @@
+// The game would be read again, with its lists in a store: what this file has wrong stops that, and the other's warning is said
+scene Main { }
+singleton Bag { List<int> things; nope other; }
+
+// plain code:
+// plain values: Main

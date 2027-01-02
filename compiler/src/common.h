@@ -129,6 +129,8 @@ typedef struct source {
     const int *line_numbers;
     int line_count;
     bool objects;  // Of a language whose lists, maps and classes are objects, as its last line says (objects.h)
+    const char *plain; // ...and the structs that are plain values in it, by name with commas between them (objects_said)
+    int values_at; // ...up to this line, `// plain code:`, after which it's Purr's own (objects_values_at). 0: all of it
     bool authored; // Game and third-party package sources, excluding generated text and built-in packages.
     bool games;    // Those, and the game's code that was given as text (compile_input.game_text): what its developers wrote
 } source;
@@ -151,6 +153,10 @@ void diag_reset_again(void);
 
 // Whether errors, warnings and notes are kept to oneself: errors are still counted.
 void diag_silent(bool silent);
+
+// Whether all from the next error on is kept to oneself, for a program that's compiled again in another way where it has one.
+// True if one was since it was last said.
+bool diag_hold(bool hold);
 
 // With PURRC_TIMES set in the environment, says on stderr how long the phase
 // that just ended took (the time since the last call), under `what`; NULL

@@ -181,6 +181,28 @@ public class It
     }
 }
 
+### GotLoopWrites: refused PCS0403
+public class It
+{
+    int[] cells = { 1, 2, 3 }; int[] Cells() => cells;
+    void Run() { int i = 0, sum = 0; foreach (int c in Cells()) { cells[i] = c * 2; i++; sum = sum * 100 + c; } Say($"{sum} {string.Join(",", cells)}"); }
+}
+
+### GotLoopUses: refused PCS0403
+public class It
+{
+    int[] slots = { 1, 2, 3 }; int used; int[] Slots() => slots;
+    void Use(int s) { used = used * 10 + s; if (s == 2) slots[0] = 0; }
+    void Run() { foreach (int s in Slots()) Use(s); foreach (int s in Slots()) Use(s); Say($"{used} {string.Join(",", slots)}"); }
+}
+
+### GotLoopWhich: refused PCS0403
+public class It
+{
+    int[] scores = { 1, 2, 3 }; int[] bonus = { 10, 20, 30 }; int[] Which(bool b) => b ? scores : bonus;
+    void Run() { int i = 0; foreach (int s in Which(true)) { bonus[i++] += s; } i = 0; foreach (int s in Which(false)) { scores[i++] += s; } Say($"{string.Join(",", scores)} {string.Join(",", bonus)}"); }
+}
+
 ### GotLoopMap: refused PCS0403
 public class It
 {
@@ -223,6 +245,13 @@ public class It
     void Run() { var c = new List<int>(Next() > 1 ? a : b); c.Add(5); Say($"{a.Count} {b.Count} {c.Count}"); c = (Next() > 1 ? a : b).ToList(); c.Add(6); Say($"{a.Count} {b.Count} {c[0]}"); c = new List<int>(Mine()); c.Add(7); c = Mine().ToList(); c.Add(8); Say($"{i} {a.Count} {b.Count} {c[0]}"); }
 }
 
+### PickCopiedArray
+public class It
+{
+    int[] a = { 1, 2 }, b = { 3, 4 }; int i; int Next() => ++i; int[] Mine() { i++; return a; }
+    void Run() { var c = (Next() > 1 ? a : b).ToArray(); c[0] = 5; Say($"{a[0]} {b[0]} {c[0]}"); c = (int[])(Next() > 9 ? a : b).Clone(); c[1] = 6; Say($"{a[1]} {b[1]} {c[1]}"); c = Mine().ToArray(); c[0] = 7; c = (int[])Mine().Clone(); c[1] = 8; Say($"{i} {a[0]} {a[1]} {c[0]}"); }
+}
+
 ### PickCopiedMap
 public class It
 {
@@ -235,6 +264,13 @@ public class It
 {
     List<int> a = new List<int> { 1, 2 }, b = new List<int> { 3, 4 }; int i, n; int Next() => ++i; List<int> Mine() { i++; return a; }
     void Run() { foreach (int x in (Next() > 1 ? a : b).ToList()) { b.Add(x); n = n * 10 + x; } Say($"{n} {b.Count}"); foreach (int x in Mine().ToArray()) { a[1] = 9; n = n * 10 + x; } Say($"{n} {i}"); foreach (int x in (Next() > 9 ? a : b).OrderBy(v => -v)) { b[0] = 0; n = n * 10 + x; } Say($"{n} {i}"); }
+}
+
+### PickReverse
+public class It
+{
+    int[] a = { 1, 2, 3 }, b = { 4, 5, 6 }; int n, i; int[] Mine() { i++; return a; }
+    void Run() { foreach (int x in Mine().Reverse()) { a[0] = 9; n = n * 10 + x; } Say($"{n} {i}"); foreach (int x in (i > 0 ? b : a).Reverse()) { b[0] = 9; n = n * 10 + x; } Say($"{n} {i}"); }
 }
 
 ### PickQueue: refused PCS0403
@@ -255,5 +291,25 @@ public class It
         (Next() > 1 ? a : b).x = 5; (Next() > 1 ? a : b).x += 3; (Next() > 9 ? a : b).x++; Say($"{All()}");
         (Next() > 1 ? a : b).list[1] = 5; (Next() > 9 ? a : b).few.Add(6); (Next() > 1 ? a : b).Up(); Say($"{All()}");
         (Next() switch { 7 => b, _ => a }).x -= 2; Say($"{All()}");
+    }
+}
+
+### LastOfPicked: refused PCS0551
+public class GemLast { public int v; public List<int> tags = new List<int>(); }
+public struct PinLast { public int n; public void Hit() { n += 10; } public int Twice() => n * 2; }
+public class RowLast { public List<int> nums = new List<int> { 1, 2, 3 }; public List<PinLast> pins = new List<PinLast> { new PinLast { n = 4 } }; public PinLast[] few = { new PinLast(), new PinLast() }; public List<GemLast> gems = new List<GemLast> { new GemLast { v = 1 }, new GemLast { v = 2 } }; }
+public class It
+{
+    RowLast row; RowLast other = new RowLast(); int calls; string text = "abc";
+    List<int> Nums() { calls++; return other.nums; } List<PinLast> Pins() { calls++; return other.pins; } List<GemLast> Gems() { calls++; return other.gems; } RowLast Of() { calls++; return other; } string Text() { calls++; return text; }
+    void Run()
+    {
+        Say($"{Nums()[^1]} {(row ?? other).nums[^2]} {Of().nums[^1]} {Gems()[^1].v} {(true ? other : row).gems[^2].v} {Pins()[^1].n} {Pins()[^1].Twice()} {Text()[^1]} {calls}");
+        Nums()[^1] = 7; (row ?? other).nums[^2] += 5; Of().nums[^3]++; Say($"{other.nums[0]} {other.nums[1]} {other.nums[2]} {calls}");
+        Gems()[^1].v++; (row ?? other).gems[^2].v += 4; (row ?? other).gems[(row ?? other).gems.Count - 1].tags.Add(3); ((true ? row : row) ?? other).gems[^1].tags.Add(3); Say($"{other.gems[1].v} {other.gems[0].v} {other.gems[1].tags.Count} {calls}");
+        Pins()[^1].Twice(); var p = Pins()[^1]; p.n++; Of().few[^1].n = 3; Of().few[^1].Hit(); (row ?? other).few[^1].Hit(); Say($"{other.pins[0].n} {p.n} {other.few[0].n} {other.few[1].n} {calls}");
+        Gems()[^1] = (row ?? other).gems[^2]; Say($"{(other.gems[0] == other.gems[1] ? 1 : 0)} {(Gems()[^1] == Gems()[^2] ? 1 : 0)} {calls}");
+        int k = Nums()[^Nums().Count] + (Nums()[^1] > 3 ? 1 : 0); foreach (var x in Of().gems[^1].tags) k += x; Say($"{k} {calls}");
+        row = other; (row = new RowLast()).nums[^1] = 9; Say($"{row.nums[2]} {other.nums[2]}"); if (Gems()[^1] is { v: > 4 } g && g == Of().gems[^1]) Say($"{g.v}"); for (int i = 0; i < Nums()[^3]; i++) Say($"{i} {calls}");
     }
 }

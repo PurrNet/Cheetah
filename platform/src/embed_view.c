@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "purr/json.h"
+#include "purr/packet_pairs.h"
 #include "purr/text.h"
 
 // ---------------------------------------------------------------------------
@@ -2475,20 +2476,51 @@ bool purr_view_diff_section(const purr_view_diff *diff, const purr_packet_kind k
     return sec_map_find(&diff->curr_secs, kind, type_id, out);
 }
 
-static bool type_equal(const purr_view_diff *diff, uint32_t type, const uint8_t *curr_val, const uint8_t *prev_val, uint32_t size,
-                       uint32_t depth);
-static bool shape_equal(const purr_view_diff *diff, const purr_view_shape *s, const uint8_t *curr_val, const uint8_t *prev_val,
-                        uint32_t depth);
+// Two values being compared, and what's left to compare of what's in them: objects each in the one before go as deep as there
+// are of them, and a call in a call doesn't
+typedef struct compared_entry {
+    const purr_view_shape *shape;
+    purr_view_bytes curr, prev;
+} compared_entry;
 
-// The entries two handles name, where they're of one size
+typedef struct compared {
+    const purr_view_diff *diff;
+    compared_entry *left;
+    uint32_t count, cap;
+    bool alone; // One field of its component, which may have what another has first (purr_packet_hold)...
+    purr_packet_pairs pairs; // ...so which of them it is, by what it was compared with
+} compared;
+
+#define COMPARED_DEEP 64u
+
+static bool type_equal(compared *c, uint32_t type, const uint8_t *curr_val, const uint8_t *prev_val, uint32_t size, uint32_t depth);
+static bool shape_equal(compared *c, const purr_view_shape *s, const uint8_t *curr_val, const uint8_t *prev_val, uint32_t depth);
+
+// The entries two handles name, where they're of one size. None, where each is of what its value has in it already, and both
+// are the same of those (purr_packet_hold)
 static inline bool entries_alike(const purr_view_diff *diff, const uint8_t *curr_val, const uint8_t *prev_val, purr_view_bytes *curr,
                                  purr_view_bytes *prev)
 {
+    if ((load_u32(curr_val) | load_u32(prev_val)) & PURR_PACKET_AGAIN) {
+        *curr = *prev = (purr_view_bytes){NULL, 0};
+        return load_u32(curr_val) & load_u32(prev_val) & PURR_PACKET_AGAIN && load_u32(curr_val + 4) == load_u32(prev_val + 4);
+    }
     return string_entry(&diff->curr_pkt, load_u32(curr_val), curr) && string_entry(&diff->prev_pkt, load_u32(prev_val), prev)
         && curr->size == prev->size;
 }
 
-static bool each_equal(const purr_view_diff *diff, const purr_view_shape *s, const uint8_t *curr_val, const uint8_t *prev_val,
+// ...by what each is in this field alone
+static bool entries_paired(compared *c, const uint8_t *curr_val, const uint8_t *prev_val, purr_view_bytes *curr, purr_view_bytes *prev)
+{
+    bool first;
+    const uint32_t now = load_u32(curr_val), before = load_u32(prev_val);
+    *curr = *prev = (purr_view_bytes){NULL, 0};
+    if (!purr_packet_pair(&c->pairs, now, before, &first)) return false;
+    return !first || (string_entry(&c->diff->curr_pkt, now & ~PURR_PACKET_AGAIN, curr) && string_entry(&c->diff->prev_pkt, before & ~PURR_PACKET_AGAIN, prev)
+                      && curr->size == prev->size);
+}
+
+static bool each_equal(compared *c, const purr_view_shape *s, const uint8_t *curr_val, const uint8_t *prev_val,
                        const uint32_t count, const uint32_t depth)
 {
     if (!s->handles) return memcmp(curr_val, prev_val, (size_t)count * s->size) == 0;
@@ -2496,61 +2528,89 @@ static bool each_equal(const purr_view_diff *diff, const purr_view_shape *s, con
     if (s->kind == PURR_SHAPE_TEXT) { // The most there are of: each looked up and compared here
         for (uint32_t i = 0; i < count; i++, curr_val += stride, prev_val += stride) {
             purr_view_bytes curr, prev;
-            if (!entries_alike(diff, curr_val, prev_val, &curr, &prev)) return false;
+            if (!entries_alike(c->diff, curr_val, prev_val, &curr, &prev)) return false;
             if (curr.size != 0u && memcmp(curr.data, prev.data, curr.size) != 0) return false;
         }
         return true;
     }
     for (uint32_t i = 0; i < count; i++, curr_val += stride, prev_val += stride) {
-        if (!shape_equal(diff, s, curr_val, prev_val, depth)) return false;
+        if (!shape_equal(c, s, curr_val, prev_val, depth)) return false;
     }
     return true;
 }
 
 // Whether two entries of a map's layout (PURR_SHAPE_MAP) say the same
-static bool map_equal(const purr_view_diff *diff, const purr_view_shape *s, const purr_view_bytes *curr, const purr_view_bytes *prev,
+static bool map_equal(compared *c, const purr_view_shape *s, const purr_view_bytes *curr, const purr_view_bytes *prev,
                       const uint32_t depth)
 {
     if (curr->size < 8u || load_u32(curr->data) != load_u32(prev->data)) return false;
     const uint32_t count = load_u32(curr->data);
     const uint64_t values = 8u + (((uint64_t)count * s->item->size + 7u) & ~7ull);
     if (values > curr->size || (s->value && (uint64_t)count * s->value->size > curr->size - values)) return false;
-    return each_equal(diff, s->item, curr->data + 8, prev->data + 8, count, depth)
-        && (!s->value || each_equal(diff, s->value, curr->data + values, prev->data + values, count, depth));
+    return each_equal(c, s->item, curr->data + 8, prev->data + 8, count, depth)
+        && (!s->value || each_equal(c, s->value, curr->data + values, prev->data + values, count, depth));
 }
 
-// Whether two values say the same, whatever the handles in them are
-static bool shape_equal(const purr_view_diff *diff, const purr_view_shape *s, const uint8_t *curr_val, const uint8_t *prev_val,
-                        const uint32_t depth)
+static bool entry_equal(compared *c, const purr_view_shape *s, const purr_view_bytes *curr, const purr_view_bytes *prev, const uint32_t depth)
+{
+    if (s->kind == PURR_SHAPE_MAP || s->kind == PURR_SHAPE_SET) return map_equal(c, s, curr, prev, depth);
+    return s->kind == PURR_SHAPE_LIST && curr->size % s->item->size == 0u
+        && each_equal(c, s->item, curr->data, prev->data, curr->size / s->item->size, depth);
+}
+
+static bool entry_left(compared *c, const purr_view_shape *s, const purr_view_bytes *curr, const purr_view_bytes *prev)
+{
+    if (c->count == c->cap) {
+        const uint32_t grown = c->cap ? c->cap * 2u : 16u;
+        compared_entry *const more = realloc(c->left, (size_t)grown * sizeof *more);
+        if (!more) return false;
+        c->left = more;
+        c->cap = grown;
+    }
+    c->left[c->count++] = (compared_entry){s, *curr, *prev};
+    return true;
+}
+
+// Whether two values say the same, whatever the handles in them are, as far as they're compared yet (compared_ended)
+static bool shape_equal(compared *c, const purr_view_shape *s, const uint8_t *curr_val, const uint8_t *prev_val, const uint32_t depth)
 {
     if (!s->handles) return memcmp(curr_val, prev_val, s->size) == 0;
-    if (depth > 32u) return false;
-    if (s->kind == PURR_SHAPE_STRUCT || s->kind == PURR_SHAPE_OPTIONAL) return type_equal(diff, (uint32_t)s->ref, curr_val, prev_val, s->size, depth + 1u);
-    if (s->kind == PURR_SHAPE_ARRAY) return each_equal(diff, s->item, curr_val, prev_val, s->count, depth + 1u);
+    if (s->kind == PURR_SHAPE_STRUCT || s->kind == PURR_SHAPE_OPTIONAL) return type_equal(c, (uint32_t)s->ref, curr_val, prev_val, s->size, depth + 1u);
+    if (s->kind == PURR_SHAPE_ARRAY) return each_equal(c, s->item, curr_val, prev_val, s->count, depth + 1u);
     purr_view_bytes curr, prev;
-    if (!entries_alike(diff, curr_val, prev_val, &curr, &prev)) return false;
+    if (!(c->alone && s->nests ? entries_paired(c, curr_val, prev_val, &curr, &prev) : entries_alike(c->diff, curr_val, prev_val, &curr, &prev))) return false;
     if (curr.size == 0u) return true;
     if (!s->nests) return memcmp(curr.data, prev.data, curr.size) == 0;
-    if (s->kind == PURR_SHAPE_MAP || s->kind == PURR_SHAPE_SET) return map_equal(diff, s, &curr, &prev, depth + 1u);
-    return s->kind == PURR_SHAPE_LIST && curr.size % s->item->size == 0u
-        && each_equal(diff, s->item, curr.data, prev.data, curr.size / s->item->size, depth + 1u);
+    return depth > COMPARED_DEEP ? entry_left(c, s, &curr, &prev) : entry_equal(c, s, &curr, &prev, depth + 1u);
 }
 
-static bool field_equal(const purr_view_diff *diff, const purr_view_field *f, const uint8_t *curr_val, const uint8_t *prev_val,
-                        const uint32_t size, const uint32_t depth)
+static bool field_equal(compared *c, const purr_view_field *f, const uint8_t *curr_val, const uint8_t *prev_val, const uint32_t size,
+                        const uint32_t depth)
 {
     return f->offset <= size && f->size <= size - f->offset
-        && shape_equal(diff, f->shape, curr_val + f->offset, prev_val + f->offset, depth);
+        && shape_equal(c, f->shape, curr_val + f->offset, prev_val + f->offset, depth);
 }
 
-static bool type_equal(const purr_view_diff *diff, const uint32_t type, const uint8_t *curr_val, const uint8_t *prev_val,
-                       const uint32_t size, const uint32_t depth)
+static bool type_equal(compared *c, const uint32_t type, const uint8_t *curr_val, const uint8_t *prev_val, const uint32_t size,
+                       const uint32_t depth)
 {
-    const purr_view_type *t = &diff->schema->types[type];
+    const purr_view_type *t = &c->diff->schema->types[type];
     if (!t->has_strings) return size == 0u || memcmp(curr_val, prev_val, size) == 0;
     for (uint32_t i = 0; i < t->field_count; i++)
-        if (!field_equal(diff, &t->fields[i], curr_val, prev_val, size, depth)) return false;
+        if (!field_equal(c, &t->fields[i], curr_val, prev_val, size, depth)) return false;
     return true;
+}
+
+// ...and whether they do in the end, `equal` what was found
+static bool compared_ended(compared *c, bool equal)
+{
+    while (equal && c->count) {
+        const compared_entry one = c->left[--c->count];
+        equal = entry_equal(c, one.shape, &one.curr, &one.prev, 0u);
+    }
+    free(c->left);
+    purr_packet_pairs_free(&c->pairs);
+    return equal;
 }
 
 static bool row_values_equal(const purr_view_diff *diff, const uint32_t type_id, const uint8_t *curr_val,
@@ -2559,7 +2619,8 @@ static bool row_values_equal(const purr_view_diff *diff, const uint32_t type_id,
     if (curr_stride != prev_stride) return false;
     const purr_view_type *t = diff->schema ? purr_view_schema_type(diff->schema, type_id) : NULL;
     if (!t || !t->has_strings) return curr_stride == 0u || memcmp(curr_val, prev_val, curr_stride) == 0;
-    return type_equal(diff, type_id, curr_val, prev_val, curr_stride, 0u);
+    compared c = {.diff = diff};
+    return compared_ended(&c, type_equal(&c, type_id, curr_val, prev_val, curr_stride, 0u));
 }
 
 static bool ensure_row_diff_scratch(purr_view_diff *diff)
@@ -2833,7 +2894,8 @@ bool purr_view_diff_field_changed(const purr_view_diff *diff, const uint32_t typ
 {
     const purr_view_type *t = diff && diff->schema ? purr_view_schema_type(diff->schema, type_id) : NULL;
     if (!t || field >= t->field_count || !value || !prev_value) return true;
-    return !field_equal(diff, &t->fields[field], value, prev_value, stride, 0u);
+    compared c = {.diff = diff, .alone = true};
+    return !compared_ended(&c, field_equal(&c, &t->fields[field], value, prev_value, stride, 0u));
 }
 
 // ---------------------------------------------------------------------------

@@ -114,6 +114,7 @@ PURR_TEST(prefab_value_a_command_chose_is_what_spawn_makes)
     PURR_CHECK(world.Order.bears == 1 && world.Order.wolves == 0 && world.Order.others == 0);
     PURR_CHECK(strcmp(purr_str_c(purr_text_read(&world.heap, world.Order.said)), "Bear and Chest") == 0);
     PURR_CHECK(world.Order.other == purr_prefab_value_1_Wolf && world.Order.number == 1); // cond ? Bear : cond ? Wolf : default
+    PURR_CHECK(world.Order.picked == 227);
     // Another choice, and none
     choose(purr_prefab_value_1_Wolf, purr_prefab_value_0_no_prefab);
     PURR_CHECK(purr_get_Enemy(&world, world.Order.last).rank == 1 && purr_get_Health(&world, world.Order.last).value == 5);

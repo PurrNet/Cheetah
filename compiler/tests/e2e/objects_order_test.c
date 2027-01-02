@@ -23,5 +23,7 @@ PURR_TEST(objects_order)
     PURR_CHECK(world.Saw.referred == 106 && world.Saw.referred_item == 41 && world.Saw.referred_was == 103);
     PURR_CHECK(world.Saw.referred_moved == 1007 && world.Saw.referred_whole == 341);
     PURR_CHECK(purr_str_eq(purr_text_view(world.Saw.referred_name), purr_str_from_cstr("n!1")));
+    PURR_CHECK(world.Saw.lines == 21020);
+    PURR_CHECK(world.Saw.lines_list == 6005);
     purr_world_free(&world);
 }

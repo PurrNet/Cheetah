@@ -136,7 +136,7 @@ static bool heard_access(heard_walk *w, const expr *e, const char *path)
         w->changed |= heard_add_read(w->g, e->param, path);
         return true;
     }
-    if (e->world_previous) { // A component as the tick started: the call is what's read of (refuse_other_times)
+    if (e->world_previous) { // A component as the tick started: the call is what's read of (collect_previous_objects)
         w->changed |= heard_add_read(w->g, e, path);
         return true;
     }

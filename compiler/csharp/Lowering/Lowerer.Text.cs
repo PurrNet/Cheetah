@@ -216,6 +216,37 @@ namespace PurrNet.Cheetah.CSharp
 
         // ---- StringBuilder: text that grows ----
 
+        // One is an object where the match has those: two names of it are one text (Lowerer.Sharing.cs). Its text, after its place
+        string BuilderText => SayCopies ? ".text" : "";
+
+        string BuilderType() => Use("StringBuilder", "// .NET's StringBuilder: text that grows\nstruct StringBuilder\n{\n    string text;\n}\n");
+
+        // Whether `e` is one that is written where text goes, `$"{sb}"` or `sb.Append(other)`, which reads what is in it
+        bool BuilderRead(ExpressionSyntax e)
+        {
+            if (!SayCopies || Strip(e) != e || !IsBuilder(model.GetTypeInfo(e).Type))
+                return false;
+            var whole = e;
+            while (whole.Parent is ParenthesizedExpressionSyntax held)
+                whole = held;
+            if (whole.Parent is InterpolationSyntax)
+                return true;
+            if (whole.Parent is BinaryExpressionSyntax || whole.Parent is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.AddAssignmentExpression })
+                return model.GetTypeInfo(whole.Parent).Type is ITypeSymbol sum && IsText(sum);
+            return whole.Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax call } } && MakesText(model.GetSymbolInfo(call).Symbol as IMethodSymbol);
+        }
+
+        // The text of the StringBuilder `root`, for a line that changes it: one that no place names, `queue.Peek()`, or whose place may be
+        // another the second time it's written, gets a name on the line before. Null where it can have none
+        string BuilderNamed(ExpressionSyntax root, bool again)
+        {
+            if (ahead == null || !NeedsName(root) || IsPlace(root) && !again)
+                return IsPlace(root) ? Expression(root) + BuilderText : null;
+            string name = FormLocal(Strip(root), "whose");
+            ahead.Add("mut var " + name + " = " + Expression(root) + ";");
+            return name + BuilderText;
+        }
+
         // `sb.Append(a).Append(b).AppendLine();` as one line, `sb += $"{a}{b}\n";`. Null for any other statement.
         string BuilderLine(ExpressionSyntax e)
         {
@@ -230,9 +261,9 @@ namespace PurrNet.Cheetah.CSharp
                 at = on.Expression;
             }
             var root = Strip(at);
-            if (!IsPlace(root))
+            string name = BuilderNamed(root, calls.Count > 1);
+            if (name == null)
                 return RefuseAt(root, "PCS0552", "Store the StringBuilder in a local or a field first: `var sb = new StringBuilder();`.") + ";";
-            string name = Expression(root);
             var parts = new TextParts();
             bool cleared = false, runs = false;
             // (`sb.Append(Next())`, where Next adds to it too: its own goes in first)
@@ -298,6 +329,23 @@ namespace PurrNet.Cheetah.CSharp
             && (named is IPropertySymbol property && !IsAutoProperty(property)
                 || named is IMethodSymbol method && !(method.IsStatic && method.Parameters.All(p => p.Type.TypeKind == TypeKind.Enum || p.Type.SpecialType != SpecialType.None && p.Type.SpecialType != SpecialType.System_Object))));
 
+        // `sb[i] = 'x';`: one letter of the text, by its place, so that a value that adds to it is in. Null for any other statement.
+        string BuilderLetter(ExpressionSyntax e)
+        {
+            if (!(Strip(e) is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } set) || !(Strip(set.Left) is ElementAccessExpressionSyntax { ArgumentList: { Arguments: { Count: 1 } } } el)
+                || !IsBuilder(model.GetTypeInfo(el.Expression).Type))
+                return null;
+            var at = Strip(el.ArgumentList.Arguments[0].Expression);
+            bool end = at.IsKind(SyntaxKind.IndexExpression);
+            string text = BuilderNamed(el.Expression, end);
+            if (text == null || end && !SayCopies && !Calm(el.Expression))
+                return RefuseAt(el, "PCS0551", $"Store `{Short(el.Expression)}` in a local before setting a letter of it.") + ";";
+            return Use("TextSetAt", TextSetAtCode) + "(" + text + ", " + (end ? CountedBack(text + ".length", ((PrefixUnaryExpressionSyntax)at).Operand) : Expression(at)) + ", " + Expression(set.Right) + ");";
+        }
+
+        const string TextSetAtCode =
+            "void TextSetAt(mut string text, int at, char letter) { text = $\"{text.Substring(0, at)}{letter}{text.Substring(at + 1)}\"; }\n";
+
         // `sb.Length -= 2;`, `sb.Length = 0;`, `sb.Length--;`: the text cut to that many characters. Null for any other statement.
         string BuilderCut(ExpressionSyntax e)
         {
@@ -310,7 +358,9 @@ namespace PurrNet.Cheetah.CSharp
             };
             if (left == null || !(Strip(left) is MemberAccessExpressionSyntax length) || length.Name.Identifier.ValueText != "Length" || !IsBuilder(model.GetTypeInfo(length.Expression).Type))
                 return null;
-            string text = Expression(length.Expression), to = right == null ? "1" : Expression(right);
+            string text = BuilderNamed(length.Expression, true), to = right == null ? "1" : Expression(right);
+            if (text == null)
+                return RefuseAt(length, "PCS0552", "Store the StringBuilder in a local or a field first: `var sb = new StringBuilder();`.") + ";";
             if (op.Length > 0)
                 to = text + ".length " + op + " " + (right == null || right is LiteralExpressionSyntax ? to : "(" + to + ")");
             return to == "0" ? text + " = \"\";" : text + " = " + text + ".Substring(0, " + to + ");";
@@ -320,7 +370,7 @@ namespace PurrNet.Cheetah.CSharp
         string BuilderCall(InvocationExpressionSyntax call, IMethodSymbol method, Func<string> target)
         {
             if (method.Name == "ToString" && call.ArgumentList.Arguments.Count == 0)
-                return target();
+                return target() + BuilderText;
             return RefuseAt(call, "PCS0552", method.Name.StartsWith("Append", StringComparison.Ordinal) || method.Name == "Clear"
                 ? $"`{method.Name}` must be its own statement: `sb.{method.Name}(...);`. Read the text on another line with `sb.ToString()`."
                 : $"`StringBuilder.{method.Name}` isn't supported in simulated code. Use Append, AppendLine, AppendFormat, Clear, Length and ToString, or build the text with `$\"...\"`.");

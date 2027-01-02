@@ -560,7 +560,7 @@ PURR_TEST(heap_runs_move_a_list_in_chunks_whole)
 }
 
 // Grid2<int>: chunks of 64 by 64, a page each
-static const purr_grid_shape grid_ints = {4u, 2u, {6u, 6u, 0u}};
+static const purr_grid_shape grid_ints = {4u, 2u, {6u, 6u, 0u}, NULL};
 
 static int32_t grid_cell(const purr_grid g, const int32_t x, const int32_t y)
 {
@@ -646,10 +646,10 @@ static void grid_cache_against_table(const purr_grid_shape *s, const int32_t sid
 
 PURR_TEST(heap_grid_caches_read_as_the_grid)
 {
-    grid_cache_against_table(&(purr_grid_shape){1u, 2u, {3u, 3u, 0u}}, 160, 1, false); // Chunks of 64 bytes, many in a page
-    grid_cache_against_table(&(purr_grid_shape){1u, 2u, {6u, 6u, 0u}}, 160, 1, false);
-    grid_cache_against_table(&(purr_grid_shape){1u, 3u, {2u, 2u, 2u}}, 28, 28, false);
-    grid_cache_against_table(&(purr_grid_shape){1u, 3u, {5u, 5u, 4u}}, 28, 28, true); // A page of its own each
+    grid_cache_against_table(&(purr_grid_shape){1u, 2u, {3u, 3u, 0u}, NULL}, 160, 1, false); // Chunks of 64 bytes, many in a page
+    grid_cache_against_table(&(purr_grid_shape){1u, 2u, {6u, 6u, 0u}, NULL}, 160, 1, false);
+    grid_cache_against_table(&(purr_grid_shape){1u, 3u, {2u, 2u, 2u}, NULL}, 28, 28, false);
+    grid_cache_against_table(&(purr_grid_shape){1u, 3u, {5u, 5u, 4u}, NULL}, 28, 28, true); // A page of its own each
 }
 
 PURR_TEST(heap_runs_move_a_grid_whole)
@@ -1674,4 +1674,66 @@ PURR_TEST(heap_copy_over_existing_handles_shared_replaced_and_multi_place_pages)
 
     purr_heaps_free(&a);
     purr_heaps_free(&b);
+}
+
+// A world's heaps are copied where either world ever used one: with many owners, of which few have anything, worlds copied
+// to and fro have what the one they're a copy of has, also where it has less, and where the heap is a run's alone
+PURR_TEST(heaps_of_many_owners_copied_to_and_fro)
+{
+    enum { WORLDS = 3, OWNERS = 21, MOST = 24 };
+    static uint16_t slots[PURR_HEAP_IDS], ids[OWNERS];
+    memset(slots, 0, sizeof slots);
+    for (uint32_t i = 0; i < OWNERS; i++)
+    {
+        ids[i] = (uint16_t)(i * 190u);
+        slots[ids[i]] = (uint16_t)i;
+    }
+    purr_heaps_shape(slots, ids, OWNERS);
+    typedef struct had { uint64_t block; uint32_t id, bytes, which; } had;
+    static had has[WORLDS][MOST];
+    uint32_t count[WORLDS] = {0}, state = 88172645u;
+    purr_heaps w[WORLDS] = {0};
+    for (uint32_t step = 0; step < 6000u; step++)
+    {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        const uint32_t k = state % WORLDS, what = (state >> 4) % 8u, from = (state >> 8) % WORLDS;
+        if (what < 3u)
+        {
+            purr_heaps_copy(&w[k], &w[from]);
+            memcpy(has[k], has[from], sizeof has[k]);
+            count[k] = count[from];
+            PURR_REQUIRE(purr_heaps_hash(0, &w[k]) == purr_heaps_hash(0, &w[from]));
+        }
+        else if (what < 5u && count[k] < MOST)
+        {
+            const uint32_t run = (state >> 12) % 4u ? 0u : 1u + (state >> 14) % (PURR_HEAP_RUNS - 1u);
+            had *const one = &has[k][count[k]++];
+            *one = (had){0, ids[(state >> 18) % OWNERS] | run << PURR_HEAP_ID_BITS, 8u + (state >> 24), step};
+            one->block = purr_heap_alloc(purr_heaps_of(&w[k], one->id), one->bytes);
+            memset(purr_heap_write(purr_heaps_of(&w[k], one->id), one->block) + 1, (int)(one->which & 255u), one->bytes);
+        }
+        else if (what == 5u && count[k])
+        {
+            const uint32_t at = (state >> 12) % count[k];
+            purr_heap_release(purr_heaps_of(&w[k], has[k][at].id), has[k][at].block);
+            has[k][at] = has[k][--count[k]];
+            purr_heaps_flush(&w[k]);
+        }
+        else if (what == 6u)
+            purr_heaps_settle(&w[k]);
+        else if (what == 7u && (state >> 12) % 8u == 0u)
+        {
+            purr_heaps_free(&w[k]);
+            count[k] = 0;
+        }
+        for (uint32_t i = 0; i < count[k]; i++)
+        {
+            const uint8_t *const at = (const uint8_t *)(purr_heap_block(purr_heaps_of(&w[k], has[k][i].id), has[k][i].block) + 1);
+            PURR_REQUIRE(at[0] == (uint8_t)has[k][i].which && at[has[k][i].bytes - 1u] == (uint8_t)has[k][i].which);
+        }
+    }
+    for (uint32_t k = 0; k < WORLDS; k++) purr_heaps_free(&w[k]);
+    purr_heaps_shape(NULL, NULL, 1);
 }

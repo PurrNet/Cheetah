@@ -19,11 +19,14 @@ namespace PurrNet.Cheetah.CSharp
         string Expression(ExpressionSyntax e) => IsEffect(e) ? Effect(e, () => InTurn(e, () => AsOperand(e, AsText(e, Converted(e))))) // (Lowerer.Lost.Effects.cs, Lowerer.Lost.Order.cs)
             : InTurn(e, () => AsOperand(e, AsText(e, Converted(e)))); // (Lowerer.Expressions.Binds.cs, Lowerer.Text.Own.cs)
 
+        // `sb[i]`: a letter of the text a StringBuilder holds (Lowerer.Text.cs)
+        string Letters(ElementAccessExpressionSyntax el) => IsBuilder(model.GetTypeInfo(el.Expression).Type) ? BuilderText : "";
+
         // `^n` of `items[^n]` as the number it is: `items.count - n`
         string FromEnd(ElementAccessExpressionSyntax el)
         {
             var type = model.GetTypeInfo(el.Expression).Type;
-            return CountedBack(Listed(el.Expression) + (IsText(type) || IsBuilder(type) ? ".length" : ".count"), ((PrefixUnaryExpressionSyntax)Strip(el.ArgumentList.Arguments[0].Expression)).Operand);
+            return CountedBack(Listed(el.Expression) + (IsText(type) ? ".length" : IsBuilder(type) ? BuilderText + ".length" : ".count"), ((PrefixUnaryExpressionSyntax)Strip(el.ArgumentList.Arguments[0].Expression)).Operand);
         }
 
         // `length - n`. C# works out n first, which may be a call that adds to the list: `-(n) + length`
@@ -36,6 +39,8 @@ namespace PurrNet.Cheetah.CSharp
         // An expression as its place's type
         string Converted(ExpressionSyntax e)
         {
+            if (SaidOf(e) is string made)
+                return made;
             // What may be missing, read where its test has said it is there (Lowerer.Maybe.cs)
             if (valued.Count > 0 && valued.TryGetValue(e, out string there))
                 return there;
@@ -82,10 +87,14 @@ namespace PurrNet.Cheetah.CSharp
             if (MaskOfBool(text, e, info.Type, info.ConvertedType) is string every)
                 return every;
             // `new int[n].Length`: no place says the type of what is made
-            if (text.StartsWith("[", StringComparison.Ordinal) && (text == "[]" || text.StartsWith("[default;", StringComparison.Ordinal)) && IsReadFrom(e))
+            if (text.StartsWith("[", StringComparison.Ordinal) && (text.StartsWith("[default;", StringComparison.Ordinal) || SaysNoType(text)) && IsReadFrom(e))
                 return OfItsType(text, info.Type, e);
             return text;
         }
+
+        // `[]`, `[[], []]`, `[null]`, `[1: []]`: a collection whose values don't say what it holds
+        static bool SaysNoType(string text) =>
+            text.EndsWith("[]]", StringComparison.Ordinal) || text.Replace("null", "").All(at => at == '[' || at == ']' || at == ',' || at == ' ');
 
         // Whether a member or an element of `e` is what is read
         static bool IsReadFrom(ExpressionSyntax e)
@@ -123,6 +132,9 @@ namespace PurrNet.Cheetah.CSharp
             // Unity's `Input` and the Input System's devices: the player's devices, read by name (Identity.Input)
             if (DevicesRead(e) is string device)
                 return device;
+            // `null` of a class of the game's, and a test for it (Lowerer.Nulls.cs)
+            if (NullValue(e) is string none)
+                return none;
             // A closed hierarchy's value: `null` as kind 0, a type test, a cast (Lowerer.Values.Hierarchy.cs)
             if (FamilyValue(e) is string family)
                 return family;
@@ -317,10 +329,20 @@ namespace PurrNet.Cheetah.CSharp
                     if (EulerAnglesSet(a) is string angles)
                         return angles;
                     int said = Refusals;
+                    // An assignment is a line of its own in Purr (Lowerer.Forms.Chained.cs)
+                    bool taken = IsAssignmentValue(a);
+                    // (`F(Made().spare = gem)`: the place is written twice, and the object it's in is made or found once)
+                    var of = taken && SayCopies ? ObjectAt(a.Left) : null;
+                    if (of != null && (chainKept.ContainsKey(of) || IsPlace(of) && Calm(of) && !IsGiven(of) && Calm(a.Right)))
+                        of = null;
+                    string whose = of == null ? null : FormLocal(of, "whose"), named = of == null ? null : NamedAs(of) + whose + " = " + Expression(of) + ";";
+                    if (of != null)
+                        chainKept[of] = whose;
                     string target = Expression(a.Left);
                     string assigned = Expression(a.Right);
-                    // An assignment is a line of its own in Purr (Lowerer.Forms.Chained.cs)
-                    bool taken = IsAssignmentValue(a) && Refusals == said;
+                    if (of != null)
+                        chainKept.Remove(of);
+                    taken &= Refusals == said;
                     if (Refusals == said && (taken ? !PlaceIndexes(a.Left).All(Calm) : IsLambdaValue(a)))
                         return Refused(a, AssignmentValueRefused(a));
                     // A reference a static keeps is typed (Identity.Statics)
@@ -332,7 +354,7 @@ namespace PurrNet.Cheetah.CSharp
                         chainWas.Remove(a);
                         written = target + " = " + was + "; " + written;
                     }
-                    return taken ? ValueOf(new List<string> { written + ";" }, target) : written;
+                    return taken ? ValueOf(named == null ? new List<string> { written + ";" } : new List<string> { named, written + ";" }, target) : written;
                 }
                 // `ball.radius++;` (Unity.Physics.Sizes)
                 case ExpressionSyntax one when (one is PrefixUnaryExpressionSyntax || one is PostfixUnaryExpressionSyntax) && code != null && ColliderStep(one) is string grown:
@@ -404,11 +426,12 @@ namespace PurrNet.Cheetah.CSharp
                     // `items[^1]`: counted from the end, by the length the place has as it is read
                     if (el.ArgumentList.Arguments.Count == 1 && Strip(el.ArgumentList.Arguments[0].Expression).IsKind(SyntaxKind.IndexExpression) && !chainKept.ContainsKey(el.ArgumentList.Arguments[0].Expression))
                     {
-                        if (!IsPlace(el.Expression) || !Calm(el.Expression))
-                            return RefuseAt(el, "PCS0551", $"Store `{Short(el.Expression)}` in a local before reading it from the end with `{el.ArgumentList}`.");
-                        return Listed(el.Expression) + "[" + FromEnd(el) + "]";
+                        string last() => Listed(el.Expression) + Letters(el) + "[" + FromEnd(el) + "]";
+                        if (!IsPlace(el.Expression) || !Calm(el.Expression) || SayCopies && SaysName(el.Expression) && !chainKept.ContainsKey(Strip(el.Expression)))
+                            return LastOfNamed(el, last) ?? RefuseAt(el, "PCS0551", $"Store `{Short(el.Expression)}` in a local before reading it from the end with `{el.ArgumentList}`.");
+                        return last();
                     }
-                    return Expression(el.Expression) + "[" + string.Join(", ", el.ArgumentList.Arguments.Select(a => Expression(a.Expression))) + "]";
+                    return Expression(el.Expression) + Letters(el) + "[" + string.Join(", ", el.ArgumentList.Arguments.Select(a => Expression(a.Expression))) + "]";
                 case PredefinedTypeSyntax t:
                     return t.Keyword.Text;
                 case CastExpressionSyntax cast:
@@ -427,6 +450,8 @@ namespace PurrNet.Cheetah.CSharp
                     return Lambda(lambda);
                 case ThisExpressionSyntax t when AssetThis(t) is string self:
                     return self;
+                case ThisExpressionSyntax t when NamesObject(t):
+                    return "this";
                 case ThisExpressionSyntax t:
                     Report(t, "PCS0131", "`this` can't be used as a value here. Pass the fields you need instead.");
                     return "this";
@@ -852,7 +877,7 @@ namespace PurrNet.Cheetah.CSharp
                 Report(call, "PCS0105", $"`{call.Expression}` is ambiguous or isn't a method.");
                 return "default";
             }
-            if ((FieldsComparedRefused(call, method) ?? BoxedEqualsRefused(call, method)) is string compared) // (Lowerer.Expressions.Own.cs)
+            if ((OneObject(call, method) ?? FieldsComparedRefused(call, method) ?? BoxedEqualsRefused(call, method)) is string compared) // (Lowerer.Expressions.Own.cs)
                 return compared;
             // `onDeath.AddListener(OnDied)`: a subscription the match keeps (Identity.Events)
             if (Listened(call) is string listened)
@@ -1005,7 +1030,7 @@ namespace PurrNet.Cheetah.CSharp
         {
             string typeArguments = (call.Expression as GenericNameSyntax ?? (call.Expression as MemberAccessExpressionSyntax)?.Name as GenericNameSyntax) is GenericNameSyntax g
                 ? TypeArguments(g, call) : "";
-            var receiver = (call.Expression as MemberAccessExpressionSyntax)?.Expression;
+            var receiver = CalledOn(call);
             if (method.IsExtensionMethod && method.ReducedFrom != null && receiver != null)
                 return Expression(receiver) + "." + method.Name + typeArguments;
             if (method.IsStatic)
@@ -1148,7 +1173,10 @@ namespace PurrNet.Cheetah.CSharp
             }
             // A StringBuilder is text that grows: empty, or what it is given to start with (Lowerer.Text.cs)
             if (IsBuilder(type))
-                return args.Count >= 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_String ? Expression(args[0].Expression) : "\"\"";
+            {
+                string starts = args.Count >= 1 && IsText(model.GetTypeInfo(args[0].Expression).Type) ? Expression(args[0].Expression) : null;
+                return !SayCopies ? starts ?? "\"\"" : BuilderType() + (starts == null ? " { }" : " { text = " + starts + " }");
+            }
             if (IsShared(type))
                 return NewCollection(creation, type, args);
             if (IsUnity(type) && type.Name == "GameObject")
@@ -1248,7 +1276,7 @@ namespace PurrNet.Cheetah.CSharp
             if (CollectionFrom(creation, type, args) is string converted)
                 return CollectionAnd(creation, type, converted);
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type is ITypeSymbol from && IsShared(from) && !IsQueue(from) && !IsStack(from))
-                return CollectionAnd(creation, type, Copied(Expression(args[0].Expression)));
+                return CollectionAnd(creation, type, CopiedOf(args[0].Expression));
             // A capacity is .NET's memory to plan, which the simulation's collections keep themselves: it says nothing
             if (args.Count == 1 && model.GetTypeInfo(args[0].Expression).Type?.SpecialType == SpecialType.System_Int32)
                 return WithRoom(creation, type, args[0].Expression, NewCollection(creation, type, default));
@@ -1575,7 +1603,7 @@ namespace PurrNet.Cheetah.CSharp
             // Purr's lambdas name their parameters' types, which C# worked out from where the lambda goes.
             var symbol = model.GetSymbolInfo(lambda).Symbol as IMethodSymbol;
             string parameters = symbol == null ? "()" : "(" + string.Join(", ", symbol.Parameters.Select(p =>
-                (p.RefKind == RefKind.Ref ? "mut " : "") + TypeName(p.Type, lambda) + " " + p.Name)) + ")";
+                (p.RefKind == RefKind.Ref ? RefWord(p) : "") + TypeName(p.Type, lambda) + " " + p.Name)) + ")";
             return parameters + " => " + Expression(body);
         }
     }

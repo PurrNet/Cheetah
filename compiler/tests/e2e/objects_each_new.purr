@@ -1,0 +1,79 @@
+// Two calls that are written alike and are each given a new object: each has its own, also where the function does nothing but
+// give it back. Only what the game has a name for is the same one in both
+struct Row { int n; List<int> ores; }
+struct Cell { int n; List<int> ores; }
+
+singleton Seen
+{
+    int lists;
+    int rows;
+    int unsaid;
+    int cells;
+    int within;
+    int looped;
+    int compared;
+    int named;
+    int kept;
+}
+
+component Digger { List<int> a; List<int> b; }
+
+scene Main { }
+
+List<int> Same(List<int> list) { return list; }
+List<int> First(List<List<int>> lists) { return lists[0]; }
+Row Given(Row row) { return row; }
+Cell Put(Cell cell) { return cell; }
+
+event(EarlySpawned) Setup(with Main, mut Seen seen)
+{
+    Spawn(Digger { });
+
+    mut var one = Same([]);
+    mut var two = Same([]);
+    one.Add(1);
+    seen.lists = one.count * 10 + two.count;
+
+    mut var first = Given(Row { n = 1, ores = [1] });
+    mut var second = Given(Row { n = 1, ores = [1] });
+    first.n = 2;
+    first.ores.Add(2);
+    seen.rows = first.n * 1000 + second.n * 100 + first.ores.count * 10 + second.ores.count;
+
+    mut var bare = Given(Row { });
+    mut var other = Given(Row { });
+    bare.ores.Add(1);
+    seen.unsaid = bare.ores.count * 10 + other.ores.count;
+
+    mut var cell = Put(Cell { ores = [] });
+    mut var next = Put(Cell { ores = [] });
+    cell.ores.Add(1);
+    seen.cells = cell.ores.count * 10 + next.ores.count;
+
+    mut var inner = First([[7]]);
+    mut var also = First([[7]]);
+    inner.Add(1);
+    seen.within = inner.count * 10 + also.count;
+
+    mut List<List<int>> all = [];
+    for (int i = 0; i < 3; i++) all.Add(Same([]));
+    all[0].Add(1);
+    seen.looped = all[0].count * 100 + all[1].count * 10 + all[2].count;
+
+    seen.compared = Same([1]) == Same([1]) ? 1 : 0;
+
+    mut var has = Same(one);
+    mut var too = Same(one);
+    has.Add(1);
+    seen.named = has.count * 10 + too.count;
+}
+
+[Tick]
+system Dig(mut Digger digger, mut Seen seen)
+{
+    digger.a = Same([]);
+    digger.b = Same([]);
+    digger.a.Add(1);
+    seen.kept = digger.a.count * 10 + digger.b.count;
+}
+// plain values: Cell,Seen

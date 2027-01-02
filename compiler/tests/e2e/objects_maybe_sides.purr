@@ -1,0 +1,94 @@
+// One value from a new object or from what may be nothing, where nothing around it says the type: the sides of `?:`, a switch's
+// arms, before `??`, handed to a generic function. It's a `Gem?`, and has the object that was made or found, not another
+
+struct Gem { int v; }
+
+singleton Board
+{
+    List<Gem> gems;
+    List<Gem> kept;
+    Gem gem;
+    Gem? held;
+    int made;    // The new one, first and last
+    int found;   // The list's own, first and last
+    int nothing; // How many had none
+    int instead; // ...and what `??` gave for them
+    int generic;
+    int nested;
+    int arms;
+    int field;
+}
+
+scene Main { }
+
+T Or<T>(T? x, T other) { return x ?? other; }
+
+Gem? Over(Board board, int v) { return board.gems.First(g) { return g.v > v; }; }
+
+[Tick] system Sides(mut Board board, Time time)
+{
+    if (time.tick != 0) return;
+    bool yes = time.tick == 0;
+    board.gems = [Gem { v = 1 }, Gem { v = 2 }];
+    board.gem = Gem { v = 3 };
+
+    var a = yes ? Gem { v = 10 } : Over(board, 1);
+    board.held = a;
+    mut Gem a_ = a!;
+    a_.v += 1;
+    var b = !yes ? Over(board, 1) : Gem { v = 20 };
+    board.kept.Add(b!);
+    mut Gem b_ = b!;
+    b_.v += 2;
+    board.made = board.held!.v * 100 + board.kept[0].v;
+
+    var c = !yes ? Gem { v = 10 } : Over(board, 1);
+    mut Gem c_ = c!;
+    c_.v += 5;
+    var d = yes ? board.gems.First(g) { return g.v > 1; } : Gem { v = 20 };
+    mut Gem d_ = d!;
+    d_.v += 10;
+    board.found = board.gems[1].v;
+
+    var e = !yes ? Gem { v = 10 } : Over(board, 100);
+    var f = yes ? null : Gem { v = 10 };
+    var g = yes ? Over(board, 100) : Gem { v = 20 };
+    board.nothing = (e == null ? 1 : 0) + (f == null ? 10 : 0) + (g == null ? 100 : 0) + ((yes ? Gem { } : Over(board, 1)) == null ? 1000 : 0);
+
+    mut Gem h = (!yes ? Gem { v = 10 } : Over(board, 100)) ?? board.gem;
+    h.v += 1;
+    mut Gem i = (yes ? Gem { v = 30 } : Over(board, 100)) ?? board.gem;
+    i.v += 1;
+    board.instead = board.gem.v * 100 + i.v;
+
+    mut Gem j = Or(yes ? Gem { v = 40 } : Over(board, 1), board.gem);
+    board.kept.Add(j);
+    j.v += 1;
+    mut Gem k = Or(yes ? Over(board, 1) : Gem { v = 40 }, board.gem);
+    k.v += 1;
+    board.generic = board.kept[1].v * 100 + board.gems[1].v;
+
+    var l = yes ? (!yes ? Gem { v = 50 } : board.gem) : Over(board, 1);
+    mut Gem l_ = l!;
+    l_.v += 1;
+    var m = !yes ? Gem { v = 50 } : yes ? Over(board, 1) : Gem { v = 60 };
+    mut Gem m_ = m!;
+    m_.v += 1;
+    var n = yes ? (yes ? Gem { v = 70 } : null) : board.gem;
+    board.nested = board.gem.v * 10000 + board.gems[1].v * 100 + n!.v;
+
+    for (int at = 0; at < 4; at++)
+    {
+        var o = at switch { 0 => Gem { v = 80 }, 1 => Over(board, 1), 2 => null, _ => board.gem };
+        if (o == null) { board.arms += 1000; continue; }
+        mut Gem o_ = o!;
+        o_.v += 1;
+        board.arms += o!.v; // The same one
+    }
+
+    var p = yes ? board.gem : Over(board, 1);
+    board.held = p;
+    board.gem.v += 1;
+    board.field = board.held!.v;
+}
+// plain values:

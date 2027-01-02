@@ -848,7 +848,7 @@ static void said_fields(asset_usage *w, const decl *d, const field_init *inits, 
         const field *f = &d->fields.items[i];
         const expr *value = d->optional_of ? NULL : f->default_value;
         for (int k = 0; k < count; k++) if (inits[k].field == f) value = inits[k].value;
-        const decl *in = !value && !d->optional_of && f->type.kind == TY_STRUCT && (f->type.decl->is_object || !f->type.decl->is_shared) ? f->type.decl : NULL;
+        const decl *in = !value && !d->optional_of && f->type.kind == TY_STRUCT && (always_object(f->type.decl) || !f->type.decl->is_shared) ? f->type.decl : NULL;
         if (!value && !in) continue;
         text(w, f->name);
         if (value) said(w, value);

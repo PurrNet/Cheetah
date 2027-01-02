@@ -32,13 +32,13 @@
 // On 2026-12-15 by as much again, with when each archetype last changed
 // (arch_moves and the two after it), zeros too: without them the bytes are
 // the ones before. On 2026-12-25 by 24 zeros more (external_birth, order_watch_bits, order_watch_all and
-// correction_marks). On 2026-12-31 by 8 zeros more (unplaced).
+// correction_marks). On 2026-12-31 by 8 zeros more (unplaced), and on 2027-01-01 by 8 (orders_as).
 #if UINTPTR_MAX > 0xFFFFFFFFu
-#define SAME_PACKED_SIZE 1013u
-#define SAME_PACKED UINT64_C(0x600CCCAFADE81EE7)
+#define SAME_PACKED_SIZE 1021u
+#define SAME_PACKED UINT64_C(0x309DB79834759647)
 #else
-#define SAME_PACKED_SIZE 925u
-#define SAME_PACKED UINT64_C(0xC5EAF317C90B5407)
+#define SAME_PACKED_SIZE 933u
+#define SAME_PACKED UINT64_C(0xBD8EE1891B1A0C67)
 #endif
 
 static uint64_t same_bytes_hash(const uint8_t *bytes, const uint32_t size)

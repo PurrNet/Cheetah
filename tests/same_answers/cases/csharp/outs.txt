@@ -34,3 +34,63 @@ public class It
         Say($"{purses[0].gold} {purses[1].gold}");
     }
 }
+
+### OutsOfPicked: refused PCS0534
+public class RowOutsPicked { public int n; public Dictionary<int, int> by = new Dictionary<int, int> { [1] = 7 }; public List<int> nums = new List<int> { 1, 2, 3 }; }
+public class It
+{
+    RowOutsPicked row; RowOutsPicked other = new RowOutsPicked();
+    bool First(int n, out int q) { q = n; return n > 2; }
+    void Run()
+    {
+        Say($"{((row ?? other).by.TryGetValue(1, out var z) ? z : 0)} {z}");
+        if ((row ?? other).by.TryGetValue(1, out var a) && a == 7 && !(row ?? other).by.TryGetValue(2, out var b)) Say($"{a} {b}"); Say($"{a}");
+        int k = 0; while ((First(k++, out var c) ? row ?? other : other).nums.IndexOf(c) != 2) k += 0; Say($"{k}");
+        for (int i = 0; (First(i, out var d) ? row ?? other : other).nums.Count > d; i++) Say($"{d}");
+        var s = (First(9, out var e) ? row ?? other : other).nums.Where(x => x < e).Select(x => x + e).Sum(); Say($"{s} {e}");
+        if ((First(3, out var f) ? row ?? other : other).nums.Remove(f)) Say($"{f} {other.nums.Count}");
+        foreach (var x in (First(5, out var g) ? row ?? other : other).nums.ToList()) { other.nums.Add(x + g); } Say($"{other.nums.Count} {other.nums[2]}");
+        (First(6, out var h) ? row ?? other : other).nums[h - 6] += h; (First(7, out var j) ? row ?? other : other).nums.Insert(0, j); Say($"{h} {j} {other.nums[0]} {other.nums[1]}");
+        (First(8, out var l) ? row ?? other : other).by[l] = l; (First(8, out var m) ? row ?? other : other).by.Remove(1, out var o); Say($"{l} {m} {o} {other.by.Count}");
+        row = First(11, out var p) ? (First(12, out var q) ? new RowOutsPicked { n = q } : null) : other; Say($"{p} {row.n}");
+    }
+}
+
+### OutsOfTaken: refused PCS0536
+public class RowOutsTaken { public int n; public Stack<int> s = new Stack<int>(); public Queue<int> q = new Queue<int>(); public Dictionary<int, int> by = new Dictionary<int, int> { [1] = 7 }; public HashSet<int> set = new HashSet<int> { 1, 5 }; }
+public class It
+{
+    RowOutsTaken row; RowOutsTaken other = new RowOutsTaken();
+    bool First(int n, out int q) { q = n; return n > 2; }
+    int Two(int a, int b) => a * 100 + b;
+    int b(bool x) => x ? 1 : 0;
+    void Run()
+    {
+        other.s.Push(4); other.s.Push(5); other.q.Enqueue(8); other.q.Enqueue(9);
+        Say($"{((First(1, out var a) ? row : other).s.TryPop(out var got) ? got : 0)} {a} {got}");
+        Say($"{((First(1, out var c) ? row : other).q.TryDequeue(out var d) ? d : 0)} {c} {d}");
+        var e = (First(1, out var f) ? row : other).s.TryPeek(out var g) ? g + f : 0; Say($"{e} {f} {g}");
+        Say($"{((First(1, out var h) ? row : other).q.TryPeek(out var i) && i == 9 ? i : 0)} {h} {i}");
+        Say($"{b((First(1, out var j) ? row : other).by.Remove(1, out var k))} {j} {k}");
+        Say($"{b((First(1, out var l) ? row : other).set.TryGetValue(5, out var m))} {l} {m}");
+        Say($"{Two((First(1, out var n) ? row : other).s.Pop(), First(3, out var o) ? n : o)} {n} {o}");
+        (First(1, out var p) ? row : other).set.UnionWith(First(1, out var q) ? new List<int> { 2 } : new List<int> { 3, 4 }); Say($"{p} {q} {other.set.Count}");
+        var r = (First(1, out var s) ? row : other).q.Dequeue() + (First(2, out var t) ? row : other).by.Count; Say($"{r} {s} {t}");
+        var u = (First(1, out var v) ? row : other).by.TryAdd(First(4, out var w) ? w : v, v) ? w : 0; Say($"{u} {v} {w} {other.by[4]}");
+    }
+}
+
+### OutsInMade: refused PCS0403
+public class GemOutsMade { public int v; public GemOutsMade(int v) { this.v = v; } }
+public class It
+{
+    GemOutsMade gem = new GemOutsMade(3); List<int> mine = new List<int> { 1, 2, 3 }; List<int> more = new List<int> { 4, 5, 6 };
+    bool First(int n, out int q) { q = n; return n > 2; }
+    void Run()
+    {
+        (First(3, out var q) ? mine : more)[2] = 50; new int[] { First(4, out var r) ? 1 : 2, 3 }[0] = First(5, out var s) ? 9 : 8; (First(1, out var t) ? mine : more)[0]++; Say($"{q} {r} {s} {t} {mine[2]} {more[0]}");
+        (First(1, out var u) ? gem : new GemOutsMade(4)).v += First(7, out var v) ? 1 : 0; new List<GemOutsMade> { First(8, out var w) ? gem : null, gem }[0].v++; Say($"{u} {v} {w} {gem.v}");
+        (First(9, out var x) ? mine : more).Add(x); var got = (First(10, out var y) ? mine : more).IndexOf(First(50, out var z) ? z : y); Say($"{x} {y} {z} {got} {mine.Count}");
+        new GemOutsMade[] { (new GemOutsMade(0) ?? new GemOutsMade(5)), null, new GemOutsMade(8) }[1] = new GemOutsMade[] { new GemOutsMade(5), new GemOutsMade(2), new GemOutsMade(0) }[2];
+    }
+}

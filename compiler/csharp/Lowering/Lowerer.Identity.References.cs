@@ -671,10 +671,10 @@ namespace PurrNet.Cheetah.CSharp
             IEnumerable<ExpressionSyntax> targets = Writes(body);
             var called = new HashSet<ExpressionSyntax>();
             foreach (var changed in body.Under<InvocationExpressionSyntax>())
-                if (changed.Expression is MemberAccessExpressionSyntax on && f.Model.GetSymbolInfo(changed).Symbol is IMethodSymbol changes && Changes(changes, on.Expression, f.Model))
+                if (CalledWithin(changed) is ExpressionSyntax on && f.Model.GetSymbolInfo(changed).Symbol is IMethodSymbol changes && Changes(changes, on, f.Model))
                 {
-                    targets = targets.Concat(new[] { on.Expression });
-                    called.Add(Strip(on.Expression));
+                    targets = targets.Concat(new[] { on });
+                    called.Add(Strip(on));
                 }
             foreach (var target in targets)
             {
@@ -1033,7 +1033,8 @@ namespace PurrNet.Cheetah.CSharp
             if (held.Kind != Hold.Reference)
                 return IdentityField(m, symbol, ComponentText(held, m.Expression));
             var edit = EditingOf(held);
-            if (edit == null && IsChanged(m) && !ChangedThrough(m, symbol) && chainReads?.Span.Contains(m.Span) != true)
+            // (A list or a class that two names share is changed by what reads it: only `Pick().bits = others` changes the field)
+            if (edit == null && IsChanged(m) && !(SayCopies && IsShareable(model.GetTypeInfo(m).Type) && !IsWritten(m)) && !ChangedThrough(m, symbol) && chainReads?.Span.Contains(m.Span) != true)
                 return held.Previous
                     ? RefuseAt(m, "PCS0528", $"`{m.Expression}` is the entity from the start of the tick, which can't be changed. Write to `{((m.Expression as InvocationExpressionSyntax)?.Expression is MemberAccessExpressionSyntax now ? now.Expression.ToString() : "the reference")}.{symbol.Name}`.")
                     : RefuseAt(m, "PCS0528", $"Change another entity's `{symbol.Name}` in its own statement: `{m} = ...;`. Put the value in a local first.");
@@ -1134,7 +1135,7 @@ namespace PurrNet.Cheetah.CSharp
             // `other.CancelInvoke()`, which moves its counts (Identity.Stops)
             if (ChangedOn(call) is Held started)
                 yield return (started, false);
-            if (call.Expression is MemberAccessExpressionSyntax access && Changes(method, access.Expression) && Target(access.Expression) is Held list)
+            if (CalledWithin(call) is ExpressionSyntax access && Changes(method, access) && Target(access) is Held list)
                 yield return (list, false);
             if (IsUnity(method.ContainingType) && method.ContainingType.Name == "Transform" && TransformWrites.Contains(method.Name) && TransformOf(receiver, code) is Held moved && !moved.Previous)
                 yield return (moved, false);
@@ -1204,6 +1205,9 @@ namespace PurrNet.Cheetah.CSharp
             {
                 // `car.FrontLeft.Brake = 1f;` of a Godot node: the node's, and nothing of the car's
                 if (IsGodotHost && e != Strip(target) && NamesEntity(model.GetTypeInfo(e).Type))
+                    return null;
+                // (A list or an object of another entity that the line has a name for, `var whose = Pick().bits;`)
+                if (SayCopies && e != Strip(target) && chainKept.ContainsKey(e) && IsShareable(model.GetTypeInfo(e).Type))
                     return null;
                 switch (e)
                 {

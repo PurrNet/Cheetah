@@ -80,7 +80,7 @@ static bool fingerprint_model(purr_pack_builder *b, const bool skinned, const bo
 static fingerprint_pack fingerprint_fixture(const uint32_t kind, const uint32_t leaf, const bool moved, const bool changed)
 {
     fingerprint_pack result = {.desc = {.kind = kind, .leaf_kind = leaf, .vertex_size = 3u * sizeof(float),
-                                         .grid_shape = {sizeof(purr_color), 2u, {4u, 4u, 0u}}}};
+                                         .grid_shape = {sizeof(purr_color), 2u, {4u, 4u, 0u}, NULL}}};
     purr_pack_builder b = {0};
     uint8_t hash[32];
     uint32_t extra = 0;
@@ -723,7 +723,7 @@ PURR_TEST(pack_fingerprint_empty_collections_and_hashed_grid_directory)
     purr_color *pixels = calloc(width, sizeof *pixels);
     PURR_REQUIRE(pixels != NULL);
     pixels[0].a = pixels[width - 1u].a = 1.0f;
-    const purr_grid_shape shape = {sizeof(purr_color), 2u, {0u, 0u, 0u}};
+    const purr_grid_shape shape = {sizeof(purr_color), 2u, {0u, 0u, 0u}, NULL};
     purr_pack_builder b = {0};
     uint8_t content[32], before[32], after[32];
     purr_sha256_of(pixels, (size_t)width * sizeof *pixels, content);

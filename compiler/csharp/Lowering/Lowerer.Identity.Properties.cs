@@ -108,7 +108,9 @@ namespace PurrNet.Cheetah.CSharp
             var type = property.Type;
             // One that gives an object, with a `get` alone, is a function as a method that gives one is
             // ...as a scene the match instantiates is (Godot.Prefabs)
-            bool gives = (IsIdentity(type) || IsEntityObject(type) || IsKeptBody(type) || IsGodotPackedScene(type) && prefabs.Contains(property)) && property.SetMethod == null && property.GetMethod != null;
+            // ...as is an object of the game's own class, or a list, where two names can be one (Lowerer.Sharing.cs)
+            bool shares = SayCopies && (IsDataClass(type) || IsShared(type));
+            bool gives = (shares || IsIdentity(type) || IsEntityObject(type) || IsKeptBody(type) || IsGodotPackedScene(type) && prefabs.Contains(property)) && property.SetMethod == null && property.GetMethod != null;
             if ((IsIdentity(type) || IsEntityObject(type) || IsKeptBody(type)) && !gives)
             {
                 // (with a `get` beside its `set`, the `set` is what is in the way)
@@ -121,9 +123,9 @@ namespace PurrNet.Cheetah.CSharp
             if (IsUnityOwn(type) && !gives)
                 return $"returns {An(Describe(type))}, {(IsGodotHost ? "Godot" : "Unity")}'s own object, which simulated code can't use";
             // (One that hands on a collection of the class as it is, `=> items;`, is that field: HandedField)
-            if (IsCollectionShaped(type))
+            if (IsCollectionShaped(type) && !shares)
                 return $"builds {An(Describe(type))}, which would be a copy in simulated code. Return one of the class's fields (`=> items;`), or use the field directly";
-            if (type.TypeKind == TypeKind.TypeParameter || type.IsReferenceType && !gives && type.SpecialType != SpecialType.System_String)
+            if (type.TypeKind == TypeKind.TypeParameter || type.IsReferenceType && !gives && !shares && type.SpecialType != SpecialType.System_String)
                 return $"returns {An(Describe(type))}, which would be a copy in simulated code. Use the field it returns instead";
             if (syntax.AccessorList != null && syntax.AccessorList.Accessors.Any(a => !a.IsKind(SyntaxKind.GetAccessorDeclaration) && !a.IsKind(SyntaxKind.SetAccessorDeclaration)))
                 return "has an `init`, which simulated code doesn't support";

@@ -99,7 +99,9 @@ namespace PurrNet.Cheetah.Unity
                 }
                 if (alike) continue;
                 kept.Fills++;
-                statics.Fill((IntPtr)value, (IntPtr)local);
+                var around = PurrAround.Open();
+                try { statics.Fill((IntPtr)value, (IntPtr)local); }
+                finally { around?.Close(); }
             }
         }
 

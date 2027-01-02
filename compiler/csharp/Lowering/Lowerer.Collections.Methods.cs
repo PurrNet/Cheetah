@@ -234,6 +234,10 @@ namespace PurrNet.Cheetah.CSharp
             "    return values;\n" +
             "}\n";
 
+        const string MapTryGetCode =
+            "// .NET's Dictionary.TryGetValue, into a place that is a list's or an array's element.\n" +
+            "bool MapTryGet<K, V>(Map<K, V> map, K key, out V value)\n{\n    value = map[key];\n    return map.Has(key);\n}\n";
+
         const string MapTakeCode =
             "// .NET's Dictionary.Remove(key, out value): whether the key was there, its value given and the key taken out.\n" +
             "bool MapTake<K, V>(mut Map<K, V> map, K key, out V value)\n" +
@@ -432,7 +436,8 @@ namespace PurrNet.Cheetah.CSharp
                         var items = model.GetTypeInfo(args[1].Expression).Type;
                         if (!IsCollection(items, "List") && !(items is IArrayTypeSymbol))
                             return RefuseAt(args[1].Expression, "PCS0551", $"`InsertRange` takes a List or an array, and `{Short(args[1].Expression)}` is {Described(items)}. Convert it with `.ToList()` first.");
-                        Use("ListInsertRange", ListInsertRangeCode);
+                        Use("ListInsertRange", !SayCopies ? ListInsertRangeCode : ListInsertRangeCode // (It can be `list` itself)
+                            .Replace("    int added = items.count;\n", "    List<T> all = items.Copy();\n    int added = all.count;\n").Replace("= items[k]", "= all[k]"));
                         return "ListInsertRange(" + target() + ", " + arguments() + ")";
                     }
                     case "RemoveAll" when args.Count == 1:
@@ -893,6 +898,13 @@ namespace PurrNet.Cheetah.CSharp
                 // Each of the other's keys once: in the set, taken out; not in it, put in. A list's element that
                 // comes again is the same key, as .NET counts it
                 string each = ChainName("item", call), met = ChainName("met", call);
+                bool one = MayBeOne(otherType, owner, other);
+                if (one)
+                {
+                    Line(depth, "if (" + on + " == " + with + ") " + on + ".Clear();");
+                    Line(depth, "else");
+                    Line(depth++, "{");
+                }
                 if (list)
                     Line(depth, "mut Set<" + element + "> " + met + " = [];");
                 Line(depth, "foreach (var " + each + " in " + with + ")");
@@ -902,6 +914,8 @@ namespace PurrNet.Cheetah.CSharp
                 Line(depth + 1, "if (" + on + ".Has(" + each + ")) " + on + ".Remove(" + each + ");");
                 Line(depth + 1, "else " + on + ".Add(" + each + ");");
                 Line(depth, "}");
+                if (one)
+                    Line(depth - 1, "}");
                 return true;
             }
             return false;
@@ -986,7 +1000,9 @@ namespace PurrNet.Cheetah.CSharp
             // A statement of its own that is none of CollectionStatement's (another entity's list): 3c's words
             if (call.Parent is ExpressionStatementSyntax)
                 return LoopRefused(call, method);
-            if (!IsPlace(receiver) || !Calm(receiver))
+            if (NeedsName(receiver))
+                return NamedValue(receiver, () => RemovedCount(call, method));
+            if (!HasName(receiver))
                 return RefuseAt(call, "PCS0551", $"`{method.Name}` needs a {CollectionKind(method.ContainingType)} in a field or local. Store it in one on the line before.");
             string on = Expression(receiver), before = ChainName("before", call);
             var lines = LinesOf(() =>
@@ -1002,7 +1018,9 @@ namespace PurrNet.Cheetah.CSharp
         string AddedValue(InvocationExpressionSyntax call)
         {
             var receiver = ((MemberAccessExpressionSyntax)call.Expression).Expression;
-            if (!IsPlace(receiver) || !Calm(receiver))
+            if (NeedsName(receiver))
+                return NamedValue(receiver, () => AddedValue(call));
+            if (!HasName(receiver))
                 return RefuseAt(call, "PCS0551", "`TryAdd` needs a dictionary in a field or local. Store it in one on the line before.");
             string added = ChainName("added", call), on = Expression(receiver);
             var lines = new List<string>();
@@ -1254,7 +1272,7 @@ namespace PurrNet.Cheetah.CSharp
                 HandedBefore(call);
             foreach (var argument in body.Under<ArgumentSyntax>())
             {
-                if (!argument.RefKindKeyword.IsKind(SyntaxKind.None) || !CollectionArgumentChanged(argument))
+                if (!argument.RefKindKeyword.IsKind(SyntaxKind.None) || !CollectionArgumentChanged(argument) || SayCopies && IsKeptWhole(argument.Expression))
                     continue;
                 var call = (InvocationExpressionSyntax)argument.Parent.Parent;
                 var handed = Strip(argument.Expression);
@@ -1269,6 +1287,11 @@ namespace PurrNet.Cheetah.CSharp
                     RefuseAt(argument, "PCS0015", $"`{Short(call.Expression)}` changes this {CollectionKind(type)}, so store it in a local first: `var made = {Short(argument.Expression)};`");
             }
         }
+
+        // Whether what a method is handed is a list of the match's own wherever it's from: a place, what a method or a property of
+        // the game's hands back, or one of those a line picks
+        bool IsKeptWhole(ExpressionSyntax e) => Strip(e) is SwitchExpressionSyntax picked ? picked.Arms.All(arm => IsKeptWhole(arm.Expression))
+            : Either(e).All(one => one is SwitchExpressionSyntax ? IsKeptWhole(one) : IsPlace(one) || model.GetSymbolInfo(one).Symbol is (IMethodSymbol or IPropertySymbol) and { DeclaringSyntaxReferences: { Length: > 0 } } && !(one is BaseObjectCreationExpressionSyntax));
 
         // `Sum(pile.cards, pile.Draw())`: the list is C#'s own object, which `Draw` adds to before `Sum` runs. The simulation
         // hands `Sum` the list as it is where it's named, so the line is refused, with the call to make first.

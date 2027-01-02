@@ -275,7 +275,8 @@ namespace PurrNet.Cheetah.CSharp
                     continue;
                 }
                 var hoisted = new List<string>();
-                string place = RefPlace(given.Expression, d, v, hoisted);
+                // (`ref var cell = ref Rows()[1];`: the call is made once)
+                string place = IsGiven(given.Expression) ? Named(Chain(given.Expression).Last(), hoisted.Add, () => RefPlace(given.Expression, d, v, hoisted)) : RefPlace(given.Expression, d, v, hoisted);
                 foreach (var line in hoisted)
                     Line(depth, line);
                 borrows[local] = place;
@@ -336,7 +337,7 @@ namespace PurrNet.Cheetah.CSharp
                                 continue;
                             }
                             string kept = FormLocal(a, v.Identifier.ValueText + "Index");
-                            hoisted.Add("var " + kept + " = " + Expression(a.Expression) + ";");
+                            hoisted.Add(KeptIn(kept, a.Expression, Expression(a.Expression)));
                             indexes.Add(kept);
                         }
                         return Lowered(el.Expression) + "[" + string.Join(", ", indexes) + "]";

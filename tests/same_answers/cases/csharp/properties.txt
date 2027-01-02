@@ -151,3 +151,51 @@ public class It
         var hand = new ItHand { cards = new List<int> { 1, 2, 3 } }; shots += hand.Second++ - --hand.Second; Say($"{hand.cards[1]} {shots}");
     }
 }
+
+### PropertyGivesObject: refused PCS0534
+public class RowOfPropertyGivesObject { public int x; public List<int> tags = new List<int>(); }
+public class It
+{
+    bool open = true; int asked;
+    List<RowOfPropertyGivesObject> rows = new List<RowOfPropertyGivesObject> { new RowOfPropertyGivesObject { x = 1 }, new RowOfPropertyGivesObject { x = 4 } }, others = new List<RowOfPropertyGivesObject> { new RowOfPropertyGivesObject { x = 5 } };
+    RowOfPropertyGivesObject First => rows[0];
+    RowOfPropertyGivesObject Last { get { return rows[rows.Count - 1]; } }
+    List<RowOfPropertyGivesObject> Open => open ? rows : others;
+    List<int> Tags => First.tags;
+    RowOfPropertyGivesObject Most { get { var best = rows[0]; foreach (var r in rows) if (r.x > best.x) best = r; return best; } }
+    void Run()
+    {
+        First.x--; First.tags.Add(1); Tags.Add(2); Last.x += 2; var l = Last; l.x++; Open.Add(new RowOfPropertyGivesObject { x = 9 }); open = false; Open[0].x = 8; Open.Add(First); others[1].x = 3; Most.x = 0;
+        foreach (var r in rows) Say($"r {r.x} {r.tags.Count}"); foreach (var r in Open) Say($"o {r.x} {r.tags.Count}"); Say($"{Open.Count} {Tags[1]} {(Most == rows[1] ? 1 : 0)}");
+    }
+}
+
+### PropertySetsObject: refused PCS0517
+public class RowOfPropertySetsObject { public int x; }
+public class It
+{
+    int sets; RowOfPropertySetsObject cur = new RowOfPropertySetsObject();
+    RowOfPropertySetsObject Cur { get => cur; set { cur = value; sets++; } }
+    List<int> many = new List<int>();
+    List<int> Many { get { return many; } set { many = value; sets += 10; } }
+    void Run() { Cur.x = 3; Cur.x++; var was = Cur; Cur = new RowOfPropertySetsObject { x = 9 }; was.x = 1; Many.Add(4); var m = Many; Many = new List<int> { 1, 2 }; m.Add(5); Many.Add(3); Say($"{Cur.x} {was.x} {sets} {m.Count} {Many.Count}"); }
+}
+
+### PropertyOfAnObject: refused PCS0534
+public class RowOfPropertyOfAnObject { public int x; }
+public class BoxOfPropertyOfAnObject { public List<RowOfPropertyOfAnObject> rows = new List<RowOfPropertyOfAnObject> { new RowOfPropertyOfAnObject { x = 1 } }; public RowOfPropertyOfAnObject Top => rows[0]; public List<RowOfPropertyOfAnObject> All => rows; public RowOfPropertyOfAnObject Held { get; set; } = new RowOfPropertyOfAnObject(); }
+public class It
+{
+    BoxOfPropertyOfAnObject box = new BoxOfPropertyOfAnObject();
+    void Run() { box.Top.x++; var t = box.Top; t.x++; box.All.Add(new RowOfPropertyOfAnObject { x = 7 }); box.Held = t; box.Held.x = 20; var h = box.Held; h.x++; Say($"{box.rows[0].x} {box.rows.Count} {box.Held.x} {(box.Top == h ? 1 : 0)}"); }
+}
+
+### PropertyHandedOn: refused PCS0536
+public class RowOfPropertyHandedOn { public int x; }
+public class It
+{
+    RowOfPropertyHandedOn cur = new RowOfPropertyHandedOn(); int sets;
+    RowOfPropertyHandedOn Cur { get => cur; set { cur = value; sets++; } }
+    void Swap(RowOfPropertyHandedOn a, RowOfPropertyHandedOn b) { int x = a.x; a.x = b.x; b.x = x; }
+    void Run() { Cur.x += 2; Swap(Cur, new RowOfPropertyHandedOn { x = 7 }); Cur = Cur; Say($"{Cur.x} {sets}"); var rows = new List<RowOfPropertyHandedOn> { Cur }; rows[0].x++; Cur = rows[0]; Cur.x *= 2; Say($"{cur.x} {sets}"); }
+}

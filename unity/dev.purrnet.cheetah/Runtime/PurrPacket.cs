@@ -363,9 +363,14 @@ namespace PurrNet.Cheetah.Unity
             return bytes + at;
         }
 
+        // Said of a list, a map or an object that's in its value again (PURR_PACKET_AGAIN), beside its place: one that can hold
+        // itself is read by who knows that it goes round (PurrAgainCodec)
+        internal const uint Again = 0x80000000u;
+
         bool Entry(uint handle, out uint at, out uint length)
         {
             at = length = 0;
+            handle &= ~Again;
             if (handle == 0 || strings < 0) return false;
             var s = sections[strings];
             if (handle > s.Count) return false;

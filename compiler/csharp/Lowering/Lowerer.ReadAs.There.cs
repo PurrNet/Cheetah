@@ -54,6 +54,8 @@ namespace PurrNet.Cheetah.CSharp
             if (askedParameters != null)
                 return askedParameters;
             var asked = askedParameters = new Dictionary<ISymbol, TestedParameter>(SymbolEqualityComparer.Default);
+            if (SayCopies) // (One that may be none is handed over as that: Lowerer.Nulls.cs)
+                return asked;
             var saved = model;
             try
             {

@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "purr/events.h"
+#include "purr/map.h"
 #include "purr/page.h"
 #include "purr/predict_rows.h"
 #include "purr/rows.h"
@@ -30,6 +31,10 @@ struct purr_packet_part {
     uint64_t fars, far_changed;   // ...the 64ths with such a row, and those in which the two confirmed worlds differ
     uint32_t alpha;
 };
+// A list or a map the value being written has in it: where among STRINGS, and which of them it is (purr_packet_hold)
+struct purr_packet_hold { purr_handle list; uint32_t type, place, number, stamp; };
+// ...and one that's still to be written there
+struct purr_packet_fill { purr_packet_fill_fn fill; purr_map what; uint32_t place; };
 static uint32_t packet_entity_bucket(purr_entity key, uint32_t capacity)
 { return (uint32_t)purr_hash_end(purr_entity_hash(PURR_HASH_START, key)) & (capacity - 1u); }
 static void packet_entity_put(struct purr_packet_entity_entry *entries, uint32_t capacity, purr_entity key, uint32_t place)
@@ -185,15 +190,94 @@ static void align_text(purr_packet *p)
     p->text_size += pad;
 }
 
-uint32_t purr_packet_text(purr_packet *p, const void *bytes, const uint32_t size)
+static uint32_t put_text(purr_packet *p, const void *bytes, const uint32_t size)
 {
-    if (!size || !bytes) return 0;
     align_text(p);
     if (!room(&p->text, &p->text_capacity, p->text_size, size)) purr_out_of_memory();
     memcpy(p->text + p->text_size, bytes, size);
     const uint32_t offset = p->text_size;
     p->text_size += size;
-    return add_entry(p, offset, size);
+    return offset;
+}
+
+uint32_t purr_packet_text(purr_packet *p, const void *bytes, const uint32_t size)
+{
+    return size && bytes ? add_entry(p, put_text(p, bytes, size), size) : 0u;
+}
+
+static struct purr_packet_hold *hold_of(struct purr_packet_hold *holds, const uint32_t capacity, const uint32_t stamp, const uint32_t type,
+                                        const purr_handle list)
+{
+    uint32_t at = (uint32_t)purr_hash_end(purr_hash_u64(purr_hash_u64(PURR_HASH_START, list), type)) & (capacity - 1u);
+    while (holds[at].stamp == stamp && (holds[at].list != list || holds[at].type != type)) at = (at + 1u) & (capacity - 1u);
+    return &holds[at];
+}
+
+void purr_packet_holds(purr_packet *p, const bool done)
+{
+    if (!done) {
+        if (p->holding++) return;
+        p->hold_count = 0;
+        if (++p->hold_stamp) return;
+        if (p->holds) memset(p->holds, 0, (size_t)p->hold_capacity * sizeof *p->holds);
+        p->hold_stamp = 1u;
+    } else p->holding--;
+}
+
+// What those asked for hold, and then what those do
+static void write_fills(purr_packet *p)
+{
+    for (uint32_t i = 0; i < p->fill_count; i++) {
+        const struct purr_packet_fill one = p->fills[i];
+        const uint64_t mark = purr_scratch_mark();
+        one.fill(p, one.place, &one.what);
+        purr_scratch_reset(mark);
+    }
+    p->fill_count = 0;
+}
+
+uint64_t purr_packet_hold(purr_packet *p, const uint32_t type, const void *what, const bool map, const purr_packet_fill_fn fill)
+{
+    struct purr_packet_fill asked = {.fill = fill};
+    memcpy(&asked.what, what, map ? sizeof(purr_map) : sizeof(purr_list));
+    const purr_handle list = asked.what.entries.at;
+    purr_packet_holds(p, false);
+    if (p->hold_count * 2u >= p->hold_capacity) {
+        const uint32_t grown = p->hold_capacity ? p->hold_capacity * 2u : 64u;
+        if (grown > UINT32_MAX / 64u) purr_out_of_memory();
+        struct purr_packet_hold *const more = purr_alloc((size_t)grown * sizeof *more);
+        memset(more, 0, (size_t)grown * sizeof *more);
+        for (uint32_t i = 0; i < p->hold_capacity; i++) {
+            const struct purr_packet_hold *const had = &p->holds[i];
+            if (had->stamp == p->hold_stamp) *hold_of(more, grown, p->hold_stamp, had->type, had->list) = *had;
+        }
+        free(p->holds);
+        p->holds = more;
+        p->hold_capacity = grown;
+    }
+    struct purr_packet_hold *const at = hold_of(p->holds, p->hold_capacity, p->hold_stamp, type, list);
+    uint64_t said = (uint64_t)at->number << 32 | PURR_PACKET_AGAIN | at->place;
+    if (at->stamp != p->hold_stamp) {
+        said = asked.place = add_entry(p, 0, 0);
+        *at = (struct purr_packet_hold){list, type, asked.place, ++p->hold_count, p->hold_stamp};
+        if (p->fill_count == p->fill_capacity) {
+            const uint32_t grown = p->fill_capacity ? p->fill_capacity * 2u : 16u;
+            if (grown > UINT32_MAX / 64u) purr_out_of_memory();
+            p->fills = purr_realloc(p->fills, (size_t)p->fill_capacity * sizeof *p->fills, (size_t)grown * sizeof *p->fills);
+            p->fill_capacity = grown;
+        }
+        p->fills[p->fill_count++] = asked;
+        if (p->fill_count == 1u) write_fills(p);
+    }
+    purr_packet_holds(p, true);
+    return said;
+}
+
+void purr_packet_held(purr_packet *p, const uint32_t place, const void *bytes, const uint32_t size)
+{
+    const uint32_t offset = put_text(p, bytes, size), at = (place - 1u) * 2u;
+    p->entries[at] = offset;
+    p->entries[at + 1u] = size;
 }
 
 uint32_t purr_packet_list(purr_packet *p, const purr_list list, const uint32_t element)
@@ -810,6 +894,8 @@ void purr_packet_free(purr_packet *p)
     free(p->said);
     free(p->live);
     free(p->children);
+    free(p->holds);
+    free(p->fills);
     free(p->eased_places);
     *p = (purr_packet){.stamp = p->stamp};
 }

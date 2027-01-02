@@ -174,6 +174,9 @@ static partial class Program
                     return 2;
                 }
             }
+            // (With --update on a copy of the folder: what each is where lists and objects are shared)
+            if (args.Contains("--say-copies"))
+                Lowerer.SharesObjects = true;
             bool first = shard == 1;
             testing = true;
             int failed = 0, run = 0;
@@ -646,7 +649,7 @@ static partial class Program
             // For measuring (Lowerer.Sharing.cs): the copies the C# makes are written, and what is refused is written too
             if (args[i] == "--say-copies")
             {
-                Lowerer.SayCopies = true;
+                Lowerer.SharesObjects = true;
                 continue;
             }
             if (args[i] == "-o" && i + 1 < args.Length)
@@ -757,7 +760,7 @@ static partial class Program
             return CheckErrors(trees, result.Diagnostics, home);
         foreach (var diagnostic in result.Diagnostics.Where(d => !d.IsHint))
             Say(diagnostic);
-        if (result.Failed && !(Lowerer.SayCopies && output != null))
+        if (result.Failed && !(Lowerer.SharesObjects && output != null))
             return 1;
         // A hint says what the code costs and lowers it as it is: a test names the ones it expects. One that says a
         // method is kept on one thread is held to purrc's schedule where there is one (HeldToSchedule)
@@ -1324,6 +1327,8 @@ static partial class Program
         for (int i = 2; i < args.Length; i++)
             if (args[i] == "--purrc" && i + 1 < args.Length)
                 compiler = args[++i];
+        if (args.Contains("--say-copies")) // (As --tests has it)
+            Lowerer.SharesObjects = true;
         testing = true;
         int failed = 0, run = 0;
         foreach (var dir in Directory.GetDirectories(folder).OrderBy(d => d, StringComparer.Ordinal))

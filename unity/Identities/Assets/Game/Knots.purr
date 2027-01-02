@@ -1,0 +1,100 @@
+// Lists that hold themselves, and objects with their own kind in them, which are one each to plain C# too: the match's, that
+// a script reads, and one of this machine's, that a script gives (Assets/Tests/Generated/GeneratedTypesTests.cs). The last line says that two names here
+// are one object, as in C#.
+
+struct Knot
+{
+    int value;
+    List<Knot> ties;
+}
+
+struct Bead
+{
+    int value;
+    Bead? next;
+}
+
+singleton Tangle
+{
+    List<Knot> knots; // Each one's ties are this list
+    Knot far;         // One under another, 20000 of them
+    int ticks;
+}
+
+singleton Necklace
+{
+    Bead head;  // Three of them, the last with the first
+    Bead tail;  // ...the third
+    Bead far;   // One with the next, 20000 of them
+    Bead? some; // Every other tick
+    int ticks;
+}
+
+local singleton Lent
+{
+    Bead? head;
+    int heard; // The view's answer: 1, and each one's value
+}
+
+system String(mut Necklace necklace)
+{
+    if (necklace.ticks == 0)
+    {
+        necklace.tail = Bead { value = 3, next = necklace.head };
+        necklace.head.next = Bead { value = 2, next = necklace.tail };
+        mut var at = necklace.far;
+        for (mut int i = 1; i <= 20000; i++)
+        {
+            mut var then = Bead { value = i };
+            at.next = then;
+            at = then;
+        }
+    }
+    necklace.ticks += 1;
+    necklace.head.value = necklace.ticks;
+    necklace.some = necklace.ticks % 2 == 0 ? null : Bead { value = necklace.ticks };
+}
+
+view LentEcho(mut Lent lent)
+{
+    mut int sum = 0;
+    mut var at = lent.head;
+    while (at != null)
+    {
+        sum += at!.value;
+        at = at!.next;
+    }
+    lent.heard = 1 + sum;
+}
+
+local singleton Tied
+{
+    List<Knot> knots;
+    int heard; // The view's answer: 1, and each one's value and 100 a tie
+}
+
+system Tie(mut Tangle tangle)
+{
+    if (tangle.ticks == 0)
+    {
+        for (mut int i = 0; i < 3; i++) tangle.knots.Add(Knot { value = i });
+        for (mut int i = 0; i < 3; i++) tangle.knots[i].ties = tangle.knots;
+        mut var at = tangle.far;
+        for (mut int i = 1; i <= 20000; i++)
+        {
+            mut var under = Knot { value = i };
+            at.ties.Add(under);
+            at = under;
+        }
+    }
+    tangle.ticks += 1;
+    tangle.knots[1].value = tangle.ticks;
+}
+
+view TiedEcho(mut Tied tied)
+{
+    mut int sum = 0;
+    foreach (var knot in tied.knots) sum += knot.value + knot.ties.count * 100;
+    tied.heard = 1 + sum;
+}
+// plain values: 

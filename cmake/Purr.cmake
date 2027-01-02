@@ -303,7 +303,7 @@ function(purr_add_game target)
     if(ARG_KEEP_TRANSFORMS)
         list(APPEND loop_indexes --keep-transforms)
     endif()
-    # OBJECTS_STORED: every object of the game's language is in the store, needed or not, for the test that compares
+    # OBJECTS_STORED: a game of Purr's own files is built as one that says its classes and lists are objects
     if(ARG_OBJECTS_STORED)
         list(APPEND loop_indexes --objects-stored)
     endif()

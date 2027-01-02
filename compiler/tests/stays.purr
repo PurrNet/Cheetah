@@ -1,0 +1,204 @@
+// Which lists stay in the code that made them, and are no objects of the match (compiler/src/stays.h): one for each way to use
+// one. What it has to be is behind its name here, `// stays` or `// object`, and of a function that gives one behind its head,
+// `// gives: stays`. stays.mjs reads both. No name is there twice.
+scene Main { }
+struct Row { int hp; List<int> tags; }
+struct Nested { List<List<int>> all; }
+component Mark { int n; }
+
+singleton Bag
+{
+    List<int> kept;
+    List<List<int>> lists;
+    List<Row> rows;
+    Map<int, List<int>> byId;
+    List<Entity<Mark>> near;
+    int sum;
+}
+
+// ---- What a list is given, and what its own steps do
+
+[Tick]
+system Steps(mut Bag bag)
+{
+    mut List<int> filled = []; // stays
+    filled.Add(1);
+    filled.Insert(0, 2);
+    filled[0] = 3;
+    filled[1] += filled.count;
+    bag.sum += filled[0] + filled.IndexOf(3);
+    List<int> writtenOut = [1, 2, 3]; // stays
+    foreach (var n in writtenOut) bag.sum += n;
+    List<int> copied = bag.kept.Copy(); // stays
+    bag.sum += copied.count;
+    mut var byVar = [1, 2]; // stays
+    byVar.Clear();
+    byVar = [4];
+    mut Map<int, int> counts = [1: 2]; // stays
+    counts[3] = 4;
+    bag.sum += counts.count;
+    mut Set<int> seen = [1]; // stays
+    if (seen.Add(5) && seen.Has(1)) bag.sum += 1;
+    List<int> either = bag.sum > 3 ? [1] : [2, 3]; // stays
+    bag.sum += either.count;
+    List<int> chosen = bag.kept.Where(one) { return one > 1; }; // stays
+    bag.sum += chosen.count;
+    mut List<int> sorted = [3, 1]; // stays
+    sorted.Sort(a, b) { return a < b; }
+    bag.sum += sorted[0];
+    mut List<int> looped = []; // stays
+    for (int i = 0; i < 3; i++)
+    {
+        looped.Add(i);
+        mut List<int> inLoop = [i]; // stays
+        inLoop.Add(looped.count);
+        bag.sum += inLoop[1];
+    }
+    List<Row> ofObjects = [Row { hp = 1 }, Row { }]; // stays
+    bag.sum += ofObjects[0].hp;
+    bag.rows.Add(ofObjects[1]);
+    mut List<int> renewed = [1]; // stays
+    renewed = renewed.Copy();
+    renewed.Add(2);
+    bag.sum += renewed.count;
+}
+
+// ---- Another place, or another name, has it
+
+[Tick]
+system Others(mut Bag bag)
+{
+    mut List<int> putInAField = [1]; // object
+    bag.kept = putInAField;
+    putInAField.Add(2);
+    List<int> putInAList = [1]; // object
+    bag.lists.Add(putInAList);
+    List<int> putByIndex = [1]; // object
+    bag.byId[1] = putByIndex;
+    List<int> writtenInAnother = [1]; // object
+    bag.lists = [writtenInAnother];
+    List<int> inALiteral = [1]; // object
+    bag.rows.Add(Row { tags = inALiteral });
+    List<int> fromAPlace = bag.kept; // object
+    bag.sum += fromAPlace.count;
+    mut List<int> laterFromAPlace = [1]; // object
+    laterFromAPlace = bag.kept;
+    laterFromAPlace.Add(3);
+    mut List<int> named = [1]; // object
+    mut List<int> byAnotherName = named; // object
+    byAnotherName.Add(2);
+    List<int> fromAnElement = bag.lists[0]; // object
+    bag.sum += fromAnElement.count;
+    mut List<int> oneOfTwo = bag.sum > 2 ? bag.kept : [1]; // object
+    oneOfTwo.Add(1);
+    List<int> chosenByAnIf = [1]; // object
+    mut List<int> theChosen = bag.sum > 2 ? chosenByAnIf : [2]; // object
+    theChosen.Add(1);
+    List<int> compared = [1]; // object
+    if (compared == bag.kept) bag.sum += 1;
+    mut List<int> inABlock = [1]; // object
+    bag.sum += bag.kept.Count(one) { return one == inABlock[0]; };
+    mut List<int> changedInItsLoop = [1, 2]; // object
+    foreach (var n in changedInItsLoop) if (changedInItsLoop.count < 5) changedInItsLoop.Add(n);
+    foreach (var list in bag.lists) bag.sum += list.count; // object
+}
+
+// ---- Functions: what they're handed
+
+int Counted(List<int> readOnly) { return readOnly.count; } // stays
+void Fill(mut List<int> into, int n) { into.Add(n); } // stays
+void FillTwice(mut List<int> handedOn, int n) // stays
+{
+    Fill(handedOn, n);
+    Fill(handedOn, n + 1);
+}
+void Keep(mut Bag bag, List<int> keeps) { bag.kept = keeps; } // object
+List<int> Same(List<int> givenBack) { return givenBack; } // object
+void Both(mut List<int> first, List<int> second) { first.Add(second.count); } // stays
+void OnlyObjects(mut List<int> ofAPlace) { ofAPlace.Add(1); } // object
+int Deep(List<int> toOneThatKeeps, mut Bag bag) { Keep(bag, toOneThatKeeps); return 1; } // object
+int AsAValue(List<int> ofAValue) { return ofAValue.count; } // object
+
+[Tick]
+system Hands(mut Bag bag)
+{
+    mut List<int> toFill = []; // stays
+    Fill(toFill, 1);
+    FillTwice(toFill, 2);
+    bag.sum += Counted(toFill);
+    Fill(bag.kept, 1);
+    List<int> toKeep = [1]; // object
+    Keep(bag, toKeep);
+    List<int> toGetBack = [1]; // object
+    bag.sum += Same(toGetBack).count;
+    mut List<int> handedTwice = [1]; // object
+    Both(handedTwice, handedTwice);
+    mut List<int> one = [1]; // stays
+    List<int> two = [1]; // stays
+    Both(one, two);
+    OnlyObjects(bag.kept);
+    List<int> toDeep = [1]; // object
+    bag.sum += Deep(toDeep, bag);
+    List<int> toAValue = [1]; // object
+    bag.sum += AsAValue(toAValue);
+}
+
+view Shows(Bag bag)
+{
+    Func<List<int>, int> value = AsAValue;
+    Debug.Log($"{value(bag.kept)}");
+}
+
+// ---- Functions: what they give
+
+List<int> Made(int count) // gives: stays
+{
+    mut List<int> made = []; // stays
+    for (int i = 0; i < count; i++) made.Add(i);
+    if (count > 5) return [1];
+    return made;
+}
+List<int> MadeByAnother(int count) { return Made(count + 1); } // gives: stays
+List<int> FromTheBag(Bag bag) { return bag.kept; } // gives: object
+List<int> Sometimes(Bag bag, int n) // gives: object
+{
+    mut List<int> sometimes = [n]; // stays
+    if (n > 2) return bag.kept;
+    return sometimes;
+}
+
+List<Entity<Mark>> OnlyLow(List<Entity<Mark>> ofEntities, World world) // gives: stays
+{
+    mut List<Entity<Mark>> low = []; // stays
+    foreach (var mark in ofEntities) if (world.Get<Mark>(mark).n < 3) low.Add(mark);
+    return low;
+}
+
+// What's in them is known to have a Mark, in each of these as in a place of the match
+[Tick]
+system Entities(mut Bag bag, query (with Mark) marks, World world)
+{
+    mut List<Entity<Mark>> everyMark = []; // stays
+    foreach (var row in marks) everyMark.Add(row.entity);
+    bag.near.Clear();
+    foreach (Entity<Mark> mark in OnlyLow(everyMark, world)) bag.near.Add(mark);
+}
+
+[Tick]
+system Gives(mut Bag bag)
+{
+    mut List<int> given = Made(3); // stays
+    given.Add(1);
+    given = MadeByAnother(2);
+    bag.sum += given.count;
+    mut var givenByVar = MadeByAnother(2); // stays
+    givenByVar.Add(1);
+    foreach (var n in Made(4)) bag.sum += n;
+    List<int> ofTheBag = FromTheBag(bag); // object
+    bag.sum += ofTheBag.count;
+    List<int> perhaps = Sometimes(bag, 1); // object
+    bag.sum += perhaps.count;
+    bag.kept = Made(2);
+}
+// plain code:
+// plain values: Main

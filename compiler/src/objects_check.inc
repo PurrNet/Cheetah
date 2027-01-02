@@ -99,7 +99,7 @@ static bool note_replaced(program *prog, const decl *m)
     for (int i = 0; m->body && i < m->params.count; i++) {
         const param *p = &m->params.items[i];
         if (p->mode != PARAM_MUT || param_named_replaced(prog, m->name, i)) continue;
-        if (!p->is_out && !param_replaced(prog, m->body, p->name)) continue;
+        if (!p->is_out && !p->place && !param_replaced(prog, m->body, p->name)) continue;
         const replaced_param one = {m->name, i, m->owner || m->kind == DECL_METHOD ? 0 : m->params.count};
         vec_push(prog->replaced_params, one);
         found = true;
@@ -115,7 +115,7 @@ static void note_replacing_value(const expr *e, void *with)
     for (int i = 0; e->lambda && i < e->lambda_params.count; i++) {
         const replaced_search search = {prog, e->lambda_params.items[i].name};
         if (e->lambda_params.items[i].mode != PARAM_MUT || callable_replaces(prog, e->lambda_params.count, i)) continue;
-        if (find_in_expr(e->lambda_body, replaces_name, &search)) vec_push(prog->replacing_values, ((replaced_param){{0}, i, e->lambda_params.count}));
+        if (e->lambda_params.items[i].place || find_in_expr(e->lambda_body, replaces_name, &search)) vec_push(prog->replacing_values, ((replaced_param){{0}, i, e->lambda_params.count}));
     }
     const str name = e->kind == E_NAME ? e->name : e->kind == E_MEMBER ? e->member : (str){0};
     for (int i = 0; name.len && i < prog->replaced_params.count; i++) {
@@ -150,9 +150,9 @@ static bool is_value_of_object(type t);
 // The parameter `p` of `m`, whose type is known now: a name of an object is no place of the caller's
 static void param_of_object(const checker *c, const decl *m, param *p)
 {
-    if (!c->prog->objects || p->mode != PARAM_MUT || p->is_out) return;
+    if (!c->prog->objects || (p->mode != PARAM_MUT && !p->stays) || p->is_out) return;
     if (is_kept(p->type)) {
-        if (param_replaced(c->prog, m->body, p->name)) return;
+        if (p->place || param_replaced(c->prog, m->body, p->name)) return;
         // (A Func's own function, which is handed what it is first)
         if (m->generated_callable && !m->body && callable_replaces(c->prog, m->params.count - 1, (int)(p - m->params.items) - 1)) return;
         p->mode = PARAM_READ;
@@ -165,6 +165,7 @@ static void param_of_object(const checker *c, const decl *m, param *p)
 // Once the files are read, before any type is: which structs are classes, whose instances are objects
 static void objects_begin(program *prog)
 {
+    objects_plain(prog);
     if (!prog->objects) return;
     for (bool more = true; more;) {
         more = false;
@@ -245,6 +246,7 @@ static type whole_again(checker *c, expr *e);
 static bool holds_objects(type t);
 static void outside_fields(checker *c);
 static void result_values(checker *c);
+static void endless_objects(const program *prog);
 static void input_fields(checker *c, decl *input);
 static type input_object_read(expr *e, field *f, type input);
 static void input_sent(expr *e);
@@ -307,7 +309,7 @@ static bool value_code(const checker *c, const decl *m)
 {
     if (!m || !m->owner || (!m->is_operator && !gives_between(m))) return false;
     const type own = {TY_STRUCT, (decl *)m->owner, NULL};
-    return is_value_of_object(own) && object_stored(c->prog, own);
+    return is_value_of_object(own) && c->prog->objects;
 }
 
 // Whether a type written at `place` can keep objects
@@ -322,32 +324,15 @@ static bool keeps_objects(const checker *c, const type_place place)
     return !m || !(value_code(c, m) || gives_between(m) || plain_code(m));
 }
 
-// Whether the objects of `t` have to be in a store, by how the game names them (mentions.h), and not for a comparison only: a
+// Whether the objects of `t` have to be in a store, as the game's own files say they're objects, and not for a comparison only: a
 // place that can't have one then is an error
-static bool must_store(const checker *c, const type t) { return type_stored(c->prog->stored_types, t); }
-
-static bool must_store_walk(const checker *c, const type t, type_walk *been)
-{
-    if (!t.decl || t.kind == TY_ENTITY) return false;
-    if (must_store(c, t)) return true;
-    if ((!is_collection(t) && t.kind != TY_STRUCT && t.kind != TY_OPTIONAL && t.kind != TY_FAILABLE) || !type_walk_new(been, t.decl)) return false;
-    for (int i = 0; i < t.decl->fields.count; i++) if (must_store_walk(c, t.decl->fields.items[i].type, been)) return true;
-    return false;
-}
-
-// ...or of something in a `t`
-static bool must_store_in(const checker *c, const type t)
-{
-    type_walk been = {0};
-    return c->prog->stored_types && must_store_walk(c, t, &been);
-}
+static bool must_store(const checker *c, const type t) { return c->prog->objects_said && (is_value_of_object(t) || t.kind == TY_GRID); }
 
 // `place` is of a type whose objects are in a store, and is one that can't have them: what it is, and what to write
 static type cant_keep(const checker *c, const type t, const type_place place, const loc at)
 {
     const decl *m = object_code(c);
-    const char *what = place == ARG_KEY ? "a map's key"
-        : place == ARG_CELL ? "a grid"
+    const char *what = place == ARG_CELL ? "a grid"
         : native_code(m) ? "[Native] code" : "this place";
     diag_error_rule(at, "%s can't hold this %s, because another place has it too", what, type_name(t));
     diag_note_host(at, copy_word(t));
@@ -370,7 +355,8 @@ static type kept_part(const checker *c, const type t, const type_place place, co
     if (place == PLACE_CONST && !c->keeps_constant) return t; // What the build has of it (objects_constants.inc)
     if (place == PLACE_ALIAS) return t; // A name of the type: what keeps one is where that's written
     if (place == PLACE_ASSET) return t; // The build's own, which nothing changes
-    if (!object_stored(c->prog, t) || object_plain_list(c->prog, t)) return t;
+    if (object_plain_list(t)) return t;
+    if (place == ARG_KEY) return t; // (None can be one, which is said where the map is made)
     if (keeps_objects(c, place)) return kept_type(c, t, at);
     const decl *m = object_code(c);
     if (value_code(c, m) || (m && m->is_cached)) return t;
@@ -400,10 +386,11 @@ static type kept_here(const checker *c, const type t, const type_place place, co
         }
     } else if (t.kind == TY_STRUCT && t.decl->generic_of && t.decl->type_args.count) {
         const int count = t.decl->type_args.count;
+        const type_place held = place == ARG_CELL ? ARG_ELEMENT : place; // A cell is a struct, whose own fields keep objects
         type *const args = arena_alloc((size_t)count * sizeof *args);
         bool other = false;
         for (int i = 0; i < count; i++) {
-            args[i] = kept_here(c, t.decl->type_args.items[i], place, at);
+            args[i] = kept_here(c, t.decl->type_args.items[i], held, at);
             if (args[i].kind == TY_ERROR) return T_ERR;
             other |= args[i].decl != t.decl->type_args.items[i].decl;
         }
@@ -466,6 +453,23 @@ static type new_object(checker *c, expr *e, const type kept)
     return kept;
 }
 
+// The type of a list that stays in its code (stays.h), which would be an object by the type `t` it's written with: what's in it is
+// what it would be. `stays` is false from here on where it's no list, map or set
+static type plain_type(const type t, bool *stays)
+{
+    type in = is_kept(t) ? unkept(t) : t;
+    in.of = t.of; // (which entities are in it)
+    *stays = is_kept(t) && (in.kind == TY_LIST || in.kind == TY_MAP || in.kind == TY_SET);
+    return *stays ? in : t;
+}
+
+// What such a list is given: an object of the match's would be copied there, where its language has one more name of it
+static void must_be_new(expr *e)
+{
+    e->for_plain = true;
+    if (e->kind == E_CONDITIONAL) must_be_new(e->lhs), must_be_new(e->rhs);
+}
+
 static bool lost_object(const checker *c, const expr *e);
 static type made_again(checker *c, expr *e, type want);
 static bool same_but_kept(type a, type b);
@@ -482,10 +486,10 @@ static type plain_again(checker *c, expr *e, type t, type want)
         t = open_object(c, e);
         if (same_value(t, want)) return t;
     }
-    if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_ARRAY && t.kind != TY_STRUCT && t.kind != TY_OPTIONAL) return t;
+    if (t.kind != TY_LIST && t.kind != TY_MAP && t.kind != TY_GRID && t.kind != TY_ARRAY && t.kind != TY_STRUCT && t.kind != TY_OPTIONAL) return t;
     if (holds_objects(want) && lost_object(c, e)) return T_ERR;
     const bool line = c->method || c->system || c->in_input; // A field's default and a constant have no line for a loop to be in
-    return t.kind == TY_STRUCT || t.kind == TY_OPTIONAL || !line ? remade(c, e, want) : made_again(c, e, want);
+    return t.kind == TY_STRUCT || t.kind == TY_OPTIONAL || t.kind == TY_GRID || !line ? remade(c, e, want) : made_again(c, e, want);
 }
 
 // The checked expression `e`, a box, as what's in it, in place
@@ -514,6 +518,7 @@ static type open_box(checker *c, expr *e)
 // The checked expression `e`, an object, as the plain value it is now
 static type open_object(checker *c, expr *e)
 {
+    if (e->for_plain && !e->copied && !e->taken) stays_given(c->prog, e->at);
     if (e->type.decl->is_box) return open_box(c, e);
     expr *object = NEW(expr);
     *object = *e;
@@ -554,7 +559,7 @@ static bool has_operator(const type t, const tok_kind op)
 static void keep_operands(checker *c, const tok_kind op, expr *lhs, type *l, expr *rhs, type *r)
 {
     // (A new one is no other: `Row { } == held` asks that too)
-    const bool same = rhs && (op == T_EQ || op == T_NE) && (is_kept(*l) || is_kept(*r) || same_type(*l, *r)) && l->kind == TY_STRUCT;
+    const bool same = rhs && (op == T_EQ || op == T_NE) && (is_kept(*l) || is_kept(*r) || same_type(*l, *r)) && (l->kind == TY_STRUCT || is_collection(*l));
     if (!c->prog->objects || (!same && !has_operator(*l, op) && !(rhs && has_operator(*r, op)))) return;
     if (c->constants_only && !is_kept(*l) && !(rhs && is_kept(*r))) return;
     if (!objects_unit(c->prog, c->unit)) {
@@ -711,6 +716,7 @@ static bool names_lasting(const checker *c, const str name, const bool part)
 // ...of what `e` says, which isn't checked yet
 static bool may_last(const checker *c, const expr *e)
 {
+    if (prefab_name(c, e)) return false;
     const bool part = e->kind == E_MEMBER || e->kind == E_INDEX;
     while (e && (e->kind == E_MEMBER || e->kind == E_INDEX)) e = e->object;
     return e && e->kind == E_NAME && names_lasting(c, e->name, part);
@@ -736,7 +742,7 @@ static const char *lent_here(const checker *c, const expr *e, const type t)
 // said where there can't be one
 static decl *version_called(checker *c, const expr *e, decl *m, const int *param_of)
 {
-    uint64_t objects = 0;
+    uint64_t objects = 0, kept = 0;
     const char *lent = NULL;
     for (int i = 0; c->prog->objects && i < e->args.count && param_of[i] < 64; i++) {
         const expr *arg = e->args.items[i];
@@ -744,7 +750,12 @@ static decl *version_called(checker *c, const expr *e, decl *m, const int *param
         objects |= (uint64_t)1 << param_of[i];
         lent = lasting_place(arg);
     }
-    if (objects) {
+    // A list that stays is a plain one, and here is an object: changed where it is, as in a package's code below
+    for (int i = 0; c->prog->objects && m->stays && i < e->args.count && param_of[i] < 64; i++) {
+        if (m->params.items[param_of[i]].stays && !untyped_arg(e->args.items[i]) && is_kept(e->args.items[i]->type)) kept |= (uint64_t)1 << param_of[i];
+    }
+    if (objects | kept) {
+        objects |= kept;
         decl *made = generic_instance(c, m->generic_of ? m->generic_of : m, m->type_args.items, e->at, objects);
         for (int k = 0; made && k < made->params.count; k++) if (made->params.items[k].lent) made->params.items[k].lent = lent;
         return made;
@@ -779,6 +790,21 @@ static bool object_to_c(const decl *m, const param *p, const expr *arg)
     return true;
 }
 
+static bool is_this(const expr *e, const void *with)
+{
+    (void)with;
+    return e->kind == E_THIS;
+}
+
+// Whether a plain `t` is of a class with a method that says `this`, which can go on to have another name: `new Node().Put(leaf)`
+// with `leaf.up = this` in it is called on an object
+static bool says_itself(const type t)
+{
+    if (t.kind != TY_STRUCT || !is_value_of_object(t)) return false;
+    for (int i = 0; i < t.decl->methods.count; i++) if (t.decl->methods.items[i]->body && find_in_stmt(t.decl->methods.items[i]->body, is_this, NULL)) return true;
+    return false;
+}
+
 // The type `t` of the checked expression `e`, for a place that takes its type from it (`var x = ...`): an object is kept
 // as one
 static type kept_operand(checker *c, expr *e, const type t)
@@ -787,6 +813,15 @@ static type kept_operand(checker *c, expr *e, const type t)
     const type kept = kept_here(c, whole(c, t, e->at), PLACE_LOCAL, e->at);
     if (kept.kind == TY_ERROR || same_type(kept, t)) return kept;
     return is_value_of_object(t) && is_kept(kept) && same_value(unkept(kept), t) ? new_object(c, e, kept) : check_expr_want_checked(c, e, kept, true);
+}
+
+// ...for a local that stays, `var near = Made();`
+static type plain_value(checker *c, stmt *s, const type t)
+{
+    must_be_new(s->value);
+    const type want = plain_type(kept_here(c, whole(c, t, s->value->at), PLACE_LOCAL, s->value->at), &s->stays);
+    if (!s->stays) return kept_value(c, s->value, t);
+    return same_type(want, t) ? t : check_expr_want_checked(c, s->value, want, true);
 }
 
 // ...that can change it, unlike an operator's operand: what something has for good would be another object there
@@ -861,11 +896,22 @@ static type wrapped_as(const checker *c, const type t, const type value, const l
     return t.kind == TY_OPTIONAL ? optional_type(c, value, at) : result_of(c->prog, value, wrapped_error(t), false);
 }
 
+// The type of one value that comes from an `a` or from a `b`, two types that are the same but for what of them is kept as objects
+// (kept_in_either), or a T? and a T that are: a T?. TY_VOID where they're one type, or others
+static type kept_of_both(const checker *c, const type a, const type b, const loc at)
+{
+    if (!c->prog->objects || !a.decl || !b.decl || same_type(a, b)) return T_VOID_;
+    if ((a.kind == TY_OPTIONAL) == (b.kind == TY_OPTIONAL)) return same_but_kept(a, b) ? kept_in_either(c, a, b, at) : T_VOID_;
+    const type of_a = a.kind == TY_OPTIONAL ? wrapped_value(a) : a, of_b = b.kind == TY_OPTIONAL ? wrapped_value(b) : b;
+    if (!of_a.decl || !of_b.decl || same_type(of_a, of_b) || !same_but_kept(of_a, of_b)) return T_VOID_;
+    return optional_type(c, kept_in_either(c, of_a, of_b, at), at);
+}
+
 // The two sides `a` and `b` of one value, checked: where one has objects and the other something new, that is made one too
 static void keep_alike(checker *c, expr *a, type *of_a, expr *b, type *of_b)
 {
-    if (!c->prog->objects || !of_a->decl || !of_b->decl || same_type(*of_a, *of_b) || !same_but_kept(*of_a, *of_b)) return;
-    const type of = kept_in_either(c, *of_a, *of_b, a->at);
+    const type of = kept_of_both(c, *of_a, *of_b, a->at);
+    if (of.kind == TY_VOID) return;
     if (!same_type(*of_a, of)) *of_a = check_expr_want_checked(c, a, of, true);
     if (!same_type(*of_b, of)) *of_b = check_expr_want_checked(c, b, of, true);
 }

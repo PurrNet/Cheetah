@@ -1,0 +1,73 @@
+// Objects that come to hold themselves through a list or a map, as another program is given them (purr_packet_hold): each
+// list is in the packet once, and a place that has it again says which it is
+struct Node
+{
+    int value;
+    List<Node> next;
+    Map<int, Node> named;
+}
+
+// Holds such, and can't hold itself
+struct Road
+{
+    Node from;
+    List<int> marks;
+}
+
+// Text that comes and goes, so what holds the graph isn't in the same places of two packets
+singleton Words { string text; }
+
+singleton Graph
+{
+    List<Node> nodes;       // Each has all four, itself too
+    Node first;             // The first of them
+    Map<int, Road> roads;   // From each of them
+    Node tree;              // A tree, where no two places have the same
+    Node deep;              // Each has the one under it twice: as a tree it would be 2^40 of them
+    Node far;               // ...and once, for more than a call in a call goes
+    int ticks;
+}
+
+scene Main { }
+
+Node Under(int depth)
+{
+    mut var node = Node { value = depth };
+    if (depth < 40)
+    {
+        var under = Under(depth + 1);
+        node.next.Add(under);
+        node.next.Add(under);
+    }
+    return node;
+}
+
+event(EarlySpawned) Setup(with Main, mut Graph graph)
+{
+    for (mut int i = 0; i < 4; i++) graph.nodes.Add(Node { value = i + 1 });
+    for (mut int i = 0; i < 4; i++)
+    {
+        mut var node = graph.nodes[i];
+        foreach (var other in graph.nodes) node.next.Add(other);
+        node.named[i] = node;
+        graph.roads[i * 10] = Road { from = node, marks = [i] };
+    }
+    graph.first = graph.nodes[0];
+    graph.tree = Node { value = 100, next = [Node { value = 101, next = [Node { value = 102 }] }, Node { value = 103 }] };
+    graph.deep = Under(0);
+    graph.far = Node { };
+    mut var at = graph.far;
+    for (mut int i = 1; i <= 50000; i++)
+    {
+        mut var then = Node { value = i };
+        at.next.Add(then);
+        at = then;
+    }
+}
+
+system Count(mut Graph graph, mut Words words)
+{
+    graph.ticks++;
+    words.text = graph.ticks % 2 == 0 ? "" : "some";
+    if (graph.ticks % 4 == 0) graph.nodes[2].value++;
+}

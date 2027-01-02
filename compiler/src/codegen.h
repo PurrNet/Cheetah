@@ -68,11 +68,11 @@ typedef struct codegen_options {
     bool replay_reactor;     // No page exports, refusal diagnostics or application metadata in a private replay.
     bool no_loop_indexes;    // Every loop gone through plainly, none through an index: for comparisons.
     bool no_call_merging;    // Every call as written, a pure function's repeated ones too: for comparisons.
-    int objects;             // Every list, map and class of the game's languages is an object in a store (objects.h): for comparisons.
-    const struct stored_types *stored_types; // ...or those of these types: what compiling it the first time found
-    bool again; // It's that second time
-    bool no_objects; // Every one is a plain value, whatever the game's files say: for comparisons
-    const struct sharing_options *sharing; // If set, which types' objects are in the store is written there (mentions.h)
+    bool objects;            // Every list, map and class is an object in a store, in a game of Purr's own files too (objects.h): for comparisons.
+    bool no_stays;           // Every list is an object of the match where lists are, also one that nothing else ever has (stays.h)
+    const char *stays_to;    // If set, which of them stay out of it is written there
+    const struct constant_names *constants_read; // Which constants have none, as compiling it the first time found (constant_reads.h)
+    const char *constants_to; // If set, what that found is written there
     bool rows_apart;         // Each kind's loops written anew, not taken from one alike (row_kind): for comparisons.
     bool no_cached;          // `cached` functions run every time they're called, remembering nothing: for comparisons.
     bool keep_transforms;    // Every Transform a prefab offers is kept, reached or not (transform_kept.inc): for comparisons.

@@ -68,7 +68,7 @@ system Asks_Tick(mut Asks asks)
         found3At = tAt;
         break;
     }
-    int? heat = (found3At >= 0 ? asks.tiles[found3At].heat : default);
+    int? heat = (found3At >= 0 ? asks.tiles[found3At].heat : null);
     if ((heat != null)) asks.read += heat!;
     if ((oneAt >= 0 && asks.tiles[oneAt].heat > 5)) asks.compared++;
     if ((oneAt < 0 || asks.tiles[oneAt].heat != 3)) asks.compared += 2;

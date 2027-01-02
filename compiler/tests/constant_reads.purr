@@ -1,0 +1,215 @@
+// Which constants a game only reads (compiler/src/constant_reads.h): a constant for each way to mention one. What it has to be is
+// behind its name here, and for one that is an object, the line of the mention that makes it one ends in `// <- NAME`.
+// constant_reads.mjs reads both. No name is there twice, so the names in the text are its mentions.
+using Pocket;
+
+scene Main { }
+struct Spot { int x; int y = 1; }               // Plain: a copy of one is no second name of anything
+struct Row { int hp; Spot at; int Twice() { return hp * 2; } } // An object
+struct Bag { List<int> items; }
+struct Pair { Row row; int k; }
+
+const List<int> STEP_OF_A_PATH = [1, 2, 3]; // constant
+const List<int> COUNTED = [1, 2, 3]; // constant
+const List<Spot> ROW_OF_PLAIN = [Spot { x = 1 }]; // constant
+const List<Row> DEEP_PATH = [Row { hp = 1, at = Spot { x = 2 } }]; // constant
+const List<int> ASKED = [1, 2]; // constant
+const List<int> GONE_OVER = [1, 2]; // constant
+const List<int> COPIED = [1, 2]; // constant
+const List<int> HANDED_TO_PURR = [1, 2]; // constant
+const List<Row> ROWS_HANDED_TO_PURR = [Row { hp = 1 }]; // constant
+const List<int> IN_A_FIELD_DEFAULT = [1, 2]; // constant
+const List<int> IN_AN_ATTRIBUTE = [1, 2]; // constant
+const List<int> IN_A_PARAMETER_DEFAULT = [1, 2]; // constant
+const List<int> IN_A_CASE = [1, 2]; // constant
+const List<int> IN_AN_INPUT = [1, 2]; // constant
+const List<int> IN_A_SANITIZE = [1, 2]; // constant
+const List<int> IN_AN_EXTRAPOLATE = [1, 2]; // constant
+const List<int> IN_A_WORKER = [1, 2]; // constant
+const List<int> IN_A_VIEW = [1, 2]; // constant
+const List<int> IN_A_TEXT = [1, 2]; // constant
+const List<int> NEVER_NAMED = [1, 2]; // constant
+const Row OF_ANOTHER = Row { hp = 1 }; // constant
+const List<Row> HAS_ANOTHER = [OF_ANOTHER]; // constant
+const List<int> COPY_OF_ANOTHER = COPIED_AT_BUILD.Copy(); // constant
+const List<int> COPIED_AT_BUILD = [1, 2]; // constant
+
+const List<Row> ELEMENT_IN_A_LOCAL = [Row { hp = 1 }]; // object
+const List<Row> ELEMENTS_GONE_OVER = [Row { hp = 1 }]; // object
+const List<Row> ELEMENTS_READ_ONLY = [Row { hp = 1 }]; // object
+const List<Row> ELEMENT_FIELD_SET = [Row { hp = 1 }]; // object
+const List<Row> ELEMENT_FIELD_STEPPED = [Row { hp = 1 }]; // object
+const List<Row> ELEMENT_FIELD_ADDED_TO = [Row { hp = 1 }]; // object
+const List<Row> ELEMENT_HANDED_ON = [Row { hp = 1 }]; // object
+const List<Row> ELEMENT_RETURNED = [Row { hp = 1 }]; // object
+const List<Row> ELEMENT_KEPT = [Row { hp = 1 }]; // object
+const List<Row> ELEMENT_COMPARED = [Row { hp = 1 }]; // object
+const List<Row> ELEMENT_BY_A_CHOICE = [Row { hp = 1 }]; // object
+const List<Row> ELEMENT_CALLED_ON = [Row { hp = 1 }]; // object
+const List<Row> ROWS_COPIED = [Row { hp = 1 }]; // object
+const List<Row> ROWS_SEARCHED = [Row { hp = 1 }]; // object
+const int[2][1] INNER_ARRAY_IN_A_LOCAL = [[1], [2]]; // object
+const int[2][1] INNER_ARRAYS_GONE_OVER = [[1], [2]]; // object
+const List<int> ADDED_TO = [1, 2]; // object
+const List<int> SORTED = [1, 2]; // object
+const List<int> ELEMENT_SET = [1, 2]; // object
+const List<int> ELEMENT_STEPPED = [1, 2]; // object
+const List<int> BY_REFERENCE = [1, 2]; // constant
+const List<int> HANDED_TO_CHANGE = [1, 2]; // object
+const List<int> HANDED_TO_THE_GAME = [1, 2]; // object
+const List<int> GIVEN_BACK = [1, 2]; // object
+const List<int> IN_A_LAMBDA = [1, 2]; // constant
+const List<int> CHANGED_IN_A_LAMBDA = [1, 2]; // object
+const List<int> IN_A_LOCAL = [1, 2]; // object
+const List<int> IN_A_COMPONENT = [1, 2]; // object
+const List<int> IN_A_NEW_OBJECT = [1, 2]; // object
+const List<int> IN_A_LIST = [1, 2]; // object
+const Row IN_ANOTHER_CHANGED = Row { hp = 1 }; // object
+const List<Row> CHANGED_INSIDE = [IN_ANOTHER_CHANGED]; // object
+const List<int> A_DEFAULT_ITSELF = [1, 2]; // object
+const List<int> ONE_OF_TWO = [1, 2]; // object
+const List<int> COMPARED = [1, 2]; // object
+const List<int> PURR_GIVES_IT_BACK = [1, 2]; // object
+const List<Row> PURR_HANDS_IT_ON = [Row { hp = 1 }]; // constant
+const Pair ROW_IN_A_ROW = Pair { row = Row { hp = 1 } }; // object
+const Row ONE_ALONE = Row { hp = 1 }; // object
+
+// A row's lists, by the field that has them
+data Card
+{
+    int price = 1;
+    List<int> row_read = [1, 2]; // constant
+    List<int> row_gone_over = [1, 2]; // constant
+    List<string> row_texts = ["a"]; // constant
+    List<List<int>> row_inside_read = [[1], [2]]; // constant
+    List<Row> row_rows_read = [Row { hp = 1 }]; // constant
+    Row? row_maybe_read; // constant
+    List<int> row_added_to = [1, 2]; // object
+    List<int> row_in_a_local = [1, 2]; // object
+    List<List<int>> row_inside_added_to = [[1], [2]]; // object
+    List<List<int>> row_inside_in_a_local = [[1], [2]]; // object
+    List<Row> row_rows_changed = [Row { hp = 1 }]; // object
+    Row? row_maybe_changed; // object
+    List<int> row_has_a_constant = ROW_HAS_IT; // object
+}
+data Card Ace { price = 2, row_read = [3], row_gone_over = [4], row_inside_read = [[5]], row_added_to = [6], row_maybe_read = Row { hp = 2 }, row_maybe_changed = Row { hp = 3 } }
+data Card Two { price = 3 }
+const List<int> ROW_HAS_IT = [1, 2]; // object
+
+struct Said { [Clamp(IN_AN_ATTRIBUTE[0], 10)] int clamped = 1; }
+component Mob
+{
+    int hp = IN_A_FIELD_DEFAULT[1];
+    Said said;
+    List<int> own;
+    List<int> usual = A_DEFAULT_ITSELF; // <- A_DEFAULT_ITSELF
+    Row row;
+    int seen;
+}
+input Press { int n; Sample() { n = IN_AN_INPUT[1]; } Sanitize() { n = Math.Min(n, IN_A_SANITIZE[1]); } Extrapolate() { n = IN_AN_EXTRAPOLATE[0]; } }
+
+int Defaulted(int n = IN_A_PARAMETER_DEFAULT[0]) { return n; }
+int Sum(List<int> of) { mut int sum = 0; foreach (int one in of) sum += one; return sum; }
+int GivenBack(List<int> of) { return of.count; }
+int HpOf(Row of) { return of.hp; }
+Row Gives(int i) { return ELEMENT_RETURNED[i]; } // <- ELEMENT_RETURNED
+List<int> GivesAll() { return GIVEN_BACK; } // <- GIVEN_BACK
+void Fill(mut List<int> to) { to.Add(1); }
+int Least(List<int> of, Func<int, int> by) { return by(of[0]); }
+
+local singleton Seen { int n; }
+view Shows(mut Seen seen)
+{
+    seen.n = IN_A_VIEW[0] + IN_A_VIEW.count;
+    Func<int, int> by = (int n) => n + IN_A_LAMBDA.count + GivenBack(CHANGED_IN_A_LAMBDA); // <- CHANGED_IN_A_LAMBDA
+    seen.n += by(1);
+}
+
+local worker int Works(int n) { return IN_A_WORKER[n & 1]; }
+
+[Tick]
+system Reads(mut Mob m, Press press)
+{
+    m.seen = STEP_OF_A_PATH[m.hp & 1] + COUNTED.count + Defaulted();
+    mut var spot = ROW_OF_PLAIN[0];
+    spot.x = 3;
+    m.seen += spot.x + DEEP_PATH[0].at.x;
+    if (ASKED.Contains(1) && ASKED.IndexOf(2) == 1) m.seen++;
+    foreach (int one in GONE_OVER) m.seen += one;
+    m.own = COPIED.Copy();
+    m.seen += Total(HANDED_TO_PURR) + Hp_Of_All(ROWS_HANDED_TO_PURR);
+    switch (m.seen) { case IN_A_CASE[0]: m.seen = 2; break; default: break; }
+    m.seen += Text_Size($"{IN_A_TEXT[0]} and {IN_A_TEXT.count}");
+    m.seen += HAS_ANOTHER[0].hp + COPY_OF_ANOTHER.count + press.n;
+}
+int Text_Size(string text) { return text.length; }
+
+[Tick]
+system Changes(mut Mob m)
+{
+    var local = ELEMENT_IN_A_LOCAL[0]; // <- ELEMENT_IN_A_LOCAL
+    local.hp = 3;
+    foreach (var row in ELEMENTS_GONE_OVER) row.hp--; // <- ELEMENTS_GONE_OVER
+    foreach (var row in ELEMENTS_READ_ONLY) m.seen += row.hp; // <- ELEMENTS_READ_ONLY
+    ELEMENT_FIELD_SET[0].hp = 3; // <- ELEMENT_FIELD_SET
+    ELEMENT_FIELD_STEPPED[0].hp++; // <- ELEMENT_FIELD_STEPPED
+    ELEMENT_FIELD_ADDED_TO[0].at.x += 3; // <- ELEMENT_FIELD_ADDED_TO
+    m.seen += HpOf(ELEMENT_HANDED_ON[0]); // <- ELEMENT_HANDED_ON
+    m.row = ELEMENT_KEPT[0]; // <- ELEMENT_KEPT
+    if (m.row == ELEMENT_COMPARED[0]) m.seen++; // <- ELEMENT_COMPARED
+    m.seen += (m.seen > 1 ? m.row : ELEMENT_BY_A_CHOICE[0]).hp; // <- ELEMENT_BY_A_CHOICE
+    m.seen += ELEMENT_CALLED_ON[0].Twice(); // <- ELEMENT_CALLED_ON
+    var copies = ROWS_COPIED.Copy(); // <- ROWS_COPIED
+    m.seen += copies.count;
+    if (ROWS_SEARCHED.Contains(m.row)) m.seen++; // <- ROWS_SEARCHED
+    var inner = INNER_ARRAY_IN_A_LOCAL[1]; // <- INNER_ARRAY_IN_A_LOCAL
+    m.seen += inner[0];
+    foreach (var one in INNER_ARRAYS_GONE_OVER) m.seen += one.count; // <- INNER_ARRAYS_GONE_OVER
+}
+
+[Tick]
+system Changes_More(mut Mob m)
+{
+    ADDED_TO.Add(3); // <- ADDED_TO
+    SORTED.Sort(a, b) { return a < b; } // <- SORTED
+    ELEMENT_SET[0] = 4; // <- ELEMENT_SET
+    ELEMENT_STEPPED[0]++; // <- ELEMENT_STEPPED
+    purr_ref var cell = BY_REFERENCE[0];
+    m.seen += cell;
+    Fill(HANDED_TO_CHANGE); // <- HANDED_TO_CHANGE
+    m.seen += Sum(HANDED_TO_THE_GAME); // <- HANDED_TO_THE_GAME
+    var local = IN_A_LOCAL; // <- IN_A_LOCAL
+    m.own = IN_A_COMPONENT; // <- IN_A_COMPONENT
+    var bag = Bag { items = IN_A_NEW_OBJECT }; // <- IN_A_NEW_OBJECT
+    List<List<int>> both = [IN_A_LIST]; // <- IN_A_LIST
+    CHANGED_INSIDE[0].hp = 2; // <- CHANGED_INSIDE
+    m.own = m.seen > 1 ? ONE_OF_TWO : m.own; // <- ONE_OF_TWO
+    if (m.own == COMPARED) m.seen++; // <- COMPARED
+    ROW_IN_A_ROW.row.hp = 4; // <- ROW_IN_A_ROW
+    mut var alone = ONE_ALONE; // <- ONE_ALONE
+    alone.hp = 2;
+    Each_Row(PURR_HANDS_IT_ON) { m.seen++; }
+    m.seen += Same(PURR_GIVES_IT_BACK).count; // <- PURR_GIVES_IT_BACK
+}
+
+[Tick]
+system Rows(mut Mob m)
+{
+    Card card = m.seen > 3 ? Card.Ace : Card.Two;
+    m.seen += card.price + card.row_read[0] + card.row_read.count + Card.Ace.row_inside_read[0][0] + card.row_inside_read[1].count;
+    m.seen += card.row_texts[0].length + card.row_rows_read[0].hp + card.row_rows_read[0].at.x;
+    if (card.row_maybe_read != null) m.seen += card.row_maybe_read!.hp;
+    foreach (int one in card.row_gone_over) m.seen += one;
+    card.row_added_to.Add(1); // <- Card.row_added_to
+    mut var costs = card.row_in_a_local; // <- Card.row_in_a_local
+    costs.Add(1);
+    card.row_inside_added_to[0].Add(1); // <- Card.row_inside_added_to
+    var inside = card.row_inside_in_a_local[0]; // <- Card.row_inside_in_a_local
+    card.row_rows_changed[0].hp--; // <- Card.row_rows_changed
+    if (card.row_maybe_changed is Row changed) changed.hp = 9; // <- Card.row_maybe_changed
+    card.row_has_a_constant.Add(1); // <- Card.row_has_a_constant
+}
+// plain code:
+void Each_Row(List<Row> all, Action content) { foreach (var one in all) content(); }
+int Hp_Of_All(List<Row> all) { mut int sum = 0; foreach (var one in all) sum += one.hp; return sum; }
+// plain values: Spot

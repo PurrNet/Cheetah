@@ -22,6 +22,12 @@ static uint32_t chunk_class(const purr_grid_shape *s)
     return c;
 }
 
+// A chunk's cells
+static uint32_t chunk_cells_count(const purr_grid_shape *s)
+{
+    return 1u << (s->shift[0] + s->shift[1] + s->shift[2]);
+}
+
 static purr_grid_dir *dir_at(purr_heap *heap, const uint64_t block)
 {
     return (purr_grid_dir *)(void *)(purr_heap_write(heap, block) + 1);
@@ -395,7 +401,8 @@ void purr_grid_own(purr_grid *g, const purr_grid_shape *s, const uint32_t where)
     const purr_grid_dir *d = purr_grid_dir_of(made); // Code's own cells, copied in
     for (uint32_t i = 0; i < d->records; i++) {
         const purr_grid_record r = purr_grid_records(d)[i];
-        (void)add_chunk(g, heap, r.chunk[0], r.chunk[1], r.chunk[2], purr_scratch_at(r.block), s);
+        uint8_t *cells = add_chunk(g, heap, r.chunk[0], r.chunk[1], r.chunk[2], purr_scratch_at(r.block), s);
+        if (s->holds) s->holds(cells, chunk_cells_count(s), true, where);
     }
 }
 
@@ -434,8 +441,9 @@ void purr_grid_clear(purr_grid *g, const purr_grid_shape *s, const uint32_t wher
     const uint32_t c = chunk_class(s);
     for (uint32_t i = 0; i < d->records; i++) {
         const uint64_t chunk = purr_grid_records(d)[i].block;
-        purr_block *b = purr_heap_write(heap, chunk); // Its header back, for the heap to free it
-        *b = (purr_block){purr_block_link(c, 0), 0, 0};
+        purr_block *b = purr_heap_write(heap, chunk);
+        if (s->holds) s->holds(b, chunk_cells_count(s), false, where);
+        *b = (purr_block){purr_block_link(c, 0), 0, 0}; // Its header back, for the heap to free it
         purr_heap_release(heap, chunk);
         d = dir_at(heap, OFFSET(g->at));
     }
@@ -455,7 +463,8 @@ purr_grid purr_grid_copy_from(const purr_heaps *heaps, const purr_grid g, const 
     purr_grid out = {purr_handle_of(where, new_dir(to, d->size, s))};
     for (uint32_t i = 0; i < d->records; i++) {
         const purr_grid_record r = purr_grid_records(d)[i];
-        (void)add_chunk(&out, to, r.chunk[0], r.chunk[1], r.chunk[2], purr_grid_chunk_at(heap, r.block), s);
+        uint8_t *cells = add_chunk(&out, to, r.chunk[0], r.chunk[1], r.chunk[2], purr_grid_chunk_at(heap, r.block), s);
+        if (s->holds) s->holds(cells, chunk_cells_count(s), true, where);
     }
     return out;
 }
@@ -1081,8 +1090,11 @@ void purr_par_end(purr_par_loop *l)
         if (!same) {
             const purr_grid_dir *d = dir_of(heap, *l->grid);
             const uint32_t found = d->records ? purr_grid_find(d, c[0], c[1], c[2]) : 0u;
+            if (s->holds) s->holds(buffer, chunk_cells_count(s), true, l->where);
             if (found) {
-                memcpy(purr_heap_write(heap, purr_grid_records(d)[found - 1u].block), buffer, bytes);
+                uint8_t *cells = (uint8_t *)purr_heap_write(heap, purr_grid_records(d)[found - 1u].block);
+                if (s->holds) s->holds(cells, chunk_cells_count(s), false, l->where);
+                memcpy(cells, buffer, bytes);
             } else { // Made where this thread makes blocks: the grid may move there whole first
                 heap = grid_home(l->grid, s);
                 l->where = purr_handle_where(l->grid->at);

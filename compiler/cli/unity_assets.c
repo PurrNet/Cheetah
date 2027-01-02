@@ -2634,6 +2634,25 @@ static const char *get_flat(const owned *a, const char *path)
     return i >= 0 ? a->flats[i].value : NULL;
 }
 
+// Whether a struct's fields at `path`, of shape `s`, are worth a look. A class with a field of its own kind
+// (`Node { Node next; }`) has fields below fields without end, so past the first few only what was saved is followed.
+static bool worth_a_look(const owned *a, const map_shape *s, const char *path)
+{
+    int deep = 0;
+    for (const char *c = path; *c; c++) deep += *c == '.';
+    if (deep < 4) return true;
+    char inner[512];
+    for (int i = 0; i < s->field_count; i++) {
+        snprintf(inner, sizeof inner, "%s.%s", path, s->fields[i].key);
+        if (flat_slot(a, inner) >= 0) return true;
+    }
+    const size_t n = strlen(path);
+    for (int i = 0; i < a->flat_count; i++) {
+        if (strncmp(a->flats[i].path, path, n) == 0 && a->flats[i].path[n] == '.') return true;
+    }
+    return false;
+}
+
 // The field a property path's part names: the one of that key, else the one that had it before (a change of an
 // instance saved before the rename is still under the old name, and Unity 6000.0 and 6000.6 give it to the field).
 static const map_field *field_in(const map_field *fields, const int count, const char *key, const size_t n)
@@ -3133,13 +3152,24 @@ static void flatten_shaped(expansion *x, node *n, const int slot, const char *pa
     }
 }
 
-// The shape whose YAML the converter doesn't read, `s` or the first inside it; NULL where it reads all of it
-static const map_shape *unread_shape(const project *p, const map_shape *s, const int depth)
+static const map_shape *unread_inside(const project *p, const map_shape *s, bool *seen)
 {
-    if (!s || depth > DEPTH_MOST) return NULL;
+    if (!s || seen[s - p->shapes]) return NULL;
     if (s->unread) return s;
-    const map_shape *inside = unread_shape(p, shape_of(p, s->element), depth + 1);
-    for (int i = 0; !inside && i < s->field_count; i++) inside = unread_shape(p, shape_of(p, s->fields[i].shape), depth + 1);
+    seen[s - p->shapes] = true; // (A class can have its own kind in it)
+    const map_shape *inside = unread_inside(p, shape_of(p, s->element), seen);
+    for (int i = 0; !inside && i < s->field_count; i++) inside = unread_inside(p, shape_of(p, s->fields[i].shape), seen);
+    return inside;
+}
+
+// The shape whose YAML the converter doesn't read, `s` or the first inside it; NULL where it reads all of it
+static const map_shape *unread_shape(const project *p, const map_shape *s)
+{
+    if (!s || s->unread || (s->element < 0 && !s->field_count)) return s && s->unread ? s : NULL;
+    bool *const seen = calloc((size_t)p->shape_count, sizeof *seen);
+    if (!seen) abort();
+    const map_shape *inside = unread_inside(p, s, seen);
+    free(seen);
     return inside;
 }
 
@@ -3155,7 +3185,7 @@ static void read_component_fields(expansion *x, node *n, const int slot, const m
         if (!v) continue; // None: Unity hasn't serialized it yet
         const map_shape *s = shape_of(x->p, f->shape);
         const bool empty = v->kind == YAML_SCALAR && (!v->text || !v->text[0]);
-        if (c->identity && !empty && !n->owned[slot].unread && unread_shape(x->p, s, 0)) n->owned[slot].unread = f;
+        if (c->identity && !empty && !n->owned[slot].unread && unread_shape(x->p, s)) n->owned[slot].unread = f;
         flatten_shaped(x, n, slot, f->key, s, v);
     }
 }
@@ -4926,7 +4956,7 @@ static bool put_form(emitter *e, const node *n, const owned *o, const map_shape 
     }
     if (strcmp(form, "struct") == 0) {
         // (A curve's or a gradient's the simulation doesn't work out is refused: unity_curves.inc)
-        if (!curve_taken(e, n, o, s, path)) return false;
+        if (!worth_a_look(o, s, path) || !curve_taken(e, n, o, s, path)) return false;
         // Its fields Unity has, by Purr's names, and what those it hasn't start with: none it has is its default
         text fields = {0};
         puts_(&fields, "");
@@ -5137,7 +5167,7 @@ static char *write_rows(project *p)
         }
         if (c->tile) putf(&values, "%stileItIs = Tiles.Tile.%s", values.n ? ", " : "", tile_row_of(row->guid, row->file_id)); // The tile this asset is
         if (o->unread) {
-            const map_shape *s = unread_shape(p, shape_of(p, o->unread->shape), 0);
+            const map_shape *s = unread_shape(p, shape_of(p, o->unread->shape));
             const char *use = "a supported type";
             for (size_t k = 0; s && s->cs && k < sizeof cs_instead / sizeof cs_instead[0]; k++) {
                 if (strcmp(cs_instead[k].cs, s->cs) == 0) use = cs_instead[k].use;
@@ -5621,7 +5651,7 @@ static void check_identities(emitter *e, const node *n)
             e->p->failed = true;
         }
         if (o->unread && !(o->said & FAULT_UNREAD)) {
-            const map_shape *s = unread_shape(e->p, shape_of(e->p, o->unread->shape), 0);
+            const map_shape *s = unread_shape(e->p, shape_of(e->p, o->unread->shape));
             const char *use = "a supported type";
             for (size_t k = 0; s && s->cs && k < sizeof cs_instead / sizeof cs_instead[0]; k++) {
                 if (strcmp(cs_instead[k].cs, s->cs) == 0) use = cs_instead[k].use;

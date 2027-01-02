@@ -1,0 +1,5 @@
+Crew_Asked (per entity): across threads
+Crew_Duties (per entity): across threads
+Crew_Named (per entity): across threads
+Crew_Numbers (per entity): across threads
+Crew_Owners (per entity): across threads

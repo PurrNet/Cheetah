@@ -98,6 +98,9 @@ typedef struct purr_entities
     uint32_t arch_moves_count;
     uint64_t arch_moves_high;
     struct purr_entity_retired_spans *retired_spans;
+    // Two tables with the same number here have the same orders, runs of rows and changes yet to take in: a copy of a
+    // table whose number it has already takes none of them again. 0: some changed since. The process's own numbers
+    uint64_t orders_as;
     // The entities that stopped being alive here since the list was last cleared (purr_entities_gone): the table's
     // own too, in its copies and not in its hash or its bytes
     purr_entity *gone;

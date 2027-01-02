@@ -45,6 +45,9 @@ typedef struct purr_grid_shape {
     uint32_t cell;     // Bytes each
     uint32_t dims;     // 2 or 3
     uint32_t shift[3]; // A chunk is 1 << shift[i] cells along axis i (shift[2] is 0 in 2D)
+    // Cells with objects of a store in them (purr/store.h): a world's grid at `where` takes hold of those in `count` cells
+    // side by side, or lets go of them, where `on` is false. NULL: they have none.
+    void (*holds)(void *cells, uint32_t count, bool on, uint32_t where);
 } purr_grid_shape;
 
 // A chunk's cells, in bytes: its whole block (its block's header is cells
@@ -154,6 +157,26 @@ static inline uint64_t purr_grid_cells_about(const purr_grid g, const purr_grid_
 static inline const uint8_t *purr_grid_chunk_at(const purr_heap *heap, const uint64_t block)
 {
     return heap ? (const uint8_t *)purr_heap_block(heap, block) : (const uint8_t *)purr_scratch_at(block);
+}
+
+// How many chunks a grid has, and the cells of one of them, to read: for what goes through every cell it keeps.
+static inline uint32_t purr_grid_chunks(const purr_grid g)
+{
+    const purr_grid_dir *d = purr_grid_dir_of(g);
+    return d ? d->records : 0u;
+}
+
+static inline const void *purr_grid_chunk_cells(const purr_grid g, const uint32_t i)
+{
+    const purr_grid_record *r = &purr_grid_records(purr_grid_dir_of(g))[i];
+    return purr_grid_chunk_at(purr_heap_read(purr_handle_where(g.at)), r->block);
+}
+
+// ...and to change, for a world's grid.
+static inline void *purr_grid_chunk_cells_mut(const purr_grid g, const uint32_t i)
+{
+    const purr_grid_record *r = &purr_grid_records(purr_grid_dir_of(g))[i];
+    return purr_heap_write(purr_heap_of(purr_handle_where(g.at)), r->block);
 }
 
 // A cell, to read, or NULL where the grid has none (zero).

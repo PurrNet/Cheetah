@@ -13,6 +13,7 @@
 #include <string.h>
 
 #include "host_words.h"
+#include "objects.h"
 #include "types.h"
 
 // What is known of an entity: that it has the component `of`, that it is there (NULL), or that it is one the code is
@@ -803,7 +804,7 @@ static bool own_class(const decl *code, const param *p)
 // Whether `e` is the entity the code is of, which every front end calls `self` where a function is handed it
 static bool is_own(const expr *e)
 {
-    return e->kind == E_THIS || (e->kind == E_NAME && e->bind == BIND_PARAM && e->param && str_eq_c(e->param->name, "self"));
+    return (e->kind == E_THIS && e->type.kind != TY_STRUCT) || (e->kind == E_NAME && e->bind == BIND_PARAM && e->param && str_eq_c(e->param->name, "self"));
 }
 
 // Whether the developer wrote `name`: one a front end made up starts with `purr`
@@ -1289,11 +1290,21 @@ static int fresh_like(flow *f, state *st, const int like)
     return id;
 }
 
+// A list, or the object of one (objects_check.inc), which has it in its one field
+static bool is_list(const type t) { return t.kind == TY_LIST || (t.kind == TY_STRUCT && t.decl->is_box && t.decl->fields.items[0].type.kind == TY_LIST); }
+
+// ...that is value `id`, and what is known of its elements
+static int list_elements(flow *f, const state *st, const int id, const type t)
+{
+    const int on = value_place(f, id);
+    return elements_of(f, st, t.kind == TY_LIST ? on : field_place(f, on, t.decl->fields.items[0].name));
+}
+
 // A list just made, `sure` where it has no element that may be gone
-static int made_list(flow *f, state *st, const bool sure)
+static int made_list(flow *f, state *st, const type t, const bool sure)
 {
     const int id = number(f);
-    if (sure) learn(st, elements_of(f, st, value_place(f, id)), SURE);
+    if (sure) learn(st, list_elements(f, st, id, t), SURE);
     return id;
 }
 
@@ -1533,7 +1544,7 @@ static int call_of(flow *f, state *st, expr *e)
             if (id >= 0) return id;
         }
     }
-    if (e->type.kind == TY_LIST) return made_list(f, st, info && !info->gives_loose);
+    if (is_list(e->type)) return made_list(f, st, e->type, info && !info->gives_loose);
     const int id = changes ? number(f) : value_at(f, st, same);
     if (type_is_entity(e->type) && engines(m)) {
         // The code's own object's part, GetComponent<Collider>(), or what is there where the entity it is of is (its root)
@@ -1597,7 +1608,7 @@ static int list_call(flow *f, state *st, expr *e)
         put_at(f, st, elements, number(f));
     }
     if (is_entity(e)) return fresh_like(f, st, were);
-    return e->type.kind == TY_LIST ? made_list(f, st, fact_is(st, were, SURE)) : number(f);
+    return is_list(e->type) ? made_list(f, st, e->type, fact_is(st, were, SURE)) : number(f);
 }
 
 // A World call of an entity: its use, or its test, which `cond` takes from here
@@ -1697,8 +1708,10 @@ static int place(flow *f, state *st, expr *e)
             return -1;
         }
         if (e->object->bind == BIND_NAMESPACE || e->object->bind == BIND_TYPE || e->enum_member || e->c_constant) return -1;
+        const str name = e->field ? e->field->name : e->member;
+        if (e->object->type.kind != TY_LIST && is_list(e->object->type)) return field_place(f, value_place(f, value(f, st, e->object)), name); // (The object, whichever place it's read from)
         const int on = place(f, st, e->object);
-        return field_place(f, on >= 0 ? on : value_place(f, number(f)), e->field ? e->field->name : e->member);
+        return field_place(f, on >= 0 ? on : value_place(f, number(f)), name);
     }
     case E_INDEX: {
         const int on = place(f, st, e->object);
@@ -1891,14 +1904,14 @@ static int value(flow *f, state *st, expr *e)
 {
     if (!e) return -1;
     switch (e->kind) {
-    case E_THIS: return 0;
+    case E_THIS: return e->type.kind == TY_STRUCT ? -1 : 0; // (An object's method has its object)
     case E_INT:
     case E_BOOL:
     case E_FLOAT:
     case E_STRING:
         return e->kind == E_INT ? value_at(f, st, at_place(f, ST_SAME, -1, -2, (uint64_t)e->int_value)) : number(f);
     case E_DEFAULT:
-        if (e->type.kind == TY_LIST) return made_list(f, st, true);
+        if (is_list(e->type)) return made_list(f, st, e->type, true);
         return number(f);
     case E_NAME:
     case E_MEMBER:
@@ -2069,7 +2082,7 @@ static int value(flow *f, state *st, expr *e)
         return number(f);
     case E_BLOCK: return list_block(f, st, e);
     case E_LIST: {
-        const int id = made_list(f, st, true);
+        const int id = made_list(f, st, (type){TY_LIST}, true);
         const int elements = elements_place(f, value_place(f, id));
         if (e->sized) put_at(f, st, elements, number(f));
         for (int i = 0; i < e->args.count; i++) {
@@ -2081,9 +2094,13 @@ static int value(flow *f, state *st, expr *e)
         }
         return id;
     }
-    case E_LITERAL:
-        for (int i = 0; i < e->inits.count; i++) (void)value(f, st, e->inits.items[i].value);
-        return number(f);
+    case E_LITERAL: {
+        int one = -1;
+        for (int i = 0; i < e->inits.count; i++) one = value(f, st, e->inits.items[i].value);
+        const int id = number(f);
+        if (one >= 0 && is_list(e->type)) put_at(f, st, field_place(f, value_place(f, id), e->type.decl->fields.items[0].name), one); // (The list itself)
+        return id;
+    }
     case E_INTERP:
         for (int i = 0; i < e->args.count; i++) (void)value(f, st, e->args.items[i]);
         return number(f);
@@ -2314,8 +2331,8 @@ static void returns(flow *f, state *st, const expr *e, const int id)
 {
     code_info *info = f->info;
     if (info->runs || f->quiet || st->dead) return;
-    if (e->type.kind == TY_LIST) {
-        if (!info->gives_loose && !fact_is(st, elements_of(f, st, value_place(f, id)), SURE)) {
+    if (is_list(e->type)) {
+        if (!info->gives_loose && !fact_is(st, list_elements(f, st, id, e->type), SURE)) {
             info->gives_loose = true;
             callers_again(f->u, info);
         }
@@ -2444,7 +2461,7 @@ static void statement(flow *f, state *st, stmt *s)
         f->asked -= maybe;
         const int at = local_place(f, s);
         put_at(f, st, at, id);
-        if (!s->value && s->type.kind == TY_LIST) put_at(f, st, at, made_list(f, st, true));
+        if (!s->value && is_list(s->type)) put_at(f, st, at, made_list(f, st, s->type, true));
         break;
     }
     case S_ASSIGN:
@@ -2540,6 +2557,12 @@ static bool same_line(const loc a, const loc b)
         : !first.file && !second.file && a.file == b.file && a.line == b.line;
 }
 
+// Whether `code` is a method of a class as a plain value, whose objects are in the store: one of those has its own, which is called
+static bool is_spare(const program *prog, const decl *code)
+{
+    return code->owner && code->owner->is_class && !code->owner->is_object && prog->objects;
+}
+
 // What each function's calls tested for it, taken as all of it until a call is found that didn't. Each is gone through once,
 // and again where what it calls turned out to need, or to give, something else
 static void go_rounds(untested *u)
@@ -2555,7 +2578,7 @@ static void go_rounds(untested *u)
         }
         for (int i = 0; round == 0 && i < u->info_count; i++) {
             code_info *info = &u->infos[i];
-            info->root = !info->runs && !info->caller_count;
+            info->root = !info->runs && !info->caller_count && !is_spare(u->prog, info->code);
             info->again |= info->root && info->need_count;
         }
     }

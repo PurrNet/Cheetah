@@ -214,6 +214,8 @@ namespace PurrNet.Cheetah.CSharp
                     cantSay[says] = new LoweringDiagnostic(only.GetLocation(), "PCS0143", $"`{method.Name}` can't go through `{Short(only)}`, because its values' `ToString` asks the match for something. Put what you want to join in a `List<string>`.");
                     return "default"; // (this lowering isn't the last)
                 }
+                if (SayCopies && IsBuilder(element))
+                    return Use("TextJoinBuilders", TextJoinSaidCode.Replace("TextJoinSaid<T>", "TextJoinBuilders").Replace("List<T>", "List<StringBuilder>").Replace(".ToString()", BuilderText).Replace("what says itself", "StringBuilders")) + "(" + separator + ", " + items + ")";
                 return IsText(element) ? Use("TextJoin", TextJoinCode) + "(" + separator + ", " + items + ")" : Use("TextJoinOf", TextJoinOfCode) + of + "(" + separator + ", " + items + ")";
             }
             string written(ArgumentSyntax a)

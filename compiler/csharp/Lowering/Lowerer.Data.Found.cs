@@ -8,7 +8,8 @@
 // there, an int that is -1 where it names none: `if (bestAt < 0 || drops[dropAt].weight > drops[bestAt].weight) bestAt =
 // dropAt;`. So is one that is searched for (`drops.Find(...)`, `drops.Where(...).OrderBy(...).FirstOrDefault()`): the
 // loop finds the place. Everything the local is given has to be of one list, and the list may not move under it, as for
-// any name of a place (AliasSteady, Lowerer.Data.Changed.cs).
+// any name of a place (AliasSteady, Lowerer.Data.Changed.cs). Where it may, and two names are one object
+// (Lowerer.Sharing.cs), the local is the object or nothing, `Row? best`, and is read as `best!`.
 
 using System.Collections.Generic;
 using System.Linq;
@@ -46,7 +47,7 @@ namespace PurrNet.Cheetah.CSharp
         // what it is declared with, a place, is that place's name (DataLocal).
         ExpressionSyntax FoundList(ILocalSymbol local, CachedModel m)
         {
-            if (local == null || !IsDataClass(local.Type))
+            if (local == null || !IsDataClass(local.Type) || IsNulled(local.Type)) // (one that may be none is the object, or none: Lowerer.Nulls.cs)
                 return null;
             if (foundLists.TryGetValue(local, out var known))
                 return known;
@@ -243,6 +244,10 @@ namespace PurrNet.Cheetah.CSharp
         ILocalSymbol FoundAsked(InvocationExpressionSyntax call) =>
             ListAndObject(call) is var (list, of) && FoundNamed(of) is ILocalSymbol local && SamePlace(list, ListOf(local)) ? local : null;
 
+        // ...of any list, where the local is the object itself
+        ILocalSymbol FoundObject(ExpressionSyntax e) =>
+            foundObjects.Count > 0 && Strip(e) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol local && foundObjects.Contains(local) ? local : null;
+
         // The list and the object of a call that finds one in the other. Null for any other call.
         (ExpressionSyntax List, ExpressionSyntax Of)? ListAndObject(InvocationExpressionSyntax call)
         {
@@ -265,6 +270,11 @@ namespace PurrNet.Cheetah.CSharp
 
         bool FoundStatement(StatementSyntax s, int depth)
         {
+            if (FoundRemoved(s) is null && FoundObjectRemoved(s) is var (from, one))
+            {
+                Line(depth, "if (" + one.Name + " != null) " + Listed(from) + ".Remove(" + one.Name + "!);");
+                return true;
+            }
             if (FoundRemoved(s) is ILocalSymbol removed)
             {
                 string at = dataLoops[removed].Number;
@@ -283,10 +293,24 @@ namespace PurrNet.Cheetah.CSharp
         {
             var list = FoundList(local, model);
             bool declares = node is VariableDeclaratorSyntax;
-            if (declares)
+            if (declares && IsFoundObject(local))
+                foundObjects.Add(local);
+            else if (declares)
             {
                 dataLoops[local] = new DataLoopOf { Source = list, Number = FoundName(node, local.Name + "At") };
                 FoundSteady(local, (VariableDeclaratorSyntax)node, list);
+            }
+            if (foundObjects.Contains(local))
+            {
+                string given = value == null ? "null" : FoundThing(value);
+                if (given == null)
+                {
+                    string at = FoundName(node, local.Name + "At");
+                    FoundLines(local, FoundCall(value), at, declares: true, node, depth);
+                    given = at + " < 0 ? null : " + Listed(list) + "[" + at + "]";
+                }
+                Line(depth, (declares ? "mut " + TypeName(local.Type, node) + "? " : "") + local.Name + " = " + given + ";");
+                return;
             }
             string number = dataLoops[local].Number;
             if (value == null || FoundCall(value) is not FoundSearch search)
@@ -320,6 +344,24 @@ namespace PurrNet.Cheetah.CSharp
                     return dataLoops[other].Number;
             }
             return "-1";
+        }
+
+        // The object a value is, or `null`. Null for a search.
+        string FoundThing(ExpressionSyntax value)
+        {
+            value = Strip(value);
+            switch (value)
+            {
+                case ConditionalExpressionSyntax either:
+                    return Condition(either.Condition) + " ? " + FoundThing(either.WhenTrue) + " : " + FoundThing(either.WhenFalse);
+                case ElementAccessExpressionSyntax element:
+                    return Listed(element.Expression) + "[" + FoundPlace(value) + "]";
+                case IdentifierNameSyntax _ when FoundObject(value) is ILocalSymbol same:
+                    return same.Name;
+                case IdentifierNameSyntax _ when FoundNamed(value) is ILocalSymbol other:
+                    return (IsFound(other) ? dataLoops[other].Number + " < 0 ? null : " : "") + Listed(ListOf(other)) + "[" + dataLoops[other].Number + "]";
+            }
+            return FoundCall(value) != null ? null : "null";
         }
 
         void FoundLines(ILocalSymbol local, FoundSearch search, string into, bool declares, SyntaxNode at, int depth)
@@ -387,6 +429,13 @@ namespace PurrNet.Cheetah.CSharp
         // The list may not move between where the local is given an element and where it is read (PCS0536).
         void FoundSteady(ILocalSymbol local, VariableDeclaratorSyntax v, ExpressionSyntax list)
         {
+            if (FoundMoves(local, v, list) is var (at, line))
+                RefuseAt(at, "PCS0536", $"Line {line} can change what `{local.Name}` refers to. Finish using `{local.Name}` before that line, or read `{list}` again after it.");
+        }
+
+        // ...and the first use that may find it moved, with the line that moves it
+        (SyntaxNode At, string Line)? FoundMoves(ILocalSymbol local, VariableDeclaratorSyntax v, ExpressionSyntax list)
+        {
             var names = NamesOf(local, v);
             var set = names.Where(id => id.Parent is AssignmentExpressionSyntax a && a.Left == id).ToList();
             var uses = names.Except(set).ToList();
@@ -395,9 +444,52 @@ namespace PurrNet.Cheetah.CSharp
             if (v.Initializer != null)
                 given.Insert(0, (v, v.Initializer.Value));
             foreach (var (at, value) in given)
-                if (!IsNull(value) && !AliasSteady(local, uses, at, list, events))
-                    return;
+                if (!IsNull(value) && Unsteady("`" + local.Name + "`", "", uses, at, list, events) is var (use, said))
+                    return (use, said.Substring("Line ".Length).Trim());
+            return null;
         }
+
+        // The locals found that are the object itself: what was at its place may be elsewhere when it is read, or what
+        // one of those is given to it
+        readonly HashSet<ISymbol> foundObjects = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+
+        bool IsFoundObject(ILocalSymbol local)
+        {
+            if (!SayCopies)
+                return false;
+            var left = new Queue<ILocalSymbol>();
+            var seen = new HashSet<ISymbol>(SymbolEqualityComparer.Default);
+            left.Enqueue(local);
+            while (left.Count > 0)
+            {
+                var one = left.Dequeue();
+                if (!seen.Add(one))
+                    continue;
+                var v = (VariableDeclaratorSyntax)one.DeclaringSyntaxReferences[0].GetSyntax();
+                if (foundObjects.Contains(one) || FoundMoves(one, v, FoundList(one, model)) != null)
+                    return true;
+                void given(ExpressionSyntax value)
+                {
+                    if (value != null && Strip(value) is ConditionalExpressionSyntax either)
+                    {
+                        given(either.WhenTrue);
+                        given(either.WhenFalse);
+                    }
+                    else if (value != null && Strip(value) is IdentifierNameSyntax id && model.GetSymbolInfo(id).Symbol is ILocalSymbol other && IsFound(other))
+                        left.Enqueue(other);
+                }
+                given(v.Initializer?.Value);
+                foreach (var id in NamesOf(one, v))
+                    if (id.Parent is AssignmentExpressionSyntax set && set.Left == id)
+                        given(set.Right);
+            }
+            return false;
+        }
+
+        // `list.Remove(best);` of one that is the object itself
+        (ExpressionSyntax List, ILocalSymbol One)? FoundObjectRemoved(StatementSyntax s) =>
+            s is ExpressionStatementSyntax e && Strip(e.Expression) is InvocationExpressionSyntax call && call.Expression is MemberAccessExpressionSyntax on && on.Name.Identifier.ValueText == "Remove"
+                && ListAndObject(call) is var (list, of) && FoundObject(of) is ILocalSymbol local && !ComparesByValue(local.Type) ? (list, local) : null;
 
         // Whether a loop's element is given to such a local, or compared with one: the loop goes by number (DataLoop).
         bool FoundIn(ForEachStatementSyntax loop, ILocalSymbol each)
@@ -411,11 +503,11 @@ namespace PurrNet.Cheetah.CSharp
                 SyntaxNode at = id;
                 while (at.Parent is ParenthesizedExpressionSyntax || at.Parent is ConditionalExpressionSyntax either && either.Condition != at)
                     at = at.Parent;
-                // Taken out of the list it is in
-                if (at.Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Remove" } } } on, Parent: ExpressionStatementSyntax } } } && SamePlace(on.Expression, LoopedPlace(loop, model)))
+                // Taken out of the list it is in (where the element is the object itself, the list finds it)
+                if (!SayCopies && at.Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "Remove" } } } on, Parent: ExpressionStatementSyntax } } } && SamePlace(on.Expression, LoopedPlace(loop, model)))
                     return true;
                 // Asked for its number
-                if (at.Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "IndexOf" } } } } call } } && ListAndObject(call) is var (list, of) && of == ((ArgumentSyntax)at.Parent).Expression && SamePlace(list, LoopedPlace(loop, model)))
+                if (!SayCopies && at.Parent is ArgumentSyntax { Parent: { Parent: InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "IndexOf" } } } } call } } && ListAndObject(call) is var (list, of) && of == ((ArgumentSyntax)at.Parent).Expression && SamePlace(list, LoopedPlace(loop, model)))
                     return true;
                 var with = at.Parent is AssignmentExpressionSyntax set && set.Right == at ? set.Left
                     : at.Parent is BinaryExpressionSyntax b && (b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression)) ? b.Left == at ? b.Right : b.Left : null;
@@ -430,6 +522,8 @@ namespace PurrNet.Cheetah.CSharp
         // `best == null`, `best is not null`, `drop == best`, `drops.IndexOf(best)`: of the numbers. Null for any other.
         string FoundTest(ExpressionSyntax e)
         {
+            if (FoundObjectTest(e) is string asked)
+                return asked;
             if (dataLoops.Count == 0)
                 return null;
             string number(ExpressionSyntax of) => FoundNamed(of) is ILocalSymbol local ? dataLoops[local].Number : null;
@@ -444,18 +538,64 @@ namespace PurrNet.Cheetah.CSharp
                     return FoundNamed(b.Left) is ILocalSymbol left && FoundNamed(b.Right) is ILocalSymbol right && (found(b.Left) || found(b.Right)) && SamePlace(ListOf(left), ListOf(right))
                         ? number(b.Left) + (same ? " == " : " != ") + number(b.Right) : null;
                 }
-                case IsPatternExpressionSyntax asked when found(asked.Expression):
-                    switch (asked.Pattern)
-                    {
-                        case ConstantPatternSyntax none when IsNull(none.Expression): return number(asked.Expression) + " < 0";
-                        case UnaryPatternSyntax { Pattern: ConstantPatternSyntax none } when IsNull(none.Expression): return number(asked.Expression) + " >= 0";
-                        case RecursivePatternSyntax { Type: null, Designation: null, PositionalPatternClause: null } any when any.PropertyPatternClause?.Subpatterns.Count == 0: return number(asked.Expression) + " >= 0";
-                    }
-                    return null;
+                case IsPatternExpressionSyntax tested when found(tested.Expression):
+                    return NoneAsked(tested.Pattern) is bool none ? number(tested.Expression) + (none ? " < 0" : " >= 0") : null;
                 case InvocationExpressionSyntax call when call.Expression is MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "IndexOf" } } } && FoundAsked(call) is ILocalSymbol local:
                     return dataLoops[local].Number;
             }
             return null;
+        }
+
+        // Whether a pattern asks for none (`is null`) or for any (`is not null`, `is { }`). Null for another.
+        static bool? NoneAsked(PatternSyntax pattern) => pattern switch
+        {
+            ConstantPatternSyntax none when IsNull(none.Expression) => true,
+            UnaryPatternSyntax { Pattern: ConstantPatternSyntax none } when IsNull(none.Expression) => false,
+            RecursivePatternSyntax { Type: null, Designation: null, PositionalPatternClause: null } any when any.PropertyPatternClause?.Subpatterns.Count == 0 => false,
+            _ => null,
+        };
+
+        // ...of one that is the object itself, which may be compared with any other object and looked for in any list
+        string FoundObjectTest(ExpressionSyntax e)
+        {
+            if (foundObjects.Count == 0)
+                return null;
+            switch (e)
+            {
+                case BinaryExpressionSyntax b when b.IsKind(SyntaxKind.EqualsExpression) || b.IsKind(SyntaxKind.NotEqualsExpression):
+                {
+                    bool same = b.IsKind(SyntaxKind.EqualsExpression);
+                    var (one, other) = FoundObject(b.Left) is ILocalSymbol left ? (left, b.Right) : (FoundObject(b.Right), b.Left);
+                    if (one == null)
+                        return null;
+                    if (IsNull(other))
+                        return one.Name + (same ? " == null" : " != null");
+                    if (ComparesByValue(one.Type))
+                        return null;
+                    string found = FoundObject(other) is ILocalSymbol both ? "(" + one.Name + " == null ? " + both.Name + " == null : " + both.Name + " != null && " + one.Name + "! == " + both.Name + "!)"
+                        : FoundNamed(other) is ILocalSymbol placed && IsFound(placed) ? "(" + one.Name + " == null ? " + dataLoops[placed].Number + " < 0 : " + dataLoops[placed].Number + " >= 0 && " + one.Name + "! == " + Expression(other) + ")"
+                        : Calm(other) ? "(" + one.Name + " != null && " + one.Name + "! == " + Expression(other) + ")" : null;
+                    return found == null || same ? found : "!" + found;
+                }
+                case IsPatternExpressionSyntax asked when FoundObject(asked.Expression) is ILocalSymbol local:
+                    return NoneAsked(asked.Pattern) is bool none ? local.Name + (none ? " == null" : " != null") : null;
+                case InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name: { Identifier: { ValueText: "IndexOf" or "Contains" or "Remove" } } } on } call
+                    when ListAndObject(call) is var (list, of) && FoundObject(of) is ILocalSymbol local && !ComparesByValue(local.Type):
+                {
+                    string asks = Listed(list) + "." + on.Name.Identifier.ValueText + "(" + local.Name + "!)";
+                    return on.Name.Identifier.ValueText == "IndexOf" ? "(" + local.Name + " == null ? -1 : " + asks + ")" : "(" + local.Name + " != null && " + asks + ")";
+                }
+            }
+            return null;
+        }
+
+        // Whether two objects of a class are the same where what they hold is, as its own code says: not the one object
+        static bool ComparesByValue(ITypeSymbol type)
+        {
+            for (var at = type as INamedTypeSymbol; at != null && at.SpecialType != SpecialType.System_Object; at = at.BaseType)
+                if (at.IsRecord || at.GetMembers("op_Equality").Any() || at.GetMembers("Equals").Any() || at.AllInterfaces.Any(i => i.Name == "IEquatable"))
+                    return true;
+            return false;
         }
     }
 }

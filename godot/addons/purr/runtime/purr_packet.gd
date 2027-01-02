@@ -13,6 +13,7 @@ const SECTION := 24
 const EVENT := 40
 const EVENT_AGAIN := 4
 const NONE := 0xFFFFFFFF
+const AGAIN := 2147483648
 const BYTES := 512
 const TYPES := 32
 const SENT := 0

@@ -1,0 +1,46 @@
+// Structs of one name in two namespaces, one a plain value in its language and one a class: `// plain values:` names the
+// declaration, and no other of that name
+component Held { Same same; Deep.Same deep; Deep.Row row; Inner.Row inner; }
+
+singleton Seen { int checks; }
+
+scene Main { }
+
+event(EarlySpawned) Setup(with Main) { Spawn(Held); }
+
+system Names(mut Held held, mut Seen seen)
+{
+    if (held.same.n != 0) return;
+    held.same = Same { n = 1 };
+    held.deep = Deep.Same { n = 1 };
+    held.row = Deep.Row { n = 1 };
+    held.inner = Inner.Row { n = 1 };
+
+    mut var same = held.same;
+    same.n = 2;
+    if (held.same.n == 1 && same.n == 2) seen.checks++;
+    mut var deep = held.deep;
+    deep.n = 2;
+    if (held.deep.n == 2) seen.checks++;
+    mut var row = held.row;
+    row.n = 2;
+    if (held.row.n == 1 && row.n == 2) seen.checks++;
+    mut var inner = held.inner;
+    inner.n = 2;
+    if (held.inner.n == 2) seen.checks++;
+}
+
+struct Same { int n; }
+
+namespace Deep
+{
+    struct Same { int n; }
+    struct Row { int n; }
+}
+
+namespace Inner
+{
+    struct Row { int n; }
+}
+
+// plain values: Deep.Row,Same

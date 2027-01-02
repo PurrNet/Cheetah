@@ -635,7 +635,7 @@ namespace PurrNet.Cheetah.CSharp
                 }
                 string modifier = p.RefKind switch
                 {
-                    RefKind.Ref => "mut ",
+                    RefKind.Ref => RefWord(p),
                     RefKind.Out => "out ",
                     RefKind.In when !Has(p, "Local") => "purr_ref ", // Another name of what it's handed: purrc sees to it (refs.h)
                     _ => "",
@@ -662,6 +662,10 @@ namespace PurrNet.Cheetah.CSharp
             }
             return string.Join(", ", list);
         }
+
+        // A `ref` is the place it's handed: where that comes to hold another object, whoever puts it there, so does the
+        // parameter. Any other `mut` is the object, where objects are shared (place in compiler/src/ast.h).
+        string RefWord(IParameterSymbol p) => SayCopies && !p.Type.IsValueType && p.Type.SpecialType != SpecialType.System_String ? "mut purr_ref " : "mut ";
 
         string DefaultArgument(IParameterSymbol p)
         {
@@ -712,6 +716,9 @@ namespace PurrNet.Cheetah.CSharp
             ActivePrelude(syntax, depth + 1); // Whether a turn's copy runs, and a Start held back (Identity.Active)
             BufferPrelude(syntax, depth + 1); // The lists its NonAlloc queries fill (Unity.Physics.Buffers)
             SenderPrelude(syntax, depth + 1); // The object of whoever sent the command (Identity.Players)
+            foreach (var captured in objectsTaken)
+                Line(depth + 1, "mut var " + captured.Name + " = " + captured.Name + "Taken;"); // (Identity.Events.Lambdas)
+            objectsTaken.Clear();
             // A parameter the code assigns to is a local that starts as what was passed, as it is in C#: the
             // parameter keeps its name (a call may name it), and the code reads and writes the local
             var copied = copiedParameters;
@@ -836,19 +843,20 @@ namespace PurrNet.Cheetah.CSharp
         // parameters the code writes that Purr hands read-only.
         void Analyze(SyntaxNode body)
         {
-            // What the body does with the game's data classes that would make one object two values (Lowerer.Data.Changed.cs)
-            DataBody(body);
-            // A list handed, made where it is handed, to a method that changes it (Lowerer.Collections.Methods.cs)
-            CollectionArguments(body);
-            WorkedOutAfter(body); // (Lowerer.Data.Order.cs)
             NamedRefused(body);
-            // One list with two names, and what is changed of a copy (Lowerer.Collections.Shared.cs)
-            SharedStores(body);
+            FixedGiven(body); // (Lowerer.Arrays.cs)
+            // What is changed of a copy (Lowerer.Collections.Shared.cs)
             ChangedCopies(body);
-            CopiedRows(body);
-            PartsRefused(body);
-            if (!SayCopies) // (What a method is handed is its caller's own then: Lowerer.Sharing.cs)
+            if (!SayCopies) // (One object by two names is one object then: Lowerer.Sharing.cs)
             {
+                // What the body does with the game's data classes that would make one object two values (Lowerer.Data.Changed.cs)
+                DataBody(body);
+                // A list handed, made where it is handed, to a method that changes it (Lowerer.Collections.Methods.cs)
+                CollectionArguments(body);
+                WorkedOutAfter(body); // (Lowerer.Data.Order.cs)
+                SharedStores(body); // (Lowerer.Collections.Shared.cs)
+                CopiedRows(body);
+                PartsRefused(body);
                 LoopsOverCopies(body); // (Lowerer.Collections.Given.cs)
                 HandedStructs(body);
                 HandedToWaiting(body); // (Lowerer.Collections.Waiting.cs)
@@ -907,25 +915,25 @@ namespace PurrNet.Cheetah.CSharp
             // A local whose struct a call changes is changed too.
             foreach (var call in body.Under<InvocationExpressionSyntax>())
             {
-                if (!(call.Expression is MemberAccessExpressionSyntax access) || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol m) || !Changes(m, access.Expression))
+                if (!(CalledWithin(call) is ExpressionSyntax access) || !(model.GetSymbolInfo(call).Symbol is IMethodSymbol m) || !Changes(m, access))
                     continue;
-                var root = model.GetSymbolInfo(Root(access.Expression)).Symbol;
+                var root = model.GetSymbolInfo(Root(access)).Symbol;
                 if (root is ILocalSymbol local)
                 {
                     mutableLocals.Add(local);
-                    if (RootOf(access.Expression) is ILocalSymbol under)
+                    if (RootOf(access) is ILocalSymbol under)
                         mutableLocals.Add(under);
                 }
                 // ...and so is a parameter's, which is the method's own copy in C# (`v.Normalize()`)
-                else if (root is IParameterSymbol { RefKind: RefKind.None } handed && !Same(handed, entityParameter) && ValueAll(access.Expression))
+                else if (root is IParameterSymbol { RefKind: RefKind.None } handed && !Same(handed, entityParameter) && ValueAll(access))
                 {
                     if (!CopiedParameter(handed, body))
-                        Report(access.Expression, "PCS0015", $"`{Short(call)}` changes a copy of `{handed.Name}`, so the change is lost. Use a local (`var {handed.Name}Copy = {handed.Name};`), or take it as `ref` to change the caller's.");
+                        Report(access, "PCS0015", $"`{Short(call)}` changes a copy of `{handed.Name}`, so the change is lost. Use a local (`var {handed.Name}Copy = {handed.Name};`), or take it as `ref` to change the caller's.");
                     else if (!copiedParameters.Any(known => Same(known, handed)))
                         copiedParameters.Add(handed);
                 }
                 // ...and what a list in it is given: the struct is a copy, whose list is the caller's
-                else if (SayCopies && root is IParameterSymbol { RefKind: RefKind.None, Type: { IsValueType: true } } holds && !Same(holds, entityParameter) && Strip(access.Expression) is MemberAccessExpressionSyntax)
+                else if (SayCopies && root is IParameterSymbol { RefKind: RefKind.None, Type: { IsValueType: true } } holds && !Same(holds, entityParameter) && Strip(access) is MemberAccessExpressionSyntax)
                 {
                     if (!copiedParameters.Any(known => Same(known, holds)))
                         copiedParameters.Add(holds);
@@ -1072,6 +1080,7 @@ namespace PurrNet.Cheetah.CSharp
                     case MemberAccessExpressionSyntax m: e = m.Expression; continue;
                     case ElementAccessExpressionSyntax el: e = el.Expression; continue;
                     case ParenthesizedExpressionSyntax p: e = p.Expression; continue;
+                    case MemberBindingExpressionSyntax asked when SayCopies && AskedOf(asked) is ExpressionSyntax on: e = on; continue; // `held?.nums`
                     default: return e;
                 }
             }

@@ -581,7 +581,7 @@ static bool same_fields(const seen *a, const purr_packet *pa, const purr_packet 
     const purr_layout_type *t = &packets->types[type];
     const uint16_t *shapes = purr_shapes_of(&purr_game_embed.shapes, packets, (int32_t)type);
     if (!shapes) return true;
-    const purr_inspect_source sa = {packets, &purr_game_embed.shapes, pa->bytes, pa->size}, sb = {packets, &purr_game_embed.shapes, pb->bytes, pb->size};
+    const purr_inspect_source sa = {packets, &purr_game_embed.shapes, pa->bytes, pa->size, NULL}, sb = {packets, &purr_game_embed.shapes, pb->bytes, pb->size, NULL};
     bool same = true;
     for (uint32_t f = 0; f < t->field_count; f++) {
         if (f < 64u && (skipped_field[type][f] || (far_raw && held_field[type][f]))) continue;

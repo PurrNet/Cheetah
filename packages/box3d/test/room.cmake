@@ -34,7 +34,7 @@ endfunction()
 
 room(few 1 20 few)
 room(many 1 700 many)
-# A front end's game whose lists of bytes are objects (compiler/src/mentions.h) counts the same
+# A front end's game whose lists of bytes are objects counts the same
 room(objects 1 700 objects "component Kept { List<byte> bytes; }\nsystem Keeps(mut Kept kept) { var bytes = kept.bytes; kept.bytes = bytes; }\n\n// plain values:\n")
 if(NOT few STREQUAL "none" OR NOT many STREQUAL "224" OR NOT objects STREQUAL "224")
     message(FATAL_ERROR "expected no room said for the few and 224 MiB for the many, also as objects, got ${few}, ${many} and ${objects}")

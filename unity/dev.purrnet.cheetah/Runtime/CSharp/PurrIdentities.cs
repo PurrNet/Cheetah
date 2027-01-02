@@ -275,7 +275,10 @@ namespace PurrNet.Cheetah.Unity
                     held.Clear();
                 }
                 if (!held.TryGetValue((typeof(T), shape), out var codec)) held[(typeof(T), shape)] = codec = PurrCodecs.Make(typeof(T), heldOf, shape) as PurrCodec;
-                return codec is PurrCodec<T> of ? of.Read((byte*)bytes + offset, runner.HeardPacket, runner, null) : null;
+                if (!(codec is PurrCodec<T> of)) return null;
+                var around = PurrAround.Open();
+                try { return of.Read((byte*)bytes + offset, runner.HeardPacket, runner, null); }
+                finally { around?.Close(); }
             }
 
             internal override T ReadValue<T>(IntPtr bytes, int offset)
@@ -1488,7 +1491,7 @@ namespace PurrNet.Cheetah.Unity
             if (ReuseRows && kept.RowBase != IntPtr.Zero)
             {
                 ReusedFills++;
-                c.Fill();
+                Fill(c);
                 return;
             }
             kept.Added.Clear();
@@ -1565,7 +1568,22 @@ namespace PurrNet.Cheetah.Unity
                     kept.RowBase = (IntPtr)values;
             }
             if (c.FillsLocal) Locals(runner, c, count);
-            c.Fill();
+            Fill(c);
+        }
+
+        // (an object that is in two fields of a component is one object)
+        static void Fill(IdentityClass c)
+        {
+            var around = PurrAround.Open();
+            try { c.Fill(); }
+            finally { around?.Close(); }
+        }
+
+        static void Fill(IdentityClass c, int[] slots, int count)
+        {
+            var around = PurrAround.Open();
+            try { c.Fill(slots, count); }
+            finally { around?.Close(); }
         }
 
         // A removal can shift a long run by one. Follow consecutive slots and resolve
@@ -1740,7 +1758,7 @@ namespace PurrNet.Cheetah.Unity
             kept.Filled = true;
             kept.Fills++;
             Stored += someCount;
-            if (someCount > 0) c.Fill(some, someCount);
+            if (someCount > 0) Fill(c, some, someCount);
             return gains ? 2 : 1;
         }
 

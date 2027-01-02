@@ -1210,8 +1210,8 @@ namespace PurrNet.Cheetah.CSharp
                 Written(f, target);
             // A list a call changes, or a struct whose method writes its fields, is written where it is
             foreach (var call in calls)
-                if (call.Key.Expression is MemberAccessExpressionSyntax access && Changes(call.Value, access.Expression, f.Model))
-                    Written(f, access.Expression, changes: true);
+                if (CalledWithin(call.Key) is ExpressionSyntax access && Changes(call.Value, access, f.Model))
+                    Written(f, access, changes: true);
             References(f);
         }
 
@@ -1770,9 +1770,15 @@ namespace PurrNet.Cheetah.CSharp
                         var symbol = f.Model.GetSymbolInfo(access).Symbol;
                         if ((symbol is IFieldSymbol || symbol is IPropertySymbol) && !symbol.IsStatic && IsIdentity(symbol.ContainingType))
                             f.FieldWrites.Add(HandedField(symbol) ?? symbol);
-                        // Another entity's component, or its Transform: changed through the World
+                        // Another entity's component, or its Transform: changed through the World. (An object of it
+                        // that a local names is changed by that name, and the component that holds it is only read)
                         if (Through(access, f) is Held other && other.Kind == Hold.Reference)
                         {
+                            if (SayCopies && through > 0)
+                            {
+                                f.World = Max(f.World, Access.Read);
+                                return;
+                            }
                             f.World = Access.Write;
                             if (!other.Transform)
                                 f.Edited.Add(other.Type);
@@ -1796,6 +1802,10 @@ namespace PurrNet.Cheetah.CSharp
                     }
                     case ElementAccessExpressionSyntax element:
                         e = Strip(element.Expression);
+                        continue;
+                    // `held?.nums.Add(1)` (Lowerer.Nulls.cs)
+                    case MemberBindingExpressionSyntax binding when AskedOf(binding) is ExpressionSyntax asked && NoneTag(f.Model.GetTypeInfo(asked).Type) != null:
+                        e = Strip(asked);
                         continue;
                     case InvocationExpressionSyntax call:
                         if (f.Inline.TryGetValue(call, out var inline))

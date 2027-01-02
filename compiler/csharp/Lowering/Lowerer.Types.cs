@@ -131,6 +131,8 @@ namespace PurrNet.Cheetah.CSharp
                 return "int";
             }
             // Text that grows (Lowerer.Text.cs)
+            if (IsBuilder(named) && SayCopies)
+                return BuilderType();
             if (IsBuilder(named))
                 return at?.Parent is Microsoft.CodeAnalysis.CSharp.Syntax.ParameterSyntax || at is Microsoft.CodeAnalysis.CSharp.Syntax.ParameterSyntax
                     ? TypeRefused(type, at, "A StringBuilder parameter is a copy here. Return a `string` and append it in the caller.")

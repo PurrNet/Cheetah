@@ -160,7 +160,15 @@ typedef struct purr_heap {
     struct purr_heap_later *later;
     uint32_t later_count;
     uint32_t later_room;
+    uint8_t *used; // One of a world's: 1 once it has had a page, an asset or runs (purr_heaps_make). NULL: a heap by itself
 } purr_heap;
+
+// Before `h` has its first of anything a copy of it would take
+static inline void purr_heap_use(purr_heap *h)
+{
+    uint8_t *const used = h->base ? h->base->used : h->used;
+    if (used && !__atomic_load_n(used, __ATOMIC_RELAXED)) __atomic_store_n(used, (uint8_t)1u, __ATOMIC_RELAXED);
+}
 
 // The bytes of a page of `h` that are in use, which its hash covers and a
 // packed heap has: a class's page as far as its blocks were handed out, a

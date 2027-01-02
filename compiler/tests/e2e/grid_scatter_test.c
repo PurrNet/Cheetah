@@ -30,8 +30,8 @@ int32_t ScatterNote(const int32_t v)
     return v;
 }
 
-static const purr_grid_shape g2_int = {sizeof(int32_t), 2u, {6u, 6u, 0u}};
-static const purr_grid_shape g3_int = {sizeof(int32_t), 3u, {4u, 4u, 4u}};
+static const purr_grid_shape g2_int = {sizeof(int32_t), 2u, {6u, 6u, 0u}, NULL};
+static const purr_grid_shape g3_int = {sizeof(int32_t), 3u, {4u, 4u, 4u}, NULL};
 
 static bool same_grid_2d(const purr_world *w, const purr_grid a, const purr_grid b)
 {

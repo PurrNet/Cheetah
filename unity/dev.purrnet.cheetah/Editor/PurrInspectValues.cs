@@ -17,6 +17,7 @@ namespace PurrNet.Cheetah.Editor
         public string name;   // As the schema names it
         public int dim = 1;   // Numbers: how many
         public int count;     // An array's elements
+        public bool one;      // A list of none or one, which is one object of the game's or null
         public uint size;     // Its bytes in a value
         public int @struct = -1; // A struct's type index
         public PurrSchemaEnum @enum;
@@ -83,6 +84,7 @@ namespace PurrNet.Cheetah.Editor
                 case "list" when item != null:
                     t.kind = PurrValueType.Kind.List;
                     t.element = item;
+                    t.one = PurrCodecs.IsOne(shape);
                     break;
                 case "array" when item != null && item.size * shape.count == shape.size:
                     t.kind = PurrValueType.Kind.Array;
@@ -121,9 +123,22 @@ namespace PurrNet.Cheetah.Editor
         public List<PurrValue> values; // A map's values
         public uint kept;        // A grid's handle in the packet, kept as it is
         public int gridChunks;
+        public bool again;       // A list, a map or an object that's in this value already, or is too deep in it: not read here
 
-        public static unsafe PurrValue Read(PurrValueTypes types, PurrValueType t, byte* at, PurrPacket packet)
+        // Whether something in it isn't read, so what's here isn't the whole of it
+        public bool HasAgain()
         {
+            return again || (fields?.Exists(f => f.value.HasAgain()) ?? false) || (items?.Exists(v => v.HasAgain()) ?? false) || (values?.Exists(v => v.HasAgain()) ?? false);
+        }
+
+        const int Deepest = 64;
+
+        public static unsafe PurrValue Read(PurrValueTypes types, PurrValueType t, byte* at, PurrPacket packet) => Read(types, t, at, packet, new HashSet<uint>(), 0);
+
+        // `met`: the lists, maps and objects the value had so far. `depth`: what it is in
+        static unsafe PurrValue Read(PurrValueTypes types, PurrValueType t, byte* at, PurrPacket packet, HashSet<uint> met, int depth)
+        {
+            bool Again(uint handle) => depth >= Deepest || (handle != 0 && !met.Add(handle & ~PurrPacket.Again));
             var v = new PurrValue { type = t };
             switch (t.kind)
             {
@@ -133,21 +148,23 @@ namespace PurrNet.Cheetah.Editor
                 case PurrValueType.Kind.List:
                 {
                     v.items = new List<PurrValue>();
+                    if (v.again = Again(*(uint*)at)) return v;
                     var each = t.element.size;
                     var bytes = packet.Bytes(*(uint*)at, out var length);
                     if (bytes == null || each == 0) return v;
-                    for (uint i = 0; i + each <= length; i += each) v.items.Add(Read(types, t.element, bytes + i, packet));
+                    for (uint i = 0; i + each <= length; i += each) v.items.Add(Read(types, t.element, bytes + i, packet, met, depth + 1));
                     return v;
                 }
                 case PurrValueType.Kind.Array:
                     v.items = new List<PurrValue>(t.count);
-                    for (var i = 0; i < t.count; i++) v.items.Add(Read(types, t.element, at + i * t.element.size, packet));
+                    for (var i = 0; i < t.count; i++) v.items.Add(Read(types, t.element, at + i * t.element.size, packet, met, depth + 1));
                     return v;
                 case PurrValueType.Kind.Map:
                 case PurrValueType.Kind.Set:
                 {
                     v.items = new List<PurrValue>();
                     if (t.kind == PurrValueType.Kind.Map) v.values = new List<PurrValue>();
+                    if (v.again = Again(*(uint*)at)) return v;
                     var bytes = packet.Bytes(*(uint*)at, out var length);
                     if (bytes == null || length < 8) return v;
                     var count = *(uint*)bytes;
@@ -157,8 +174,8 @@ namespace PurrNet.Cheetah.Editor
                     if (8 + keyBytes + (ulong)count * valueSize > length) return v;
                     for (uint i = 0; i < count; i++)
                     {
-                        v.items.Add(Read(types, t.key, bytes + 8 + i * keySize, packet));
-                        if (v.values != null) v.values.Add(Read(types, t.value, bytes + 8 + (uint)keyBytes + i * valueSize, packet));
+                        v.items.Add(Read(types, t.key, bytes + 8 + i * keySize, packet, met, depth + 1));
+                        if (v.values != null) v.values.Add(Read(types, t.value, bytes + 8 + (uint)keyBytes + i * valueSize, packet, met, depth + 1));
                     }
                     return v;
                 }
@@ -176,7 +193,7 @@ namespace PurrNet.Cheetah.Editor
                     foreach (var f in types.schema.types[t.@struct].fields)
                     {
                         if (f.offset + f.size > t.size) continue;
-                        v.fields.Add((f, Read(types, types.Of(f), at + f.offset, packet)));
+                        v.fields.Add((f, Read(types, types.Of(f), at + f.offset, packet, met, depth + 1)));
                     }
                     return v;
                 }

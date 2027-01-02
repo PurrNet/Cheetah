@@ -200,3 +200,76 @@ public class It
     int? Next() { asked++; return asked > 1 ? asked : null; }
     void Run() { if (Next() is 2) Say($"two"); Say($"{asked}"); }
 }
+### IsNamesObject: refused PCS0536
+public class InoGem { public int hp; public virtual int Worth() => hp; }
+public class InoRuby : InoGem { public int more; public override int Worth() => hp + more; }
+public class InoOpal : InoGem { public int shine; }
+public class It
+{
+    List<InoGem> l = new List<InoGem> { new InoRuby { hp = 1 }, new InoGem { hp = 2 }, new InoOpal { hp = 3, shine = 4 } };
+    InoGem Pick(int i) => l[i];
+    int Kind(InoGem g) { if (g is InoRuby r) { r.hp++; return 1; } else if (g is InoOpal o && o.shine > 3) { o.shine--; return 2; } return 0; }
+    void Run()
+    {
+        if (l[0] is InoRuby d) d.more = 5; if (l[0] is InoRuby e) Say($"{e.more} {e.hp}"); Say($"{(l[1] is InoRuby ? 1 : 0)}");
+        foreach (var g in l) if (g is InoOpal o) o.shine += 10; else if (g is InoRuby r) { r.hp = 7; l[1].hp = r.more; }
+        Say($"{Kind(l[0])} {Kind(l[1])} {Kind(l[2])} {((InoOpal)l[2]).shine} {l[0].hp} {l[1].hp} {l[0].Worth()}");
+        if (!(Pick(2) is InoOpal p)) return; p.shine = 0; Say($"{Kind(Pick(2))} {((InoOpal)l[2]).shine}");
+    }
+}
+### AsNamesObject: refused PCS0130
+public class AnoGem { public int hp; }
+public class AnoRuby : AnoGem { public int more; }
+public class It
+{
+    List<AnoGem> l = new List<AnoGem> { new AnoRuby { hp = 1 }, new AnoGem { hp = 2 } }; int n; AnoGem held;
+    AnoGem Next() => l[n++];
+    void Run()
+    {
+        var a = l[0] as AnoRuby; if (a != null) a.more += 5; var b = l[1] as AnoRuby; Say($"{(b == null ? 1 : 0)} {((AnoRuby)l[0]).more}");
+        AnoRuby c = Next() as AnoRuby; c.hp = 8; held = l[1] as AnoRuby; Say($"{n} {l[0].hp} {(held == null ? 1 : 0)}"); held = l[0] as AnoRuby; held.hp++; Say($"{l[0].hp} {a.hp}");
+        if ((l[0] as AnoRuby) != null) Say($"y"); l[1] = a; l[1].hp = 3; Say($"{a.hp} {c.hp}");
+    }
+}
+### NullsAreTheSame: refused PCS0535
+public class NasGem { public int hp; }
+public class NasRuby : NasGem { public int more; }
+public class It
+{
+    NasGem a, b = null; NasGem c = new NasRuby(); List<NasGem> l = new List<NasGem> { null, new NasGem(), null };
+    void Run() { Say($"{(a == b ? 1 : 0)} {(a == c ? 1 : 0)} {(l[0] == l[2] ? 1 : 0)} {(l[0] == a ? 1 : 0)} {l.IndexOf(null)} {(l.Contains(a) ? 1 : 0)} {l.IndexOf(c)}"); c = null; Say($"{(a == c ? 1 : 0)} {(a != b ? 1 : 0)}"); l.Remove(null); Say($"{l.Count} {(l[1] == null ? 1 : 0)}"); var d = l[1]; l[1] = new NasRuby(); Say($"{(d == null ? 1 : 0)} {(l[1] == null ? 1 : 0)}"); }
+}
+### NullInPlaces: refused PCS0534
+public class NipGem { public int hp; public virtual int Worth() => hp + 1; }
+public class NipRuby : NipGem { public int more; public override int Worth() => more; }
+public class NipBox { public NipGem one; public NipGem two = new NipRuby { more = 3 }; public List<NipGem> all = new List<NipGem>(); }
+public class NipHeld { public NipGem gem; public int n; public NipHeld(int by) { n = by; } }
+public class It
+{
+    NipGem a; NipBox box = new NipBox(); NipGem[] rows = new NipGem[3]; Dictionary<string, NipGem> named = new Dictionary<string, NipGem>(); [Length(2)] NipGem[] pair;
+    NipGem None() => null; NipGem Or(NipGem g = null) => g; NipGem Maybe(bool yes) => yes ? new NipGem { hp = 4 } : null;
+    void Run()
+    {
+        Say($"{(box.one == a ? 1 : 0)} {(box.one == null ? 1 : 0)} {(box.two == null ? 1 : 0)} {(rows[0] == rows[1] ? 1 : 0)} {(rows[2] == null ? 1 : 0)} {(None() == a ? 1 : 0)} {(Or() == a ? 1 : 0)} {(Or(box.two) == box.two ? 1 : 0)}");
+        var held = new NipHeld(3); Say($"{(held.gem == a ? 1 : 0)} {held.n}"); held.gem = Maybe(true); rows[1] = held.gem; held.gem.hp++; Say($"{rows[1].hp} {(Maybe(false) == rows[0] ? 1 : 0)}");
+        NipGem local = null; if (rows[1].hp > 4) local = rows[1]; Say($"{(local == held.gem ? 1 : 0)} {local.Worth()}"); local = default; Say($"{(local == rows[0] ? 1 : 0)}");
+        named["x"] = null; named["y"] = new NipRuby { more = 2 }; named.TryGetValue("z", out var z); Say($"{(named["x"] == z ? 1 : 0)} {(named["y"] == z ? 1 : 0)} {(z == null ? 1 : 0)}");
+        box.all.Add(null); box.all.Add(a); box.all.Add(new NipGem()); Say($"{box.all.IndexOf(a)} {box.all.LastIndexOf(null)} {box.all.RemoveAll(g => g == null)} {box.all.Count}");
+        var made = new NipGem[2]; made[1] = new NipRuby(); Say($"{(made[0] == a ? 1 : 0)} {(made[1] == a ? 1 : 0)}"); var more = new List<NipGem> { a, null, made[1] }; Say($"{(more[0] == more[1] ? 1 : 0)} {(more[2] == made[1] ? 1 : 0)}");
+        int seen = 0; foreach (var g in rows) if (g != null) seen += g.hp; else seen += 100; Say($"{seen}"); System.Array.Resize(ref rows, 4); Say($"{(rows[3] == a ? 1 : 0)}");
+    }
+}
+### NullUntilFound: refused PCS0534
+public class NufGem { public int hp; }
+public class NufRuby : NufGem { public int more; }
+public class It
+{
+    List<NufGem> rows = new List<NufGem> { new NufGem { hp = 5 }, new NufRuby { hp = 6 } }; NufGem held;
+    void Run()
+    {
+        NufGem best = null; foreach (var g in rows) if (best == null || g.hp > best.hp) best = g; rows[1] = new NufGem { hp = 1 }; best.hp++; Say($"{best.hp} {rows[1].hp}");
+        NufGem first = null; for (int i = 0; i < rows.Count; i++) if (rows[i].hp > 2) first = rows[i]; rows.RemoveAt(0); Say($"{first.hp} {rows.Count}"); first.hp = 9; held = first; rows.Add(first); first = null; Say($"{held.hp} {rows[1].hp} {(first == null ? 1 : 0)}");
+        var two = rows.Count > 5 ? rows[0] : null; Say($"{(two == null ? 1 : 0)}"); two = held; two.hp = 2; Say($"{held.hp}");
+        NufGem third = rows.Find(g => g.hp == 2); rows.Clear(); Say($"{third.hp} {(rows.Find(g => g.hp == 2) == null ? 1 : 0)}");
+    }
+}

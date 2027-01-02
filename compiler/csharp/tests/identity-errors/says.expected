@@ -115,6 +115,10 @@ PCS0535 `Array.IndexOf` can't find a `Stage` object, because they're stored by v
 PCS0200 `Array.BinarySearch` isn't supported in simulated code. Use `Array.IndexOf`, `Resize`, `Clear`, `Fill`, `Reverse`, `Copy`, `Sort`, `Empty<T>()` or a loop.
 PCS0200 `lanes` has a fixed length. To resize it, remove `[Length]` from the field, or create it with `new int[n]`.
 PCS0534 `made` is stored twice in this statement. Create a separate `Stage` for each place.
+PCS0015 `lanes` has a fixed length, so `Sum` can't take it. Remove `[Length]` from the field.
+PCS0015 `lanes` has a fixed length, so `?:` can't pick between it and an array of any length. Remove `[Length]` from the field.
+PCS0015 `lanes` has a fixed length, so it can't be set to `costs`. Remove `[Length]` from the field.
+PCS0015 `lanes` has a fixed length, so a method can't return it. Remove `[Length]` from the field.
 
 # The calls of .NET's own (Borrowed.cs): `params` where no method is, one whose array the method changes, and forms of
 # text's, char's and System.Math's methods that have no words here
