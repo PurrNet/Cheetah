@@ -151,13 +151,12 @@ static void arrivals_change(struct arrivals *a, const uint32_t tick)
     if (tick < a->changed) a->changed = tick;
 }
 
-// Message `number` of shard `from` is for its world before `tick`. `late`: that shard's confirmed world had sent it before
-// its client predicted that it would
+// Message `number` of shard `from` is for its world before `tick`. `sent`: that shard's confirmed world has sent it. Its client
+// may not have predicted that it would: what it was would then be in no client until this shard's server says that it came
 static void arrivals_give(purr_client *c, const uint32_t from, const uint32_t number, const uint32_t tick, const uint8_t *data,
-                          const uint32_t size, bool late)
+                          const uint32_t size, const bool sent)
 {
     struct arrivals *a = c->arrivals;
-    const bool sent = late;
     for (uint32_t i = 0; i < a->count; i++) {
         arrival *is = &a->items[i];
         if (is->from != from || is->number != number) continue;
@@ -168,11 +167,9 @@ static void arrivals_give(purr_client *c, const uint32_t from, const uint32_t nu
         }
         arrivals_change(a, is->tick);
         arrivals_drop(a, i); // It left otherwise, or at another moment
-        late = false;
         break;
     }
-    // Where what's far, or another player's, isn't predicted, that is what is late: it's drawn as confirmed
-    if (number <= arrivals_through(c, from) || (late && c->game->predict_far)) return;
+    if (number <= arrivals_through(c, from)) return;
     if (a->count == a->room) {
         a->room = a->room ? a->room * 2u : 8u;
         arrival *grown = realloc(a->items, a->room * sizeof *grown);
