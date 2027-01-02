@@ -265,10 +265,49 @@ namespace PurrNet.Cheetah.Editor
             var batch = Application.isBatchMode ? " --batch" : "";
             var heard = new PurrOutput();
             var built = PurrRun.Wait(purr, where, $"unity Assets -o \"{into}\" --assets Assets --release{dev}{flag}{ships}{batch}",
-                "the player's game", LimitSeconds, heard, start => start.EnvironmentVariables.Remove(PurrConsensusRegistration.PublisherVariable));
+                "the player's game", LimitSeconds, heard, start =>
+                {
+                    start.EnvironmentVariables.Remove(PurrConsensusRegistration.PublisherVariable);
+                    if (KindOf(target) == Kind.Android) GiveNdk(start);
+                });
             if (!built) throw new BuildFailedException("Purr: the game didn't build, so the player wasn't built:\n" + heard.Text(true));
             PurrBuild.RemoveLocated(ConsoleIdentifier);
             foreach (var said in heard.messages) said.Log(ConsoleIdentifier);
+        }
+
+        // Tells purr of the NDK Unity builds Android players with, its own or the one picked in Preferences > External
+        // Tools: purr looks only where Android's variables say and in Android Studio's SDK. A variable that is set stays.
+        static void GiveNdk(ProcessStartInfo start)
+        {
+            foreach (var name in new[] { "ANDROID_NDK_HOME", "ANDROID_NDK_ROOT" })
+            {
+                if (start.EnvironmentVariables.ContainsKey(name) && !string.IsNullOrEmpty(start.EnvironmentVariables[name])) return;
+            }
+            var ndk = UnityNdk();
+            if (!string.IsNullOrEmpty(ndk) && Directory.Exists(Path.Combine(ndk, "toolchains", "llvm", "prebuilt")))
+            {
+                start.EnvironmentVariables["ANDROID_NDK_ROOT"] = ndk;
+            }
+        }
+
+        // AndroidExternalToolsSettings.ndkRootPath of Unity's Android module, asked by name as Architecture is: an
+        // editor without the module has no such class. Null where it doesn't say.
+        static string UnityNdk()
+        {
+            foreach (var assembly in PurrLoadedAssemblies.All)
+            {
+                try
+                {
+                    var property = assembly.GetType("UnityEditor.Android.AndroidExternalToolsSettings")
+                        ?.GetProperty("ndkRootPath", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public);
+                    if (property != null) return property.GetValue(null) as string;
+                }
+                catch (Exception)
+                {
+                    // An assembly that can't be read isn't Unity's module
+                }
+            }
+            return null;
         }
 
         static string Relative(string from, string path)
