@@ -373,7 +373,8 @@ public:
 ```
 
 **`SetGenerateOverlapEvents`** turns one component's overlap events off and on. Turn them off while something is inside
-and `ON(Parted)` comes; turn them back on and `ON(Touched)` does. `GetGenerateOverlapEvents` reads it.
+and `ON(Parted)` comes; turn them back on and `ON(Touched)` does, even if neither of the two moves (Unreal waits until one
+does). `GetGenerateOverlapEvents` reads it.
 
 In a Blueprint: drag the component into **Simulated Tick**'s graph and use its **Set Collision Enabled**, **Get Collision
 Enabled**, **Is Collision Enabled**, **Is Query Collision Enabled**, **Is Physics Collision Enabled**, **Set Generate Overlap
