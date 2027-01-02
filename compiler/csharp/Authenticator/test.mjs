@@ -51,6 +51,7 @@ public class Ticket
 public abstract class Checks : MatchAuthenticator<Ticket> { protected int asked; }
 public class SteamAuth : Checks
 {
+    public static bool waits = true;
     readonly Dictionary<string, int> seen = new Dictionary<string, int>();
 
     protected override Task<Ticket> GetClientPayload()
@@ -63,7 +64,8 @@ public class SteamAuth : Checks
     protected override async Task<AuthenticationResult> ValidateClientPayload(Ticket ticket)
     {
         var thread = Environment.CurrentManagedThreadId;
-        await Task.Delay(20);
+        if (waits) await Task.Delay(20);
+        else await Task.Yield();
         if (Environment.CurrentManagedThreadId != thread) throw new Exception("another thread");
         Console.WriteLine("checking " + ticket.token);
         if (ticket.token == "throws") throw new InvalidOperationException("the store is down");
@@ -119,6 +121,7 @@ public static class Proofs
         try { new Unsent().Prove().Wait(); } catch (AggregateException e) { Console.WriteLine(e.InnerException.Message); }
         // What a stranger sends instead: every cut and every changed byte is read or denied, and throws nothing else
         var proof = auth.Prove().Result;
+        SteamAuth.waits = false; // Hundreds of waits, one after another, took minutes on a busy machine
         for (var i = 0; i < proof.Length; i++)
         {
             var cut = new byte[i];
