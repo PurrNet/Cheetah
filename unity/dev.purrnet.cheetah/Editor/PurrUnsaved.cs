@@ -5,8 +5,10 @@ using System.Threading;
 using PurrNet.Cheetah.Unity;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEditorInternal;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
 
 namespace PurrNet.Cheetah.Editor
 {
@@ -17,6 +19,9 @@ namespace PurrNet.Cheetah.Editor
     // as they are shown. A copy never outlives its reason: before a build the folder holds exactly those scenes'
     // copies, a scene saved or closed loses its copy at once, and a player's build, which is of the saved scenes, finds
     // none.
+    // And so the project's settings, each in Library/Purr/unsaved/ProjectSettings (settings_text there): Unity writes a
+    // change to its file only as the project is saved. A player's build finds these, as Unity gives the player the
+    // settings that the editor has.
     [InitializeOnLoad]
     static class PurrUnsaved
     {
@@ -36,8 +41,11 @@ namespace PurrNet.Cheetah.Editor
         static readonly List<Transform> under = new List<Transform>();
         static readonly List<Component> parts = new List<Component>();
 
+        // The files purr reads in the project's ProjectSettings, but for the package's own, which is saved as it changes
+        internal static readonly string[] Settings = { "DynamicsManager", "Physics2DSettings", "TagManager", "InputManager", "EditorBuildSettings", "NavMeshAreas" };
+
         static bool writing; // A copy is being saved, which Unity says as a scene saved
-        static bool playing; // The scenes open are Play's, not the editor's, until Play has ended
+        static bool playing; // The scenes open and the settings are Play's, not the editor's, until Play has ended
 
         static PurrUnsaved()
         {
@@ -63,10 +71,23 @@ namespace PurrNet.Cheetah.Editor
             if (Prune(keep)) PurrBuild.Changed();
         }
 
+        // Settings about to be saved: their copies go now too
+        sealed class Saving : AssetModificationProcessor
+        {
+            static string[] OnWillSaveAssets(string[] paths)
+            {
+                if (PurrSettings.OnlyReads || playing || EditorApplication.isPlayingOrWillChangePlaymode) return paths;
+                var removed = false;
+                foreach (var path in paths) removed |= OfSettings(path) && Remove(path);
+                if (removed) PurrBuild.Changed();
+                return paths;
+            }
+        }
+
         /// <summary>
-        /// Writes the copies of the scenes open with changes that aren't saved, and removes every other: true where
-        /// what purr reads changed. Nothing is written where no scene is dirty, but the copy of an untitled scene the
-        /// first time. Nothing is done while the scenes are Play's.
+        /// Writes the copies of the scenes open and the settings with changes that aren't saved, and removes every other:
+        /// true where what purr reads changed. Nothing is written where nothing is dirty, but the copy of an untitled
+        /// scene the first time. Nothing is done while the scenes are Play's.
         /// </summary>
         internal static bool Write()
         {
@@ -74,13 +95,37 @@ namespace PurrNet.Cheetah.Editor
             var copies = new List<KeyValuePair<Scene, string>>();
             var changed = Prune(Open(copies));
             foreach (var copy in copies) changed |= Copy(copy.Key, copy.Value);
+            return WriteSettings() | changed; // After the scenes: Unity saves the settings as it copies one
+        }
+
+        /// <summary>The same for a player's build, which is of the scenes as they're saved: removes all of their copies.</summary>
+        internal static bool WriteForPlayer()
+        {
+            var changed = Prune(new HashSet<string>());
+            return WriteSettings() | changed;
+        }
+
+        static bool WriteSettings()
+        {
+            if (playing) return false;
+            var changed = false;
+            foreach (var settings in Settings)
+            {
+                var name = NameOf(settings);
+                var live = AssetDatabase.LoadAllAssetsAtPath(name);
+                changed |= live.Length > 0 && live[0] != null && EditorUtility.IsDirty(live[0]) ? Copy(live[0], name) : Remove(name);
+            }
             return changed;
         }
 
-        /// <summary>Removes every copy, for a build of the scenes as saved (a player's): true where there was one.</summary>
-        internal static bool Clear()
+        static string NameOf(string settings) => "ProjectSettings/" + settings + ".asset";
+        static bool OfSettings(string name) => name.StartsWith("ProjectSettings/", StringComparison.Ordinal);
+
+        /// <summary>The file purr reads one of the Settings from: its copy, where there is one.</summary>
+        internal static string FileOf(string settings)
         {
-            return Prune(new HashSet<string>());
+            var copy = Path.Combine(Folder, NameOf(settings));
+            return File.Exists(copy) ? copy : Path.Combine(PurrSettings.ProjectFolder, NameOf(settings));
         }
 
         // The copies the scenes open now have, by their paths in the folder; each scene to copy goes in `copies`
@@ -141,7 +186,7 @@ namespace PurrNet.Cheetah.Editor
             return false;
         }
 
-        // Removes the copies not in `keep`: true where one went
+        // Removes the scenes' copies not in `keep`: true where one went
         static bool Prune(HashSet<string> keep)
         {
             var folder = Folder;
@@ -150,12 +195,20 @@ namespace PurrNet.Cheetah.Editor
             foreach (var file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
             {
                 var name = file.Substring(folder.Length + 1).Replace('\\', '/');
-                if (keep.Contains(name)) continue;
-                Held(() => File.Delete(file), file);
-                removed = true;
+                if (!keep.Contains(name) && !OfSettings(name)) removed |= Remove(name);
             }
-            if (keep.Count == 0) Held(() => Directory.Delete(folder, true), folder);
             return removed;
+        }
+
+        // Removes a copy, and the folder with the last one: true where there was one
+        static bool Remove(string name)
+        {
+            var folder = Folder;
+            var copy = Path.Combine(folder, name);
+            if (!File.Exists(copy)) return false;
+            Held(() => File.Delete(copy), copy);
+            if (Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Length == 0) Held(() => Directory.Delete(folder, true), folder);
+            return true;
         }
 
         // The untitled scene as a number: its handle's hash (an int on every Unity) and each object and component in it,
@@ -211,9 +264,36 @@ namespace PurrNet.Cheetah.Editor
                                      untitled ? "the untitled scene" : scene.path);
                 return false;
             }
+            if (untitled) SessionState.SetInt(UntitledKey, shape);
+            return Put(full, name);
+        }
+
+        // ...and of settings as the editor has them, leaving them unsaved
+        static bool Copy(Object settings, string name)
+        {
+            var fresh = Fresh + "/" + name;
+            var full = Path.Combine(PurrSettings.ProjectFolder, fresh);
+            Directory.CreateDirectory(Path.GetDirectoryName(full));
+            var other = Object.Instantiate(settings); // Unity refuses to save the live one elsewhere
             try
             {
-                if (untitled) SessionState.SetInt(UntitledKey, shape);
+                InternalEditorUtility.SaveToSerializedFileAndForget(new[] { other }, fresh, true);
+            }
+            finally
+            {
+                Object.DestroyImmediate(other);
+            }
+            if (File.Exists(full)) return Put(full, name);
+            Debug.LogFormat(LogType.Error, LogOption.NoStacktrace, null, "purr: couldn't copy the unsaved changes of {0}, so the match uses the saved settings. Save the project (File > Save Project) to play them.", name);
+            return false;
+        }
+
+        // Puts a copy just saved, `full`, in its place: true where there was none or another
+        static bool Put(string full, string name)
+        {
+            var copy = Path.Combine(Folder, name);
+            try
+            {
                 if (File.Exists(copy) && Same(full, copy)) return false;
                 Directory.CreateDirectory(Path.GetDirectoryName(copy));
                 Held(() => File.Copy(full, copy, true), copy);
