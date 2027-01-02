@@ -11475,11 +11475,18 @@ static type check_method(checker *c, expr *e)
             if (e->through_parent) c->prog->through_changes[e->local_world] = true;
         }
         if (parent.kind != TY_ERROR && parent.kind != obj.kind) {
-            diag_error_rule(e->args.items[0]->at, "a parent must belong to the same world as its child");
+            if (parent.kind == TY_ENTITY || parent.kind == TY_LOCAL_ENTITY)
+                diag_error_rule(e->args.items[0]->at, "a parent must belong to the same world as its child");
+            else
+                diag_error_purr(e->args.items[0]->at, "'SetParent' takes %s for 'parent', not %s",
+                                type_name((type){obj.kind, NULL}), type_name(parent));
             return T_ERR;
         }
-        if (e->args.count == 2) check_expr_want(c, e->args.items[1], T_BOOL_);
-        else {
+        if (e->args.count == 2) {
+            const type stays = check_expr_want(c, e->args.items[1], T_BOOL_);
+            if (!type_assignable(T_BOOL_, stays))
+                diag_error_purr(e->args.items[1]->at, "'SetParent' takes bool for 'worldPositionStays', not %s", type_name(stays));
+        } else {
             expr *keep = NEW(expr);
             keep->kind = E_BOOL;
             keep->type = T_BOOL_;
