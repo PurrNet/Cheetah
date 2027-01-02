@@ -197,9 +197,10 @@ Done:
   src/left.ts:15: tick: update
   src/gate.ts:15: wrapped: `this.label.textContent = `${this.hp}`` and the line after it in `PurrView(() => { ... })`: It runs every tick. A @view method shows it every frame.
 
-Left for you (16 things):
+Left for you (17 things):
   src/door.ts:17: Nothing says if dt is in seconds or milliseconds. Take it out, and write const dt = Match.deltaTime; for seconds.
   src/door.ts:19: PTS0002: update can't use body, it's this machine's. Use it in a @view.
+  src/door.ts:58,63: A player who joins later doesn't see this. Keep it in a field and show it in a @view.
   src/hearts.ts:19: Nothing says if dt is in seconds or milliseconds. Take it out, and write const dt = Match.deltaTime; for seconds.
   src/hearts.ts:38: PTS0002: update can't use frame, it's this machine's. Use it in a @view.
   src/hearts.ts:39: Hearts.update reads song.paused. Keep it in a field of the match's.

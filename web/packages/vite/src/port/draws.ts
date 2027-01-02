@@ -16,6 +16,8 @@ export interface Drawn {
     readonly once: boolean;
     /** It moves, turns or sizes the object. */
     readonly moves: boolean;
+    /** What it sets stays so until a line sets it again: a tint, and no animation that plays. */
+    readonly lasts: boolean;
     /** What the line hands over. */
     readonly given: readonly ts.Expression[];
 }
@@ -33,6 +35,8 @@ interface Listed {
     readonly sets?: readonly string[];
     readonly once?: true;
     readonly moves?: true;
+    /** ...that plays: what it shows is another a moment later. */
+    readonly plays?: true;
     /** ...where it's a tween that changes only how things look. */
     readonly tweens?: true;
 }
@@ -74,9 +78,9 @@ const LIST: readonly Listed[] = [
     { from: THREE, on: /^(?:Mesh|Points|Line|Sprite)$/, set: /^material$/ },
     { from: THREE, on: /^(?:Texture|BufferAttribute)$/, set: /^needsUpdate$/ },
     { from: THREE, on: /^Light$/, set: /^(?:color|intensity|distance|angle|decay|penumbra|groundColor)$/ },
-    { from: THREE, on: /^AnimationMixer$/, call: /^(?:update|setTime|stopAllAction)$/, gives: /^clipAction$/, sets: ["time"] },
+    { from: THREE, on: /^AnimationMixer$/, call: /^(?:update|setTime|stopAllAction)$/, gives: /^clipAction$/, sets: ["time"], plays: true },
     { from: THREE, on: /^AnimationAction$/, set: /^(?:paused|timeScale|weight|time|clampWhenFinished|enabled|loop)$/,
-        call: /^(?:play|stop|reset|fadeIn|fadeOut|crossFadeTo|crossFadeFrom|setLoop|setEffectiveTimeScale|setEffectiveWeight|setDuration|halt|warp)$/, sets: ["paused", "weight", "time", "timeScale", "enabled"] },
+        call: /^(?:play|stop|reset|fadeIn|fadeOut|crossFadeTo|crossFadeFrom|setLoop|setEffectiveTimeScale|setEffectiveWeight|setDuration|halt|warp)$/, sets: ["paused", "weight", "time", "timeScale", "enabled"], plays: true },
     { from: THREE, on: /^Audio$/, call: /^(?:play|stop|pause|setVolume|setPlaybackRate|setLoop)$/, sets: ["isPlaying"], once: true },
     { from: PHASER, on: /^GameObject$/, set: /^(?:alpha|alpha\w+)$/, call: /^(?:setAlpha|clearAlpha)$/, sets: ["alpha"] },
     { from: PHASER, on: /^GameObject$/, set: /^(?:tint|tint\w+)$/, call: /^(?:setTint|setTintFill|clearTint)$/, sets: ["tint", "isTinted"] },
@@ -87,7 +91,7 @@ const LIST: readonly Listed[] = [
     { from: PHASER, on: /^(?:Text|BitmapText)$/, set: /^text$/, call: /^(?:setText|setStyle|setColor|setFill|setFontSize|setFont|setStroke|setShadow)$/, sets: ["text"] },
     { from: PHASER, on: /^Graphics$/, call: /^(?:clear|lineStyle|fillStyle|lineGradientStyle|fillGradientStyle|beginPath|closePath|moveTo|lineTo|arc|slice|lineBetween|(?:fill|stroke)(?:Path|Rect|RoundedRect|Circle|Ellipse|Triangle|Points|Shape|RectShape|CircleShape|LineShape)?|fillPoint)$/ },
     { from: PHASER, on: /^GameObject$/, call: /^(?:play|playReverse|setFrame|setTexture)$/, sets: LOOK },
-    { from: PHASER, on: /^AnimationState$/, set: /^timeScale$/, call: /^(?:play|playReverse|chain|pause|resume|stop|restart)$/, sets: ["isPlaying", "currentAnim", "currentFrame"] },
+    { from: PHASER, on: /^AnimationState$/, set: /^timeScale$/, call: /^(?:play|playReverse|chain|pause|resume|stop|restart)$/, sets: ["isPlaying", "currentAnim", "currentFrame"], plays: true },
     { from: PHASER, on: /^GameObject$/, set: /^(?:x|y|z|scale|scaleX|scaleY|rotation|angle|displayWidth|displayHeight)$/, call: /^(?:setPosition|setX|setY|setScale|setRotation|setAngle|setDisplaySize)$/, sets: PLACE, moves: true },
     { from: PHASER, on: /^(?:BaseSoundManager|BaseSound)$/, call: /^(?:play|playAudioSprite|stop|stopAll|stopByKey|pause|pauseAll|resume|resumeAll|setVolume|setRate|setDetune)$/, sets: ["isPlaying", "isPaused"], once: true },
     { from: PHASER, on: /^Camera$/, call: /^(?:shake|flash|fade|fadeIn|fadeOut)$/, once: true },
@@ -96,7 +100,7 @@ const LIST: readonly Listed[] = [
     { from: PIXI, on: /^Container$/, set: /^(?:alpha|tint|visible|zIndex)$/ },
     { from: PIXI, on: /^(?:Text|BitmapText|HTMLText|AbstractText)$/, set: /^(?:text|style)$/ },
     { from: PIXI, on: /^Sprite$/, set: /^texture$/, sets: LOOK },
-    { from: PIXI, on: /^AnimatedSprite$/, set: /^(?:animationSpeed|loop)$/, call: /^(?:play|stop|gotoAndPlay|gotoAndStop)$/, sets: ["playing", "currentFrame", "texture"] },
+    { from: PIXI, on: /^AnimatedSprite$/, set: /^(?:animationSpeed|loop)$/, call: /^(?:play|stop|gotoAndPlay|gotoAndStop)$/, sets: ["playing", "currentFrame", "texture"], plays: true },
     { from: PIXI, on: /^Container$/, set: /^(?:x|y|position|scale|rotation|angle|width|height)$/, sets: PLACE, moves: true },
     { from: HOWLER, on: /^(?:Howl|HowlerGlobal)$/, call: /^(?:play|stop|pause|volume|fade|rate|mute|seek)$/, sets: ["playing"], once: true },
 ];
@@ -144,7 +148,7 @@ export class Draws {
                 handed.push(...root.arguments);
                 if (before) {
                     const last = way[0] && this.listed(way[0]), sets = last && way.length === 1 && isCall && last.call?.test(to.name.text) ? [...before.sets, ...last.sets ?? []] : null;
-                    return sets && { ...before, sets, once: before.once && !!last!.once, moves: before.moves || !!last!.moves, given: handed };
+                    return sets && { ...before, sets, once: before.once && !!last!.once, moves: before.moves || !!last!.moves, lasts: before.lasts || isLasting(last!, to.name.text), given: handed };
                 }
                 root = on.expression;
                 continue;
@@ -159,7 +163,7 @@ export class Draws {
         }), own = way[at] && this.listed(way[at]!);
         if (!own || own.tweens && tweensOf(given[0]).some(n => TWEENS.test(n))) return null;
         const first = AWAY(way[0]!) as ts.PropertyAccessExpression, called = ts.isCallExpression(AWAY(first.expression));
-        return { root, first: called ? null : first.name.text, sets: [...own.sets ?? [], way[at]!.name.text], once: !!own.once, moves: !!own.moves, given: handed };
+        return { root, first: called ? null : first.name.text, sets: [...own.sets ?? [], way[at]!.name.text], once: !!own.once, moves: !!own.moves, lasts: isLasting(own, way[at]!.name.text), given: handed };
     }
 
     /** What is listed of `link.name` for the class of `link`'s object. */
@@ -205,6 +209,8 @@ export function isBlended(checker: ts.TypeChecker, type: ts.Type, deep = 2): boo
     return deep > 0 && !!(type.flags & ts.TypeFlags.Object) && !checker.isArrayType(type) && !!type.getSymbol()?.declarations?.some(d => !d.getSourceFile().isDeclarationFile && (ts.isInterfaceDeclaration(d) || ts.isTypeLiteralNode(d) || ts.isClassDeclaration(d)))
         && type.getProperties().some(p => !!p.valueDeclaration && !ts.isMethodDeclaration(p.valueDeclaration) && isBlended(checker, checker.getTypeOfSymbol(p), deep - 1));
 }
+
+const isLasting = (own: Listed, name: string): boolean => !own.once && !own.plays && !/^(?:play|playReverse|animate)$/.test(name);
 
 const isFrom = (s: ts.Symbol, from: RegExp): boolean => !!s.declarations?.some(d => from.test(d.getSourceFile().fileName));
 

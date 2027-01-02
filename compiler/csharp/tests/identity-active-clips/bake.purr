@@ -1,0 +1,28 @@
+// What the build of a Unity project declares where a clip of a PurrAnimator's turns objects with a simulated class, and its
+// code none (compiler/cli/unity_active.inc, active_declarations)
+namespace UnityEngine
+{
+    // ClipTurns: what the classes hear of a turn is in the game
+    [TickEnd] component Inactive { }
+    [Sparse] component Dormant { }
+    event Enabling { }
+    event Disabling { }
+}
+
+// ...and how its system turns one (compiler/cli/unity_clip_match.inc, clip_things_text): here on while `on` says so
+component SetByClips { List<bool> on; }
+
+system SetWhatClipsSet(SetByClips by, Time time, World world)
+{
+    bool on = by.on[time.tick % by.on.count];
+    if (on && world.Has<UnityEngine.Inactive>(this))
+    {
+        this.Send(UnityEngine.Enabling { });
+        this.Remove(UnityEngine.Inactive);
+    }
+    else if (!on && !world.Has<UnityEngine.Inactive>(this))
+    {
+        this.Send(UnityEngine.Disabling { });
+        this.Add(UnityEngine.Inactive);
+    }
+}

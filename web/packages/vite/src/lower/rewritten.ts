@@ -6,7 +6,8 @@
  * A class's getters, setters and `#` names are read as methods and fields so too (accessors.ts), in what the page does as well.
  * A function that a method makes is read as a method after the class's own (lifted.ts), and one outside the classes that
  * simulated code calls as `function clamp(...) { ... }`, whatever it's written as (modules.ts). An object whose type has no
- * name is one of a type that is declared at the file's end (objects.ts).
+ * name is one of a type that is declared at the file's end (objects.ts), and what is named through a namespace has a name of
+ * its own (spaces.ts).
  */
 import ts from "@typescript/typescript6";
 import { Accessors, decorated, marked, unmarked, type Accessor, type Said } from "./accessors.js";
@@ -24,6 +25,7 @@ import { Objects } from "./objects.js";
 import { mapCopied } from "./picks.js";
 import { Overrides } from "./overrides.js";
 import { Rests } from "./rests.js";
+import { spacesIn, type Spaced } from "./spaces.js";
 import { WHOLE } from "./whole.js";
 
 /** The file's own text from `from`, or what is written in its place there. */
@@ -165,7 +167,7 @@ export function rewritten(program: ts.Program, from: readonly ts.SourceFile[], s
         : isMatchs(f, reached) && (reached.has(f as Outer) ? modules.isSeen(f as Outer) : !ts.isArrowFunction(f) && !ts.isFunctionExpression(f) || isConstant(f))));
     const gives = new Gives(checker, asked, overrides, f => ts.isMethodSignature(f) || isMatchs(f, reached)), functions = new LocalFunctions(checker, isTaken, modules, reached, objects, rests, gives), given = new GivenAs(checker, sources);
     for (const file of asked) {
-        const written = new Rewriter(checker, file, members, false, functions, objects, rests, gives, given).written();
+        const written = new Rewriter(checker, file, members, false, functions, objects, rests, gives, given, spacesIn(checker, file, all, node => isMatchs(node, reached))).written();
         if (written) files.set(file.fileName, written);
     }
     // (The page's other files: only what they read and set of the match's)
@@ -217,7 +219,7 @@ class Rewriter {
 
     constructor(private readonly checker: ts.TypeChecker, private readonly file: ts.SourceFile, private readonly members: Accessors, private readonly pages = false,
                 private readonly functions: LocalFunctions | null = null, private readonly objects: Objects | null = null, private readonly rests: Rests | null = null,
-                private readonly untyped: Gives | null = null, given: GivenAs | null = null) {
+                private readonly untyped: Gives | null = null, given: GivenAs | null = null, private readonly spaces: Spaced | null = null) {
         this.forms = new Forms(checker, e => this.stays(e), e => this.isLine(e), given);
     }
 
@@ -240,6 +242,8 @@ class Rewriter {
             pieces.push(...this.objects!.declares(shape).flatMap((p, i) => this.put(i ? p.text : `\n${p.text}`, p.at)));
         }
         for (const shape of this.objects?.all() ?? []) this.names.set(shape.name, shape.said).set(this.objects!.nameIn(shape, this.file), shape.said);
+        if (this.spaces?.imports) pieces.push({ text: `\n${this.spaces.imports}`, from: this.file.end, own: false });
+        for (const [as, own] of this.spaces?.names ?? []) this.names.set(as, own);
         for (const [as, own] of this.members.settersSaid()) names.set(as, names.get(own) ?? own);
         return new Written(this.file, pieces, this.lines, this.names, names, hashed);
     }
@@ -281,6 +285,7 @@ class Rewriter {
     private isOther(node: ts.Node): boolean {
         if (this.isMember(node)) return true;
         if (this.pages) return false;
+        if (this.spaces?.at.has(node)) return true;
         if (this.typeOfOwn(node) || (ts.isObjectLiteralExpression(node) || ts.isArrayLiteralExpression(node)) && this.objects?.said(node)) return true;
         if (this.outerAt(node) || node.kind === ts.SyntaxKind.ThisKeyword && this.selfAt(node)) return true;
         if (ts.isParameter(node) ? this.rests?.of(node.parent) === node : (ts.isCallExpression(node) || ts.isNewExpression(node)) && this.rests?.in(node)) return true;
@@ -373,6 +378,8 @@ class Rewriter {
             const pick = ts.isExpressionStatement(node) && this.pickIn(node);
             if (pick) return this.inVariable(node, pick, () => this.bare(node));
             if (this.isMember(node)) return this.ofMember(node);
+            const spaced = this.spaces?.at.get(node);
+            if (spaced) return [...this.put(spaced, node), ...this.ends(node.getStart(this.file), node.end)];
             const outer = this.outerAt(node), type = this.typeOfOwn(node);
             if (outer) return this.outer(node, outer);
             if (type) {

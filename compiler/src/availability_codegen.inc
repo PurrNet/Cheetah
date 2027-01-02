@@ -125,8 +125,8 @@ static void gen_availability_delivery(gen *g)
         sb_put(o, "    for (uint32_t i = 0; i < sizeof w->purr_stores / sizeof *w->purr_stores; i++) h = purr_objects_hash(h, &w->purr_stores[i], purr_objects_descs[i]);\n"
                   "    return purr_hash_end(h);\n}\n\n");
         sb_printf(o, "static void purr_available_keep_objects(purr_world *to, const purr_world *from)\n{\n%s"
-                     "    for (uint32_t i = 0; i < sizeof to->purr_stores / sizeof *to->purr_stores; i++) purr_objects_copy(&to->purr_stores[i], &from->purr_stores[i], purr_objects_descs[i]);\n}\n\n",
-                  world_heap(prog, false) ? "    purr_heaps_copy(&to->heap, &from->heap);\n" : "");
+                     "    purr_stores_copy(to->purr_stores, from->purr_stores, purr_objects_descs, %du);\n}\n\n",
+                  world_heap(prog, false) ? "    purr_heaps_copy(&to->heap, &from->heap);\n" : "", prog->shared_structs.count);
     }
     sb_put(o, "static void purr_local_reconcile_availability(purr_local *l, const purr_world *predicted, const purr_world *verified, bool confirmed)\n{\n"
               "    // Keep genuine causes until both presentation clocks have reached them.\n"

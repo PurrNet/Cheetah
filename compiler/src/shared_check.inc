@@ -224,6 +224,23 @@ static void shared_note_put(decl *fn, const decl *d)
 // The functions that take a block whose code is being gone through as their caller's: it's written where they're called
 static VEC(const decl *) shared_copied;
 
+// `e` spawns a prefab: its row makes what each entity of the tree has, below the root too, of what the prefab says of it and what
+// it starts with. Of a value, any of those it can name
+static void shared_note_prefab(decl *fn, const expr *e)
+{
+    for (int i = 0; i < e->prefab_choices.count; i++) shared_note_prefab(fn, e->prefab_choices.items[i]);
+    for (int i = 0; e->prefab && i < e->prefab->entities.count; i++) {
+        const expr *const spawn = e->prefab->entities.items[i].spawn;
+        for (int j = 0; j < spawn->args.count; j++) {
+            const expr *const given = spawn->args.items[j];
+            if (!given->type_decl) continue;
+            shared_note_put(fn, given->type_decl);
+            shared_note_default(fn, (type){TY_COMPONENT, given->type_decl});
+            shared_walk_expr(fn, given, false, false);
+        }
+    }
+}
+
 // `fn` calls `to` with a block: `to`'s code is `fn`'s, and so is the block's, which shared_walk_expr goes through where it is
 static void shared_note_copied(decl *fn, const decl *to)
 {
@@ -332,7 +349,8 @@ static void shared_walk_expr(decl *fn, const expr *e, const bool write_target, c
                 shared_note_put(fn, shared_prog->components.items[i]);
                 shared_note_default(fn, (type){TY_COMPONENT, shared_prog->components.items[i]});
             }
-            if (e->spawns_value || e->call == CALL_LOAD) shared_note_unknown(fn);
+            shared_note_prefab(fn, e);
+            if (e->call == CALL_LOAD) shared_note_unknown(fn);
         }
         if (e->call == CALL_SPAWN || e->call == CALL_ADD) {
             for (int i = 0; i < e->args.count; i++) {

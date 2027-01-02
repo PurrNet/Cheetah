@@ -38,6 +38,18 @@ system Convoy_step(mut Convoy purrSelf)
     }
 }
 
+[Tick]
+system Convoy_turn(mut Convoy purrSelf)
+{
+    purrSelf.alert = ConvoyAlert(int(Math.Floor(Random.NextFloat() * 3.0)));
+    purrSelf.route = Route(int(Math.Floor(Convoy_pick())));
+}
+
+float Convoy_pick()
+{
+    return Math.Floor(Random.NextFloat() * 2.0);
+}
+
 command(Route route) Convoy_drive(mut Convoy purrSelf, with ownership)
 {
     purrSelf.route = route;

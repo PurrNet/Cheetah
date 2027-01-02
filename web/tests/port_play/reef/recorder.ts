@@ -1,6 +1,7 @@
 // What the match has after each tick, and the keys it was played with (web/tests/port_play.mjs). The test puts it beside the game,
 // with crates that hop on a ground of their own, which the second player's fish swims along and knocks away.
 import { defineEntity, Events, on, Physics2D, simulate, Simulated, Vec2, type f32, type i32, type Vec3 } from "@purrnet/cheetah";
+import { Crab } from "./crab";
 import { Eel } from "./eel";
 import { Fish } from "./fish";
 import type { Keys } from "./keys";
@@ -16,6 +17,7 @@ export class Recorder extends Simulated {
     static pearls: Vec3[] = [];
     static taken: boolean[] = [];
     static eels: Vec3[] = [];
+    static crab: Vec3[] = [];
 
     @on(Events.Spawned) static made(e: Events.Spawned, fish: Fish) {
         if (!Recorder.first) Recorder.first = fish;
@@ -32,6 +34,7 @@ export class Recorder extends Simulated {
             Recorder.taken.push(pearl.taken);
         }
         for (const eel of Eel.findAll()) Recorder.eels.push(eel.position);
+        for (const crab of Crab.findAll()) Recorder.crab.push(crab.position);
     }
 }
 

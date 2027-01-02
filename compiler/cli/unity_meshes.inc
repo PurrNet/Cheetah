@@ -450,12 +450,14 @@ static void mesh_shape(emitter *e, const node *n, const owned *o, const node *bo
     if (mesh_convex(o)) {
         if (mass && solid && !physics_switchable(n) && physics_weightless(o)) physics_put(&values, "density", 0); // As Unity's
         if (physics_number(o, "m_IsTrigger", 0) != 0) puts_(&values, ", sensor = true");
+        if (clip_shapes_off(n)) puts_(&values, ", off = true");
         indent(&e->out, depth);
         putf(&e->out, "Box3D.HullCollider { %s };\n", values.s);
         free(values.s);
         part_at(e, n, body, "HullCollider", &placed, NULL, depth); // (unity_moved.inc)
         return;
     }
+    if (clip_shapes_off(n)) puts_(&values, ", off = true");
     indent(&e->out, depth);
     putf(&e->out, "Box3D.MeshCollider { %s };\n", values.s);
     if (e->scene) {
@@ -463,6 +465,7 @@ static void mesh_shape(emitter *e, const node *n, const owned *o, const node *bo
         grow((void **)&meshes.cooked, &meshes.cooked_capacity, meshes.cooked_count, sizeof *meshes.cooked);
         const char *cut = strstr(values.s, ", friction");
         if (!cut) cut = strstr(values.s, ", bounce");
+        if (!cut) cut = strstr(values.s, ", off");
         text key = {0};
         put(&key, values.s, cut ? (size_t)(cut - values.s) : values.n);
         meshes.cooked[meshes.cooked_count++] = (mesh_cooked){e->file->local, key.s, mesh_bytes(x)};
@@ -692,7 +695,7 @@ static void terrain_shape(emitter *e, const node *n, const owned *o, const int d
     if (m.friction != 0.6) physics_put(&values, "friction", m.friction);
     if (m.bounce != 0) physics_put(&values, "bounce", m.bounce);
     indent(&e->out, depth);
-    putf(&e->out, "Box3D.HeightFieldCollider { %s };\n", values.s);
+    putf(&e->out, "Box3D.HeightFieldCollider { %s%s };\n", values.s, clip_shapes_off(n) ? ", off = true" : "");
     if (e->scene) {
         // Cooked once whatever its place: Box3D keeps one terrain for every shape that has the same
         grow((void **)&meshes.cooked, &meshes.cooked_capacity, meshes.cooked_count, sizeof *meshes.cooked);

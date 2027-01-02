@@ -513,6 +513,8 @@ namespace Yard.Editor
             PedalsSetup.Make();
             // The Animator scene, whose fighter the match's animator plays (AnimatorSetup.cs)
             AnimatorSetup.Make();
+            // The Hitboxes scene, figures whose clips set their hitboxes and their fields (HitboxesSetup.cs)
+            HitboxesSetup.Make();
             // The KeptMeshes scene, whose MeshColliders' meshes are kept in the scene and a prefab (KeptMeshesSetup.cs)
             KeptMeshesSetup.Make();
             // The Made scene, whose code spawns bodies and says what they are on the lines after (MadeSetup.cs)

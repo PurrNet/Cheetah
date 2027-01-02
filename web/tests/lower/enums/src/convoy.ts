@@ -28,6 +28,16 @@ export class Convoy extends Simulated {
         if (this.alert === ConvoyAlert.Green) this.alert = initial;
     }
 
+    @simulate
+    turn() {
+        this.alert = Math.floor(Math.random() * 3);
+        this.route = Math.floor(this.pick());
+    }
+
+    private pick(): number {
+        return Math.floor(Math.random() * 2);
+    }
+
     @command @withOwnership
     drive(route: Direction) {
         this.route = route;

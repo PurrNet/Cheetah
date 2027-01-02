@@ -14,6 +14,8 @@ export interface Calls {
     made(node: ts.ClassLikeDeclaration): readonly ts.NewExpression[];
     /** Each place of the project that has the name `word`, whatever it means there. */
     named(word: string): readonly ts.Identifier[];
+    /** ...and each that means `symbol`. */
+    places(symbol: ts.Symbol): readonly ts.Identifier[];
 }
 
 /** `to = by`, or `to += by`. */
@@ -133,6 +135,7 @@ export function callsOf(checker: ts.TypeChecker, sources: readonly ts.SourceFile
             return symbol && makesOf().get(symbol) || [];
         },
         named: word => named.get(word) ?? [],
+        places: symbol => places(symbol.name, new Set([symbol])),
     };
 }
 

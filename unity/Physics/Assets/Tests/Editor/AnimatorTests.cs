@@ -270,8 +270,8 @@ namespace Yard.EditorTests
             StringAssert.Contains("Signal", File.ReadAllText(Path.Combine(folder, cueName + ".json")));
         }
 
-        static AnimationCurve Steps(float first, float then, float last) => new AnimationCurve(
-            new Keyframe(0, first, 0, 0), new Keyframe(0.25f, then, 0, 0), new Keyframe(0.5f, last, 0, 0));
+        static AnimationCurve Steps(float first, float then, float last, float slope = 0) => new AnimationCurve(
+            new Keyframe(0, first, slope, slope), new Keyframe(0.25f, then, slope, slope), new Keyframe(0.5f, last, slope, slope));
 
         [Test]
         public void AControllerIsExportedAsTheMatchsAnimatorReadsIt()
@@ -288,7 +288,7 @@ namespace Yard.EditorTests
             var jab = Clip("Jab", false, 0.5f, "Hips/Hand", new Vector3(0.5f, 0, 0), new Vector3(1, 0, 0));
             AnimationUtility.SetAnimationEvents(jab, new[] { new AnimationEvent { time = 0.25f, functionName = "HitboxOn", floatParameter = 0.25f, intParameter = 3, stringParameter = "Hand" } });
             // Jab turns a hitbox on for its middle too, and sizes it, makes a body heavier, a lamp brighter and swaps a sprite
-            AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("Hips/Hand/Hitbox", typeof(GameObject), "m_IsActive"), Steps(0, 1, 0));
+            AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("Hips/Hand/Hitbox", typeof(GameObject), "m_IsActive"), Steps(0, 1, 0, float.PositiveInfinity));
             AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("Hips/Hand/Hitbox", typeof(BoxCollider), "m_Size.x"), Steps(1, 2.5f, 1));
             AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("", typeof(PurrRigidbody), "m_Mass"), Steps(3, 3, 3));
             AnimationUtility.SetEditorCurve(jab, EditorCurveBinding.FloatCurve("", typeof(Light), "m_Intensity"), Steps(0, 1, 0));
@@ -386,20 +386,22 @@ namespace Yard.EditorTests
             var turned = model.transform.Find("Hips/Hand").localRotation; // As the prefab keeps it
             Has("  \"bones\": [\n    { \"name\": \"Hips\", \"parent\": -1, \"position\": [0, 1, 0], \"rotation\": [0, 0, 0, 1], \"scale\": [1, 1, 1], \"mirror\": -1, \"mirrorFix\": [0, 0, 0, 1] },\n" +
                 $"    {{ \"name\": \"Hips/Hand\", \"parent\": 0, \"position\": [0.5, 0, 0], \"rotation\": [0, 0, {PurrAnimators.Num(turned.z)}, {PurrAnimators.Num(turned.w)}], \"scale\": [1, 1, 1], \"mirror\": -1, \"mirrorFix\": [0, 0, 0, 1] }}\n  ],\n");
-            Has("  \"human\": []\n}\n");
-            StringAssert.StartsWith("PURRANIM 6 ", beside[0]);
+            Has("  \"human\": [],\n  \"unityStates\": true\n}\n");
+            StringAssert.StartsWith("PURRANIM 7 ", beside[0]);
             StringAssert.StartsWith("clips ", beside[1]);
             Assert.AreEqual($"in {Folder}/Fighter.controller", beside[2]);
-            // What Jab sets that isn't a pose, each with the least and the most of its keys and whether it swaps things, and
-            // nothing of the controller's
+            // What Jab sets that isn't a pose, each with the least and the most of its keys, whether it swaps things and the keys
+            // of what may be the match's: one that isn't straight between two is sampled 60 times a second
             var jabName = Guid(jab, out var jabId) + "_" + PurrAnimators.Id(jabId) + "_" + avatarGuid + "_" + PurrAnimators.Id(avatarId);
+            var size = Steps(1, 2.5f, 1);
+            var sized = string.Join(" ", Enumerable.Range(0, 31).Select(i => $"{PurrAnimators.Num(i / 60f)}:{PurrAnimators.Num(size.Evaluate(i / 60f))}:{(i == 30 ? 1 : 0)}"));
             CollectionAssert.AreEquivalent(new[]
             {
-                $"curve\tJab\t{Folder}/Jab.anim\tGameObject\tm_IsActive\t0\t1\tHips/Hand/Hitbox\t{jabName}\t0",
-                $"curve\tJab\t{Folder}/Jab.anim\tBoxCollider\tm_Size.x\t1\t2.5\tHips/Hand/Hitbox\t{jabName}\t0",
-                $"curve\tJab\t{Folder}/Jab.anim\tPurrRigidbody\tm_Mass\t3\t3\t\t{jabName}\t0",
-                $"curve\tJab\t{Folder}/Jab.anim\tLight\tm_Intensity\t0\t1\t\t{jabName}\t0",
-                $"curve\tJab\t{Folder}/Jab.anim\tSpriteRenderer\tm_Sprite\t0\t1\tHips\t{jabName}\t1",
+                $"curve\tJab\t{Folder}/Jab.anim\tGameObject\tm_IsActive\t0\t1\tHips/Hand/Hitbox\t{jabName}\t0\t0:0:1 0.25:1:1 0.5:0:1",
+                $"curve\tJab\t{Folder}/Jab.anim\tBoxCollider\tm_Size.x\t1\t2.5\tHips/Hand/Hitbox\t{jabName}\t0\t" + sized,
+                $"curve\tJab\t{Folder}/Jab.anim\tPurrRigidbody\tm_Mass\t3\t3\t\t{jabName}\t0\t0:3:0 0.25:3:0 0.5:3:1",
+                $"curve\tJab\t{Folder}/Jab.anim\tLight\tm_Intensity\t0\t1\t\t{jabName}\t0\t",
+                $"curve\tJab\t{Folder}/Jab.anim\tSpriteRenderer\tm_Sprite\t0\t1\tHips\t{jabName}\t1\t",
             }, beside.Skip(3));
             Assert.AreEqual(4, beside[1].Split(' ').Length, "three clips: " + beside[1]);
 

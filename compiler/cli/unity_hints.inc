@@ -355,7 +355,7 @@ static void hints_object(const emitter *e, const node *n, const bool reached, co
     const bool entity = reached && (root || (emitted_entity(n) && !plain_unnamed(n)));
     if (!entity && !notes && !hints_has_kinds(n)) return;
     bool off = false;
-    for (const node *up = n; up; up = up->parent) off |= !up->active;
+    for (const node *up = n; up; up = up->parent) off |= !turned_on(up); // (a clip turns it on, and not code)
     text path = {0}, above = {0}, above2d = {0};
     puts_(&path, "");
     puts_(&above, "");

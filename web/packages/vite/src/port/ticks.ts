@@ -94,9 +94,11 @@ interface With {
 
 /** `first`, a tick, and all that override it. */
 function tick(first: ts.MethodDeclaration, all: readonly ts.MethodDeclaration[], { units, edits, checker, out }: With): void {
-    const name = first.name.getText(), many = Math.max(...all.map(m => m.parameters.length)), isPlain = all.every(m => m.parameters.every(p => ts.isIdentifier(p.name) && !p.dotDotDotToken));
+    // (A body that it's handed is the entity's own, whatever the page calls it with)
+    const timed = (m: ts.MethodDeclaration) => m.parameters.filter(p => !/^(?:Purr)?Physics[23]D\.\w+$/.test(p.type?.getText() ?? ""));
+    const name = first.name.getText(), many = Math.max(...all.map(m => timed(m).length)), isPlain = all.every(m => m.parameters.every(p => ts.isIdentifier(p.name) && !p.dotDotDotToken));
     const given: (Time | "unused" | null)[] = Array.from({ length: isPlain ? many : 0 }, (_, i) => {
-        const of = all.flatMap(m => m.parameters[i] ? [m.parameters[i]!] : []), isNumber = of.every(p => checker.getTypeAtLocation(p).flags & ts.TypeFlags.NumberLike);
+        const of = all.flatMap(m => timed(m)[i] ?? []), isNumber = of.every(p => checker.getTypeAtLocation(p).flags & ts.TypeFlags.NumberLike);
         return of.every(p => !uses(p, checker).length) ? "unused" : isNumber ? units.ticks(all, i) : null;
     });
     for (const method of all) {
@@ -110,7 +112,7 @@ function tick(first: ts.MethodDeclaration, all: readonly ts.MethodDeclaration[],
                 continue;
             }
         }
-        const gone = method.parameters.map((_, i) => given[i] ? i : -1).filter(i => i >= 0), lines: string[] = [], said: string[] = [];
+        const gone = method.parameters.map((_, i) => i < timed(method).length && given[i] ? i : -1).filter(i => i >= 0), lines: string[] = [], said: string[] = [];
         own.without(method.parameters, method.parameters.map((_, i) => gone.includes(i)));
         for (const i of gone) {
             const time = given[i]!, p = method.parameters[i]!;
