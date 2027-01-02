@@ -123,7 +123,7 @@ static bool kept_open(const char *name, const text *key, kept *k)
     if (!kept_folder) return false;
     char *path = kept_path(name);
     size_t size = 0;
-    k->body = disk_read(path, &size);
+    k->body = disk_read_noted(path, &size); // (no part of the project: what's made with it has no note of it)
     free(path);
     if (!k->body) return false;
     k->at = k->body;
@@ -140,31 +140,39 @@ static bool kept_open(const char *name, const text *key, kept *k)
     return s && disk_notes_same(s, n);
 }
 
-// Keeps `made` (blocks) as `name`, with the notes of what was read to make it; `good`, whether it's to be used again.
-// The notes end either way. A file that can't be written is one less thing kept: the next build reads the project.
+// Keeps `made` (blocks) as `name`, with the `notes` of what was read to make it. A file that can't be written is one
+// less thing kept: the next build reads the project.
+static void kept_write(const char *name, const text *key, const char *notes, const size_t size, const text *made)
+{
+    char *path = kept_path(name);
+    text t = {0};
+    block(&t, KEPT_FORMAT);
+    block_n(&t, key->s, key->n);
+    block_n(&t, notes, size);
+    put(&t, made->s, made->n);
+    block(&t, KEPT_END);
+    text fresh = {0};
+    putf(&fresh, "%s.new", path);
+    if (!sys_write_file(fresh.s, t.s, t.n) || !sys_replace(fresh.s, path)) {
+        sys_remove(fresh.s);
+        sys_remove(path);
+    }
+    free(fresh.s);
+    free(t.s);
+    free(path);
+}
+
+// Keeps `made` as `name` with the notes taken, which end either way; `good`, whether it's to be used again.
 static void kept_save(const char *name, const text *key, const text *made, const bool good)
 {
     size_t size = 0;
     char *notes = disk_notes_end(&size);
-    char *path = kept_path(name);
-    if (!good || !notes) {
-        sys_remove(path);
+    if (good && notes) {
+        kept_write(name, key, notes, size, made);
     } else {
-        text t = {0};
-        block(&t, KEPT_FORMAT);
-        block_n(&t, key->s, key->n);
-        block_n(&t, notes, size);
-        put(&t, made->s, made->n);
-        block(&t, KEPT_END);
-        text fresh = {0};
-        putf(&fresh, "%s.new", path);
-        if (!sys_write_file(fresh.s, t.s, t.n) || !sys_replace(fresh.s, path)) {
-            sys_remove(fresh.s);
-            sys_remove(path);
-        }
-        free(fresh.s);
-        free(t.s);
+        char *path = kept_path(name);
+        sys_remove(path);
+        free(path);
     }
-    free(path);
     free(notes);
 }

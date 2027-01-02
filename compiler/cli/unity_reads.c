@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "folders.h"
+#include "json.h"
 #include "packages.h"
 #include "sys.h"
 #include "unity_assets.h"
@@ -256,6 +257,7 @@ typedef enum note_kind {
     NOTE_NAMES = 'n', // Which files a folder has
     NOTE_WALK = 'w',  // ...and each one's stamp
     NOTE_SAYS = 's',  // Whether one of them has some words
+    NOTE_DIRS = 'd',  // Which folders a folder has in it, links to one too
 } note_kind;
 
 typedef struct note {
@@ -429,6 +431,47 @@ static bool says_now(const char *dir, const char *extension, const char *const *
     return w.said;
 }
 
+typedef struct names {
+    char **items;
+    int count, capacity;
+} names;
+
+static void names_add(names *n, const char *name)
+{
+    grow((void **)&n->items, &n->capacity, n->count, sizeof *n->items);
+    n->items[n->count++] = dup_n(name, strlen(name));
+}
+
+static void names_free(names *n)
+{
+    for (int i = 0; i < n->count; i++) free(n->items[i]);
+    free(n->items);
+    *n = (names){0};
+}
+
+static int compare_names(const void *a, const void *b)
+{
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+static void folder_entry_found(void *user, const folder_entry_info *entry)
+{
+    if (entry->is_folder && entry->name[0] != '.') names_add(user, entry->name);
+}
+
+// The folders in `dir`, by name, and their hash
+static uint64_t folders_in(const char *dir, names *out)
+{
+    *out = (names){0};
+    char *folder = path_join(dir, "");
+    folder_entries(folder, folder_entry_found, out);
+    free(folder);
+    if (out->count > 1) qsort(out->items, (size_t)out->count, sizeof *out->items, compare_names);
+    uint64_t h = FNV_START;
+    for (int i = 0; i < out->count; i++) h = hash_path(h, out->items[i]);
+    return h;
+}
+
 // A line's end in a word asked for, as a note has it: a note is a line itself
 #define NOTE_LINE '\x1F'
 
@@ -448,6 +491,12 @@ static bool note_same(const note_kind kind, char *of, const uint64_t value)
         char *body = sys_read_file(of, &size);
         const uint64_t now = body ? facts_hash(body, size) : 0;
         free(body);
+        return now == value;
+    }
+    if (kind == NOTE_DIRS) {
+        names in;
+        const uint64_t now = folders_in(of, &in);
+        names_free(&in);
         return now == value;
     }
     // A folder, and what follows it
@@ -607,6 +656,107 @@ char *disk_package_now(const char *path)
     sys_list(dir, look_in_package, &f);
     free(dir);
     return f.found;
+}
+
+// ---------------------------------------------------------------------------
+// The project's packages
+
+typedef struct package_list {
+    disk_package *items;
+    int count, capacity;
+} package_list;
+
+static void package_add(package_list *list, const char *name, const size_t length, const char *folder, const bool fetched)
+{
+    char *own = dup_n(name, length);
+    bool known = strcmp(own, "dev.purrnet.cheetah") == 0 || strcmp(own, "dev.purrnet.cheetah.generated") == 0;
+    for (int i = 0; i < list->count && !known; i++) known = strcmp(list->items[i].name, own) == 0;
+    if (known) {
+        free(own);
+        return;
+    }
+    grow((void **)&list->items, &list->capacity, list->count, sizeof *list->items);
+    list->items[list->count++] = (disk_package){own, dup_n(folder, strlen(folder)), fetched};
+}
+
+// The JSON in a file, until json_release: NULL for none
+static const json *json_in(const char *folder, const char *name)
+{
+    char *path = path_join(folder, name);
+    size_t size = 0;
+    char *text = disk_read(path, &size);
+    const size_t mark = text && size >= 3 && memcmp(text, "\xEF\xBB\xBF", 3) == 0 ? 3 : 0;
+    const json *is = text ? json_parse(text + mark, size - mark) : NULL;
+    free(text);
+    free(path);
+    return is;
+}
+
+// The package in `folder`, which is its package.json's name there, whatever the folder's
+static void package_in(package_list *list, const char *folder)
+{
+    const char *name = json_str(json_get(json_in(folder, "package.json"), "name"));
+    if (name && *name) package_add(list, name, strlen(name), folder, false);
+    json_release();
+}
+
+disk_package *disk_packages(const char *project, int *count)
+{
+    package_list list = {0};
+    char *packages = path_join(project, "Packages"), *cache = path_join(project, "Library/PackageCache");
+    names folders;
+    uint64_t hash = folders_in(packages, &folders);
+    if (notes.on) note_add(NOTE_DIRS, packages, hash);
+    for (int i = 0; i < folders.count; i++) {
+        char *folder = path_join(packages, folders.items[i]);
+        package_in(&list, folder);
+        free(folder);
+    }
+    names_free(&folders);
+    // "com.studio.props": "file:../../props", from the Packages folder
+    const json *dependencies = json_get(json_in(packages, "manifest.json"), "dependencies");
+    for (int i = 0; dependencies && dependencies->kind == JSON_OBJECT && i < dependencies->count; i++) {
+        const char *at = json_str(dependencies->items[i]);
+        if (!at || strncmp(at, "file:", 5) != 0) continue;
+        at += 5;
+        const bool whole = at[0] == '/' || at[0] == '\\' || (at[0] && at[1] == ':');
+        char *named = whole ? dup_n(at, strlen(at)) : path_join(packages, at);
+        char *folder = path_absolute(named);
+        names_add(&folders, folder);
+        free(folder);
+        free(named);
+    }
+    json_release();
+    for (int i = 0; i < folders.count; i++) package_in(&list, folders.items[i]);
+    names_free(&folders);
+    // com.studio.props@<hash>, or a module of the editor's without one
+    hash = folders_in(cache, &folders);
+    if (notes.on) note_add(NOTE_DIRS, cache, hash);
+    for (int i = 0; i < folders.count; i++) {
+        char *folder = path_join(cache, folders.items[i]);
+        package_add(&list, folders.items[i], strcspn(folders.items[i], "@"), folder, true);
+        free(folder);
+    }
+    names_free(&folders);
+    free(cache);
+    free(packages);
+    *count = list.count;
+    return list.items;
+}
+
+void disk_packages_free(disk_package *packages, const int count)
+{
+    for (int i = 0; i < count; i++) {
+        free(packages[i].name);
+        free(packages[i].folder);
+    }
+    free(packages);
+}
+
+void disk_find_fetched(const char *dir, const char *extension, const disk_found_fn found, void *user)
+{
+    folder_hash h = {.found_one = found, .user = user};
+    find_files(dir, &extension, 1, hash_found, &h);
 }
 
 char *disk_read_facts(const char *path, size_t *size)

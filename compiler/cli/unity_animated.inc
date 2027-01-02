@@ -266,6 +266,7 @@ static const animated_file *animated_file_of(project *p, const char *guid)
 {
     load_metas(p, META_ANIMATION);
     asset *a = asset_lookup(p, guid);
+    if (!a) a = packaged_asset(p, guid);
     if (!a || meta_kind_of(p, a->path) != META_ANIMATION) return NULL;
     if (a->animated) return a->animated;
     animated_file *f = a->animated = grab(sizeof *f);
