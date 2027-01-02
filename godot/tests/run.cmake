@@ -95,11 +95,12 @@ function(godot what limit)
         message(FATAL_ERROR "${what}: this rig must build and play without errors or warnings")
     endif()
     # Godot 4.5 can crash on Windows once it has ended, unloading scripts that name each other's types (docs/pages/testing.md):
-    # let be where the test said it passed (`ok: ...`, or `37 of 37 ... as they should be`) and Godot then said it still held scripts
+    # let be where the test said it passed: `ok: ...`, and Godot then that it still held scripts, or `37 of 37 ... as they should be`,
+    # a test's last words, which Godot at times crashes right after
     set(passed OFF)
     if("${out}${err}" MATCHES "\nok: .*resources still in use at exit")
         set(passed ON)
-    elseif("${out}${err}" MATCHES "\n([0-9]+) of ([0-9]+) [^\n]*as they should be[\r\n].*resources still in use at exit" AND CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
+    elseif("${out}${err}" MATCHES "\n([0-9]+) of ([0-9]+) [^\n]*as they should be[\r\n]" AND CMAKE_MATCH_1 EQUAL CMAKE_MATCH_2)
         set(passed ON)
     endif()
     if(code STREQUAL "Access violation" AND passed AND "${out}${err}" MATCHES "Godot Engine v4\\.5\\.")
