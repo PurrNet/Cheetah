@@ -140,9 +140,7 @@ static void note_arrival(purr_shard_agent *a, const uint8_t *data, const uint32_
     purr_reader r = {data, size, 0, false};
     if (purr_read_u8(&r) != PURR_SHARD_ARRIVE) return;
     const uint32_t from = purr_read_u32(&r);
-    purr_read_u32(&r);
-    purr_read_u8(&r);
-    purr_read_u32(&r);
+    purr_read_bytes(&r, PURR_SHARD_ARRIVE_TREE - r.at);
     purr_read_u32(&r); // The tree's count
     purr_read_u32(&r); // Its root's record's size
     purr_entity root;

@@ -1,0 +1,6 @@
+// expect: :6:43: error: filter 'A' calls 'Gather', which can change 'Enemy', and a filter can only read the match
+component Enemy { PlayerID target; List<PlayerID> near; }
+scene Main { }
+event(EarlySpawned) Setup(with Main) { Spawn(Enemy); }
+void Gather(mut List<PlayerID> into) given (Enemy self) { into.Add(self.target); }
+predict A(Enemy enemy, PlayerID player) { Gather(enemy.near); return enemy.target == player; }

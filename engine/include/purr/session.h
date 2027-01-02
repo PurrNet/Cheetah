@@ -580,16 +580,17 @@ static inline const uint8_t *purr_game_simulation(const purr_game *game)
     return game->simulation ? game->simulation : none;
 }
 
-// Shard messages a server takes into one tick (purr_server_inject). Those of up
-// to 16 KB go in the tick's frame, and past 16 KB in one tick the rest waits for
-// the next. A bigger one goes to every player first, as a big command does, and
-// into a tick once they all have it, or half a second past what sending it takes.
-#define PURR_SHARD_MESSAGES_PER_TICK 64u
+// Shard messages a server takes into one tick (purr_server_inject): a crowd that crosses together comes together, as
+// what comes a tick later didn't run that tick. Those of up to 16 KB go in the tick's frame, and past 16 KB in one tick
+// the big ones wait for the next, as the rest does where the frame is full. A bigger one goes to every player first, as
+// a big command does, and into a tick once they all have it, or half a second past what sending it takes.
+#define PURR_SHARD_MESSAGES_PER_TICK 1024u
 // What loads and listings of the store found (purr/storage.h) that a server takes into one tick, in a game whose
 // players are sent projections: their frames carry none of it (what an answer changes reaches them as state), so
 // nothing but the tick's own work bounds it, and a game that does a lot for each answer paces that itself. In any
-// other game an answer is in the tick's frame, and they're shard messages' 64.
+// other game an answer is in the tick's frame, and a tick takes PURR_STORED_IN_FRAME.
 #define PURR_STORED_PER_TICK 256u
+#define PURR_STORED_IN_FRAME 64u
 #define PURR_SHARD_MESSAGE_LIMIT (64u << 20)
 
 // A command of up to PURR_COMMAND_BYTES goes in one datagram, as commands
@@ -947,6 +948,34 @@ void purr_server_store_release(purr_server *s);
 // checkpoint is kept. False where it couldn't be written.
 bool purr_server_store_settle(purr_server *s);
 uint32_t purr_server_tick(const purr_server *s); // Ticks run so far
+// Whether its match ended: it runs no more ticks. Its players may not have the last one yet (purr_server_over).
+bool purr_server_ended(const purr_server *s);
+
+// The clock of a world that several servers run parts of (purr/shards.h), for each of them alike: they run the same
+// ticks, and what their machine was too slow for is kept or dropped for all of them or for none.
+typedef struct purr_world_clock {
+    double since;    // From here on a tick falls due every 1 / tick_rate seconds...
+    int64_t due;     // ...this many of the server's own ticks (purr_server_tick) having been due by then
+    uint32_t through; // It runs none past this many until it's told a later one
+    uint32_t most;   // What it says to players it's behind by, at most: the rest is dropped
+    bool more;       // Another update at the same time follows, which sends what both ran
+} purr_world_clock;
+// From now on the server's ticks are this clock's, not its own.
+void purr_server_set_clock(purr_server *s, const purr_world_clock *clock);
+// How many ticks have been due by `now` on a clock that started at `since`.
+uint64_t purr_ticks_between(double since, double now, uint32_t tick_rate);
+// Ticks a server runs in one update at most
+#define PURR_TICKS_PER_UPDATE 8u
+// What a server that's behind the time owes, by how many ticks it's behind after an update ran all it may
+typedef struct purr_owed_ticks {
+    double behind_since; // When an update first left some, below 0 when none is left
+    bool swamped;        // It didn't get there in time: it owes nothing until an update leaves none
+} purr_owed_ticks;
+uint32_t purr_owed_most(uint32_t tick_rate); // How many it owes at most
+// How many of them stay due: the clock drops the others. `others`: whether a player of another machine is in the match.
+uint32_t purr_owed_keep(purr_owed_ticks *owed, uint32_t behind, bool others, uint32_t tick_rate, double now);
+// Whether a player of another machine is in the match.
+bool purr_server_others(const purr_server *s);
 uint32_t purr_server_player_count(const purr_server *s);
 // Whether its match ended (purr_game.ended) and every player has the last tick, or was given the time for it. Its host
 // lets go of it then: let go of as soon as its world says it ended, it leaves players without what the match came to.

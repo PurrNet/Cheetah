@@ -497,7 +497,7 @@ PURR_TEST(view_arriving_takes_256_of_the_stores_answers_a_tick)
 }
 
 // Without projections an answer is in the tick's frame, as a shard's message
-// is, and a tick takes 64 (PURR_SHARD_MESSAGES_PER_TICK): every machine's run
+// is, and a tick takes 64 (PURR_STORED_IN_FRAME): every machine's run
 // of the tick takes the same ones.
 PURR_TEST(view_arriving_whole_worlds_take_64_of_the_stores_answers_a_tick)
 {
@@ -507,8 +507,8 @@ PURR_TEST(view_arriving_whole_worlds_take_64_of_the_stores_answers_a_tick)
     arriving_end *end = arriving_run(&whole, 4103, 90);
     PURR_REQUIRE(end && end->ran && end->verified);
     const arriving_world *w = &end->server;
-    PURR_CHECK(w->took_count == 10 && w->took[9] == 600u - 9u * PURR_SHARD_MESSAGES_PER_TICK);
-    for (uint32_t i = 0; i < 9; i++) PURR_CHECK(w->took[i] == PURR_SHARD_MESSAGES_PER_TICK);
+    PURR_CHECK(w->took_count == 10 && w->took[9] == 600u - 9u * PURR_STORED_IN_FRAME);
+    for (uint32_t i = 0; i < 9; i++) PURR_CHECK(w->took[i] == PURR_STORED_IN_FRAME);
     PURR_CHECK(w->answered == 600 && w->in_order == 600 && w->missing == 600);
     PURR_CHECK(end->player.answered == 600 && end->player.in_order == 600 && end->player.took_count == 10);
     PURR_CHECK(end->status.state == PURR_SESSION_CONNECTED && end->status.resyncs == 0 && end->status.world_resends == 0);

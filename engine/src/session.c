@@ -421,7 +421,7 @@ static int32_t late_join_of(const purr_game *game, const int32_t said)
 #define CLOCK_SLOW 0.1  // The share of the time that passes a clock loses, while it has some to lose
 #define CLOCK_RECOVER 0.5 // A proven server stall: lose the excess without stopping input sampling
 #define CLOCK_EXCESS 0.1  // Seconds beyond even a fresh join's conservative lead before recovering faster
-#define MAX_TICKS 8u    // Ticks a server runs in one update at most: after a stall it drops the time instead
+#define MAX_TICKS PURR_TICKS_PER_UPDATE // After a stall a server drops the time instead
 #define OWED_SECONDS 0.5 // ...but for this much, which a server others joined runs in the updates after (keep_owed)
 #define OWED_WHILE 2.0 // ...unless it hasn't got there after so long: it drops the rest too
 #define OWED_TICKS_MOST 127u // The most of it a SERVER says, in a byte
@@ -510,6 +510,11 @@ static uint64_t ticks_in(const double seconds, const uint32_t rate)
 {
     const double n = seconds * (double)rate + 1e-7;
     return n > 0.0 ? (uint64_t)n : 0u;
+}
+
+uint64_t purr_ticks_between(const double since, const double now, const uint32_t tick_rate)
+{
+    return ticks_in(now - since, tick_rate);
 }
 
 static void header(purr_writer *w, const uint8_t type)
@@ -1262,7 +1267,7 @@ static bool unpack_client_state(const purr_game *g, void *world, const void *bas
 }
 
 // What a frame has room for of shard messages
-#define SHARD_MESSAGES_ROOM (PURR_SHARD_MESSAGES_PER_TICK * (SHARD_MESSAGE_HEAD + PURR_COMMAND_BYTES))
+#define SHARD_MESSAGES_ROOM (64u * (SHARD_MESSAGE_HEAD + PURR_COMMAND_BYTES))
 _Static_assert(2u * SHARD_BYTES_PER_TICK + SHARD_MESSAGE_HEAD <= SHARD_MESSAGES_ROOM, "a tick just short of its bytes has room for one more");
 // The most a frame can take: its hash, the events, which inputs changed and
 // were late, and every slot's input, after its size.
@@ -1285,8 +1290,17 @@ typedef struct injected {
     uint8_t *data;
     uint32_t size;
     uint32_t published;
+    bool early; // Waits for a later tick (hold_early)...
+    uint32_t other; // ...as does this one, the first of another sender's: its index + 1, 0 after the last
 } injected;
 
+
+// How many of them a tick's frame names as downloads, and how many it takes
+#define SHARD_DOWNLOADS_PER_TICK 64u
+static uint32_t messages_per_tick(const purr_game *g)
+{
+    return g->shards ? PURR_SHARD_MESSAGES_PER_TICK : PURR_STORED_IN_FRAME;
+}
 
 // Whose a published download is when it's a shard message: no player's
 #define PUBLISHED_SHARD UINT32_MAX
@@ -2266,8 +2280,9 @@ struct purr_server {
     uint32_t clock_base;
     uint32_t owes;       // Ticks it is behind the time and will still run (keep_owed), as each SERVER says
     uint32_t host_owes;  // ...of them, those its session keeps back from it (purr_session_update)
-    double behind_since; // When an update first left some, below 0 when none is left
-    bool swamped;        // It didn't get there in OWED_WHILE: it owes nothing until an update leaves none
+    purr_owed_ticks owed;
+    purr_world_clock clock; // A split world's, whose ticks it runs (purr_server_set_clock)
+    bool clocked;
     double now;
     uint64_t updates; // How many it has had
     double arrived; // When the datagram being read arrived, by its transport's clock (arrived_of)
@@ -5073,26 +5088,56 @@ static uint32_t dispatch_commands(purr_server *s, purr_writer *w, private_journa
     return g->client_state ? 0u : count;
 }
 
+static uint32_t message_u32(const injected *m, const uint32_t at)
+{
+    purr_reader r = {m->data, m->size, at, false};
+    return purr_read_u32(&r);
+}
+
+// Which messages wait for a later tick: an entity that comes from a shard that's ahead has run the ticks up to the one its
+// message says, so it waits until that's the next one here, and what its sender sent after it waits with it. Each system
+// runs it once in every tick.
+static void hold_early(purr_server *s)
+{
+    if (!s->game->shards || !s->game->world_tick) return; // (A handmade game's)
+    const int32_t tick = s->game->world_tick(s->world);
+    uint32_t firsts = 0; // Each sender's first that waits
+    for (uint32_t i = 0; i < s->injected_count; i++) {
+        injected *m = &s->injected[i];
+        m->early = false;
+        if (m->data[0] == PURR_STORED_MESSAGE) continue;
+        for (uint32_t k = firsts; k && !m->early; k = s->injected[k - 1u].other) {
+            m->early = message_u32(&s->injected[k - 1u], 1u) == message_u32(m, 1u);
+        }
+        if (m->early || m->data[0] != PURR_SHARD_ARRIVE || (int32_t)(message_u32(m, PURR_SHARD_ARRIVE_TICK) - (uint32_t)tick) <= 0) continue;
+        m->early = true;
+        m->other = firsts;
+        firsts = i + 1u;
+    }
+}
+
 // Shard messages into this tick, in the order the server was handed them,
 // each applied to the world before the tick runs (purr_shard_game.receive). Those
 // of a split world go in the tick's frame, as many as it has room for. One too
 // big for that goes once players have its bytes (message_had), as a big command
-// does, and nothing after it goes before it. Under client_state players are sent none:
-// what they change reaches them as permitted state.
+// does, and nothing after it goes before it, but for what waits for a later tick. Under
+// client_state players are sent none: what they change reaches them as permitted state.
 static uint32_t dispatch_injected(purr_server *s, purr_writer *w, private_journal *journal)
 {
     const purr_game *g = s->game;
     if (!takes_messages(g) || !s->injected_count) return 0;
-    uint32_t count = 0, answers = 0, used = 0;
+    uint32_t count = 0, answers = 0, used = 0, named = 0;
+    hold_early(s);
     // What a message asks of the store goes with the coming tick's requests: a match task that came from another
     // shard asks again here what it waits for (shard_world_codegen.inc, purr_shard_take_tasks)
     if (g->stored) purr_engine_of(g)->storage_bind(s->world, &s->storage);
-    while (count < s->injected_count) {
-        injected *m = &s->injected[count];
+    for (uint32_t i = 0; i < s->injected_count; i++) {
+        injected *m = &s->injected[i];
+        if (m->early) continue;
         // In the order they came, each kind up to its own number a tick: the store's answers to a game with
         // projections are in no frame (PURR_STORED_PER_TICK)
         const bool answer = g->client_state && m->data[0] == PURR_STORED_MESSAGE;
-        if (answer ? answers == PURR_STORED_PER_TICK : count - answers == PURR_SHARD_MESSAGES_PER_TICK) break;
+        if (answer ? answers == PURR_STORED_PER_TICK : count - answers == messages_per_tick(g)) break;
         const uint32_t takes = SHARD_MESSAGE_HEAD + m->size;
         const bool in_frame = message_in_frame(g, m->size);
         // Big ones until the tick has its bytes, so several behind one that waited catch up. The rest goes first in the next
@@ -5111,7 +5156,8 @@ static uint32_t dispatch_injected(purr_server *s, purr_writer *w, private_journa
                 m->published = number;
             }
             p = m->published ? published_by_number(s, m->published) : NULL;
-            if (!p || !message_had(s, p)) break;
+            if (!p || !message_had(s, p) || named == SHARD_DOWNLOADS_PER_TICK) break;
+            named++;
         }
         take_message(g, s->world, m->data, m->size);
         if (journal) {
@@ -5132,12 +5178,14 @@ static uint32_t dispatch_injected(purr_server *s, purr_writer *w, private_journa
             }
         }
         free(m->data);
+        m->data = NULL;
         count++;
     }
     if (g->stored) purr_engine_of(g)->storage_unbind(s->world);
     if (count) {
-        memmove(s->injected, s->injected + count, (size_t)(s->injected_count - count) * sizeof *s->injected);
-        s->injected_count -= count;
+        uint32_t kept = 0;
+        for (uint32_t i = 0; i < s->injected_count; i++) if (s->injected[i].data) s->injected[kept++] = s->injected[i];
+        s->injected_count = kept;
     }
     return g->client_state ? 0u : count;
 }
@@ -5160,7 +5208,7 @@ static bool inject_taken(purr_server *s, uint8_t *data, const uint32_t size)
         s->injected = grown;
         s->injected_room = room;
     }
-    s->injected[s->injected_count++] = (injected){data, size, 0u};
+    s->injected[s->injected_count++] = (injected){.data = data, .size = size};
     return true;
 }
 
@@ -6651,7 +6699,7 @@ static bool replay_record(const purr_game *g, void *world, const uint8_t *record
         if (!g->command(world, command_sender(player, players), channel, sequence, data, n)) return false;
     }
     const uint32_t messages = parts & FRAME_SHARD ? purr_read_varint(&r) : 0u;
-    if (messages > PURR_SHARD_MESSAGES_PER_TICK + (g->client_state ? PURR_STORED_PER_TICK : 0u)
+    if (messages > messages_per_tick(g) + (g->client_state ? PURR_STORED_PER_TICK : 0u)
         || (messages && !takes_messages(g))) return false;
     for (uint32_t i = 0; i < messages; i++) {
         const uint32_t n = purr_read_varint(&r);
@@ -7333,7 +7381,7 @@ purr_server *purr_server_create(const purr_server_desc *desc, const double now)
     s->now = now;
     s->started = !desc->wait_for_first;
     s->clock_start = now;
-    s->behind_since = -1.0;
+    s->owed.behind_since = -1.0;
     s->random = purr_hash(&s, sizeof s) ^ purr_hash(&now, sizeof now);
     uint64_t cookie_entropy = 0;
     for (uint32_t i = 0; i < sizeof s->cookie_key; i += 8u) {
@@ -7564,30 +7612,55 @@ static bool others_joined(const purr_server *s)
     return false;
 }
 
+bool purr_server_others(const purr_server *s) { return others_joined(s); }
+
+uint32_t purr_owed_most(const uint32_t tick_rate)
+{
+    const uint32_t keep = (uint32_t)(OWED_SECONDS * (double)tick_rate);
+    return keep < OWED_TICKS_MOST ? keep : OWED_TICKS_MOST;
+}
+
 // The ticks a server is still behind after an update ran all it may (MAX_TICKS). Its machine stopped, and what it drops
 // leaves the clock of everyone who joined as much too far ahead: their inputs wait that much longer, and they play at
 // half speed until it's given back (clock_back). So up to OWED_SECONDS of them stay due, which the updates after run,
 // and each SERVER says how many are left. One nobody else plays in drops them all, as does one that hasn't got there in
 // OWED_WHILE: its machine is too slow for the match, and would run every update at its longest for ever.
-static void keep_owed(purr_server *s, const uint32_t behind)
+uint32_t purr_owed_keep(purr_owed_ticks *owed, const uint32_t behind, const bool others, const uint32_t tick_rate, const double now)
 {
     if (!behind) {
-        s->behind_since = -1.0;
-        s->swamped = false;
-        return;
+        owed->behind_since = -1.0;
+        owed->swamped = false;
+        return 0;
     }
-    if (s->behind_since < 0.0) s->behind_since = s->now;
-    if (s->now - s->behind_since > OWED_WHILE) s->swamped = true;
-    uint32_t keep = 0;
-    if (!s->swamped && others_joined(s)) {
-        keep = (uint32_t)(OWED_SECONDS * (double)s->desc.tick_rate);
-        if (keep > OWED_TICKS_MOST) keep = OWED_TICKS_MOST;
-    }
+    if (owed->behind_since < 0.0) owed->behind_since = now;
+    if (now - owed->behind_since > OWED_WHILE) owed->swamped = true;
+    if (owed->swamped || !others) return 0;
+    const uint32_t most = purr_owed_most(tick_rate);
+    return behind < most ? behind : most;
+}
+
+static void keep_owed(purr_server *s, const uint32_t behind)
+{
+    const uint32_t keep = purr_owed_keep(&s->owed, behind, others_joined(s), s->desc.tick_rate, s->now);
     if (behind > keep) { // The time past that is dropped: the clock is where it says so many are due
         s->clock_base = s->tick + keep;
         s->clock_start = s->now;
     }
-    s->owes += behind < keep ? behind : keep;
+    s->owes += keep;
+}
+
+void purr_server_set_clock(purr_server *s, const purr_world_clock *clock)
+{
+    s->clock = *clock;
+    s->clocked = true;
+}
+
+// How many ticks it should have run by now, on its own clock or its world's
+static uint64_t ticks_due(const purr_server *s)
+{
+    if (!s->clocked) return (uint64_t)s->clock_base + ticks_in(s->now - s->clock_start, s->desc.tick_rate);
+    const int64_t due = s->clock.due + (int64_t)ticks_in(s->now - s->clock.since, s->desc.tick_rate);
+    return due > 0 ? (uint64_t)due : 0u;
 }
 
 // Why the game's match can't go on, or NULL: code of its never came to an end and was left (purr/endless.h)
@@ -7643,9 +7716,9 @@ void purr_server_update(purr_server *s, const double now)
     // The last tick that's due runs beside the session's frame where it can: it's begun once everything below
     // has gone out, as nothing reads the server while it runs
     bool fly = false;
-    if (prepared && s->started && !s->ended) {
-        const uint64_t due = (uint64_t)s->clock_base + ticks_in(now - s->clock_start, s->desc.tick_rate);
-        for (uint32_t n = 0; s->tick < due && n < MAX_TICKS && !s->ended; n++) {
+    if (prepared && (s->started || s->clocked) && !s->ended) {
+        const uint64_t due = ticks_due(s), most = s->clocked && s->clock.through < due ? s->clock.through : due;
+        for (uint32_t n = 0; s->tick < most && n < MAX_TICKS && !s->ended; n++) {
             if ((uint64_t)s->tick + 1u == due && can_fly(s)) {
                 fly = true;
                 break;
@@ -7655,8 +7728,11 @@ void purr_server_update(purr_server *s, const double now)
         }
         if (never_ends(s->game, false)) s->ended = true;
         const uint64_t at = (uint64_t)s->tick + (fly ? 1u : 0u);
-        keep_owed(s, at < due && !s->ended ? (uint32_t)(due - at < UINT32_MAX ? due - at : UINT32_MAX) : 0u);
+        const uint32_t behind = at < due && !s->ended ? (uint32_t)(due - at < UINT32_MAX ? due - at : UINT32_MAX) : 0u;
+        if (s->clocked) s->owes += behind < s->clock.most ? behind : s->clock.most; // What it drops is for the whole world
+        else keep_owed(s, behind);
     }
+    if (s->clocked && s->clock.more && !s->ended) return; // The update that follows sends it
     s->repair_work = 0;
     // The repairs this update starts: read in the connections' order, packed together, and sent below, each where its
     // player's turn is
@@ -7779,6 +7855,8 @@ uint32_t purr_server_tick(const purr_server *s)
 uint32_t purr_server_refused_builds(const purr_server *s) { return s->refused_builds; }
 
 bool purr_server_over(const purr_server *s) { return s && s->over; }
+
+bool purr_server_ended(const purr_server *s) { return s->ended; }
 
 uint32_t purr_server_player_count(const purr_server *s)
 {
@@ -7966,7 +8044,7 @@ typedef struct pending_frame {
     uint32_t brief_size;
     // The downloads its commands name (big ones, see DOWNLOAD), read once
     // its pieces are all there: it's complete once it has those too
-    uint32_t names[PURR_COMMANDS_PER_TICK + PURR_SHARD_MESSAGES_PER_TICK];
+    uint32_t names[PURR_COMMANDS_PER_TICK + SHARD_DOWNLOADS_PER_TICK];
     uint8_t name_count;
     bool read;
     // Local consensus only, a bit a seat: who's in the match after this frame's changes and who of them came back. Where
@@ -9961,15 +10039,20 @@ static void read_frame_names(const purr_client *c, pending_frame *f)
         f->names[f->name_count++] = purr_read_varint(&r);
     }
     const uint32_t shard_count = parts & FRAME_SHARD ? purr_read_varint(&r) : 0u;
-    if (shard_count > PURR_SHARD_MESSAGES_PER_TICK) {
+    if (shard_count > messages_per_tick(c->game)) {
         f->invalid = true;
         return;
     }
-    for (uint32_t i = 0; i < shard_count && !r.failed; i++) {
+    for (uint32_t i = 0, named = 0; i < shard_count && !r.failed; i++) {
         const uint32_t size = purr_read_varint(&r);
         uint32_t number;
         (void)read_message(&r, size, &number);
-        if (number) f->names[f->name_count++] = number;
+        if (!number) continue;
+        if (named++ == SHARD_DOWNLOADS_PER_TICK) {
+            f->invalid = true;
+            return;
+        }
+        f->names[f->name_count++] = number;
     }
     if (parts & FRAME_DESTROYED) {
         const uint32_t count_destroyed = purr_read_varint(&r);
@@ -10572,7 +10655,7 @@ static int apply_frame_to(purr_client *c, void *world, const pending_frame *f, c
     }
     // Shard messages, in the server's order, before the tick as the server applied them
     const uint32_t shard_count = parts & FRAME_SHARD ? purr_read_varint(&r) : 0u;
-    if (shard_count > PURR_SHARD_MESSAGES_PER_TICK || (shard_count && !takes_messages(g))) return -1;
+    if (shard_count > messages_per_tick(g) || (shard_count && !takes_messages(g))) return -1;
     for (uint32_t i = 0; i < shard_count; i++) {
         const uint32_t size = purr_read_varint(&r);
         if (r.failed || !size || size > PURR_SHARD_MESSAGE_LIMIT) return -1;

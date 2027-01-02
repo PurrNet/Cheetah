@@ -2275,6 +2275,7 @@ purr_e2e_test(shards_players SOURCES e2e/shards_players.purr e2e/shards_players_
 purr_e2e_test(shards_events) # What's told to the match, heard by every region's entities and every machine once
 purr_e2e_test(shards_flood) # ...and far more events than that: those crossing the borders don't wait behind them
 purr_e2e_test(shards_crossing) # A walker crossing into the next region in a crowd, and how long it stands still
+purr_e2e_test(shards_ticks) # What crosses a border has run every tick once, as in the same world whole
 purr_e2e_test(shards_guess) # A tick kept by its hash, and another player's guessed input that goes on past it
 purr_e2e_test(shards_trees) # Things under things, put under others, made and destroyed across every border
 purr_add_game(purrc_e2e_shards_trees_range EMBED SOURCES e2e/shards_trees.purr NAME game DEFINES RANGE # ...with a predictionRange, for an engine
@@ -4247,6 +4248,14 @@ foreach(filter_game predict_filter predict_turns predict_lasts)
         add_test(NAME ${target} COMMAND ${target})
     endforeach()
 endforeach()
+foreach(goes_mode OWNED RANGE FILTERS) # What has no position goes with what it names by [Together], as a joint with its bodies
+    string(TOLOWER "purrc_e2e_predict_goes_${goes_mode}" target)
+    purr_add_game(${target} SOURCES e2e/predict_goes.purr NAME game DEFINES ${goes_mode}
+        HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" e2e/predict_goes_test.c)
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    target_compile_definitions(${target} PRIVATE ${goes_mode})
+    add_test(NAME ${target} COMMAND ${target})
+endforeach()
 purr_e2e_test(predict_reads) # ...and what they may read: everything the match has, with lists and objects of their own
 foreach(filter_mode PLAIN RANGE OWNED)
     string(TOLOWER "purrc_e2e_predict_makes_${filter_mode}" target)
@@ -4310,9 +4319,9 @@ endforeach()
 # Whether a predicted tick a client keeps is what running it again would have come to, in random matches (e2e/kept/checker.c
 # says what is compared, and its options play one seed or go on for minutes). _finds: that a rule that keeps too much is found
 # They read their game's C, which a phone's build leaves on this machine.
-set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps mints hunts carried broods chores pauses
+set(kept_kinds crowd shots links owners managers sight balls shards looks turns bags naps mints hunts carried broods chores pauses ties
     crowd_filters managers_filters sight_filters balls_filters shards_filters bags_filters naps_filters mints_filters carried_filters
-    chores_filters pauses_filters)
+    chores_filters pauses_filters ties_filters)
 if(PURR_ANDROID OR PURR_IOS)
     set(kept_kinds)
 endif()
@@ -4455,11 +4464,16 @@ foreach(name IN LISTS kept_kinds)
         endif()
     endforeach()
 endforeach()
-foreach(cut IN ITEMS range filters_range filters_owned) # ...and things under others in a world cut in four, where a neighbour's are read from its own memory
+foreach(cut IN ITEMS range filters_range filters_owned ties_range ties_owned ties_filters_range ties_filters_owned) # ...and things under others in a world cut in four, where a neighbour's are read from its own memory
     if(NOT kept_kinds)
         break()
     endif()
-    set(target purrc_kept_ticks_carried_shards_${cut})
+    set(game carried)
+    if(cut MATCHES "^ties_(.*)$") # ...or that name others, which one neighbour or another has
+        set(game ties)
+        set(cut ${CMAKE_MATCH_1})
+    endif()
+    set(target purrc_kept_ticks_${game}_shards_${cut})
     string(REGEX MATCH "filters" filters "${cut}")
     string(REGEX MATCH "owned" owned "${cut}")
     set(defines SHARDS)
@@ -4471,7 +4485,7 @@ foreach(cut IN ITEMS range filters_range filters_owned) # ...and things under ot
     if(filters)
         list(APPEND defines FILTERS)
     endif()
-    purr_add_game(${target} EMBED SOURCES e2e/kept/base.purr e2e/kept/carried.purr NAME game DEFINES ${defines}
+    purr_add_game(${target} EMBED SOURCES e2e/kept/base.purr e2e/kept/${game}.purr NAME game DEFINES ${defines}
         HOST "${CMAKE_CURRENT_SOURCE_DIR}/e2e/kept/checker.c")
     target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/engine/src" "${PROJECT_SOURCE_DIR}/tests")
     purr_test_parallel_work(${target} 1u)
@@ -4479,13 +4493,31 @@ foreach(cut IN ITEMS range filters_range filters_owned) # ...and things under ot
     if(PURR_WEB)
         set(kept_c "purr/${target}/game.c")
     endif()
-    target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"carried ${cut} in shards\"" "KEPT_C=\"${kept_c}\""
-        KEPT_KIND_CARRIED=1 KEPT_SHARDS=1 KEPT_SEEDS=1 $<$<BOOL:${filters}>:KEPT_FILTERS=1> $<$<BOOL:${owned}>:KEPT_OWNED=1>)
+    target_compile_definitions(${target} PRIVATE purr_schema_json=kept_schema_json "KEPT_GAME=\"${game} ${cut} in shards\"" "KEPT_C=\"${kept_c}\""
+        KEPT_KIND_$<UPPER_CASE:${game}>=1 KEPT_SHARDS=1 KEPT_SEEDS=1 $<$<BOOL:${filters}>:KEPT_FILTERS=1> $<$<BOOL:${owned}>:KEPT_OWNED=1>)
     if(PURR_PLATFORM)
         target_link_libraries(${target} PRIVATE purr_platform)
         target_compile_definitions(${target} PRIVATE KEPT_THREADS=1)
     endif()
     add_test(NAME ${target} COMMAND ${target} --seeds 5 --frames 300)
+    if(game STREQUAL "ties")
+        set(seeds "")
+        if(cut STREQUAL "range")
+            add_test(NAME ${target}_came COMMAND ${target} --seed 5022 --frames 300) # One comes with what it holds, and before it
+            set(seeds 7080 7086 8377) # A tie left out as far goes along to another shard, and is near there as old as it was
+        elseif(cut STREQUAL "owned")
+            set(seeds 7071 30121) # A server dropped a tick it owed, and what came from a neighbour ran one twice; over and back in predicted ticks
+        elseif(cut STREQUAL "filters_owned")
+            # Far as it went over; a length to what a neighbour shows (30142); in one shard's client or another's (30163); and
+            # over and back in predicted ticks (30189)
+            set(seeds 30140 30142 30145 30163 30189)
+        endif()
+        foreach(seed IN LISTS seeds)
+            add_test(NAME ${target}_over_${seed} COMMAND ${target} --seed ${seed} --frames 300)
+        endforeach()
+        add_test(NAME ${target}_finds COMMAND ${target} --broken --seeds $<IF:$<STREQUAL:${cut},owned>,8,1> --frames 200)
+        continue()
+    endif()
     if(filters)
         # What a filter said of something holds for the run where a neighbour's ticks hand it over: as the first predicted
         # tick runs, where it was gone for some ticks, where the neighbour's client has it otherwise, where that one heard of

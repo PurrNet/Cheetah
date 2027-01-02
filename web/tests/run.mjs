@@ -142,6 +142,9 @@ run('shared Purr library (tests/shared.mjs)', process.execPath, [
 if (browser) run("a page of a game's .purr files (tests/purr_page.mjs)", process.execPath, [
     join(web, 'tests', 'purr_page.mjs'), '--purr', resolve(purr), '--browser', browser,
 ]);
+if (browser) run('what a page is told of the game and of the engine (tests/game_log.mjs)', process.execPath, [
+    join(web, 'tests', 'game_log.mjs'), '--purr', resolve(purr), '--browser', browser,
+]);
 run("npm create purr's project, built with @purrnet/vite (tests/app.mjs)", process.execPath, [
     join(web, 'tests', 'app.mjs'), '--purr', resolve(purr), '--browser', browser,
 ]);
