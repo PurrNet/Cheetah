@@ -92,6 +92,8 @@ void ASums::Vectors(float X)
 	FVector Kept = A;
 	Wholes.Add(Kept.Normalize(1.5f) ? 1 : 0);
 	FQuat Turn(0.5f * X, 0, 0, 1);
+	Wholes.Add(Turn == FQuat::Identity ? 1 : 0);
+	Wholes.Add(Turn != FQuat::Identity ? 1 : 0);
 	Places.Add(A.GetSafeNormal(1.5f));
 	Places.Add(A.GetSafeNormal2D(5.0f));
 	Places.Add(FVector(Unit.X, Unit.Y, Made.X));

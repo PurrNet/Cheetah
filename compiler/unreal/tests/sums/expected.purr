@@ -120,6 +120,8 @@ void ASums_Vectors(float X) given (mut ASums self)
     Kept = purrLong2 ? Math.Normalize(Kept) : Kept;
     self.Wholes.Add(purrLong2 ? 1 : 0);
     mut quaternion Turn = quaternion(0.5 * X, 0, 0, 1);
+    self.Wholes.Add((Turn.value == quaternion.identity.value) ? 1 : 0);
+    self.Wholes.Add((Turn.value != quaternion.identity.value) ? 1 : 0);
     self.Places.Add(UnrealSafeNormal(A, 1.5));
     self.Places.Add(UnrealSafeNormal(float3(A.xy, 0), 5.0));
     self.Places.Add(float3(Unit.x, Unit.y, Made.x));
