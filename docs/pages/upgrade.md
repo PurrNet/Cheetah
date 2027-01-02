@@ -229,14 +229,11 @@ The next build fetches the new version's `purr` and writes `src/game` again. (If
 `purr({ purr })`, update it to the matching version or take it out so the plugin uses its own.)
 :::
 
-## From 0.59 and older
-
-**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+:::unity godot godot-csharp unreal
+## From 0.60 and older
+:::
 
 :::unity
-**A clip that swaps sprites or changes colours, materials, lights or blend shapes** now shows it on every machine. Take out
-the second `Animator` or the script that played them.
-
 **A clip that turns a hitbox on and off**, changes a collider or sets a field of your simulated class now does so in the match
 too. Take out the code that made up for it.
 
@@ -245,11 +242,30 @@ later. A state's `length` now counts its speed, as in Unity.
 :::
 
 :::godot godot-csharp
-**What an animation does to looks** (a sprite's frame, a colour, a light, a blend shape) now shows on every machine. Take out the
-second `AnimationPlayer` or the script that played it.
-
 **An animation that sets a shape's Disabled**, its place or size, an area's Monitoring or a field of your simulated node now does so
 in the match too. Take out the code that made up for it, and give `RESET` the same tracks.
+:::
+
+:::unreal
+**Two transitions of one Priority Order** whose rules are both true are now taken in the order Unreal takes them. To choose
+yourself, give the one you want the lower **Priority Order**.
+
+**An animation's curves on the mesh** (a morph target, a material) now go through your AnimGraph's blends, where two layers with
+the same curve added up. Take out what made up for it.
+:::
+
+## From 0.59 and older
+
+**Animations look smoother, and show up to a tick later**: a character's bones now move between ticks, in step with its body.
+
+:::unity
+**A clip that swaps sprites or changes colours, materials, lights or blend shapes** now shows it on every machine. Take out
+the second `Animator` or the script that played them.
+:::
+
+:::godot godot-csharp
+**What an animation does to looks** (a sprite's frame, a colour, a light, a blend shape) now shows on every machine. Take out the
+second `AnimationPlayer` or the script that played it.
 
 **A blend space's animations** now go on as its **Sync Mode** says, as in Godot, where the match always kept them in step. To
 keep that, set Sync Mode to **Cyclic Mutable**. In Godot 4.5 and 4.6, turn **Sync** on and make the animations the same length.
