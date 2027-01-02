@@ -907,6 +907,11 @@ B2_API void b2Shape_ResetContacts( b2ShapeId shapeId );
 /// it took the points of.
 B2_API int b2Shapes_LetThroughTogether( const b2ShapeId* shapeIds, int count );
 
+/// Purr: makes the contact of two shapes that the next step would find, ahead of it: for a shape made in another's place.
+/// @param heldOff the pre-solve callback gave no points to the touch this one goes on from: it has none until the two part
+/// @return whether it made one: not where the step would make none, or where there's one
+B2_API bool b2Shapes_MakeContact( b2ShapeId shapeIdA, b2ShapeId shapeIdB, bool heldOff );
+
 /// Enable sensor events for this shape.
 /// @see b2ShapeDef::enableSensorEvents
 B2_API void b2Shape_EnableSensorEvents( b2ShapeId shapeId, bool flag );

@@ -372,6 +372,10 @@ static remade_shape *remades;
 static int32_t remade_count;
 static int32_t remade_room;
 
+// The touches of one-way platforms (OneWay) whose shapes the running tick took off their bodies: each goes on between
+// those made in their place, if any (through.inc)
+static int32_t through_count;
+
 // The shapes of colliders that are several that went in the running tick, each with its collider (pairs.inc), and
 // whether these and `sheds` are in the order of their handles
 static int32_t piece_count;
@@ -843,6 +847,7 @@ bool b2t_open(const int64_t stamp)
     waiter_count = 0;
     shed_count = 0;
     remade_count = 0;
+    through_count = 0;
     said_count = -1;
     piece_count = 0;
     sheds_sorted = false;
@@ -911,6 +916,7 @@ void b2t_restore(const uint8_t *image, const int32_t size, const int64_t stamp)
 
 static void shed_add(int64_t shape, int64_t body, int64_t chain);
 static int64_t chain_handle(b2ShapeId shape);
+static void through_keep(b2ShapeId shape);
 
 // The shapes of a body that goes, for what the step says of them (pairs.inc): all where `whole`, or a chain's alone
 static void shed_body(const b2BodyId id, const bool whole)
@@ -953,6 +959,7 @@ void b2t_shed(const int64_t *shapes, const int32_t count)
         const b2ShapeId id = shape_of(active, shapes[i]);
         if (!b2Shape_IsValid(id)) continue;
         shed_add(shapes[i], body_handle(b2Shape_GetBody(id)), chain_handle(id));
+        through_keep(id);
         b2DestroyShape(id, true);
         note('h', &shapes[i], sizeof shapes[i]);
     }
@@ -984,6 +991,7 @@ void b2t_forget(void)
     slept = false;
     shed_count = 0;
     remade_count = 0;
+    through_count = 0;
     said_count = -1;
     piece_count = 0;
     sheds_sorted = false;
@@ -1774,6 +1782,7 @@ static int32_t aims_taken(void);
 static void send_targets(const world *w, int32_t count, float dt, int32_t substeps);
 static void land_targets(const world *w, int32_t count);
 static int32_t grouped_count;
+static void through_again(void); // One-way platforms', of shapes made again (through.inc)
 static void let_through_together(void); // One-way platforms' (OneWay.group), below
 
 #include "held.inc"
@@ -1831,6 +1840,7 @@ int64_t b2t_step(const float dt, const int32_t asked_substeps, const purr_float2
     const int32_t far = far_count;
     far_count = 0;
     far_held = false;
+    through_again();
     // A tick the match's time scale gives no fixed step: the world isn't stepped (held.inc)
     step_held = hold_asked;
     if (step_held) {
@@ -4389,6 +4399,7 @@ void b2t_keep_one_way(purr_rows *rows, physics *p)
 }
 #include "mixing.inc"
 #include "pairs.inc"
+#include "through.inc"
 #include "changed.inc"
 #include "parts.inc"
 #include "pieces.inc"

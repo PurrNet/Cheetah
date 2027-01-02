@@ -5005,6 +5005,8 @@ struct PiecesLike
 extern void HashPieces(List<float2> points, int count, List<Piece> all, int pieces, out List<long> each);
 [NativeName("b2t_hash_pieces_like")]
 extern long HashPiecesLike(long body, in PiecesLike like, in CollisionFilter filter, bool filtered, bool dynamic);
+[NativeName("b2t_pieces_remade")]
+extern void PiecesRemade(List<long> gone, int count, List<long> made, int madeCount);
 [NativeName("b2t_make_pieces")]
 extern void MakePieces(Entity owner, long body, List<float2> points, int count, List<Piece> all, int pieces, List<long> had,
                        in PiecesLike like, in CollisionFilter filter, bool filtered, out List<long> shapes);
@@ -5066,6 +5068,7 @@ system AttachPieces(Pieces pieces, World world, mut Physics physics)
     }
     ForgetShapes(gone, this, physics);
     RemoveShapes(gone, gone.count);
+    PiecesRemade(gone, gone.count, now, now.count);
 
     mut List<long> all = [];
     foreach (var group in made.groups) foreach (long shape in group.shapes) if (shape != 0) all.Add(shape);
