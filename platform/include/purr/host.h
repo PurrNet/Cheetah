@@ -880,7 +880,7 @@ static inline void purr_run_consensus_update(void)
                 purr_run_consensus_deny("The room took too long to open, so this match is played alone. Check the internet "
                                         "connection, then call Session.Open() or start the game again.");
         }
-    } else if (state == PURR_CONSENSUS_FAILED) {
+    } else if (state == PURR_CONSENSUS_FAILED && !purr_session_room_over(s)) {
         char why[PURR_MESSAGE_BYTES];
         snprintf(why, sizeof why, "%s", purr_platform_consensus_why());
         purr_run_consensus_leave();

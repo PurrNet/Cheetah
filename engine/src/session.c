@@ -14668,6 +14668,11 @@ void purr_session_away(purr_session *s)
     if (s->client && s->client->consensus) s->client->consensus->away = true;
 }
 
+bool purr_session_room_over(const purr_session *s)
+{
+    return s->client && s->client->consensus && s->client->consensus->sealed;
+}
+
 void purr_session_room_lost(purr_session *s, const char *why)
 {
     if (s->client && s->client->consensus) {

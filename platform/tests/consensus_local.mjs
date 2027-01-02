@@ -41,6 +41,7 @@ const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 // early: whether it tells players the others' inputs before their ticks close, in a room whose opener takes it, as a relay from
 // before 2026-12-29 doesn't: `told` then counts those it told, `leftOut` the ones it left out of a closed tick for it, `guessed` those
 // that came as ones the others guess right, and `hellos` has what each player's hello said of it.
+// ends: the ticks its matches have, after which it says so (0x83) and closes their players a while later, as the relay does.
 // matches: the ones a studio's server made, by their IDs of 32 hex digits, each `{ players, build, over }`. A pass to one is
 // its room's name m_<ID>, the player's seat in two digits and a proof of 22 characters, which here is any.
 // udp: whether a ticket names the relay's UDP port as well, with createRelayUdp's options (relay_udp.mjs), or null.
@@ -324,7 +325,7 @@ export async function createConsensus(options = {}) {
         let welcome = Buffer.alloc(lay.sized && hello.inline ? 57 : 56, room.inline); // Its last byte: how long an input may be
         welcome.fill(0, 0, 56);
         welcome.set([0x80, lay.older ? 2 : 3, room.capacity, slot]);
-        [room.seed, lay.older ? 600 : TICKS, room.rate, room.tick].forEach((n, i) => welcome.writeUInt32LE(n, 4 + 4 * i));
+        [room.seed, lay.older ? 600 : lay.ends ?? TICKS, room.rate, room.tick].forEach((n, i) => welcome.writeUInt32LE(n, 4 + 4 * i));
         room.chain.copy(welcome, 20);
         if (room.early) welcome = Buffer.concat([welcome, Buffer.from([3])]);
         if (lay.older) welcome = Buffer.concat([welcome.subarray(0, room.tick ? 52 : 20), welcome.subarray(56)]);
@@ -343,8 +344,11 @@ export async function createConsensus(options = {}) {
         if (room.timer) return;
         const began = performance.now() + lay.warmup; // As the relay's: the opener's first commands are in tick 0
         room.timer = setInterval(() => {
-            while (room.tick < (performance.now() - began) * room.rate / 1000) closeTick(room);
-            tellEarly(room);
+            while (room.tick < Math.min(lay.ends ?? TICKS, (performance.now() - began) * room.rate / 1000)) closeTick(room);
+            if (room.tick !== lay.ends) return tellEarly(room);
+            clearInterval(room.timer);
+            for (const c of hearing(room)) say(c, Buffer.concat([Buffer.from([0x83]), room.chain]));
+            setTimeout(() => room.seats.forEach(c => c?.close()), 1000);
         }, 4);
     }
 

@@ -872,6 +872,17 @@ for (const [way, udp, named] of web ? [['WebSocket', null]] : [['WebSocket', nul
     const first = long.filter(([from, to]) => lay.changes[1].some(at => at >= from - 1 && at < (from + to) / 2)).length;
     check(long.length >= 5 && first * 2 > long.length, `${first} of ${long.length} presses in long frames came before their ticks were over`);
 });
+// The relay closes its players' links a while after a match's last tick, when a slow one has seconds of it left to run
+for (const [way, udp, named] of web ? [['WebSocket', null]] : [['WebSocket', null], ['UDP', {}], ['a named room', {}, true]]) test(`a machine too slow for its match plays it to the end (${way})`, { udp, ends: 200, alone: true }, async (lay, player) => {
+    const a = player('quick', named ? network : [...mode, '--host'], [...named ? [to(lay), 'makes:slow'] : [], 'in', 'players:2', 'ticks:200', 'gone']);
+    const code = named ? await a.line(/^did in$/) : (await a.line(/^room (\w{6})/))[1];
+    const b = player('slow', named ? network : [...mode, '--join', code], [...named ? [to(lay), 'enters:slow'] : [], 'in', 'players:2', 'busy:45', 'ticks:200', 'gone']);
+    for (const p of [a, b]) {
+        const [, why, said] = await p.line(/^gone (\d+), server \d: (.*)/);
+        check(why === '5', `the match ended with ${why}: ${said}`);
+        await p.done();
+    }
+});
 if (!web) test('players meet over UDP', { udp: {} }, async (lay, player) => {
     await meet(lay, player);
     came(lay, 'udp', 2);

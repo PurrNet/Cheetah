@@ -2625,7 +2625,7 @@ static void consensus_update(purr_client *c)
             return;
         }
     }
-    if (c->now - c->last_heard > (c->welcomed || room->replay ? timeout_of(c->desc.game, c->desc.timeout) : 180.0)) {
+    if (!room->sealed && c->now - c->last_heard > (c->welcomed || room->replay ? timeout_of(c->desc.game, c->desc.timeout) : 180.0)) {
         copy_message(c->message, "Lost the connection to the room. Join the same room to take your place in it again.",
                      PURR_MESSAGE_BYTES - 1u);
         go_offline(c, PURR_DISCONNECT_TIMED_OUT);
