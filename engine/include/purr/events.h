@@ -157,6 +157,8 @@ void purr_event_log_free(purr_event_log *log);
 // ---------------------------------------------------------------------------
 // What a client remembers of the ticks it ran and hasn't had confirmed.
 
+#define PURR_NO_MARK UINT32_MAX
+
 // An event a tick delivered to the handlers that hear it as predicted.
 typedef struct purr_heard_mark {
     uint64_t same;
@@ -164,6 +166,13 @@ typedef struct purr_heard_mark {
     uint16_t event;
     bool met; // The tick's run so far sent it again
     uint64_t handlers; // Availability listeners already delivered for this identity
+    // Marks are found by identity (purr_heard_tick.places). Of those alike, which a tick may have several of, the first is
+    // found, and the others follow it in the order they came; each is a place in `marks`, or PURR_NO_MARK.
+    uint32_t hash;
+    uint32_t beside; // The first of another identity whose hash has the same place
+    uint32_t again;  // The next one alike
+    uint32_t last;   // Of the first alike: the last of them
+    uint32_t open;   // ...and where the first not met yet is looked for from
 } purr_heard_mark;
 
 typedef struct purr_heard_tick {
@@ -175,8 +184,9 @@ typedef struct purr_heard_tick {
     purr_event_log own;
     bool owned;
     purr_heard_mark *marks;
+    uint32_t *places; // `room` of them, by hash: a mark's place in `marks`, or PURR_NO_MARK
     uint32_t count;
-    uint32_t room;
+    uint32_t room; // A power of two, or 0
 } purr_heard_tick;
 
 typedef struct purr_hearing {

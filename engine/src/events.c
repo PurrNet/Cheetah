@@ -110,6 +110,7 @@ void purr_hearing_free(purr_hearing *h)
         purr_event_log_free(&h->ticks[i].run);
         purr_event_log_free(&h->ticks[i].own);
         free(h->ticks[i].marks);
+        free(h->ticks[i].places);
     }
     free(h->ticks);
     purr_event_log_free(&h->fresh);
@@ -121,6 +122,7 @@ static void forget_tick(purr_heard_tick *t)
     purr_event_log_clear(&t->run);
     purr_event_log_clear(&t->own);
     t->owned = false;
+    for (uint32_t i = 0; i < t->count; i++) t->places[t->marks[i].hash & (t->room - 1u)] = PURR_NO_MARK;
     t->count = 0;
     t->used = false;
 }
@@ -147,7 +149,10 @@ purr_event_log *purr_hearing_begin(purr_hearing *h, const uint32_t tick)
         return NULL;
     }
     purr_heard_tick *t = tick_of(h, tick);
-    for (uint32_t i = 0; i < t->count; i++) t->marks[i].met = false;
+    for (uint32_t i = 0; i < t->count; i++) {
+        t->marks[i].met = false;
+        t->marks[i].open = i;
+    }
     purr_event_log_clear(&h->fresh);
     return &h->fresh;
 }
@@ -157,6 +162,55 @@ static bool same_event(const purr_heard_mark *mark, const purr_heard *heard)
 {
     if (mark->event != heard->event || mark->same != heard->same) return false;
     return purr_entity_equal(mark->target, heard->target);
+}
+
+static uint32_t hash_of(const purr_heard *heard)
+{
+    uint64_t h = (heard->same ^ heard->event) * UINT64_C(0x9E3779B97F4A7C15);
+    h = (h ^ (h >> 32) ^ heard->target.birth) * UINT64_C(0x9E3779B97F4A7C15);
+    h = (h ^ (h >> 32) ^ heard->target.lineage) * UINT64_C(0x9E3779B97F4A7C15);
+    return (uint32_t)(h >> 32);
+}
+
+// The first mark alike `heard`, or PURR_NO_MARK.
+static uint32_t first_alike(const purr_heard_tick *t, const purr_heard *heard, const uint32_t hash)
+{
+    uint32_t i = t->room ? t->places[hash & (t->room - 1u)] : PURR_NO_MARK;
+    while (i != PURR_NO_MARK && !(t->marks[i].hash == hash && same_event(&t->marks[i], heard))) i = t->marks[i].beside;
+    return i;
+}
+
+static void put_first(purr_heard_tick *t, const uint32_t i)
+{
+    uint32_t *place = &t->places[t->marks[i].hash & (t->room - 1u)];
+    t->marks[i].beside = *place;
+    *place = i;
+}
+
+// Another mark, of an event the tick just sent: after those alike, of which `first` is the first, or PURR_NO_MARK.
+static void add_mark(purr_heard_tick *t, const purr_heard *heard, const uint32_t hash, const uint32_t first)
+{
+    if (t->count == t->room) {
+        if (t->room > UINT32_MAX / 4u) purr_out_of_memory();
+        const uint32_t room = t->room ? t->room * 2u : 8u;
+        t->marks = purr_realloc(t->marks, (size_t)t->room * sizeof *t->marks, (size_t)room * sizeof *t->marks);
+        t->places = purr_realloc(t->places, (size_t)t->room * sizeof *t->places, (size_t)room * sizeof *t->places);
+        t->room = room;
+        memset(t->places, 0xFF, (size_t)room * sizeof *t->places); // PURR_NO_MARK each
+        for (uint32_t i = 0; i < t->count; i++) {
+            if (t->marks[i].last != PURR_NO_MARK) put_first(t, i);
+        }
+    }
+    const uint32_t i = t->count++;
+    t->marks[i] = (purr_heard_mark){.same = heard->same, .target = heard->target, .event = heard->event, .met = true,
+        .handlers = heard->handlers, .hash = hash, .beside = PURR_NO_MARK, .again = PURR_NO_MARK,
+        .last = first == PURR_NO_MARK ? i : PURR_NO_MARK, .open = i};
+    if (first == PURR_NO_MARK) {
+        put_first(t, i);
+        return;
+    }
+    t->marks[t->marks[first].last].again = i;
+    t->marks[first].last = i;
 }
 
 purr_event_log *purr_hearing_own(purr_hearing *h, const uint32_t tick)
@@ -197,8 +251,15 @@ void purr_hearing_end(purr_hearing *h, const uint32_t tick)
         }
         purr_heard_mark *mark = NULL;
         const bool availability = (heard->wants & PURR_HEARD_AVAILABILITY) != 0u;
-        for (uint32_t i = 0; i < t->count && !mark; i++) {
-            if ((!t->marks[i].met || availability) && same_event(&t->marks[i], heard)) mark = &t->marks[i];
+        const uint32_t hash = hash_of(heard), first = first_alike(t, heard, hash);
+        if (first != PURR_NO_MARK) {
+            uint32_t i = first;
+            if (!availability) { // The first this run hasn't met
+                i = t->marks[first].open;
+                while (t->marks[i].met && t->marks[i].again != PURR_NO_MARK) i = t->marks[i].again;
+                t->marks[first].open = i;
+            }
+            if (availability || !t->marks[i].met) mark = &t->marks[i];
         }
         uint64_t deliver = heard->handlers;
         if (mark) { // The tick delivered it already
@@ -208,13 +269,7 @@ void purr_hearing_end(purr_hearing *h, const uint32_t tick)
             mark->handlers |= heard->handlers;
             if (!deliver) continue;
         } else {
-            if (t->count == t->room) {
-                const uint32_t room = t->room ? t->room * 2u : 8u;
-                t->marks = purr_realloc(t->marks, (size_t)t->room * sizeof *t->marks, (size_t)room * sizeof *t->marks);
-                t->room = room;
-            }
-            t->marks[t->count++] = (purr_heard_mark){.same = heard->same, .target = heard->target,
-                .event = heard->event, .met = true, .handlers = heard->handlers};
+            add_mark(t, heard, hash, first);
         }
         const uint64_t handlers = heard->handlers;
         heard->handlers = deliver;
