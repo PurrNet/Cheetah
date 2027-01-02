@@ -203,6 +203,7 @@ namespace PurrNet.Cheetah
         internal void SubscribeGlobal(Delegate handler, bool verified)
         {
             var had = HasAny;
+            IdentityEvents.Verified |= verified;
             if (verified) globalVerified = Add(globalVerified, handler);
             else globalPredicted = Add(globalPredicted, handler);
             if (!had) IdentityEvents.Activated();
@@ -221,6 +222,7 @@ namespace PurrNet.Cheetah
         {
             var had = HasAny;
             var hadOnIt = HasOn(one);
+            IdentityEvents.Verified |= verified;
             var map = verified
                 ? (entityVerified ??= new Dictionary<object, Delegate[]>(IdentityReferenceComparer.Instance))
                 : (entityPredicted ??= new Dictionary<object, Delegate[]>(IdentityReferenceComparer.Instance));
@@ -377,6 +379,8 @@ namespace PurrNet.Cheetah
         // Moves whenever an event type gains its first active subscriber or loses its last, or subscriptions reset.
         internal static int Version { get; private set; }
         internal static int ActiveCount { get; private set; }
+        // Whether anything subscribed to confirmed events since subscriptions were last reset
+        internal static bool Verified;
         // Count of plain-C# subscription callbacks invoked, for tests.
         internal static int Dispatched;
 
@@ -456,6 +460,7 @@ namespace PurrNet.Cheetah
             for (var i = 0; i < Channels.Count; i++) Channels[i].ClearAll();
             ActiveCount = 0;
             Dispatched = 0;
+            Verified = false;
             Version++;
         }
     }

@@ -108,6 +108,7 @@ namespace PurrNet.Cheetah.Unity
         static int[] subscribedTypes = Array.Empty<int>();                // Active schema type indices in subscribedByType
         static int subscribedCount;
         static int subscribedVersion = -1;
+        static bool verified; // A method here waits for the server to confirm what it hears
         // By the frame's heard record: the GameObject of the entity it was sent to, which hears it at the frame's end,
         // and flags for world/staying-entity/global dispatch. Found once a frame, before the gone are let go.
         static PurrEntity[] heardBy = Array.Empty<PurrEntity>();
@@ -140,6 +141,7 @@ namespace PurrNet.Cheetah.Unity
             steps = Array.Empty<Step>();
             passes = nativePasses = 0;
             byType = Array.Empty<Hearing[]>();
+            verified = false;
             ClearSubscribedTable();
             subscribedVersion = -1;
             IdentityEvents.ClearAllEntities();
@@ -210,6 +212,9 @@ namespace PurrNet.Cheetah.Unity
         // What PurrRunner.SendReads checks once a frame (one int compare) to know whether plain-C# subscriptions changed
         internal static int HearingVersion() => IdentityEvents.Version;
 
+        // Whether anything in the game's C# waits for the server to confirm an event (PurrRunner.SayVerified)
+        internal static bool HearsVerified() => verified || IdentityEvents.Verified || PurrShown.Verified;
+
         // Marks each schema event type that currently has an active plain-C# subscription in PurrRunner's view-want bitset
         internal static void MarkHeard(PurrRunner runner, ulong[] bits)
         {
@@ -262,6 +267,7 @@ namespace PurrNet.Cheetah.Unity
             steps = Array.Empty<Step>();
             passes = nativePasses = 0;
             byType = Array.Empty<Hearing[]>();
+            verified = false;
             ClearSubscribedTable();
             subscribedByType = Array.Empty<Subscribed>();
             subscribedVersion = -1;
@@ -303,6 +309,7 @@ namespace PurrNet.Cheetah.Unity
                     had[had.Length - 1] = heard;
                     byType[type] = had;
                 }
+                verified |= said.Verified;
                 runner.Want(schema.types[type].name);
             }
             SyncSubscriptions(runner);

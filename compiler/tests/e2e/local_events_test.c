@@ -327,9 +327,10 @@ PURR_TEST(local_events_net_heard_once_through_wrong_predictions)
 }
 
 // A machine that stopped for longer than the server keeps ticks is sent the
-// world again. The ticks it missed say nothing, but what was spawned in them
-// and is still there is new to it: heard as the world comes, once, by both
-// kinds of handler, and nothing it had is heard again.
+// world again. What was spawned in the ticks it missed and is still there is
+// new to it: Shown as the world comes, once, to both kinds of handler, and
+// nothing it had is Shown again. What those ticks sent, their handlers that
+// wait for confirmation hear with that world, and the others don't.
 PURR_TEST(local_events_a_world_sent_again_says_what_is_new)
 {
     now = 0.0;
@@ -372,8 +373,10 @@ PURR_TEST(local_events_a_world_sent_again_says_what_is_new)
     PURR_CHECK(heard->spawned == (0xE | 1 << 5) && heard->sureSpawned == (0xE | 1 << 5));
     PURR_CHECK(heard->entities == before.entities + 1);
     PURR_CHECK(purr_get_Target_local(&local, five).born == 5);
-    // Nothing is made up for what went meanwhile, or was sent
-    PURR_CHECK(heard->destroyed == before.destroyed && heard->sureDestroyed == before.sureDestroyed);
+    // The match's own events of that time: confirmed, and never predicted here
+    PURR_CHECK(heard->destroyed == before.destroyed && heard->started == before.started);
+    PURR_CHECK(before.sureDestroyed == 0 && heard->sureDestroyed == 1 << 2);
+    PURR_CHECK(before.sureStarted == 0 && heard->sureStarted == 1 << 5);
     PURR_CHECK(heard->joined == before.joined);
     for (int i = 0; i < 2; i++) purr_client_destroy(clients[i]);
     purr_server_destroy(server);

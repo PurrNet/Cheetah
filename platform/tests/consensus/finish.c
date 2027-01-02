@@ -151,7 +151,8 @@ static bool check_finish(finish_case which)
     CHECK(outcome(purr_client_verified_world(c), winner, which == CORRECT_WIN ? 7 : 5));
     CHECK(restore_finish(purr_client_verified_world(c)));
     CHECK(purr_client_view(c).verified_tick == c->verified);
-    CHECK(c->ahead == c->verified && events.count == 1 && events.first_tick == c->verified - 1u);
+    CHECK(c->ahead == c->verified && events.count == 1);
+    CHECK(((const purr_heard *)(const void *)events.bytes)->tick == c->verified - 1u);
     CHECK(cr_show_win(purr_client_verified_world(c), &events, 0));
     c->now += 1.0 / CR_RATE;
     play(c);

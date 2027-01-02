@@ -1,0 +1,5 @@
+// Beside skipped_events.purr: a game that hides nothing
+
+void Invite(int serial) { Spawn(Guest { serial = serial, name = $"guest {serial}" }); }
+
+local event(verified Spawned) SureCame(Guest guest, mut Ears ears) { Came(guest, ears); }

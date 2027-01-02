@@ -201,6 +201,14 @@ If you want immediate feedback for your own notes and one sound for each remote 
 your own notes on prediction and other players' chords on confirmation. Include the player
 in the event so each handler can tell which sounds to play.
 
+**A machine that falls behind still hears the confirmed ones,** each once and in order, for as long as it stays in the
+match ([timeout](settings.md)). Where a player or a server runs the match, one that skips more than about four seconds of
+it hears the latest 64 KB of them at most, and its log says how many were left out. The predicted ones it skipped aren't
+heard.
+
+A player who joins hears nothing that was sent before, and neither does one who was dropped and comes back. Show what
+lasts, such as the score or who won, from a field.
+
 Plain code, a HUD or a sound player, hears the match's events too, as predicted or once confirmed:
 
 ```csharp

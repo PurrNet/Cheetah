@@ -195,6 +195,8 @@ static func _register_changed(field_name: String, fn: Callable, want_verified: b
 			return
 	handlers.append({"field": field_name, "fn": fn, "verified": want_verified})
 	owner.set_meta(&"_purr_changed", handlers)
+	if want_verified:
+		_World.waits()
 
 
 ## Runs a function in the match, every tick or when a signal is emitted.
@@ -538,8 +540,16 @@ class _World:
 		@warning_ignore("unused_signal")
 		signal player_left(player: int)
 
+	# Something on this machine waits for the server to confirm what it hears, which the runner tells the match. C#'s
+	# bridge says it here too
+	static func waits() -> void:
+		Engine.get_main_loop().set_meta(WAITS, true)
+
+	const WAITS := &"_purr_waits"
+
 	# The object, kept in its owner's meta so it goes with it, whose user signals are the owner's verified copies
 	static func verified_of(owner: Object, sig: StringName) -> Object:
+		waits()
 		var copies: Object = owner.get_meta(&"_purr_verified") if owner.has_meta(&"_purr_verified") else null
 		if copies == null:
 			copies = RefCounted.new()

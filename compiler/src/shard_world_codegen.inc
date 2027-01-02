@@ -1001,8 +1001,7 @@ static void gen_shard_tick(gen *g)
     if (prog->uses_storage) sb_put(o, "    const purr_storage_mark asked = purr_storage_marked(w);\n");
     if (hears) {
         sb_put(o, "    const uint32_t heard_size = purr_listening ? purr_listening->size : 0u;\n"
-                  "    const uint32_t heard_count = purr_listening ? purr_listening->count : 0u;\n"
-                  "    const uint32_t heard_first = purr_listening ? purr_listening->first_tick : 0u;\n");
+                  "    const uint32_t heard_count = purr_listening ? purr_listening->count : 0u;\n");
     }
     sb_put(o, "    for (;;) {\n"
               "        purr_shard_tick_begin(&t, PURR_SHARD_CODES);\n"
@@ -1018,8 +1017,7 @@ static void gen_shard_tick(gen *g)
     if (prog->uses_storage) sb_put(o, "        purr_storage_rewind(asked);\n");
     if (hears) {
         sb_put(o, "        if (purr_listening) {\n"
-                  "            purr_listening->size = heard_size;\n            purr_listening->count = heard_count;\n"
-                  "            purr_listening->first_tick = heard_first;\n        }\n");
+                  "            purr_listening->size = heard_size;\n            purr_listening->count = heard_count;\n        }\n");
     }
     sb_put(o, "    }\n"
               "    purr_world_free(&before);\n"

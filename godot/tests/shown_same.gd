@@ -58,8 +58,9 @@ func _process(_delta: float) -> bool:
 			_spoil()
 	if shown < frames:
 		return false
-	print("shown: %d frames to tick %d, %d nodes written, by %s" % [
-		shown, runner.packet.tick, wrote, "the extension" if runner._shown_here else "GDScript"])
+	print("shown: %d frames to tick %d, %d nodes written, by %s. %s here waits for confirmation" % [
+		shown, runner.packet.tick, wrote, "the extension" if runner._shown_here else "GDScript",
+		"Something" if runner._waits_said == 1 else "Nothing"])
 	file.close()
 	if wrote == 0:
 		push_error("shown_same.gd: no node of the match was there to write")

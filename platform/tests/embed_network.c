@@ -670,6 +670,151 @@ static void joined(const double latency, const double jitter, const double loss)
     bench_end();
 }
 
+// The Struck events this machine heard once they were confirmed, as each frame's packet hands them over: how many, the
+// last one's tick and place in it, how many came twice or out of order, and how many of those the match had didn't come
+static struct {
+    uint32_t type, count, last_tick, gaps, missing;
+    int last_order;
+    bool disorder;
+} struck;
+
+static uint32_t word_at(const uint8_t *p, const uint32_t at)
+{
+    uint32_t v;
+    memcpy(&v, p + at, sizeof v);
+    return v;
+}
+
+// `each`: how many a tick sends, 0 for the one each half second alone
+static void listen(const uint32_t each)
+{
+    uint32_t size = 0;
+    const uint8_t *p = purr_embed_view(bench.e, &size);
+    if (!p) return;
+    uint32_t at = PURR_PACKET_HEADER + word_at(p, 36) * PURR_PACKET_ENTITY;
+    for (uint32_t s = word_at(p, 40); s--;) {
+        at = (at + 7u) & ~7u;
+        const uint32_t kind = word_at(p, at), count = word_at(p, at + 8), bytes = word_at(p, at + 16);
+        at += PURR_PACKET_SECTION;
+        for (uint32_t i = 0, r = at; kind == PURR_PACKET_EVENTS && i < count; r += word_at(p, r), i++) {
+            if (word_at(p, r + 4) != struck.type || word_at(p, r + 8) != PURR_HEARD_VERIFIED) continue;
+            Struck event;
+            memcpy(&event, p + r + PURR_PACKET_EVENT, sizeof event);
+            if (!each != !event.order) continue;
+            const uint32_t step = each ? 1u : 30u, tick = (uint32_t)event.at;
+            if (struck.count) {
+                // How many the match had between the last one and this
+                const int64_t between = each ? (int64_t)(tick - struck.last_tick) * each + event.order - struck.last_order - 1
+                    : (int64_t)(tick - struck.last_tick) / step - 1;
+                if (tick < struck.last_tick || between < 0) struck.disorder = true;
+                else if (between) struck.gaps++, struck.missing += (uint32_t)between;
+            }
+            struck.count++;
+            struck.last_tick = tick;
+            struck.last_order = event.order;
+        }
+        at += bytes;
+    }
+}
+
+static int strikes_now(void)
+{
+    const purr_world *world = purr_server_world(bench.server);
+    return world->Tally.strikes;
+}
+
+#define LISTEN_UNTIL(seconds, each, condition) \
+    do { \
+        const double listen_until = carrier.now + (seconds); \
+        while (!(condition) && carrier.now < listen_until) { \
+            step(); \
+            listen(each); \
+        } \
+    } while (0)
+
+static bool caught_up(const uint32_t worlds)
+{
+    const purr_embed_status s = status();
+    return s.world_resends == worlds && s.verified_tick + 40u > (uint32_t)bench.served_last;
+}
+
+// A network that carries nothing for longer than the host keeps ticks: the match goes on from the world the host sends,
+// and the other program hears what was confirmed meanwhile, each event once and in order. Not where it said nothing of
+// its waits for that, and past so many the oldest are left out, which it's told once, with how many.
+PURR_TEST(embed_network_a_machine_that_fell_behind_hears_the_events_it_skipped)
+{
+    char network[] = "--network", bytes[] = "1023";
+    char *argv[] = {program, network, bytes, (char *)"--start"};
+    bench_start(4, argv, 0.0, 0.0, 0.0);
+    PURR_REQUIRE(bench.e != NULL);
+    PURR_CHECK(!purr_game_api.waits_for_verified); // (Its own code has no such handler)
+    memset(&struck, 0, sizeof struck);
+    uint32_t size = 0;
+    const char *const schema = purr_embed_schema(bench.e, &size);
+    const char *const named = schema ? strstr(schema, "{\"name\":\"Struck\",\"type\":") : NULL;
+    PURR_REQUIRE(named != NULL);
+    struck.type = (uint32_t)strtoul(strstr(named, "\"type\":") + 7, NULL, 10);
+    said_nothing_yet();
+    bench.server = purr_server_create(&(purr_server_desc){.game = &purr_game_api, .tick_rate = 60,
+                                                          .transports = {end_transport(SERVER_END, 0u)}},
+                                      carrier.now);
+    PURR_REQUIRE(bench.server != NULL);
+    PURR_REQUIRE(purr_embed_request(bench.e, PURR_REQUEST_JOIN, "over-there", 0u));
+    step();
+    PURR_REQUIRE(purr_embed_network_peer(bench.e, bench.state.serial, 0u, true));
+    RUN_UNTIL(2.0, status().state == PURR_SESSION_CONNECTED);
+    PURR_REQUIRE(status().state == PURR_SESSION_CONNECTED && !status().server);
+
+    LISTEN_UNTIL(2.0, 0u, false);
+    PURR_CHECK(struck.count >= 3u && !struck.gaps && !struck.disorder);
+    carrier.loss = 1.0;
+    LISTEN_UNTIL(4.5, 0u, false);
+    carrier.loss = 0.0;
+    const uint32_t before = struck.count;
+    LISTEN_UNTIL(5.0, 0u, caught_up(1u));
+    PURR_CHECK(caught_up(1u) && status().resyncs == 0u);
+    LISTEN_UNTIL(1.0, 0u, false);
+    PURR_CHECK(struck.count >= before + 10u && !struck.gaps && !struck.disorder);
+    PURR_CHECK(!said("its verified handlers missed"));
+
+    // Nothing of the program's waits for confirmation: none of them come
+    purr_embed_hears_verified(bench.e, false);
+    LISTEN_UNTIL(0.5, 0u, false);
+    carrier.loss = 1.0;
+    LISTEN_UNTIL(4.5, 0u, false);
+    carrier.loss = 0.0;
+    LISTEN_UNTIL(5.0, 0u, caught_up(2u));
+    PURR_CHECK(caught_up(2u));
+    LISTEN_UNTIL(1.0, 0u, false);
+    PURR_CHECK(struck.gaps == 1u && struck.missing >= 6u && !struck.disorder && !said("its verified handlers missed"));
+
+    // More than go with a world
+    purr_embed_hears_verified(bench.e, true);
+    const Strikes strikes = {.each = 150};
+    PURR_CHECK(purr_embed_command(bench.e, purr_game_layout.type_count + 2u, 0, 0, &strikes, sizeof strikes));
+    RUN_UNTIL(1.0, strikes_now() == 150);
+    run(0.5);
+    PURR_REQUIRE(strikes_now() == 150);
+    const uint32_t type = struck.type;
+    memset(&struck, 0, sizeof struck);
+    struck.type = type;
+    LISTEN_UNTIL(0.5, 150u, false);
+    PURR_CHECK(struck.count >= 150u && !struck.gaps && !struck.disorder);
+    carrier.loss = 1.0;
+    LISTEN_UNTIL(4.5, 150u, false);
+    carrier.loss = 0.0;
+    LISTEN_UNTIL(5.0, 150u, caught_up(3u));
+    PURR_CHECK(caught_up(3u));
+    LISTEN_UNTIL(1.0, 150u, false);
+    PURR_CHECK(struck.gaps == 1u && struck.missing > 1000u && !struck.disorder);
+    PURR_CHECK(said("its verified handlers missed"));
+    const char *line = strstr(heard, "its verified handlers missed ");
+    PURR_CHECK(line && strtoul(line + strlen("its verified handlers missed "), NULL, 10) >= struck.missing);
+    PURR_CHECK(line && !strstr(line + 1, "its verified handlers missed ")); // Once
+    if (line) printf("    missing %u of it: %.40s\n", struck.missing, line);
+    bench_end();
+}
+
 // Godot's Session.leave sends both requests before the next frame. A status read can fall between them.
 PURR_TEST(embed_network_leaving_a_guest_for_solo_forgets_the_room_immediately)
 {

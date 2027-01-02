@@ -607,6 +607,9 @@ void FPurrMirror::Learn(const purr_unreal_api& InApi, purr_unreal_match* InMatch
 			}
 		}
 	}
+	// A match keeps what waits for confirmation for a machine that falls far behind, where anything does
+	InApi.hears_verified(InMatch, Handlers.ContainsByPredicate([](const FHeard& Heard) { return Heard.bVerified; })
+		|| ViewCalls.ContainsByPredicate([](const FShown& Shown) { return Shown.bVerified; }));
 }
 
 // Its Actors' Tags: a bool for each the code names, or the whole list

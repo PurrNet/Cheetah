@@ -1278,6 +1278,7 @@ namespace PurrNet.Cheetah
             if (typeof(IShownKept).IsAssignableFrom(type))
                 info.Views.Add(ShowKept);
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            bool waits = false;
             foreach (var m in type.GetMethods(flags))
             {
                 if (m.GetCustomAttribute<ViewAttribute>() != null && m.GetCustomAttribute<NativeAttribute>() == null && m.GetParameters().Length == 0)
@@ -1307,6 +1308,7 @@ namespace PurrNet.Cheetah
                             if (!info.LocalChangedHandlers.TryGetValue(shortKey, out var clist))
                                 info.LocalChangedHandlers[shortKey] = clist = new List<(LocalMethod, Type, int, bool)>();
                             clist.Add((new LocalMethod(m, fieldType), fieldType, m.GetParameters().Length, verified));
+                            waits |= verified;
                         }
                     }
                     foreach (var attr in m.GetCustomAttributes(false))
@@ -1318,8 +1320,9 @@ namespace PurrNet.Cheetah
                         if (!info.LocalHandlers.TryGetValue(key, out var list))
                             info.LocalHandlers[key] = list = new List<(LocalMethod, Type, bool, bool)>();
                         var parameters = m.GetParameters();
-                        bool takesEvent = parameters.Length > 0;
-                        list.Add((new LocalMethod(m, et), et, verified || takesEvent && parameters[0].IsDefined(typeof(VerifiedAttribute), false), takesEvent));
+                        bool takesEvent = parameters.Length > 0, confirmed = verified || takesEvent && parameters[0].IsDefined(typeof(VerifiedAttribute), false);
+                        list.Add((new LocalMethod(m, et), et, confirmed, takesEvent));
+                        waits |= confirmed;
                     }
                 }
             }
@@ -1332,6 +1335,7 @@ namespace PurrNet.Cheetah
                     if (pi.CanWrite && pi.GetIndexParameters().Length == 0 && !info.Props.ContainsKey(pi.Name)) info.Props[pi.Name] = pi;
             }
             Cache[type] = info;
+            if (waits) Waits();
             return info;
         }
 

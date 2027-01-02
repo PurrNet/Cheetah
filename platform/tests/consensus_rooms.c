@@ -545,25 +545,49 @@ static void take(const double ms)
     for (const uint64_t from = purr_time_now_ns(); (double)(purr_time_now_ns() - from) < ms * 1e6;) {}
 }
 
+// A tick that takes long waits for the relay to have what was pressed as its frame began, where the test's relay says what
+// it has (PURR_TEST_PRESSED: a file with a byte for each time another input came). A program that sends its inputs before
+// its ticks has them there however late the relay reads them, and one that sends after never does
+#define PRESS_WAITS 500.0
+static long pressed = -1;  // How many the relay had as the frame began, until a tick of it waited
+static const char *press;  // What became of it
+
+static long relay_had(void)
+{
+    const char *const path = getenv("PURR_TEST_PRESSED");
+    FILE *const file = path ? fopen(path, "rb") : NULL;
+    if (!file) return -1;
+    const long had = fseek(file, 0, SEEK_END) ? -1 : ftell(file);
+    fclose(file);
+    return had;
+}
+
+static void wait_for_relay(void)
+{
+    if (pressed < 0) return;
+    press = "late";
+    for (const uint64_t from = purr_time_now_ns(); (double)(purr_time_now_ns() - from) < PRESS_WAITS * 1e6; take(0.5)) {
+        if (relay_had() <= pressed) continue;
+        press = "first";
+        break;
+    }
+    pressed = -1;
+}
+
 static void busy_tick(void *world, const purr_jobs *jobs)
 {
     purr_host_game_api.game->tick(world, jobs);
     take(tick_takes);
+    wait_for_relay();
 }
 
 static void busy_events(void *world, const purr_jobs *jobs, purr_event_log *log)
 {
     purr_host_game_api.game->tick_events(world, jobs, log);
     take(tick_takes);
+    wait_for_relay();
 }
 #endif
-
-static double clock_ms(void) // As Date.now() in the test has it
-{
-    struct timespec now;
-    timespec_get(&now, TIME_UTC);
-    return (double)now.tv_sec * 1e3 + (double)now.tv_nsec * 1e-6;
-}
 
 static int frame(void *user, const float seconds)
 {
@@ -574,7 +598,10 @@ static int frame(void *user, const float seconds)
         holding = !holding;
         drummed = 0.0;
     }
-    const double began = clock_ms();
+#ifndef CONSENSUS_REBUILD
+    press = NULL;
+    pressed = drum && tick_takes > 0.0 ? relay_had() : -1;
+#endif
     if (holding) input.keys[SPACE / 8u] |= (uint8_t)(1u << SPACE % 8u);
     // A thread of the match's own (Separate Thread, purr_embed_frame_begin), where the test asks for it
     static int asks = -1, beside, here;
@@ -586,7 +613,9 @@ static int frame(void *user, const float seconds)
         purr_embed_frame(embed, seconds, &input, 640.0f, 360.0f);
         here++;
     }
-    if (drum && tick_takes > 0.0) printf("drum %.0f %.0f\n", began, clock_ms());
+#ifndef CONSENSUS_REBUILD
+    if (press) printf("press %s\n", press); // (A frame may have no tick to run)
+#endif
     name_room();
     say_log();
     say_told();

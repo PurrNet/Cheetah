@@ -96,6 +96,8 @@ export class MockEmbed {
     exposeViewWant = true;
     exposeViewAgain = true;
     exposeWork = true;
+    /** What the page last said of whether anything on it waits for confirmation: 1, 0, or null for nothing yet. */
+    hearsVerified = null;
 
     // The work the page started (platform/src/embed.c's works): each its number, worker, priority and a copy of its
     // inputs, till the page ends it. A number's high half is `workHigh`, so a test sees both halves kept.
@@ -239,6 +241,7 @@ export class MockEmbed {
                 return BIG_SCRATCH_OFFSET;
             },
             purr_page_command: () => 1,
+            purr_page_hears_verified: (hears) => { self.hearsVerified = hears; },
             purr_page_session_next: () => 0, // Nothing came of the session
         };
         if (this.exposeViewWant) {
