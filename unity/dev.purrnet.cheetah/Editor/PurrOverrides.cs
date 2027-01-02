@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -636,7 +637,18 @@ namespace PurrNet.Cheetah.Editor
                         stream.Write(bytes, 0, bytes.Length);
                         stream.Flush(true);
                     }
-                    File.Replace(beside, path, null);
+                    for (var tried = 0; ; tried++)
+                    {
+                        try
+                        {
+                            File.Replace(beside, path, null);
+                            break;
+                        }
+                        catch (IOException) when (tried < 50 && File.Exists(path)) // Windows Search or a virus scanner has it open for a moment
+                        {
+                            Thread.Sleep(20);
+                        }
+                    }
                 }
                 catch (IOException) when (!File.Exists(path) && File.Exists(beside))
                 {
