@@ -158,3 +158,5 @@ A class of notify with nothing to say to the match, such as **Play Sound**, runs
   `Hit.BoneName` says which bone it met.
 - **Montages** played on the mesh from this machine's code show over the match's pose, in their **Slot**, and change nothing in
   the match.
+- **The first update**: a state machine picks its state by what your code has set in that tick, where Unreal's goes by your
+  variables' defaults.
