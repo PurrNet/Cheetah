@@ -147,6 +147,8 @@ func _pushes() -> void:
 				values.target = one
 				script(add(Node3D.new(), "Pusher"), "pusher", values)
 			watch(one, "place turn")
+	scenario("made_lopsided_and_pushed", 1.5, "A script makes a scene whose body has its shape off its middle, and that pushes itself at a point two ticks later.")
+	watch(script(add(Node3D.new(), "Rafter"), "rafter"), "at turned")
 	scenario("spin_on_itself", 1.5, "A script sets its body's angular velocity after half a second.")
 	watch(script(_rigid("Body", box(Vector3.ONE), Vector3.ZERO, {"gravity_scale": 0.0}), "crate", {"how": "spin", "push": Vector3(0, 3, 0), "at": 30}), "place turn")
 	scenario("turn_on_itself", 1.5, "A script sets its body's rotation after half a second.")
