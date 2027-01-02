@@ -255,7 +255,7 @@ enum { WEIGHED_MASS = 1, WEIGHED_CENTER = 2 };
 // by itself in the next step. They're Box3D's only once the body is let go, which it then goes on at.
 enum { SENT = 4 };
 // ...and that what its shapes weigh is in it before its first step, for the code that asks then (box3d.purr, WeighEarly):
-// in its step speeds, which are nothing until a step was taken
+// in its step spin, which is nothing until a step was taken
 enum { WEIGHED_EARLY = 8 };
 
 _Static_assert(offsetof(body, settings_applied) == WEIGHT + 1 && offsetof(body, automatic_center_of_mass) == WEIGHT + 2
@@ -1319,7 +1319,7 @@ static bool sync_body(body *b)
     if (b->step_sleep_time < 0) b->step_sleep_time = 0; // First attachment starts its sleep clock
     if (b->weighed & WEIGHED_EARLY) {
         b->weighed &= (uint8_t)~WEIGHED_EARLY;
-        b->step_velocity = b->step_angular_velocity = (purr_float3){0, 0, 0};
+        b->step_angular_velocity = (purr_float3){0, 0, 0};
     }
     const body was = *b;
     uint16_t did = 0; // What was done, a bit each

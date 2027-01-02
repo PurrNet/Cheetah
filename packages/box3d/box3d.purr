@@ -118,14 +118,17 @@ component Body
     // weight, so it turns as they make it turn, as much heavier or lighter as `mass` makes it. Only a dynamic
     // body has a mass.
     bool automaticCenterOfMass = true; // Its weight is centered where its shapes put it, not at centerOfMass
-    // Which of the two below Box3D has (Weigh), whether it was sent (OwnVelocity), and whether what it weighs is in its step
-    // speeds, before its first step (WeighEarly)
+    // Which of the two below Box3D has (Weigh), whether it was sent (OwnVelocity), and whether what its shapes weigh is known
+    // before its first step (WeighEarly)
     byte weighed; // The package's own
     float mass; // In kilograms, whatever its shapes' volumes: 0 is what their densities make it
     float3 centerOfMass; // From where the body is, in its own frame, where automaticCenterOfMass is false
     float stepSleepTime = -1; // The package's own: -1 before its first step, then time still (for projections)
 #if OWN_SPINS
     float maxAngularVelocity = -1; // The fastest it spins as a step starts, in radians a second: Physics.maxAngularVelocity where negative
+#endif
+#if WEIGHS_EARLY
+    float3 earlyCenter; // The package's own: where its shapes center its weight, before its first step (WeighEarly)
 #endif
 }
 
@@ -615,7 +618,7 @@ singleton Physics
     {
         if (!body.automaticCenterOfMass) return body.centerOfMass;
 #if WEIGHS_EARLY
-        if ((body.weighed & 8) != 0) return body.type == BodyType.Kinematic && !kinematic ? body.centerOfMass : body.stepVelocity;
+        if ((body.weighed & 8) != 0) return body.type == BodyType.Kinematic && !kinematic ? body.centerOfMass : body.earlyCenter;
 #endif
         if (body.id == 0 || !Ready()) return float3(0, 0, 0);
         if (body.type == BodyType.Kinematic && kinematic) return BodyCenter(stamp, body.id, true);
@@ -1201,10 +1204,11 @@ extern Entity MadeEntity(int index);
 
 #if WEIGHS_EARLY
 // What a body weighs before its first step, which is when Box3D works it out of its shapes: code asks it in the tick an
-// object is made (Begin Play, Start). Its entity's shapes and its parts' are each added as they're made, into the
-// body's step speeds, which are nothing until a step was taken, and go as Box3D has the body (sync_body, bridge.c):
-// `stepVelocity` is where what's solid is centered, and `stepAngularVelocity` what weighs in all: of what's solid, of
-// sensors, and of what's off, of which only the first there is counts (b3ShapeWeighsAs).
+// object is made (Begin Play, Start). Its entity's shapes and its parts' are each added as they're made: `earlyCenter`
+// is where what's solid is centered, and `stepAngularVelocity`, which is nothing until a step was taken and goes as Box3D
+// has the body (sync_body, bridge.c), what weighs in all: of what's solid, of sensors, and of what's off, of which only
+// the first there is counts (b3ShapeWeighsAs). `stepVelocity` isn't free for it: until the step it's how much larger than
+// its scene's a body's root is, in a Godot game (godot/scenes.purr).
 struct Weight
 {
     float mass;
@@ -1238,7 +1242,7 @@ void WeighShape(mut Body body, Weight its, bool sensor, bool off)
     else
     {
         body.stepAngularVelocity.x += its.mass;
-        body.stepVelocity += (its.center - body.stepVelocity) * (its.mass / body.stepAngularVelocity.x);
+        body.earlyCenter += (its.center - body.earlyCenter) * (its.mass / body.stepAngularVelocity.x);
     }
 }
 
@@ -1269,7 +1273,7 @@ event(EarlySpawned) WeighPartEarly(Part part, mut World world)
     world.Edit<Body>(part.of, its)
     {
         its.weighed = body.weighed;
-        its.stepVelocity = body.stepVelocity;
+        its.earlyCenter = body.earlyCenter;
         its.stepAngularVelocity = body.stepAngularVelocity;
     }
 }
