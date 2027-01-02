@@ -50,9 +50,11 @@ enum Made
 
 component Early { float3 center; float mass; float3 laterCenter; float laterMass; int asked; }
 
+// With a spin limit of its own: a Body of this game has every field that only some games' has, more than C's reads (bridge.c)
 Body Of(Made made)
 {
-    return Body { type = made == Made.Moves ? BodyType.Kinematic : BodyType.Dynamic, position = float3(50, 0, float(int(made)) * 10), gravityScale = 0 };
+    return Body { type = made == Made.Moves ? BodyType.Kinematic : BodyType.Dynamic, position = float3(50, 0, float(int(made)) * 10), gravityScale = 0,
+        maxAngularVelocity = 30 };
 }
 
 // Spawned in the tick, each with its shapes, and its parts after it
