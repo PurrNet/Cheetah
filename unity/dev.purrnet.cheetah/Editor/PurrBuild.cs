@@ -271,7 +271,7 @@ namespace PurrNet.Cheetah.Editor
             }
             PurrToolchain.Wait(); // The package's own purr, where it is still being fetched (PurrToolchain)
             Finish(true);
-            PurrUnsaved.Write(); // The scenes as the editor shows them (PurrUnsaved)
+            PurrUnsaved.Write(); // The scenes and settings as the editor shows them (PurrUnsaved)
             if (Start()) Finish(deferIfOwed: true);
             BuildOwed();
             TakeGenerated();
@@ -596,8 +596,8 @@ namespace PurrNet.Cheetah.Editor
             if (NeedsBuild()) Start();
         }
 
-        // The copies of the scenes the editor shows with changes it hasn't saved, written for the build to read
-        // (PurrUnsaved): a build is owed where they changed
+        // The copies of the scenes and settings the editor shows with changes it hasn't saved, written for the build to
+        // read (PurrUnsaved): a build is owed where they changed
         internal static void Unsaved()
         {
             if (PurrUnsaved.Write())
@@ -702,8 +702,8 @@ namespace PurrNet.Cheetah.Editor
             else if (SessionState.GetBool(RefreshKey, false)) StartAgain();
         }
 
-        // The build Play makes before it starts, of the project as the editor shows it: its scenes' changes that
-        // aren't saved too (PurrUnsaved), and a prefab's in Prefab Mode said. A build going on of what has changed
+        // The build Play makes before it starts, of the project as the editor shows it: its scenes' and settings' changes
+        // that aren't saved too (PurrUnsaved), and a prefab's in Prefab Mode said. A build going on of what has changed
         // since is waited for, and one that's owed made.
         internal static void ForPlay()
         {
@@ -833,10 +833,6 @@ namespace PurrNet.Cheetah.Editor
             if (PurrSaid.Kept(SessionState.GetString(ErrorsKey, "")).Exists(RefusedForLack)) SessionState.SetBool(ChangedKey, true);
         }
 
-        // The project's settings purr reads (compiler/cli/unity_physics.inc, unity_physics2d.inc, unity_input.inc,
-        // unity_match.inc and unity_assets.c), which Unity imports nothing for as they change
-        static readonly string[] settingsRead = { "DynamicsManager", "Physics2DSettings", "TagManager", "InputManager", "EditorBuildSettings", "PurrCheetahMatch" };
-
         // What a build is of, in a few bytes: purr itself, the project's settings, and what the compile wrote of the
         // game's C# (by what it says, so a compile that writes the same again is no change). The project's own files
         // (prefabs, scenes, .purr) are Unity's to say the changes of (PurrChanges).
@@ -850,19 +846,9 @@ namespace PurrNet.Cheetah.Editor
                 var info = new FileInfo(purr);
                 text.Append(purr).Append('|').Append(info.Length).Append('|').Append(info.LastWriteTimeUtc.Ticks).Append('\n');
             }
-            foreach (var name in settingsRead)
-            {
-                var file = Path.Combine(PurrSettings.ProjectFolder, "ProjectSettings", name + ".asset");
-                if (!File.Exists(file)) continue;
-                try
-                {
-                    text.Append(name).Append('|').Append(Hash128.Compute(File.ReadAllBytes(file)).ToString()).Append('\n');
-                }
-                catch (IOException)
-                {
-                    text.Append(name).Append("|being written\n");
-                }
-            }
+            // Unity imports nothing for the settings as they change
+            foreach (var name in PurrUnsaved.Settings) StampFile(text, PurrUnsaved.FileOf(name));
+            StampFile(text, Path.Combine(PurrSettings.ProjectFolder, "ProjectSettings", "PurrCheetahMatch.asset"));
             var folder = Path.Combine(PurrSettings.ProjectFolder, PurrCSharp.Folder);
             if (Directory.Exists(folder))
             {
@@ -872,17 +858,23 @@ namespace PurrNet.Cheetah.Editor
                 {
                     // Where its lines came from, and which compile it is of: neither builds anything
                     if (file.EndsWith(".map", StringComparison.Ordinal) || file.EndsWith(Lowering.KeyEnd, StringComparison.Ordinal)) continue;
-                    try
-                    {
-                        text.Append(Path.GetFileName(file)).Append('|').Append(Hash128.Compute(File.ReadAllBytes(file)).ToString()).Append('\n');
-                    }
-                    catch (IOException)
-                    {
-                        text.Append(Path.GetFileName(file)).Append("|being written\n");
-                    }
+                    StampFile(text, file);
                 }
             }
             return Hash128.Compute(text.ToString()).ToString();
+        }
+
+        static void StampFile(StringBuilder text, string file)
+        {
+            if (!File.Exists(file)) return;
+            try
+            {
+                text.Append(Path.GetFileName(file)).Append('|').Append(Hash128.Compute(File.ReadAllBytes(file)).ToString()).Append('\n');
+            }
+            catch (IOException)
+            {
+                text.Append(Path.GetFileName(file)).Append("|being written\n");
+            }
         }
 
         internal static bool Stale()

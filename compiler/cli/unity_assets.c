@@ -796,6 +796,22 @@ static bool csharp_says(const project *p, const char *const *words)
     return said;
 }
 
+// What one of Unity's settings files of the project's (ProjectSettings/<file>) says, malloc'd, or NULL where it has none:
+// the editor's unsaved copy where there's one (UNITY_UNSAVED_FOLDER), else the file
+static char *settings_text(const project *p, const char *file)
+{
+    static const char *const folders[] = {UNITY_UNSAVED_FOLDER, ""};
+    char *body = NULL;
+    for (int i = p->has_unsaved ? 0 : 1; i < 2 && !body; i++) {
+        text path = {0};
+        put(&path, p->assets, p->project_length);
+        putf(&path, "%sProjectSettings/%s", folders[i], file);
+        body = disk_read(path.s, NULL);
+        free(path.s);
+    }
+    return body;
+}
+
 #include "unity_keys.inc"
 #include "unity_input.inc"
 static void action_limits_read(project *p, const json *facts); // unity_actions.inc
@@ -6232,12 +6248,7 @@ static build_scenes read_build_scenes(project *p)
 {
     build_scenes b = {0};
     int capacity = 0;
-    char *dir = grab(p->project_length + 64);
-    memcpy(dir, p->assets, p->project_length);
-    strcpy(dir + p->project_length, "ProjectSettings/EditorBuildSettings.asset");
-    size_t size = 0;
-    char *body = disk_read(dir, &size);
-    free(dir);
+    char *body = settings_text(p, "EditorBuildSettings.asset");
     yaml_file f;
     if (!body || !yaml_read(body, &f)) {
         free(body);
@@ -6590,12 +6601,13 @@ static const char *const stamped_extensions[] = {".prefab", ".unity", ".meta", "
 #define STAMPED_EXTENSIONS ((int)(sizeof stamped_extensions / sizeof stamped_extensions[0]))
 
 // Build Settings, whose first scene the match starts with; Physics' and Physics 2D's settings, which the match falls by
-// (unity_physics.inc, unity_physics2d.inc); the Input Manager's, whose names the code reads (unity_input.inc); the
-// NavMeshes' agent types and areas (unity_navmeshes.inc); and the package's own page of the match's settings
-// (unity_match.inc). Not the game's components as Unity has them, which their YAML is read by: a build writes those, and
-// reads what the .purr files say of them (build.c, find_components)
+// (unity_physics.inc, unity_physics2d.inc); Tags and Layers, whose layers the code names (unity_physics.inc); the Input
+// Manager's, whose names it reads (unity_input.inc); the NavMeshes' agent types and areas (unity_navmeshes.inc); and the
+// package's own page of the match's settings (unity_match.inc). Not the game's components as Unity has them, which their
+// YAML is read by: a build writes those, and reads what the .purr files say of them (build.c, find_components)
 static const char *const stamped_files[] = {"ProjectSettings/EditorBuildSettings.asset", "ProjectSettings/DynamicsManager.asset",
-    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/InputManager.asset", "ProjectSettings/NavMeshAreas.asset", UNITY_MATCH_PATH};
+    "ProjectSettings/Physics2DSettings.asset", "ProjectSettings/TagManager.asset", "ProjectSettings/InputManager.asset",
+    "ProjectSettings/NavMeshAreas.asset", UNITY_MATCH_PATH};
 #define STAMPED_FILES ((int)(sizeof stamped_files / sizeof stamped_files[0]))
 
 void unity_assets_say_reads(const char *assets)
@@ -6651,7 +6663,7 @@ unsigned long long unity_assets_stamp(const char *assets)
     }
     // ...and the editor's unsaved copies
     char *unsaved = path_join(project, UNITY_UNSAVED_FOLDER);
-    if (disk_is_dir(unsaved)) disk_find(unsaved, ".unity", stamp_file, &h);
+    if (disk_is_dir(unsaved)) stamp_assets_in(&h, unsaved);
     free(unsaved);
     // ...and the project's packages: which there are, and what is in those that can change
     int count = 0;
