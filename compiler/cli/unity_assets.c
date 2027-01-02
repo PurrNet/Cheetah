@@ -4183,6 +4183,12 @@ static void field_said(const emitter *e, const owned *o, const char *path, text 
     puts_(out, e->field ? e->field->name : path);
 }
 
+// Whether `n` is an entity of the text being written: one with a name there, or a prefab's own root, which has none
+static bool entity_here(const emitter *e, const node *n)
+{
+    return n->emitted || n == e->root;
+}
+
 // A path from the prefab's root to `n`, as authored values name entities, or NULL for none.
 static char *path_to(const emitter *e, const node *n)
 {

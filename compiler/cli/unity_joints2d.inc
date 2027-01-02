@@ -399,7 +399,7 @@ static void physics2d_joints_write(emitter *e, node *n, const int depth)
         joint2d_plan plan;
         joint2d_plan_of(n, all[i], kinds[i], &plan);
         const int place = ++seen[kinds[i]];
-        if (!plan.type || (plan.connected && !plan.connected->emitted)) {
+        if (!plan.type || (plan.connected && !entity_here(e, plan.connected))) {
             free(plan.settings.s);
             free(plan.unsaid.s);
             free(plan.breakable.s);
