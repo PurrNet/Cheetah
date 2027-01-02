@@ -23,7 +23,7 @@ refused before Play, at its line, with what to write. This page is for what you 
 - A dedicated server runs on Windows, Linux or macOS.
 - The editor side runs on Windows 10, Ubuntu 20.04 or macOS 14 on Apple silicon, and newer.
 
-- **An Android build needs Google's Android NDK**, r21 or newer. The build looks for it in `ANDROID_NDK_HOME`, in the Android
+- **An Android build needs Google's Android NDK**, r23 or newer. The build looks for it in `ANDROID_NDK_HOME`, in the Android
   SDK at `ANDROID_HOME`, and where Android Studio puts it. Without one, set `PURR_ACCEPT_ANDROID_LICENSE=1` before you
   start Unity: that accepts [Google's license](https://developer.android.com/studio/terms), and the build downloads what
   it needs, once.

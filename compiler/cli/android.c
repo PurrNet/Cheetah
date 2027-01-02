@@ -162,7 +162,8 @@ typedef struct runtime_search {
 static void visit_clang(void *user, const char *version, const bool is_dir)
 {
     runtime_search *s = user;
-    if (!is_dir || s->found) return;
+    // r23's, clang 12's, is the first with the atomics that code for arm64 calls.
+    if (!is_dir || s->found || strtol(version, NULL, 10) < 12) return;
     char *clang = path_join(s->folder, version), *libraries = path_join(clang, "lib/linux");
     char *path = path_join(libraries, s->name);
     if (sys_exists(path)) s->found = path;
@@ -306,7 +307,7 @@ bool android_find_ndk(const char *root, android_ndk *ndk)
         const bool ok = ndk_at(prebuilt, ndk);
         free(prebuilt);
         if (ok) return true;
-        say_error("%s doesn't hold an NDK that builds for Android 10 (r21 or newer)", vars[i]);
+        say_error("%s doesn't hold an NDK that builds for Android 10 (r23 or newer)", vars[i]);
     }
     char *sdks[4];
     const int count = sdk_folders(sdks);
