@@ -452,33 +452,27 @@ static func parts_of(node: Node, who: String) -> Dictionary:
 	return out
 
 
-## What a node's PurrAnimator has that the match can't play as Godot does: {whose it is, for a warning: what it has}
-static func out_of_step(node: Node, who: String) -> Dictionary:
+## What a node's PurrAnimator has that the match can't play as Godot does: [[whose it is, for a warning, what it has], ...]
+static func out_of_step(node: Node, who: String) -> Array:
 	var tree := _tree_of(node)
 	var sm := _find_state_machine(tree.tree_root) if tree != null else null
-	var out := {}
+	var out := []
 	for name in (_collect_state_names(sm) if sm != null else []):
 		var what := _out_of_step(sm.get_node(name), name, _find_animation_player(node, tree))
 		if what != "":
-			out["%s's state %s" % [who, name]] = what
+			out.append(["%s's state %s" % [who, name], what])
 	var observed := []   # (from Godot 4.8 on)
 	for one: Dictionary in (tree.get_property_list() if sm != null else []):
 		if one.name.begins_with("parameters/") and one.name.ends_with("/observer") and tree.get(one.name) != null:
 			observed.append(one.name.trim_prefix("parameters/").trim_suffix("/observer"))
 	if not observed.is_empty():
-		out["%s's AnimationTree" % who] = "an Observer on %s, which hears nothing under a PurrAnimator. Read the blend position in code instead." % " and ".join(observed)
+		out.append(["%s's AnimationTree" % who, "an Observer on %s, which hears nothing under a PurrAnimator. Read the blend position in code instead." % " and ".join(observed)])
+	var moves := []
+	for name in (_collect_state_names(sm) if sm != null and not tree.deterministic else []):
+		_moves_of(sm.get_node(name), name, _find_animation_player(node, tree), moves)
+	if moves.any(func(one: Dictionary) -> bool: return one != moves[0]):
+		out.append(["%s's AnimationTree" % who, "Deterministic off, but in the match a bone that an animation doesn't move goes back to its rest. Give every animation tracks for the same bones."])
 	return out
-
-
-## Whether one of the animations that a node's PurrAnimator plays moves a bone or a node that another doesn't, which is where it
-## matters to the match whether its AnimationTree is Deterministic
-static func moves_apart(node: Node) -> bool:
-	var tree := _tree_of(node)
-	var sm := _find_state_machine(tree.tree_root) if tree != null else null
-	var all := []
-	for name in (_collect_state_names(sm) if sm != null else []):
-		_moves_of(sm.get_node(name), name, _find_animation_player(node, tree), all)
-	return all.any(func(one: Dictionary) -> bool: return one != all[0])
 
 
 static func _moves_of(state: AnimationNode, called: String, player: AnimationPlayer, all: Array) -> void:

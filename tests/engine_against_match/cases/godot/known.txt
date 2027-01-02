@@ -75,6 +75,8 @@
 2d/anim_fade_curve: differs: Xfade Curve does nothing
 3d/anim_fade_curve: differs: Xfade Curve does nothing
 2d/anim_part_left: differs: Godot puts what the playing animation leaves out at 0, 0 where there's no RESET, and the match where the scene has it
+2d/anim_part_left_kept: differs: with Deterministic off a bone stays where the animation before had it in Godot, and goes back to its rest in the match. The build says so
+3d/anim_part_left_kept: differs: with Deterministic off a bone stays where the animation before had it in Godot, and goes back to its rest in the match. The build says so
 3d/hitbox_on_a_bone_synced: differs: a body with Sync To Physics on a bone stays behind in Godot, and goes along in the match
 2d/anim_no_state_machine: refused: PGD0204
 3d/anim_no_state_machine: refused: PGD0204

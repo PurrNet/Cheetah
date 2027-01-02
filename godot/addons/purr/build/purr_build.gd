@@ -1500,11 +1500,10 @@ func _unplayed_settings(root: Node, node: Node, d: Dictionary, simulated: Dictio
 		var found := []
 		for one: Object in of[name].filter(func(one: Object) -> bool: return one != null):
 			found.append_array(PurrBuildSettings.changed(one, is_jolt()).filter(func(its: Array) -> bool:
-				return (ticks and one == node or its[0].name != "process_physics_priority") and (its[0].name != "deterministic" or PurrBuildAnimator.moves_apart(node))))
+				return ticks and one == node or its[0].name != "process_physics_priority"))
 		_say_settings(root, name, found)
-	var apart := PurrBuildAnimator.out_of_step(node, who)
-	for state: String in apart:
-		_say_alike(root, state, apart[state])
+	for apart: Array in PurrBuildAnimator.out_of_step(node, who):
+		_say_alike(root, apart[0], apart[1])
 	if node is TileMapLayer and node.tile_set != null and not d.get("body", {}).is_empty():
 		if not _alike.has(node.tile_set):
 			_alike[node.tile_set] = PurrBuildTiles.settings_changed(node.tile_set)
@@ -1602,8 +1601,8 @@ func bake_curves(root: Node, nodes: Array) -> void:
 		if its[1].has("without"):
 			# (Godot has it on too, and says nothing)
 			if its[1].kind == "disabled" and said[0].disabled:
-				_warn_of_animation(root, said[1].animation, "The RESET animation has no track for Disabled of %s, so the shape is on while %s plays. Add one, with Disabled on." % [
-					_named(root, said[0]), its[1].without])
+				_warn_of_animation(root, said[1].animation, ("The RESET animation has no track for Disabled of %s, so the shape is on while %s plays. Add one, with Disabled on."
+					if said[1].player.has_animation("RESET") else "There is no RESET animation, so %s is on while %s plays. Add one with a track for Disabled, on.") % [_named(root, said[0]), its[1].without])
 			its[1].erase("without")
 
 
