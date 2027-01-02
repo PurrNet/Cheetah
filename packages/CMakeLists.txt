@@ -529,6 +529,16 @@ purr_add_game(purr_box2d_one_way_grouped SOURCES box2d/bridge.c box2d/test/one_w
 target_include_directories(purr_box2d_one_way_grouped PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 target_link_libraries(purr_box2d_one_way_grouped PRIVATE purr_box2d)
 add_test(NAME purr_box2d_one_way_grouped COMMAND purr_box2d_one_way_grouped)
+# ...with a shape made again of other fields while it's let through, or while it stands there (box2d/test/one_way_resized.purr)
+purr_add_game(purr_box2d_one_way_resized SOURCES box2d/bridge.c box2d/test/one_way_resized.purr NAME one_way_resized
+    PACKAGES Box2D box2d/box2d.purr HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/one_way_resized_test.c)
+target_include_directories(purr_box2d_one_way_resized PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+target_link_libraries(purr_box2d_one_way_resized PRIVATE purr_box2d)
+if(TARGET purr_platform)
+    target_compile_definitions(purr_box2d_one_way_resized PRIVATE BOX2D_TEST_JOBS)
+    target_link_libraries(purr_box2d_one_way_resized PRIVATE purr_platform)
+endif()
+add_test(NAME purr_box2d_one_way_resized COMMAND purr_box2d_one_way_resized)
 # ...passed by rays and casts that ask to, as the bodies are let through (QueryFilter.oneWay; box2d/test/one_way_casts.purr)
 purr_add_game(purr_box2d_one_way_casts SOURCES box2d/bridge.c box2d/test/one_way_casts.purr NAME oneway_casts PACKAGES Box2D box2d/box2d.purr
     HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" box2d/test/one_way_casts_test.c)
