@@ -19,7 +19,6 @@
 
 #include "bake_navmeshes.h"
 
-#define NAVMESH_SETTINGS "ProjectSettings/NavMeshAreas.asset"
 #define NAVMESH_FILE "purrFile"
 
 // An object has a NavMeshSurface for each agent type: each is a component of its own here
@@ -161,11 +160,7 @@ static void navmeshes_settings(void)
 {
     if (navmeshes.settings_read) return;
     navmeshes.settings_read = true;
-    text path = {0};
-    put(&path, navmeshes.p->assets, navmeshes.p->project_length);
-    puts_(&path, NAVMESH_SETTINGS);
-    char *body = disk_read(path.s, NULL);
-    free(path.s);
+    char *body = settings_text(navmeshes.p, "NavMeshAreas.asset");
     yaml_file f;
     if (body && yaml_read(body, &f)) {
         for (int d = 0; d < f.count; d++) {
