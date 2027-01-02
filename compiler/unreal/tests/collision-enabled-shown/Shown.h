@@ -15,11 +15,14 @@ public:
 	UPROPERTY(VisibleAnywhere) UBoxComponent* Hull;
 	UPROPERTY() bool bUp = false;
 	SIMULATE() void Step() { Shield->SetCollisionEnabled(bUp ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision); }
+	SIMULATE() void Hide() { Shield->SetGenerateOverlapEvents(bUp); }
 	virtual void Tick(float DeltaTime) override
 	{
 		Hull->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Shield->SetHiddenInGame(!bUp);
 		Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Hull->SetGenerateOverlapEvents(Shield->GetGenerateOverlapEvents());
+		Shield->SetGenerateOverlapEvents(false);
 	}
 	virtual void BeginPlay() override { this->Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision); }
 };

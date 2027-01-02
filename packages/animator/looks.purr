@@ -38,16 +38,6 @@ bool Swaps(Controller c, int set)
     return false;
 }
 
-// The looks' sets, and after them those of what clips set of the match, where those are left by set too (KeptCurveOf)
-int SetsOf(Controller c)
-{
-#if PACKAGE_NAMED_curveSets
-    return c.mixesLooks ? c.lookSets : c.lookSets + c.curveSets;
-#else
-    return c.lookSets;
-#endif
-}
-
 // Whether a motion always sets it: all of a tree's clips do
 bool Sets(Controller c, int motion, int set, int depth = 0)
 {
@@ -133,7 +123,7 @@ void KeepOf(Controller c, mut Animated a, int layer, LayerPlay l, int entered, f
     var weight = layer == 0 ? 1 : Math.Saturate(a.weights[layer]);
     if (weight <= 0 || Adds(c.layers[layer].blending)) return;
     var puts = PutsBack(c, a, layer, entered);
-    for (var set = 0; set < SetsOf(c); set++)
+    for (var set = 0; set < c.lookSets; set++)
     {
         if (entered >= 0 && Sets(c, MotionOf(c, layer, entered), set)) continue;
         mut List<Leaf> now = [];

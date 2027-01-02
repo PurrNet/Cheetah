@@ -24,7 +24,7 @@ Wrong.h:28:13: error: PUE0007: a UPurrAnimatorComponent has no PlayAnimMontage
 Wrong.h:29:13: error: PUE0007: a UPurrAnimatorComponent has no GetAnimInstance
    29 | 		Animator->GetAnimInstance();
       | 		          ^
-      = note: the match reads the Animation Blueprint's states and variables, and never runs its AnimInstance. Animator->SetFloat(TEXT("Speed"), Speed) sets a variable
+      = note: the match reads the Animation Blueprint's states and variables, and never runs its AnimInstance. Animator->SetFloat(TEXT("Speed"), Speed) sets a variable, and Animator->GetCurveValue(TEXT("Reach")) reads a curve
 Wrong.h:30:13: error: PUE0007: a UPurrAnimatorComponent has no SetVector
    30 | 		Animator->SetVector(TEXT("Way"), FVector(1, 0, 0));
       | 		          ^

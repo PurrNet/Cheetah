@@ -1444,6 +1444,7 @@ FPurrLevelText FPurrBuild::LevelText(UWorld* Level, const TArray<FString>& Field
 	Bodies.bResizes = Fields.Contains(TEXT("resizes"));
 	Bodies.bSizes = Fields.Contains(TEXT("sizes"));
 	Bodies.bSwitches = Fields.Contains(TEXT("switches"));
+	Bodies.bOverlaps = Fields.Contains(TEXT("overlaps"));
 	Bodies.bPlaces = Fields.Contains(TEXT("places"));
 	Writer.bPlacesOn = Fields.Contains(TEXT("places-on"));
 	Writer.bMovesOn = Fields.Contains(TEXT("moves-on"));

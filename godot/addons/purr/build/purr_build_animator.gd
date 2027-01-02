@@ -452,33 +452,27 @@ static func parts_of(node: Node, who: String) -> Dictionary:
 	return out
 
 
-## What a node's PurrAnimator has that the match can't play as Godot does: {whose it is, for a warning: what it has}
-static func out_of_step(node: Node, who: String) -> Dictionary:
+## What a node's PurrAnimator has that the match can't play as Godot does: [[whose it is, for a warning, what it has], ...]
+static func out_of_step(node: Node, who: String) -> Array:
 	var tree := _tree_of(node)
 	var sm := _find_state_machine(tree.tree_root) if tree != null else null
-	var out := {}
+	var out := []
 	for name in (_collect_state_names(sm) if sm != null else []):
 		var what := _out_of_step(sm.get_node(name), name, _find_animation_player(node, tree))
 		if what != "":
-			out["%s's state %s" % [who, name]] = what
+			out.append(["%s's state %s" % [who, name], what])
 	var observed := []   # (from Godot 4.8 on)
 	for one: Dictionary in (tree.get_property_list() if sm != null else []):
 		if one.name.begins_with("parameters/") and one.name.ends_with("/observer") and tree.get(one.name) != null:
 			observed.append(one.name.trim_prefix("parameters/").trim_suffix("/observer"))
 	if not observed.is_empty():
-		out["%s's AnimationTree" % who] = "an Observer on %s, which hears nothing under a PurrAnimator. Read the blend position in code instead." % " and ".join(observed)
+		out.append(["%s's AnimationTree" % who, "an Observer on %s, which hears nothing under a PurrAnimator. Read the blend position in code instead." % " and ".join(observed)])
+	var moves := []
+	for name in (_collect_state_names(sm) if sm != null and not tree.deterministic else []):
+		_moves_of(sm.get_node(name), name, _find_animation_player(node, tree), moves)
+	if moves.any(func(one: Dictionary) -> bool: return one != moves[0]):
+		out.append(["%s's AnimationTree" % who, "Deterministic off, but in the match a bone that an animation doesn't move goes back to its rest. Give every animation tracks for the same bones."])
 	return out
-
-
-## Whether one of the animations that a node's PurrAnimator plays moves a bone or a node that another doesn't, which is where it
-## matters to the match whether its AnimationTree is Deterministic
-static func moves_apart(node: Node) -> bool:
-	var tree := _tree_of(node)
-	var sm := _find_state_machine(tree.tree_root) if tree != null else null
-	var all := []
-	for name in (_collect_state_names(sm) if sm != null else []):
-		_moves_of(sm.get_node(name), name, _find_animation_player(node, tree), all)
-	return all.any(func(one: Dictionary) -> bool: return one != all[0])
 
 
 static func _moves_of(state: AnimationNode, called: String, player: AnimationPlayer, all: Array) -> void:
@@ -487,10 +481,14 @@ static func _moves_of(state: AnimationNode, called: String, player: AnimationPla
 			_moves_of(state.call("get_blend_point_node", i), "%s_%d" % [called, i], player, all)
 	elif state is AnimationNodeAnimation:
 		var anim := _lookup_animation(player, _animation_of(state, called))
+		var base := player.get_node_or_null(player.root_node) if player != null else null
 		var moves := {}
 		for t in (anim.get_track_count() if anim != null else 0):
 			var path := anim.track_get_path(t)
 			var type := anim.track_get_type(t)
+			var at := base.get_node_or_null(NodePath(path.get_concatenated_names())) if base != null else null
+			if at != null and PurrBuild._is_shape(at):   # (whose place is set as its size is: PurrLowerCurves)
+				continue
 			if anim.track_is_enabled(t) and (type in [Animation.TYPE_POSITION_3D, Animation.TYPE_ROTATION_3D, Animation.TYPE_SCALE_3D] or (type in [Animation.TYPE_VALUE, Animation.TYPE_BEZIER]
 					and path.get_subname_count() > 0 and (path.get_subname(0) in PurrBuild.MOVED_BY_TRACK or str(path.get_subname(0)).begins_with("bones/")))):
 				moves["%s %s" % [type, path]] = true
@@ -1472,9 +1470,12 @@ static func _tree_of(node: Node) -> AnimationTree:
 	return _find_animation_tree(node, purr_anim) if purr_anim != null else null
 
 
-## Whether a PurrAnimator of a scene plays `player`, whose Call Method keys are the match's then
-static func plays(root: Node, player: AnimationPlayer) -> bool:
-	return ([root] + root.find_children("*", "", true, false)).any(func(node: Node) -> bool: return played_by(node) == player)
+## The node of a scene whose PurrAnimator plays `player`, whose Call Method keys are the match's then; null for none
+static func who_plays(root: Node, player: AnimationPlayer) -> Node:
+	for node: Node in [root] + root.find_children("*", "", true, false):
+		if played_by(node) == player:
+			return node
+	return null
 
 
 ## The AnimationPlayer that a node's PurrAnimator plays, null for none

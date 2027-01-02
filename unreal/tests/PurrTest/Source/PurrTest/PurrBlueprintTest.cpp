@@ -4608,6 +4608,7 @@ static void CheckAlso(UGameInstance* Game, UPurrMatch* Match, UWorld* World, con
 		{ TEXT("Avoidance"), [&] { if (!Only.IsEmpty()) CheckAvoidance(Match, World); } }, // Else it was the third
 		{ TEXT("Result"), [&] { CheckResult(Match, World); } },
 		{ TEXT("Animators"), [&] { CheckAnimators(Match, World); } },
+		{ TEXT("AnimCurves"), [&] { CheckAnimCurves(Match, World); } },
 		{ TEXT("Timers"), [&] { CheckTimers(Match, World); } },
 		{ TEXT("Macros"), [&] { CheckMacros(Match, World); } },
 		{ TEXT("Searches"), [&] { CheckSearches(Match, World); } },

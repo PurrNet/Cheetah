@@ -62,6 +62,7 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 			ties[over] = true
 		elif n.get("leaves", false) and _has_heights(n):
 			ties[n.path] = true
+	linked.merge(PurrLowerCurves.named(nodes))
 	# In a game that disables nodes, what each is under for that (PurrLowerOff): each it takes a line to say of has a name
 	var turned: Dictionary = PurrLowerOff.placed(nodes, false) if lower.turns else {}
 	for n: Dictionary in nodes:
@@ -173,6 +174,8 @@ static func lines(lower: RefCounted, nodes: Array, says: Dictionary) -> PackedSt
 	for n: Dictionary in nodes:
 		if not n.has("joint") and names.has(n.path):
 			out.append_array(says.links.call(n, names))
+	for its: Array in lower.curves.by_others(lower, nodes, names):
+		out.append("%s.Add(%s);" % its)
 	for path: String in turned:
 		if names.has(path):
 			out.append_array(PurrLowerOff.links(names[path], turned[path], PurrLowerCarried.up(by[path]), names))
@@ -322,6 +325,8 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 			var of: String = names[n.path] if one.loose and holder != ROOT else ROOT   # what its shapes past the first of a kind go with
 			if _more(lower, says, one, names, of) and of != ROOT:
 				_holds(lower, one)
+	for its: Array in lower.curves.by_others(lower, [by["."]] + nodes, names):
+		_entity(top, its[0].trim_prefix(ROOT)).append(its[1])
 	var held := []   # what goes where the root is put after the spawn, its bodies and then its joints: [its name, its parts]
 	for its: String in bodies:
 		held.append([bodies[its].name, there[its].parts])
@@ -352,6 +357,13 @@ static func tree(lower: RefCounted, called: String, path: String, nodes: Array, 
 	return _written(top, "prefab " + called, "")
 
 
+# The parts of the entity of a prefab's text that is named `part_1.shape_0` from its root: "" for the root's own
+static func _entity(one: Dictionary, name: String) -> Array:
+	for its in name.split(".", false):
+		one = one.under[one.under.find_custom(func(under: Dictionary) -> bool: return under.name == its)]
+	return one.parts
+
+
 # A node described from the scene's root, as far from it as it is where the root has no scale
 static func _at_scale(n: Dictionary, scale: Variant) -> Dictionary:
 	return n if scale == scale / scale else n.merged({"position": n.position / scale}, true)
@@ -360,7 +372,7 @@ static func _at_scale(n: Dictionary, scale: Variant) -> Dictionary:
 # What a node has beside its place, its classes' components first
 static func _beside(lower: RefCounted, says: Dictionary, n: Dictionary, names: Dictionary, parts: Array, placed := false) -> void:
 	parts.append_array(says.values.call(n))
-	for said: String in [_walked(lower, n), lower.navigation.agent(n)]:
+	for said: String in [lower.curves.component(lower, n, names, n.path) if PurrLowerCurves.by_itself(n) else "", _walked(lower, n), lower.navigation.agent(n)]:
 		if said != "":
 			parts.append(said)
 	parts.append_array(owner(lower, n, names, placed))

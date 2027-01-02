@@ -238,6 +238,45 @@ static bool told(const int i, const int hash, const float time, const float weig
     return false;
 }
 
+static bool shares(const int i, const float share)
+{
+    const float is = ((const Animator_ShownClip *)purr_list_at(local.Screen.clips, i, sizeof(Animator_ShownClip)))->share;
+    if (fabsf(is - share) < 1e-3f) return true;
+    printf("    clip %d is %g of its layer, not %g\n", i, (double)is, (double)share);
+    return false;
+}
+
+// A layer that comes in or goes by its weight does so alone: its clips are as much of it as they were
+PURR_TEST(a_layers_weight_is_told_beside_its_clips)
+{
+    start();
+    now.Asked.shares = true;
+    play(1, 1, 0); // (a state of the other controller's)
+    tick();
+    tick();
+    PURR_CHECK(frame(1, AT(3, 0, 0), AT(3, 0, 0)) && purr_list_count(local.Screen.clips) == 1 && told(0, 1, 3, 1) && shares(0, 1));
+    now.Asked.weight = 0.5f;
+    tick();
+    purr_frame(&now, &before, 0.5f, NULL, NULL, 1.0f, &local, &views);
+    PURR_CHECK(purr_list_count(local.Screen.clips) == 3 && told(1, 0, 0, 0.25f) && shares(0, 1) && shares(2, 1));
+    now.Asked.weight = 1;
+    tick();
+    purr_frame(&now, &before, 0.5f, NULL, NULL, 1.0f, &local, &views);
+    PURR_CHECK(purr_list_count(local.Screen.clips) == 3 && told(1, 0, 0, 0.75f) && shares(2, 1));
+    play(2, 1, 0); // A cut in it, and then out with it
+    tick();
+    purr_frame(&now, &before, 0.5f, NULL, NULL, 1.0f, &local, &views);
+    PURR_CHECK(purr_list_count(local.Screen.clips) == 3 && told(1, 0, 0, 1) && told(2, 1, 0.5f, 1) && shares(2, 1));
+    now.Asked.weight = 0;
+    tick();
+    purr_frame(&now, &before, 0.25f, NULL, NULL, 1.0f, &local, &views);
+    PURR_CHECK(purr_list_count(local.Screen.clips) == 3 && told(1, 0, 0, 0.75f) && shares(2, 1));
+    tick();
+    purr_frame(&now, &before, 0.5f, NULL, NULL, 1.0f, &local, &views);
+    PURR_CHECK(purr_list_count(local.Screen.clips) == 1 && shares(0, 1));
+    stop();
+}
+
 PURR_TEST(the_clips_told_are_between_ticks_too)
 {
     start();

@@ -91,6 +91,7 @@ collisions/changed/actor_off_and_on: differs: the page says so: SetActorEnableCo
 collisions/changed/destroy: differs: the page says so: Other is null for one that's gone, and it's told a tick later
 collisions/zones/is_destroyed: differs: the page says so: Other is null for one that's gone, and it's told a tick later
 collisions/zones/starts_inside: differs: Unreal's own: it says nothing of what is in a trigger as the level begins
+collisions/zones/goes_deaf_still: differs: the page says so: events turned on again tell of what is inside in that tick, in Unreal once one of the two moves
 collisions/hits/slides: differs: a sliding box catches on the seam of two floor tiles, and is thrown 16 cm up
 
 # Constraints

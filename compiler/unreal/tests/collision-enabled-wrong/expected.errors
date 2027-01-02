@@ -49,28 +49,38 @@ Wrong.cpp:15:8: error: PUE0007: a UPurrBodyComponent has no SetCollisionEnabled
    15 | 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
       | 	      ^
       = note: write SetActorEnableCollision(false), which takes the Actor's body out of the match until it's true again, or turn one component off by its own name: Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-Wrong.cpp:20:2: error: PUE0006: a UPROPERTY of a collision component is the one its class or Details gives it, and simulated code can't make it another
-   20 | 	Shield = Own;
+Wrong.cpp:16:10: error: PUE0005: it takes 1 value, not 0
+   16 | 	Shield->SetGenerateOverlapEvents();
+      | 	        ^
+Wrong.cpp:17:10: error: PUE0005: it takes 0 values, not 1
+   17 | 	Shield->GetGenerateOverlapEvents(true);
+      | 	        ^
+Wrong.cpp:18:8: error: PUE0007: a UPurrBodyComponent has no SetGenerateOverlapEvents
+   18 | 	Body->SetGenerateOverlapEvents(false);
+      | 	      ^
+      = note: ask one component by its own name: Shield->SetGenerateOverlapEvents(false)
+Wrong.cpp:23:2: error: PUE0006: a UPROPERTY of a collision component is the one its class or Details gives it, and simulated code can't make it another
+   23 | 	Shield = Own;
       | 	^
       = note: keep it in a local: UPrimitiveComponent* Which = bLeft ? Left : Right;, or a bool that says which
-Wrong.cpp:21:15: error: PUE0005: a UPrimitiveComponent* isn't a AWrong*
-   21 | 	AWrong* Me = Shield;
+Wrong.cpp:24:15: error: PUE0005: a UPrimitiveComponent* isn't a AWrong*
+   24 | 	AWrong* Me = Shield;
       | 	             ^
       = note: a component is no Actor: Shield->GetOwner() is the Actor it's on, and GetOwner<AWrong>() that as one, or nullptr
-Wrong.cpp:23:30: error: PUE0005: a collision component is only that in simulated code, whatever class it's of, so there's nothing to Cast
-   23 | 	UPrimitiveComponent* What = Cast<UPrimitiveComponent>(Other);
+Wrong.cpp:26:30: error: PUE0005: a collision component is only that in simulated code, whatever class it's of, so there's nothing to Cast
+   26 | 	UPrimitiveComponent* What = Cast<UPrimitiveComponent>(Other);
       | 	                            ^
       = note: name the component itself in a UPROPERTY of the class that has it, UPROPERTY() UBoxComponent* Shield;, and write Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-Wrong.cpp:28:25: error: PUE0002: the match knows a collision component, a UBoxComponent, by the UPROPERTY that names it, and can't look for one
-   28 | 	UBoxComponent* First = FindComponentByClass<UBoxComponent>();
+Wrong.cpp:31:25: error: PUE0002: the match knows a collision component, a UBoxComponent, by the UPROPERTY that names it, and can't look for one
+   31 | 	UBoxComponent* First = FindComponentByClass<UBoxComponent>();
       | 	                       ^
       = note: name the component itself in a UPROPERTY of the class that has it, UPROPERTY() UBoxComponent* Shield;, and write Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-Wrong.cpp:30:2: error: PUE0002: the match knows a collision component, a UPrimitiveComponent, by the UPROPERTY that names it, and can't look for one
-   30 | 	GetComponents(All);
+Wrong.cpp:33:2: error: PUE0002: the match knows a collision component, a UPrimitiveComponent, by the UPROPERTY that names it, and can't look for one
+   33 | 	GetComponents(All);
       | 	^
       = note: name the component itself in a UPROPERTY of the class that has it, UPROPERTY() UBoxComponent* Shield;, and write Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-Wrong.cpp:31:34: error: PUE0002: the match knows a collision component, a UPrimitiveComponent, by the UPROPERTY that names it, and can't look for one
-   31 | 	for (UPrimitiveComponent* One : Match::FindAll<UPrimitiveComponent>()) Hp++;
+Wrong.cpp:34:34: error: PUE0002: the match knows a collision component, a UPrimitiveComponent, by the UPROPERTY that names it, and can't look for one
+   34 | 	for (UPrimitiveComponent* One : Match::FindAll<UPrimitiveComponent>()) Hp++;
       | 	                                ^
       = note: name the component itself in a UPROPERTY of the class that has it, UPROPERTY() UBoxComponent* Shield;, and write Shield->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 Wrong.h:35:37: error: PUE0003: a VIEW_CALL can't be handed UPrimitiveComponent* Which

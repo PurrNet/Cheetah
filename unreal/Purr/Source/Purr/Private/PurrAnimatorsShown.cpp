@@ -68,6 +68,8 @@ void FPurrAnimators::Learn(const purr_unreal_api& Api, purr_unreal_match* Match,
 	for (int32 i = 0; i < 3; i++) KeyAt[i] = Field(Key, OfKey[i], 4);
 	const char* const OfClip[] = { "hash", "layer", "weight", "time" };
 	for (int32 i = 0; i < 4; i++) ClipAt[i] = Field(Clip, OfClip[i], 4);
+	purr_unreal_field Share = {}; // Only where the game has an Animation Blueprint
+	ClipAt[4] = Api.field(Match, Clip, "share", &Share) && Share.size == 4 ? Share.offset : ClipAt[2];
 	if (!bAll)
 	{
 		UE_LOG(LogPurr, Error, TEXT("The match's animators aren't laid out as this plugin reads them, so none is shown. Its purr is of another version: clear Editor Preferences > Plugins > PurrNet Cheetah > Purr Path to use the plugin's own."));
@@ -102,6 +104,24 @@ void FPurrAnimators::Learn(const purr_unreal_api& Api, purr_unreal_match* Match,
 				}
 			}
 			Names->Slots.FindOrAdd(Words[1]).Add(MoveTemp(Slot));
+		}
+		else if (Count >= 10 && Words[0] == TEXT("curves")) // curves <Animation Blueprint> <index> <kind> <layer> <first> <count> <weight> <weighs> <fades> then <which> <curve> for each that is one's alone
+		{
+			TArray<Purr::FAnimatorNames::FMixed>& Nodes = Names->Curves.FindOrAdd(Words[1]);
+			const int32 Index = FMath::Clamp(FCString::Atoi(*Words[2]), 0, 65535);
+			Nodes.SetNum(FMath::Max(Nodes.Num(), Index + 1));
+			Purr::FAnimatorNames::FMixed& Node = Nodes[Index];
+			Node.Kind = Words[3];
+			Node.Layer = FCString::Atoi(*Words[4]);
+			Node.First = FCString::Atoi(*Words[5]);
+			Node.Count = FCString::Atoi(*Words[6]);
+			Node.Weight = FCString::Atof(*Words[7]);
+			Node.Weighs = FCString::Atoi(*Words[8]);
+			Node.Fades = FCString::Atoi(*Words[9]);
+			for (int32 i = 10; i + 1 < Count; i += 2)
+			{
+				Node.Only.Add(*Words[i + 1], FCString::Atoi(*Words[i]));
+			}
 		}
 	}
 }
@@ -200,9 +220,12 @@ void FPurrAnimators::Read(const purr_unreal_api& Api, purr_unreal_match* Match, 
 				Is->Pose[i] = FTransform(FQuat(Turn).GetNormalized(), FVector(Place), FVector(Scale));
 			});
 		}
-		Each(Here, Clips, [&](int32 Count) { Is->Clips.SetNum(Count); }, [&](int32 i, const uint8* Item)
+		Is->Fades.Reset();
+		Each(Here, Clips, [&](int32 Count) { Is->Clips.Reset(Count); }, [&](int32, const uint8* Item)
 		{
-			Is->Clips[i] = { Take<int32>(Item + ClipAt[0]), Take<int32>(Item + ClipAt[1]), Take<float>(Item + ClipAt[2]), Take<float>(Item + ClipAt[3]) };
+			const Purr::FAnimatorShown::FClip One = { Take<int32>(Item + ClipAt[0]), Take<int32>(Item + ClipAt[1]), Take<float>(Item + ClipAt[2]), Take<float>(Item + ClipAt[3]), Take<float>(Item + ClipAt[4]) };
+			if (One.Hash) Is->Clips.Add(One);
+			else Is->Fades.Add(One.Layer, One.Weight);
 		});
 		Out.Add({ Actor, Is });
 	}

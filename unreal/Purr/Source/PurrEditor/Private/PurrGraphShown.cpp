@@ -419,10 +419,21 @@ const UK2Node_VariableGet* FPurrShownGraphs::Given(const UEdGraphPin* Pin)
 	return From ? Cast<UK2Node_VariableGet>(From->GetOwningNode()) : nullptr;
 }
 
+FString FPurrShownGraphs::NotMet() const
+{
+	return FString::Printf(TEXT("%s is this machine's, and what the match meets of this component is the match's: it does nothing here. %s"), *At.Event, *Ends(TEXT("Do this")));
+}
+
 void FPurrShownGraphs::Look(const UEdGraphNode* Node)
 {
 	if (const UK2Node_VariableSet* Set = Cast<UK2Node_VariableSet>(Node))
 	{
+		FString Before, Is;
+		if (Set->GetVarName() == TEXT("bGenerateOverlapEvents") && On(Set, Before, Is)) // Said only of one the match's graphs name
+		{
+			Put(Set, Before + Is + TEXT("SetGenerateOverlapEvents(false);"), NotMet());
+			return;
+		}
 		Sets(Set, Set);
 		return;
 	}
@@ -578,7 +589,7 @@ void FPurrShownGraphs::Look(const UEdGraphNode* Node)
 	}
 	if (Of == UPrimitiveComponent::StaticClass() && Name == TEXT("SetCollisionEnabled")) // Said only of one the match's graphs turn
 	{
-		Put(Node, Before + Is + TEXT("SetCollisionEnabled(ECollisionEnabled::NoCollision);"), FString::Printf(TEXT("%s is this machine's, and what the match meets of this component is the match's: it does nothing here. %s"), *At.Event, *Ends(TEXT("Do this"))));
+		Put(Node, Before + Is + TEXT("SetCollisionEnabled(ECollisionEnabled::NoCollision);"), NotMet());
 		return;
 	}
 	if ((Of == UBoxComponent::StaticClass() || Of == USphereComponent::StaticClass() || Of == UCapsuleComponent::StaticClass()) && Name.StartsWith(TEXT("Set")) && Name != TEXT("SetLineThickness"))

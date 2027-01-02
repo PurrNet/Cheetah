@@ -140,6 +140,7 @@ private:
 		TWeakObjectPtr<UActorComponent> Component; // None until its Actor's Blueprint has made it
 		uint64 Which = 0;
 		int32 Enabled = -1; // ECollisionEnabled, as the match has it. -1 where Unreal's own collision is off here
+		TOptional<bool> Overlaps; // Its Generate Overlap Events, where its code turns one's off or on
 		TOptional<FVector3f> Size; // How big it is, as UPrimitiveComponent of the match has it, where its code sizes one
 		TOptional<FTransform3f> At; // Where it is on what it's attached to, where its code moves one: never its Actor's root
 		bool bMoves = true; // To where the match has it, once each time that's another: what this machine does with it between is its own
@@ -287,7 +288,7 @@ private:
 	uint32 SwitchClass = 0;                      // Which of those followed they are
 	uint32 SwitchType = PURR_UNREAL_NONE;        // None where the code turns none, or Unreal's collision is off here
 	uint32 PlaceType = PURR_UNREAL_NONE;         // None where the code moves none. Else each of SwitchType has it too
-	purr_unreal_field SwitchWhich = {}, SwitchEnabled = {}, SwitchSize = {}; // The last of no size where no code sizes one
+	purr_unreal_field SwitchWhich = {}, SwitchEnabled = {}, SwitchSize = {}, SwitchOverlaps = {}; // The last two of no size where no code sizes one, or turns its events
 	purr_unreal_field PlaceWhich = {}, PlaceAt = {}, PlaceTurn = {}, PlaceScale = {}, PlaceKept = {};
 	void ReadSwitch(FTrackedSwitch& To, const uint8* From) const;
 	void ReadPlace(FTrackedSwitch& To, const uint8* From) const;

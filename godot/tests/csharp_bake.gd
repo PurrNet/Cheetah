@@ -1793,6 +1793,9 @@ var stats__own := 6
 		+ "worth = [Duel.Team(2): 0.5], stats = Duel.Stats { armor = 3.5, inner = Duel.Inner { small = 8 } }, spare_ = 5, stats__own = 6 }"
 	_check("a .purr component's node in a C# game: its component, with every kind of value the Inspector set",
 		build.diagnostics.is_empty() and nodes.size() == 1 and written.contains(wanted), str(build.diagnostics) + written)
+	var held: Dictionary = PurrBuildCSharp._read_chain(root, own, by_path.values()[0], by_path, {}, shapes, {})[0]
+	_check("...and what an animation can set of it, the fields of a struct each by its own name", held.typed.get("stats__inner__small") == ["stats.inner.small", "", false]
+		and held.typed.get("stats__own") == ["stats__own", "", false] and held.typed.get("at") == ["at", "", false] and not held.typed.has("stats"), str(held.typed))
 	root.free()
 
 

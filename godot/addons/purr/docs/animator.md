@@ -43,8 +43,15 @@ turn on the `PurrAnimator`'s **Apply Root Motion**. A plain node and a body move
 **To put a hitbox on a bone**, add a `BoneAttachment3D` to the `Skeleton3D`, choose its bone, and put an
 `AnimatableBody3D` with its shape under it. A ray in simulated code meets it where the match has the bone.
 
-**To turn a hitbox on for part of a swing**, set its shape's `disabled` from a [Call Method key](#clip-events). A track that
-sets `disabled` or an area's `monitoring` does nothing in the match, and the build warns you of it.
+**To turn a hitbox on for part of a swing**, animate its `CollisionShape3D`'s **Disabled**, as you would without Cheetah, or its
+`Area3D`'s **Monitoring**. An animation can move the shape and change its size too. It has to be on for at least one tick to hit
+anything, and the build tells you where it isn't.
+
+**Give your `RESET` animation the same track**, with **Disabled** on. An `AnimationTree` is **Deterministic** unless you turn that
+off: what an animation doesn't set goes back to `RESET`'s value, or to 0 without one, and the hitbox is on.
+
+**An animation can set fields of your simulated node**: numbers, bools, enums, vectors and colors. Read them in a function that
+runs [after the animation](#move-a-bone) to get this tick's value.
 
 **In 2D**, the steps are the same, and the bones are the nodes your animations move: the `Bone2D`s of a `Skeleton2D`, or
 plain `Node2D`s and `Sprite2D`s for a cutout character. Keep them under the simulated node. A hitbox is an
