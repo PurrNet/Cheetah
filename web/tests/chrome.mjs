@@ -7,7 +7,7 @@ import { mkdirSync, rmSync } from 'node:fs';
  * of the page's comes to (awaited where it's a promise), `problems` what the page threw or warned of since `open`.
  */
 export async function openChrome(browser, profile, flags = []) {
-    rmSync(profile, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     mkdirSync(profile, { recursive: true });
     const child = spawn(browser, [
         '--headless', '--mute-audio', '--no-first-run', '--no-default-browser-check', '--disable-extensions',

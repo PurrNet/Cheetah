@@ -71,7 +71,7 @@ async function played(): Promise<Played> {
     const sim = await stage.load();
     const ready = now();
     const inner = sim as unknown as Record<string, unknown>;
-    const page = inner.page as Record<string, () => void>;
+    const host = (inner.page as { host: Record<string, () => void> }).host;
     const step = () => {
         clock += STEP;
         sim.frame();
@@ -92,7 +92,7 @@ async function played(): Promise<Played> {
         await breathe();
     }
     // The frame's parts, by the calls it makes
-    wrap(page, "frame", "program");
+    wrap(host, "frame", "program");
     wrap(inner.packet as Record<string, () => void>, "parse", "read");
     wrap(inner as Record<string, () => void>, "hear", "heard");
     if (inner.placeFrame) wrap(inner as Record<string, () => void>, "placeFrame", "show"); // Before the events are heard
