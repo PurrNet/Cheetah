@@ -11,9 +11,9 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import MagicString from "magic-string";
-import type { Logger, Plugin, ResolvedConfig, ViteDevServer, WebSocketClient } from "vite";
+import type { HtmlTagDescriptor, IndexHtmlTransformContext, Logger, Plugin, ResolvedConfig, ViteDevServer, WebSocketClient } from "vite";
 import { authenticatorFile, namedInPage } from "./authenticator.js";
 import { BuildCache, outputFiles, toolKey } from "./cache.js";
 import { PUBLISHER, register, SignIn } from "./consensus.js";
@@ -612,6 +612,34 @@ export default function purr(options: PurrOptions = {}): Plugin {
         return { code: s.toString(), map: s.generateMap({ hires: true, source: id.split("?")[0]!, includeContent: true }) };
     }
 
+    /**
+     * Has a built page that starts with the game name the game's files itself. Only the page's scripts do otherwise: purr.js was
+     * asked for once they had come and run, and the program, the largest, once purr.js had. A page that imports the game
+     * later (`await import("./game.js")` after a menu) asks for them then.
+     */
+    function gameAhead({ path, chunk, bundle }: IndexHtmlTransformContext): HtmlTagDescriptor[] {
+        // A project that turned Vite's own preloads off, or says itself where each file is, has its page as it wrote it
+        if (!chunk || !bundle || config.build.modulePreload === false || config.experimental.renderBuiltUrl) return [];
+        const game = join(out, "game.js"), seen = new Set<string>();
+        const starts = (name: string): boolean => {
+            if (seen.has(name)) return false;
+            seen.add(name);
+            const part = bundle[name];
+            return part?.type === "chunk" && (Object.keys(part.modules).some(id => pathKey(id.split("?")[0]!) === pathKey(game)) || part.imports.some(starts));
+        };
+        if (!starts(chunk.fileName)) return [];
+        const own = new Set([...readFileSync(game, "utf8").matchAll(/new URL\("\.\/([^"]+)", import\.meta\.url\)/g)].map(file => file[1]!));
+        const tags: HtmlTagDescriptor[] = [];
+        for (const file of Object.values(bundle)) {
+            if (file.type !== "asset" || !file.names.some(name => own.has(basename(name)))) continue;
+            const href = config.base === "" || config.base === "./" ? posix.relative(posix.dirname(path), `/${file.fileName}`) : config.base + file.fileName;
+            // As purr.js and the page ask for them: asked for otherwise, they'd be downloaded twice
+            const how = file.fileName.endsWith(".js") ? { as: "script" } : { as: "fetch", crossorigin: true };
+            tags.push({ tag: "link", attrs: { rel: "preload", ...how, href }, injectTo: "head" });
+        }
+        return tags;
+    }
+
     return {
         name: "@purrnet/vite",
         enforce: "pre",
@@ -797,8 +825,8 @@ export default function purr(options: PurrOptions = {}): Plugin {
             });
         },
 
-        transformIndexHtml() {
-            if (config.command !== "serve") return undefined;
+        transformIndexHtml(_html, page) {
+            if (config.command !== "serve") return gameAhead(page);
             return [
                 // Known before any module of the page's: an invite's `?join=` opens its room as the game's program starts
                 { tag: "script", children: "globalThis.PURR_DEV_SERVER = true;", injectTo: "head-prepend" as const },
