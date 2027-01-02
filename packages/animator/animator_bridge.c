@@ -103,6 +103,7 @@ typedef struct layer_play {
     float since;
     float next_since;
     bool hidden;
+    bool refers;
 } layer_play;
 
 typedef struct under_play {
@@ -118,6 +119,7 @@ typedef struct under_play {
     float duration;
     float since;
     bool fresh;
+    bool refers;
 } under_play;
 _Static_assert(sizeof(layer_play) == 92, "layer_play ABI changed");
 _Static_assert(sizeof(under_play) == 48, "under_play ABI changed");
@@ -1246,7 +1248,7 @@ static uint32_t pose_key(const int32_t controller, const float *values, const in
         out += sizeof lk;
     }
     for (int32_t i = 0; i < uc; i++) {
-        const under_key uk = {under[i].layer, under[i].state, under[i].time, under[i].pacer, under[i].transition, under[i].elapsed, under[i].duration};
+        const under_key uk = {under[i].layer, under[i].refers ? -2 - under[i].state : under[i].state, under[i].time, under[i].pacer, under[i].transition, under[i].elapsed, under[i].duration};
         memcpy(out, &uk, sizeof uk);
         out += sizeof uk;
     }
@@ -1486,7 +1488,7 @@ int32_t animator_shown_leads(const int64_t key, const int32_t controller, const 
         if (!went && was->next >= 0 && now->state == was->next) went = went_on(was->next_time, now->last, now->time, skipped);
         if (!went && was->next >= 0 && now->next == was->next) went = went_on(was->next_time, now->next_last, now->next_time, skipped);
         for (int32_t k = 0; k < under_count && !went; k++) {
-            if (under[k].layer != i) continue;
+            if (under[k].layer != i || under[k].refers) continue;
             if (under[k].state == was->state) went = went_on(was->time, under[k].last, under[k].time, skipped);
             if (!went && was->next >= 0 && under[k].state == was->next) went = went_on(was->next_time, under[k].last, under[k].time, skipped);
         }
