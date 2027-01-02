@@ -258,6 +258,13 @@ yourself, give the one you want the lower **Priority Order**.
 
 **An animation's curves on the mesh** (a morph target, a material) now go through your AnimGraph's blends, where two layers with
 the same curve added up. Take out what made up for it.
+
+**A state machine whose pose fades out** now goes on changing states until it's gone, as in Unreal, and its notifies fire. To
+keep a transition from that, turn on its **Only Evaluate When Active**.
+
+**A state machine that begins again** now goes through its first states at once, as in Unreal: back from a jump into Idle, Walk
+and Run, it used to blend from Walk to Run. The states it passes tell of it too. For a blend, turn off the machine's
+**Skip First Update Transition**.
 :::
 
 ## From 0.59 and older

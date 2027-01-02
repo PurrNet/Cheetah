@@ -81,6 +81,7 @@ struct Transition
     Takes takes; // how long it is where its destination shows already
     bool early; // it's done when its first condition's time is, however late it was taken
     bool stops; // it stays as far as it was once it's interrupted
+    bool onlyActive; // it isn't taken in a state machine whose pose fades out, where that goes on else
     bool again; // it's taken to the state it's from too, which is entered once more
 }
 
@@ -102,6 +103,7 @@ struct Machine
     // Where the controller goes on (Controller.goesOn)
     bool startsOver; // entered from its start even where it shows still
     bool waits; // the states in it that wait do where it's left too
+    bool jumps; // what it goes through in the step it's entered in, it does with no blend
 }
 
 struct State
@@ -166,7 +168,6 @@ struct Layer
     bool quiet; // a synced layer that plays its source's own motions, whose events the source fires
     // Where the controller goes on (Controller.goesOn)
     int steps = 3; // how many transitions it takes in a step at most
-    bool jumps; // ...with no blend in its first
     bool startsOver; // it's at its start when it shows again, and else where it was
     bool ticks; // it goes on where it shows nowhere too
     int hides = -1; // the first of the layers under it that wait while it shows whole
@@ -384,10 +385,16 @@ struct LayerPlay
     float heldToTime;
     float heldWeight;
     float since; // seconds in the state, counted where the controller goes on
+    float nextSince; // ...and in the next
     bool hidden; // a layer that waits
+    bool refers; // its own state is for a machine that's gone on in its next (Under.refers)
 }
 
 // A state under a layer's own two, the longest there first, and its transition to the one over it (Controller.goesOn).
+// With those two they're the layer's chain. A machine in a state goes on as the state fades, so a transition in it may
+// stand before or after one of the machine it's in: what's deeper in blends first, and what's as deep from the left. What
+// a machine is in is there once, where the machine is last. Each place before has one that refers to it, as a machine and
+// the one it's in would be as many as both their transitions times each other otherwise.
 // One that was left and waits has its layer as -1 - layer
 struct Under
 {
@@ -397,10 +404,13 @@ struct Under
     float last;
     float timeError;
     int pacer = -1;
-    int transition;
+    int transition = -1;
     float elapsed;
     float elapsedError;
     float duration;
+    float since; // seconds in the state
+    bool fresh; // entered in this step
+    bool refers; // the machine that its state was in is here again, as it is in the next place of it
 }
 
 // An event of a clip, passed in this tick's step
@@ -1487,6 +1497,7 @@ void Finish(mut Animated a, int layer, mut LayerPlay l)
 float Eased(Controller c, int transition, float part)
 {
     if (transition < 0) return part;
+    if (c.transitions[transition].takes == Takes.Cubic) return part * part * (3 - 2 * part); // (The table is 0.0001 off at its ends)
     var ease = c.transitions[transition].ease;
     if (ease < 0) return part;
     var at = part * float(EASE_POINTS - 1);
@@ -1543,7 +1554,7 @@ void Interrupt(Controller c, mut Animated a, int layer, mut LayerPlay l, int ind
 }
 
 Passed Passes(LayerPlay l) { return Passed { last = l.last, now = l.time, since = l.since, pacer = l.pacer }; }
-Passed NextPasses(LayerPlay l) { return Passed { last = l.nextLast, now = l.nextTime, since = l.elapsed, pacer = l.nextPacer }; }
+Passed NextPasses(LayerPlay l) { return Passed { last = l.nextLast, now = l.nextTime, since = l.nextSince, pacer = l.nextPacer }; }
 
 int ChooseInterruption(Controller c, List<float> values, LayerPlay l, Transition active, mut bool bySource)
 {
@@ -1681,8 +1692,13 @@ void StepLayer(Controller c, mut Animated a, int index, float dt, mut List<ExitI
 
 // ---------------------------------------------------------------- a tick of a controller that goes on
 
-// How much of what's over it an interrupted transition shows
-float PartOf(Controller c, Under u) { return u.duration > 0 ? Eased(c, u.transition, Math.Saturate(u.elapsed / u.duration)) : 1; }
+// How much of what's over it a transition in a layer's chain shows. One that's taken in this step shows nothing yet, one with
+// no length too
+float PartOf(Controller c, Under u)
+{
+    if (u.duration > 0) return Eased(c, u.transition, Math.Saturate(u.elapsed / u.duration));
+    return u.transition < 0 || u.elapsed > 0 ? 1 : 0;
+}
 
 float PartOf(Controller c, LayerPlay l)
 {
@@ -1699,60 +1715,223 @@ bool IsIn(Controller c, int state, int which, int machine)
     return at == machine;
 }
 
-// How much of a layer a state is, or a machine's states, wherever it's there
-float ShowsOf(Controller c, Animated a, int source, LayerPlay l, int which, int machine)
+// The state a layer is in, with its transition, and the one it goes to
+Under OwnOf(LayerPlay l, int layer)
+{
+    mut var own = Under { layer = layer, state = l.state, time = l.time, last = l.last, timeError = l.timeError, pacer = l.pacer, since = l.since, fresh = l.fresh };
+    if (l.next < 0) return own;
+    own.refers = l.refers;
+    own.transition = l.transition;
+    own.elapsed = l.elapsed;
+    own.elapsedError = l.elapsedError;
+    own.duration = l.duration;
+    return own;
+}
+
+Under NextOf(LayerPlay l, int layer)
+{
+    return Under { layer = layer, state = l.next, time = l.nextTime, last = l.nextLast, timeError = l.nextError, pacer = l.nextPacer, since = l.nextSince,
+        fresh = l.nextFresh };
+}
+
+void PutOwn(mut LayerPlay l, Under own)
+{
+    l.state = own.state;
+    l.time = own.time;
+    l.last = own.last;
+    l.timeError = own.timeError;
+    l.pacer = own.pacer;
+    l.since = own.since;
+    l.fresh = own.fresh;
+    l.refers = own.refers;
+    l.transition = own.transition;
+    l.elapsed = own.elapsed;
+    l.elapsedError = own.elapsedError;
+    l.duration = own.duration;
+}
+
+void PutNext(mut LayerPlay l, Under next)
+{
+    l.next = next.state;
+    l.nextTime = next.time;
+    l.nextLast = next.last;
+    l.nextError = next.timeError;
+    l.nextPacer = next.pacer;
+    l.nextSince = next.since;
+    l.nextFresh = next.fresh;
+    l.fromAny = false;
+}
+
+// A layer's states and the transitions between them, its own two the last (Under)
+List<Under> ChainOf(Animated a, int layer, LayerPlay l)
+{
+    mut List<Under> chain = [];
+    foreach (var u in a.under)
+        if (u.layer == layer) chain.Add(u);
+    chain.Add(OwnOf(l, layer));
+    if (l.next >= 0) chain.Add(NextOf(l, layer));
+    return chain;
+}
+
+void PutChain(mut Animated a, int layer, mut LayerPlay l, List<Under> chain)
+{
+    for (var i = a.under.count - 1; i >= 0; i--)
+        if (a.under[i].layer == layer) a.under.RemoveAt(i);
+    for (var i = 0; i < chain.count - 2; i++) a.under.Add(chain[i]);
+    mut var own = chain[Math.Max(chain.count - 2, 0)];
+    if (own.refers) // (What code reads of the state is as the machine has it)
+    {
+        own = By(chain[chain.count - 1], own);
+        own.refers = true;
+    }
+    PutOwn(l, own);
+    l.next = -1;
+    if (chain.count > 1) PutNext(l, chain[chain.count - 1]);
+}
+
+// A state with a transition from it
+Under By(Under one, Under way)
+{
+    mut var made = one;
+    made.transition = way.transition;
+    made.elapsed = way.elapsed;
+    made.elapsedError = way.elapsedError;
+    made.duration = way.duration;
+    return made;
+}
+
+Passed Passes(Under u) { return Passed { last = u.last, now = u.time, since = u.since, pacer = u.pacer }; }
+
+// How many machines a machine is in, with itself
+int Depth(Controller c, int machine)
+{
+    mut var depth = 0;
+    for (mut var at = machine; depth < 32 && at >= 0; at = c.machines[at].parent) depth++;
+    return depth;
+}
+
+// ...and how many the machine is in that a transition is one of. One that code began has that as -1 - it
+int DepthOf(Controller c, int transition)
+{
+    if (transition < 0) return -1 - transition;
+    var t = c.transitions[transition];
+    if (t.destinationMachine >= 0) return Depth(c, c.machines[t.destinationMachine].parent);
+    return t.destination >= 0 ? Depth(c, c.states[t.destination].machine) : 0;
+}
+
+// The machine so deep that a state is in
+int MachineAt(Controller c, int state, int depth)
+{
+    mut var machine = c.states[state].machine;
+    while (Depth(c, machine) > depth) machine = c.machines[machine].parent;
+    return machine;
+}
+
+// Where the state is that one in a chain is for: itself, or for one that refers to a machine, the last in that
+int Of(Controller c, List<Under> chain, int at)
+{
+    if (!chain[at].refers) return at;
+    var depth = DepthOf(c, chain[at].transition);
+    var machine = MachineAt(c, chain[at].state, depth + 1);
+    mut var i = at + 1;
+    while (i < chain.count - 1 && (chain[i].refers || !IsIn(c, chain[i].state, -1, machine))) i++;
+    while (i < chain.count - 1 && DepthOf(c, chain[i].transition) > depth) i++;
+    return i;
+}
+
+struct Blended
+{
+    int depth; // its transition's
+    float part; // how far that's through
+    float shows;
+}
+
+// How much of a layer each in its chain shows. The outermost transitions come first, and what they leave of a machine, at
+// all its places, is for those in it
+List<Blended> SharesOf(Controller c, List<Under> chain)
+{
+    mut List<Blended> shares = [];
+    mut var depth = 1000;
+    mut var deepest = -1;
+    for (var i = 0; i < chain.count - 1; i++)
+    {
+        var its = DepthOf(c, chain[i].transition);
+        shares.Add(Blended { depth = its, part = PartOf(c, chain[i]) });
+        depth = Math.Min(depth, its);
+        deepest = Math.Max(deepest, its);
+    }
+    shares.Add(Blended { depth = -1, shows = 1 });
+    for (; depth <= deepest; depth++)
+    {
+        mut float all = 0; // what there is of the machine that's blended
+        mut float rest = 1; // ...and what those over one leave of that
+        for (var i = chain.count - 1; i >= 0; i--)
+        {
+            if (shares[i].depth > depth) continue;
+            if (shares[i].depth < depth) all = shares[i].shows;
+            rest = shares[i].depth < depth ? 1 : rest * (1 - shares[i].part);
+            mut var before = i - 1;
+            while (before >= 0 && shares[before].depth > depth) before--;
+            var shows = all * rest * (before >= 0 && shares[before].depth == depth ? shares[before].part : 1.0);
+            shares[i].shows = shows;
+            if (!chain[i].refers || shares[i].depth < depth) continue;
+            shares[i].shows = 0;
+            shares[Of(c, chain, i)].shows += shows;
+        }
+    }
+    return shares;
+}
+
+// How much of a layer a state is, wherever it's there
+float ShowsOf(Controller c, List<Under> chain, List<Blended> shares, int state)
 {
     mut float shows = 0;
-    mut float part = 1; // of the one over it, by the transition that goes there
-    for (var i = 0; i < a.under.count; i++)
-    {
-        var u = a.under[i];
-        if (u.layer != source) continue;
-        shows = shows * (1 - part) + (IsIn(c, u.state, which, machine) && (which < 0 || !IsLeft(c, a, i, l)) ? part : 0);
-        part = PartOf(c, u);
-    }
-    shows = shows * (1 - part) + (IsIn(c, l.state, which, machine) && (which < 0 || !IsLeft(c, l)) ? part : 0);
-    if (l.next < 0) return shows;
-    part = PartOf(c, l);
-    return shows * (1 - part) + (IsIn(c, l.next, which, machine) ? part : 0);
+    for (var i = 0; i < chain.count; i++)
+        if (chain[i].state == state && !IsLeft(c, chain, i)) shows += shares[i].shows;
+    return shows;
 }
 
-// Whether what's over a state that's under, or the one a layer is in, is that state begun again from itself: what it was
-// is there by the pose it was left in alone
-bool IsLeft(Controller c, Animated a, int at, LayerPlay l)
-{
-    var u = a.under[at];
-    if (!c.states[u.state].startsOver) return false;
-    for (var i = at + 1; i < a.under.count; i++)
-        if (a.under[i].layer == u.layer) return a.under[i].state == u.state;
-    return l.state == u.state;
-}
-
-bool IsLeft(Controller c, LayerPlay l) { return c.goesOn && l.state >= 0 && l.state == l.next && c.states[l.state].startsOver; }
-
-// How much of such a one shows: the one under at a place, or past them all the one the layer is in
-float LeftShows(Controller c, Animated a, int source, LayerPlay l, int at)
+// ...and of the machine that a transition so deep is taken in, from one in the chain, by that machine's own transitions
+float ShowsIn(Controller c, List<Under> chain, int from, int depth, int which, int machine)
 {
     mut float shows = 0;
-    mut float part = 1;
-    for (var i = 0; i < a.under.count; i++)
+    mut float rest = 1; // what those over it leave
+    mut var its = from;
+    for (var i = from - 1; i >= -1; i--)
     {
-        var u = a.under[i];
-        if (u.layer != source) continue;
-        shows = shows * (1 - part) + (i == at ? part : 0);
-        part = PartOf(c, u);
+        var at = i < 0 ? -1 : DepthOf(c, chain[i].transition);
+        if (at > depth) continue;
+        var part = at == depth ? PartOf(c, chain[i]) : 1.0;
+        if (IsIn(c, chain[its].state, which, machine) && (which < 0 || !IsLeft(c, chain, its))) shows += rest * part;
+        if (at < depth) break;
+        rest *= 1 - part;
+        its = i;
     }
-    shows = shows * (1 - part) + (at == a.under.count ? part : 0);
-    return shows * (1 - PartOf(c, l));
+    return shows;
 }
 
-// Whether a state that's under is there again over it, where it's told of
+// Whether what's over one in a chain is that state begun again from itself: what it was is there by the pose it was left in
+// alone
+bool IsLeft(Controller c, List<Under> chain, int at)
+{
+    return at < chain.count - 1 && !chain[at].refers && chain[at + 1].state == chain[at].state && c.states[chain[at].state].startsOver;
+}
+
+// Whether the state of one in a chain is there again over it, where it's told of
+bool IsOver(List<Under> chain, int at)
+{
+    if (chain[at].refers) return true;
+    for (var i = at + 1; i < chain.count; i++)
+        if (!chain[i].refers && chain[i].state == chain[at].state) return true;
+    return false;
+}
+
 bool IsOver(Animated a, int at, LayerPlay l)
 {
     var u = a.under[at];
-    if (l.state == u.state || l.next == u.state) return true;
+    if (u.refers || l.state == u.state || l.next == u.state) return true;
     for (var i = at + 1; i < a.under.count; i++)
-        if (a.under[i].layer == u.layer && a.under[i].state == u.state) return true;
+        if (a.under[i].layer == u.layer && !a.under[i].refers && a.under[i].state == u.state) return true;
     return false;
 }
 
@@ -1763,175 +1942,292 @@ bool AnyUnder(Animated a, int source)
     return false;
 }
 
-// The state of a machine that shows still, the last entered: -1 for none
-int StillIn(Controller c, Animated a, int layer, LayerPlay l, int machine)
+// Where a state plays from: where it is, for one that goes on, where it was, for one that waits, or its start
+Under Resumed(Controller c, mut Animated a, int layer, List<Under> chain, int state, bool goesOn, float offset)
 {
-    if (c.machines[machine].startsOver || !(ShowsOf(c, a, layer, l, -1, machine) > 0)) return -1;
-    if (IsIn(c, l.next, -1, machine)) return l.next;
-    if (IsIn(c, l.state, -1, machine)) return l.state;
+    var start = Entered(c, a, state, offset);
+    mut var play = Under { layer = layer, state = state, time = start.time, last = start.last, pacer = start.pacer, fresh = true };
+    mut var was = Under { state = -1 };
+    if (goesOn)
+        foreach (var u in chain)
+            if (u.state == state && !u.refers) was = u;
     for (var i = a.under.count - 1; i >= 0; i--)
-        if (a.under[i].layer == layer && IsIn(c, a.under[i].state, -1, machine)) return a.under[i].state;
-    return -1;
-}
-
-// A state's time is one, wherever in its layer it is
-void PutAll(mut Animated a, int layer, mut LayerPlay l, int state, LayerPlay at)
-{
-    if (l.state == state)
     {
-        l.time = at.time;
-        l.last = at.last;
-        l.timeError = at.timeError;
-        l.pacer = at.pacer;
+        if (a.under[i].layer != -1 - layer || a.under[i].state != state) continue;
+        was = a.under[i];
+        a.under.RemoveAt(i);
     }
-    for (var i = 0; i < a.under.count; i++)
-    {
-        if (a.under[i].layer != layer || a.under[i].state != state || IsLeft(a.controller, a, i, l)) continue;
-        a.under[i].time = at.time;
-        a.under[i].last = at.last;
-        a.under[i].timeError = at.timeError;
-        a.under[i].pacer = at.pacer;
-    }
-}
-
-// Where a state plays from: where it is, for one that shows, where it was, for one that waits, or its start
-LayerPlay Resumed(Controller c, mut Animated a, int layer, LayerPlay l, int state, float shows, float offset)
-{
-    mut var play = Entered(c, a, state, offset);
-    var s = c.states[state];
-    mut var found = -1;
-    for (var i = 0; i < a.under.count; i++)
-    {
-        var u = a.under[i];
-        if (u.state != state) continue;
-        if (u.layer == -1 - layer ? s.waits : u.layer == layer && shows > 0 && !s.startsOver) found = i;
-    }
-    if (found >= 0)
-    {
-        play.time = a.under[found].time;
-        play.timeError = a.under[found].timeError;
-        play.pacer = a.under[found].pacer;
-        if (a.under[found].layer < 0) a.under.RemoveAt(found);
-    }
-    else if (l.state == state && shows > 0 && !s.startsOver)
-    {
-        play.time = l.time;
-        play.timeError = l.timeError;
-        play.pacer = l.pacer;
-    }
-    else return play;
-    play.last = play.time;
-    play.fresh = false;
+    if (was.state < 0) return play;
+    play.time = was.time;
+    play.last = was.time;
+    play.timeError = was.timeError;
+    play.pacer = was.pacer;
+    play.fresh = was.fresh; // (Gone back to in the step it was entered in)
     return play;
 }
 
-// Off to a state from the one a layer is in or on its way to, whose own transition goes on under this one
-void GoTo(Controller c, mut Animated a, int layer, mut LayerPlay l, int state, float duration, int transition, LayerPlay from)
+// The transition that code begins between two states: of the innermost machine that both are in
+int ByCode(Controller c, int from, int to)
 {
-    var left = l.next >= 0 ? l.next : l.state;
-    if (l.next >= 0)
-    {
-        a.under.Add(Under { layer = layer, state = l.state, time = l.time, last = l.last, timeError = l.timeError, pacer = l.pacer,
-            transition = l.transition, elapsed = l.elapsed, elapsedError = l.elapsedError, duration = l.duration });
-        l.state = l.next;
-        l.time = l.nextTime;
-        l.last = l.nextLast;
-        l.timeError = l.nextError;
-        l.pacer = l.nextPacer;
-        l.fresh = l.nextFresh;
-        l.since = l.elapsed;
-    }
-    if (state != left || !from.fresh) PutAll(a, layer, l, state, from); // (Begun again from itself, it stays as it was while that blends in)
-    l.next = state;
-    l.nextTime = from.time;
-    l.nextLast = from.last;
-    l.nextError = from.timeError;
-    l.nextPacer = from.pacer;
-    l.nextFresh = from.fresh;
-    l.transition = transition;
-    l.fromAny = false;
-    l.elapsed = 0;
-    l.elapsedError = 0;
-    l.duration = duration;
-    Change(a, layer, left, false);
-    Change(a, layer, state, true);
+    mut var machine = c.states[to].machine;
+    while (machine >= 0 && !IsIn(c, from, -1, machine)) machine = c.machines[machine].parent;
+    return -1 - Depth(c, machine);
 }
 
-// Takes the first transition that holds, of the state a layer is in or on its way to. False for none
-bool Take(Controller c, mut Animated a, int index, mut LayerPlay l, bool jumps)
+// Off from one in a chain, to a state or to a machine's. That machine goes on from the one in the chain that's `still` in
+// it, and `at` is then the state gone to
+void GoTo(Controller c, mut Animated a, int layer, mut List<Under> chain, mut int at, Under way, Under to, int machine, int still)
 {
-    var at = l.next >= 0 ? l.next : l.state;
-    var by = l.next >= 0 ? NextPasses(l) : Passes(l);
-    var s = c.states[at];
-    mut var chosen = Choose(c, a.values, c.layers[index].firstAny, c.layers[index].anys, at, by, false, true);
-    if (chosen < 0) chosen = Choose(c, a.values, s.firstTransition, s.transitions, at, by, false, false);
-    if (chosen < 0) return false;
+    var left = chain[at].state;
+    var depth = DepthOf(c, way.transition);
+    // A state's time is one, wherever it is. (Begun again from itself, it stays as it was while that blends in)
+    for (var i = 0; (to.state != left || !to.fresh) && i < chain.count; i++)
+    {
+        if (chain[i].state != to.state || chain[i].refers || IsLeft(c, chain, i)) continue;
+        chain[i].time = to.time;
+        chain[i].last = to.last;
+        chain[i].timeError = to.timeError;
+        chain[i].pacer = to.pacer;
+    }
+    // A machine is one too: what it's on its way through goes along to where it's gone to, and the place it had refers to that
+    mut List<Under> into = [];
+    if (still >= 0)
+    {
+        mut var first = still;
+        while (first > 0 && DepthOf(c, chain[first - 1].transition) > depth) first--;
+        for (var i = first; i < still; i++) into.Add(chain[i]);
+        chain[still] = By(Under { layer = layer, state = to.state, refers = true }, chain[still]);
+        for (var i = still - 1; i >= first; i--) chain.RemoveAt(i);
+        at -= still - first;
+    }
+    into.Add(to);
+    if (machine >= 0 && still < 0 && !IsIn(c, left, -1, machine)) // ...and so does any, of one that's begun anew
+    {
+        for (mut var i = at - 1; i >= 0; i--)
+        {
+            if (!IsIn(c, chain[i].state, -1, machine)) continue;
+            chain[i] = By(Under { layer = layer, state = to.state, refers = true }, chain[i]);
+            for (; i > 0 && DepthOf(c, chain[i - 1].transition) > depth; i--)
+            {
+                chain.RemoveAt(i - 1);
+                at--;
+            }
+        }
+    }
+    into[into.count - 1] = By(to, chain[at]);
+    chain[at] = By(chain[at], way);
+    for (var k = 0; k < into.count; k++) chain.Insert(at + 1 + k, into[k]);
+    at += into.count;
+    if (way.transition < 0 || depth == Depth(c, c.states[left].machine)) Change(a, layer, left, false); // (Else its machine is, and not it)
+    if (still >= 0) return;
+    if (machine >= 0) Untell(a, layer, to.state); // (Once a step, however often it's entered in that)
+    Change(a, layer, to.state, true);
+}
+
+// A state that was entered in this step isn't told of
+void Untell(mut Animated a, int layer, int state)
+{
+    for (var i = a.changes.count - 1; i >= 0; i--)
+        if (a.changes[i].layer == layer && a.changes[i].state == state && a.changes[i].entered) a.changes.RemoveAt(i);
+}
+
+// The first transition that holds, of the last in a layer's chain, or -1
+int Chosen(Controller c, Animated a, int index, Under of)
+{
+    var any = Choose(c, a.values, c.layers[index].firstAny, c.layers[index].anys, of.state, Passes(of), false, true);
+    if (any >= 0) return any;
+    var s = c.states[of.state];
+    return Choose(c, a.values, s.firstTransition, s.transitions, of.state, Passes(of), false, false);
+}
+
+// ...and of any in it, in the machines that are as deep as this or deeper
+int ChosenInside(Controller c, Animated a, Under of, int least, bool active)
+{
+    var s = c.states[of.state];
+    for (var i = s.firstTransition; i < s.firstTransition + s.transitions; i++)
+    {
+        if ((c.transitions[i].onlyActive && !active) || DepthOf(c, i) < least) continue;
+        if (Choose(c, a.values, i, 1, of.state, Passes(of), false, false) >= 0) return i;
+    }
+    return -1;
+}
+
+// Whether the machine as deep as this that one in a chain is in was entered in this step, and begins with no blends
+bool Jumps(Controller c, List<Under> chain, int at, int depth)
+{
+    var machine = MachineAt(c, chain[at].state, depth);
+    mut var jumps = machine >= 0 && c.machines[machine].jumps && chain[at].fresh;
+    for (var i = at - 1; jumps && i >= 0 && DepthOf(c, chain[i].transition) >= depth; i--)
+        jumps = chain[Of(c, chain, i)].fresh && (chain[i].duration == 0 || DepthOf(c, chain[i].transition) > depth);
+    return jumps;
+}
+
+// Takes a transition from one in a chain. False where it goes nowhere
+bool Take(Controller c, mut Animated a, int index, mut List<Under> chain, mut int at, int chosen)
+{
+    var from = chain[at];
+    var s = c.states[from.state];
     var t = c.transitions[chosen];
+    var depth = DepthOf(c, chosen);
+    var machine = t.destinationMachine;
     mut List<float> values = a.values;
     ConsumeTriggers(c, values, t);
-    var still = t.destinationMachine >= 0 ? StillIn(c, a, index, l, t.destinationMachine) : -1;
-    var destination = still >= 0 ? still : Target(c, values, t, s.machine, 0);
+    mut float shows = machine >= 0 ? ShowsIn(c, chain, at, depth, -1, machine) : 0;
+    mut var still = machine >= 0 && shows > 0 && !c.machines[machine].startsOver ? at : -1; // Its state that was entered last
+    while (still >= 0 && !IsIn(c, chain[still].state, -1, machine)) still--;
+    var destination = still >= 0 ? chain[still].state : Target(c, values, t, s.machine, 0);
     if (destination < 0) return false;
-    if (destination == at && (!t.again || s.motion < 0 || (l.next == at && l.elapsed == 0))) return false; // (Once a step)
-    var shows = t.destinationMachine >= 0 ? ShowsOf(c, a, index, l, -1, t.destinationMachine) : ShowsOf(c, a, index, l, destination, -1);
-    mut var duration = t.fixedDuration ? t.duration : t.duration * StateLength(c, a, index, at);
+    if (destination == from.state && (!t.again || s.motion < 0 || (at > 0 && chain[at - 1].elapsed == 0))) return false; // (Once a step)
+    if (machine < 0) shows = ShowsIn(c, chain, at, depth, destination, -1);
+    var jumps = Jumps(c, chain, at, depth);
+    mut var duration = t.fixedDuration ? t.duration : t.duration * StateLength(c, a, index, from.state);
     if (t.early && t.conditions > 0)
     {
         var ends = c.conditions[t.firstCondition];
-        duration = Math.Max(duration - (ends.threshold - Played(c, a.values, ends.of, at, by)), 0);
+        duration = Math.Max(duration - (ends.threshold - Played(c, a.values, ends.of, from.state, Passes(from))), 0);
     }
     var left = 1 - shows;
     if (t.takes == Takes.Part) duration *= left;
     if (t.takes == Takes.Cubic) duration *= left * left * left * (4.0 / 3.0) - left * left * 2 + left * (5.0 / 3.0);
     a.values = values;
-    if (t.destinationMachine >= 0 && still < 0 && !c.machines[t.destinationMachine].waits)
+    if (machine >= 0 && still < 0 && !c.machines[machine].waits)
     {
         for (var i = a.under.count - 1; i >= 0; i--) // It's new, and those in it that waited are too
-            if (a.under[i].layer == -1 - index && IsIn(c, a.under[i].state, -1, t.destinationMachine)) a.under.RemoveAt(i);
+            if (a.under[i].layer == -1 - index && IsIn(c, a.under[i].state, -1, machine)) a.under.RemoveAt(i);
     }
-    GoTo(c, a, index, l, destination, jumps ? 0.0 : duration, chosen, Resumed(c, a, index, l, destination, shows, t.offset));
+    var goesOn = machine < 0 ? shows > 0 && !c.states[destination].startsOver : still >= 0;
+    mut var to = Resumed(c, a, index, chain, destination, goesOn, t.offset);
+    if (still >= 0) to.since = chain[still].since;
+    GoTo(c, a, index, chain, at, Under { transition = chosen, duration = jumps ? 0.0 : duration }, to, machine, still);
     return true;
 }
 
-// What's done is over with the transitions under it, and a state that waits is kept as it's left
-void Arrive(Controller c, mut Animated a, int layer, mut LayerPlay l)
+// Takes the transitions that hold from one in a chain: of each machine it's in at most so many, and the outer ones' first
+void TakeAll(Controller c, mut Animated a, int index, mut List<Under> chain, mut int at, int first, int outermost, bool active)
 {
-    mut var done = -1;
-    var all = l.next >= 0 && l.elapsed >= l.duration;
-    for (var i = 0; i < a.under.count; i++)
-        if (a.under[i].layer == layer && (all || a.under[i].elapsed >= a.under[i].duration)) done = i;
-    if (all)
+    mut var chosen = first;
+    mut var least = outermost;
+    mut var taken = 0;
+    while (chosen >= 0)
     {
-        if (c.states[l.state].waits && l.state != l.next)
-            a.under.Add(Under { layer = layer, state = l.state, time = l.time, timeError = l.timeError, pacer = l.pacer });
-        done = Math.Max(done, a.under.count - 1);
-        l.state = l.next;
-        l.time = l.nextTime;
-        l.last = l.nextLast;
-        l.timeError = l.nextError;
-        l.pacer = l.nextPacer;
-        l.fresh = l.nextFresh;
-        l.since = l.elapsed;
-        l.next = -1;
-        l.transition = -1;
+        var depth = DepthOf(c, chosen);
+        taken = depth == least ? taken + 1 : 1;
+        var goes = Take(c, a, index, chain, at, chosen) && taken < c.layers[index].steps;
+        least = goes ? depth : depth + 1;
+        if (!goes) taken = 0;
+        chosen = ChosenInside(c, a, chain[at], least, active);
     }
-    for (var i = done; i >= 0; i--)
-    {
-        mut var u = a.under[i];
-        if (u.layer != layer) continue;
-        a.under.RemoveAt(i);
-        if (!c.states[u.state].waits || l.state == u.state || l.next == u.state) continue;
-        mut var kept = false;
-        for (var k = 0; k < a.under.count; k++) kept |= a.under[k].state == u.state && (a.under[k].layer == layer || a.under[k].layer == -1 - layer);
-        u.layer = -1 - layer;
-        u.elapsed = 0;
-        u.duration = 0;
-        if (!kept) a.under.Add(u);
-    }
+}
+
+// Whether a transition in a chain goes on: one that stops does where no other of its machine is taken over it
+bool GoesOn(Controller c, List<Under> chain, int at)
+{
+    var its = chain[at].transition;
+    if (its < 0 || !c.transitions[its].stops) return true;
+    for (var i = at + 1; i < chain.count - 1; i++)
+        if (DepthOf(c, chain[i].transition) <= DepthOf(c, its)) return DepthOf(c, chain[i].transition) < DepthOf(c, its);
+    return true;
 }
 
 // The least weight Unreal plays anything at
 const float LEAST = 0.00001;
+
+// Whether a transition has gone so far that it's through: of a Blend Poses, once it leaves less than that
+bool IsThrough(Controller c, Under way, float elapsed)
+{
+    return elapsed >= way.duration || (way.transition >= 0 && c.transitions[way.transition].stops && elapsed >= way.duration * (1 - LEAST));
+}
+
+// Whether a transition in a chain is through in this step
+bool IsDone(Controller c, List<Under> chain, int at, float scale)
+{
+    mut float error = chain[at].elapsedError;
+    return IsThrough(c, chain[at], AdvanceClock(chain[at].elapsed, GoesOn(c, chain, at) ? scale : 0, error));
+}
+
+// Whether one that's left is so with a machine that it's in
+bool IsInside(Controller c, Under left) { return Depth(c, c.states[left.state].machine) > DepthOf(c, left.transition); }
+
+// Whether one is the pose of a Blend Poses that's left with no blend
+bool IsLeftAtOnce(Controller c, Under left)
+{
+    return left.transition >= 0 && left.duration == 0 && c.transitions[left.transition].stops && c.transitions[left.transition].takes == Takes.Part;
+}
+
+// Whether the machine as deep as this that one in a chain is in goes on with its state, or its machine, in this step, and so
+// out to the layer's: it's in that, or blends from or to it still. (A Blend Poses does so with no more than it shows, and once
+// more with what it leaves with no blend)
+bool IsPlayed(Controller c, List<Under> chain, int at, int deepest, float scale)
+{
+    var s = chain[at].state;
+    for (var depth = deepest; depth > 0; depth--)
+    {
+        mut var machine = c.states[s].machine;
+        var which = Depth(c, machine) == depth ? s : -1;
+        while (Depth(c, machine) > depth + 1) machine = c.machines[machine].parent;
+        mut var i = at;
+        while (i < chain.count - 1 && DepthOf(c, chain[i].transition) >= depth) i++;
+        mut var plays = IsIn(c, chain[i].state, which, machine);
+        for (i--; !plays && i >= 0 && DepthOf(c, chain[i].transition) >= depth; i--)
+        {
+            if (DepthOf(c, chain[i].transition) != depth) continue;
+            var done = IsDone(c, chain, i, scale);
+            if (done && chain[i].transition >= 0 && c.transitions[chain[i].transition].stops)
+            {
+                plays = IsLeftAtOnce(c, chain[i]) && IsIn(c, chain[i].state, which, machine);
+                break;
+            }
+            plays = !done && (IsIn(c, chain[i].state, which, machine) || IsIn(c, chain[i + 1].state, which, machine));
+        }
+        if (!plays) return false;
+    }
+    return true;
+}
+
+// A machine in a state that fades out goes on as that does, and takes transitions of its own: each machine once, where it's
+// there last
+void GoOnInside(Controller c, mut Animated a, int index, mut List<Under> chain, float scale)
+{
+    for (mut var at = chain.count - 2; at >= 0; at--)
+    {
+        if (chain[at].refers || !IsInside(c, chain[at])) continue;
+        var left = DepthOf(c, chain[at].transition);
+        var machine = MachineAt(c, chain[at].state, left + 1);
+        mut var goes = IsPlayed(c, chain, at, left, scale);
+        mut var active = IsLeftAtOnce(c, chain[at]);
+        for (var i = at + 1; i < chain.count; i++)
+        {
+            goes &= !IsIn(c, chain[i].state, -1, machine);
+            active &= i == chain.count - 1 || DepthOf(c, chain[i].transition) > left;
+        }
+        if (goes) TakeAll(c, a, index, chain, at, ChosenInside(c, a, chain[at], left + 1, active), left + 1, active);
+    }
+}
+
+// What's through is over with all that's blended on its other side, and a state that waits is kept as it's left
+void Arrive(Controller c, mut Animated a, int layer, mut List<Under> chain)
+{
+    mut List<Under> gone = [];
+    for (mut var i = chain.count - 2; i >= 0; i--)
+    {
+        if (!IsThrough(c, chain[i], chain[i].elapsed)) continue;
+        var depth = DepthOf(c, chain[i].transition);
+        gone.Add(chain[i]);
+        chain.RemoveAt(i);
+        for (; i > 0 && DepthOf(c, chain[i - 1].transition) >= depth; i--)
+        {
+            gone.Add(chain[i - 1]);
+            chain.RemoveAt(i - 1);
+        }
+    }
+    foreach (var one in gone)
+    {
+        mut var kept = one.refers || !c.states[one.state].waits;
+        foreach (var u in chain) kept |= u.state == one.state && !u.refers;
+        foreach (var u in a.under) kept |= u.layer == -1 - layer && u.state == one.state;
+        if (!kept) a.under.Add(Under { layer = -1 - layer, state = one.state, time = one.time, timeError = one.timeError, pacer = one.pacer });
+    }
+}
 
 // Whether a layer is played in this step: it shows, or goes on where it doesn't, and nothing over it hides it
 bool Plays(Controller c, Animated a, int index)
@@ -1953,11 +2249,15 @@ bool Waits(Controller c, Animated a, int index)
 // Whether a layer hides others by its states, so that theirs wait for its step
 bool HidesByStates(Layer layer) { return layer.hides >= 0 && layer.weightParameter < 0; }
 
-// Whether a state that's left and waits after that does so from this step on, the one that its transition ends in
-bool IsDone(Controller c, int state, float elapsed, float duration, float error, float scale)
+// A step of one in a chain, whose transition goes on and whose time stays
+void StepIn(Controller c, Animated a, int layer, mut Under one, float scale, bool goes, bool stays)
 {
-    mut float at = error;
-    return c.states[state].waits && AdvanceClock(elapsed, scale, at) >= duration;
+    if (goes) one.elapsed = AdvanceClock(one.elapsed, scale, one.elapsedError);
+    if (one.refers) return;
+    Follow(c, a.values, one.state, one.time, one.timeError, one.pacer);
+    one.last = one.time;
+    if (!stays) one.time = Advanced(c, a, layer, one.state, one.time, scale, one.timeError);
+    one.since += scale;
 }
 
 // A step of a layer: its transitions, then its states' time
@@ -1971,8 +2271,7 @@ void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float sc
             if (a.under[i].layer == index || a.under[i].layer == -1 - index) a.under.RemoveAt(i);
     }
     l.hidden = false;
-    var first = l.state < 0;
-    if (first)
+    if (l.state < 0)
     {
         mut List<float> values = a.values;
         var state = FirstState(c, values, layer.machine);
@@ -1981,31 +2280,41 @@ void GoOnFrom(Controller c, mut Animated a, int index, mut LayerPlay l, float sc
         l = Entered(c, a, state, 0);
         Change(a, index, state, true);
     }
-    for (var i = 0; i < layer.steps; i++)
-        if (!Take(c, a, index, l, first && layer.jumps)) break;
-    Follow(c, a.values, l.state, l.time, l.timeError, l.pacer);
-    l.last = l.time;
-    var all = l.next >= 0 && IsDone(c, l.state, l.elapsed, l.duration, l.elapsedError, scale);
-    if (!IsLeft(c, l) && !all) l.time = Advanced(c, a, index, l.state, l.time, scale, l.timeError);
-    l.since += scale;
-    if (l.next >= 0)
+    mut var own = OwnOf(l, index);
+    mut var next = NextOf(l, index);
+    var chosen = Chosen(c, a, index, l.next < 0 ? own : next);
+    if (chosen < 0 && !AnyUnder(a, index) && (l.next < 0 || !IsInside(c, own))) // As most steps are
     {
-        Follow(c, a.values, l.next, l.nextTime, l.nextError, l.nextPacer);
-        l.nextLast = l.nextTime;
-        l.nextTime = Advanced(c, a, index, l.next, l.nextTime, scale, l.nextError);
-        l.elapsed = AdvanceClock(l.elapsed, scale, l.elapsedError);
+        var goes = l.next >= 0;
+        mut float error = own.elapsedError;
+        var through = goes && IsThrough(c, own, AdvanceClock(own.elapsed, scale, error));
+        StepIn(c, a, index, own, scale, goes, (goes && own.state == next.state && c.states[own.state].startsOver) || (through && c.states[own.state].waits));
+        if (goes) StepIn(c, a, index, next, scale, false, false);
+        PutOwn(l, own);
+        if (goes) PutNext(l, next);
+        if (!through) return;
+        mut var both = ChainOf(a, index, l);
+        Arrive(c, a, index, both);
+        PutChain(a, index, l, both);
+        return;
     }
-    for (var i = 0; i < a.under.count; i++)
+    mut var chain = ChainOf(a, index, l);
+    mut var last = chain.count - 1;
+    TakeAll(c, a, index, chain, last, chosen, 1, true);
+    GoOnInside(c, a, index, chain, scale);
+    for (var i = 0; i < chain.count - 1; i++) // A machine that's entered and through in one step tells of nothing in it
+        if (chain[i].fresh && !chain[i].refers && !IsPlayed(c, chain, i, Depth(c, c.states[chain[i].state].machine) - 1, scale)) Untell(a, index, chain[i].state);
+    for (var i = 0; i < chain.count; i++)
     {
-        mut var u = a.under[i];
-        if (u.layer != index) continue;
-        Follow(c, a.values, u.state, u.time, u.timeError, u.pacer);
-        u.last = u.time;
-        if (!IsLeft(c, a, i, l) && !IsDone(c, u.state, u.elapsed, u.duration, u.elapsedError, scale)) u.time = Advanced(c, a, index, u.state, u.time, scale, u.timeError);
-        if (u.transition < 0 || !c.transitions[u.transition].stops) u.elapsed = AdvanceClock(u.elapsed, scale, u.elapsedError);
-        a.under[i] = u;
+        mut var one = chain[i];
+        var goes = i < chain.count - 1;
+        // (One that waits does so from the step on that it's left in, or what it's in is)
+        StepIn(c, a, index, one, scale, goes && GoesOn(c, chain, i), IsLeft(c, chain, i)
+            || (c.states[one.state].waits && !IsPlayed(c, chain, i, Depth(c, c.states[one.state].machine), scale)));
+        chain[i] = one;
     }
-    Arrive(c, a, index, l);
+    Arrive(c, a, index, chain);
+    PutChain(a, index, l, chain);
 }
 
 void StepGoingOn(Controller c, mut Animated a, float scale, mut List<bool> led)
@@ -2031,16 +2340,14 @@ void StepGoingOn(Controller c, mut Animated a, float scale, mut List<bool> led)
 // What a layer plays with states under its own two, each once
 void LeavesOver(Controller c, Animated a, int index, int source, LayerPlay l, mut Playing p)
 {
-    for (var i = 0; i < a.under.count; i++)
+    var chain = ChainOf(a, source, l);
+    var shares = SharesOf(c, chain);
+    for (var i = 0; i < chain.count; i++)
     {
-        var u = a.under[i];
-        if (u.layer != source) continue;
-        if (IsLeft(c, a, i, l)) StateLeaves(c, a, index, u.state, LeftShows(c, a, source, l, i), u.time, u.time, u.pacer, false, p);
-        else if (!IsOver(a, i, l)) StateLeaves(c, a, index, u.state, ShowsOf(c, a, source, l, u.state, -1), u.time, u.last, u.pacer, false, p);
+        var u = chain[i];
+        if (IsLeft(c, chain, i)) StateLeaves(c, a, index, u.state, shares[i].shows, u.time, u.time, u.pacer, false, p);
+        else if (!IsOver(chain, i)) StateLeaves(c, a, index, u.state, ShowsOf(c, chain, shares, u.state), u.time, u.last, u.pacer, u.fresh, p);
     }
-    if (IsLeft(c, l)) StateLeaves(c, a, index, l.state, LeftShows(c, a, source, l, a.under.count), l.time, l.time, l.pacer, false, p);
-    else if (l.state != l.next) StateLeaves(c, a, index, l.state, ShowsOf(c, a, source, l, l.state, -1), l.time, l.last, l.pacer, l.fresh, p);
-    if (l.next >= 0) StateLeaves(c, a, index, l.next, ShowsOf(c, a, source, l, l.next, -1), l.nextTime, l.nextLast, l.nextPacer, l.nextFresh, p);
 }
 
 // ---------------------------------------------------------------- sync groups
@@ -2052,12 +2359,13 @@ struct InGroup
     float weight; // whose highest leads
 }
 
-InGroup OfGroup(Controller c, Animated a, int at, int group)
+InGroup OfGroup(Controller c, Animated a, List<float> shown, int at, int group)
 {
     mut var index = at / 2;
     mut var state = -1;
     if (at >= a.layers.count * 2)
     {
+        if (a.under[at - a.layers.count * 2].refers) return InGroup { state = -1 };
         index = a.under[at - a.layers.count * 2].layer;
         state = a.under[at - a.layers.count * 2].state;
     }
@@ -2071,7 +2379,7 @@ InGroup OfGroup(Controller c, Animated a, int at, int group)
     if (state < 0 || shows <= 0) return none;
     var s = c.states[state];
     if (s.group != group || s.timeParameter >= 0 || (enters && s.joinsLate)) return none;
-    mut var weight = shows * ShowsOf(c, a, index, l, state, -1);
+    mut var weight = shows * shown[at];
     if (s.leads == Leads.Always || s.leads == Leads.Alone) weight = 2;
     if (s.leads == Leads.Never) weight = -1;
     return InGroup { state = state, weight = weight };
@@ -2083,14 +2391,30 @@ void Synchronize(Controller c, mut Animated a, mut List<bool> led)
 {
     led.Clear();
     var all = a.layers.count * 2 + a.under.count;
-    for (var i = 0; i < all; i++) led.Add(false);
+    mut List<float> shown = []; // how much of its layer's each state is
+    for (var i = 0; i < all; i++)
+    {
+        led.Add(false);
+        shown.Add(1);
+    }
+    for (var i = 0; i < a.layers.count; i++)
+    {
+        var l = a.layers[i];
+        if (l.next < 0) continue;
+        var chain = ChainOf(a, i, l);
+        var shares = SharesOf(c, chain);
+        for (var u = 0; u < a.under.count; u++)
+            if (a.under[u].layer == i) shown[a.layers.count * 2 + u] = ShowsOf(c, chain, shares, a.under[u].state);
+        shown[i * 2] = ShowsOf(c, chain, shares, l.state);
+        shown[i * 2 + 1] = ShowsOf(c, chain, shares, l.next);
+    }
     for (var group = 0; group < c.groups; group++)
     {
         mut int leader = -1;
         mut float best = 0;
         for (var i = 0; i < all; i++)
         {
-            var one = OfGroup(c, a, i, group);
+            var one = OfGroup(c, a, shown, i, group);
             if (one.state < 0 || (leader >= 0 && !(one.weight > best))) continue;
             if (i >= a.layers.count * 2 && IsOver(a, i - a.layers.count * 2, a.layers[a.under[i - a.layers.count * 2].layer])) continue;
             leader = i;
@@ -2122,7 +2446,7 @@ void Synchronize(Controller c, mut Animated a, mut List<bool> led)
         for (var i = 0; i < all; i++)
         {
             if (i == leader) continue;
-            var one = OfGroup(c, a, i, group);
+            var one = OfGroup(c, a, shown, i, group);
             if (one.state < 0 || c.states[one.state].leads == Leads.Alone) continue;
             led[i] = true;
             if (i >= a.layers.count * 2)
@@ -2278,14 +2602,10 @@ float Shows(Controller c, Animated a, int index)
     }
     else if (a.under.count > 0 && AnyUnder(a, SourceLayer(c, index)))
     {
-        var source = SourceLayer(c, index);
-        for (var i = 0; i < a.under.count; i++)
-        {
-            var u = a.under[i];
-            if (u.layer == source && !IsOver(a, i, l) && MotionOf(c, index, u.state) < 0) shows -= ShowsOf(c, a, source, l, u.state, -1);
-        }
-        if (l.state != l.next && MotionOf(c, index, l.state) < 0) shows -= ShowsOf(c, a, source, l, l.state, -1);
-        if (l.next >= 0 && MotionOf(c, index, l.next) < 0) shows -= ShowsOf(c, a, source, l, l.next, -1);
+        var chain = ChainOf(a, SourceLayer(c, index), l);
+        var shares = SharesOf(c, chain);
+        for (var i = 0; i < chain.count; i++)
+            if (!IsOver(chain, i) && MotionOf(c, index, chain[i].state) < 0) shows -= ShowsOf(c, chain, shares, chain[i].state);
         return weight * Math.Saturate(shows);
     }
     else if (MotionOf(c, index, l.state) < 0) shows -= 1 - w;
@@ -2422,19 +2742,23 @@ void FireLeading(mut Animated a, int index, List<bool> led, float part)
         Fire(a, index, p, part);
         return;
     }
+    var chain = ChainOf(a, at, l);
+    mut List<bool> follow = []; // ...which of those
+    for (var i = 0; i < a.under.count; i++)
+        if (a.under[i].layer == at) follow.Add(led[a.layers.count * 2 + i]);
+    follow.Add(led[at * 2]);
+    if (l.next >= 0) follow.Add(led[at * 2 + 1]);
+    var shares = SharesOf(c, chain);
     mut var p = Playing { };
     for (var which = 0; which < 2; which++)
     {
         var those = which == 1;
         Silence(p);
-        for (var i = 0; i < a.under.count; i++)
+        for (var i = 0; i < chain.count; i++)
         {
-            var u = a.under[i];
-            if (u.layer != at || led[a.layers.count * 2 + i] != those || IsOver(a, i, l)) continue;
-            StateLeaves(c, a, index, u.state, ShowsOf(c, a, at, l, u.state, -1), u.time, u.last, u.pacer, false, p);
+            var u = chain[i];
+            if (follow[i] == those && !IsOver(chain, i)) StateLeaves(c, a, index, u.state, ShowsOf(c, chain, shares, u.state), u.time, u.last, u.pacer, u.fresh, p);
         }
-        if (l.state != l.next && led[at * 2] == those) StateLeaves(c, a, index, l.state, ShowsOf(c, a, at, l, l.state, -1), l.time, l.last, l.pacer, l.fresh, p);
-        if (l.next >= 0 && led[at * 2 + 1] == those) StateLeaves(c, a, index, l.next, ShowsOf(c, a, at, l, l.next, -1), l.nextTime, l.nextLast, l.nextPacer, l.nextFresh, p);
         Fire(a, index, p, part, those);
     }
 }
@@ -2503,6 +2827,7 @@ void Step(mut Animated a, float dt)
         l.nextFresh = false;
         a.layers[i] = l;
     }
+    for (var i = 0; i < a.under.count; i++) a.under[i].fresh = false;
 }
 
 [Stage(AnimatorStages.Step, 1)]
@@ -2580,7 +2905,7 @@ extern void ShownKeep(long key, int bones, Controller controller, List<LayerPlay
 
 // How a pose leads to what plays now, `skipped` ticks between the two: 0 is not at all, 1 straight
 [NativeName("animator_shown_leads")]
-extern int ShownLeads(long key, Controller controller, List<LayerPlay> layers, int layerCount, int skipped);
+extern int ShownLeads(long key, Controller controller, List<LayerPlay> layers, int layerCount, List<Under> under, int underCount, int skipped);
 
 [NativeName("animator_shown_steady")]
 extern bool ShownSteady(long from, long to); // whether the same states play by the same values
@@ -2744,7 +3069,7 @@ bool TurnsOnMesh(Animated a)
         if (l.held && (AddsOnMesh(c, l.heldFrom) || AddsOnMesh(c, l.heldTo))) return true;
     }
     foreach (var u in a.under)
-        if (u.layer >= 0 && AddsOnMesh(c, u.state)) return true;
+        if (u.layer >= 0 && !u.refers && AddsOnMesh(c, u.state)) return true;
     return false;
 }
 
@@ -3745,7 +4070,12 @@ void CrossFade(mut Animated a, int state, float duration, bool fixedTime, int la
     }
     if (c.goesOn)
     {
-        GoTo(c, a, at, l, state, seconds, -1, Entered(c, a, state, offset));
+        mut var chain = ChainOf(a, at, l);
+        mut var from = chain.count - 1;
+        var start = Entered(c, a, state, offset);
+        GoTo(c, a, at, chain, from, Under { transition = ByCode(c, chain[from].state, state), duration = seconds },
+            Under { layer = at, state = state, time = start.time, last = start.last, pacer = start.pacer, fresh = true }, -1, -1);
+        PutChain(a, at, l, chain);
         a.layers[at] = l;
         return;
     }
@@ -3830,12 +4160,17 @@ Animated StepBack(Animated a, float dt)
         l.elapsed = Math.Max(l.elapsed - dt, 0);
         was.layers[i] = l;
     }
-    for (var i = 0; i < a.under.count; i++)
+    for (var i = 0; i < a.layers.count; i++)
     {
-        mut var u = a.under[i];
-        u.time = u.last;
-        if (u.transition < 0 || !a.controller.transitions[u.transition].stops) u.elapsed = Math.Max(u.elapsed - dt, 0);
-        was.under[i] = u;
+        if (!AnyUnder(a, i)) continue;
+        mut var l = was.layers[i];
+        mut var chain = ChainOf(a, i, l);
+        for (var k = 0; k < chain.count - 2; k++)
+        {
+            chain[k].time = chain[k].last;
+            if (GoesOn(a.controller, chain, k)) chain[k].elapsed = Math.Max(chain[k].elapsed - dt, 0);
+        }
+        PutChain(was, i, l, chain);
     }
     return was;
 }
@@ -3844,7 +4179,7 @@ Animated StepBack(Animated a, float dt)
 long PoseBefore(mut Animated a, long to, Time time)
 {
     var ticks = time.tick - a.poseTick;
-    var leads = ticks > 0 ? ShownLeads(a.poseNow, a.controller, a.layers, a.layers.count, ticks - 1) : 0;
+    var leads = ticks > 0 ? ShownLeads(a.poseNow, a.controller, a.layers, a.layers.count, a.under, a.under.count, ticks - 1) : 0;
     if (leads == 1)
     {
         if (a.controller.tellsClips) a.toldWas = a.toldNow;
@@ -3858,7 +4193,7 @@ long PoseBefore(mut Animated a, long to, Time time)
         return ShownBetween(a.poseNow, to, float(ticks - 1) / ticks);
     }
     // A tick that's played again still comes from the same one
-    return ShownLeads(a.poseWas, a.controller, a.layers, a.layers.count, 0) == 1 ? a.poseWas : 0;
+    return ShownLeads(a.poseWas, a.controller, a.layers, a.layers.count, a.under, a.under.count, 0) == 1 ? a.poseWas : 0;
 }
 
 // The pose an animator plays, kept from the last frame where it's the same: its number
