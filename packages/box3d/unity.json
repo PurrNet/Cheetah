@@ -16,7 +16,7 @@
         "stepLinearDamping",
         "stepAngularDamping",
         "weighed",
-        "earlyCenter"
+        "earlyCenter?"
       ]
     },
     "Box3D.Box": {
