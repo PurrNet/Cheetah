@@ -879,6 +879,11 @@ void purr_embed_tick_rate(purr_embed *e, const uint32_t rate)
     if (purr_run_session) purr_session_set_tick_rate(purr_run_session, (uint32_t)purr_run_settings.tick_rate);
 }
 
+void purr_embed_hears_verified(purr_embed *e, const bool hears)
+{
+    if (here(e)) purr_run_hears_verified = hears;
+}
+
 void purr_embed_consensus_registers(purr_embed *e, const bool registers)
 {
     if (here(e)) purr_run_registers = registers;
@@ -1615,6 +1620,7 @@ void purr_embed_destroy(purr_embed *e)
     purr_run_refuses = NULL;
     purr_run_who = PURR_RUN_ANYONE;
     purr_run_consensus = purr_run_registers = false;
+    purr_run_hears_verified = true;
     purr_run_region[0] = '\0';
     // What the window measured: the next game's starts from nothing
     purr_run_profiling = false;
@@ -2345,6 +2351,8 @@ static double match_frame(const float dt)
     for (uint32_t n = purr_run_refused_builds(); n; n--) notice(PURR_RUN_REFUSED_LINE);
     char stood[PURR_RUN_STOOD_BYTES];
     if (purr_run_stood_still(stood, sizeof stood)) notice(stood);
+    char missed[PURR_RUN_MISSED_BYTES];
+    if (purr_run_missed_events(missed, sizeof missed)) notice(missed);
 #if !defined(__wasm__)
     if (from_library) rejoin(dt);
 #endif

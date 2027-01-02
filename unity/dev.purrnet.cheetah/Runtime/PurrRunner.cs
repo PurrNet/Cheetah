@@ -1467,6 +1467,7 @@ namespace PurrNet.Cheetah.Unity
             var types = schema?.types.Length ?? 0;
             readsSaid = false;
             readsStale = true;
+            verifiedSaid = -1;
             sentAll = true;
             sentSerial++;
             asked = new bool[types];
@@ -2427,6 +2428,7 @@ namespace PurrNet.Cheetah.Unity
                 Bind();
                 if (inputWaits) GiveInputs(null); // What scripts set before the game was there
                 SendReads(); // What the frame's packet carries
+                SayVerified();
                 if (!correctionSmoothing.Equals(smoothingApplied)) // Equals: a NaN is said once, not each frame
                     library.CorrectionSmoothing(embed, smoothingApplied = correctionSmoothing);
                 ApplySingletonComponents(); // Before the frame, so its views see them
@@ -3426,7 +3428,7 @@ namespace PurrNet.Cheetah.Unity
         public void OnVerified<T>(Action<T> heard)
         {
             PurrTypes.ValueEvent<T>();
-            PurrHearing.Listen(hearingVerified, heard, true);
+            PurrHearing.ListenVerified<T>(hearingVerified, heard);
         }
 
         /// <summary>Stops what <c>On</c> began.</summary>
@@ -3460,7 +3462,7 @@ namespace PurrNet.Cheetah.Unity
         public void OnVerified<T>(Action<T, PurrEventInfo> heard)
         {
             PurrTypes.ValueEvent<T>();
-            PurrHearing.Listen(hearingVerified, heard, true);
+            PurrHearing.ListenVerified<T>(hearingVerified, heard);
         }
 
         /// <summary>Stops what <c>On</c> began.</summary>

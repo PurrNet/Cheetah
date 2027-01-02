@@ -198,7 +198,9 @@ namespace Identities.Tests
             Assert.AreEqual("struck for 2", Views.Ringside.words);
             yield return Until(() => Views.Ringside.bells > bells + 1, 10, "the second static call to run");
             Assert.AreEqual("ding", Views.Ringside.said, "a text left out of the call is its parameter's default");
-            // if (hp <= 0) Fall(), a [ViewCall, Verified]: only once the server confirmed the tick
+            // if (hp <= 0) Fall(), a [ViewCall, Verified]: only once the server confirmed the tick. The match knows that one
+            // waits for it, and keeps such for a machine that falls far behind
+            Assert.AreEqual(1, runner.verifiedSaid);
             brawler.Strike(5);
             yield return Until(() => Views.Ringside.falls > falls, 10, "the [ViewCall, Verified] to run once the server confirmed the tick");
             yield return Seconds(1);

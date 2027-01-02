@@ -87,7 +87,7 @@ typedef struct purr_event_log {
     uint32_t size;       // Bytes of events in it
     uint32_t capacity;
     uint32_t count;      // Events in it
-    uint32_t first_tick; // The tick of the first one
+    uint32_t waited;     // Updates begun since its host last took what's in it (purr_event_log_waits)
     // Whose events they are: a build of a game lays out what follows a
     // purr_heard its own way, so another build's are of no use to it.
     uint32_t build;
@@ -100,6 +100,11 @@ typedef struct purr_event_log {
     // ...and it has something a player's command led to, which the machine of a player who isn't told of that command
     // doesn't send itself
     bool commanded;
+    // ...where none of its host's handlers waits for confirmation now (purr_session_hears_verified)
+    bool unconfirmed;
+    // It's for handlers that wait for confirmation alone: a tick records nothing into it that none of those takes
+    // (a server's, for players who are sent the world again: purr_game.verified_event)
+    bool verified;
 } purr_event_log;
 
 // A new event at the end, zeroed but for its size, with room for `size` bytes
@@ -122,14 +127,16 @@ static inline const purr_heard *purr_event_log_next(const purr_event_log *log, u
 void purr_event_log_trim(purr_event_log *log, purr_heard *heard, uint32_t size);
 
 // The rows numbered `rows` that the tick of `heard` recorded for its handlers,
-// or NULL: the first after it in the log, which are its run's, as a tick's
-// rows come after its events. `at` is where `heard` ends.
+// or NULL: the first after it in the log for the same handlers, which are its
+// run's, as a tick's rows come after its events. Those heard as predicted and
+// those heard as confirmed may take turns (a server's journal). `at` is where
+// `heard` ends.
 static inline const purr_heard *purr_event_log_rows(const purr_event_log *log, uint32_t at, const purr_heard *heard,
                                                     const uint64_t rows)
 {
     for (const purr_heard *next; (next = purr_event_log_next(log, &at));) {
-        if (next->tick != heard->tick || next->as != heard->as) return NULL; // Another run's from here on
-        if (next->event == PURR_HEARD_ROWS && next->handlers == rows) return next;
+        if (next->tick != heard->tick) return NULL; // Another run's from here on
+        if (next->event == PURR_HEARD_ROWS && next->handlers == rows && next->as == heard->as) return next;
     }
     return NULL;
 }
@@ -147,11 +154,21 @@ static inline uint32_t purr_heard_row_count(const purr_heard *rows, const uint32
 void purr_event_log_copy(purr_event_log *to, const purr_event_log *from, const purr_heard *heard, uint8_t as);
 
 // Everything in `from` goes to the end of `to`, in order, and `from` is left
-// empty.
+// empty (take) or as it is (add).
 void purr_event_log_take(purr_event_log *to, purr_event_log *from);
+void purr_event_log_add(purr_event_log *to, const purr_event_log *from);
 
 // Empties it, keeping its memory.
 void purr_event_log_clear(purr_event_log *log);
+
+// Updates whose events a log keeps for a host that stopped taking them (a
+// session's): past that, it's emptied and nothing more is recorded until the
+// host asks again. However many ticks one update catches up on, a host that
+// takes what each brings hears them all.
+#define PURR_HEARD_UPDATES 1024u
+
+// An update begins whose events go in `log`.
+void purr_event_log_waits(purr_event_log *log);
 void purr_event_log_free(purr_event_log *log);
 
 // ---------------------------------------------------------------------------
@@ -185,11 +202,6 @@ typedef struct purr_hearing {
     purr_event_log fresh;   // The run being recorded
     purr_event_log *out;    // What its host takes, or NULL: nobody listens
 } purr_hearing;
-
-// Ticks whose events a log keeps for a host that stopped taking them (a
-// session's `out`): past that, it's emptied and nothing more is recorded
-// until the host asks again.
-#define PURR_HEARD_TICKS 1024u
 
 // `ring`: at least the ticks it can be ahead of the last confirmed one, plus one.
 void purr_hearing_init(purr_hearing *h, uint32_t ring, purr_event_log *out);

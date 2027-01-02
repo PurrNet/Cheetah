@@ -24,6 +24,7 @@
 #include "recipient_records.h"
 #include "packets.h"
 #include "share_stream.h"
+#include "skipped_events.h"
 
 // Every datagram starts with a header: "PU", the protocol version and a type.
 //
@@ -34,7 +35,9 @@
 //   WELCOME  server: the attempt's number, the player, the tick rate, its
 //            tick, what's being sent: its tick, number, kind, size and number
 //            of chunks, the player's cookie, and the longest datagram either
-//            sends the other from here (the lesser of the two networks')
+//            sends the other from here (the lesser of the two networks'). In
+//            front of a world sent again go the events of the ticks between,
+//            for the handlers that wait for confirmation (skipped_events.h)
 //   REFUSE   server: why
 //   WAIT     server: the attempt's number: who the player is isn't known yet
 //            (purr_server_desc.identity), so it goes on saying hello
@@ -134,12 +137,15 @@
 // the world's pages, says which of them its world lacks, and gets those.
 
 #define MAGIC 0x5449u // "TI"
-#define PROTOCOL 44u
+#define PROTOCOL 45u
 #define HEADER_CONNECTED_BIT 0x80u
 // On a CLIENT's or a SERVER's type: its sender's own connection brings everything (purr_transport.reliable). Two
 // machines that meet through a relay each know their own way to it alone, and what either says arrives only where
 // both do.
 #define HEADER_RELIABLE_BIT 0x40u
+// On a CLIENT's type: handlers on its machine wait for confirmation, so what they've yet to hear is kept for it
+// (skipped_events.h)
+#define HEADER_CONFIRMED_BIT 0x20u
 #define HEADER_TYPE 2u // Where a connected datagram's type is, after MAGIC
 
 // CHUNK flags: bits 0..1 name a self-describing repair transfer (no WELCOME: 1 SEND_CLIENT_REPAIR,
@@ -295,7 +301,8 @@ static void assets_of(const purr_game *g, uint8_t digest[32])
 // purr_client.need_snapshot, beside false and true: it asks for the world again because it found its own
 // otherwise than the server's
 enum { WORLD_DIFFERS = 2 };
-enum { WELCOME_REWIND = 4, WELCOME_CUT = 8, WELCOME_EDIT = 16 };
+// WELCOME_EVENTS: in front of the world are the events of the ticks this player never ran (purr_skipped_pack)
+enum { WELCOME_REWIND = 4, WELCOME_CUT = 8, WELCOME_EDIT = 16, WELCOME_EVENTS = 32 };
 #define LACKS_BYTES 512u // The most a CLIENT says about what its world lacks: past that, it lacks the rest
 
 // The server's input is the slot after the players': how many the game takes
@@ -448,6 +455,9 @@ static windows windows_for(const uint32_t rate)
     return (windows){prediction, prediction + 8u, history};
 }
 
+// The most worlds a client keeps: with confirmed ticks still to be run or shown, its predicted ones go on past `prediction`
+static uint32_t worlds_most(const windows w) { return w.prediction * 2u + 4u; }
+
 // How many ticks a client goes on guessing another player's input by their
 // last one (purr_client_desc.guess_seconds), at the match's tick rate.
 static uint32_t guess_ticks(const double seconds, const uint32_t rate)
@@ -545,17 +555,19 @@ static void say_reliable(purr_writer *w, const purr_transport *t, const purr_add
     if (purr_transport_reliable(t, to)) w->data[HEADER_TYPE] |= HEADER_RELIABLE_BIT;
 }
 
-// The datagram's type, or 0 if it isn't ours. `reliable`: its sender's connection is, as a CLIENT and a SERVER say.
-static uint8_t read_header(purr_reader *r, bool *reliable)
+// The datagram's type, or 0 if it isn't ours. `says`: what else is in its type's byte, HEADER_RELIABLE_BIT of a CLIENT and
+// a SERVER and HEADER_CONFIRMED_BIT of a CLIENT.
+static uint8_t read_header(purr_reader *r, uint8_t *says)
 {
-    *reliable = false;
+    *says = 0;
     if (purr_read_u16(r) != MAGIC) return 0;
     const uint8_t b = purr_read_u8(r);
     if (r->failed) return 0;
     if (b & HEADER_CONNECTED_BIT) {
-        const uint8_t type = (uint8_t)(b & ~(HEADER_CONNECTED_BIT | HEADER_RELIABLE_BIT));
-        *reliable = (b & HEADER_RELIABLE_BIT) != 0;
-        if (*reliable && type != MSG_CLIENT && type != MSG_SERVER) return 0;
+        const uint8_t type = (uint8_t)(b & ~(HEADER_CONNECTED_BIT | HEADER_RELIABLE_BIT | HEADER_CONFIRMED_BIT));
+        *says = b & (HEADER_RELIABLE_BIT | HEADER_CONFIRMED_BIT);
+        if ((*says & HEADER_RELIABLE_BIT) && type != MSG_CLIENT && type != MSG_SERVER) return 0;
+        if ((*says & HEADER_CONFIRMED_BIT) && type != MSG_CLIENT) return 0;
         if (type == MSG_HELLO || type == MSG_WELCOME || type == MSG_REFUSE || type == MSG_WAIT) return 0;
         return type;
     }
@@ -1800,6 +1812,15 @@ typedef struct connection {
     bool sending_world, welcome_heard;
     bool sending_rewind; // The server replaced even a tick a client may have confirmed
     bool sending_edit;   // ...with a debugger's edit in it (purr_session_edit)
+    bool hears_confirmed; // Handlers on its machine wait for confirmation, its last CLIENT said (HEADER_CONFIRMED_BIT)
+    // What those have yet to hear (skipped_events.h): the events from the tick
+    // `events_from` on, the first it hasn't said it has, or that of its first world. `skipped`: those a match that
+    // hides state journaled for it; in any other they're the same for every player (purr_server.skipped).
+    uint32_t events_from;
+    skipped_events skipped;
+    uint8_t *front; // ...which go in front of the world it's about to be sent, packed
+    uint32_t front_size;
+    bool snapshot_events; // ...and do, in the one it's being sent (WELCOME_EVENTS)
     uint32_t welcomed_number;
     uint16_t welcomed_said;
     // It was sent the world and needs every tick from it on, however long
@@ -2248,6 +2269,12 @@ struct purr_server {
     purr_preparation *preparation;
     purr_event_log preparation_events;
     purr_event_log *preparation_journals;
+    // What handlers that wait for confirmation take of the ticks some player hasn't confirmed, for who is sent the
+    // world again (skipped_events.h). A tick records it here while nobody on this machine hears it, and what a scene's
+    // preparation sent is in it up to `prepared_kept` bytes
+    skipped_events skipped;
+    purr_event_log skipped_run;
+    uint32_t prepared_kept;
     // What its start sent, for its player on this machine (purr_game.start_events), until its session hands it over
     // (start_server)
     purr_event_log start_heard;
@@ -2523,19 +2550,21 @@ static void number_player(purr_server *s, const uint32_t player, const uint32_t 
     add_event(s, EVENT_NUMBER, player);
 }
 
-// `g`: the game whose world `hashed` is.
-// Lets go of what `c` is being sent: its own bytes, or its share of a tick's
-// pack, which goes once none of that tick's players is sent it. A pack is
-// counted by the players it's sent to, whichever tick the server has moved on
-// to: one tick's count never frees another's bytes.
+// A player fewer is sent this tick's pack, which goes once none of that tick's players is. A pack is counted by the
+// players it's sent to, whichever tick the server has moved on to: one tick's count never frees another's bytes.
+static void drop_pack(purr_server *s, shared_pack *pack)
+{
+    if (--pack->refs) return;
+    if (s->pack == pack) s->pack = NULL;
+    free(pack->bytes);
+    free(pack);
+}
+
+// Lets go of what `c` is being sent: its own bytes, or its share of a tick's pack.
 static void drop_snapshot(purr_server *s, connection *c)
 {
     if (c->shared) {
-        if (--c->shared->refs == 0) {
-            if (s->pack == c->shared) s->pack = NULL;
-            free(c->shared->bytes);
-            free(c->shared);
-        }
+        drop_pack(s, c->shared);
     } else {
         free(c->snapshot);
     }
@@ -2672,6 +2701,9 @@ static void stop_sending(purr_server *s, connection *c)
     c->sending_world = c->sending_rewind = c->sending_edit = false;
     drop_making(c);
     drop_snapshot(s, c);
+    free(c->front);
+    c->front = NULL;
+    c->front_size = 0;
     free_world(s->game, c->hashed);
     free(c->hashed);
     c->hashed = NULL;
@@ -2692,6 +2724,7 @@ static void send_in_chunks(purr_server *s, connection *c, const uint8_t kind, ui
     c->shared = shared;
     c->snapshot_number++;
     c->welcome_heard = false;
+    c->snapshot_events = false;
     c->snapshot_kind = kind;
     c->snapshot_size = size;
     c->chunk_count = chunks_of(size, c->part);
@@ -3269,6 +3302,75 @@ static uint8_t *hashes_of(const purr_server *s, const void *world, uint32_t *siz
     return w.data;
 }
 
+// Whether what `c` hasn't confirmed is kept for it: a player on another machine where it's heard, from its first world on
+static bool keeps_for(const purr_server *s, const connection *c)
+{
+    return c->used && c->greeted && c->hears_confirmed && c->snapshot_number && !mirrors(s, c);
+}
+
+// Whether the next tick's events are kept for the players who may be sent the world again, the same for all of them
+// (where the match hides state each has its own: connection.skipped)
+static bool keeps_events(const purr_server *s)
+{
+    if (!s->game->verified_event || s->game->client_state) return false;
+    for (uint32_t p = 0; p < s->players; p++) {
+        if (keeps_for(s, &s->connections[p])) return true;
+    }
+    return false;
+}
+
+// Keeps what `tick` recorded in `log`, from `at` on: for `c`, or for every player
+static void keep_events(purr_server *s, connection *c, const purr_event_log *log, const uint32_t at, const uint32_t tick)
+{
+    skipped_events *k = c ? &c->skipped : &s->skipped;
+    uint32_t from = c ? c->events_from : UINT32_MAX;
+    for (uint32_t p = 0; !c && p < s->players; p++) {
+        const connection *o = &s->connections[p];
+        if (keeps_for(s, o) && o->events_from < from) from = o->events_from;
+    }
+    purr_skipped_let_go(k, from);
+    purr_skipped_keep(k, s->game, log, at, tick);
+}
+
+// A player has the ticks before `frame_ack`, and heard what they sent
+static void events_had(const purr_server *s, connection *c, const uint32_t frame_ack)
+{
+    if (c->snapshot_number && frame_ack <= s->tick && frame_ack > c->events_from) c->events_from = frame_ack;
+}
+
+// The ticks since are another history's, or what they sent is another build's: nobody hears of them
+static void forget_events(purr_server *s)
+{
+    purr_skipped_free(&s->skipped);
+    purr_event_log_free(&s->skipped_run);
+    for (uint32_t p = 0; p < s->players; p++) {
+        connection *c = &s->connections[p];
+        purr_skipped_free(&c->skipped);
+        c->events_from = s->tick;
+    }
+}
+
+// A world goes to `c`, with what its handlers have yet to hear in front of it where there is any (connection.front).
+// `bytes` or `shared` as in send_in_chunks.
+static void send_world(purr_server *s, connection *c, const uint8_t kind, uint8_t *bytes, const uint32_t size, shared_pack *shared)
+{
+    if (!c->front) {
+        send_in_chunks(s, c, kind, bytes, size, shared);
+        return;
+    }
+    if (size > UINT32_MAX - c->front_size) purr_out_of_memory();
+    uint8_t *both = purr_alloc((size_t)c->front_size + size);
+    memcpy(both, c->front, c->front_size);
+    if (size) memcpy(both + c->front_size, bytes, size);
+    if (shared) drop_pack(s, shared);
+    else free(bytes);
+    send_in_chunks(s, c, kind, both, c->front_size + size, NULL);
+    c->snapshot_events = true;
+    free(c->front);
+    c->front = NULL;
+    c->front_size = 0;
+}
+
 // The world as it is now, before the next tick, to send it: whole, or for a
 // player with a world to build it from (or that can start the match itself,
 // over a network), its pages' hashes first. A world that goes in one update
@@ -3307,6 +3409,15 @@ static void start_snapshot_on(purr_server *s, connection *c, uint64_t *read)
         send_in_chunks(s, c, g->client_state ? SEND_CLIENT_WORLD : SEND_WORLD, NULL, 0, NULL);
         return;
     }
+    if (!c->snapshot_number) { // Its first: what was before is nothing to it
+        c->events_from = s->tick;
+    } else if (g->verified_event) {
+        purr_writer front = {.grows = true};
+        purr_skipped_pack(g->client_state ? &c->skipped : &s->skipped, g, c->events_from, s->tick, &front);
+        if (front.overflow) purr_out_of_memory();
+        c->front = front.data;
+        c->front_size = front.size;
+    }
     if (g->client_state) {
         uint32_t size = 0;
         const purr_player_id player = purr_player_from_index((int32_t)(c - s->connections));
@@ -3324,7 +3435,7 @@ static void start_snapshot_on(purr_server *s, connection *c, uint64_t *read)
         uint8_t *bytes = pack_client_state(g, s->world, NULL, had, &causes, player, 0, s->tick, &size, NULL, 0, read);
         purr_event_log_free(&causes);
         if (!bytes) { c->sending = c->sending_world = false; return; }
-        send_in_chunks(s, c, SEND_CLIENT_WORLD, bytes, size, NULL);
+        send_world(s, c, SEND_CLIENT_WORLD, bytes, size, NULL);
         return;
     }
     const bool base = c->has_world || (c->can_start && s->start_kind != START_UNKNOWN && !c->local);
@@ -3344,7 +3455,7 @@ static void start_snapshot_on(purr_server *s, connection *c, uint64_t *read)
         uint32_t size;
         uint8_t *bytes = g->pack_delta(s->world, NULL, NULL, 0, true, &size);
         *read += size;
-        send_in_chunks(s, c, SEND_WORLD, bytes, size, NULL);
+        send_world(s, c, SEND_WORLD, bytes, size, NULL);
         return;
     }
     // The whole world: packed once a tick, however many join in it. An
@@ -3357,7 +3468,7 @@ static void start_snapshot_on(purr_server *s, connection *c, uint64_t *read)
         s->pack = made;
     }
     s->pack->refs++;
-    send_in_chunks(s, c, SEND_WORLD, s->pack->bytes, s->pack->size, s->pack);
+    send_world(s, c, SEND_WORLD, s->pack->bytes, s->pack->size, s->pack);
 }
 
 // It said which pages of the hashed world its own lacks: those, as a delta.
@@ -3372,7 +3483,7 @@ static void send_lacking(purr_server *s, connection *c, const uint8_t *lacks, co
     free_world(g, c->hashed);
     free(c->hashed);
     c->hashed = NULL;
-    send_in_chunks(s, c, SEND_WORLD, delta, delta_size, NULL);
+    send_world(s, c, SEND_WORLD, delta, delta_size, NULL);
 }
 
 // The whole projections that wait (connection.whole_wanted) are prepared, the one that has waited longest first,
@@ -3458,6 +3569,7 @@ static void free_connection(purr_server *s, connection *c)
     }
     free(c->client_frames);
     free(c->said_run);
+    purr_skipped_free(&c->skipped);
     free_world(s->game, c->verified_world);
     free(c->verified_world);
     free_commands(&c->commands);
@@ -4296,6 +4408,7 @@ static void on_client(purr_server *s, connection *c, purr_reader *r)
     if (c->welcoming) c->view_start = s->tick;
     c->welcoming = false;
     if (!c->greeted) greet(s, c);
+    events_had(s, c, frame_ack);
 
     if (s->game->client_state && frame_ack <= s->tick
         && (frame_ack > c->snapshot_tick || (chunk_number == c->snapshot_number && chunk_ack == UINT32_MAX))
@@ -4675,8 +4788,8 @@ static void server_receive(purr_server *s, const uint32_t transport)
         if (from.kind != PURR_ADDRESS_LOOPBACK) s->traffic.received += size;
         s->arrived = arrived_of(t, s->now);
         purr_reader r = {data, size, 0, false};
-        bool reliable;
-        const uint8_t type = read_header(&r, &reliable);
+        uint8_t says;
+        const uint8_t type = read_header(&r, &says);
         if (type == MSG_HELLO) {
             on_hello(s, transport, from, &r);
             continue;
@@ -4700,7 +4813,8 @@ static void server_receive(purr_server *s, const uint32_t transport)
         const uint64_t cookie = c ? s->cookies[c - s->connections] : 0u;
         if (!c || !cookie || tag != session_tag(cookie, c->nonce)) continue;
         if (type == MSG_CLIENT) {
-            c->far_reliable = reliable;
+            c->far_reliable = (says & HEADER_RELIABLE_BIT) != 0;
+            c->hears_confirmed = (says & HEADER_CONFIRMED_BIT) != 0;
             on_client(s, c, &r);
         } else if (type == MSG_COMMAND) on_command(s, c, &r);
         else if (type == MSG_UPLOAD) on_upload(s, c, &r);
@@ -5983,6 +6097,8 @@ typedef struct ticking {
     uint32_t size;         // Of its frame so far, in the server's `frame`
     purr_event_log *journals;
     purr_event_log *heard;
+    bool kept;             // What it sends is kept for players who may be sent the world again (keep_events)...
+    uint32_t heard_from;   // ...from here on in `heard`, where that has it
     const purr_jobs *jobs;
     uint64_t hash;
 } ticking;
@@ -6182,10 +6298,20 @@ static void tick_begin(purr_server *s, ticking *t)
     }
     // What this machine's own player's local handlers hear of the tick, the whole match's
     purr_event_log *heard = mirror_hearing(s, tick);
-    if (heard) purr_event_log_take(heard, &s->preparation_events);
+    // For who may be sent the world again, a scene's preparation is this tick's, and kept once, though it waits below
+    t->kept = keeps_events(s);
+    if (t->kept) keep_events(s, NULL, &s->preparation_events, s->prepared_kept, tick);
+    else purr_skipped_free(&s->skipped);
+    s->prepared_kept = s->preparation_events.size;
+    if (heard) {
+        t->heard_from = s->preparation_events.size;
+        purr_event_log_take(heard, &s->preparation_events);
     // What a scene's preparation sent waits for a player here that's behind, or not loaded yet, to be level: it's
     // nobody's on a server with none, or whose host doesn't take what's heard
-    else if (!heard_here(s)) purr_event_log_clear(&s->preparation_events);
+    } else if (!heard_here(s)) purr_event_log_clear(&s->preparation_events);
+    if (!s->preparation_events.size) s->prepared_kept = 0;
+    purr_event_log_clear(&s->skipped_run);
+    s->skipped_run.verified = true;
     t->size = w.size;
     t->journals = journals;
     t->heard = heard;
@@ -6197,7 +6323,7 @@ static void tick_run(purr_server *s, ticking *t)
     // What the tick asks of the match's store goes beside the world, to be carried out once it has ended
     if (g->stored) purr_engine_of(g)->storage_bind(s->world, &s->storage);
     if (t->journals) g->tick_client_events(s->world, t->jobs, t->journals, t->heard);
-    else if (t->heard) g->tick_events(s->world, t->jobs, t->heard);
+    else if (t->heard || t->kept) g->tick_events(s->world, t->jobs, t->heard ? t->heard : &s->skipped_run);
     else g->tick(s->world, t->jobs);
     if (g->stored) purr_engine_of(g)->storage_unbind(s->world);
     t->hash = hash_of(g, s->world, t->jobs);
@@ -6264,6 +6390,10 @@ static void tick_end(purr_server *s, ticking *t)
         journals[p] = s->preparation_journals[p];
         journals[p].apart = true; // A client doesn't prepare scenes
         s->preparation_journals[p] = empty;
+    }
+    if (t->kept) keep_events(s, NULL, heard ? heard : &s->skipped_run, t->heard_from, tick);
+    for (uint32_t p = 0; journals && g->verified_event && p < s->players; p++) {
+        if (keeps_for(s, &s->connections[p])) keep_events(s, &s->connections[p], &journals[p], 0, tick);
     }
     s->tick++;
     s->ended = g->ended && g->ended(s->world);
@@ -6779,6 +6909,7 @@ static void send_welcome(purr_server *s, connection *c)
     purr_write_varint(&w, (uint32_t)(c - s->connections));
     purr_write_u8(&w, (c->local ? 1u : 0u) | (c->snapshot_stream ? 2u : 0u)
                     | (c->sending_rewind ? WELCOME_REWIND : 0u) | (c->sending_edit ? WELCOME_EDIT : 0u)
+                    | (c->sending && c->snapshot_events ? WELCOME_EVENTS : 0u)
                     | (s->history_cut ? WELCOME_CUT : 0u));
     purr_write_u32(&w, s->desc.tick_rate);
     purr_write_u32(&w, s->tick);
@@ -7401,6 +7532,7 @@ static void discard_preparation(purr_server *s)
     purr_preparation_free(s->preparation);
     s->preparation = NULL;
     purr_event_log_free(&s->preparation_events);
+    s->prepared_kept = 0;
     for (uint32_t p = 0; s->preparation_journals && p < s->players; p++) purr_event_log_free(&s->preparation_journals[p]);
     free(s->preparation_journals);
     s->preparation_journals = NULL;
@@ -7429,6 +7561,8 @@ void purr_server_destroy(purr_server *s)
     purr_storage_free(&s->storage);
     purr_storage_free(&s->held);
     discard_preparation(s);
+    purr_skipped_free(&s->skipped);
+    purr_event_log_free(&s->skipped_run);
     free_commands(&s->own);
     for (uint32_t i = 0; s->connections && i < s->players; i++) {
         connection *c = &s->connections[i];
@@ -8115,7 +8249,10 @@ struct purr_client {
     // it ("" where neither names it to a person: a network's numbers)
     char server_name[PURR_SERVER_NAME_BYTES];
     purr_preparation *preparation;
+    // What the preparation sent of the scenes the world before `prepared_tick` asked for: that tick's events, each time it
+    // runs until it's confirmed
     purr_event_log preparation_events;
+    uint32_t prepared_tick;
     purr_entity *prepared_reported;
     uint32_t prepared_count, prepared_room;
     purr_client_desc desc;
@@ -8256,6 +8393,8 @@ struct purr_client {
     double repaired_at;   // When the last one landed, where any did (`repairs`)
     bool snapshot_stream;
     bool snapshot_edit; // It has a debugger's edit in it (WELCOME_EDIT)
+    bool snapshot_events; // ...or events in front of it (WELCOME_EVENTS)
+    uint32_t events_missed; // purr_client_missed_events
     float join_progress; // purr_client_status.join_progress
     uint32_t resyncs;
     // purr_client_keep_differences: its own world of the tick that came out otherwise (differed_tick), run on to
@@ -9242,12 +9381,12 @@ static bool client_windows(purr_client *c, const uint32_t tick_rate)
     }
     for (uint32_t i = 0; i < c->w.inputs; i++) c->input_tick[i] = UINT32_MAX;
     // A tick it remembers is one it ran and hasn't had confirmed: as many as it has snapshots at most
-    if (c->desc.events) purr_hearing_init(&c->hearing, c->w.prediction + 2u, c->desc.events);
+    if (c->desc.events) purr_hearing_init(&c->hearing, worlds_most(c->w), c->desc.events);
     return true;
 }
 
 static void begin_transfer(purr_client *c, const uint32_t tick, const uint32_t number, const uint8_t kind,
-                           const bool stream, const bool edit, const uint32_t size, const uint32_t chunks,
+                           const bool stream, const bool edit, const bool events, const uint32_t size, const uint32_t chunks,
                            const uint32_t cut, const bool rewind)
 {
     if (kind != SEND_CLIENT_PATCH) {
@@ -9265,6 +9404,7 @@ static void begin_transfer(purr_client *c, const uint32_t tick, const uint32_t n
         }
         c->snapshot_tick = c->mirror->tick;
         c->snapshot_kind = kind;
+        c->snapshot_events = false;
         load_snapshot(c);
         return;
     }
@@ -9292,6 +9432,7 @@ static void begin_transfer(purr_client *c, const uint32_t tick, const uint32_t n
     c->snapshot_kind = kind;
     c->snapshot_stream = stream;
     c->snapshot_edit = edit;
+    c->snapshot_events = events;
     c->snapshot_size = size;
     c->chunks_had = 0;
 }
@@ -9320,6 +9461,7 @@ static bool on_welcome(purr_client *c, purr_reader *r)
     if (r->failed || r->at != r->size || nonce != c->nonce || !cookie || (c->welcomed && cookie != c->cookie)
         || player >= c->players || tick_rate == 0 || tick_rate > PURR_TICK_RATE_MOST || kind >= SEND_CLIENT_REPAIR
         || (number && ((kind >= SEND_CLIENT_WORLD) != (c->game->client_state != NULL)))
+        || ((flags & WELCOME_EVENTS) && kind != SEND_WORLD && kind != SEND_CLIENT_WORLD)
         || limit < PURR_NET_MTU_LEAST || limit > limit_of(&c->desc.transport) || (c->welcomed && limit != c->limit)
         || chunks != chunks_of(size, limit - PART_ROOM)) return false;
     if (!client_windows(c, tick_rate)) return false;
@@ -9355,7 +9497,8 @@ static bool on_welcome(purr_client *c, purr_reader *r)
     // sending it when it started this one. Taken, the chunks had of this one
     // would go, which the server heard it has and doesn't send again.
     if (!wanted || number <= c->got_number || (c->receiving && number <= c->snapshot_number)) return true;
-    begin_transfer(c, tick, number, kind, (flags & 2u) != 0, (flags & WELCOME_EDIT) != 0, size, chunks, cut, rewind);
+    begin_transfer(c, tick, number, kind, (flags & 2u) != 0, (flags & WELCOME_EDIT) != 0, (flags & WELCOME_EVENTS) != 0, size,
+                   chunks, cut, rewind);
     return true;
 }
 
@@ -9474,7 +9617,7 @@ static void on_chunk(purr_client *c, purr_reader *r)
             if (kind == SEND_CLIENT_PATCH && (!c->answered || c->answered_tick != tick
                 || number != c->answered_number + 1u || c->repair_candidate_target != tick)) return;
             if (tick > c->server_tick) c->server_tick = tick;
-            begin_transfer(c, tick, number, kind, stream, false, total_size, chunks, c->history_cut, false);
+            begin_transfer(c, tick, number, kind, stream, false, false, total_size, chunks, c->history_cut, false);
             if (!c->receiving) return;
         }
     } else {
@@ -9909,8 +10052,8 @@ static void client_receive(purr_client *c)
         if (!purr_address_equal(from, c->desc.server)) continue;
         c->arrived = arrived_of(t, c->now);
         purr_reader r = {data, size, 0, false};
-        bool reliable;
-        uint8_t type = read_header(&r, &reliable);
+        uint8_t says;
+        uint8_t type = read_header(&r, &says);
         // A refusal is read in any protocol (FIXED_*): another build's server says why it won't take this one
         const bool other_protocol = !type && size >= FIXED_REFUSE && data[3] == MSG_REFUSE
             && purr_read_u16(&(purr_reader){data, size, 0, false}) == MAGIC;
@@ -9933,7 +10076,7 @@ static void client_receive(purr_client *c)
         case MSG_SPARE: on_spare(c, &r); break;
         case MSG_DOWNLOAD: on_download(c, &r); break;
         case MSG_SERVER:
-            c->far_reliable = reliable;
+            c->far_reliable = (says & HEADER_RELIABLE_BIT) != 0;
             on_server(c, &r);
             // A SERVER isn't answered for being heard: what it changed is (send_client), as ticks it brought
             c->last_heard = c->now;
@@ -10361,7 +10504,7 @@ static bool room_ahead(purr_client *c)
     const uint32_t shown = (uint32_t)c->verified_view;
     const uint32_t oldest = shown > c->first_tick ? shown - 1u : c->first_tick;
     if (c->ahead + 1u - oldest < c->ring) return true;
-    const uint32_t most = c->w.prediction * 2u + 4u;
+    const uint32_t most = worlds_most(c->w);
     if (c->ring >= most) return false;
     preserve_view_before_grow(c, oldest);
     const uint32_t ring = c->ring * 2u > most ? most : c->ring * 2u;
@@ -10462,7 +10605,7 @@ static void run_tick(purr_client *c, void *world, const uint32_t tick)
     c->ran++;
     const bool anew = anew_turned(c); // Not heard before it's in use
     purr_event_log *events = !g->tick_events ? NULL : anew ? anew_hearing(c, tick) : purr_hearing_begin(&c->hearing, tick);
-    if (events && !anew) purr_event_log_take(events, &c->preparation_events);
+    if (events && tick == c->prepared_tick) purr_event_log_add(events, &c->preparation_events);
     if (!events) {
         g->tick(world, c->desc.jobs);
         return;
@@ -11582,7 +11725,6 @@ static void suppress_guessed_lifecycle(purr_client *c, const uint32_t tick)
         }
         run->run.size = kept;
         run->run.count = count;
-        if (!kept) run->run.first_tick = 0;
     }
 }
 
@@ -11639,6 +11781,20 @@ static void ask_again(purr_client *c)
 
 static void adopt_world(purr_client *c, void *world, uint32_t tick);
 
+// A world that comes in place of the ticks from the last this machine confirmed to `tick` brought what handlers that wait
+// for confirmation take of them: they hear it as those ticks would have told them. A machine whose first world it is came
+// after them, and hears nothing.
+static void hear_skipped(purr_client *c, const purr_event_log *events, const uint32_t left_out, const uint32_t tick)
+{
+    purr_event_log *out = c->desc.events;
+    if (!c->loaded || !out || !out->taken) return;
+    uint32_t at = 0;
+    for (const purr_heard *heard; (heard = purr_event_log_next(events, &at));) {
+        if (heard->tick >= c->verified && heard->tick < tick) purr_event_log_copy(out, events, heard, PURR_HEARD_VERIFIED);
+    }
+    c->events_missed += left_out;
+}
+
 // A confirmed endpoint can keep only complete, recent predictions after it: as much again where others are run meanwhile
 static bool can_keep_near(const purr_client *c, uint32_t tick)
 {
@@ -11683,13 +11839,17 @@ static void load_snapshot(purr_client *c)
     const bool has_frame_hash = target_frame && target_frame->tick == tick - 1u && target_frame->data
         && target_frame->had == target_frame->pieces && !target_frame->invalid && target_frame->size >= 8u;
     const uint64_t known_hash = has_frame_hash ? frame_hash(target_frame) : 0u;
-    bool ok = world && (mirror ? !repair : g->client_state
+    const uint8_t *bytes = c->snapshot;
+    uint32_t size = c->snapshot_size, left_out = 0;
+    purr_event_log skipped = {0};
+    const bool front = !c->snapshot_events || purr_skipped_read(g, &bytes, &size, tick, c->verified, &skipped, &left_out);
+    bool ok = world && front && (mirror ? !repair : g->client_state
         ? unpack_client_state(g, world, repair && c->loaded ? world_at(c, c->verified) : NULL, own,
             purr_player_from_index(c->player), c->verified, tick, has_frame_hash, known_hash,
-            c->snapshot, c->snapshot_size, &destroyed, &destroyed_count, &journal,
+            bytes, size, &destroyed, &destroyed_count, &journal,
             c->taken_world, c->taken_bytes, c->taken_size, &kept_bytes, &kept_size,
             c->repair_candidate, c->repair_candidate_size, &by_changes)
-        : g->unpack_delta(world, base, c->snapshot, c->snapshot_size));
+        : g->unpack_delta(world, base, bytes, size));
     engine->budget_use(NULL);
     purr_budget_use(NULL);
     const bool refused = budget.refused && !ok;
@@ -11710,6 +11870,7 @@ static void load_snapshot(purr_client *c)
         free(world);
         free(destroyed);
         purr_event_log_free(&journal);
+        purr_event_log_free(&skipped);
         if (refused) {
             refuse_world(c);
             return;
@@ -11818,6 +11979,8 @@ static void load_snapshot(purr_client *c)
     // behind, and catches up with the ticks since before it predicts (fall_behind).
     reset_view_correction(c);
     c->let_go = c->input_guessed = c->far_from = c->far_carry = UINT32_MAX;
+    hear_skipped(c, &skipped, left_out, tick); // Before what the world itself has to tell
+    purr_event_log_free(&skipped);
     if (g->client_state && g->hear_visibility && !mirror) {
         const pending_frame transition = {.destroyed = destroyed, .destroyed_count = destroyed_count};
         hear_visibility_tick(c, world, c->loaded ? world_at(c, c->verified) : c->had, &transition, tick);
@@ -12358,6 +12521,10 @@ static void play_through(purr_client *c, const uint32_t minimum)
         }
         const bool preparing = c->preparation != NULL
             || (c->game->prepare_pending && c->game->prepare_pending(world_at(c, c->verified)));
+        if (c->prepared_tick != c->verified) {
+            purr_event_log_clear(&c->preparation_events);
+            c->prepared_tick = c->verified;
+        }
         if (!purr_preparation_update(&c->preparation, c->game, world_at(c, c->verified),
                                      c->desc.jobs, &c->preparation_events)) return;
         if (preparing) {
@@ -12706,6 +12873,8 @@ static void send_client(purr_client *c, const uint32_t fresh)
     purr_writer w = {c->packet, c->limit, 0, false, false};
     authenticated_header(&w, MSG_CLIENT, c->cookie, c->nonce);
     say_reliable(&w, &c->desc.transport, c->desc.server);
+    const purr_event_log *heard = c->desc.events;
+    if (g->verified_event && heard && heard->taken && !heard->unconfirmed) w.data[HEADER_TYPE] |= HEADER_CONFIRMED_BIT;
     const uint32_t said_at = w.size;
     purr_write_u16(&w, 0); // When it's said, once it's sent
     purr_write_u16(&w, c->their_time);
@@ -13583,6 +13752,13 @@ purr_client_status purr_client_status_of(const purr_client *c)
     };
     memcpy(status.message, c->message, sizeof status.message);
     return status;
+}
+
+uint32_t purr_client_missed_events(purr_client *c)
+{
+    const uint32_t missed = c->events_missed;
+    c->events_missed = 0;
+    return missed;
 }
 
 const void *purr_client_world(const purr_client *c)
@@ -14868,6 +15044,7 @@ bool purr_session_update_first(purr_session *s, const double now)
 void purr_session_update(purr_session *s, const double now)
 {
     if (!s->client) return;
+    purr_event_log_waits(&s->heard);
     hear_packets_at_home(s);
     s->client->sharing = s->sharing && !s->server;
     if (s->server) s->server->sharing = s->sharing;
@@ -15006,6 +15183,16 @@ bool purr_session_send_host_command(purr_session *s, const uint8_t *data, const 
 uint64_t purr_session_generation(const purr_session *s)
 {
     return s ? s->generation : 0u;
+}
+
+uint32_t purr_session_missed_events(purr_session *s)
+{
+    uint32_t missed = s && s->client ? purr_client_missed_events(s->client) : 0u;
+    for (uint32_t i = 0; s && s->shard_client && i < purr_shard_client_room(s->shard_client); i++) {
+        purr_client *c = purr_shard_client_session(s->shard_client, i);
+        if (c && c != s->client) missed += purr_client_missed_events(c);
+    }
+    return missed;
 }
 
 bool purr_session_hear_packets(purr_session *s, const uint32_t *types, const uint32_t count, const purr_packet_fn receive,
@@ -15279,6 +15466,11 @@ purr_event_log *purr_session_events(purr_session *s)
 {
     s->heard.taken = true; // From now on its clients' ticks record what they send
     return &s->heard;
+}
+
+void purr_session_hears_verified(purr_session *s, const bool hears)
+{
+    s->heard.unconfirmed = !hears;
 }
 
 uint32_t purr_session_views(const purr_session *s, purr_view_worlds *out, uint32_t *shards, const uint32_t capacity)
@@ -15688,6 +15880,7 @@ void purr_session_set_game(purr_session *s, const purr_game *game)
         purr_server *server = purr_shards_server(s->shards, i);
         if (!server) continue;
         stop_recipient_comparisons(server);
+        forget_events(server);
         server->desc.game = game;
         server->game = game;
         forget_last_inputs(server);
@@ -15704,6 +15897,7 @@ void purr_session_set_game(purr_session *s, const purr_game *game)
     }
     if (s->server) {
         stop_recipient_comparisons(s->server);
+        forget_events(s->server);
         s->server->desc.game = game;
         s->server->game = game;
         forget_last_inputs(s->server);
@@ -15855,6 +16049,7 @@ static void commit_server(purr_server *s, const purr_game *g, server_migration *
     s->scratch = m->scratch;
     forget_last_inputs(s);
     early_forget(s);
+    forget_events(s);
     s->game = g;
     s->desc.game = g;
     for (uint32_t i = 0; i < s->players; i++) {
@@ -16151,6 +16346,7 @@ bool purr_session_edit(purr_session *s, const void *world, const purr_session_ed
     }
     g->copy_world(server->world, world);
     forget_last_inputs(server);
+    forget_events(server);
     for (uint32_t p = 0; p < server->players; p++) {
         if (server->connections[p].used) server->connections[p].view_start = server->tick;
     }

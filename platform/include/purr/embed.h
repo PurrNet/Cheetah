@@ -23,7 +23,7 @@ typedef struct purr_embed purr_embed;
 
 // What another language binds against: a change to anything here that it lays
 // out or calls changes the number, and purr_embed_abi says it.
-#define PURR_EMBED_ABI 74u
+#define PURR_EMBED_ABI 75u
 uint32_t purr_embed_abi(void);
 
 typedef struct purr_embed_desc {
@@ -273,6 +273,11 @@ bool purr_embed_view_again(purr_embed *e);
 // (flags 4: heard again), their entity's place in it theirs then, and so on until they aren't said here. Called for each
 // frame of theirs, and before the next one. All are let go with the match.
 void purr_embed_hear_again(purr_embed *e, const uint32_t *events, uint32_t count);
+
+// Whether anything of the other program's hears events once the server confirmed them (PURR_HEARD_VERIFIED) now. A server
+// keeps those this machine has yet to hear, so that one that fell far behind the match hears them too, and keeps none for
+// a machine that says nobody does. Until this is called, somebody may.
+void purr_embed_hears_verified(purr_embed *e, bool hears);
 
 // The last frame's view packet of `bits`' types alone (as purr_embed_view_want's), in a packet of its own: for a program
 // that hands out where purr_embed_view's bytes are, which purr_embed_view_again moves, and first reads a type in the

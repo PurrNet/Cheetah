@@ -8,7 +8,7 @@
 
 import { spawn } from 'node:child_process';
 import { createSocket } from 'node:dgram';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -875,17 +875,37 @@ if (web) test('a page whose offer is never answered is on its WebSocket', { webr
     await meet(lay, player);
     came(lay, 'websocket', 2);
 });
+// Whether a message of a player's has what their machine said of a tick it ran beside its inputs
+function reports(m) {
+    if (m[0] !== 0x17 && m[0] !== 0x1e) return false;
+    for (let i = 0, at = m[0] === 0x1e ? 3 : 2; i < m[1]; i++, at += 4 + (m[at] || 8)) if (!m[at]) return true;
+    return false;
+}
 // Ticks that take most of their time come several in a frame, as the others' presses have them run again. What's pressed goes
 // before them, not with the rest of the frame: it would be late by all they take
 for (const [way, udp, named] of web ? [['WebSocket', null]] : [['WebSocket', null], ['UDP', {}], ['a named room', {}, true]]) test(`a machine whose ticks take long sends its inputs first (${way})`, { udp, margins: true, alone: true }, async (lay, player) => {
-    const a = player('quick', named ? network : [...mode, '--host'], [...named ? [to(lay), 'makes:slow'] : [], 'in', 'players:2', 'drums:100', 'players:1', 'leave']);
-    const code = named ? await a.line(/^did in$/) : (await a.line(/^room (\w{6})/))[1];
-    const b = player('slow', named ? network : [...mode, '--join', code], [...named ? [to(lay), 'enters:slow'] : [], 'in', 'players:2', 'busy:16', 'wait:1000', 'drums:400', 'wait:8000', 'leave']);
-    await Promise.all([a.done(), b.done()]);
-    // (A program that sends after its ticks has none. Some go with the next frame's all the same, on a busy machine over half)
-    const long = b.lines.map(l => /^drum (\d+) (\d+)/.exec(l)).filter(m => m && m[2] - m[1] >= 50).map(m => [+m[1], +m[2]]);
-    const first = long.filter(([from, to]) => lay.changes[1].some(at => at >= from - 1 && at < (from + to) / 2)).length;
-    check(long.length >= 5 && first * 4 > long.length, `${first} of ${long.length} presses in long frames came before their ticks were over`);
+    // No clock says it, as this relay may read late: the program's ticks wait until it has the press (PURR_TEST_PRESSED). A
+    // page's can't wait for that. There it comes without what the frame's ticks have the program say, which goes at its end
+    const folder = mkdtempSync(join(tmpdir(), 'consensus-first-')), pressed = join(folder, 'pressed');
+    const pages = { first: 0, late: 0 };
+    lay.pressed = (slot, message) => {
+        if (slot !== 1) return;
+        pages[reports(message) ? 'late' : 'first']++;
+        appendFileSync(pressed, '.');
+    };
+    try {
+        writeFileSync(pressed, '');
+        const a = player('quick', named ? network : [...mode, '--host'], [...named ? [to(lay), 'makes:slow'] : [], 'in', 'players:2', 'drums:100', 'players:1', 'leave']);
+        const code = named ? await a.line(/^did in$/) : (await a.line(/^room (\w{6})/))[1];
+        const b = player('slow', named ? network : [...mode, '--join', code], [...named ? [to(lay), 'enters:slow'] : [], 'in', 'players:2', 'busy:16', 'wait:1000', 'drums:400', 'wait:8000', 'leave'],
+            { PURR_TEST_PRESSED: pressed });
+        await Promise.all([a.done(), b.done()]);
+        const { first, late } = web ? pages : { first: b.lines.filter(l => l === 'press first').length, late: b.lines.filter(l => l === 'press late').length };
+        // (One that sends after its ticks has none. A press in a frame that begins no new tick goes with the next one's)
+        check(first >= 5 && first > late, `${first} of ${first + late} presses came before the ticks of their frame were over`);
+    } finally {
+        rmSync(folder, { recursive: true, force: true });
+    }
 });
 // The relay closes its players' links a while after a match's last tick, when a slow one has seconds of it left to run
 for (const [way, udp, named] of web ? [['WebSocket', null]] : [['WebSocket', null], ['UDP', {}], ['a named room', {}, true]]) test(`a machine too slow for its match plays it to the end (${way})`, { udp, ends: 200, alone: true }, async (lay, player) => {

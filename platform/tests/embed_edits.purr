@@ -57,12 +57,14 @@ event(Changed<Alarm.level> change) Ring(mut Alarm alarm)
 extern void HeardHp(int old, int value, int breaks);
 extern void HeardPaint(int old, int value);
 extern void HeardBroke(int by);
+extern void HeardSureBroke(int by);
 extern void SawDoor(Entity door, int hp, int breaks, int old, int paint, int rings);
 extern void SawChip(int of);
 
 local event(Changed<Door.hp> change) OnHp(Door door) { HeardHp(change.old, change.value, door.breaks); }
 local event(Changed<Door.paint> change) OnPaint() { HeardPaint(change.old, change.value); }
 local event(Broke broke) OnBroke() { HeardBroke(broke.by); }
+local event(verified Broke broke) OnSureBroke() { HeardSureBroke(broke.by); }
 
 view ShowDoor(Door door, Alarm alarm) { SawDoor(this, door.hp, door.breaks, door.old, door.paint, alarm.rings); }
 view ShowChip(Chip chip) { SawChip(chip.of); }

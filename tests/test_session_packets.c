@@ -148,7 +148,7 @@ static purr_writer packet_begin(packet_peer *p, uint8_t type)
     purr_writer w = {p->data, sizeof p->data, 0, false, false};
     purr_write_u16(&w, 0x5449u);
     if (type == 1u || type == 2u || type == 3u || type == 16u) {
-        purr_write_u8(&w, 44u); // PROTOCOL
+        purr_write_u8(&w, 45u); // PROTOCOL
         purr_write_u8(&w, type);
     } else {
         purr_write_u8(&w, (uint8_t)(0x80u | type));

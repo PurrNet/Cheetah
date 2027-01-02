@@ -303,6 +303,13 @@ typedef struct purr_game {
     // fields, which is then left out of a journal sent; 0 where it can't be
     // told from the record.
     uint64_t (*client_event_same)(const purr_heard *heard);
+    // Optional, with check_client_events and client_event_same: leaves of a record a tick made, rows (PURR_HEARD_ROWS)
+    // too, what handlers that wait for confirmation take of it, as it's sent to another machine, and false where none
+    // of them takes any. A player who's sent the world again gets those of the ticks it never ran with it.
+    // NULL: the game has no such handler, and nothing is recorded for that.
+    bool (*verified_event)(purr_heard *heard);
+    // Some of them are the game's own code, whatever a program that hears events of it says (purr_embed_hears_verified).
+    bool waits_for_verified;
     // A snapshot: `to` becomes `from`, sharing its pages until one of them
     // changes. The hash covers what's in use, and only reads what changed since
     // it was last taken. Any change changes both of its halves (purr_hash_finish
@@ -1249,6 +1256,9 @@ void purr_client_update(purr_client *c, double now);
 // bigger than PURR_COMMAND_BYTES goes in chunks (see PURR_COMMAND_LIMIT).
 bool purr_client_send_command(purr_client *c, const uint8_t *data, uint32_t size);
 purr_client_status purr_client_status_of(const purr_client *c);
+// How many events handlers that wait for confirmation missed since this was last asked: this machine fell so far behind
+// that it was sent the world again, and more happened meanwhile than goes with a world (the oldest are left out).
+uint32_t purr_client_missed_events(purr_client *c);
 // Adds the bytes it sent and received over networks so far, as purr_session_status counts them.
 void purr_client_add_traffic(const purr_client *c, uint64_t *sent, uint64_t *received);
 // What views read: the world as predicted, up to predicted_tick. NULL until connected.
@@ -1629,6 +1639,8 @@ void purr_session_packet_counts(const purr_session *s, purr_packet_counts *out);
 purr_packet_result purr_packet_count(purr_packet_counts *counts, uint32_t type, uint32_t size, double now);
 // Another number each time this session starts, joins or takes over a match, though its players and cookies be the same
 uint64_t purr_session_generation(const purr_session *s);
+// purr_client_missed_events of its player, over every region it follows in a world split between servers
+uint32_t purr_session_missed_events(purr_session *s);
 // The game it runs, or would: of the build that came in last (purr_session_set_game, purr_session_migrate)
 const purr_game *purr_session_game(const purr_session *s);
 // What the development tools of the machines in a match say to each other over its own connections (the host's edits:
@@ -1702,6 +1714,10 @@ void purr_session_watch(purr_session *s, const purr_shard_box *area);
 // session records nothing until this is first called, and nothing more for a
 // host that stopped taking what's in it.
 purr_event_log *purr_session_events(purr_session *s);
+// Whether any of those handlers waits for confirmation now, which a host whose handlers come and go says: where none
+// does, the server keeps none of what such handlers hear for this machine (purr_game.verified_event). Until it's said,
+// there may be some.
+void purr_session_hears_verified(purr_session *s, bool hears);
 void purr_session_mark_presented(purr_session *s);
 // The server's world, on the machine that runs it; NULL elsewhere.
 const void *purr_session_server_world(const purr_session *s);

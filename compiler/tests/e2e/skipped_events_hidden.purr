@@ -1,0 +1,10 @@
+// Beside skipped_events.purr: the guests with an odd number are the first two players' to see, and every player is sent
+// what they may hear alone
+
+void Invite(int serial)
+{
+    var audience = serial % 2 == 1 ? Audience.From([PlayerID(0), PlayerID(1)]) : Audience.All;
+    Spawn(Guest { serial = serial, name = $"guest {serial}" }, Visibility { group = Visibility.CreateGroup(audience) });
+}
+
+local event(verified EarlySpawned) SureCame(Guest guest, mut Ears ears) { Came(guest, ears); }

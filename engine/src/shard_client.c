@@ -105,6 +105,7 @@ static bool open_client(purr_shard_client *c, const uint32_t shard, purr_client_
     if (c->heard && !c->logs[shard]) {
         c->logs[shard] = purr_alloc_zeroed(1, sizeof *c->logs[shard]);
         c->logs[shard]->taken = c->heard->taken;
+        c->logs[shard]->unconfirmed = c->heard->unconfirmed;
     }
     d.events = c->heard ? c->logs[shard] : NULL;
     c->clients[shard] = purr_client_create(&d, now);
@@ -339,11 +340,14 @@ static bool guessed_wrong(const purr_shard_client *c, const uint32_t shard, cons
     return true;
 }
 
-// Whether two records are of one run of a tick, whose rows come after its events
-static bool same_run(const purr_heard *a, const purr_heard *b)
-{
-    return b && a->tick == b->tick && a->as == b->as;
-}
+// Some event of a tick reads the tick's rows, which come after its events (purr_event_log_rows): by whom they're for
+// (purr_heard.as), as what's heard as predicted and as confirmed may take turns
+typedef struct rows_read { bool as[4]; } rows_read;
+
+static bool *rows_of(rows_read *reads, const purr_heard *r) { return &reads->as[r->as & 3u]; }
+
+// How long what a shard said waits for the home's word of it, in ticks
+#define HELD_TICKS 1024u
 
 // A record goes on to the host, as any other
 static void pass(purr_event_log *to, const purr_event_log *from, const purr_heard *r, const uint8_t as)
@@ -361,25 +365,25 @@ static void pass_held(purr_shard_client *c, const uint32_t shard)
     c->told[shard].held = (purr_event_log){0};
     purr_event_log keep = {0};
     const uint32_t now = verified_tick(c, shard);
-    bool heard = false, held = false; // One that reads its tick's rows, which come after the tick's events (purr_event_log_rows)
+    rows_read heard = {0}, held = {0};
     uint32_t at = 0;
     const purr_heard *before = NULL;
     for (const purr_heard *r; (r = purr_event_log_next(&was, &at)); before = r) {
-        if (!same_run(r, before)) heard = held = false;
+        if (before && r->tick != before->tick) heard = held = (rows_read){0};
         if (r->event == PURR_HEARD_ROWS) {
-            if (held) purr_event_log_copy(&keep, &was, r, r->as);
-            if (heard) pass(c->heard, &was, r, r->as);
+            if (*rows_of(&held, r)) purr_event_log_copy(&keep, &was, r, r->as);
+            if (*rows_of(&heard, r)) pass(c->heard, &was, r, r->as);
             continue;
         }
         const bool reads = (r->wants & PURR_HEARD_READS_ROWS) != 0u;
         const fate f = guessed_wrong(c, shard, r) ? DROPPED : fate_of(c, shard, r);
         // One the home never says, its world having come with that done: long past, it isn't news any more
-        if (f == HELD && tick_of(c, shard, r) + PURR_HEARD_TICKS >= now) {
+        if (f == HELD && tick_of(c, shard, r) + HELD_TICKS >= now) {
             purr_event_log_copy(&keep, &was, r, r->as);
-            held |= reads;
+            *rows_of(&held, r) |= reads;
         } else if (f >= HEARD) {
             pass(c->heard, &was, r, r->as);
-            heard |= reads;
+            *rows_of(&heard, r) |= reads;
         }
     }
     purr_event_log_free(&was);
@@ -396,7 +400,10 @@ static void pass_heard(purr_shard_client *c)
     if (!c->heard) return;
     // Each records once the host takes what's heard (purr_session_events), as the host's own log would
     for (uint32_t i = 0; i < c->room; i++) {
-        if (c->logs[i]) c->logs[i]->taken = c->heard->taken;
+        if (c->logs[i]) {
+            c->logs[i]->taken = c->heard->taken;
+            c->logs[i]->unconfirmed = c->heard->unconfirmed;
+        }
         const purr_game *g = c->desc.client.game;
         const void *world = c->clients[i] && g->world_tick ? purr_client_verified_world(c->clients[i]) : NULL;
         if (world) c->told[i].ahead = (uint32_t)g->world_tick(world) - purr_client_status_of(c->clients[i]).verified_tick;
@@ -409,15 +416,15 @@ static void pass_heard(purr_shard_client *c)
         purr_event_log *log = c->logs[i];
         if (!log || (n && i == c->home)) continue;
         uint32_t at = 0;
-        bool held = false, whole = false; // Something held, or in `guesses`, of this tick, reads its rows
+        rows_read held = {0}, whole = {0}; // ...of what's held, or in `guesses`
         purr_event_log guesses = {0}; // What the handlers that hear a tick as predicted hear only now (HEARD_WHOLE)
         const purr_heard *before = NULL;
         for (const purr_heard *r; c->clients[i] && (r = purr_event_log_next(log, &at)); before = r) {
-            if (!same_run(r, before)) held = whole = false;
+            if (before && r->tick != before->tick) held = whole = (rows_read){0};
             if (i != c->home && (r->wants & PURR_HEARD_AVAILABILITY)) continue;
             if (!(r->wants & (PURR_HEARD_TELLS | PURR_HEARD_TOLD))) {
-                if (r->event == PURR_HEARD_ROWS && held) purr_event_log_copy(&c->told[i].held, log, r, r->as);
-                if (r->event == PURR_HEARD_ROWS && whole) purr_event_log_copy(&guesses, log, r, PURR_HEARD_PREDICTED);
+                if (r->event == PURR_HEARD_ROWS && *rows_of(&held, r)) purr_event_log_copy(&c->told[i].held, log, r, r->as);
+                if (r->event == PURR_HEARD_ROWS && *rows_of(&whole, r)) purr_event_log_copy(&guesses, log, r, PURR_HEARD_PREDICTED);
                 purr_event_log_copy(c->heard, log, r, r->as);
                 continue;
             }
@@ -425,11 +432,11 @@ static void pass_heard(purr_shard_client *c)
             if (f >= HEARD) pass(c->heard, log, r, r->as);
             if (f == HEARD_WHOLE && r->wants & PURR_HEARD_PREDICTED) {
                 pass(&guesses, log, r, PURR_HEARD_PREDICTED);
-                whole |= (r->wants & PURR_HEARD_READS_ROWS) != 0u;
+                *rows_of(&whole, r) |= (r->wants & PURR_HEARD_READS_ROWS) != 0u;
             }
             if (f != HELD) continue;
             purr_event_log_copy(&c->told[i].held, log, r, r->as);
-            held |= (r->wants & PURR_HEARD_READS_ROWS) != 0u;
+            *rows_of(&held, r) |= (r->wants & PURR_HEARD_READS_ROWS) != 0u;
         }
         if (guesses.count) purr_event_log_take(c->heard, &guesses);
         purr_event_log_free(&guesses);

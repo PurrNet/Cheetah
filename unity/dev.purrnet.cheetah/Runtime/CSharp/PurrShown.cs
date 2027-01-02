@@ -75,6 +75,7 @@ namespace PurrNet.Cheetah.Unity
         // ...or, a static [ViewCall]'s, what plays it (no entity, so no GameObject): by the frame's heard event too
         static IdentityViewCalls[] heardCall = Array.Empty<IdentityViewCalls>();
         static bool calls; // A class here has static [ViewCall]s
+        internal static bool Verified { get; private set; } // A line shown once waits for the server to confirm it
         static int heardCount;
         internal static int Played, Dropped; // Lines shown once played, and events whose entity no GameObject showed
 
@@ -86,6 +87,7 @@ namespace PurrNet.Cheetah.Unity
             PurrViews.Reset();
             PurrRunner.ViewsHearingVersion = PurrViews.HearingVersion;
             PurrRunner.ViewsMarkHeard = PurrViews.MarkHeard;
+            PurrRunner.ViewsHearVerified = PurrViews.HearsVerified;
             // The classes' [View] and [On<T>, Local] methods are called after the frame's shown lines (PurrViews.cs)
             PurrRunner.ViewsLeaving = runner =>
             {
@@ -108,7 +110,7 @@ namespace PurrNet.Cheetah.Unity
         {
             running = null;
             made = Array.Empty<Made>();
-            hears = false;
+            hears = Verified = false;
             kept.Clear();
             fresh.Clear();
             Array.Clear(heardBy, 0, heardBy.Length);
@@ -125,7 +127,7 @@ namespace PurrNet.Cheetah.Unity
         {
             running = runner;
             made = Array.Empty<Made>();
-            hears = false;
+            hears = Verified = false;
             calls = false;
             kept.Clear();
             if (!Plays) return;
@@ -157,6 +159,7 @@ namespace PurrNet.Cheetah.Unity
                 made[i] = found;
                 runner.Want(found.Name);
                 hears = true;
+                Verified |= found.Verified;
             }
         }
 

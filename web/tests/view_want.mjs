@@ -793,6 +793,7 @@ try {
                 let first;
                 for (verified of [false, true]) {
                     sim.frame();
+                    assert.equal(embed.hearsVerified, 1); // So the match keeps what they hear for a page that falls far behind
                     const [ship] = sim.entities(Ship);
                     first ??= ship;
                     const suffix = verified ? 'Confirmed' : '';
@@ -990,6 +991,14 @@ try {
             const [hero] = sim.entities(Hero);
             assert.equal(hero.owner, 7);
             assert.equal(embed.againCalls, 3);
+
+            // Nothing here waits for confirmation, until something asks to
+            assert.equal(embed.hearsVerified, 0);
+            const hit = { kind: 'event', name: 'Hit', game };
+            sim.on(hit, () => {});
+            assert.equal(embed.hearsVerified, 0);
+            sim.on(hit, () => {}, { verified: true });
+            assert.equal(embed.hearsVerified, 1);
         } finally {
             sim.close();
         }

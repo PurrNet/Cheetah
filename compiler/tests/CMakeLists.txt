@@ -3125,6 +3125,16 @@ purr_e2e_test(local_fields WARNINGS "'box' is 'mut' but never written")
 purr_e2e_test(local_fields_plain) # ...whose match is the same without them
 purr_e2e_test(local_fields_net) # ...and what a client's wrong predictions do to them, on a network
 purr_e2e_test(local_events) # Local handlers of the match's events: heard once, whatever a client predicted
+purr_e2e_test(events_catching_up) # ...and on a machine with seconds of confirmed ticks to run, which guesses others wrong
+# What handlers that wait for confirmation hear of the ticks a machine never ran, in a game that hides nothing (open) and
+# in one whose players are sent events of their own (hidden)
+foreach(variant open hidden)
+    purr_add_game(purrc_e2e_skipped_events_${variant} SOURCES e2e/skipped_events.purr e2e/skipped_events_${variant}.purr
+        NAME game HOST "${PROJECT_SOURCE_DIR}/tests/test_main.c" "${CMAKE_CURRENT_SOURCE_DIR}/e2e/skipped_events_test.c")
+    target_include_directories(purrc_e2e_skipped_events_${variant} PRIVATE "${PROJECT_SOURCE_DIR}/tests")
+    add_test(NAME purrc_e2e_skipped_events_${variant} COMMAND purrc_e2e_skipped_events_${variant})
+endforeach()
+target_compile_definitions(purrc_e2e_skipped_events_hidden PRIVATE SKIPPED_HIDDEN=1)
 purr_e2e_test(start_events) # ...and of what the start sent, on the machine that ran it
 purr_e2e_test(shown_command_hazard)
 purr_e2e_test(shown_events) # A shown line's event ([Shown]): heard once, whatever a correction does to what it is handed

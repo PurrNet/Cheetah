@@ -18,7 +18,7 @@ extern const purr_layout purr_game_layout;
 extern const purr_embed_game purr_game_embed;
 
 // What the game's local handlers heard, and its views saw at the last frame
-static int heard_hp, heard_old, heard_value, heard_breaks, heard_paint, paint_old, paint_value, heard_broke, broke_by;
+static int heard_hp, heard_old, heard_value, heard_breaks, heard_paint, paint_old, paint_value, heard_broke, broke_by, sure_broke, sure_by;
 static purr_entity door;
 static int seen_hp, seen_breaks, seen_old, seen_paint, seen_rings, chips;
 
@@ -35,6 +35,12 @@ void HeardPaint(const int old, const int value)
     heard_paint++;
     paint_old = old;
     paint_value = value;
+}
+
+void HeardSureBroke(const int by)
+{
+    sure_broke++;
+    sure_by = by;
 }
 
 void HeardBroke(const int by)
@@ -61,7 +67,7 @@ void SawChip(const int of)
 
 static void forget(void)
 {
-    heard_hp = heard_old = heard_value = heard_breaks = heard_paint = paint_old = paint_value = heard_broke = broke_by = 0;
+    heard_hp = heard_old = heard_value = heard_breaks = heard_paint = paint_old = paint_value = heard_broke = broke_by = sure_broke = sure_by = 0;
 }
 
 static int32_t type_named(const char *name)
@@ -109,6 +115,9 @@ PURR_TEST(an_edit_runs_the_handlers_that_watch_the_field)
     PURR_CHECK(seen_hp == 3 && seen_breaks == 2 && seen_old == 4 && seen_rings == 2);
     PURR_CHECK(chips == 2);
     PURR_CHECK(heard_hp == 2 && heard_old == 4 && heard_value == 3 && heard_broke == 2 && broke_by == 1);
+    // The game's own handlers of confirmed events count, whatever the program around it says of its own: a machine that
+    // falls far behind hears them (purr_embed_hears_verified)
+    PURR_CHECK(sure_broke == 2 && sure_by == 1 && purr_game_api.waits_for_verified);
 
     // The edit alone, with no tick's change after it
     forget();
