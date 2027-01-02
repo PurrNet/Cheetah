@@ -121,8 +121,7 @@ view Look(mut Seen seen, mut Found found, Bag bag)
     found.twin = seen.twin.count * 100 + seen.twin.marks.count;
     found.alias = seen.alias!.count;
     found.kept = 0;
-    List<Row> kept = seen.kept; // (A second name of it, so it's an object too)
-    foreach (var one in kept) found.kept = found.kept * 100 + one.count;
+    foreach (var one in seen.kept) found.kept = found.kept * 100 + one.count;
     found.named = 0;
     foreach (var one in seen.named) found.named = found.named * 100 + one.value.count;
     found.slots = seen.slots.count * 100;

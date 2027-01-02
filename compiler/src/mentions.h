@@ -32,14 +32,8 @@
 //      one in a block that stands in the middle of a line and changes it.
 //      And what a function of the game gives is made there then: each `return` in it is an expression too, of one made there
 //      or of a local's own, or it puts the type in the store.
-//   6. It's the list, the map or the set a path leads to, and a foreach goes over it, `foreach (var u in c.units)`, whose block
-//      leaves every list the game has as it is. It may give a local a value, change a local's own list (5), and set what has no
-//      object in it, a number, a text, a position, in a component or in an object: `c.total += 1`, `u.hp -= 1`. And it may
-//      call pure functions, where the path goes through no other object. All else in it puts the type in the store, as does a
-//      foreach in async code: a call that can change something, another list for a field, `c.seen.Add(u)`, World.Set. What the
-//      foreach calls each item, `u`, is a local, and puts the items' own type there where they're objects.
 //
-// All else puts the type in the store: another local, a parameter, what a function gives, any other foreach, a comparison with
+// All else puts the type in the store: another local, a parameter, what a function gives, a foreach over it, a comparison with
 // null, `.Copy()`, a path from a constant, a data row, an event, an input or a local, and whatever this doesn't know. So does
 // `.Copy()` with the objects in what it copies, and a copy of a plain value or a component with those in that. A function or
 // a method that can't change the component it's given has a copy too. That one doesn't count if the call is all that runs in
@@ -62,11 +56,10 @@
 // A wrong "plain" is a wrong answer in a match, that nobody is told of. A wrong "in the store" only costs time. So nothing
 // here follows an object: there's no order of lines, no name that is one for a while, and nothing that is found of one line
 // is used for another. Don't add to the list for a test's sake, or to keep a type inline that a game shares in one line. In
-// 31 games and 45 real projects, letting any one more kind of mention be took no game out of the store. 5 and 6 are here for
-// time: lists that a function fills and goes over are most of those a game makes, and making one in the store took three times
-// as long; and where such a function goes over a list of a component's, of the same type, all of those are in the store too,
-// which took a script of a few such four times as long. Neither follows an object: 5 is asked of a local's every mention,
-// wherever that is, and 6 of all that a loop does. objects_own_random.mjs has each way to give one a second name.
+// 31 games and 45 real projects, letting any one more kind of mention be took no game out of the store. 5 is here for time:
+// lists that a function fills and goes over are most of those a game makes, and making one in the store took three times as
+// long. It follows none either: it's asked of a local's every mention, wherever that is. objects_own_random.mjs has each way
+// to give one a second name.
 //
 // Whose `=` it is
 //
