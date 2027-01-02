@@ -4467,7 +4467,10 @@ static void on_client(purr_server *s, connection *c, purr_reader *r)
                    // Its world again is one it may not have asked for (it fell too far behind, a reload): what it
                    // wrote before it heard of it says nothing about it, and stopping on that left it with neither
                    // the world nor the ticks before it, for good
-                   || (newest && !wants && (!c->sending_world || c->welcome_heard))) {
+                   || (newest && !wants && (!c->sending_world || c->welcome_heard))
+                   // It had that repair already, sent twice as two of its CLIENTs came the other way round, and went on
+                   // past its tick: it takes nothing of this one (on_chunk), which left the next it asks for unanswered
+                   || (c->snapshot_kind >= SEND_CLIENT_REPAIR && frame_ack >= c->snapshot_tick)) {
             const bool refused = c->sending_world && c->chunk_ack < c->chunk_count;
             stop_sending(s, c); // It has the world, or one that needs nothing: ticks from here
             if (refused && !resume_ticks(s, c, frame_ack, frame_mask)) want_whole(s, c, WHOLE_WORLD);

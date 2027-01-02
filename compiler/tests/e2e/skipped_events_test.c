@@ -20,6 +20,9 @@ typedef struct machine {
     purr_devices devices;
     purr_transport link;
     bool cut, still, lacks; // No network; no frames; nothing here waits for confirmation
+    bool swaps;             // What it sends in one frame comes the other way round
+    uint32_t held;
+    struct { purr_address to; uint32_t size; uint8_t data[1500]; } sent[4];
     int loud;
     uint32_t missed;
 } machine;
@@ -51,8 +54,15 @@ static void sample(void *user, const uint32_t tick, void *input)
 
 static void send_cut(void *self, const purr_address to, const void *data, const uint32_t size)
 {
-    const machine *m = self;
-    if (!m->cut) m->link.send(m->link.self, to, data, size);
+    machine *m = self;
+    if (m->cut) return;
+    if (!m->swaps || m->held == sizeof m->sent / sizeof *m->sent || size > sizeof m->sent->data) {
+        m->link.send(m->link.self, to, data, size);
+        return;
+    }
+    m->sent[m->held].to = to;
+    m->sent[m->held].size = size;
+    memcpy(m->sent[m->held++].data, data, size);
 }
 
 static uint32_t receive_cut(void *self, purr_address *from, void *data, const uint32_t capacity)
@@ -90,6 +100,10 @@ static void frame(machine *m)
     purr_session_events(m->session);
     purr_session_hears_verified(m->session, !m->lacks);
     purr_session_update(m->session, now);
+    while (m->held) {
+        m->held--;
+        m->link.send(m->link.self, m->sent[m->held].to, m->sent[m->held].data, m->sent[m->held].size);
+    }
     m->missed += purr_session_missed_events(m->session);
     const purr_view_worlds view = purr_session_view(m->session);
     purr_local_events(&m->local, purr_session_events(m->session));
@@ -369,6 +383,30 @@ PURR_TEST(skipped_events_are_kept_for_who_listens)
 static bool level(const uint32_t i, const int beat)
 {
     return machines[i].local.Ears.beats.last >= beat || purr_session_status_of(machines[i].session).client.state != PURR_SESSION_CONNECTED;
+}
+
+// Two that a machine sends at once can come the other way round: what the later one asks for (a tick put right, a room
+// made, where the game hides things) is sent twice then. It takes the first and goes on, and what it asks for next comes
+PURR_TEST(skipped_events_no_machine_is_left_waiting)
+{
+    for (uint32_t seed = 0; seed < 60u; seed++) {
+        const uint32_t latency = 80u + seed * 2u;
+        begin(false, 30u, (purr_net_conditions){.latency = latency / 1000.0, .jitter = 0.02}, seed);
+        machine *m = come(1, 30u);
+        m->swaps = true;
+        machines[0].loud = 1;
+        uint32_t stood = 0, longest = 0, at = 0;
+        for (const double until = now + 12.0; now < until;) {
+            step();
+            const uint32_t tick = purr_session_status_of(m->session).client.verified_tick;
+            stood = tick == at ? stood + 1u : 0u;
+            at = tick;
+            if (stood > longest) longest = stood;
+        }
+        PURR_CHECK(longest < 120u);
+        if (longest >= 120u) printf("%u ms away: stood still for %u frames, now at tick %u\n", latency, longest, at);
+        finish();
+    }
 }
 
 // Machines that fall behind at any moment, for any while, some again before they're level, on networks of any kind:
